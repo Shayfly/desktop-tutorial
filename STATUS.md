@@ -38,6 +38,11 @@
 - Google Search Grounding standard terms restrict automated link collection and indexing; no Google Grounding collector was committed or enabled. See docs/spec/a2-approved-research.md.
 - Additive A2 adapter uses the existing library; explicit revision-bound owned/licensed grants, 3–8 fresh approved sources, closed-structure model input, source evidence binding and validated three-reference recommendation. No network or model calls; no build approval.
 - Local evidence on main 851217c8: 33 focused/related tests and 5 subtests, 9/9 negative controls, fast 1042/480. Live rights-grant store, acquisition provider, metered Gemini transport and integration are pending.
+# 2026-11-24 — A7 staged Gemini visual routing (#523; NOT LIVE)
+
+- A7 design critic and G-APPLE reviewers use visual_review when OMNI_VISUAL_REVIEW_GEMINI is enabled. Default off preserves the existing review path. Only gemini-3.8-flash is eligible; screenshots and vision evidence required; no silent alternate provider or untagged route. A6 review unchanged.
+- The plan recorder aggregates review and visual_review spend before charging their shared admitted review task; no cap or gate changes.
+- Local evidence on main e2f00a05: 72 focused tests (15 skipped), 42 related (5 skipped, 2 subtests), 8/8 negative controls, fast 1042/480, generated provider matrix current. No paid calls, real DB verification or live deployment. Declarations pending independent review.
 
 # 2026-11-23 — tonight's fixes: the build no longer dies on a picture nobody asked for, the chat never ends, the phone (Claude Code)
 
