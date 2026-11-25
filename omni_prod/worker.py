@@ -90,6 +90,10 @@ def queue_names_from_env(env=None) -> list[str]:
 def main():
     from .secret_redaction import install_log_redaction
     install_log_redaction()                       # C27: every log record of the worker process
+    # A7 (2026-11-25): read once at start. A value that is neither on nor off raises here, before the worker takes any
+    # build -- not per build, after the build's paid asset stage (CLAUDE.md section 3: an unknown flag value raises).
+    from .visual_review_route import FLAG as A7_FLAG, enabled as a7_enabled
+    a7_on = a7_enabled()
     from redis import Redis
     from rq import Queue, Worker
 
@@ -99,6 +103,7 @@ def main():
     absorbed = sum(absorb_stale_consumers(conn, q.key) for q in queues)
     _say(f"stale consumers absorbed before start: {absorbed}")
     _say("queues: " + ", ".join(q.name for q in queues))
+    _say(f"{A7_FLAG}: {'on' if a7_on else 'off'}")
     worker = Worker(queues, connection=conn, worker_ttl=ttl)
     _say(f"worker ttl {ttl}s, dequeue wait {worker.dequeue_timeout}s, scheduler disabled")
     worker.work(with_scheduler=False)

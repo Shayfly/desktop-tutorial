@@ -54,6 +54,11 @@ def approved_prompt(request: str, answers: dict) -> str:
 
 
 def run(prompt: str) -> dict:
+    # A7 (2026-11-25): an OMNI_VISUAL_REVIEW_GEMINI value that is neither on nor off stops the rehearsal here, loudly, as
+    # it stops the worker at start. The G-APPLE install below catches its errors into the report and builds on without
+    # the gate: a rehearsal must never be green on a setting that would fail every customer's build.
+    from .visual_review_route import enabled as a7_enabled
+    a7_enabled()
     from .investor_app import _live_components
     from .quality_gate import assess_repository
     from .worker_tasks import spend_snapshot
