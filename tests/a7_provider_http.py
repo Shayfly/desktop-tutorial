@@ -50,17 +50,20 @@ class _Response:
 
 
 class ProviderHttp:
-    def __init__(self, answer: dict | None = None, broken=()):
+    def __init__(self, answer: dict | None = None, broken=(), broken_hosts=()):
         self.answer = ANSWER if answer is None else answer
-        self.broken = set(broken)
+        self.broken = set(broken)                             # models that answer prose
+        self.broken_hosts = set(broken_hosts)                 # every model behind these hosts answers prose
         self.calls: list[tuple[str, str, bool]] = []          # (host, model, images were sent)
 
     def __call__(self, req, timeout=None):
         body = json.loads(req.data.decode('utf-8'))
         model = body['model']
+        host = urlsplit(req.full_url).hostname
         images = any(isinstance(m.get('content'), list) for m in body['messages'])
-        self.calls.append((urlsplit(req.full_url).hostname, model, images))
-        text = 'Here is my review in prose.' if model in self.broken else json.dumps(self.answer)
+        self.calls.append((host, model, images))
+        prose = model in self.broken or host in self.broken_hosts
+        text = 'Here is my review in prose.' if prose else json.dumps(self.answer)
         if req.full_url.endswith('/messages'):
             return _Response({'model': model, 'content': [{'type': 'text', 'text': text}], 'stop_reason': 'end_turn',
                               'usage': {'input_tokens': 900, 'output_tokens': 40}})
@@ -77,12 +80,14 @@ class ProviderHttp:
             yield self
 
 
-def production_gateway(*, primary=None, fallback=(), env=None):
+def production_gateway(*, primary=None, fallback=(), env=None, extra_rows=()):
     """The worker's RoutedModelGateway over its own catalog file. `primary`/`fallback` add configured routes (the
-    investor_app constructor passes them from OMNI_LOCAL_MODEL_URL / OMNI_EXTERNAL_MODELS_JSON)."""
+    investor_app constructor passes them from OMNI_LOCAL_MODEL_URL / OMNI_EXTERNAL_MODELS_JSON); `extra_rows` adds
+    catalog rows after the file's own (said in each test that uses it)."""
     from omni_prod.model_runtime_config import ModelRuntimeConfig
     from omni_prod.routed_gateway import RoutedModelGateway
-    patch = {**KEYS, **WORKER_ENV, 'OMNI_MODEL_CATALOG_JSON': CATALOG_TEXT, **(env or {})}
+    catalog = json.dumps(json.loads(CATALOG_TEXT) + list(extra_rows)) if extra_rows else CATALOG_TEXT
+    patch = {**KEYS, **WORKER_ENV, 'OMNI_MODEL_CATALOG_JSON': catalog, **(env or {})}
     with mock.patch.dict(os.environ, patch):
         for name in UNSET:
             if name not in (env or {}):

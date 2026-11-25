@@ -32,6 +32,11 @@ class ProviderRoute:
             raise ValueError('declared_quality must be an integer 0..100')
 
 
+class NoIndependentModel(ModelGatewayError):
+    """Every eligible route of a task whose independence is enforced (task_policy.ENFORCED_INDEPENDENCE) served one of
+    its authoring tasks in this build: the call fails before any attempt or reservation."""
+
+
 @dataclass(frozen=True)
 class RouteEvent:
     provider: str
@@ -123,6 +128,8 @@ class RoutedModelGateway:
         # Which catalog routes served which task in this build, so the QA
         # reviewer can prefer a model other than the one that wrote the code.
         self.models_by_task: dict[str, set[str]] = {}
+        # ... and which model ids, so the same model under another catalog name or as a configured route is known too
+        self.model_ids_by_task: dict[str, set[str]] = {}
         # T3: every rejected JSON answer, raw and diagnosed (bounded: the last 10, each up to 200k characters).
         self.rejected_json: list[dict] = []
         self.rejected_json_manifest: list[dict] = []   # every rejection of the build (no raw text): the evidence row
@@ -301,6 +308,7 @@ class RoutedModelGateway:
         if route.endpoint.external:
             self.health.record_success(route.endpoint.name)
         self.models_by_task.setdefault(task or 'general', set()).add(route.endpoint.name)
+        self.model_ids_by_task.setdefault(task or 'general', set()).add(route.endpoint.model)
         self._record(RouteEvent(route.endpoint.name, route.endpoint.external, True, elapsed,
                                 request_id=getattr(usage, 'request_id', None), call_id=call_id,
                                 **self._decision(route, method, reason)))
@@ -487,6 +495,34 @@ class RoutedModelGateway:
         cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=allowance)
         return ProviderRoute(route.endpoint, cost), {**call_kwargs, 'max_tokens': allowance}
 
+    def _independent_routes(self, routes: list, task: str, method: str, call_id: str) -> list:
+        """The reviewer is not the author, ENFORCED for the tasks in task_policy.ENFORCED_INDEPENDENCE (#526 review
+        finding 2: the A7 critic could grade a site its own model wrote). Every candidate -- configured primary, ranked
+        catalog model, configured fallback -- whose endpoint name or model id served one of the task's
+        require_independent_of tasks in this build is dropped with an event. None left: NoIndependentModel, before
+        any attempt or reservation. Every other task is returned unchanged ('review' keeps its soft sort key)."""
+        from .intelligence.task_policy import ENFORCED_INDEPENDENCE, task_class
+        if task not in ENFORCED_INDEPENDENCE:
+            return routes
+        sources = task_class(task, cost_class=self.cost_class).require_independent_of
+        names = set().union(*(self.models_by_task.get(t, set()) for t in sources))
+        ids = set().union(*(self.model_ids_by_task.get(t, set()) for t in sources))
+        kept = []
+        for entry in routes:
+            endpoint = entry[0].endpoint
+            if endpoint.name in names or endpoint.model in ids:
+                self._record(RouteEvent(endpoint.name, endpoint.external, False, 0,
+                                        f'not contacted: it served {"/".join(sources)} in this build and {task} '
+                                        'must be independent of the authors', call_id=call_id,
+                                        **self._decision(entry[0], method, 'reviewer independence')))
+            else:
+                kept.append(entry)
+        if routes and not kept:
+            authors = ', '.join(sorted({entry[0].endpoint.model for entry in routes}))
+            raise NoIndependentModel(f'no model independent of the code authors for {task}: every eligible route '
+                                     f'({authors}) served {"/".join(sources)} in this build')
+        return kept
+
     # Directive 2026-10-09 §10: a build's stop/live-log hook (BuildControl).
     # Runs before any provider is contacted; raising here costs nothing.
     before_call: Callable[[str], None] | None = None
@@ -529,6 +565,7 @@ class RoutedModelGateway:
             self._record(RouteEvent(route.endpoint.name, route.endpoint.external, False, 0,
                                     f'not contacted: {why_not}'[:300], call_id=call_id,
                                     **self._decision(route, method, 'below the task quality floor')))
+        routes = self._independent_routes(routes, task, method, call_id)
         if kwargs.get('images'):
             # 2026-11-15: a call with images goes only to a model with evidence that it reads them (vision_models).
             from .vision_models import accepts_images

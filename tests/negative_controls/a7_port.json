@@ -3,7 +3,8 @@
  "sha256": [
   "tests/test_a7_flag.py",
   "tests/test_a7_review_wrapper.py",
-  "tests/a7_provider_http.py"
+  "tests/a7_provider_http.py",
+  "tests/test_a7_independence.py"
  ],
  "controls": [
   {
@@ -106,6 +107,160 @@
    ],
    "expect_failed": [
     "test_a_gateway_tagged_review_is_not_run_with_the_flag_on_and_nothing_is_contacted"
+   ]
+  },
+  {
+   "id": "NC-C1",
+   "what": "visual_review does not declare which authors it must be independent of.",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "allow_models=('gemini-3.8-flash',), prefer_models=('gemini-3-8-flash',),\n              require_independent_of=('codegen', 'repair', 'modification')),",
+     "new": "allow_models=('gemini-3.8-flash',), prefer_models=('gemini-3-8-flash',)),"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_flash_wrote_the_code_so_a7_is_not_run_and_nothing_is_contacted",
+    "test_the_same_model_under_another_catalog_name_is_excluded_by_its_model_id",
+    "test_a_configured_primary_that_wrote_the_code_is_excluded",
+    "test_a_configured_fallback_that_wrote_the_code_is_excluded"
+   ]
+  },
+  {
+   "id": "NC-C2",
+   "what": "The router does not enforce reviewer independence for visual_review (a sort key at most).",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "ENFORCED_INDEPENDENCE = frozenset({'visual_review'})",
+     "new": "ENFORCED_INDEPENDENCE = frozenset()"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_flash_wrote_the_code_so_a7_is_not_run_and_nothing_is_contacted",
+    "test_the_same_model_under_another_catalog_name_is_excluded_by_its_model_id",
+    "test_a_configured_primary_that_wrote_the_code_is_excluded",
+    "test_a_configured_fallback_that_wrote_the_code_is_excluded"
+   ]
+  },
+  {
+   "id": "NC-C3",
+   "what": "Authors are matched by endpoint name only: the same model under another name or route reviews its own code.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "if endpoint.name in names or endpoint.model in ids:",
+     "new": "if endpoint.name in names:"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_the_same_model_under_another_catalog_name_is_excluded_by_its_model_id",
+    "test_a_configured_primary_that_wrote_the_code_is_excluded",
+    "test_a_configured_fallback_that_wrote_the_code_is_excluded"
+   ]
+  },
+  {
+   "id": "NC-C4",
+   "what": "Only ranked catalog routes are checked: a configured primary or fallback author reviews its own code.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "if endpoint.name in names or endpoint.model in ids:",
+     "new": "if entry[3] is not None and (endpoint.name in names or endpoint.model in ids):"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_a_configured_primary_that_wrote_the_code_is_excluded",
+    "test_a_configured_fallback_that_wrote_the_code_is_excluded"
+   ]
+  },
+  {
+   "id": "NC-C5",
+   "what": "The gateway does not record which model id served each task.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "self.model_ids_by_task.setdefault(task or 'general', set()).add(route.endpoint.model)",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_flash_wrote_the_code_so_a7_is_not_run_and_nothing_is_contacted",
+    "test_the_same_model_under_another_catalog_name_is_excluded_by_its_model_id",
+    "test_a_configured_primary_that_wrote_the_code_is_excluded",
+    "test_a_configured_fallback_that_wrote_the_code_is_excluded"
+   ]
+  },
+  {
+   "id": "NC-C6",
+   "what": "Independence is enforced for 'review' too, before the owner decided it.",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "ENFORCED_INDEPENDENCE = frozenset({'visual_review'})",
+     "new": "ENFORCED_INDEPENDENCE = frozenset({'visual_review', 'review'})"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_review_still_reaches_the_author_when_nothing_else_answers"
+   ]
+  },
+  {
+   "id": "NC-C7",
+   "what": "A route dropped for independence leaves no event.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "**self._decision(entry[0], method, 'reviewer independence')))",
+     "new": "**self._decision(entry[0], method, 'reviewer independence'))) if False else None"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_flash_wrote_the_code_so_a7_is_not_run_and_nothing_is_contacted",
+    "test_the_same_model_under_another_catalog_name_is_excluded_by_its_model_id",
+    "test_a_configured_primary_that_wrote_the_code_is_excluded",
+    "test_a_configured_fallback_that_wrote_the_code_is_excluded"
+   ]
+  },
+  {
+   "id": "NC-C8",
+   "what": "No independent route left fails with an untyped error instead of NoIndependentModel.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "if routes and not kept:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_flash_wrote_the_code_so_a7_is_not_run_and_nothing_is_contacted",
+    "test_the_same_model_under_another_catalog_name_is_excluded_by_its_model_id",
+    "test_a_configured_primary_that_wrote_the_code_is_excluded",
+    "test_a_configured_fallback_that_wrote_the_code_is_excluded"
    ]
   }
  ]

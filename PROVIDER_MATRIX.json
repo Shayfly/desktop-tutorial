@@ -2369,7 +2369,11 @@
     "gemini-3.8-flash"
    ],
    "deny_models": [],
-   "independent_of": [],
+   "independent_of": [
+    "codegen",
+    "repair",
+    "modification"
+   ],
    "deterministic_first": false,
    "prefer_models": [
     "gemini-3-8-flash"

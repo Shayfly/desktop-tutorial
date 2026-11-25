@@ -76,7 +76,8 @@ TASK_CLASSES: dict[str, TaskClass] = {t.key: t for t in (
     # A7 owner directive #523: the staged visual critic uses the measured Gemini vision route.
     # No unapproved provider fallback. A6 text QA keeps its existing review task and policy.
     TaskClass('visual_review', 'A7 review of actual product screenshots', 85, 85,
-              allow_models=('gemini-3.8-flash',), prefer_models=('gemini-3-8-flash',)),
+              allow_models=('gemini-3.8-flash',), prefer_models=('gemini-3-8-flash',),
+              require_independent_of=('codegen', 'repair', 'modification')),
     TaskClass('security_review', 'security review', 85, 85, require_independent_of=('codegen', 'repair', 'modification'),
               prefer_models=QA_STATION),
 )}
@@ -85,6 +86,12 @@ TASK_CLASSES: dict[str, TaskClass] = {t.key: t for t in (
 # 85, preferred) are unchanged; the mandatory 70 equals the catalog minimum
 # quality the worker already enforced (OMNI_MODEL_MIN_QUALITY=70), so builds
 # keep exactly their verified routing while escalation stays explicit.
+
+# The tasks whose require_independent_of the router ENFORCES (routed_gateway: every route that served one of those
+# tasks in this build is dropped; none left = NoIndependentModel). #526 review finding 2: the Gemini critic could grade a
+# site Gemini wrote (codegen's second station model). 'review' keeps it as a soft sort key (ranked_routes) until the
+# owner decides; 'security_review' declares it and is not enforced either.
+ENFORCED_INDEPENDENCE = frozenset({'visual_review'})
 
 
 def task_class(task: str | None, *, cost_class=None) -> TaskClass:
