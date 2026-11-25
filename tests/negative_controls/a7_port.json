@@ -1,0 +1,42 @@
+{
+ "pr": "a7-port",
+ "sha256": [
+  "tests/test_a7_flag.py"
+ ],
+ "controls": [
+  {
+   "id": "NC-D1",
+   "what": "An unknown OMNI_VISUAL_REVIEW_GEMINI value is read as off instead of raising.",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_review_route.py",
+     "old": "    raise ValueError(f'{FLAG}={raw!r} is not a known value",
+     "new": "    return False\n    raise ValueError(f'{FLAG}={raw!r} is not a known value"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_flag.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_and_names_the_value"
+   ]
+  },
+  {
+   "id": "NC-D2",
+   "what": "The A7 route is on by default.",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_review_route.py",
+     "old": "raw = os.getenv(FLAG, '')",
+     "new": "raw = os.getenv(FLAG, '1')"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_flag.py"
+   ],
+   "expect_failed": [
+    "test_unset_and_empty_are_off_and_keep_the_review_task"
+   ]
+  }
+ ]
+}

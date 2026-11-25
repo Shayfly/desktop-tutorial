@@ -9,8 +9,8 @@
    "what": "A7 uses the ordinary QA task even when enabled.",
    "mutations": [
     {
-     "file": "omni_prod/feature_flags.py",
-     "old": "return 'visual_review' if _on('OMNI_VISUAL_REVIEW_GEMINI') else 'review'",
+     "file": "omni_prod/visual_review_route.py",
+     "old": "return 'visual_review' if enabled() else 'review'",
      "new": "return 'review'"
     }
    ],
@@ -27,8 +27,8 @@
    "what": "A7 ignores the rollout flag.",
    "mutations": [
     {
-     "file": "omni_prod/feature_flags.py",
-     "old": "return 'visual_review' if _on('OMNI_VISUAL_REVIEW_GEMINI') else 'review'",
+     "file": "omni_prod/visual_review_route.py",
+     "old": "return 'visual_review' if enabled() else 'review'",
      "new": "return 'visual_review'"
     }
    ],
