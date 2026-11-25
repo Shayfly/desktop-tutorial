@@ -636,11 +636,17 @@ class RoutedModelGateway:
                                 # Same model, smaller output allowance that fits: one attempt.
                                 f_route, f_kwargs = fitted
                                 try:
-                                    return self._attempt(f_route, method, f_kwargs,
-                                                         f'{why}; output allowance cut to {f_kwargs["max_tokens"]} tokens '
-                                                         'to fit the remaining budget',
-                                                         task=task, option=option, rank=rank, candidate_set=candidate_set,
-                                                         call_id=call_id)
+                                    fitted_result = self._attempt(f_route, method, f_kwargs,
+                                                                  f'{why}; output allowance cut to {f_kwargs["max_tokens"]} '
+                                                                  'tokens to fit the remaining budget',
+                                                                  task=task, option=option, rank=rank,
+                                                                  candidate_set=candidate_set, call_id=call_id)
+                                    if validate is not None:
+                                        # T6 (#455): the reduced answer is checked like every other answer. An unusable
+                                        # one is a failure of this route (below) and the next route is tried; it was
+                                        # returned unchecked.
+                                        validate(fitted_result)
+                                    return fitted_result
                                 except Exception as fitted_exc:
                                     last_error = fitted_exc
                                     if isinstance(fitted_exc, AttemptLedgerUnavailable):

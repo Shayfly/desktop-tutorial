@@ -1,0 +1,26 @@
+{
+ "pr": "fitted-answer-validated",
+ "sha256": [
+  "tests/test_fitted_answer_validated.py",
+  "tests/a7_provider_http.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "The reduced-output (fitted) answer is returned without the caller's validate (#455 T6).",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "validate(fitted_result)",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_fitted_answer_validated.py"
+   ],
+   "expect_failed": [
+    "test_an_unusable_fitted_answer_moves_on_to_the_next_route"
+   ]
+  }
+ ]
+}

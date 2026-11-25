@@ -50,8 +50,9 @@ class _Response:
 
 
 class ProviderHttp:
-    def __init__(self, answer: dict | None = None, broken=(), broken_hosts=()):
+    def __init__(self, answer: dict | None = None, broken=(), broken_hosts=(), answers: dict | None = None):
         self.answer = ANSWER if answer is None else answer
+        self.answers = dict(answers or {})                    # model -> its own answer (else `answer`)
         self.broken = set(broken)                             # models that answer prose
         self.broken_hosts = set(broken_hosts)                 # every model behind these hosts answers prose
         self.calls: list[tuple[str, str, bool]] = []          # (host, model, images were sent)
@@ -63,7 +64,7 @@ class ProviderHttp:
         images = any(isinstance(m.get('content'), list) for m in body['messages'])
         self.calls.append((host, model, images))
         prose = model in self.broken or host in self.broken_hosts
-        text = 'Here is my review in prose.' if prose else json.dumps(self.answer)
+        text = 'Here is my review in prose.' if prose else json.dumps(self.answers.get(model, self.answer))
         if req.full_url.endswith('/messages'):
             return _Response({'model': model, 'content': [{'type': 'text', 'text': text}], 'stop_reason': 'end_turn',
                               'usage': {'input_tokens': 900, 'output_tokens': 40}})
