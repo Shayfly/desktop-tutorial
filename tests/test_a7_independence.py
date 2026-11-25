@@ -5,7 +5,9 @@ visual_review did not declare it. codegen's second station model is gemini-3-8-f
 a site Gemini wrote. Now visual_review declares codegen/repair/modification and the router ENFORCES it
 (task_policy.ENFORCED_INDEPENDENCE): every candidate -- configured primary, ranked catalog model, configured fallback --
 whose endpoint name or model id served one of those tasks in this build is dropped with an event, and with none left
-the call raises NoIndependentModel before any attempt or reservation. 'review' is unchanged (owner decision pending).
+the router's A7 step raises NoIndependentModel before any attempt or reservation. Since 2026-11-25 the router then
+serves the call exactly as with the flag off (task 'review') and records why (tests/test_a7_build_limits.py): A7 itself
+is never attempted on an author. 'review' is unchanged (owner decision pending).
 
 Real path: the worker's RoutedModelGateway over infra/worker-host/model-catalog.json (tests/a7_provider_http.py); the
 authoring call goes through the real TaskTaggedGateway and router, so the author is RECORDED by the router itself, not
@@ -23,7 +25,7 @@ from omni_prod.attempt_ledger import TaskTaggedGateway
 from omni_prod.design_review import DesignCritic
 from omni_prod.g_apple import reviewers
 from omni_prod.model_gateway import ModelEndpoint
-from omni_prod.routed_gateway import NoIndependentModel, ProviderRoute
+from omni_prod.routed_gateway import ProviderRoute
 from omni_prod.visual_review_route import review_gateway
 from tests.a7_provider_http import (CATALOG_TEXT, GEMINI_HOST, IMAGE, ProviderHttp, a7_flag, production_gateway,
                                     task_types)
@@ -39,19 +41,21 @@ def author(routed, task='codegen'):
     return TaskTaggedGateway(routed, task).complete_json(**CALL)
 
 
-def snapshot(routed, http):
-    return len(http.calls), len(routed.recorder.records), routed.state.external_calls, routed.state.external_spend_usd
-
-
 class TheCriticIsNeverTheAuthor(unittest.TestCase):
     def assert_no_independent_model(self, routed, http):
-        before = snapshot(routed, http)
+        """A7 is never attempted on an author: no visual_review attempt (so no reservation for it); the call is served
+        by the review route, as with the flag off, and the reason is the router's NoIndependentModel."""
+        before = len(routed.recorder.records)
         with a7_flag('1'):
-            with self.assertRaises(NoIndependentModel) as caught:
-                routed.complete_json(**CALL, task='visual_review', images=(IMAGE,))
-        # before any attempt or reservation: no request, no attempt record, nothing authorized
-        self.assertEqual(snapshot(routed, http), before)
-        return caught.exception
+            routed.complete_json(**CALL, task='visual_review', images=(IMAGE,))
+        new = routed.recorder.records[before:]
+        self.assertTrue(new)
+        self.assertEqual({r.task_type for r in new}, {'review'})
+        self.assertTrue(routed.last_visual_fallback.startswith(
+            'every visual_review model wrote code in this build (no model independent of the code authors for '
+            'visual_review'), routed.last_visual_fallback)
+        self.assertEqual([e.reason for e in routed.events].count('visual review served by the review route'), 1)
+        return routed.last_visual_fallback
 
     def test_flash_wrote_the_code_so_a7_is_not_run_and_nothing_is_contacted(self):
         routed = production_gateway()
@@ -59,21 +63,20 @@ class TheCriticIsNeverTheAuthor(unittest.TestCase):
             author(routed)
             self.assertEqual(routed.models_by_task['codegen'], {'gemini-3-8-flash'})
             self.assertEqual(routed.model_ids_by_task['codegen'], {'gemini-3.8-flash'})
-            error = self.assert_no_independent_model(routed, http)
-            self.assertIn('gemini-3.8-flash', str(error))
+            why = self.assert_no_independent_model(routed, http)
+            self.assertIn('every eligible route (gemini-3.8-flash) served codegen/repair/modification', why)
             dropped = [e for e in routed.events if e.reason == 'reviewer independence']
             self.assertEqual([(e.provider, e.ok) for e in dropped], [('gemini-3-8-flash', False)])
             self.assertIn('must be independent of the authors', dropped[0].error)
-            # both production call sites turn it into NOT_RUN with the reason, and contact nobody
-            before = snapshot(routed, http)
+            # both production call sites: never A7 on the author; served as with the flag off, and the reason recorded
+            before = len(routed.recorder.records)
             with a7_flag('1'):
                 critic = DesignCritic(review_gateway(routed)).review(spec=SimpleNamespace(), shots=SHOTS)
                 apple = reviewers.review(review_gateway(routed), 'brand_category', SHOTS, business='קפה נחמה')
-            self.assertEqual(snapshot(routed, http), before)
+            self.assertEqual({r.task_type for r in routed.recorder.records[before:]}, {'review'})
         for result in (critic, apple):
-            self.assertEqual(result['status'], 'NOT_RUN')
-            self.assertTrue(result['reason'].startswith('NoIndependentModel: no model independent of the code authors'),
-                            result['reason'])
+            self.assertEqual(result['status'], 'REVIEWED', result)
+            self.assertTrue(result['route_fallback'].startswith('every visual_review model wrote code in this build'))
 
     def test_sonnet_wrote_the_code_so_gemini_reviews(self):
         routed = production_gateway()
@@ -85,6 +88,21 @@ class TheCriticIsNeverTheAuthor(unittest.TestCase):
         self.assertEqual(review['status'], 'REVIEWED', review)
         self.assertEqual(http.calls[-1], (GEMINI_HOST, 'gemini-3.8-flash', True))
         self.assertEqual(task_types(routed), ['codegen', 'visual_review'])
+
+    def test_every_a7_call_of_a_build_is_served_not_only_the_first(self):
+        # a build makes several A7 calls on one gateway per round (both G-APPLE reviewers, the design critic) and more
+        # in later rounds: serving visual_review does not make Gemini an author of the code
+        routed = production_gateway()
+        with ProviderHttp().serving() as http:
+            author(routed)
+            with a7_flag('1'):
+                results = [reviewers.review(review_gateway(routed), name, SHOTS, business='קפה נחמה')
+                           for name in reviewers.REVIEWERS * 2]
+                results.append(DesignCritic(review_gateway(routed)).review(spec=SimpleNamespace(), shots=SHOTS))
+        self.assertEqual([r['status'] for r in results], ['REVIEWED'] * 5)
+        self.assertEqual(task_types(routed), ['codegen'] + ['visual_review'] * 5)
+        self.assertEqual(http.models[1:], ['gemini-3.8-flash'] * 5)
+        self.assertEqual(routed.visual_review_fallbacks, [])
 
     def test_the_same_model_under_another_catalog_name_is_excluded_by_its_model_id(self):
         # fixture: one more catalog row, the same model id behind another endpoint name and host

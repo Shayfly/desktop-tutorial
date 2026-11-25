@@ -9,6 +9,7 @@ import time
 from .model_gateway import (ModelEndpoint, OpenAICompatibleGateway, ModelGatewayError, ModelHTTPError,
                             ProviderQuotaUnavailable, quota_exhausted, provider_quota_depleted)
 from .model_policy import ModelUsePolicy, ModelUseState, authorize_model_call
+from .model_policy import ModelPolicyViolation
 from .provider_usage import ProviderUsageLedger
 from .model_router import RoutingPolicy, estimated_cost
 from .attempt_ledger import (AttemptLedgerUnavailable, AttemptRecord, AttemptRecorder, content_version, metered_cost,
@@ -32,9 +33,18 @@ class ProviderRoute:
             raise ValueError('declared_quality must be an integer 0..100')
 
 
-class NoIndependentModel(ModelGatewayError):
+class NoEligibleRoute(ModelGatewayError):
+    """No candidate route is left for the task, before any provider was contacted for this call."""
+
+
+class NoIndependentModel(NoEligibleRoute):
     """Every eligible route of a task whose independence is enforced (task_policy.ENFORCED_INDEPENDENCE) served one of
     its authoring tasks in this build: the call fails before any attempt or reservation."""
+
+
+class RouteBudgetExhausted(ModelPolicyViolation):
+    """Every route of the call was passed over because its worst case does not fit the remaining budget (or was already
+    closed): no provider answered it. Raised with the same message as before ('external model budget exceeded')."""
 
 
 @dataclass(frozen=True)
@@ -130,6 +140,9 @@ class RoutedModelGateway:
         self.models_by_task: dict[str, set[str]] = {}
         # ... and which model ids, so the same model under another catalog name or as a configured route is known too
         self.model_ids_by_task: dict[str, set[str]] = {}
+        # A7: every visual_review call this build served by the review route instead, with its reason
+        self.visual_review_fallbacks: list[str] = []
+        self.class_excluded: dict = {}
         # T3: every rejected JSON answer, raw and diagnosed (bounded: the last 10, each up to 200k characters).
         self.rejected_json: list[dict] = []
         self.rejected_json_manifest: list[dict] = []   # every rejection of the build (no raw text): the evidence row
@@ -159,6 +172,8 @@ class RoutedModelGateway:
         self.cost_class = _as_cost_class(cost_class)
         catalog = self.ranked
         before = [m.endpoint.name for m in catalog]
+        self.class_unrestricted = unrestricted
+        self.class_excluded = {}                   # endpoint name -> the catalog entry the class ceiling dropped
         if unrestricted:
             self.task_only = {}
             return {'cost_class': self.cost_class.value, 'allowed_models': before, 'excluded_models': [],
@@ -170,6 +185,8 @@ class RoutedModelGateway:
                           if m.endpoint.name in task_only
                           and not m5_model_allowed(self.cost_class, m.option.output_per_million)}
         kept = [m.endpoint.name for m in self.ranked if m.endpoint.name not in self.task_only]
+        routable = {m.endpoint.name for m in self.ranked}
+        self.class_excluded = {m.endpoint.name: m for m in catalog if m.endpoint.name not in routable}
         return {'cost_class': self.cost_class.value, 'allowed_models': kept,
                 'excluded_models': [n for n in before if n not in kept and n not in self.task_only],
                 'task_only_models': {k: sorted(v) for k, v in self.task_only.items()}}
@@ -528,9 +545,65 @@ class RoutedModelGateway:
     before_call: Callable[[str], None] | None = None
     # Called after a provider attempt is written ahead (worker: flush the ledger).
     on_attempt_start: Callable[[], None] | None = None
+    # A7: why the last visual_review call was served by the review route (None: it was not), for the reviewer's evidence
+    last_visual_fallback: str | None = None
+    class_unrestricted = False
 
     def _route(self, method: str, kwargs: dict, task: str = 'general', validate: Callable | None = None,
                call_id: str | None = None):
+        if task == 'visual_review':
+            return self._visual_review(method, kwargs, validate, call_id)
+        return self._route_task(method, kwargs, task, validate, call_id)
+
+    def _visual_review(self, method: str, kwargs: dict, validate: Callable | None, call_id: str | None):
+        """A7 within the build's own limits (2026-11-25: turning OMNI_VISUAL_REVIEW_GEMINI on never costs a build a
+        review it gets today). visual_review is tried first, under its own policy (task_policy: gemini-3.8-flash only,
+        never a model that wrote this build's code). When THIS build cannot serve it -- its cost class excludes the
+        model, every allowed model wrote the code, or the model does not fit the remaining budget -- no provider has
+        been contacted for it, and the call is made exactly as with the flag off (task 'review'). The fallback and its
+        reason, naming the class and its ceiling, are recorded: a RouteEvent, visual_review_fallbacks, and
+        last_visual_fallback for the reviewer's own evidence. A configuration error (no screenshots, no vision
+        evidence, the model not in the catalog) and a provider failure are not fallbacks: they stay loud, as before."""
+        call_id = call_id or new_call_id()      # one id for the A7 try and, after a fallback, the review call
+        self.last_visual_fallback = None
+        try:
+            return self._route_task(method, kwargs, 'visual_review', validate, call_id)
+        except NoIndependentModel as exc:
+            why = f'every visual_review model wrote code in this build ({exc})'
+        except RouteBudgetExhausted:
+            why = 'the visual_review model does not fit the remaining budget'
+        except NoEligibleRoute:
+            excluded = self._class_excluded_for('visual_review')
+            if not excluded:
+                raise
+            why = 'the cost class excludes ' + ', '.join(excluded)
+        why = f'{why}; {self._class_text()}; served by the review route, as with OMNI_VISUAL_REVIEW_GEMINI off'
+        self.last_visual_fallback = why
+        self.visual_review_fallbacks.append(why)
+        self._record(RouteEvent('visual_review', False, False, 0, f'fallback: {why}'[:300], call_id=call_id,
+                                call=method, reason='visual review served by the review route'))
+        return self._route_task(method, kwargs, 'review', validate, call_id)
+
+    def _class_excluded_for(self, task: str) -> list[str]:
+        """The task's allowed models that this build's cost class dropped from its catalog, with their output price."""
+        from .intelligence.task_policy import task_class
+        allowed = set(task_class(task, cost_class=self.cost_class).allow_models)
+        return [f'{name} ({m.option.model}, ${m.option.output_per_million}/M output tokens)'
+                for name, m in sorted(self.class_excluded.items())
+                if m.option.model in allowed or m.endpoint.model in allowed]
+
+    def _class_text(self) -> str:
+        from .pricing import M5_CLASS_MAX_OUTPUT_PER_MILLION
+        if self.cost_class is None:
+            return 'cost class not bound (no output ceiling applied)'
+        if self.class_unrestricted:
+            return f'cost class {self.cost_class.value}, unrestricted account (no output ceiling applied)'
+        ceiling = M5_CLASS_MAX_OUTPUT_PER_MILLION.get(self.cost_class)
+        return (f'cost class {self.cost_class.value} (output ceiling '
+                + ('none' if ceiling is None else f'${ceiling}/M tokens') + ')')
+
+    def _route_task(self, method: str, kwargs: dict, task: str = 'general', validate: Callable | None = None,
+                    call_id: str | None = None):
         if task == 'visual_review' and not kwargs.get('images'):
             raise ModelGatewayError('visual_review requires actual screenshots')
         # A caller that prices this call names it; any other caller (a build) gets a fresh id per call.
@@ -575,12 +648,12 @@ class RoutedModelGateway:
                 self._record(RouteEvent(route.endpoint.name, route.endpoint.external, False, 0,
                                         'not contacted: no evidence this model reads images (vision_models)',
                                         call_id=call_id, **self._decision(route, method, 'images need a vision model')))
-            if not routes:
-                raise ModelGatewayError('no vision-capable model route for a call with images (eligible: '
-                                        + ', '.join(r[0].endpoint.model for r in blind) + '; none in vision_models)')
+            if blind and not routes:     # an empty list here is no route at all, said by the line below, not 'no vision'
+                raise NoEligibleRoute('no vision-capable model route for a call with images (eligible: '
+                                      + ', '.join(r[0].endpoint.model for r in blind) + '; none in vision_models)')
         if not routes:
             detail = '; '.join(f'{r.endpoint.model}: {w}' for r, w in refused)
-            raise ModelGatewayError('no eligible model route for this request' + (f' ({detail})' if detail else ''))
+            raise NoEligibleRoute('no eligible model route for this request' + (f' ({detail})' if detail else ''))
         candidate_set = [{'name': r.endpoint.name, 'model': r.endpoint.model,
                           'max_cost_usd': str(r.max_estimated_cost_usd)} for r, _, _, _ in routes]
         from .model_policy import ModelPolicyViolation
@@ -688,7 +761,7 @@ class RoutedModelGateway:
                     delay = self.retry_delays[min(retry, len(self.retry_delays) - 1)]
                     self.sleep(min(self.max_retry_delay, hint if hint is not None else delay))
         if budget_skips and all('remaining budget' in f or 'skipped' in f for f in failures):
-            raise ModelPolicyViolation('external model budget exceeded')
+            raise RouteBudgetExhausted('external model budget exceeded')
         if self.depleted_routes:
             # This is emitted only when no route served the request. A quota
             # failure in one provider does NOT prevent a valid fallback.

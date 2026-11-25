@@ -65,7 +65,7 @@ def review(gateway, name: str, shots: dict, *, business: str = '') -> dict:
     if name == 'brand_category':
         user['business'] = (business or '')[:1500]
     kwargs = dict(system=SYSTEM[name], user=json.dumps(user, ensure_ascii=False), max_tokens=1800, images=images)
-    from ..visual_review_route import refusal, visual_review_task
+    from ..visual_review_route import refusal, route_fallback, visual_review_task
     task = visual_review_task()
     why_not = refusal(gateway, task)
     if why_not:
@@ -74,9 +74,19 @@ def review(gateway, name: str, shots: dict, *, business: str = '') -> dict:
         data = gateway.complete_json(task=task, **kwargs) if getattr(gateway, 'accepts_task_tag', False) \
             else gateway.complete_json(**kwargs)
     except Exception as exc:
+        from ..routed_gateway import RouteBudgetExhausted
+        if isinstance(exc, RouteBudgetExhausted):
+            # G-APPLE is advisory and runs last: no route fits the remaining budget, so this reviewer did not run.
+            # It never fails a build whose checks passed (2026-11-25); the next paid step still stops on the budget.
+            fallback = route_fallback(gateway, task)
+            return {**base, **({'route_fallback': fallback} if fallback else {}), 'status': 'NOT_RUN',
+                    'reason': f'{type(exc).__name__}: {exc}'[:300]}
         from ..verification_verdict import reraise_control
         reraise_control(exc)                   # a cancel, a deadline or a budget stop ends the build
         return {**base, 'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
+    fallback = route_fallback(gateway, task)
+    if fallback:                               # A7 had no route in this build: served as with the flag off, and said
+        base['route_fallback'] = fallback
     if not isinstance(data, dict) or not isinstance(data.get('findings'), list):
         return {**base, 'status': 'NOT_RUN', 'reason': 'the answer is not {"findings": [...]}'}
     findings = []

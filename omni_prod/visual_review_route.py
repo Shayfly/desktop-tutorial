@@ -45,6 +45,15 @@ def review_gateway(gateway):
     return TaskTaggedGateway(getattr(gateway, '_inner', gateway), visual_review_task())
 
 
+def route_fallback(gateway, task: str) -> str | None:
+    """Why the router served this visual_review call by the review route (RoutedModelGateway.last_visual_fallback:
+    the build's cost class, its authors or its budget left visual_review no route), None when it did not."""
+    if task != 'visual_review':
+        return None
+    why = getattr(gateway, 'last_visual_fallback', None)
+    return why if isinstance(why, str) and why else None
+
+
 def refusal(gateway, task: str) -> str | None:
     """Why `gateway` would not bring the task 'visual_review' to the router; None when it would, or for another task.
 

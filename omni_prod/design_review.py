@@ -58,7 +58,7 @@ class DesignCritic:
             'screenshots': [v for v in ('desktop', 'mobile') if shots.get(v)],
         }
         kwargs = dict(system=_SYSTEM, user=json.dumps(payload, ensure_ascii=False), max_tokens=2500, images=images)
-        from .visual_review_route import refusal, visual_review_task
+        from .visual_review_route import refusal, route_fallback, visual_review_task
         task = visual_review_task()
         why_not = refusal(self.gateway, task)
         if why_not:
@@ -84,8 +84,12 @@ class DesignCritic:
         except (TypeError, ValueError):
             score = None
         usage = getattr(self.gateway, 'last_usage', None)
-        return self._record({'status': 'REVIEWED', 'score': score, 'summary': str(data.get('summary', ''))[:300],
-                             'findings': findings, 'model': getattr(usage, 'model', None)})
+        review = {'status': 'REVIEWED', 'score': score, 'summary': str(data.get('summary', ''))[:300],
+                  'findings': findings, 'model': getattr(usage, 'model', None)}
+        fallback = route_fallback(self.gateway, task)
+        if fallback:                       # A7 had no route in this build: served as with the flag off, and said
+            review['route_fallback'] = fallback
+        return self._record(review)
 
     def _record(self, review: dict) -> dict:
         review['round'] = len(self.reviews) + 1
