@@ -1,11 +1,8 @@
 """A7 uses its own measured vision route, with the existing plan review cap."""
 import unittest
-from decimal import Decimal
 from types import SimpleNamespace
 from unittest import mock
 
-from omni_prod.agent_os.recorder import PlanBoundRecorder, PlanViolation
-from omni_prod.agent_os.runtime import RuntimeViolation
 from omni_prod.design_review import DesignCritic
 from omni_prod.g_apple import reviewers
 from omni_prod.model_gateway import ModelGatewayError
@@ -65,41 +62,18 @@ class A7Routing(unittest.TestCase):
         self.assertEqual(contacted, [('gemini-3.8-flash', True)])
 
 
-class SharedReviewBudget(unittest.TestCase):
-    def recorder(self, spend):
-        rec = PlanBoundRecorder(object(), 'bld_a7', plan={'tasks': []}, enforce=True)
-        rec.by_stage = {'review': 'review-task'}
-        rec.cost_source = lambda: spend
-        rec.rt = mock.Mock()
-        return rec
+class TheRecorderKnowsTheA7Agent(unittest.TestCase):
+    """The shared A6+A7 review budget is tested on the real AgentRuntime (tests/test_plan_driven_execution.py, PostgreSQL,
+    run by the intake-budget-pg job): a Mock in place of the runtime proved nothing at the money boundary (AGENTS.md
+    rule 2). Here, without a database: the runtime's own permission engine accepts every agent the recorder names."""
 
-    def test_a6_and_a7_charge_the_sum_once_across_rounds(self):
-        spend = {'review': Decimal('.02'), 'visual_review': Decimal('.03')}
-        rec = self.recorder(spend)
-        rec._charge()
-        rec._charge()
-        spend['visual_review'] += Decimal('.01')
-        rec._charge()
-        self.assertEqual([c.args for c in rec.rt.charge.call_args_list],
-                         [('review-task', Decimal('.05')), ('review-task', Decimal('.01'))])
-        self.assertEqual(rec.charged['review-task'], Decimal('.06'))
-
-    def test_shared_cap_violation_is_sticky(self):
-        rec = self.recorder({'review': Decimal('.03'), 'visual_review': Decimal('.03')})
-        def charge(tid, delta, **kw):
-            if delta > Decimal('.05'):
-                raise RuntimeViolation('review budget exceeded')
-        rec.rt.charge.side_effect = charge
-        with self.assertRaises(PlanViolation):
-            rec._charge()
-        with self.assertRaises(PlanViolation):
-            rec.raise_if_violated()
-
-    def test_visual_call_cannot_bypass_verification_admission(self):
-        rec = self.recorder({})
-        with self.assertRaisesRegex(PlanViolation, 'outside an admitted verification'):
-            rec.on_model('visual_review')
-        self.assertTrue(rec.violation)
+    def test_every_model_task_maps_to_an_agent_the_runtime_knows(self):
+        from omni_prod.agent_os.recorder import MODEL_TASK_AGENT
+        from omni_prod.agent_os.runtime import PermissionEngine
+        for task, (agent, skills) in MODEL_TASK_AGENT.items():
+            with self.subTest(task=task):
+                PermissionEngine.check(agent, skills)                 # raises RuntimeViolation for an unknown agent
+        self.assertEqual(MODEL_TASK_AGENT['visual_review'][0], MODEL_TASK_AGENT['review'][0])
 
 
 if __name__ == '__main__':

@@ -22,7 +22,9 @@ MODEL_TASK_AGENT = {
     'codegen': ('coding_agent', ('file_create',)),
     'repair': ('repair_agent', ('minimal_patch_generation', 'repair_execution')),
     'review': ('code_review_agent', ('xss_check',)),
-    'visual_review': ('brand_design_director', ()),
+    # A7: the runtime's review agent (agent_os.agents); 'brand_design_director' is only in agent_catalog.py, so the runtime
+    # refused it ('unknown agent') and an A7 call left no task. No skill: xss_check is the text review's, not A7's.
+    'visual_review': ('code_review_agent', ()),
     'modification': ('product_evolution_agent', ('file_modify',)),
     'classification': ('product_evolution_agent', ()),
 }

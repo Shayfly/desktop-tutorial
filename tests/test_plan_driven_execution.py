@@ -237,6 +237,60 @@ class PlanGovernedBuildTests(unittest.TestCase):
         with self.assertRaises(PlanViolation):
             rec.on_model('review')
 
+    # ------------------------------------------- A7: one review task, two model task types (real AgentRuntime)
+    def test_review_and_visual_review_add_up_on_the_one_review_task(self):
+        rec = self.recorder()
+        holder = {}
+        engine, gw = self.engine(rec, fail_first=1, inner=lambda: holder['gw'].call('visual_review', '0.003'))
+        holder['gw'] = gw
+        self.assertEqual(engine.build('p').status, 'ready')
+        t15 = self.tasks(rec)['T15']
+        self.assertEqual(Decimal(str(t15['cost_usd'])), Decimal('0.016'))       # two runs x (0.005 review + 0.003 A7)
+        self.assertEqual(t15['evidence']['charged_task_types'], ['review', 'visual_review'])
+        self.assertIsNone(rec.violation)
+
+    def test_review_and_visual_review_together_cross_the_shared_review_cap(self):
+        from omni_prod.agent_os.recorder import PlanViolation
+        rec = self.recorder()
+        holder = {}
+
+        def both():                      # each alone (0.03) is under the plan's review cap (0.05); together they are not
+            holder['gw'].call('review', '0.03')
+            holder['gw'].call('visual_review', '0.03')
+        engine, gw = self.engine(rec, review=False, inner=both)
+        holder['gw'] = gw
+        with self.assertRaises(PlanViolation):
+            engine.build('p')
+        t15 = self.tasks(rec)['T15']
+        self.assertEqual(t15['state'], 'BLOCKED')
+        self.assertIn('budget', t15['evidence']['blocked'])
+        with self.assertRaises(PlanViolation):
+            rec.raise_if_violated()                    # sticky
+
+    def test_visual_review_only_inside_an_admitted_verification_run(self):
+        from omni_prod.agent_os.recorder import PlanViolation
+        rec = self.recorder(); rec.start(from_brief=True)
+        rec.on_model('architecture'); rec.on_model('codegen')
+        with self.assertRaises(PlanViolation):
+            rec.on_model('visual_review')
+        self.assertIn('outside an admitted verification', rec.violation)
+
+    def test_the_build_recorder_records_an_a7_call_as_the_runtime_review_agent(self):
+        # the reactive recorder (no plan bound): flag on, A7 calls arrive as 'visual_review'; the runtime must know the
+        # agent, or the open task is closed and A7 leaves no task row (2026-11-25: 'brand_design_director' was refused)
+        from omni_prod.agent_os.recorder import BuildAgentRecorder
+        for task in ('review', 'visual_review'):
+            with self.subTest(task=task):
+                rec = BuildAgentRecorder(self.pool, f'bld_{uuid.uuid4().hex}')
+                rec.start(from_brief=False)
+                rec.on_model('codegen')
+                with self.assertNoLogs('omni_prod.agent_os.recorder', level='WARNING'):
+                    rec.on_model(task)
+                agents = {r['agent_key']: r['state'] for r in self.rt.tasks(rec.run_id)}
+                self.assertEqual(agents.get('coding_agent'), 'SUCCEEDED')
+                self.assertEqual(agents.get('code_review_agent'), 'RUNNING')
+                self.assertEqual(rec.current[1], 'code_review_agent')
+
     def test_a_violation_swallowed_by_a_caller_still_fails_the_build(self):
         from omni_prod.agent_os.recorder import PlanViolation
         rec = self.recorder()
