@@ -1,3 +1,11 @@
+# 2026-11-25 — A7 port of #526 with its review fixes; the flag stays OFF (Claude Code; local branch, not pushed)
+
+- Branch `claude/practical-hopper-oi3qj2-a7-port` on main `9628dcd`: #526's content (cherry-pick of c683004) plus four fixes. NOT LIVE: OMNI_VISUAL_REVIEW_GEMINI is off by default and nothing here turns it on.
+- Bug in #526 (review finding 1): TaskTaggedGateway replaces its caller's task, and all three production sites wrapped A7 with 'review', so with the flag on A7 still routed as 'review'. One wrapper builder (`visual_review_route.review_gateway`) now serves the design critic, the worker's G-APPLE and the rehearsal's G-APPLE; a gateway that would send another task is NOT_RUN with the reason.
+- Finding 2: visual_review declares, and the router ENFORCES, independence from codegen/repair/modification (endpoint name or model id; configured primary, ranked and fallback routes); none left = NoIndependentModel before any attempt or reservation. 'review' unchanged (owner decision pending). Finding 3: the A7 flag is read strictly, outside feature_flags.py (an unknown value raises). #455 T6: the fitted (reduced-output) answer is validated like every other answer.
+- Evidence (local, this container): the 4 new test files 20 passed (24 subtests), with #526's test 29 passed; 41 control sets touching the diff 320/320 PASS (settle-computed is pg-only: not run here); full suite 4822 passed, 252 skipped, 4 failed only under xdist (execnet DumpError) and pass alone; the same 4 fail on origin/main in the same run; no failure on the branch that main lacks. deletions_declared: 10 files, each declared (670 -> 680 records).
+- Not done: push, PR, CI, independent review. No paid call, no database, no live canary. The declarations carry reviewer "shai" typed by Claude on the 2026-11-16 standing grant: the owner confirms.
+
 # 2026-11-25 — Skills #525 follow-up declarations approved by the owner (Codex, HOLD for CI and independent review)
 
 - Shai approved the six-path source identity declaration and exact intake deletion digest `e7d7be5a4c04c90ca07719c7e49a74657d680e34c0837a3717be2f35679c7ac8` for candidate `e1c8a7d77fbb96a844d2947d8a6749e3024fd2ec`. The authorization covers these two declarations.
