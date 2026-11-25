@@ -58,10 +58,11 @@ class DesignCritic:
             'screenshots': [v for v in ('desktop', 'mobile') if shots.get(v)],
         }
         kwargs = dict(system=_SYSTEM, user=json.dumps(payload, ensure_ascii=False), max_tokens=2500, images=images)
-        from .visual_review_route import visual_review_task
+        from .visual_review_route import refusal, visual_review_task
         task = visual_review_task()
-        if task == 'visual_review' and not getattr(self.gateway, 'accepts_task_tag', False):
-            return self._record({'status': 'NOT_RUN', 'reason': 'gateway cannot enforce the visual review route'})
+        why_not = refusal(self.gateway, task)
+        if why_not:
+            return self._record({'status': 'NOT_RUN', 'reason': why_not})
         try:
             if getattr(self.gateway, 'accepts_task_tag', False):
                 data = self.gateway.complete_json(task=task, **kwargs)
@@ -120,7 +121,7 @@ def install_design_critic(engine, request: dict, prompt: str) -> bool:
     gateway = getattr(getattr(engine, 'repairer', None), 'gateway', None)
     if target is None or gateway is None:
         return False
-    from .attempt_ledger import TaskTaggedGateway
-    inner = getattr(gateway, '_inner', gateway)
-    target.design_critic = DesignCritic(TaskTaggedGateway(inner, 'review'), request_text=prompt)
+    # A7: the wrapper's own task is the one the router sees ('visual_review' when OMNI_VISUAL_REVIEW_GEMINI is on)
+    from .visual_review_route import review_gateway
+    target.design_critic = DesignCritic(review_gateway(gateway), request_text=prompt)
     return True

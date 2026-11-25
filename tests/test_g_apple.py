@@ -206,7 +206,8 @@ class TheGate(unittest.TestCase):
         for earlier in ('install_asset_marker_gate(engine)', 'install_asset_plan(engine', 'install_runtime_load(engine)',
                         'install_main_image(engine', "install_skill_gate(engine, 'G5')"):
             self.assertLess(worker.index(earlier), at, earlier)
-        rest = worker[worker.index("'review'))", at):worker.index("_report_phase(jobs, build_id, 'GENERATING'")]
+        rest = worker[worker.index('gateway=review_gateway(gateway))', at):
+                      worker.index("_report_phase(jobs, build_id, 'GENERATING'")]
         self.assertNotIn('install', rest)                                  # nothing is installed after it
         self.assertIn("evidence['g_apple'] = apple_gate_report(engine)", worker)
         self.assertIn('install_apple_gate(engine, prompt=prompt', (ROOT / 'omni_prod' / 'rehearsal.py').read_text(encoding='utf-8'))

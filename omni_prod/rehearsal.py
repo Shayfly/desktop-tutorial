@@ -120,10 +120,9 @@ def run(prompt: str) -> dict:
         report['skill_gates_error'] = f'{type(exc).__name__}: {exc}'[:300]
     # G-APPLE, last, right before the build: the design contract goes into the prompt, as in a customer's build.
     try:
-        from .attempt_ledger import TaskTaggedGateway
         from .g_apple import install as install_apple_gate
-        prompt = install_apple_gate(engine, prompt=prompt,
-                                    gateway=TaskTaggedGateway(getattr(gateway, '_inner', gateway), 'review'))
+        from .visual_review_route import review_gateway   # A7: the wrapper's task is the one the router sees
+        prompt = install_apple_gate(engine, prompt=prompt, gateway=review_gateway(gateway))
     except Exception as exc:
         report['g_apple_error'] = f'{type(exc).__name__}: {exc}'[:300]
     try:

@@ -32,3 +32,29 @@ def enabled() -> bool:
 def visual_review_task() -> str:
     """The router task of the A7 reviewers: 'visual_review' when the flag is on, else the existing 'review'."""
     return 'visual_review' if enabled() else 'review'
+
+
+def review_gateway(gateway):
+    """The gateway every production site gives the A7 reviewers: the design critic (design_review.install_design_critic)
+    and G-APPLE in a customer's build (worker_tasks._run_live_build_job) and in the rehearsal (rehearsal.run).
+
+    TaskTaggedGateway REPLACES the caller's task with its own (attempt_ledger.TaskTaggedGateway.complete_json), so the
+    reviewers' own task never reaches the router. #526 wrapped them with 'review' at all three sites, and with the flag
+    on A7 still routed as 'review'. The wrapper itself carries the A7 task."""
+    from .attempt_ledger import TaskTaggedGateway
+    return TaskTaggedGateway(getattr(gateway, '_inner', gateway), visual_review_task())
+
+
+def refusal(gateway, task: str) -> str | None:
+    """Why `gateway` would not bring the task 'visual_review' to the router; None when it would, or for another task.
+
+    A gateway without task tags cannot choose the route, and a TaskTaggedGateway sends its own task, whatever its
+    caller asks for (it also answers accepts_task_tag for its inner gateway, so that alone proves nothing)."""
+    if task != 'visual_review':
+        return None
+    from .attempt_ledger import TaskTaggedGateway
+    tagged = getattr(gateway, 'accepts_task_tag', False)
+    sent = (gateway.task if isinstance(gateway, TaskTaggedGateway) else task) if tagged else None
+    if sent != task:
+        return f'gateway cannot enforce the visual review route (it sends the task {sent!r})'
+    return None

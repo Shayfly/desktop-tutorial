@@ -1188,9 +1188,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # G-APPLE (the owner 2026-11-17): the design contract is locked and the gate installed LAST, right before the
         # build; it warns until it is calibrated. Its two reviewers use the build's own routed, budgeted gateway.
         from .g_apple import install as install_apple_gate
-        from .attempt_ledger import TaskTaggedGateway as _ReviewGateway
-        build_prompt = install_apple_gate(engine, prompt=build_prompt,
-                                          gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))
+        from .visual_review_route import review_gateway   # A7: the wrapper's task is the one the router sees
+        build_prompt = install_apple_gate(engine, prompt=build_prompt, gateway=review_gateway(gateway))
         _report_phase(jobs, build_id, 'GENERATING', 'generating code, building, testing and repairing')
         from .fact_canon import needs_customer_input
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)

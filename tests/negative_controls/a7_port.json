@@ -1,7 +1,9 @@
 {
  "pr": "a7-port",
  "sha256": [
-  "tests/test_a7_flag.py"
+  "tests/test_a7_flag.py",
+  "tests/test_a7_review_wrapper.py",
+  "tests/a7_provider_http.py"
  ],
  "controls": [
   {
@@ -36,6 +38,74 @@
    ],
    "expect_failed": [
     "test_unset_and_empty_are_off_and_keep_the_review_task"
+   ]
+  },
+  {
+   "id": "NC-B1",
+   "what": "The design critic site wraps A7 with 'review' again (#526's wiring).",
+   "mutations": [
+    {
+     "file": "omni_prod/design_review.py",
+     "old": "    from .visual_review_route import review_gateway\n    target.design_critic = DesignCritic(review_gateway(gateway), request_text=prompt)",
+     "new": "    from .attempt_ledger import TaskTaggedGateway\n    target.design_critic = DesignCritic(TaskTaggedGateway(getattr(gateway, '_inner', gateway), 'review'), request_text=prompt)"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_review_wrapper.py"
+   ],
+   "expect_failed": [
+    "test_design_critic_site_flag_on"
+   ]
+  },
+  {
+   "id": "NC-B2",
+   "what": "The worker's G-APPLE site wraps A7 with 'review' again (#526's wiring).",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "from .visual_review_route import review_gateway   # A7: the wrapper's task is the one the router sees\n        build_prompt = install_apple_gate(engine, prompt=build_prompt, gateway=review_gateway(gateway))",
+     "new": "from .attempt_ledger import TaskTaggedGateway as _ReviewGateway\n        build_prompt = install_apple_gate(engine, prompt=build_prompt, gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_review_wrapper.py"
+   ],
+   "expect_failed": [
+    "test_worker_g_apple_site_flag_on"
+   ]
+  },
+  {
+   "id": "NC-B3",
+   "what": "The rehearsal's G-APPLE site wraps A7 with 'review' again (#526's wiring).",
+   "mutations": [
+    {
+     "file": "omni_prod/rehearsal.py",
+     "old": "from .visual_review_route import review_gateway   # A7: the wrapper's task is the one the router sees\n        prompt = install_apple_gate(engine, prompt=prompt, gateway=review_gateway(gateway))",
+     "new": "from .attempt_ledger import TaskTaggedGateway\n        prompt = install_apple_gate(engine, prompt=prompt, gateway=TaskTaggedGateway(getattr(gateway, '_inner', gateway), 'review'))"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_review_wrapper.py"
+   ],
+   "expect_failed": [
+    "test_rehearsal_g_apple_site_flag_on"
+   ]
+  },
+  {
+   "id": "NC-B4",
+   "what": "The A7 guard trusts accepts_task_tag, which the wrapper answers for its inner gateway (#526's guard).",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_review_route.py",
+     "old": "sent = (gateway.task if isinstance(gateway, TaskTaggedGateway) else task) if tagged else None",
+     "new": "sent = task if tagged else None"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_review_wrapper.py"
+   ],
+   "expect_failed": [
+    "test_a_gateway_tagged_review_is_not_run_with_the_flag_on_and_nothing_is_contacted"
    ]
   }
  ]

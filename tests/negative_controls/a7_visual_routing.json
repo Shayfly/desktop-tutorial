@@ -116,8 +116,8 @@
    "mutations": [
     {
      "file": "omni_prod/design_review.py",
-     "old": "if task == 'visual_review' and not getattr(self.gateway, 'accepts_task_tag', False):",
-     "new": "if False:"
+     "old": "why_not = refusal(self.gateway, task)",
+     "new": "why_not = None"
     }
    ],
    "targets": [
@@ -133,8 +133,8 @@
    "mutations": [
     {
      "file": "omni_prod/g_apple/reviewers.py",
-     "old": "if task == 'visual_review' and not getattr(gateway, 'accepts_task_tag', False):",
-     "new": "if False:"
+     "old": "why_not = refusal(gateway, task)",
+     "new": "why_not = None"
     }
    ],
    "targets": [
