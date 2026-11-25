@@ -1,0 +1,146 @@
+name: Golden E2E
+
+# The owner's plan v3, S1.2: the producer of the evidence that golden-evidence-gate.yml verifies and the daily
+# critical-path freshness check counts (artifact golden-evidence-verdict, step "Enforce all four Golden E2E
+# requirements"). By hand only: never scheduled, never on push or pull request.
+# IT SPENDS REAL MONEY: one live build through the customer path on the worker host (omni_prod/golden_e2e.py), whose
+# model calls are capped at max_cost_usd. Both caps are required inputs with empty defaults; a dispatch without them,
+# or with a value that is not acceptable, stops in the first job on a GitHub runner, before the worker host is touched.
+# How to dispatch it, what it writes and the three parts the gate cannot pass yet: docs/GOLDEN_EVIDENCE_GATE.md,
+# "Producer". Pinned by tests/test_golden_e2e_producer.py; mutations in tests/negative_controls/golden_e2e_producer.json.
+on:
+  workflow_dispatch:
+    inputs:
+      max_cost_usd:
+        description: "Required: the spend cap of this one build in USD (its model ceiling and the gate's cost limit), above 0 and at most 2.00. Empty = refused, nothing is built"
+        required: true
+        default: ""
+      max_elapsed_ms:
+        description: "Required: the time cap in milliseconds from submission to verification, at most 2400000. Empty = refused, nothing is built"
+        required: true
+        default: ""
+      prompt:
+        description: "Optional Hebrew product request; empty = the booking app of the paid post-deploy check"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: golden-e2e
+  cancel-in-progress: false
+
+jobs:
+  caps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      max_cost_usd: ${{ steps.caps.outputs.max_cost_usd }}
+      max_elapsed_ms: ${{ steps.caps.outputs.max_elapsed_ms }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Refuse a dispatch without the owner's caps
+        id: caps
+        env:
+          MAX_COST_USD: ${{ inputs.max_cost_usd }}
+          MAX_ELAPSED_MS: ${{ inputs.max_elapsed_ms }}
+        run: python3 -m omni_prod.golden_e2e caps
+
+  golden-e2e-producer:
+    needs: caps
+    runs-on: [self-hosted, omni-worker]
+    timeout-minutes: 80                     # drain (27) + build (40) + restart, upload and cleanup
+    outputs:
+      build_id: ${{ steps.produce.outputs.build_id }}
+    defaults:
+      run:
+        working-directory: /home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial/infra/worker-host
+    steps:
+      - name: Refuse unless the deployed worker runs the dispatched commit
+        id: deployed
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          container=$(docker compose ps -q worker)
+          if [ -z "$container" ]; then
+            echo "::error title=golden-e2e refused::the build worker is not running, so the deployed commit is unknown. Nothing was built and nothing was spent."
+            exit 1
+          fi
+          revision=$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$container")
+          if [ "$revision" != "$EXPECTED_COMMIT" ]; then
+            echo "::error title=golden-e2e refused::the deployed worker runs '$revision', this dispatch is for $EXPECTED_COMMIT: deploy it first (deploy-worker), then dispatch again. Nothing was built and nothing was spent."
+            exit 1
+          fi
+          echo "commit=$revision" >> "$GITHUB_OUTPUT"
+
+      - name: Drain the build worker (the build runs in a one-off worker under the cap)
+        timeout-minutes: 27                 # a customer build that is running finishes first (stop_grace_period 25m)
+        run: |
+          set -euo pipefail
+          docker compose stop -t 1500 worker
+
+      - name: Run one Golden E2E build through the customer path
+        id: produce
+        timeout-minutes: 40                 # omni_prod/golden_e2e.py STEP_MINUTES: max_elapsed_ms is refused above it
+        env:
+          MAX_COST: ${{ needs.caps.outputs.max_cost_usd }}
+          MAX_MS: ${{ needs.caps.outputs.max_elapsed_ms }}
+          PROMPT: ${{ inputs.prompt }}
+          RUN_ID: ${{ github.run_id }}
+          COMMIT: ${{ steps.deployed.outputs.commit }}
+        run: |
+          # As the golden rehearsal: errors are handled explicitly and the producer's own exit code is kept.
+          set +e
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/golden" && chmod 777 "$RUNNER_TEMP/golden"
+          # The QA-funding settings are the paid post-deploy check's (postdeploy-checks.yml, Prepare); the model ceiling
+          # of the build is the owner's cap.
+          docker compose run --rm --no-deps -T -v "$RUNNER_TEMP/golden:/golden-out" \
+            -e OMNI_EXTERNAL_BUDGET_USD="$MAX_COST" -e OMNI_EXTERNAL_CALLS_PER_BUILD=40 \
+            -e OMNI_ENV=staging -e OMNI_QA_BUILD_MAX_USD=2.00 -e OMNI_QA_BUDGET_TOTAL_USD=10 -e OMNI_QA_BUDGET_SINCE=2026-10-08T17:12:00Z \
+            -e GOLDEN_OUT=/golden-out/evidence -e GOLDEN_RUN_ID="$RUN_ID" -e GOLDEN_COMMIT="$COMMIT" \
+            -e GOLDEN_MAX_COST_USD="$MAX_COST" -e GOLDEN_MAX_ELAPSED_MS="$MAX_MS" -e GOLDEN_PROMPT="$PROMPT" \
+            worker python -m omni_prod.golden_e2e run 2>&1 \
+            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' > "$RUNNER_TEMP/golden-producer.out"
+          rc=${PIPESTATUS[0]}                # the PRODUCER's exit code (docker compose run), never the sed's
+          readonly rc
+          echo "producer exit code: $rc"
+          grep -E '^(::notice|::warning|::error|GOLDEN|Traceback|  File|[A-Za-z]+Error)' "$RUNNER_TEMP/golden-producer.out" | tail -60
+          echo "build_id=$(sed -n 's/^GOLDEN-BUILD-ID //p' "$RUNNER_TEMP/golden-producer.out" | tail -n 1)" >> "$GITHUB_OUTPUT"
+          exit $rc
+
+      - name: Always restart the build worker
+        if: always()
+        run: |
+          set -euo pipefail
+          docker compose start worker
+
+      - name: Upload the evidence bundle
+        if: always() && steps.produce.outcome != 'skipped'
+        uses: actions/upload-artifact@v6
+        with:
+          name: golden-e2e-evidence
+          path: ${{ runner.temp }}/golden/evidence
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove the evidence from the runner (container-owned files)
+        if: always()
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$RUNNER_TEMP:/t" alpine:3.20 rm -rf /t/golden /t/golden-producer.out
+
+  golden-evidence:
+    needs: [caps, golden-e2e-producer]
+    if: always() && needs.caps.result == 'success'
+    uses: ./.github/workflows/golden-evidence-gate.yml
+    with:
+      build_id: ${{ needs.golden-e2e-producer.outputs.build_id }}
+      expected_commit: ${{ github.sha }}
+      max_cost_usd: ${{ needs.caps.outputs.max_cost_usd }}
+      max_elapsed_ms: ${{ needs.caps.outputs.max_elapsed_ms }}

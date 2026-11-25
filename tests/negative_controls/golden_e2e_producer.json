@@ -1,0 +1,337 @@
+{
+ "pr": "golden-producer",
+ "sha256": [
+  ".github/workflows/golden-e2e.yml",
+  "omni_prod/golden_e2e.py",
+  "tests/test_golden_e2e_producer.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the producer also runs on a schedule, spending without the owner",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-e2e.yml",
+     "old": "on:\n  workflow_dispatch:\n",
+     "new": "on:\n  schedule:\n    - cron: '17 3 * * *'\n  workflow_dispatch:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_it_is_dispatched_by_hand_only"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the spend cap gets a default, so a dispatch without the owner's cap spends",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-e2e.yml",
+     "old": "and at most 2.00. Empty = refused, nothing is built\"\n        required: true\n        default: \"\"\n",
+     "new": "and at most 2.00. Empty = refused, nothing is built\"\n        required: true\n        default: \"0.50\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_both_caps_are_required_inputs_with_no_usable_default"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an empty spend cap is replaced by a default instead of refusing the dispatch",
+   "mutations": [
+    {
+     "file": "omni_prod/golden_e2e.py",
+     "old": "    if not isinstance(max_cost_usd, str) or not max_cost_usd:\n        raise Refused('max_cost_usd is empty: the owner sets the spend cap of this build in USD, e.g. 0.50')\n",
+     "new": "    max_cost_usd = max_cost_usd or '0.50'  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_a_dispatch_without_caps_stops_before_the_build",
+    "test_a_run_without_caps_or_under_another_ceiling_builds_nothing"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the producer uploads under a name the gate does not download",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-e2e.yml",
+     "old": "          name: golden-e2e-evidence\n",
+     "new": "          name: golden-evidence\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_the_producer_uploads_the_artifact_the_gate_downloads"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the gate is called without the time cap it declares (the input is misnamed)",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-e2e.yml",
+     "old": "      max_elapsed_ms: ${{ needs.caps.outputs.max_elapsed_ms }}\n",
+     "new": "      max_elapsed: ${{ needs.caps.outputs.max_elapsed_ms }}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_the_gate_is_called_with_every_input_it_declares"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a failed build no longer fails the producer job",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-e2e.yml",
+     "old": "        id: produce\n",
+     "new": "        id: produce\n        continue-on-error: true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_nothing_hides_a_failure"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the build pipe ends in || true",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-e2e.yml",
+     "old": "            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' > \"$RUNNER_TEMP/golden-producer.out\"\n",
+     "new": "            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' > \"$RUNNER_TEMP/golden-producer.out\" || true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_nothing_hides_a_failure"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a secret is interpolated into the run text",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-e2e.yml",
+     "old": "-e GOLDEN_PROMPT=\"$PROMPT\" \\\n",
+     "new": "-e GOLDEN_PROMPT=\"$PROMPT\" -e OMNI_DATABASE_URL=\"${{ secrets.OMNI_DATABASE_URL }}\" \\\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_no_expression_or_secret_is_interpolated_into_a_run"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the producer log is no longer redacted",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-e2e.yml",
+     "old": "            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' > \"$RUNNER_TEMP/golden-producer.out\"\n",
+     "new": "            > \"$RUNNER_TEMP/golden-producer.out\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_the_producer_builds_on_the_worker_the_way_the_rehearsal_does"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the process that spends no longer checks that its model ceiling is the owner's cap",
+   "mutations": [
+    {
+     "file": "omni_prod/golden_e2e.py",
+     "old": "    if env.get('OMNI_EXTERNAL_BUDGET_USD') != env['GOLDEN_MAX_COST_USD']:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_a_run_without_caps_or_under_another_ceiling_builds_nothing"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the drained build worker is restarted only when the producer succeeded",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-e2e.yml",
+     "old": "      - name: Always restart the build worker\n        if: always()\n",
+     "new": "      - name: Always restart the build worker\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_the_build_worker_is_always_restarted"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a worker that runs another commit builds anyway",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-e2e.yml",
+     "old": "          if [ \"$revision\" != \"$EXPECTED_COMMIT\" ]; then\n",
+     "new": "          if false; then\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_the_deployed_commit_must_be_the_dispatched_commit"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the bundle claims the customer UI although the customer API drove the build",
+   "mutations": [
+    {
+     "file": "omni_prod/golden_e2e.py",
+     "old": "CHANNEL = 'customer_api'\n",
+     "new": "CHANNEL = 'customer_ui'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_the_producer_values_today_fail_the_gate_naming_each_gap"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "compute, storage and egress without a source are left out instead of making the cost UNKNOWN",
+   "mutations": [
+    {
+     "file": "omni_prod/golden_e2e.py",
+     "old": "    missing.extend(NO_INFRA_SOURCE[k] for k in INFRA_KINDS if k not in kinds)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_the_producer_values_today_fail_the_gate_naming_each_gap"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a model call without a cost is counted as zero",
+   "mutations": [
+    {
+     "file": "omni_prod/golden_e2e.py",
+     "old": "        if value is None:\n            missing.append(f'model call {attempt_id}: no metered or reconciled cost')\n            continue\n",
+     "new": "        if value is None:\n            value = Decimal('0')  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_cost_is_never_zero"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "each UTC time is rounded on its own, so durations drift from the monotonic clock",
+   "mutations": [
+    {
+     "file": "omni_prod/golden_e2e.py",
+     "old": "        ms = self._start_ms + self.ms_since_start(mono)\n",
+     "new": "        ms = (self._wall_ns() + mono - self.start_mono) // 1_000_000  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_the_clock_makes_every_duration_exact",
+    "test_a_filled_bundle_passes_the_gate",
+    "test_a_filled_bundle_is_refused_above_the_caps"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the upload is observed on the wrong operation, so R2's answer to the PUT is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/golden_e2e.py",
+     "old": "        client.meta.events.register('after-call.s3.PutObject', self._answered)\n",
+     "new": "        client.meta.events.register('after-call.s3.GetObject', self._answered)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_the_upload_is_observed_as_the_store_answered_it"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the gate step the freshness check reads is renamed",
+   "mutations": [
+    {
+     "file": ".github/workflows/golden-evidence-gate.yml",
+     "old": "      - name: Enforce all four Golden E2E requirements\n",
+     "new": "      - name: Enforce the Golden E2E requirements\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_the_gate_holds_what_the_freshness_check_reads",
+    "test_nothing_hides_a_failure"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a capability attempt that never wrote a usage event is not noticed, so its cost reads as known",
+   "mutations": [
+    {
+     "file": "omni_prod/golden_e2e.py",
+     "old": "    if capability_attempts is not None and int(capability_attempts) > len(usage_events):\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_golden_e2e_producer.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_cost_is_never_zero"
+   ]
+  }
+ ]
+}
