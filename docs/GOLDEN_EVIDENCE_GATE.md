@@ -4,6 +4,8 @@ Implemented and verified locally: the stdlib-only checker, adversarial tests,
 and a reusable CI job. Not yet verified live: a trusted collector producing
 this bundle through the customer UI, real R2, hosted preview, and reconciled
 costs. The reusable workflow is supplied, not yet called by a live producer.
+Update 2026-11-25: a producer that calls it exists, `.github/workflows/golden-e2e.yml`
+(see "Producer" below). It has not run yet.
 The diagnostic `golden-rehearsal.yml` intentionally writes no customer project
 or R2 artifact; a green rehearsal cannot substitute for this gate.
 
@@ -128,10 +130,87 @@ golden-evidence:
 ```
 
 The example job `golden-e2e-producer` does not yet exist in this change.
+Update 2026-11-25: it exists now, in `.github/workflows/golden-e2e.yml`, and calls
+the gate exactly as above, with the owner's caps from the dispatch.
 No producer, artifact or build ID means failure; do not substitute rehearsal
 fields, create fake receipts, or add `continue-on-error` to the gate. Only
 the download step tolerates a missing artifact so the checker can report all
 four failures. The verdict is uploaded even when validation fails.
+
+## Producer: `golden-e2e.yml` (2026-11-25, plan v3 S1.2)
+
+**It spends real money.** One dispatch runs ONE live build. Not yet run: no
+evidence from it exists, and everything below about a live run is the design.
+
+What it does, in order:
+
+1. `caps` (GitHub runner): `python3 -m omni_prod.golden_e2e caps` refuses the
+   dispatch unless both caps are valid. Nothing reaches the worker host before
+   this job passes.
+2. `golden-e2e-producer` (`[self-hosted, omni-worker]`, the golden rehearsal's
+   runner and directory): refuses unless the deployed worker image's revision
+   label is the dispatched commit; drains the build worker (as the paid
+   post-deploy check does); runs `python -m omni_prod.golden_e2e run` in a
+   one-off `docker compose run worker` with `OMNI_EXTERNAL_BUDGET_USD` = the
+   spend cap and the rehearsal's secret redaction; always restarts the build
+   worker; uploads `golden-e2e-evidence`.
+3. `golden-evidence`: this gate, with the build ID, `github.sha` and the caps.
+
+The run itself is the paid post-deploy check's customer path, in one process:
+a synthetic account `qa-golden-*@example.com` (internal QA entitlement),
+project, discovery, plan and quote, approval, build; the build runs in that
+process under the cap; then a separate R2 GET of the stored ZIP, the preview,
+its stored acceptance report, and the attempt ledger. It writes one synthetic
+account, project, build and preview to the production database, as the paid
+post-deploy check does. Model calls of discovery go through the intake path
+and its own budget; they are not in this build's ledger.
+
+### How the owner dispatches it
+
+Actions -> Golden E2E -> Run workflow, on `main`, after deploy-worker has
+deployed that same commit. Inputs:
+
+| Input | Required | Accepted | Meaning |
+|---|---|---|---|
+| `max_cost_usd` | yes, no default | above 0, at most 2.00, plain decimal | the model ceiling of the build and the gate's cost limit |
+| `max_elapsed_ms` | yes, no default | whole number, 1 to 2400000 | submission to verification |
+| `prompt` | no | Hebrew text | empty = the paid post-deploy check's booking app |
+
+An empty or invalid cap fails `caps` with
+`::error title=golden-e2e refused::... Nothing was built and nothing was spent.`
+
+Estimate, not a quote: the golden rehearsals of 2026-10 authorized
+$0.069-$0.467 per build (STATUS.md), the paid Golden SaaS build 37961193099
+settled $0.105, and the owner's brief of 2026-11-21 cites $0.34 and 190 s for
+a passing build. Suggested caps: `max_cost_usd` 0.50 (the rehearsal's own
+ceiling), `max_elapsed_ms` 1200000 (20 minutes, also an estimate).
+
+### What the gate cannot pass yet
+
+The producer writes what it observed and nothing else. Three parts of the
+bundle contract have no source on the platform today, so a dispatch now spends
+up to the cap and the gate fails these three by design (the R2 section can
+pass):
+
+1. `input`: `channel` is `customer_api`. The producer calls the endpoints the
+   UI calls, on this image, not the UI in a browser. Gate error:
+   `input_did_not_use_customer_ui`.
+2. `preview`: the per-requirement checks come from the preview's HTTP
+   acceptance runner (`browser: web_saas_acceptance_http`) and no screenshot
+   is taken. Gate error: `browser_did_not_pass`.
+3. `accounting`: model calls are measured (attempt ledger, capability usage
+   events), but compute, storage and egress have no measured or reconciled
+   charge, so the ledger is incomplete and the cost is UNKNOWN, never zero.
+   Gate error: `cost_UNKNOWN`.
+
+Each needs a decision before the Golden E2E path can be green: drive the
+customer UI and a Playwright check of the hosted preview, or accept the
+customer API and the HTTP runner as these channels; and name a measured or
+reconciled source for compute, storage and egress. Until then the daily
+freshness check keeps the Golden E2E path BROKEN, which is the truth.
+
+Tests: `tests/test_golden_e2e_producer.py`. Mutations:
+`tests/negative_controls/golden_e2e_producer.json`.
 
 ## Trust boundary and precise limits
 
