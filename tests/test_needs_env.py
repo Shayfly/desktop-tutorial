@@ -20,7 +20,8 @@ def collected(*args: str) -> tuple[list[str], str]:
 
 class NeedsEnv(unittest.TestCase):
     def test_the_list_is_the_measured_73(self):
-        self.assertEqual((len(MODULES), len(NODE_IDS)), (37, 36))
+        # 2026-11-25 (a7-port): + 2 node ids, measured (the rehearsal site of A7 imports investor_app, so fastapi)
+        self.assertEqual((len(MODULES), len(NODE_IDS)), (37, 38))
         for m in MODULES:
             self.assertTrue((ROOT / m).is_file(), m)
 

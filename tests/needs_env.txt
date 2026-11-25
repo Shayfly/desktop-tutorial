@@ -77,3 +77,7 @@ tests/test_conversation_rehearsal.py::TheHarness::test_an_unknown_scenario_is_an
 tests/test_rehearsal_installs_the_request.py::TheReviewGetsTheRequest::test_a_hebrew_request_gets_the_right_to_left_rule
 tests/test_rehearsal_installs_the_request.py::TheReviewGetsTheRequest::test_an_engine_without_a_review_says_so
 tests/test_rehearsal_installs_the_request.py::TheReviewGetsTheRequest::test_the_canon_of_the_review_is_the_customers_request
+# 2026-11-25 (a7-port, Claude Code): measured with fastapi, psycopg, psycopg_pool, boto3 and botocore hidden by a
+# usercustomize import blocker (PYTHONUSERBASE); each failed only because importing omni_prod.investor_app needs fastapi.
+tests/test_a7_rehearsal_site.py::TheRehearsalSiteRoutesA7AsVisualReview::test_rehearsal_g_apple_site_flag_off
+tests/test_a7_rehearsal_site.py::TheRehearsalSiteRoutesA7AsVisualReview::test_rehearsal_g_apple_site_flag_on

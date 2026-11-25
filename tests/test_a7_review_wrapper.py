@@ -9,7 +9,7 @@ Real path: each production site itself builds the wrapper (visual_review_route.r
 RoutedModelGateway over infra/worker-host/model-catalog.json (tests/a7_provider_http.py); the real design critic and
 G-APPLE reviewers call it; the real OpenAICompatibleGateway builds the request. Only urllib.request.urlopen is
 replaced, and it records which model each request named. The worker job runs through the m495 harness (fake jobs,
-platform and engine); the rehearsal with its components patched, as tests/test_rehearsal_installs_the_request.py does.
+platform and engine); the rehearsal's site is tested in tests/test_a7_rehearsal_site.py.
 Mutations: tests/negative_controls/a7_port.json (NC-B1 design critic site, NC-B2 worker site, NC-B3 rehearsal site,
 NC-B4 the guard against a gateway tagged with another task)."""
 from __future__ import annotations
@@ -26,10 +26,6 @@ from tests.a7_provider_http import GEMINI_HOST, IMAGE, ProviderHttp, a7_flag, pr
 
 SHOTS = {'desktop': IMAGE, 'mobile': IMAGE}
 REQUEST = 'אתר לבית קפה שכונתי בשם קפה נחמה, תפריט עם מחירים, שעות פתיחה וטלפון 03-5551234'
-
-
-class Stop(Exception):
-    pass
 
 
 def critic_site(routed):
@@ -65,24 +61,6 @@ def worker_site(routed):
     return lambda: reviewers.review(gateway, 'brand_category', SHOTS, business=REQUEST)
 
 
-def rehearsal_site(routed):
-    """The G-APPLE gateway the rehearsal installs (rehearsal.run), right before its build."""
-    from omni_prod import rehearsal
-
-    class Inner:
-        def execute(self, *, repository, spec):
-            raise AssertionError('not reached')
-
-    def build(prompt):
-        raise Stop('the build itself is not part of this test')
-    engine = SimpleNamespace(executor=Inner(), architect=None, build=build)
-    with mock.patch('omni_prod.investor_app._live_components', return_value=(engine, routed)):
-        report = rehearsal.run(REQUEST)
-    assert 'g_apple_error' not in report, report.get('g_apple_error')
-    gateway = engine.apple_gate.gateway
-    return lambda: reviewers.review(gateway, 'typography_layout', SHOTS)
-
-
 def run_site(site, flag):
     """Install at the production site and call its reviewer once; (review, routed gateway, provider HTTP)."""
     routed = production_gateway()
@@ -93,21 +71,33 @@ def run_site(site, flag):
     return review, routed, http.calls[before:]
 
 
+def assert_a7_served(test, site):
+    """Flag on: the routed task is visual_review and the request goes to gemini-3.8-flash."""
+    review, routed, calls = run_site(site, '1')
+    test.assertEqual(review['status'], 'REVIEWED', review)
+    test.assertEqual(task_types(routed)[-1:], ['visual_review'])
+    test.assertEqual(calls, [(GEMINI_HOST, 'gemini-3.8-flash', True)])
+    test.assertEqual(routed.events[-1].model, 'gemini-3.8-flash')
+    test.assertTrue(routed.events[-1].ok)
+
+
+def assert_review_unchanged(test, site):
+    """Flag off: the existing review route is unchanged -- the QA station's first vision model."""
+    review, routed, calls = run_site(site, None)
+    test.assertEqual(review['status'], 'REVIEWED', review)
+    test.assertEqual(task_types(routed)[-1:], ['review'])
+    test.assertEqual(calls, [('api.openai.com', 'gpt-6.1-sol', True)])
+
+
 class EverySiteRoutesA7AsVisualReview(unittest.TestCase):
+    """The design critic and the worker's G-APPLE; the rehearsal's site is in tests/test_a7_rehearsal_site.py (it
+    imports investor_app, so fastapi: listed in tests/needs_env.txt by measurement)."""
+
     def check_on(self, site):
-        review, routed, calls = run_site(site, '1')
-        self.assertEqual(review['status'], 'REVIEWED', review)
-        self.assertEqual(task_types(routed)[-1:], ['visual_review'])
-        self.assertEqual(calls, [(GEMINI_HOST, 'gemini-3.8-flash', True)])
-        self.assertEqual(routed.events[-1].model, 'gemini-3.8-flash')
-        self.assertTrue(routed.events[-1].ok)
+        assert_a7_served(self, site)
 
     def check_off(self, site):
-        review, routed, calls = run_site(site, None)
-        self.assertEqual(review['status'], 'REVIEWED', review)
-        self.assertEqual(task_types(routed)[-1:], ['review'])
-        # the existing review route is unchanged: the QA station's first vision model
-        self.assertEqual(calls, [('api.openai.com', 'gpt-6.1-sol', True)])
+        assert_review_unchanged(self, site)
 
     def test_design_critic_site_flag_on(self):
         self.check_on(critic_site)
@@ -120,12 +110,6 @@ class EverySiteRoutesA7AsVisualReview(unittest.TestCase):
 
     def test_worker_g_apple_site_flag_off(self):
         self.check_off(worker_site)
-
-    def test_rehearsal_g_apple_site_flag_on(self):
-        self.check_on(rehearsal_site)
-
-    def test_rehearsal_g_apple_site_flag_off(self):
-        self.check_off(rehearsal_site)
 
 
 class AGatewayThatWouldSendAnotherTaskIsNotRun(unittest.TestCase):
