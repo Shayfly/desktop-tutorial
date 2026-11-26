@@ -84,14 +84,14 @@
    "VERIFIED": 4,
    "LIVE": 0
   },
-  "endpoints": 191,
-  "tables": 84,
-  "migrations": 41,
-  "rollback_files": 4,
+  "endpoints": 200,
+  "tables": 87,
+  "migrations": 42,
+  "rollback_files": 5,
   "services": 10,
   "queues": 4,
   "workflows": 65,
-  "environment_names": 121
+  "environment_names": 132
  },
  "agents": [
   {
@@ -3914,6 +3914,48 @@
    "file": "omni_prod/investor_app.py"
   },
   {
+   "method": "GET",
+   "path": "/api/v28/auth/oauth/identities",
+   "handler": "v28_oauth_identities",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/v28/auth/oauth/identities/{provider}",
+   "handler": "v28_oauth_unlink",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "GET",
+   "path": "/api/v28/auth/oauth/providers",
+   "handler": "v28_oauth_providers",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "GET",
+   "path": "/api/v28/auth/oauth/status",
+   "handler": "v28_oauth_status",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "GET",
+   "path": "/api/v28/auth/oauth/{provider}/callback",
+   "handler": "v28_oauth_callback",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "POST",
+   "path": "/api/v28/auth/oauth/{provider}/callback",
+   "handler": "v28_oauth_callback_form_post",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "GET",
+   "path": "/api/v28/auth/oauth/{provider}/start",
+   "handler": "v28_oauth_start",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
    "method": "POST",
    "path": "/api/v28/auth/password-reset/confirm",
    "handler": "v28_confirm_password_reset",
@@ -4449,6 +4491,18 @@
   },
   {
    "method": "GET",
+   "path": "/assets/social-signin.css",
+   "handler": "asset_social_signin_css",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "GET",
+   "path": "/assets/social-signin.js",
+   "handler": "asset_social_signin_js",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "GET",
    "path": "/assets/visual-edit.js",
    "handler": "asset_visual_edit_js",
    "file": "omni_prod/investor_app.py"
@@ -4694,14 +4748,16 @@
    "042_live_core_tables.sql",
    "043_reference_store.sql",
    "044_company_loss_failed_build.sql",
-   "045_corpus_pages.sql"
+   "045_corpus_pages.sql",
+   "046_social_login.sql"
   ],
-  "highest": "045_corpus_pages.sql",
+  "highest": "046_social_login.sql",
   "rollback_files": [
    "042_live_core_tables.down.sql",
    "043_reference_store.down.sql",
    "044_company_loss_failed_build.down.sql",
-   "045_corpus_pages.down.sql"
+   "045_corpus_pages.down.sql",
+   "046_social_login.down.sql"
   ],
   "tables": [
    {
@@ -4803,6 +4859,18 @@
    {
     "name": "creator_identity_tokens",
     "created_in": "018_identity_lifecycle.sql"
+   },
+   {
+    "name": "creator_oauth_identities",
+    "created_in": "046_social_login.sql"
+   },
+   {
+    "name": "creator_oauth_pending_links",
+    "created_in": "046_social_login.sql"
+   },
+   {
+    "name": "creator_oauth_states",
+    "created_in": "046_social_login.sql"
    },
    {
     "name": "creator_privacy_requests",
@@ -6367,6 +6435,66 @@
    ]
   },
   {
+   "name": "OMNI_OAUTH_APPLE_CLIENT_ID",
+   "read_in": [
+    "omni_prod/social_login.py"
+   ]
+  },
+  {
+   "name": "OMNI_OAUTH_APPLE_KEY_ID",
+   "read_in": [
+    "omni_prod/social_login.py"
+   ]
+  },
+  {
+   "name": "OMNI_OAUTH_APPLE_PRIVATE_KEY",
+   "read_in": [
+    "omni_prod/social_login.py"
+   ]
+  },
+  {
+   "name": "OMNI_OAUTH_APPLE_TEAM_ID",
+   "read_in": [
+    "omni_prod/social_login.py"
+   ]
+  },
+  {
+   "name": "OMNI_OAUTH_FACEBOOK_APP_ID",
+   "read_in": [
+    "omni_prod/social_login.py"
+   ]
+  },
+  {
+   "name": "OMNI_OAUTH_FACEBOOK_APP_SECRET",
+   "read_in": [
+    "omni_prod/social_login.py"
+   ]
+  },
+  {
+   "name": "OMNI_OAUTH_GOOGLE_CLIENT_ID",
+   "read_in": [
+    "omni_prod/social_login.py"
+   ]
+  },
+  {
+   "name": "OMNI_OAUTH_GOOGLE_CLIENT_SECRET",
+   "read_in": [
+    "omni_prod/social_login.py"
+   ]
+  },
+  {
+   "name": "OMNI_OAUTH_MICROSOFT_CLIENT_ID",
+   "read_in": [
+    "omni_prod/social_login.py"
+   ]
+  },
+  {
+   "name": "OMNI_OAUTH_MICROSOFT_CLIENT_SECRET",
+   "read_in": [
+    "omni_prod/social_login.py"
+   ]
+  },
+  {
    "name": "OMNI_PLAN_DRIVEN",
    "read_in": [
     "omni_prod/worker_tasks.py"
@@ -6461,6 +6589,7 @@
   {
    "name": "OMNI_PUBLIC_BASE_URL",
    "read_in": [
+    "omni_prod/social_login.py",
     "omni_prod/stripe_billing.py"
    ]
   },
@@ -6697,6 +6826,12 @@
    "name": "STRIPE_WEBHOOK_SECRET",
    "read_in": [
     "omni_prod/investor_app.py"
+   ]
+  },
+  {
+   "name": "VERCEL",
+   "read_in": [
+    "omni_prod/social_login.py"
    ]
   },
   {
