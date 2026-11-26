@@ -5300,7 +5300,8 @@
    "schedules": [],
    "jobs": [
     "browser-python",
-    "game-kit"
+    "game-kit",
+    "pwa"
    ]
   },
   {
@@ -6051,6 +6052,7 @@
     "omni_prod/g_apple/render.py",
     "omni_prod/game_kit/probe.py",
     "omni_prod/game_runtime.py",
+    "omni_prod/pwa.py",
     "omni_prod/visual_qa.py"
    ]
   },
@@ -6586,6 +6588,7 @@
     "omni_prod/browser_probe.py",
     "omni_prod/g_apple/render.py",
     "omni_prod/game_runtime.py",
+    "omni_prod/pwa.py",
     "omni_prod/scratch.py"
    ]
   },
