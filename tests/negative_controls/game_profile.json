@@ -228,6 +228,7 @@
     "tests/test_game_profile.py::TheWorker"
    ],
    "expect_failed": [
+    "test_a_game_plans_no_picture_and_never_reaches_the_image_or_infrastructure_stage",
     "test_a_game_request_is_built_by_the_game_builder_and_never_by_the_web_engine",
     "test_a_game_that_fails_game_probe_is_never_shown_and_the_customer_is_told_in_words",
     "test_an_invalid_definition_fails_the_build_before_anything_runs"
