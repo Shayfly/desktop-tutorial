@@ -839,7 +839,7 @@ class TheSitesRoutesNeverTakeAGame(unittest.TestCase):
         from omni_prod import discovery as d
         from omni_prod import investor_app
         row = MemoryBriefs().save(project_id='p', account_id='a', brief=d.start('אתר לאטליז'), expected_revision=0)
-        investor_app._refuse_a_game_brief(row, 'he')                 # no exception
+        investor_app._refuse_a_game_brief(row, SimpleNamespace(query_params={'lang': 'he'}))     # no exception
 
 
 class TheBilling(unittest.TestCase):

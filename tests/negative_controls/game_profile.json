@@ -365,7 +365,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    if row is not None and d.is_game(row.brief):",
+     "old": "    if brief is not None and d.is_game(brief):",
      "new": "    if False:  # NEGATIVE CONTROL"
     }
    ],

@@ -2447,11 +2447,14 @@ _GAME_BRIEF_WORDS = {'he': 'משחק מאשרים בשיחה: לחצו על "כ�
                      'ar': 'تتم الموافقة على اللعبة في المحادثة: اضغطوا على "نعم، هذا صحيح" تحت ملخصها.'}
 
 
-def _refuse_a_game_brief(row, lang: str = 'he') -> None:
+def _refuse_a_game_brief(row, request=None) -> None:
     """Warehouse 134: a game's brief is approved in the conversation and built by canvas_game_v1. The site's plan and
-    approval routes refuse it (409), so no web build contract -- and no web build -- is ever made from a game."""
+    approval routes refuse it (409), so no web build contract -- and no web build -- is ever made from a game. The
+    request's language is read only for that refusal."""
     from . import discovery as d
-    if row is not None and d.is_game(row.brief):
+    brief = getattr(row, 'brief', None)
+    if brief is not None and d.is_game(brief):
+        lang = _lang(request) if request is not None else 'he'
         raise HTTPException(409, detail={'error': GAME_BRIEF_ERROR,
                                          'message': _GAME_BRIEF_WORDS.get(lang, _GAME_BRIEF_WORDS['en'])})
 
@@ -2529,7 +2532,7 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
     from .brief_repository import ApprovalError
     account = _discovery_account(request, project_id)
     _, row = _brief_prompt(project_id, req.brief_revision)
-    _refuse_a_game_brief(row, _lang(request))    # warehouse 134: a game is approved in the conversation, never here
+    _refuse_a_game_brief(row, request)           # warehouse 134: a game is approved in the conversation, never here
     _bind_execution_plan(project_id, row.fingerprint)
     contracts = PostgresBuildContractRepository(_v28_pool)
     try:
@@ -2627,7 +2630,7 @@ def v28_build_contract_preview(project_id: str, req: V28PlanRequest, request: Re
     brief_row = None
     if req.brief_revision is not None:
         prompt, brief_row = _brief_prompt(project_id, req.brief_revision)
-        _refuse_a_game_brief(brief_row, _lang(request))   # warehouse 134: a game never gets a web build contract
+        _refuse_a_game_brief(brief_row, request)   # warehouse 134: a game never gets a web build contract
     from .pricing import m5_build_terms
     build_credits = m5_build_terms(_v28.subscriptions.plan_for(account.id).code)[1]
     preview, internal_qa, qa_policy = _plan_admission(account.id, project_id, prompt, brief_row, repository,
