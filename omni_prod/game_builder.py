@@ -53,7 +53,7 @@ class AdmissionRefused(RuntimeError):
 
 
 def is_game_request(prompt: str | None) -> bool:
-    return GAME_BRIEF_MARKER in (prompt or '')
+    return (prompt or '').startswith(GAME_BRIEF_MARKER)
 
 
 def request_text(brief) -> str:
@@ -234,13 +234,16 @@ def sandbox_probe(run, label: str):
 
 
 def worker_probe(build_id: str, env=None):
-    """The probe of a build on this worker: the browser sandbox when a sandbox runner is configured (production:
-    OMNI_SANDBOX_RUNNER_URL, the runner every site build already uses), else Chromium in this process (CI, a developer
-    machine). Either way a probe that cannot run fails the build as game_probe_not_run."""
+    """The probe of a build on this worker: the browser sandbox through the sandbox runner (OMNI_SANDBOX_RUNNER_URL, the
+    runner every site build already uses; no network, read-only source). No runner configured fails closed: the probe
+    raises ProbeNotRun and the build fails as game_probe_not_run -- never a browser in this process (review of 1585fd1,
+    should-fix 5: no --no-sandbox Chromium with network on the worker)."""
     env = os.environ if env is None else env
     url = (env.get('OMNI_SANDBOX_RUNNER_URL') or '').strip()
     if not url:
-        return default_probe
+        def no_runner(html, defn):
+            raise ProbeNotRun('no browser sandbox on this worker: OMNI_SANDBOX_RUNNER_URL is not set')
+        return no_runner
     try:
         from .remote_sandbox import RemoteSandboxConfig, RemoteSandboxRepositoryExecutor
         executor = RemoteSandboxRepositoryExecutor(RemoteSandboxConfig(url, env.get('OMNI_SANDBOX_SHARED_SECRET', '')))

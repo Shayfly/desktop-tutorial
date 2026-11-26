@@ -1031,7 +1031,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     builder = builder_for_request(prompt)
     if builder == BUILDER_GAME_V1:
         return _run_game_build_job(build_id, request=request, prompt=prompt, jobs=jobs, platform=platform,
-                                   workspace=workspace, components_factory=components_factory, preflight=preflight)
+                                   workspace=workspace, components_factory=components_factory, preflight=preflight,
+                                   attempt_pool=attempt_pool)
     if builder != BUILDER_WEB_V1:
         raise RuntimeError(f'build {build_id}: no engine runs the builder {builder!r}')
 
@@ -1491,7 +1492,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
 
 
 def _run_game_build_job(build_id: str, *, request: dict, prompt: str, jobs, platform, workspace, components_factory,
-                        preflight=None) -> str:
+                        preflight=None, attempt_pool=None) -> str:
     """Warehouse 134: one approved game, built by canvas_game_v1 -- the model writes the game definition through the
     build's own routed, budget-bound gateway; the schema checks it before anything runs; the page is assembled from the
     tested runtime and played by game_probe at a computer's and a phone's width (omni_prod/game_builder.build).
@@ -1499,7 +1500,13 @@ def _run_game_build_job(build_id: str, *, request: dict, prompt: str, jobs, plat
     READY only when game_probe found nothing: only then is a version committed, so only then can the game be shown.
     Anything else is FAILED with the checks that stopped it in the evidence (gates.verification.failures), which
     build_announcement says to the customer in plain words with the next action (warehouse 132). The web engine, its
-    gates and its repair loop never run for a game. Billing is the same settlement as every build."""
+    gates and its repair loop never run for a game. Billing is the same settlement as every build.
+
+    Crash safety and the stop button, as the site job has them (review of 1585fd1, should-fix 3): a BuildControl
+    (heartbeat and stop flag at every step boundary: before each model call and before the probe), the write-ahead
+    attempt ledger (gateway.on_attempt_start = control.flush_attempts, so a killed worker's metered calls are on
+    record) and the calls a lost worker already made (gateway.prior_metered). A stop is CANCELLED and settled as for
+    a site."""
     from . import game_builder
     subscriptions = platform.subscriptions
     gateway = None
@@ -1511,12 +1518,26 @@ def _run_game_build_job(build_id: str, *, request: dict, prompt: str, jobs, plat
         _report_phase(jobs, build_id, 'PLANNING', 'reading the approved game')
         _web_engine, gateway = components_factory()        # only the gateway: the web engine never runs for a game
         model_budget_binding = bind_model_budget_to_reservation(gateway, request)
+        control = BuildControl(jobs, build_id)
+        if hasattr(gateway, 'before_call'):
+            gateway.before_call = control.before_model_call  # checkpoint + ledger flush before every model call
+        if attempt_pool is not None:
+            control.flush = lambda: _persist_build_attempts(attempt_pool, jobs, build_id, gateway, required=True)
+            if hasattr(gateway, 'on_attempt_start'):
+                gateway.on_attempt_start = control.flush_attempts   # write-ahead ledger
+            gateway.prior_metered = prior_worker_metered_cost(attempt_pool, build_id)
+        control.checkpoint()
+        sandbox_probe = game_builder.worker_probe(build_id)
+
+        def probe(html, defn):                          # a step boundary: the stop flag and the ledger first
+            control.checkpoint()
+            control.flush_attempts()
+            return sandbox_probe(html, defn)
         _report_phase(jobs, build_id, 'GENERATING', 'writing the game, assembling it and playing it in a browser')
         # the definition is model-written content, like a site's content document: the same task class (codegen);
         # game_probe runs in the browser sandbox every site's browser check uses (game_builder.worker_probe)
         from .attempt_ledger import TaskTaggedGateway
-        result = game_builder.build(prompt, gateway=TaskTaggedGateway(gateway, 'codegen'),
-                                    probe=game_builder.worker_probe(build_id))
+        result = game_builder.build(prompt, gateway=TaskTaggedGateway(gateway, 'codegen'), probe=probe)
         ready = result.ready
         if ready:
             version = workspace.commit(project_id=request['internal_project_id'], repository=dict(result.repository),
@@ -1535,6 +1556,27 @@ def _run_game_build_job(build_id: str, *, request: dict, prompt: str, jobs, plat
             'model_budget_binding': model_budget_binding,
             'llm_cap_overage': llm_cap_overage(request, spent),
         }
+    except BuildCancelled as exc:
+        spent, calls = spend_snapshot(gateway)
+        economics_quote = request.get('economics_quote') or {}
+        if economics_quote:
+            billing, settlement_evidence, actual_cost = resolve_m5_billing(
+                subscriptions, build_id=build_id, ready=False, gateway=gateway, capability_evidence=None,
+                economics_quote=economics_quote)
+        else:
+            billing = resolve_billing(subscriptions, build_id=build_id, ready=False, spent=spent, external_calls=calls)
+            settlement_evidence, actual_cost = {'action': billing}, spent if billing == 'settled' else None
+        jobs.transition(
+            build_id=build_id, expected=BuildStatus.RUNNING, target=BuildStatus.CANCELLED,
+            error_code='cancelled_by_user', error_message=str(exc)[:500],
+            evidence_json={'builder': game_builder.BUILDER, 'billing': billing,
+                           'economics_quote': economics_quote or None, 'economics_settlement': settlement_evidence,
+                           'provider_usage': provider_usage_evidence(gateway),
+                           'provider_spend_usd': str(spent), 'external_model_calls': calls,
+                           'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': model_budget_binding},
+            actual_provider_cost_usd=actual_cost,
+        )
+        return BuildStatus.CANCELLED.value
     except Exception as exc:
         spent, calls = spend_snapshot(gateway)
         economics_quote = request.get('economics_quote') or {}

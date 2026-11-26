@@ -2924,15 +2924,21 @@ GAME_BUILD_BINDING = 'GAME_BRIEF'     # a game build is bound to the approved ga
 
 
 def _admit_game_build(*, key: str, project_id: str, account_id: str, prompt: str, brief_revision: int,
-                      brief_fingerprint: str) -> dict:
-    """Warehouse 134: the build of an approved game, admitted the way POST .../builds admits a site's -- one active
-    build per project; the account's plan decides the cost class and the credits (pricing.m5_build_terms, the same
-    class a site of that account gets: no new price and no new cap, WAREHOUSE 136); the same conservative quote and
-    ONE durable reservation (subscriptions.reserve, internal QA funding included) before anything is queued; the
-    same build request, job and outbox rows; the same queue and the same worker job, which routes the request to
-    canvas_game_v1 (worker_tasks._run_game_build_job). The approval is the customer's own approval of THIS game brief
+                      brief_fingerprint: str, request_key: str | None = None) -> dict:
+    """Warehouse 134: the build of an approved game, admitted the way POST .../builds admits a site's -- the account's
+    plan decides the cost class and the credits (pricing.m5_build_terms, the same class a site of that account gets:
+    no new price and no new cap, WAREHOUSE 136); the same conservative quote and ONE durable reservation
+    (subscriptions.reserve, internal QA funding included) before anything is queued; the same build request, job and
+    outbox rows; the same queue and the same worker job, which routes the request to canvas_game_v1
+    (worker_tasks._run_game_build_job). The approval is the customer's own approval of THIS game brief
     (ConversationSupervisor.approve_game, by fingerprint), recorded with the quote. A refusal raises
-    game_builder.AdmissionRefused with the site's own code; nothing is reserved or queued."""
+    game_builder.AdmissionRefused with the site's own code; nothing is reserved or queued.
+
+    Inside the reservation transaction and before reserve(), as the site does (review of 1585fd1, blocker 1): the
+    caller's key is claimed (claim_build_request_idempotency: a retried click replays its build), then the project's
+    game lock is taken (claim_game_build: the same advisory lock as claim_contract_build). A concurrent approval
+    waits on that lock and then sees the committed build: one reservation, one build. A queued or running build is
+    followed; a READY build of this very brief is not built, and charged, again (review should-fix 2)."""
     from .game_builder import AdmissionRefused, is_game_request
     from .pricing import m5_build_terms
     if not is_game_request(prompt):
@@ -2940,9 +2946,6 @@ def _admit_game_build(*, key: str, project_id: str, account_id: str, prompt: str
     if _v28_pool is None:
         raise AdmissionRefused('durable_backend_required', 'no durable build backend on this server')
     jobs = PostgresBuildRepository(_v28_pool)
-    active = jobs.latest_for_project(key)
-    if active and active.get('status') in ('queued', 'running'):
-        return {'build_id': active['build_id'], 'status': active['status'], 'duplicate': True, 'already_active': True}
     plan = _v28.subscriptions.plan_for(account_id)
     cost_class, credits = m5_build_terms(plan.code)
     qa_policy, internal_qa = _internal_qa_funding(account_id)
@@ -2958,43 +2961,77 @@ def _admit_game_build(*, key: str, project_id: str, account_id: str, prompt: str
                           'approval': {'kind': 'game_brief', 'brief_revision': brief_revision,
                                        'brief_fingerprint': brief_fingerprint}}
     build_id = f"bld_{uuid.uuid4().hex}"
-    with _v28_pool.connection() as conn:
-        with conn.transaction():
-            with conn.cursor() as cur:
-                if internal_qa:
-                    from .qa_budget import QABudgetDenied, authorize_qa_build
-                    try:
-                        economics_evidence['funding'] = authorize_qa_build(
-                            cur, qa_policy, account_id=account_id, max_cost_usd=provider_reservation_usd)
-                    except QABudgetDenied as exc:
-                        raise AdmissionRefused('qa_budget_denied', str(exc)[:300]) from exc
-                else:
-                    economics_evidence['funding'] = {'funding_source': 'customer_plan', 'plan': plan.code.value}
-                decision = _v28.subscriptions.reserve(
-                    cur, build_id=build_id, user_id=account_id, project_id=key,
-                    cost_class=cost_class.value, credits=credits,
-                    estimated_provider_cost_usd=provider_reservation_usd,
-                    **({'internal_qa': True} if internal_qa else {}),
-                )
-                if not decision.allowed:
-                    if decision.reason == 'cost class not included in plan':
-                        raise AdmissionRefused('plan_cannot_authorize_cost', _PLAN_NOT_INCLUDED)
-                    raise AdmissionRefused('build_allowance_exhausted',
-                                           'Your budget or credits have run out. Add credits or build a smaller project.')
-                jobs.create_request(
-                    cur, build_id=build_id, user_id=account_id, internal_project_id=key, prompt=prompt,
-                    target_markets=(), branding_visible=_v28._project_brand_visible.get(key),
-                    white_label_name=_v28._project_white_label.get(key), rights_evidence=[],
-                    public_project_id=project_id, build_contract_id=None,
-                )
-                jobs.create_with_cursor(
-                    cur, build_id=build_id, project_id=key, version_id='pending',
-                    evidence_json={'economics_quote': economics_evidence, 'builder': 'canvas_game_v1',
-                                   'build_contract': {'id': None, 'fingerprint': None, 'binding': GAME_BUILD_BINDING},
-                                   'environment': _build_environment()},
-                    estimated_provider_cost_usd=provider_reservation_usd,
-                )
-                jobs.create_outbox(cur, build_id=build_id)
+    brand_visible, white_label = _v28._project_brand_visible.get(key), _v28._project_white_label.get(key)
+    caller_key = None
+    if request_key:
+        try:
+            caller_key = validate_key(request_key)
+        except ValueError:
+            caller_key = None       # a malformed key binds nothing; the project's game lock still allows one build
+    if caller_key:
+        request_fp, quote_fp, quote_fp_version = _m5_build_idempotency_fingerprints(
+            account_id=account_id, internal_project_id=key, public_project_id=project_id, prompt=prompt,
+            target_markets=(), contract_id=None, contract_fingerprint=brief_fingerprint,
+            economics_quote=economics_evidence, cost_class=cost_class.value, credits=credits,
+            plan_code=plan.code.value, funding_source='internal_qa' if internal_qa else 'customer_plan',
+            funding_policy=None, rights_evidence=[], branding_visible=brand_visible, white_label_name=white_label)
+    existing = None
+    try:
+        with _v28_pool.connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    if caller_key:
+                        try:
+                            claimed, replay = jobs.claim_build_request_idempotency(
+                                cur, account_id=account_id, internal_project_id=key, idempotency_key=caller_key,
+                                request_fingerprint=request_fp, quote_fingerprint=quote_fp,
+                                quote_fingerprint_version=quote_fp_version, build_id=build_id)
+                        except ValueError as exc:
+                            raise AdmissionRefused('idempotency_conflict', str(exc)) from exc
+                        if not claimed:
+                            existing = replay
+                            raise _DuplicateApproval()
+                    existing = jobs.claim_game_build(cur, internal_project_id=key, brief_fingerprint=brief_fingerprint)
+                    if existing is not None:
+                        raise _DuplicateApproval()          # rolls the claims back; nothing is reserved
+                    if internal_qa:
+                        from .qa_budget import QABudgetDenied, authorize_qa_build
+                        try:
+                            economics_evidence['funding'] = authorize_qa_build(
+                                cur, qa_policy, account_id=account_id, max_cost_usd=provider_reservation_usd)
+                        except QABudgetDenied as exc:
+                            raise AdmissionRefused('qa_budget_denied', str(exc)[:300]) from exc
+                    else:
+                        economics_evidence['funding'] = {'funding_source': 'customer_plan', 'plan': plan.code.value}
+                    decision = _v28.subscriptions.reserve(
+                        cur, build_id=build_id, user_id=account_id, project_id=key,
+                        cost_class=cost_class.value, credits=credits,
+                        estimated_provider_cost_usd=provider_reservation_usd,
+                        **({'internal_qa': True} if internal_qa else {}),
+                    )
+                    if not decision.allowed:
+                        if decision.reason == 'cost class not included in plan':
+                            raise AdmissionRefused('plan_cannot_authorize_cost', _PLAN_NOT_INCLUDED)
+                        raise AdmissionRefused('build_allowance_exhausted',
+                                               'Your budget or credits have run out. Add credits or build a smaller project.')
+                    jobs.create_request(
+                        cur, build_id=build_id, user_id=account_id, internal_project_id=key, prompt=prompt,
+                        target_markets=(), branding_visible=brand_visible, white_label_name=white_label,
+                        rights_evidence=[], public_project_id=project_id, build_contract_id=None,
+                    )
+                    jobs.create_with_cursor(
+                        cur, build_id=build_id, project_id=key, version_id='pending',
+                        evidence_json={'economics_quote': economics_evidence, 'builder': 'canvas_game_v1',
+                                       'build_contract': {'id': None, 'fingerprint': None, 'binding': GAME_BUILD_BINDING},
+                                       'environment': _build_environment()},
+                        estimated_provider_cost_usd=provider_reservation_usd,
+                    )
+                    jobs.create_outbox(cur, build_id=build_id)
+    except _DuplicateApproval:
+        build, status = existing
+        status = str(getattr(status, 'value', status)).lower()
+        return {'build_id': build, 'status': status, 'duplicate': True,
+                'already_active': status in ('queued', 'running'), 'already_built': status == 'ready'}
     if _preview_without_build_queue():
         _close_preview_build(jobs, build_id)      # 72 part 2: an environment outcome, the credits go back
         return {'build_id': build_id, 'status': 'failed', 'dispatch': PREVIEW_NO_BUILD_QUEUE, 'credits': 0}

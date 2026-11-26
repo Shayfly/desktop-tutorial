@@ -323,6 +323,8 @@ def start_game(prompt: str, lang: str) -> 'Brief':
 _GAME_AUDIENCE_CUES = (('kids', _GAME_KIDS + r'|ילד|ילדות|ילדה|kid|child'),
                        ('family', r'משפחה|כולם|כל הגילאים|family|everyone|all ages'),
                        ('adults', r'מבוגרים|מבוגר|בוגרים|adult|grown'))
+_GAME_BARE_YES = (r'\W*(?:(?:אני\s+)?(?:מאשר|מאשרת|מאשרים)|אישור|מאושר|כן|לא|נכון|בדיוק|אוקיי|אוקי|יאללה|'
+                  r'approved?|yes|no|ok(?:ay)?|sure|correct)\W*')
 _GAME_DELEGATE = r'תחליט|תבחרו|תבחר אתה|בחרו עבורי|לא משנה|you decide|your call|up to you|choose for me'
 
 
@@ -334,7 +336,11 @@ def game_answer_from_text(q: 'Question', text: str) -> str | None:
     if not t:
         return None
     if q.kind == 'text':
-        return DELEGATE if re.fullmatch(r'\W*(?:' + _GAME_DELEGATE + r')\W*', t, re.I) else t[:300]
+        if re.fullmatch(r'\W*(?:' + _GAME_DELEGATE + r')\W*', t, re.I):
+            return DELEGATE
+        if re.fullmatch(_GAME_BARE_YES, t, re.I):
+            return None             # "כן" / "מאשר" is no win sentence: the question is asked again
+        return t[:300]
     if re.search(_GAME_DELEGATE, t, re.I):
         return DELEGATE
     cues = {'game_play': _GAME_KIND_CUES, 'game_audience': _GAME_AUDIENCE_CUES}.get(q.id, ())

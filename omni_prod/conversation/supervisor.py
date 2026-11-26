@@ -423,6 +423,8 @@ _GAME_TXT = {
            'stale': 'הבקשה השתנתה מאז שהוצג הסיכום, ולכן לא התחלנו לבנות. זה הסיכום העדכני:',
            'building': 'אישרתם. אנחנו בונים את המשחק עכשיו. לפני שנראה לכם אותו, נשחק בו בעצמנו בטלפון ובמחשב.',
            'already': 'המשחק כבר נבנה עכשיו. נראה לכם אותו כשהבנייה תסתיים.',
+           'built': 'המשחק הזה כבר נבנה, והוא מוצג לכם. כדי לשנות אותו, כתבו מה לשנות: מה עושים, איך מנצחים או למי '
+                    'הוא מיועד, ונבנה גרסה חדשה.',
            'refused': {'build_allowance_exhausted': 'לא התחלנו לבנות: נגמרו הקרדיטים לבנייה. אפשר להוסיף קרדיטים ואז '
                                                     'ללחוץ שוב על "' + AF.CONFIRM_BUTTON['he'] + '".',
                        'plan_cannot_authorize_cost': 'לא התחלנו לבנות: בנייה כזו לא כלולה בתוכנית שלכם. אפשר לשדרג את '
@@ -446,6 +448,8 @@ _GAME_TXT = {
            'building': 'Approved. We are building the game now. Before we show it to you, we play it ourselves on a phone '
                        'and a computer.',
            'already': 'The game is being built right now. We show it to you when the build ends.',
+           'built': 'This game was already built and is shown to you. To change it, write what to change: what the '
+                    'player does, how one wins or who it is for, and we build a new version.',
            'refused': {'build_allowance_exhausted': 'Nothing was started: the build credits have run out. Add credits, '
                                                     'then press "' + AF.CONFIRM_BUTTON['en'] + '" again.',
                        'plan_cannot_authorize_cost': 'Nothing was started: this build is not included in your plan. '
@@ -1262,10 +1266,29 @@ class ConversationSupervisor:
                                    win=G['usual'] if win == d.GAME_WIN_USUAL else win,
                                    audience=label('game_audience', v.get('game_audience')))
 
-    def _game_ask(self, row, lang, lead: str = '') -> Turn:
-        """The turn after a game brief changed: its one open question, or its summary with the approval action."""
+    def _game_built(self, project_id, row) -> bool:
+        """The project's newest build is READY and was approved for THIS brief (review of 1585fd1, should-fix 2):
+        approving it again would build, and charge, the same game twice."""
+        try:
+            latest = ((self.context(project_id) or {}).get('latest_build') or {})
+        except Exception:
+            return False
+        if str(latest.get('status') or '').lower() != 'ready':
+            return False
+        approved = [(m.get('interpretation') or {}).get('game_approved') for m in self._messages(project_id)
+                    if m.get('role') == 'customer' and (m.get('interpretation') or {}).get('game_approved')]
+        return bool(approved) and approved[-1] == row.fingerprint
+
+    def _game_ask(self, row, lang, lead: str = '', *, built: bool = False) -> Turn:
+        """The turn after a game brief changed: its one open question, or its summary with the approval action. A
+        brief whose game was already built gets its summary and the way to change it, never the approval again."""
         G = self._game_text(lang)
         open_qs = d.pending(row.brief)
+        if built and not open_qs:
+            turn = Turn('requirements', lang, ' '.join(x for x in (lead, self._game_summary(row.brief, lang),
+                                                                    G['built']) if x), row, [])
+            turn.interpretation = {'product': d.GAME_PRODUCT, 'game_built': True}
+            return turn
         if open_qs:
             q = open_qs[0]
             reply = ' '.join(x for x in (lead, q.he if lang == 'he' else q.en) if x)
@@ -1330,19 +1353,19 @@ class ConversationSupervisor:
             elif (classify_intent(message, has_version=False, has_brief=True) == 'approve'
                   or _GAME_APPROVE.fullmatch(message)):
                 # a typed "yes" points at the button: a chat message never starts a paid build (approval is explicit)
-                return self._game_ask(row, lang, G['press'])
+                return self._game_ask(row, lang, G['press'], built=self._game_built(project_id, row))
             else:
                 brief = d.game_change_from_text(brief, message)
         if brief.fingerprint() != row.fingerprint:
             row = self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
                                    expected_revision=row.revision, request_key=None)
-        return self._game_ask(row, lang, lead)
+        return self._game_ask(row, lang, lead, built=self._game_built(project_id, row))
 
     def approve_game(self, *, project_id: str, account_id: str, brief_fingerprint: str, request_key: str | None = None,
                      lang: str | None = None) -> Turn:
         """Warehouse 134: the customer approves THIS game brief (by fingerprint). Its build request (game_builder.
-        request_text) is admitted through `game_admission`; with none, the reply says that a game's build cannot be
-        started yet -- never a button that leads nowhere, never a site build."""
+        request_text) is admitted through `game_admission` (investor_app._admit_game_build). No admission configured
+        is a configuration error and raises before anything is stored; a game is never sent to a site build."""
         row = self.briefs.latest(project_id)
         if row is None or not d.is_game(row.brief):
             raise ValueError('approve_game: this project holds no game brief')
@@ -1355,11 +1378,11 @@ class ConversationSupervisor:
                                brief_revision=row.revision, request_key=request_key,
                                interpretation={'label': True, **({'game_approved': row.fingerprint} if current else
                                                                  {'game_approval_refused': brief_fingerprint})})
-        turn = self._game_build_turn(project_id, account_id, row, brief_fingerprint, lang)
+        turn = self._game_build_turn(project_id, account_id, row, brief_fingerprint, lang, request_key=request_key)
         self._finish(project_id, account_id, turn, request_key)
         return turn
 
-    def _game_build_turn(self, project_id, account_id, row, brief_fingerprint, lang) -> Turn:
+    def _game_build_turn(self, project_id, account_id, row, brief_fingerprint, lang, request_key=None) -> Turn:
         """The approval of a game brief: only a complete brief, only the revision the customer saw. Its build is
         admitted through `game_admission` (investor_app._admit_game_build: the site's reservation, queue and worker).
         A refusal is said in words with what to do; nothing was reserved. No admission at all is a configuration
@@ -1376,13 +1399,19 @@ class ConversationSupervisor:
         turn = Turn('approve_game', lang, '', row, [])
         try:
             admitted = self.game_admission(project_id=project_id, account_id=account_id, prompt=prompt,
-                                           brief_revision=row.revision, brief_fingerprint=row.fingerprint)
+                                           brief_revision=row.revision, brief_fingerprint=row.fingerprint,
+                                           request_key=request_key)
         except GB.AdmissionRefused as exc:
             logging.getLogger(__name__).warning('GAME_BUILD_REFUSED project=%s code=%s: %s', project_id, exc.code, exc)
             turn.reply = G['refused'].get(exc.code, G['refused'][None])
             turn.interpretation = {'product': d.GAME_PRODUCT, 'game_build_refused': exc.code}
             turn.actions.append({'type': 'approve_spec', 'brief_revision': row.revision,
                                  'brief_fingerprint': row.fingerprint})
+            return turn
+        if admitted.get('already_built'):          # this very brief was built: no second build, no second charge
+            turn = self._game_ask(row, lang, built=True)
+            turn.interpretation = {'product': d.GAME_PRODUCT, 'game_built': True, 'game_build_id': None,
+                                   'built_build_id': admitted['build_id']}
             return turn
         turn.reply = G['already'] if admitted.get('already_active') else G['building']
         turn.interpretation = {'product': d.GAME_PRODUCT, 'game_build_id': admitted['build_id'],

@@ -153,6 +153,31 @@ class PostgresBuildRepository:
         row = cur.fetchone()
         return (row[0], row[1]) if row else None
 
+    def claim_game_build(self, cur, *, internal_project_id: str, brief_fingerprint: str):
+        """Warehouse 134: one game build at a time per project, and never a second build of a game brief that was
+        already built. The same transaction-scoped advisory lock as claim_contract_build (namespaced to the project's
+        game), then the project's queued/running build, or a READY build of this very brief (its admission recorded
+        the brief's fingerprint with the quote), as (build_id, status); None when a new build may be created. A
+        failed or cancelled build does not block a deliberate retry. Call it first inside the caller's reservation
+        transaction: a concurrent approval waits on the lock and then sees the committed build."""
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 148))",
+                    (f'build-approval:{internal_project_id}:game',))
+        cur.execute(
+            """
+            SELECT bj.id, bj.status
+            FROM build_jobs bj
+            WHERE bj.project_id = %s
+              AND (bj.status IN ('queued', 'running')
+                   OR (bj.status = 'ready'
+                       AND bj.evidence_json->'economics_quote'->'approval'->>'brief_fingerprint' = %s))
+            ORDER BY bj.created_at DESC
+            LIMIT 1
+            """,
+            (internal_project_id, brief_fingerprint),
+        )
+        row = cur.fetchone()
+        return (row[0], row[1]) if row else None
+
     def claim_build_request_idempotency(self, cur, *, account_id: str, internal_project_id: str,
                                        idempotency_key: str, request_fingerprint: str,
                                        quote_fingerprint: str, quote_fingerprint_version: int,
