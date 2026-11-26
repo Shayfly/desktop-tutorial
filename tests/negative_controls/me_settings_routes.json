@@ -1,0 +1,136 @@
+{
+ "pr": "me-settings-routes",
+ "sha256": [
+  "tests/test_me_settings_routes.py",
+  "omni_prod/identity_lifecycle.py",
+  "omni_prod/investor_app.py",
+  "tests/test_me_charges_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a password change no longer checks the current password",
+   "mutations": [
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "        if not hmac.compare_digest(state.password_hash, _hash_password(current_password, salt)):\n            raise PermissionError(\"current password is wrong\")",
+     "new": "        if False:  # NEGATIVE CONTROL\n            raise PermissionError(\"current password is wrong\")"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_password_change_checks_the_current_password_and_touches_only_the_caller"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "signing out the other devices also signs out the device that asked",
+   "mutations": [
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "            if session.session_id != current and session.revoked_at is None \\",
+     "new": "            if session.revoked_at is None \\"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_signing_out_other_devices_keeps_this_one_and_never_reaches_another_account"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the settings screen's deletion request closes the account at once instead of only recording it",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    record = identity.record_account_deletion_request(account.id)",
+     "new": "    record = identity.request_account_deletion(account.id)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_a_deletion_request_is_only_recorded"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the data download lists every project on the server, not only the caller's",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        projects = _v28.list_projects(token=token)\n        subscription = _v28.subscription(token=token)",
+     "new": "        projects = [dict(p.__dict__) for p in _v28.accounts._projects.values()]  # NEGATIVE CONTROL\n        subscription = _v28.subscription(token=token)"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_the_export_holds_the_callers_data_and_nobody_elses"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the charges route reads a ledger that is not there instead of saying so",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if _v28_pool is None:\n        raise HTTPException(503, detail={'error': 'charges_unavailable', 'message': 'the credit ledger needs PostgreSQL'})",
+     "new": "    if False:  # NEGATIVE CONTROL\n        raise HTTPException(503, detail={'error': 'charges_unavailable', 'message': 'the credit ledger needs PostgreSQL'})"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_the_charges_need_the_durable_ledger"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "on real PostgreSQL the charges of every account are listed to the caller",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "\"WHERE account_id=%s AND funding_source IS DISTINCT FROM 'internal_qa' \"",
+     "new": "\"WHERE (account_id=%s OR TRUE) AND funding_source IS DISTINCT FROM 'internal_qa' \""
+    }
+   ],
+   "targets": [
+    "tests/test_me_charges_pg.py"
+   ],
+   "expect_failed": [
+    "test_each_account_sees_its_own_charges_without_the_internal_budget"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "on real PostgreSQL the internal QA budget shows as a customer charge",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "\"WHERE account_id=%s AND funding_source IS DISTINCT FROM 'internal_qa' \"",
+     "new": "\"WHERE account_id=%s AND funding_source IS DISTINCT FROM 'not_a_source' \""
+    }
+   ],
+   "targets": [
+    "tests/test_me_charges_pg.py"
+   ],
+   "expect_failed": [
+    "test_each_account_sees_its_own_charges_without_the_internal_budget"
+   ]
+  }
+ ]
+}

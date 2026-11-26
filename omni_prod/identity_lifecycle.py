@@ -581,3 +581,51 @@ class IdentityService:
             requested_at=self._now().isoformat(),
         )
         return self._repo.create_privacy_request(request)
+
+    # ---- the customer's own settings (the owner, 2026-11-26: settings "ברמת אנטרפרייז") ------------------------------
+    def _session_id_of(self, token: str) -> str:
+        try:
+            claims = verify_token(token, secret=self._secret, now=int(self._now().timestamp()))
+        except AuthError as exc:
+            raise PermissionError("invalid authentication") from exc
+        if not claims.session_id:
+            raise PermissionError("durable session required")
+        return claims.session_id
+
+    def revoke_other_sessions(self, token: str) -> int:
+        """Sign the token's account out on every other device: each open session but the token's own is revoked.
+        Returns how many were revoked. Another account's sessions are never read (list_sessions is by user id)."""
+        account = self.authenticate(token)
+        current = self._session_id_of(token)
+        now = self._now().isoformat()
+        revoked = 0
+        for session in self._repo.list_sessions(account.id):
+            if session.session_id != current and session.revoked_at is None \
+                    and self._repo.revoke_session(account.id, session.session_id, now):
+                revoked += 1
+        return revoked
+
+    def change_password(self, token: str, *, current_password: str, new_password: str) -> str:
+        """The signed-in customer changes the password. The current password is checked first; then every session of
+        the account is revoked (other devices sign in again, with the new password) and this device gets a fresh
+        session, whose token is returned for the caller to set as the cookie."""
+        account = self.authenticate(token)
+        state = self._repo.account_by_id(account.id)
+        if not state:
+            raise IdentityError("account not found")
+        salt = base64.urlsafe_b64decode(state.salt_b64.encode())
+        if not hmac.compare_digest(state.password_hash, _hash_password(current_password, salt)):
+            raise PermissionError("current password is wrong")
+        if len(new_password) < 10:
+            raise ValueError("password must be at least 10 characters")
+        new_salt = secrets.token_bytes(16)
+        self._repo.update_password_and_revoke_sessions(
+            account.id, _hash_password(new_password, new_salt), base64.urlsafe_b64encode(new_salt).decode(),
+            self._now().isoformat())
+        return self._issue_session(account.id)
+
+    def record_account_deletion_request(self, user_id: str) -> PrivacyRequest:
+        """Only a record (the owner, 2026-11-26): the request is kept as REQUESTED. Unlike request_account_deletion,
+        the account stays open, every session stays, and nothing is deleted; what happens next, and after how long, is
+        the owner's decision (no code acts on these records today)."""
+        return self._privacy_request(user_id, "ACCOUNT_DELETION")

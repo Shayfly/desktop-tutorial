@@ -43,7 +43,7 @@ Rules beyond the table (to be approved by the owner with this map):
 
 ## Inventory
 
-- Endpoints: 191 (route decorators in omni_prod).
+- Endpoints: 196 (route decorators in omni_prod).
 - Database: 41 migrations (highest 045_corpus_pages.sql), 84 tables, 4 rollback files (042_live_core_tables.down.sql, 043_reference_store.down.sql, 044_company_loss_failed_build.down.sql, 045_corpus_pages.down.sql).
 - Worker host services: browser-sandbox-image, caddy, intake-maintain, intake-worker, janitor, preview-router, preview-worker, sandbox-image, sandbox-runner, worker.
 - Queues: omni-builds, omni-preview-host-, omni-previews, omni-intake.

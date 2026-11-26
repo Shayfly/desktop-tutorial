@@ -84,7 +84,7 @@
    "VERIFIED": 4,
    "LIVE": 0
   },
-  "endpoints": 191,
+  "endpoints": 196,
   "tables": 84,
   "migrations": 41,
   "rollback_files": 4,
@@ -4007,6 +4007,36 @@
    "method": "GET",
    "path": "/api/v28/me",
    "handler": "v28_me",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "GET",
+   "path": "/api/v28/me/charges",
+   "handler": "v28_me_charges",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "POST",
+   "path": "/api/v28/me/deletion-request",
+   "handler": "v28_me_deletion_request",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "GET",
+   "path": "/api/v28/me/export",
+   "handler": "v28_me_export",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "POST",
+   "path": "/api/v28/me/password",
+   "handler": "v28_me_password",
+   "file": "omni_prod/investor_app.py"
+  },
+  {
+   "method": "POST",
+   "path": "/api/v28/me/sessions/revoke-others",
+   "handler": "v28_me_revoke_other_sessions",
    "file": "omni_prod/investor_app.py"
   },
   {

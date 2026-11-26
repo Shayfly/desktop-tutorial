@@ -1595,6 +1595,109 @@ def v28_subscription(request: Request) -> dict:
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
 
+# ---- the customer's settings (the owner, 2026-11-26: "תפריט הגדרות של הלקוח וכל מה שצריך ברמת אנטרפרייז") ---------------
+# Five routes the settings screen needs and the server did not have. Each acts only on the account of the session that
+# calls it (tests/test_me_settings_routes.py: two real accounts, neither reaches the other). The three that change the
+# account need the durable identity store and answer 503 without it, as the other identity routes do.
+
+class V28PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
+
+
+@app.post('/api/v28/me/password')
+def v28_me_password(req: V28PasswordChange, request: Request, response: Response) -> dict:
+    token = _v28_bearer(request)
+    identity = _m5_identity_service()
+    try:
+        fresh = identity.change_password(token, current_password=req.current_password, new_password=req.new_password)
+    except PermissionError as exc:
+        if 'current password' in str(exc):
+            raise HTTPException(403, detail={'error': 'current_password_wrong'}) from exc
+        raise HTTPException(401, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, detail={'error': 'password_too_short'}) from exc
+    _set_session_cookie(response, fresh)          # this device stays signed in; every other session was revoked
+    return {'changed': True, 'other_devices_signed_out': True}
+
+
+@app.post('/api/v28/me/sessions/revoke-others')
+def v28_me_revoke_other_sessions(request: Request) -> dict:
+    token = _v28_bearer(request)
+    identity = _m5_identity_service()
+    try:
+        return {'revoked': identity.revoke_other_sessions(token)}
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+
+
+@app.post('/api/v28/me/deletion-request', status_code=202)
+def v28_me_deletion_request(request: Request) -> dict:
+    """A recorded request only (the owner, 2026-11-26: the grace period is his decision): the account stays open and
+    nothing is deleted. /api/v28/auth/account-deletion, which also closes the account at once, is not what the settings
+    screen calls."""
+    token = _v28_bearer(request)
+    identity = _m5_identity_service()
+    try:
+        account = _v28.account(token)
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    record = identity.record_account_deletion_request(account.id)
+    return {'request_id': record.request_id, 'status': record.status, 'requested_at': record.requested_at, 'deleted': False}
+
+
+@app.get('/api/v28/me/export')
+def v28_me_export(request: Request):
+    """Download my data: the account, the plan and balance, and every project with its conversation, as one file."""
+    from datetime import datetime, timezone
+    token = _v28_bearer(request)
+    try:
+        account = _v28.account(token)
+        projects = _v28.list_projects(token=token)
+        subscription = _v28.subscription(token=token)
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    out = []
+    for p in projects:
+        item = {k: p.get(k) for k in ('id', 'title', 'created_at', 'updated_at', 'status', 'archived_at') if k in p}
+        try:
+            _discovery_account(request, p['id'])     # the caller's own project, checked again by the token
+            view = _conversation_view(p['id'], _lang(request))
+            item['conversation'] = [{'role': m['role'], 'content': m['content']} for m in view.get('messages') or []]
+        except HTTPException as exc:
+            item['conversation_unavailable'] = str(exc.detail)
+        out.append(item)
+    body = {'exported_at': datetime.now(timezone.utc).isoformat(),
+            'account': {'id': account.id, 'email': account.email, 'created_at': account.created_at},
+            'subscription': subscription, 'projects': out}
+    return JSONResponse(body, headers={'Content-Disposition': 'attachment; filename="148ai-my-data.json"',
+                                       'Cache-Control': 'private, no-store'})
+
+
+@app.get('/api/v28/me/charges')
+def v28_me_charges(request: Request, limit: int = 20) -> dict:
+    """The account's recent charges, newest first: one row per build that reserved credits (the internal QA budget,
+    which never touches a customer's credits, is left out). The project is named by the account's own project list."""
+    token = _v28_bearer(request)
+    try:
+        account = _v28.account(token)
+        projects = _v28.list_projects(token=token)
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    if _v28_pool is None:
+        raise HTTPException(503, detail={'error': 'charges_unavailable', 'message': 'the credit ledger needs PostgreSQL'})
+    keys = {_v28.accounts.internal_project_key(owner_id=account.id, project_id=p['id']): p for p in projects}
+    with _v28_pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT build_id, project_id, credits_reserved, status, created_at, resolved_at FROM credit_reservations "
+                        "WHERE account_id=%s AND funding_source IS DISTINCT FROM 'internal_qa' "
+                        "ORDER BY created_at DESC LIMIT %s", (account.id, max(1, min(int(limit), 50))))
+            rows = cur.fetchall()
+    stamp = lambda v: v.isoformat() if hasattr(v, 'isoformat') else (str(v) if v else None)
+    return {'charges': [{'build_id': r[0], 'project_id': (keys.get(r[1]) or {}).get('id'),
+                         'project_title': (keys.get(r[1]) or {}).get('title'), 'credits': int(r[2]), 'status': r[3],
+                         'created_at': stamp(r[4]), 'resolved_at': stamp(r[5])} for r in rows]}
+
 @app.post('/api/v28/admin/subscription')
 def v28_admin_subscription(req: V28PlanAdminRequest, request: Request) -> dict:
     expected = os.getenv('OMNI_BILLING_ADMIN_KEY', '')
