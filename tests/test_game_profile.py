@@ -467,6 +467,25 @@ class TheWorker(unittest.TestCase):
         self.assertEqual(h.final['evidence_json']['repair_rounds'], 1)
         self.assertTrue(said[0]['content'].startswith('לא הצלחנו לבנות את המשחק הפעם. לא הצלחנו להרכיב את המשחק'))
 
+    def test_a_game_plans_no_picture_and_never_reaches_the_image_or_infrastructure_stage(self):
+        """The image work (validate_plan refuses a picture with no subject; a required one becomes the question
+        image_subject): a game plans no picture, so no picture question can ever stop a game."""
+        from omni_prod import worker_tasks
+        from omni_prod.output_profile import PROFILES
+        self.assertEqual(PROFILES['game'].asset_kinds, ())
+        h = harness()
+        h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
+        images, infrastructure = mock.MagicMock(), mock.MagicMock()
+        with mock.patch('omni_prod.game_builder.default_probe', passing_probe()):
+            outcome = worker_tasks._run_live_build_job(
+                'bld_1', jobs=h.jobs, platform=h.platform, workspace=h.workspace, components_factory=h.factory,
+                quality_fn=lambda **kw: h.quality, security_fn=lambda repo: h.security,
+                capability_stage=images, infrastructure_stage=infrastructure)
+        self.assertEqual(outcome, 'ready')
+        self.assertEqual(images.mock_calls, [])
+        self.assertEqual(infrastructure.mock_calls, [])
+        h.platform.brain.decide.assert_not_called()         # the capability plan (and its pictures) is never made
+
     def test_a_site_request_still_reaches_the_web_engine(self):
         h = harness(prompt='Build a todo app')
         self.assertEqual(h.run(), 'ready')
