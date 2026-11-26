@@ -558,7 +558,7 @@ const VE = (() => {
     render();
   }
   document.addEventListener('DOMContentLoaded', wire);
-  return { onPreview, onChangeAccepted, reset, render, pendingCount: () => st.pending.length, uploadPending, clearPending,
+  return { onPreview, onChangeAccepted, reset, render, pendingCount: () => st.pending.length, uploadPending, clearPending, addFiles,
            _state: st, _locate: onSelection, setPane };
 })();
 window.VE = VE;

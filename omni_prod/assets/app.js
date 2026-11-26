@@ -792,6 +792,45 @@ Object.assign(T.he, {
   workspaceRowStates: { none: 'עוד לא נבנה', unknown: 'מצב לא זמין', building: 'בבנייה', ready: 'נבנה',
     failed: 'הבנייה לא הצליחה', cancelled: 'הבנייה בוטלה' },
   workspaceSavedStates: { failed: 'יש גרסה שמורה · הבנייה האחרונה לא הצליחה', cancelled: 'יש גרסה שמורה · הבנייה האחרונה בוטלה' },
+  // the shell (the owner, 2026-11-26): the menu like ChatGPT's, settings, the composer's "+" and microphone, the greeting
+  pinnedProjects: 'מוצמדים', pinProject: 'הצמדה לראש התפריט', unpinProject: 'ביטול ההצמדה',
+  settingsTitle: 'הגדרות', settingsBack: 'חזרה להגדרות',
+  set_account: 'החשבון', set_general: 'כללי', set_usage: 'שימוש ויתרה', set_notifications: 'הודעות', set_voice: 'קול והכתבה',
+  set_security: 'אבטחה וכניסה', set_storage: 'קבצים שהעליתם', set_data: 'המידע שלכם', set_delete: 'מחיקת החשבון', set_logout: 'יציאה מהחשבון',
+  nameLabel: 'השם הפרטי שלכם', nameHint: 'כך נפנה אליכם בברכה. השם נשמר במכשיר הזה בלבד.', nameSave: 'שמירת השם', nameSaved: 'השם נשמר.',
+  emailVerifiedYes: 'האימייל אומת.', planNamed: n => `החבילה: ${n}`,
+  themeTitle: 'מראה', themeSystem: 'כמו במכשיר', themeLight: 'בהיר', themeDark: 'כהה',
+  usageBalanceTitle: 'היתרה שלכם', usageUsed: n => `נוצלו בחודש הזה: ${n}`, usageBuilds: 'הפרויקטים לפי מצב',
+  usageCharges: 'חיובים אחרונים', chargesNone: 'עוד אין חיובים.', chargesUnavailable: 'רשימת החיובים עוד לא זמינה כאן.',
+  chargeStates: { RESERVED: 'שמור לבנייה', SETTLED: 'ירד מהיתרה', RELEASED: 'הוחזר ליתרה' },
+  setNotHere: 'האפשרות הזו עוד לא זמינה כאן.', loading: 'טוען…',
+  notifyBuild: 'הודעה כשבנייה מסתיימת', notifyNote: 'ההודעה מגיעה במכשיר הזה, כשהדף פתוח ברקע.',
+  notifyUnsupported: 'הדפדפן הזה לא מציג הודעות.', notifyDenied: 'הדפדפן חוסם הודעות מהאתר. אפשר לאשר אותן בהגדרות הדפדפן.',
+  notifyOn: 'נשלח הודעה כשבנייה מסתיימת.', notifyOff: 'לא נשלח הודעות.',
+  notifyEnded: title => `הבנייה של "${title}" הסתיימה`, notifyEndedBody: { ready: 'אפשר לראות את התוצאה.', failed: 'הבנייה לא הצליחה. אפשר לנסות שוב.', cancelled: 'הבנייה בוטלה.' },
+  voiceLangTitle: 'שפת ההכתבה', voiceAuto: 'כמו שפת התפריט', voiceHe: 'עברית', voiceEn: 'English', voiceAr: 'العربية',
+  voiceSupported: 'ההכתבה בקול עובדת בדפדפן הזה.',
+  pwTitle: 'החלפת סיסמה', pwCurrent: 'הסיסמה הנוכחית', pwNew: 'סיסמה חדשה (לפחות 10 תווים)', pwConfirm: 'הסיסמה החדשה שוב',
+  pwSave: 'החלפת הסיסמה', pwMismatch: 'שתי הסיסמאות החדשות לא זהות.', pwShort: 'הסיסמה החדשה קצרה מ-10 תווים.',
+  pwWrong: 'הסיסמה הנוכחית לא נכונה.', pwDone: 'הסיסמה הוחלפה. במכשירים האחרים צריך להיכנס מחדש.',
+  devicesTitle: 'מכשירים מחוברים', devicesOpen: n => `מחוברים עכשיו: ${n}`, revokeOthers: 'יציאה מכל המכשירים האחרים',
+  revokeDone: n => n ? `יצאתם מ-${n} מכשירים אחרים.` : 'לא היו מכשירים אחרים מחוברים.',
+  filesEmpty: 'עוד לא העליתם קבצים.', fileDelete: 'מחיקה', fileDeleteAsk: 'למחוק את הקובץ? אי אפשר לבטל.', fileDeleted: 'הקובץ נמחק.',
+  fileIn: t => `בפרויקט "${t}"`,
+  exportTitle: 'הורדת המידע שלכם', exportNote: 'קובץ אחד עם החשבון, היתרה, וכל פרויקט עם השיחה שלו.', exportBtn: 'הורדה',
+  exportDone: 'הקובץ ירד.',
+  deleteTitle: 'מחיקת החשבון', deleteLead: 'אפשר לבקש למחוק את החשבון וכל מה שבו.', deleteStart: 'בקשה למחיקת החשבון',
+  deleteNote1: 'מחיקה היא סופית: הפרויקטים, השיחות והקבצים יימחקו ולא יהיה אפשר לשחזר אותם.',
+  deleteNote2: 'כרגע הבקשה רק נרשמת: שום דבר לא נמחק עד שנחזור אליכם, והחשבון ממשיך לעבוד.',
+  deleteConfirmLabel: 'כדי לאשר, כתבו את האימייל של החשבון', deleteSubmit: 'לרשום בקשה למחיקת החשבון',
+  deleteMismatch: 'האימייל לא תואם לחשבון.', deleteDone: d => `הבקשה נרשמה (${d}). שום דבר לא נמחק עדיין.`,
+  addToMessage: 'הוספה להודעה', plusCamera: 'מצלמה', plusPhotos: 'תמונות', plusFiles: 'קבצים', plusFilesNote: 'תמונות PNG, ‏JPG, ‏WEBP',
+  dictate: 'הכתבה בקול', dictateStop: 'הפסקת ההכתבה', dictateListening: 'מקשיב… דברו, והמילים ייכתבו בתיבה.',
+  dictateUnsupported: 'הכתבה בקול לא נתמכת בדפדפן הזה. אפשר להקליד, או ללחוץ על המיקרופון במקלדת של הטלפון.',
+  dictateUnsupportedLabel: 'הכתבה בקול (לא נתמכת בדפדפן הזה)',
+  dictateDenied: 'אין אישור להשתמש במיקרופון. אפשר לאשר אותו בהגדרות הדפדפן.', dictateFailed: 'ההכתבה נעצרה. אפשר לנסות שוב.',
+  greet: { morning: 'בוקר טוב', noon: 'צהריים טובים', evening: 'ערב טוב', hello: 'שלום',
+    asks: ['מה בונים היום?', 'על מה עובדים היום?', 'מה נבנה היום?'] },
 });
 Object.assign(T.en, {
   hero: 'Describe what you need in your own words.',
@@ -833,6 +872,45 @@ Object.assign(T.en, {
   workspaceRowStates: { none: 'No build yet', unknown: 'Status unavailable', building: 'Building', ready: 'Built',
     failed: 'The build did not succeed', cancelled: 'The build was cancelled' },
   workspaceSavedStates: { failed: 'A saved version exists · the last build did not succeed', cancelled: 'A saved version exists · the last build was cancelled' },
+  // the shell (2026-11-26)
+  pinnedProjects: 'Pinned', pinProject: 'Pin to the top of the menu', unpinProject: 'Unpin',
+  settingsTitle: 'Settings', settingsBack: 'Back to settings',
+  set_account: 'Account', set_general: 'General', set_usage: 'Usage and balance', set_notifications: 'Notifications', set_voice: 'Voice and dictation',
+  set_security: 'Security and sign-in', set_storage: 'Files you uploaded', set_data: 'Your data', set_delete: 'Delete the account', set_logout: 'Sign out',
+  nameLabel: 'Your first name', nameHint: 'This is how we greet you. It is kept on this device only.', nameSave: 'Save the name', nameSaved: 'The name is saved.',
+  emailVerifiedYes: 'Your email is confirmed.', planNamed: n => `Plan: ${n}`,
+  themeTitle: 'Appearance', themeSystem: 'Same as the device', themeLight: 'Light', themeDark: 'Dark',
+  usageBalanceTitle: 'Your balance', usageUsed: n => `Used this month: ${n}`, usageBuilds: 'Your projects by state',
+  usageCharges: 'Recent charges', chargesNone: 'No charges yet.', chargesUnavailable: 'The list of charges is not available here yet.',
+  chargeStates: { RESERVED: 'Held for a build', SETTLED: 'Taken from the balance', RELEASED: 'Given back' },
+  setNotHere: 'This is not available here yet.', loading: 'Loading…',
+  notifyBuild: 'Tell me when a build finishes', notifyNote: 'On this device, while the page is open in the background.',
+  notifyUnsupported: 'This browser does not show notifications.', notifyDenied: 'The browser blocks notifications from this site. You can allow them in the browser settings.',
+  notifyOn: 'We will tell you when a build finishes.', notifyOff: 'No notifications.',
+  notifyEnded: title => `The build of "${title}" has finished`, notifyEndedBody: { ready: 'You can see the result.', failed: 'The build did not succeed. You can try again.', cancelled: 'The build was cancelled.' },
+  voiceLangTitle: 'Dictation language', voiceAuto: 'Same as the menu', voiceHe: 'עברית', voiceEn: 'English', voiceAr: 'العربية',
+  voiceSupported: 'Dictation works in this browser.',
+  pwTitle: 'Change password', pwCurrent: 'Current password', pwNew: 'New password (at least 10 characters)', pwConfirm: 'New password again',
+  pwSave: 'Change the password', pwMismatch: 'The two new passwords are not the same.', pwShort: 'The new password is shorter than 10 characters.',
+  pwWrong: 'The current password is not right.', pwDone: 'The password is changed. Your other devices need to sign in again.',
+  devicesTitle: 'Signed-in devices', devicesOpen: n => `Signed in now: ${n}`, revokeOthers: 'Sign out of all other devices',
+  revokeDone: n => n ? `Signed out of ${n} other devices.` : 'No other device was signed in.',
+  filesEmpty: 'You have not uploaded files yet.', fileDelete: 'Delete', fileDeleteAsk: 'Delete this file? This cannot be undone.', fileDeleted: 'The file is deleted.',
+  fileIn: t => `In "${t}"`,
+  exportTitle: 'Download your data', exportNote: 'One file with your account, your balance, and each project with its conversation.', exportBtn: 'Download',
+  exportDone: 'The file is downloaded.',
+  deleteTitle: 'Delete the account', deleteLead: 'You can ask us to delete your account and everything in it.', deleteStart: 'Ask to delete the account',
+  deleteNote1: 'Deleting is final: your projects, conversations and files are deleted and cannot be brought back.',
+  deleteNote2: 'For now the request is only recorded: nothing is deleted until we contact you, and your account keeps working.',
+  deleteConfirmLabel: "To confirm, write the account's email", deleteSubmit: 'Record a request to delete the account',
+  deleteMismatch: 'The email does not match this account.', deleteDone: d => `The request is recorded (${d}). Nothing is deleted yet.`,
+  addToMessage: 'Add to the message', plusCamera: 'Camera', plusPhotos: 'Photos', plusFiles: 'Files', plusFilesNote: 'PNG, JPG and WEBP images',
+  dictate: 'Dictate', dictateStop: 'Stop dictating', dictateListening: 'Listening… speak, and your words appear in the box.',
+  dictateUnsupported: "This browser cannot take dictation. You can type, or use the microphone on your phone's keyboard.",
+  dictateUnsupportedLabel: 'Dictate (not available in this browser)',
+  dictateDenied: 'The microphone is not allowed. You can allow it in the browser settings.', dictateFailed: 'Dictation stopped. You can try again.',
+  greet: { morning: 'Good morning', noon: 'Good afternoon', evening: 'Good evening', hello: 'Hello',
+    asks: ['What are we building today?', 'What shall we work on today?', 'What will we build today?'] },
 });
 
 // Arabic, the same plain words (2026-11-23). Written by Claude, not yet independently reviewed like the 2026-11-22 block.
@@ -876,6 +954,45 @@ Object.assign(T.ar, {
   workspaceRowStates: { none: 'لم يُبنَ بعد', unknown: 'الحالة غير متاحة', building: 'قيد البناء', ready: 'تم البناء',
     failed: 'لم ينجح البناء', cancelled: 'أُلغي البناء' },
   workspaceSavedStates: { failed: 'توجد نسخة محفوظة · آخر بناء لم ينجح', cancelled: 'توجد نسخة محفوظة · أُلغي آخر بناء' },
+  // the shell (2026-11-26; written by Claude, not yet read by a native reader)
+  pinnedProjects: 'المثبّتة', pinProject: 'التثبيت في أعلى القائمة', unpinProject: 'إلغاء التثبيت',
+  settingsTitle: 'الإعدادات', settingsBack: 'العودة إلى الإعدادات',
+  set_account: 'الحساب', set_general: 'عام', set_usage: 'الاستخدام والرصيد', set_notifications: 'الإشعارات', set_voice: 'الصوت والإملاء',
+  set_security: 'الأمان وتسجيل الدخول', set_storage: 'الملفات التي رفعتموها', set_data: 'بياناتكم', set_delete: 'حذف الحساب', set_logout: 'تسجيل الخروج',
+  nameLabel: 'اسمكم الأول', nameHint: 'هكذا نرحّب بكم. يُحفَظ الاسم على هذا الجهاز فقط.', nameSave: 'حفظ الاسم', nameSaved: 'تم حفظ الاسم.',
+  emailVerifiedYes: 'تم تأكيد البريد الإلكتروني.', planNamed: n => `الباقة: ${n}`,
+  themeTitle: 'المظهر', themeSystem: 'مثل الجهاز', themeLight: 'فاتح', themeDark: 'داكن',
+  usageBalanceTitle: 'رصيدكم', usageUsed: n => `المستخدَم هذا الشهر: ${n}`, usageBuilds: 'مشاريعكم حسب الحالة',
+  usageCharges: 'آخر الخصومات', chargesNone: 'لا توجد خصومات بعد.', chargesUnavailable: 'قائمة الخصومات غير متاحة هنا بعد.',
+  chargeStates: { RESERVED: 'محجوز للبناء', SETTLED: 'خُصم من الرصيد', RELEASED: 'أُعيد إلى الرصيد' },
+  setNotHere: 'هذا الخيار غير متاح هنا بعد.', loading: 'جارٍ التحميل…',
+  notifyBuild: 'إشعار عند انتهاء البناء', notifyNote: 'على هذا الجهاز، عندما تكون الصفحة مفتوحة في الخلفية.',
+  notifyUnsupported: 'هذا المتصفح لا يعرض الإشعارات.', notifyDenied: 'المتصفح يحجب الإشعارات من هذا الموقع. يمكن السماح بها من إعدادات المتصفح.',
+  notifyOn: 'سنرسل إشعارًا عند انتهاء البناء.', notifyOff: 'لن نرسل إشعارات.',
+  notifyEnded: title => `انتهى بناء "${title}"`, notifyEndedBody: { ready: 'يمكنكم رؤية النتيجة.', failed: 'لم ينجح البناء. يمكن المحاولة مرة أخرى.', cancelled: 'أُلغي البناء.' },
+  voiceLangTitle: 'لغة الإملاء', voiceAuto: 'مثل لغة القائمة', voiceHe: 'עברית', voiceEn: 'English', voiceAr: 'العربية',
+  voiceSupported: 'الإملاء بالصوت يعمل في هذا المتصفح.',
+  pwTitle: 'تغيير كلمة المرور', pwCurrent: 'كلمة المرور الحالية', pwNew: 'كلمة مرور جديدة (10 أحرف على الأقل)', pwConfirm: 'كلمة المرور الجديدة مرة أخرى',
+  pwSave: 'تغيير كلمة المرور', pwMismatch: 'كلمتا المرور الجديدتان غير متطابقتين.', pwShort: 'كلمة المرور الجديدة أقصر من 10 أحرف.',
+  pwWrong: 'كلمة المرور الحالية غير صحيحة.', pwDone: 'تم تغيير كلمة المرور. يجب تسجيل الدخول من جديد على الأجهزة الأخرى.',
+  devicesTitle: 'الأجهزة المسجَّل دخولها', devicesOpen: n => `مسجَّل الدخول الآن: ${n}`, revokeOthers: 'تسجيل الخروج من كل الأجهزة الأخرى',
+  revokeDone: n => n ? `تم تسجيل الخروج من ${n} أجهزة أخرى.` : 'لم يكن هناك جهاز آخر مسجَّل الدخول.',
+  filesEmpty: 'لم ترفعوا ملفات بعد.', fileDelete: 'حذف', fileDeleteAsk: 'حذف الملف؟ لا يمكن التراجع.', fileDeleted: 'تم حذف الملف.',
+  fileIn: t => `في المشروع "${t}"`,
+  exportTitle: 'تنزيل بياناتكم', exportNote: 'ملف واحد فيه الحساب والرصيد وكل مشروع مع محادثته.', exportBtn: 'تنزيل',
+  exportDone: 'تم تنزيل الملف.',
+  deleteTitle: 'حذف الحساب', deleteLead: 'يمكنكم طلب حذف الحساب وكل ما فيه.', deleteStart: 'طلب حذف الحساب',
+  deleteNote1: 'الحذف نهائي: تُحذف المشاريع والمحادثات والملفات ولا يمكن استعادتها.',
+  deleteNote2: 'حاليًا يُسجَّل الطلب فقط: لا يُحذف شيء حتى نتواصل معكم، ويبقى الحساب يعمل.',
+  deleteConfirmLabel: 'للتأكيد، اكتبوا البريد الإلكتروني للحساب', deleteSubmit: 'تسجيل طلب حذف الحساب',
+  deleteMismatch: 'البريد الإلكتروني لا يطابق الحساب.', deleteDone: d => `تم تسجيل الطلب (${d}). لم يُحذف شيء بعد.`,
+  addToMessage: 'إضافة إلى الرسالة', plusCamera: 'الكاميرا', plusPhotos: 'الصور', plusFiles: 'الملفات', plusFilesNote: 'صور PNG وJPG وWEBP',
+  dictate: 'الإملاء بالصوت', dictateStop: 'إيقاف الإملاء', dictateListening: 'نستمع… تحدّثوا، وستُكتب الكلمات في المربع.',
+  dictateUnsupported: 'هذا المتصفح لا يدعم الإملاء بالصوت. يمكن الكتابة، أو استخدام ميكروفون لوحة المفاتيح في الهاتف.',
+  dictateUnsupportedLabel: 'الإملاء بالصوت (غير متاح في هذا المتصفح)',
+  dictateDenied: 'لا يوجد إذن لاستخدام الميكروفون. يمكن السماح به من إعدادات المتصفح.', dictateFailed: 'توقف الإملاء. يمكن المحاولة مرة أخرى.',
+  greet: { morning: 'صباح الخير', noon: 'نهارك سعيد', evening: 'مساء الخير', hello: 'مرحبًا',
+    asks: ['ماذا نبني اليوم؟', 'على ماذا نعمل اليوم؟', 'ماذا سنبني اليوم؟'] },
 });
 
 const $ = id => document.getElementById(id);
@@ -990,13 +1107,32 @@ function nextTextSize() {
   setTextSize(TEXT_SIZES[(TEXT_SIZES.indexOf(currentTextSize) + 1) % TEXT_SIZES.length]);
 }
 
+/* ---------- the look (the owner, 2026-11-26: light, dark or as the device) ---------- */
+const THEMES = ['system', 'light', 'dark'];
+let currentTheme = (() => {
+  try { const v = localStorage.getItem('148ai_theme'); return THEMES.includes(v) ? v : 'system'; }
+  catch { return 'system'; }          // private mode: the look still changes, it is just not kept after a reload
+})();
+function applyTheme() {
+  if (currentTheme === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = currentTheme;
+  for (const b of document.querySelectorAll('#themeChoices button')) b.setAttribute('aria-pressed', String(b.dataset.theme === currentTheme));
+}
+function setTheme(theme) {
+  if (!THEMES.includes(theme)) throw new Error(`unknown theme: ${theme}`);   // never a silent default
+  currentTheme = theme;
+  try { localStorage.setItem('148ai_theme', currentTheme); } catch { /* see above */ }
+  applyTheme();
+}
+applyTheme();
+
 /* ---------- language ---------- */
 // The menu offers every language as a visible button, each named in its own letters (the owner's phone screenshot,
 // 2026-11-25: the choice was folded behind "Settings"). A tap goes through the entry's picker, so both stay in step;
 // the menu stays open.
 function renderLangChoice() {
   const box = $('langBtn2');
-  if (!box.children.length) box.append(...Object.entries(LANGS).map(([code, l]) => h('button', { type: 'button', class: 'sbChoice',
+  if (!box.children.length) box.append(...Object.entries(LANGS).map(([code, l]) => h('button', { type: 'button', class: 'sbChoice setChoice',
     'data-lang': code, lang: code, dir: l.dir, 'aria-pressed': 'false',
     onclick: () => { $('langBtn').value = code; $('langBtn').dispatchEvent(new Event('change')); } }, l.name)));
   for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.lang === S.lang));
@@ -1021,6 +1157,7 @@ function applyLang() {
   renderBanner(); renderDiscovery(); renderPlan(); renderTrack(); renderVersions(); renderEvidence(); renderPreview(); renderMod();
   renderProjects(); renderWorkspaceBalance(); renderChat(); renderArch(); renderTabs(); syncStageButtons();
   if (window.VE) VE.render();
+  renderShell();
 }
 
 /* ---------- auth ---------- */
@@ -1076,6 +1213,7 @@ function showView() {
     $('accountEmail').textContent = S.me.email + unverified;
     $('sbEmail').textContent = S.me.email + unverified;
     renderWorkspaceBalance();
+    renderAccountRow();
   }
   renderBanner();
 }
@@ -1167,6 +1305,7 @@ async function loadProjectStates(projects) {
 }
 function rememberBuildState(status) {
   if (!S.projectId || projectBuildStates.get(S.projectId) === status) return;
+  notifyBuildEnd(projectBuildStates.get(S.projectId), status);
   projectBuildStates.set(S.projectId, status);
   renderSidebarProjects();
   if ($('workspaceDialog').open && $('workspaceProjectList')) renderProjectCatalogue();
@@ -1213,13 +1352,19 @@ function showProjectRows(list, projects, emptyText) {
 const SIDEBAR_ROWS = 5;
 function renderSidebarProjects() {
   const query = $('sbSearch').value;
-  const projects = orderedProjects(query);
+  // pinned projects (2026-11-26, kept on this device) stand above the newest; a search looks through all of them
+  const pins = query.trim() ? [] : pinnedIds();
+  const pinned = pins.map(id => S.projects.find(p => p.id === id)).filter(Boolean);
+  $('sbPinnedNav').hidden = !pinned.length;
+  if (pinned.length) { showProjectRows($('sbPinned'), pinned, ''); loadProjectStates(pinned); } else $('sbPinned').replaceChildren();
+  const projects = orderedProjects(query).filter(p => !pins.includes(p.id));
   const shown = query.trim() ? projects : projects.slice(0, SIDEBAR_ROWS);
   const current = projects.find(p => p.id === S.projectId);
   if (!query.trim() && current && !shown.includes(current)) shown[SIDEBAR_ROWS - 1] = current;
   showProjectRows($('sbProjects'), shown, !S.projects.length && !query.trim() ? t('noProjectsYet') : t('noMatches'));
   loadProjectStates(shown);
-  $('sbAllText').textContent = t('allProjects') + (S.projects.length > shown.length ? ` (${new Intl.NumberFormat(locale()).format(S.projects.length)})` : '');
+  if (!shown.length && pinned.length) $('sbProjects').replaceChildren();   // every project is pinned: nothing is missing
+  $('sbAllText').textContent = t('allProjects') + (S.projects.length > shown.length + pinned.length ? ` (${new Intl.NumberFormat(locale()).format(S.projects.length)})` : '');
 }
 function renderProjectCatalogue() {
   const status = $('workspaceProjectState').value;
@@ -1250,23 +1395,11 @@ function openWorkspaceDialog(view) {
         $('workspaceDialog').close();
         openNewProject(null, prompt);
       } }, name)));
-  } else if (view === 'logoutAsk') {
-    // the menu's "Sign out" asks first (2026-11-25): one stray tap no longer signs a person out. Staying is the first
-    // choice and takes the focus; "Close" and Escape also mean stay. Unsent words are named, because sign-out clears them.
-    const unsent = Boolean($('chatInput').value.trim()) || [...projectDrafts.values()].some(v => String(v || '').trim());
-    body.replaceChildren(...[
-      h('p', { class: 'email', dir: 'auto' }, S.me?.email || ''),
-      h('p', {}, t('logoutNote')),
-      unsent && h('p', {}, t('logoutDraft')),
-      h('button', { type: 'button', id: 'logoutStayBtn', class: 'dlgStay', onclick: () => $('workspaceDialog').close() }, t('logoutStay')),
-      h('button', { type: 'button', id: 'logoutGoBtn', class: 'dlgGo', onclick: () => { $('workspaceDialog').close(); logout(); } }, t('logoutGo')),
-    ].filter(Boolean));
   } else {
     body.replaceChildren(h('p', {}, t('workspaceDomainsNote')));
   }
   $('workspaceDialog').showModal();
   $('workspaceProjectSearch')?.focus();
-  $('logoutStayBtn')?.focus();
 }
 async function createProject(title) {
   const p = await api('/api/v28/projects', { method: 'POST', body: { title: title || t('untitled') } });
@@ -2396,6 +2529,7 @@ function openProjectDialog() {
   const p = S.projects.find(x => x.id === S.projectId);
   $('renameInput').value = p ? p.title : ''; $('newProjectInput').value = ''; $('projectMsg').textContent = '';
   $('archiveBtn').disabled = !p; $('renameBtn').disabled = !p;
+  renderPinButton();
   $('projectDialog').showModal();
 }
 async function dialogAction(fn, okKey) {
@@ -2622,7 +2756,7 @@ function renderChat() {
   const kids = [];
   if(S.chat && S.chat.interpreter) kids.push(h('p',{class:'chatMode hint'},
     S.chat.interpreter==='model-via-worker'?t('aiMode'):t('guidedMode')));
-  if (!msgs.length) kids.push(h('div', { class: 'welcomeChat' }, h('h2', {}, t('chatHelloTitle')), h('p', {}, t('chatHello')),
+  if (!msgs.length) kids.push(h('div', { class: 'welcomeChat' }, h('h2', { class: 'greeting' }, greeting()), h('p', {}, t('chatHello')),
     S.chat && S.chat.unavailable ? h('p', { class: 'msg' }, S.chat.unavailable) : null,
     S.chat && S.chat.retry ? h('button', { type: 'button', class: 'secondary', onclick: restoreConversation }, t('tryAgain')) : null,
     h('div', { class:'workspaceExamples' }, t('workspaceExamples').map(([label, prompt]) =>
@@ -2884,7 +3018,7 @@ function wireWorkspace() {
   });
   syncSidebar();
   $('sbScrim').addEventListener('click', closeSidebarMobile);
-  $('logoutBtn2').addEventListener('click', () => openWorkspaceDialog('logoutAsk'));
+  $('logoutBtn2').addEventListener('click', () => showSettingsView('logout'));
   $('togglePreviewBtn').addEventListener('click', () => {
     if (matchMedia('(max-width:900px)').matches) ws.classList.toggle('stage-mobile');
     else { ws.classList.toggle('stage-hidden'); ws.classList.remove('stage-max'); }
@@ -2916,6 +3050,310 @@ function wireWorkspace() {
   syncStageButtons();
 }
 
+/* ---------- the shell (the owner, 2026-11-26: "תסדר את כל הפיצרים והתפריט שיהיה ברמה לפחות של צ׳ט gpt") ----------
+   The menu ends with the customer's avatar and name, which opens the settings; the settings sheet holds the account,
+   language, look and text size, usage and balance, notifications, voice, security, files, data and sign-out; the
+   composer has "+" (camera, photos, files, into the existing upload path) and a microphone (the browser's own speech
+   recognition, no paid service); the empty first screen greets the customer by first name, or without a name. What is
+   kept on this device only is said where it is set: the first name, pinned projects, the look, notifications, voice. */
+const device = {
+  get(key, fallback = null) { try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode: kept for this visit only */ } },
+};
+const accountKey = name => `148ai_${name}:${S.me && S.me.id ? S.me.id : 'anon'}`;
+function serverFirstName() {
+  const m = S.me || {};
+  return String(m.first_name || m.given_name || m.display_name || m.name || '').trim();
+}
+function firstName() {
+  return (serverFirstName() || String(device.get(accountKey('name'), '') || '').trim()).split(/\s+/)[0] || '';
+}
+// the greeting: the time of day (or "hello" on alternate days), the first name when it is known, and one of three
+// questions that changes by the day. Never a stand-in name: without a name, there is none.
+function greeting(now = new Date()) {
+  const g = t('greet'), hour = now.getHours();
+  const part = hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'noon' : hour >= 17 && hour < 22 ? 'evening' : 'hello';
+  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
+  const hello = day % 2 ? g.hello : g[part];
+  const ask = g.asks[day % g.asks.length];
+  const name = firstName();
+  if (S.lang === 'en') return name ? `${hello}, ${name}. ${ask}` : `${hello}. ${ask}`;
+  return name ? `${hello} ${name}, ${ask}` : `${hello}, ${ask}`;
+}
+const initialOf = text => (Array.from(String(text || '').trim())[0] || '?').toLocaleUpperCase(locale());
+function renderAccountRow() {
+  if (!S.me) return;
+  const name = firstName();
+  $('sbName').textContent = name || S.me.email;
+  $('sbEmail').textContent = name ? S.me.email : '';
+  for (const id of ['sbAvatar', 'setAvatar', 'setAvatarLarge']) $(id).textContent = initialOf(name || S.me.email);
+  $('setAccountName').textContent = name || S.me.email;
+  $('setAccountEmail').textContent = name ? S.me.email : '';
+}
+
+/* pinned projects: kept on this device, per account */
+function pinnedIds() {
+  try { const ids = JSON.parse(device.get(accountKey('pins'), '[]')); return Array.isArray(ids) ? ids.filter(id => S.projects.some(p => p.id === id)) : []; }
+  catch { return []; }
+}
+function setPinned(id, on) {
+  const ids = pinnedIds().filter(x => x !== id);
+  if (on) ids.unshift(id);
+  device.set(accountKey('pins'), JSON.stringify(ids));
+  renderSidebarProjects(); renderPinButton();
+}
+function renderPinButton() {
+  const on = Boolean(S.projectId) && pinnedIds().includes(S.projectId);
+  $('pinBtn').disabled = !S.projectId;
+  $('pinBtn').setAttribute('aria-pressed', String(on));
+  $('pinBtn').textContent = t(on ? 'unpinProject' : 'pinProject');
+}
+
+/* the settings sheet */
+const SETTINGS_VIEWS = ['main', 'account', 'general', 'usage', 'notifications', 'voice', 'security', 'storage', 'data', 'delete', 'logout'];
+const SETTINGS_PARENT = { delete: 'data' };
+let settingsView = 'main', settingsReturn = null;
+function openSettings(view = 'main') {
+  closeSidebarMobile();
+  if (!$('settingsDialog').open) $('settingsDialog').showModal();
+  showSettingsView(view);
+}
+function showSettingsView(view, { focus = true } = {}) {
+  if (!SETTINGS_VIEWS.includes(view)) throw new Error(`unknown settings view: ${view}`);
+  if (!$('settingsDialog').open) { openSettings(view); return; }
+  const from = settingsView;
+  settingsView = view;
+  for (const v of $('settingsBody').querySelectorAll('.setView')) v.hidden = v.dataset.view !== view;
+  $('settingsBack').hidden = view === 'main';
+  $('settingsTitle').textContent = t(view === 'main' ? 'settingsTitle' : `set_${view}`);
+  $('settingsBody').scrollTop = 0;
+  const fill = { account: renderSetAccount, usage: loadUsage, notifications: renderNotify, voice: renderVoice, security: loadDevices,
+                 storage: loadFiles, delete: renderDelete, logout: renderLogoutAsk }[view];
+  if (fill) fill();
+  if (!focus) return;                 // a language change re-says the screen and leaves the focus where it is
+  if (view === 'main') {
+    const back = from !== 'main' && $('settingsBody').querySelector(`[data-view="main"] [data-open="${from}"]`);
+    (back || (from === 'logout' && $('logoutBtn2')) || $('settingsBody').querySelector('[data-view="main"] button')).focus();
+  } else if (view === 'logout') $('logoutStayBtn').focus();
+  else $('settingsBack').focus();
+}
+function settingsMsg(id, text) { $(id).textContent = text; }
+const notHere = e => e instanceof ApiError && e.status === 503 ? t('setNotHere') : explain(e);
+function renderSetAccount() {
+  renderAccountRow();
+  $('setAccountEmail2').textContent = S.me ? S.me.email : '';
+  $('setEmailState').textContent = S.me && S.me.email_verified === false ? t('emailUnverified') : S.me && S.me.email_verified ? t('emailVerifiedYes') : '';
+  const plan = S.me && S.me.subscription && S.me.subscription.plan;
+  $('setPlan').textContent = plan && plan.name ? t('planNamed')(plan.name) : '';
+  $('setName').value = String(device.get(accountKey('name'), '') || serverFirstName() || '');
+  settingsMsg('setNameMsg', '');
+}
+async function loadUsage() {
+  await refreshWorkspaceBalance();
+  const sub = (S.me && S.me.subscription) || {};
+  const nf = new Intl.NumberFormat(locale());
+  $('usageBalance').textContent = Number.isFinite(sub.credits_remaining) ? nf.format(sub.credits_remaining) : t('setNotHere');
+  $('usageUsed').textContent = Number.isFinite(sub.credits_used) ? t('usageUsed')(nf.format(sub.credits_used)) : '';
+  $('usagePlan').textContent = sub.plan && sub.plan.name ? t('planNamed')(sub.plan.name) : '';
+  const counts = {};
+  for (const p of S.projects) { const st = projectStatus(p); counts[st] = (counts[st] || 0) + 1; }
+  $('usageBuilds').replaceChildren(...Object.keys(t('workspaceRowStates')).filter(k => counts[k]).map(k =>
+    h('li', {}, h('span', {}, t('workspaceRowStates')[k]), h('strong', {}, nf.format(counts[k])))));
+  $('usageCharges').replaceChildren(); settingsMsg('usageChargesMsg', t('loading'));
+  try {
+    const d = await api('/api/v28/me/charges');
+    const rows = d.charges || [];
+    $('usageCharges').replaceChildren(...rows.map(c => h('li', {},
+      h('span', { dir: 'auto' }, `${c.project_title || t('untitled')} · ${(t('chargeStates') || {})[c.status] || c.status}`),
+      h('strong', {}, nf.format(c.credits)))));
+    settingsMsg('usageChargesMsg', rows.length ? '' : t('chargesNone'));
+  } catch (e) { settingsMsg('usageChargesMsg', e instanceof ApiError && e.status === 503 ? t('chargesUnavailable') : explain(e)); }
+}
+function renderNotify() {
+  const on = device.get('148ai_notify') === 'on' && 'Notification' in window && Notification.permission === 'granted';
+  $('notifyToggle').setAttribute('aria-pressed', String(on));
+  settingsMsg('notifyMsg', !('Notification' in window) ? t('notifyUnsupported') : Notification.permission === 'denied' ? t('notifyDenied') : '');
+}
+async function toggleNotify() {
+  if (!('Notification' in window)) { renderNotify(); return; }
+  if ($('notifyToggle').getAttribute('aria-pressed') === 'true') { device.set('148ai_notify', 'off'); renderNotify(); settingsMsg('notifyMsg', t('notifyOff')); return; }
+  const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  device.set('148ai_notify', permission === 'granted' ? 'on' : 'off');
+  renderNotify();
+  if (permission === 'granted') settingsMsg('notifyMsg', t('notifyOn'));
+}
+function notifyBuildEnd(before, status) {
+  const end = String(status || '').toLowerCase(), was = String(before || '').toLowerCase();
+  if (!['ready', 'failed', 'cancelled'].includes(end) || !['queued', 'running', 'building'].includes(was)) return;
+  if (device.get('148ai_notify') !== 'on' || !('Notification' in window) || Notification.permission !== 'granted') return;
+  if (document.visibilityState === 'visible') return;
+  const p = S.projects.find(x => x.id === S.projectId);
+  try { new Notification(t('notifyEnded')(p ? p.title || t('untitled') : '148AI'), { body: t('notifyEndedBody')[end], tag: `148ai-build-${S.projectId}` }); }
+  catch { /* a browser that shows notifications only from a service worker: nothing is shown, the page itself says it */ }
+}
+const VOICES = ['auto', 'he-IL', 'en-US', 'ar'];
+function voiceChoice() { const v = device.get('148ai_voice', 'auto'); return VOICES.includes(v) ? v : 'auto'; }
+function dictationLang() { const v = voiceChoice(); return v !== 'auto' ? v : ({ he: 'he-IL', en: 'en-US', ar: 'ar' })[S.lang] || 'he-IL'; }
+function renderVoice() {
+  for (const b of $('voiceChoices').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.voice === voiceChoice()));
+  $('voiceSupport').textContent = speechRecognizer() ? t('voiceSupported') : t('dictateUnsupported');
+}
+function setVoice(value) {
+  if (!VOICES.includes(value)) throw new Error(`unknown dictation language: ${value}`);
+  device.set('148ai_voice', value); renderVoice();
+}
+async function loadDevices() {
+  settingsMsg('revokeMsg', ''); settingsMsg('pwMsg', ''); settingsMsg('devicesInfo', t('loading'));
+  try {
+    const d = await api('/api/v28/auth/sessions');
+    const now = Date.now();
+    settingsMsg('devicesInfo', t('devicesOpen')((d.sessions || []).filter(x => !x.revoked_at && Date.parse(x.expires_at) > now).length));
+  } catch (e) { settingsMsg('devicesInfo', notHere(e)); }
+}
+async function changePassword(e) {
+  e.preventDefault();
+  const current = $('pwCurrent').value, next = $('pwNew').value, again = $('pwConfirm').value;
+  if (next.length < 10) { settingsMsg('pwMsg', t('pwShort')); return; }
+  if (next !== again) { settingsMsg('pwMsg', t('pwMismatch')); return; }
+  try {
+    await api('/api/v28/me/password', { method: 'POST', body: { current_password: current, new_password: next } });
+    for (const id of ['pwCurrent', 'pwNew', 'pwConfirm']) $(id).value = '';
+    settingsMsg('pwMsg', t('pwDone')); loadDevices();
+  } catch (err) {
+    settingsMsg('pwMsg', err instanceof ApiError && err.status === 403 ? t('pwWrong') : err instanceof ApiError && err.status === 400 ? t('pwShort') : notHere(err));
+  }
+}
+async function revokeOthers() {
+  try { const d = await api('/api/v28/me/sessions/revoke-others', { method: 'POST' }); settingsMsg('revokeMsg', t('revokeDone')(d.revoked)); loadDevices(); }
+  catch (e) { settingsMsg('revokeMsg', notHere(e)); }
+}
+async function loadFiles() {
+  const list = $('filesList'); list.replaceChildren(); settingsMsg('filesMsg', t('loading'));
+  const rows = [];
+  for (const p of S.projects.slice(0, 30)) {
+    try { const d = await api(`/api/v28/projects/${encodeURIComponent(p.id)}/attachments`); for (const a of d.attachments || []) rows.push({ p, a }); }
+    catch (e) { if (e instanceof ApiError && e.status === 503) { settingsMsg('filesMsg', t('setNotHere')); return; } }
+  }
+  const df = new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' });
+  list.replaceChildren(...rows.map(({ p, a }) => h('li', {},
+    h('img', { src: `/api/v28/projects/${encodeURIComponent(p.id)}/attachments/${encodeURIComponent(a.id)}`, alt: '', loading: 'lazy', width: 48, height: 48 }),
+    h('span', { class: 'setRowText' }, h('span', { dir: 'auto' }, t('fileIn')(p.title || t('untitled'))),
+      h('span', { class: 'setMuted' }, `${df.format(new Date(a.created_at))} · ${Math.max(1, Math.round((a.size_bytes || 0) / 1024))}KB`)),
+    h('button', { type: 'button', onclick: async () => {
+      if (!window.confirm(t('fileDeleteAsk'))) return;
+      try { await api(`/api/v28/projects/${encodeURIComponent(p.id)}/attachments/${encodeURIComponent(a.id)}`, { method: 'DELETE' }); settingsMsg('filesMsg', t('fileDeleted')); loadFiles(); }
+      catch (e) { settingsMsg('filesMsg', notHere(e)); }
+    } }, t('fileDelete')))));
+  settingsMsg('filesMsg', rows.length ? '' : t('filesEmpty'));
+}
+async function downloadMyData() {
+  settingsMsg('exportMsg', t('loading'));
+  try {
+    const res = await api('/api/v28/me/export', { raw: true });
+    const url = URL.createObjectURL(await res.blob());
+    const a = h('a', { href: url, download: '148ai-my-data.json' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    settingsMsg('exportMsg', t('exportDone'));
+  } catch (e) { settingsMsg('exportMsg', notHere(e)); }
+}
+function renderDelete() { $('deleteConfirm').value = ''; settingsMsg('deleteMsg', ''); }
+async function requestDeletion(e) {
+  e.preventDefault();
+  if (!S.me || $('deleteConfirm').value.trim().toLowerCase() !== String(S.me.email).toLowerCase()) { settingsMsg('deleteMsg', t('deleteMismatch')); return; }
+  try {
+    const d = await api('/api/v28/me/deletion-request', { method: 'POST' });
+    settingsMsg('deleteMsg', t('deleteDone')(new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(d.requested_at))));
+  } catch (err) { settingsMsg('deleteMsg', notHere(err)); }
+}
+function renderLogoutAsk() {
+  $('logoutEmail').textContent = S.me ? S.me.email : '';
+  const unsent = Boolean($('chatInput').value.trim()) || [...projectDrafts.values()].some(v => String(v || '').trim());
+  $('logoutDraftLine').hidden = !unsent;
+}
+
+/* the composer: "+" (camera, photos, files) and dictation */
+function setPlusMenu(open) {
+  $('plusMenu').hidden = !open;
+  $('plusBtn').setAttribute('aria-expanded', String(open));
+  if (open) $('plusMenu').querySelector('button').focus();
+}
+function filesChosen(e) {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (files.length && window.VE) VE.addFiles(files);
+}
+const speechRecognizer = () => window.SpeechRecognition || window.webkitSpeechRecognition || null;
+let dictation = null;
+function renderMic() {
+  const supported = Boolean(speechRecognizer()), on = Boolean(dictation);
+  const b = $('micBtn');
+  b.dataset.supported = String(supported);
+  b.setAttribute('aria-pressed', String(on));
+  const label = !supported ? t('dictateUnsupportedLabel') : on ? t('dictateStop') : t('dictate');
+  b.setAttribute('aria-label', label); b.title = label;
+  $('micStatus').hidden = !on;
+  $('micStatus').textContent = on ? t('dictateListening') : '';
+}
+function toggleDictation() {
+  const Recognizer = speechRecognizer();
+  if (!Recognizer) { $('composerMsg').textContent = t('dictateUnsupported'); renderMic(); return; }
+  if (dictation) { dictation.stop(); return; }
+  const rec = new Recognizer();
+  rec.lang = dictationLang(); rec.interimResults = true; rec.continuous = true;
+  const before = $('chatInput').value;
+  const sep = before && !/\s$/.test(before) ? ' ' : '';
+  let heard = '';
+  rec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) heard += r[0].transcript; else interim += r[0].transcript;
+    }
+    $('chatInput').value = before + sep + heard + interim; autoGrow();
+  };
+  rec.onerror = e => { $('composerMsg').textContent = ['not-allowed', 'service-not-allowed'].includes(e.error) ? t('dictateDenied') : t('dictateFailed'); };
+  rec.onend = () => { dictation = null; renderMic(); };
+  $('composerMsg').textContent = '';
+  dictation = rec;
+  try { rec.start(); } catch { dictation = null; $('composerMsg').textContent = t('dictateFailed'); }
+  renderMic();
+}
+
+function renderShell() {
+  renderAccountRow(); renderPinButton(); renderMic(); applyTheme();
+  if ($('settingsDialog').open) showSettingsView(settingsView, { focus: false });
+}
+function wireShell() {
+  $('sbAccount').addEventListener('click', () => openSettings('main'));
+  $('settingsClose').addEventListener('click', () => $('settingsDialog').close());
+  $('settingsBack').addEventListener('click', () => showSettingsView(SETTINGS_PARENT[settingsView] || 'main'));
+  $('settingsDialog').addEventListener('close', () => { settingsView = 'main'; });
+  for (const b of $('settingsDialog').querySelectorAll('[data-open]')) b.addEventListener('click', () => showSettingsView(b.dataset.open));
+  for (const b of $('themeChoices').querySelectorAll('button')) b.addEventListener('click', () => setTheme(b.dataset.theme));
+  for (const b of $('voiceChoices').querySelectorAll('button')) b.addEventListener('click', () => setVoice(b.dataset.voice));
+  $('setNameSave').addEventListener('click', () => {
+    device.set(accountKey('name'), $('setName').value.trim().slice(0, 60));
+    renderAccountRow(); renderChat(); settingsMsg('setNameMsg', t('nameSaved'));
+  });
+  $('notifyToggle').addEventListener('click', toggleNotify);
+  $('pwForm').addEventListener('submit', changePassword);
+  $('revokeOthersBtn').addEventListener('click', revokeOthers);
+  $('exportBtn').addEventListener('click', downloadMyData);
+  $('deleteForm').addEventListener('submit', requestDeletion);
+  $('logoutStayBtn').addEventListener('click', () => showSettingsView('main'));
+  $('logoutGoBtn').addEventListener('click', () => { $('settingsDialog').close(); logout(); });
+  $('pinBtn').addEventListener('click', () => { if (S.projectId) setPinned(S.projectId, !pinnedIds().includes(S.projectId)); });
+  $('plusBtn').addEventListener('click', () => setPlusMenu($('plusMenu').hidden));
+  $('cameraBtn').addEventListener('click', () => { setPlusMenu(false); $('cameraInput').click(); });
+  $('filesBtn').addEventListener('click', () => { setPlusMenu(false); $('filesInput').click(); });
+  $('attachBtn').addEventListener('click', () => setPlusMenu(false));
+  for (const id of ['cameraInput', 'filesInput']) $(id).addEventListener('change', filesChosen);
+  $('plusMenu').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); setPlusMenu(false); $('plusBtn').focus(); } });
+  document.addEventListener('click', e => { if (!$('plusMenu').hidden && !e.target.closest('.plusWrap')) setPlusMenu(false); });
+  $('micBtn').addEventListener('click', toggleDictation);
+}
+
 /* ---------- wiring ---------- */
 function wire() {
   $('ctxMinimize').addEventListener('click',()=>openTab(null));
@@ -2938,6 +3376,7 @@ function wire() {
   $('textSizeBtn').addEventListener('click', nextTextSize);
   for (const b of $('sbTextSizes').querySelectorAll('button')) b.addEventListener('click', () => setTextSize(b.dataset.size));
   wireWorkspace();
+  wireShell();
   $('renameBtn').addEventListener('click', () => dialogAction(async () => {
     await api(`/api/v28/projects/${pid()}`, { method: 'PATCH', body: { title: $('renameInput').value.trim() } });
     await loadProjects();

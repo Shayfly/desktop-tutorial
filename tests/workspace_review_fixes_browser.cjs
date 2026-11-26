@@ -12,10 +12,10 @@
  *   A3  on a 320px phone the status chip does not squeeze the project name (it was 28px wide in English)
  *
  * The side menu (the owner's phone screenshot, 2026-11-25), each also run with its line put back:
- *   M1  "close" and "new project" stay on screen while the menu scrolls (390x664 and 320x568): only the inner area scrolls
- *   M2  the three languages are buttons on view, exactly one marked as chosen; a tap switches the page, the menu stays open
- *   M3  three text-size buttons; the largest makes the root 20px, names itself in the heading, and is kept after a reload
- *   M4  "sign out" asks first: one tap sends nothing; staying is the focused choice; unsent words are named; "yes" signs out
+ *   M1  "close", "new project", the search field and the account row stay on screen while the menu scrolls (390x664 and
+ *       320x568): only the inner area scrolls
+ *   (M2-M4, the languages, the text size and the sign-out question, moved with those controls into the settings sheet
+ *   on 2026-11-26: tests/platform_shell_local.cjs S3 and S7, against the development server)
  *   M5  each row says its state in a sentence; a failed project whose history (read here) holds a version says so
  *   M6  a history that cannot be read is not taken as "has a saved version"
  *   M7  the open project is always one of the five rows, and "All projects" says how many there are
@@ -48,9 +48,6 @@ const OLD = {
   F3: ["    const bubble = h('div', { class: `bubble ${m.role}`, dir: 'auto' }, h('span', { class: 'sr' }, `${m.role === 'customer' ? t('you') : t('assistant')}: `), m.content);",
        "    const bubble = h('div', { class: `bubble ${m.role}`, dir: 'auto', 'aria-label':m.role === 'customer' ? t('you') : t('assistant') }, m.content);"],
   F5: [`    if (S.projectId !== project) { if ((projectDrafts.get(project) || '').trim() === S.inFlight.text) projectDrafts.delete(project); return true; }\n`, ''],
-  M2: [`  for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.lang === S.lang));\n`, ''],
-  M3: [`  for (const b of $('sbTextSizes').querySelectorAll('button')) b.addEventListener('click', () => setTextSize(b.dataset.size));\n`, ''],
-  M4: [`  $('logoutBtn2').addEventListener('click', () => openWorkspaceDialog('logoutAsk'));`, `  $('logoutBtn2').addEventListener('click', logout);`],
   M5: [`  const saved = projectSavedVersion.get(p.id) === true && t('workspaceSavedStates')[state];`, `  const saved = false;`],
   M6: [`  } catch { S.versions = []; }`, `  } catch { S.versions = []; rememberSavedVersion(project, true); }`],
   M7: [`  if (!query.trim() && current && !shown.includes(current)) shown[SIDEBAR_ROWS - 1] = current;\n`, ''],
@@ -167,7 +164,7 @@ const SCENARIOS = {
       await openMenu(page);
       const onScreen = () => page.evaluate(() => {
         const box = document.getElementById('sidebar').getBoundingClientRect();
-        return ['sbCollapse', 'newProjectTopBtn'].map(id => { const r = document.getElementById(id).getBoundingClientRect();
+        return ['sbCollapse', 'newProjectTopBtn', 'sbSearch', 'sbAccount'].map(id => { const r = document.getElementById(id).getBoundingClientRect();
           return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.top >= box.top && r.bottom <= box.bottom
             && r.left >= box.left - 0.5 && r.right <= box.right + 0.5; });
       });
@@ -180,89 +177,11 @@ const SCENARIOS = {
       const after = await onScreen();
       await page.close();
       const at = `${viewport.width}x${viewport.height}`;
-      assert.deepEqual(opened, [true, true], `${at}: "close" and "new project" are on screen when the menu opens`);
-      assert.deepEqual(after, [true, true], `${at}: "close" and "new project" are still on screen after scrolling to the end`);
+      assert.deepEqual(opened, [true, true, true, true], `${at}: "close", "new project", search and the account row are on screen when the menu opens`);
+      assert.deepEqual(after, [true, true, true, true], `${at}: they are all still on screen after scrolling to the end`);
       assert.ok(scrolled.area > 0, `${at}: the inner area scrolls (${JSON.stringify(scrolled)})`);
       assert.equal(scrolled.panel, 0, `${at}: the panel itself does not scroll`);
     }
-  },
-  async M2(browser, fix) {
-    const { page } = await open(browser, fix, {}, { width: 390, height: 844 });
-    await page.evaluate(list => { S.projects = list; S.projectId = list[0].id; renderProjects(); }, many(5));
-    await openMenu(page);
-    const shown = await page.evaluate(() => [...document.querySelectorAll('#langBtn2 button')].map(b => { const r = b.getBoundingClientRect();
-      return { name: b.textContent, pressed: b.getAttribute('aria-pressed'), onScreen: r.height >= 44 && r.top >= 0 && r.bottom <= innerHeight }; }));
-    assert.deepEqual(shown.map(b => b.name), ['עברית', 'English', 'العربية'], 'three language buttons, each in its own letters');
-    assert.ok(shown.every(b => b.onScreen), `every language button is on screen with nothing opened (${JSON.stringify(shown)})`);
-    assert.deepEqual(shown.filter(b => b.pressed === 'true').map(b => b.name), ['עברית'], 'exactly one is marked as chosen: the current one');
-    await page.locator('#langBtn2 [data-lang="ar"]').click();
-    await page.waitForTimeout(300);
-    const after = await page.evaluate(() => ({ page: [document.documentElement.lang, document.documentElement.dir, localStorage.getItem('148ai_lang')],
-      pressed: [...document.querySelectorAll('#langBtn2 button[aria-pressed="true"]')].map(b => b.dataset.lang),
-      modal: document.getElementById('sidebar').getAttribute('aria-modal') }));
-    await page.close();
-    assert.deepEqual(after.page, ['ar', 'rtl', 'ar'], 'a tap on العربية switches the page and keeps the choice');
-    assert.deepEqual(after.pressed, ['ar'], 'the chosen mark moves');
-    assert.equal(after.modal, 'true', 'the menu stays open');
-  },
-  async M3(browser, fix) {
-    const { page } = await open(browser, fix, {}, { width: 390, height: 844 });
-    await openMenu(page);
-    const count = await page.locator('#sbTextSizes button').count();
-    await page.locator('#sbTextSizes [data-size="xlarge"]').click();
-    await page.waitForTimeout(200);
-    const after = await page.evaluate(() => ({ size: document.documentElement.dataset.text, root: getComputedStyle(document.documentElement).fontSize,
-      pressed: [...document.querySelectorAll('#sbTextSizes button[aria-pressed="true"]')].map(b => b.dataset.size),
-      title: document.getElementById('sbTextTitle').textContent, modal: document.getElementById('sidebar').getAttribute('aria-modal') }));
-    await page.reload();
-    await page.waitForFunction(() => typeof S === 'object' && typeof showView === 'function');
-    await page.waitForTimeout(300);
-    const kept = await page.evaluate(() => document.documentElement.dataset.text);
-    await page.close();
-    assert.equal(count, 3, 'three text-size buttons');
-    assert.equal(after.size, 'xlarge', 'the largest size is applied');
-    assert.equal(after.root, '20px', 'the root text is 20px');
-    assert.deepEqual(after.pressed, ['xlarge'], 'the largest is marked as chosen');
-    assert.equal(after.title, 'גודל טקסט: גדול מאוד', 'the heading names the size');
-    assert.equal(after.modal, 'true', 'the menu stays open');
-    assert.equal(kept, 'xlarge', 'the size is kept after a reload');
-  },
-  async M4(browser, fix) {
-    const posts = [];
-    const { page } = await open(browser, fix, {
-      '/auth/logout': route => { if (route.request().method() === 'POST') posts.push(route.request().url());
-        return route.fulfill({ contentType: 'application/json', body: '{}' }); },
-    }, { width: 390, height: 844 });
-    const ask = async () => { await openMenu(page); await page.locator('#logoutBtn2').click(); await page.waitForTimeout(250); };
-    const body = () => page.locator('#workspaceDialogBody').textContent();
-    try {
-      await ask();
-      assert.equal(posts.length, 0, 'one tap on "sign out" sends nothing');
-      const asked = await page.evaluate(() => ({ open: document.getElementById('workspaceDialog').open, title: document.getElementById('workspaceDialogTitle').textContent,
-        text: document.getElementById('workspaceDialogBody').textContent, focus: document.activeElement.id,
-        heights: ['logoutStayBtn', 'logoutGoBtn'].map(id => Math.round(document.getElementById(id)?.getBoundingClientRect().height || 0)) }));
-      assert.equal(asked.open, true, 'a window asks first');
-      assert.equal(asked.title, 'לצאת מהחשבון?');
-      assert.match(asked.text, /fixes@example\.test/, 'the window names the account');
-      assert.equal(asked.focus, 'logoutStayBtn', 'staying is the focused choice');
-      assert.ok(asked.heights.every(px => px >= 44), `both answers are at least 44px high (${asked.heights})`);
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(200);
-      assert.deepEqual(await page.evaluate(() => [document.getElementById('workspaceDialog').open, S.signedIn]), [false, true], 'Escape means stay');
-      assert.equal(posts.length, 0, 'staying sends nothing');
-      await page.locator('#chatInput').fill('טיוטה שעוד לא נשלחה');
-      await ask();
-      assert.match(await body(), /מה שכתבתם ועוד לא שלחתם יימחק\./, 'unsent words are named');
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(200);
-      await page.locator('#chatInput').fill('');
-      await ask();
-      assert.doesNotMatch(await body(), /יימחק/, 'without unsent words nothing is said about them');
-      await page.locator('#logoutGoBtn').click();
-      await page.waitForTimeout(300);
-      assert.equal(posts.length, 1, '"yes, sign out" signs out once');
-      assert.equal(await page.evaluate(() => !document.getElementById('welcomeView').hidden && !S.signedIn), true, 'the entry is shown');
-    } finally { await page.close(); }
   },
   async M5(browser, fix) {
     const { page, errors } = await open(browser, fix, {

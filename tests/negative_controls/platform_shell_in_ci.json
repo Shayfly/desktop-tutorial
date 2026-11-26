@@ -1,0 +1,97 @@
+{
+ "pr": "platform-shell-in-ci",
+ "sha256": [
+  "tests/test_platform_shell_in_ci.py",
+  "tests/platform_shell_local.cjs",
+  "tests/workspace_review_fixes_browser.cjs",
+  "tests/workspace_sidebar_local.cjs"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the sign-out scenario (S7) is dropped from the shell test",
+   "mutations": [
+    {
+     "file": "tests/platform_shell_local.cjs",
+     "old": "  async S7(browser, fault) {",
+     "new": "  async S7_dropped(browser, fault) {  // NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_platform_shell_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_every_shell_scenario_is_there_with_its_fault"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the search field's edge fault (search_edge) is no longer planted",
+   "mutations": [
+    {
+     "file": "tests/workspace_sidebar_local.cjs",
+     "old": "  search_edge: '#sidebar .sbSearch input { border-color: #666055 }',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_platform_shell_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_two_colour_faults_are_planted"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the browser job no longer runs the shell test",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "          node tests/platform_shell_local.cjs\n",
+     "new": "          echo skipped  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_platform_shell_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_each_file_is_parsed_and_run",
+    "test_the_shell_runs_on_the_development_server_and_cannot_fail_quietly"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a menu row scenario (M7) loses its old line, so it runs once and proves nothing",
+   "mutations": [
+    {
+     "file": "tests/workspace_review_fixes_browser.cjs",
+     "old": "  M7: [`  if (!query.trim() && current && !shown.includes(current)) shown[SIDEBAR_ROWS - 1] = current;\\n`, ''],\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_platform_shell_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_every_menu_scenario_is_there_with_its_old_line"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the shell's accessibility check drops the dark look",
+   "mutations": [
+    {
+     "file": "tests/platform_shell_local.cjs",
+     "old": "['en', 'dark', 390]",
+     "new": "['en', 'light', 390]"
+    }
+   ],
+   "targets": [
+    "tests/test_platform_shell_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_shell_checks_wcag_in_three_languages_and_both_looks"
+   ]
+  }
+ ]
+}
