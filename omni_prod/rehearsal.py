@@ -126,6 +126,12 @@ def run(prompt: str) -> dict:
                                     gateway=TaskTaggedGateway(getattr(gateway, '_inner', gateway), 'review'))
     except Exception as exc:
         report['g_apple_error'] = f'{type(exc).__name__}: {exc}'[:300]
+    # warehouse 135: an app gets the installable-app files and their browser check, as in a customer's build
+    try:
+        from .pwa import install as install_pwa
+        report['pwa_installed'] = install_pwa(engine, prompt=prompt)
+    except Exception as exc:
+        report['pwa_error'] = f'{type(exc).__name__}: {exc}'[:300]
     try:
         if site_error is not None:          # the worker fails here too: no build, no spend
             raise RuntimeError(f'the content route could not be decided, so the build did not start: {site_error}')
@@ -163,6 +169,8 @@ def run(prompt: str) -> dict:
     report['game_runtime'] = game_runtime_report(engine)
     from .app_states import report as app_states_report
     report['app_states'] = app_states_report(engine)
+    from .pwa import report as pwa_report
+    report['pwa'] = pwa_report(engine)
     from .site_content import report as site_route_report
     report['site_route'] = site_route_report(engine) or report.get('site_route')
     report['failure_taxonomy'] = getattr(engine, 'failure_taxonomy', [])

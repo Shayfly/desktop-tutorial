@@ -276,6 +276,8 @@ def _images(L: _Ledger, brief: _Brief | None) -> None:
                                    'linked to the asset manifest')
     files, carried = {}, {}
     for path in sorted(L.repo):
+        if path in L.claims or any(u['path'] == path for u in L.unresolved):
+            continue                             # an installable app's icon, already judged (_pwa)
         m = _IMAGE_PATH.fullmatch(path)
         if not m:
             if path.startswith('assets/') and is_envelope(L.repo[path]):
@@ -359,6 +361,32 @@ def _images(L: _Ledger, brief: _Brief | None) -> None:
         L.item('images', 'ai_generated', path=path, index=n, sha256=sha, artifact_sha256=art['sha256'], bytes=state,
                requirement_id=str(row.get('requirement_id')), capability_key=IMAGE_CAPABILITY, artifact_key=art['key'])
         L.image_rows[path] = (row, art['of'])
+
+
+# ---- the installable app (warehouse 135) ----------------------------------------------------------------------------
+def _pwa(L: _Ledger) -> None:
+    """omni_prod/pwa.py writes, into an app's repository after every round, the web app manifest and the service worker
+    (platform_fixed code) and two icons it draws itself (platform_rendered: from the customer's logo file when the
+    repository carries one, else from the initials of the name). A model-written file at those paths is not claimed
+    here: the service worker by its first line, the manifest only next to the platform's worker."""
+    from .pwa import ICON_PATHS, MANIFEST_PATH, SW_PATH, is_platform_worker
+    from .repository_assets import AssetCarryError, decode, is_envelope
+    if not is_platform_worker(SW_PATH, L.repo.get(SW_PATH)):
+        return
+    L.item('code', 'platform_fixed', path=SW_PATH)
+    if MANIFEST_PATH in L.repo:
+        L.item('code', 'platform_fixed', path=MANIFEST_PATH)
+    logo = any(re.fullmatch(r'assets/148ai-logo\.(?:png|jpg|webp)', p) for p in L.repo)
+    for path in ICON_PATHS:
+        if path not in L.repo or not is_envelope(L.repo[path]):
+            continue
+        try:
+            data = decode(path, L.repo[path])
+        except AssetCarryError as exc:
+            L.unresolve(path, f'not a verified image file: {exc}')
+            continue
+        L.item('images', 'platform_rendered', path=path, sha256=hashlib.sha256(data).hexdigest(),
+               drawn_from='logo' if logo else 'initials')
 
 
 # ---- the route's files ----------------------------------------------------------------------------------------------
@@ -483,6 +511,7 @@ def _build(repository: dict) -> _Ledger:
     L = _Ledger(repository)
     route = _route(L)
     brief = _brief(L)
+    _pwa(L)
     _images(L, brief)
     _records(L)
     if route == SITE_ROUTE:

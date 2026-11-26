@@ -82,6 +82,9 @@ OWNER = {
     # app builds only (omni_prod/app_states, warehouse 130): never installed on this route; listed so no id is unowned
     'gate-APP_STATES-': 'platform',
     'APP-STATES': 'platform',
+    # app builds only (omni_prod/pwa, warehouse 135): the installable-app files are never written on this route
+    'gate-PWA': 'platform',
+    'PWA-SERVE': 'platform',
     'window-': 'platform',
     'asset-plan': 'platform',
     'asset-marker': 'platform',

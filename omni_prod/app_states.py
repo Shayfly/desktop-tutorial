@@ -778,6 +778,10 @@ def check(repository: dict, rendered=None) -> dict:
     orphans = [(p, t) for p, t in sorted(repository.items())
                if isinstance(t, str) and p.endswith(('.js', '.mjs')) and p not in loaded_all and not _TEST_FILE.search(p)
                and _FETCH.search(t)]
+    # warehouse 135: the service worker the platform writes into an app (omni_prod/pwa.py, rewritten after every round)
+    # is not a screen of the app: its requests are the browser's own, and the PWA gate judges it in a real browser
+    from .pwa import is_platform_worker
+    orphans = [(p, t) for p, t in orphans if not is_platform_worker(p, t)]
     if orphans:
         info, fs = screen(' + '.join(p for p, _ in orphans)[:200], '\n'.join(m for _, m, _, _, _ in parts), orphans)
         screens.append(info)

@@ -1191,6 +1191,11 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .attempt_ledger import TaskTaggedGateway as _ReviewGateway
         build_prompt = install_apple_gate(engine, prompt=build_prompt,
                                           gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))
+        # Warehouse 135 (the owner released it 2026-11-23): an APP installs from the browser -- the platform writes
+        # the manifest, the service worker and the icons after every round (colours from the contract G-APPLE just
+        # locked), and checks them in a real browser. Never on a content-only site; the decision is in the evidence.
+        from .pwa import install as install_pwa
+        install_pwa(engine, prompt=prompt)
         _report_phase(jobs, build_id, 'GENERATING', 'generating code, building, testing and repairing')
         from .fact_canon import needs_customer_input
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)
@@ -1467,6 +1472,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     evidence['runtime_load'] = runtime_load_report(engine)    # G8: the measurement of the last check
     from .app_states import report as app_states_report
     evidence['app_states'] = app_states_report(engine)        # warehouse 130: app or not (and why), the three states
+    from .pwa import report as pwa_report
+    evidence['pwa'] = pwa_report(engine)                      # warehouse 135: installable, and the browser check
     from .a4 import report as asset_plan_report
     evidence['asset_plan'] = asset_plan_report(engine)        # A4: which image is where, and the placement check
     target = BuildStatus.READY if ready else BuildStatus.FAILED

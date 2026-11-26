@@ -75,6 +75,11 @@ _APP_STATES = _r(
     ('شاشات التطبيق لا تُظهر ما يحدث عندما يُحمَّل شيء أو يكون فارغا أو يفشل', 'من يستخدمه يبقى أمام شاشة لا تشرح شيئا'),
     ("The app's screens do not show what is happening when something is loading, empty or failing",
      'people using it are left with a screen that explains nothing'))
+_PWA = _r(
+    ('האפליקציה עוד לא מותקנת מהדפדפן כמו שצריך', 'בלי זה היא לא תיפתח ממסך הבית כמו אפליקציה'),
+    ('التطبيق لا يُثبَّت من المتصفح كما يجب بعد', 'من دون ذلك لن يُفتح من الشاشة الرئيسية كتطبيق'),
+    ('The app does not install from the browser as it should yet',
+     'without it, it will not open from the home screen like an app'))
 _SECRET_WHY = ('כל מי שנכנס לאתר יכול למצוא את זה ולהשתמש בזה על חשבונכם',
                'أي شخص يدخل الموقع يمكنه أن يجد ذلك ويستخدمه على حسابكم',
                'anyone who opens the site could find it and use it at your expense')
@@ -351,6 +356,10 @@ WORDS: dict[str, Entry] = {
         ('عند حدوث خلل، يتلقى التطبيق صفحة خطأ بدل رسالة يعرف كيف يعرضها', 'لن تستطيع الشاشة أن تشرح للناس ما حدث'),
         ('When something breaks, the app gets a broken page instead of a message it can show',
          'the screen cannot tell people what happened')),
+    # ---- warehouse 135, PWA (omni_prod/pwa.py): the app installs from the browser. One family of words for every code
+    # (the codes are said to the repairer); the requirement PWA-SERVE has them too. The generated code is ours: retry.
+    'gate-PWA': _PWA,
+    'PWA-SERVE': _PWA,
     'gate-SITE_CLAIMS': _r(
         ('בעמוד נכתבה טענה כמו "הכי טוב" או "מספר 1" בלי שום עובדה מאחוריה',
          'טענה כזו פוגעת באמון, ולפעמים אסור לכתוב אותה'),
