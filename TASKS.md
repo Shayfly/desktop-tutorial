@@ -2,7 +2,7 @@
 
 | ID | Owner | Status | Evidence |
 |---|---|---|---|
-| PLATFORM-SHELL | Claude Code | Implemented and verified locally; branch not pushed; awaits the owner's review and an iPhone check | `claude/practical-hopper-oi3qj2-sidebar`; `tests/platform_shell_local.cjs` S1-S11, `tests/workspace_review_fixes_browser.cjs`, `tests/test_me_settings_routes.py`, `tests/test_me_charges_pg.py`; STATUS.md 2026-11-26 |
+| PLATFORM-SHELL | Claude Code | Implemented and verified locally, review fixes and the owner's 90-day deletion (2026-11-26) included; branch not pushed; awaits the owner's review, an iPhone check and a merge of main 007282b | `claude/practical-hopper-oi3qj2-sidebar`; `tests/platform_shell_local.cjs` S1-S14, `tests/workspace_review_fixes_browser.cjs`, `tests/test_me_settings_routes.py`, `tests/test_me_charges_pg.py`; STATUS.md 2026-11-26 |
 | A1-RELEASE | Claude Code | Released | #531 `8b7d204` -> `ac10e94` [release], #533 `91290f8` -> `8911e32` [release]; runs 45702506669, 45702519795; deploy-worker 45699791750, 45709671445; STATUS.md 2026-11-26 |
 | LAWS-5-6 | Claude Code | Merged | #534 `9d04b99` -> `4690d01`; STATUS.md 2026-11-26 |
 | LAWS-2-6 | Claude Code | Merged (CI only, no release) | #535 `5bf1522` -> `fa41a5d`; CI 25 passed; supersedes the rows LAW2-EVIDENCE-RUNS and LAW6-FRESHNESS-ISSUES below; STATUS.md 2026-11-26 |
