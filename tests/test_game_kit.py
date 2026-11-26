@@ -174,6 +174,64 @@ class TheGamesPlay(unittest.TestCase):
         self.assertEqual(status, 'won', f'the run ended {status!r}')
         self.assertIn(d['texts']['win'], text)
 
+    # ---- warehouse 134, the game profile: the production worker job on a game request (worker_tasks.
+    # _run_live_build_job), a scripted model answer and the REAL game_probe in Chromium (tests/test_game_profile.py has
+    # the same builds with a scripted verdict). A game is a version -- something that can be shown -- only after it
+    # was played at a computer's and a phone's width; a game that does not play is FAILED and said in words.
+    def game_build(self, runtime=None):
+        from tests.test_game_profile import ScriptedModel, harness, run_and_announce
+        h = harness()
+        h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
+        saved = assemble.RUNTIME
+        try:
+            if runtime is not None:
+                assemble.RUNTIME = runtime
+            outcome, said = run_and_announce(h)
+        finally:
+            assemble.RUNTIME = saved
+        return h, outcome, said
+
+    def failed_checks(self, h):
+        return [f['acceptance_id'] for f in h.final['evidence_json']['gates']['verification']['failures']]
+
+    def test_a_game_build_is_played_in_a_real_browser_before_it_is_shown(self):
+        h, outcome, said = self.game_build()
+        self.assertEqual(outcome, 'ready', h.final['evidence_json'].get('game'))
+        h.engine.build.assert_not_called()
+        probe = h.final['evidence_json']['game']['probe']
+        self.assertEqual(probe['findings'], [])
+        for where in ('computer', 'phone'):
+            m = probe['measures'][where]
+            self.assertGreaterEqual(m['fps'], 30, where)
+            self.assertGreaterEqual(m['colours'], 4, where)
+            self.assertGreater(m['score'], 0, where)
+            self.assertIn(m['end'], ('won', 'lost'), where)
+        self.assertGreaterEqual(probe['measures']['phone']['buttons'], 2)
+        self.assertIn(assemble.RUNTIME, h.workspace.commit.call_args.kwargs['repository']['index.html'])
+        self.assertEqual(said, [])
+
+    def test_a_game_build_with_an_empty_screen_is_never_shown(self):
+        h, outcome, said = self.game_build(self.plant('    background();\n    if (G.world) KIND.draw();',
+                                                      '    if (false) { background(); KIND.draw(); }'))
+        self.assertEqual(outcome, 'failed')
+        h.workspace.commit.assert_not_called()
+        self.assertIn('game-probe:blank_canvas', self.failed_checks(h))
+        self.assertIn('המסך של המשחק נשאר ריק', said[0]['content'])
+
+    def test_a_game_build_whose_keys_do_nothing_is_never_shown(self):
+        h, outcome, said = self.game_build(self.plant("    press(k, true);\n  });", "  });"))
+        self.assertEqual(outcome, 'failed')
+        h.workspace.commit.assert_not_called()
+        self.assertIn('game-probe:input_ignored', self.failed_checks(h))
+        self.assertIn('המשחק לא מגיב למקשים או למגע', said[0]['content'])
+
+    def test_a_game_build_with_no_buttons_on_a_phone_is_never_shown(self):
+        h, outcome, said = self.game_build(self.plant('    pad.hidden = false;\n', ''))
+        self.assertEqual(outcome, 'failed')
+        h.workspace.commit.assert_not_called()
+        self.assertIn('game-probe:no_touch_controls', self.failed_checks(h))
+        self.assertIn('בטלפון אין במשחק כפתורים על המסך', said[0]['content'])
+
 
 if __name__ == '__main__':
     unittest.main()

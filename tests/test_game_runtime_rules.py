@@ -63,7 +63,11 @@ class TheRules(unittest.TestCase):
         from omni_prod import output_profile as OP
         from omni_prod.intake.families import classify_family
         self.assertEqual(classify_family('תבנה לי משחק קפיצות עם ניקוד'), 'game')
-        self.assertFalse(OP.route('game').supported)                       # the profile is not declared yet
+        # warehouse 134: the game's profile is declared with its own builder, and a customer's approved game is still
+        # not admitted to a build (ConversationSupervisor.game_admission is None until the owner opens it)
+        self.assertEqual(OP.route('game').profile.builder, 'canvas_game_v1')
+        from omni_prod.conversation.supervisor import ConversationSupervisor
+        self.assertIsNone(ConversationSupervisor.game_admission)
         src = (Path(__file__).resolve().parent.parent / 'omni_prod' / 'rehearsal.py').read_text(encoding='utf-8')
         self.assertIn("if report['family'] == 'game':", src)
         self.assertLess(src.index('install_game_runtime(engine)'), src.index('result = engine.build(prompt)'))

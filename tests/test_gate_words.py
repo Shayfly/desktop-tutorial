@@ -70,6 +70,13 @@ def kind_messages() -> dict[str, tuple[str, str]]:
     for code in game_runtime.CODES:
         out[f'{game_runtime.ACCEPTANCE_ID}:{code}'] = (game_runtime.ACCEPTANCE_ID,
                                                        f'{code} (phone): why. {game_runtime._FIX.get(code, "")}')
+    from omni_prod import game_builder                 # warehouse 134: the game builder's own checks and kinds
+    from omni_prod.game_kit.probe import FINDING_KINDS
+    for kind in FINDING_KINDS:
+        aid = f'{game_builder.PROBE_CHECK}:{kind}'
+        out[aid] = (aid, f'phone: {kind}')
+    for aid in (game_builder.PROBE_CHECK, game_builder.DEFINITION_CHECK, game_builder.PROBE_NOT_RUN):
+        out[aid] = (aid, 'x')
     from omni_prod.fact_canon import _NEEDS
     for kind in _NEEDS:
         out[f'needs:{kind}'] = ('', f'missing from the customer: {kind}')

@@ -7,7 +7,7 @@
                   "old": "        refused = self._route_output(row, message, lang)    # A0 (warehouse 69): the output type, before any model",
                   "new": "        refused = None  # NEGATIVE CONTROL"}],
    "targets": ["tests/test_output_profile_router.py"],
-   "expect_failed": ["test_a_game_request_is_refused_before_any_question", "test_a_song_and_a_native_app_are_refused_too",
+   "expect_failed": ["test_a_3d_request_is_refused_before_any_question", "test_a_song_and_a_native_app_are_refused_too",
                      "test_no_interpreter_and_no_model_run_for_a_refused_type", "test_the_exit_is_the_keyboard",
                      "test_an_explicit_request_for_another_product_is_refused_without_touching_the_brief"]},
   {"id": "NC2", "what": "the truth check no longer stops a profile for a family the engine cannot build",

@@ -20,6 +20,7 @@ from omni_prod.conversation.supervisor import ConversationSupervisor
 from tests.test_conversation_os import MemoryBriefs
 
 GAME = 'אני רוצה משחק פלטפורמות קטן לטלפון, עם שלבים וניקוד'
+THREE_D = 'אני רוצה חוויה תלת מימד של הדירה שלי'
 SONG = 'אני רוצה שיר לחתונה של אחותי, משהו שמח בעברית'
 IOS = 'אפליקציה לאייפון למעקב הוצאות'
 SITE = 'אתר לעסק שלי, אטליז הגבעה, עם שעות פתיחה וטלפון'
@@ -49,22 +50,24 @@ class RegistryTruth(unittest.TestCase):
         # a profile for a family the engine cannot build, moved out of the unsupported set: only the first check sees
         # it (NC2 of 2026-11-15 caught the earlier version of this case, which the other two checks also stopped)
         with self.assertRaises(RuntimeError):
-            check_truth({**PROFILES, 'game': PROFILES['website']}, {k: v for k, v in UNSUPPORTED.items() if k != 'game'},
+            check_truth({**PROFILES, 'media': PROFILES['website']}, {k: v for k, v in UNSUPPORTED.items() if k != 'media'},
                         EXECUTABLE, FAMILIES)
         with self.assertRaises(RuntimeError):          # an executable family without a profile
             check_truth({k: v for k, v in PROFILES.items() if k != 'website'}, UNSUPPORTED, EXECUTABLE, FAMILIES)
         with self.assertRaises(RuntimeError):          # a family declared nowhere
-            check_truth(PROFILES, {k: v for k, v in UNSUPPORTED.items() if k != 'game'}, EXECUTABLE, FAMILIES)
+            check_truth(PROFILES, {k: v for k, v in UNSUPPORTED.items() if k != 'media'}, EXECUTABLE, FAMILIES)
 
     def test_a_profile_declares_what_the_engine_enforces(self):
         from omni_prod import pricing
-        from omni_prod.output_profile import PROFILES
+        from omni_prod.game_builder import GAME_CORRECTIONS
+        from omni_prod.output_profile import GAME_GATES, PROFILES
         from omni_prod.planning.feasibility import CORE_CHECKS
         for kind, p in PROFILES.items():
             with self.subTest(kind):
-                self.assertEqual(set(p.gates), set(CORE_CHECKS))
+                # warehouse 134: a game is checked by its own gates and limited by its builder's own corrections
+                self.assertEqual(set(p.gates), set(GAME_GATES if kind == 'game' else CORE_CHECKS))
                 self.assertEqual(p.cost_ceiling_usd, pricing.m5_class_llm_cap(pricing.CostClass.LIGHT))
-                self.assertEqual(p.repair_rounds_max, pricing.DEFAULT_REPAIR_ROUNDS)
+                self.assertEqual(p.repair_rounds_max, GAME_CORRECTIONS if kind == 'game' else pricing.DEFAULT_REPAIR_ROUNDS)
                 for module in p.acceptance_checks:
                     self.assertIsNotNone(importlib.util.find_spec(module), module)
                 self.assertTrue(p.required_brief_fields)
@@ -110,21 +113,21 @@ class Router(unittest.TestCase):
         self.assertEqual(stored['content'], t.reply)
         return sup
 
-    def test_a_game_request_is_refused_before_any_question(self):
-        self.refuse(GAME, 'game')
+    def test_a_3d_request_is_refused_before_any_question(self):
+        self.refuse(THREE_D, '3d_experience')
 
     def test_a_song_and_a_native_app_are_refused_too(self):
         self.refuse(SONG, 'media')
         self.refuse(IOS, 'mobile_app')
-        self.refuse('I want a platformer game for my phone', 'game', 'en')
+        self.refuse('I want a podcast about my shop', 'media', 'en')
 
     def test_no_interpreter_and_no_model_run_for_a_refused_type(self):
         with mock.patch.object(ConversationSupervisor, '_classify', side_effect=AssertionError('A0 runs first')), \
                 mock.patch.object(ConversationSupervisor, '_interpreter', side_effect=AssertionError('no model')):
-            self.refuse(GAME, 'game')
+            self.refuse(THREE_D, '3d_experience')
 
     def test_the_exit_is_the_keyboard(self):
-        sup = self.refuse(GAME, 'game')
+        sup = self.refuse(THREE_D, '3d_experience')
         t = sup.turn(project_id='p', account_id='a', message=SITE)
         self.assertIsNone(t.unsupported)
         self.assertIsNotNone(t.brief_row)
@@ -167,9 +170,9 @@ class Router(unittest.TestCase):
         from omni_prod.output_profile import route
         sup = supervisor()
         first = sup.turn(project_id='p', account_id='a', message=SITE)
-        t = sup.turn(project_id='p', account_id='a', message='תבנה לי משחק פלטפורמות')
-        self.assertEqual(t.unsupported, 'game')
-        self.assertEqual(t.reply, route('game').not_yet('he'))
+        t = sup.turn(project_id='p', account_id='a', message='תבנה לי אפליקציה לאייפון')
+        self.assertEqual(t.unsupported, 'mobile_app')
+        self.assertEqual(t.reply, route('mobile_app').not_yet('he'))
         self.assertEqual(t.brief_row.revision, first.brief_row.revision)
         self.assertEqual(sup.briefs.latest('p').fingerprint, first.brief_row.fingerprint)
 

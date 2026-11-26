@@ -1,0 +1,340 @@
+{
+ "pr": "game-profile",
+ "sha256": [
+  "tests/test_game_profile.py",
+  "tests/test_game_kit.py",
+  "omni_prod/game_builder.py",
+  "omni_prod/output_profile/__init__.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "warehouse 134: the game profile points to web_graph_v1 (the web engine builds the game)",
+   "mutations": [
+    {
+     "file": "omni_prod/output_profile/__init__.py",
+     "old": "        type='game', builder=BUILDER_GAME_V1,",
+     "new": "        type='game', builder=BUILDER_WEB_V1,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheProfile"
+   ],
+   "expect_failed": [
+    "test_a_game_profile_that_points_to_the_web_engine_stops_the_registry",
+    "test_each_request_names_its_builder",
+    "test_the_game_brief_carries_none_of_a_sites_fields",
+    "test_the_game_has_its_own_profile_built_by_canvas_game_v1",
+    "test_the_game_is_executable_only_together_with_its_profile"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "warehouse 134: an empty canvas passes game_probe, and the empty game build is shown",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "    if m['colours'] < 4:",
+     "new": "    if m['colours'] < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_a_game_build_with_an_empty_screen_is_never_shown"
+   ],
+   "expect_failed": [
+    "test_a_game_build_with_an_empty_screen_is_never_shown"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "warehouse 134: a key changes nothing and game_probe passes the game build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "    if not _moved(before, after):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_a_game_build_whose_keys_do_nothing_is_never_shown"
+   ],
+   "expect_failed": [
+    "test_a_game_build_whose_keys_do_nothing_is_never_shown"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "warehouse 134: no on-screen buttons at a phone's width, and no test fails",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    pad.hidden = false;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_a_game_build_is_played_in_a_real_browser_before_it_is_shown"
+   ],
+   "expect_failed": [
+    "test_a_game_build_is_played_in_a_real_browser_before_it_is_shown"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "warehouse 134: game_probe stops checking the on-screen buttons, and a phone game without buttons is shown",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "        if not usable or len(usable) != len(buttons):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_a_game_build_with_no_buttons_on_a_phone_is_never_shown"
+   ],
+   "expect_failed": [
+    "test_a_game_build_with_no_buttons_on_a_phone_is_never_shown"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "warehouse 134: an invalid game definition reaches the page and the probe (no schema check before the run)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_builder.py",
+     "old": "            check_definition(defn, brief)",
+     "new": "            defn = defn  # NEGATIVE CONTROL: not checked"
+    },
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": "    validate(defn)\n    page_def",
+     "new": "    page_def"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheBuilder",
+    "tests/test_game_profile.py::TheWorker"
+   ],
+   "expect_failed": [
+    "test_a_definition_of_another_game_is_refused",
+    "test_a_missing_key_is_refused_not_defaulted",
+    "test_an_invalid_definition_fails_the_build_before_anything_runs",
+    "test_an_invalid_definition_never_becomes_a_page_or_reaches_the_probe",
+    "test_one_correction_is_allowed_and_kept_in_the_evidence"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "warehouse 134: a game game_probe failed is shown as ready (the builder ignores the probe's verdict)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_builder.py",
+     "old": "    ready = bool(report.get('ok')) and not findings",
+     "new": "    ready = True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheBuilder",
+    "tests/test_game_profile.py::TheWorker"
+   ],
+   "expect_failed": [
+    "test_a_game_that_fails_game_probe_is_never_shown_and_the_customer_is_told_in_words",
+    "test_a_game_the_probe_could_not_play_is_a_failed_build",
+    "test_a_probe_with_no_verdict_is_no_pass"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "warehouse 134: the worker commits the version of a game that failed (a failed game can be shown)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if ready:\n            version = workspace.commit(project_id=request['internal_project_id']",
+     "new": "        if True:\n            version = workspace.commit(project_id=request['internal_project_id']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheWorker"
+   ],
+   "expect_failed": [
+    "test_a_game_that_fails_game_probe_is_never_shown_and_the_customer_is_told_in_words",
+    "test_an_invalid_definition_fails_the_build_before_anything_runs"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "warehouse 134: the game lane is bypassed and a game request is interviewed as a site",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        game = self._game_turn(project_id, account_id, row, message, answers or {}, lang)   # warehouse 134",
+     "new": "        game = None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheConversation"
+   ],
+   "expect_failed": [
+    "test_a_game_request_is_asked_game_questions_and_never_a_site_question",
+    "test_a_language_the_kit_cannot_write_is_refused_in_words_and_nothing_is_saved",
+    "test_a_project_with_a_site_brief_is_never_turned_into_a_game",
+    "test_a_typed_answer_that_names_no_option_is_asked_again",
+    "test_an_approval_admits_exactly_the_approved_game_once",
+    "test_the_approval_without_an_admission_says_so_and_builds_nothing",
+    "test_the_game_brief_never_reads_a_sites_fields_from_the_request",
+    "test_what_how_to_win_and_for_whom_one_question_at_a_time_then_one_approval"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "warehouse 134: the game brief reads a site's fields from the request (colours, language, sign-in)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    text = prompt or ''\n    kinds = [",
+     "new": "    text = prompt or ''\n    known.update(extract_from_message(text)[0])\n    kinds = ["
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheConversation"
+   ],
+   "expect_failed": [
+    "test_the_game_brief_never_reads_a_sites_fields_from_the_request"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "warehouse 134: the worker no longer routes a game request to the game builder (the web engine runs it)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if builder == BUILDER_GAME_V1:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheWorker"
+   ],
+   "expect_failed": [
+    "test_a_game_request_is_built_by_the_game_builder_and_never_by_the_web_engine",
+    "test_a_game_that_fails_game_probe_is_never_shown_and_the_customer_is_told_in_words",
+    "test_an_invalid_definition_fails_the_build_before_anything_runs"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "warehouse 134: a failed game is announced as a failed site",
+   "mutations": [
+    {
+     "file": "omni_prod/build_announcement.py",
+     "old": "    product = 'game' if is_game_request(request.get('prompt')) else 'site'",
+     "new": "    product = 'site'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheWorker"
+   ],
+   "expect_failed": [
+    "test_a_game_that_fails_game_probe_is_never_shown_and_the_customer_is_told_in_words",
+    "test_an_invalid_definition_fails_the_build_before_anything_runs"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "warehouse 134: the builder check no longer stops a profile that names another builder",
+   "mutations": [
+    {
+     "file": "omni_prod/output_profile/__init__.py",
+     "old": "        if p.builder != builders[kind]:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheProfile"
+   ],
+   "expect_failed": [
+    "test_a_game_profile_that_points_to_the_web_engine_stops_the_registry"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "warehouse 134: a game approval from a stale summary is admitted",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if brief_fingerprint != row.fingerprint:\n            return self._game_ask(row, lang, G['stale'])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheConversation"
+   ],
+   "expect_failed": [
+    "test_an_approval_admits_exactly_the_approved_game_once"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "warehouse 134: a typed answer that names no option is guessed (the recommended kind) instead of asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    return named.pop() if len(named) == 1 else None",
+     "new": "    return named.pop() if len(named) == 1 else q.recommended"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheConversation"
+   ],
+   "expect_failed": [
+    "test_a_typed_answer_that_names_no_option_is_asked_again"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "warehouse 134: a game_probe finding has no customer words (the failure is said with no reason)",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_words.py",
+     "old": "    'game-probe:slow': _r(",
+     "new": "    'game-probe:slow-NEGATIVE-CONTROL': _r("
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_every_finding_game_probe_reports_has_words_in_every_language"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "warehouse 134: the approval screen summarizes a game as a site (sign-in, personal data, visitor data)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    if is_game(brief):\n        return game_summary(brief, lang)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheConversation"
+   ],
+   "expect_failed": [
+    "test_the_requirements_panel_and_the_summary_show_the_game_and_nothing_of_a_site"
+   ]
+  }
+ ]
+}

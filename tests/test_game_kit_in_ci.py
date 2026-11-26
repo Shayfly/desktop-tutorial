@@ -24,7 +24,19 @@ class TheGamesArePlayedInCI(unittest.TestCase):
     def test_the_browser_controls_run_there(self):
         step = STEPS['Negative controls (browser)']
         self.assertEqual(step['env']['NC_ENV'], 'browser')
-        self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_kit')
+        lines = step['run'].strip().splitlines()
+        self.assertEqual(lines, ['python scripts/run_negative_controls.py game_kit; a=$?',
+                                 'NC_SCOPE=declared python scripts/run_negative_controls.py game_profile; b=$?',
+                                 'exit $(( a | b ))'])
+
+    def test_the_game_profiles_browser_controls_run_there_and_its_others_in_v24_ci(self):
+        import json
+        spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_profile.json').read_text(encoding='utf-8'))
+        browser = [c['id'] for c in spec['controls'] if 'browser' in (c.get('envs') or ())]
+        self.assertEqual(browser, ['NC2', 'NC3', 'NC4', 'NC5'])
+        for c in spec['controls']:
+            if c['id'] in browser:      # a browser control targets only the browser tests this job runs
+                self.assertTrue(all(t.startswith('tests/test_game_kit.py::TheGamesPlay') for t in c['targets']), c['id'])
 
     def test_the_steps_fit_inside_the_job(self):
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in JOB['steps']) + 1, JOB['timeout-minutes'])

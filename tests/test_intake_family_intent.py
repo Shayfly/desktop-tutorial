@@ -37,10 +37,16 @@ class ProductIntentTests(unittest.TestCase):
                 self.assertEqual(classify_family(prompt), family)
 
     def test_recognition_does_not_enable_unsupported_engines(self):
-        for family in ('mobile_app', 'game', 'ai_agent', 'automation',
+        for family in ('mobile_app', 'ai_agent', 'automation',
                        'api_integration', 'media', '3d_experience'):
             with self.subTest(family=family):
                 self.assertFalse(executable(family))
+
+    def test_a_game_is_executable_only_with_its_own_builder(self):
+        # warehouse 134: the game left the unsupported list together with its profile (canvas_game_v1)
+        from omni_prod.output_profile import route
+        self.assertTrue(executable('game'))
+        self.assertEqual(route('game').profile.builder, 'canvas_game_v1')
 
 
 if __name__ == '__main__':

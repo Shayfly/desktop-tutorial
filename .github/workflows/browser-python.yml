@@ -91,9 +91,12 @@ jobs:
   # width, six planted faults (tests/test_game_kit.py) and the game kit's browser-only controls. A job of its own:
   # browser-python's steps already fill its 27-minute cap (measured on main: browser tests 181 s of 240, controls
   # 614 s of 780). Locally the tests take about 45 s and the 7 browser controls about 2 minutes. A skip fails here too.
+  # Warehouse 134, the game profile (2026-11-26): the same job plays a customer's game build through the production
+  # worker job (tests/test_game_kit.py TheGamesPlay, four more tests) and runs the profile's 4 browser-only controls
+  # (tests/negative_controls/game_profile.json NC2-NC5, NC_SCOPE=declared); its other 12 controls run in v24-ci.
   game-kit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
         with:
@@ -136,8 +139,11 @@ jobs:
           PY
       - name: Negative controls (browser)
         if: always()
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           NC_ENV: browser
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_kit
+        run: |
+          python scripts/run_negative_controls.py game_kit; a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py game_profile; b=$?
+          exit $(( a | b ))
