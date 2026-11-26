@@ -20,6 +20,10 @@ const mutations = {
   color_only: '.sbStatus { display: none }',
   target_size: '#sidebar #sbAll { min-height: 24px; height: 24px; padding: 0 }',
   horizontal_scroll: 'body { min-width: 340px; overflow: visible !important }',
+  // the side menu (2026-11-25): the search field's edge back to the old grey (2.79:1), and the empty-list sentence back
+  // to the page's grey (2.29:1 on the dark panel in the light scheme)
+  search_edge: '#sidebar .sbSearch input { border-color: #666055 }',
+  hint_grey: ':is(.sidebar,.workspaceDialog) .sbList .hint { color: var(--slate) }',
 };
 const scriptMutations = {
   hash_in_version_row: [`h('strong', {}, v.title || v.message || t('workspaceVersion'))`, "h('strong', {}, v.id)"],
@@ -88,6 +92,17 @@ async function createByFirstMessage(page, text, title) {
         }
       };
       await openSidebar();
+      // a new account has no project: the menu says how to start, in text that reads at 4.5:1 on the panel (2026-11-25)
+      const emptyHint = await page.evaluate(() => {
+        const hint = document.querySelector('#sbProjects .hint');
+        if (!hint) return null;
+        const lum = value => value.match(/[\d.]+/g).map(Number).slice(0, 3).map(c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; })
+          .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+        const pair = [lum(getComputedStyle(hint).color), lum(getComputedStyle(document.getElementById('sidebar')).backgroundColor)].sort((a, b) => b - a);
+        return { text: hint.textContent, contrast: (pair[0] + .05) / (pair[1] + .05) };
+      });
+      assert.ok(emptyHint, `the empty project list says something at ${width}`);
+      assert.ok(emptyHint.contrast >= 4.5, `the empty-list sentence reads at ${emptyHint.contrast.toFixed(2)}:1, under 4.5`);
       assert.equal(await page.locator('#mobileTabs #mobileMenuBtn').count(), 0);
       const geometry = await page.evaluate(() => {
         const sidebar = document.getElementById('sidebar');
@@ -121,8 +136,10 @@ async function createByFirstMessage(page, text, title) {
           secondaryAccent: secondary.backgroundColor === primary.backgroundColor,
           secondaryOpacity: Number(secondary.opacity),
           minimumContrast: Math.min(contrast(primary.color, primary.backgroundColor), contrast(secondary.color, surface.backgroundColor)),
+          searchEdge: contrast(style('sbSearch').borderTopColor, surface.backgroundColor),
         };
       });
+      assert.ok(appearance.searchEdge >= 3, `the search field's edge is ${appearance.searchEdge.toFixed(2)}:1 against the panel, under 3`);
       assert.equal(appearance.focus, 'solid', 'visible keyboard focus');
       assert.equal(appearance.secondaryAccent, false, 'accent reserved for primary action');
       assert.equal(appearance.secondaryOpacity, 1, 'secondary action appears enabled');

@@ -79,36 +79,42 @@
         <button class="ghost" id="togglePreviewBtn" type="button" aria-controls="stage" aria-expanded="true" data-i18n="previewToggle">תצוגה</button>
       </div>
     </header>
-    <aside class="sidebar" id="sidebar" aria-label="148AI">
+    <aside class="sidebar" id="sidebar" aria-label="תפריט" data-i18n-aria="menuName">
       <div class="sbHead">
-        <a class="brand sbWordmark" href="/" dir="ltr" aria-label="148AI">148<b>AI</b></a>
-        <button class="icon ghost" id="sbCollapse" type="button" aria-controls="sidebar" aria-expanded="true" data-i18n-label="hideSidebar">×</button>
-      </div>
-      <div class="sbScroll">
-        <label class="sbSearch"><span class="sr" data-i18n="searchProjects"></span>
-          <input id="sbSearch" type="search" autocomplete="off" data-i18n-placeholder="searchProjects"></label>
-        <nav class="sbLinks" data-i18n-label="workspaceNavigation">
-          <button id="sbAll" class="ghost" type="button" data-i18n="allProjects" aria-haspopup="dialog"></button>
-          <button id="sbTemplates" class="ghost" type="button" data-i18n="workspaceTemplates" aria-haspopup="dialog"></button>
-          <button id="sbDomains" class="ghost" type="button" data-i18n="workspaceDomains" aria-haspopup="dialog"></button>
-          <button id="textSizeBtn2" class="ghost" type="button"></button>
-          <details id="sbSettings">
-            <summary data-i18n="workspaceSettings"></summary>
-            <div class="row">
-              <select class="langPick" id="langBtn2" data-i18n-label="language"></select>
-              <button class="ghost" id="logoutBtn2" type="button" data-i18n="logout">התנתקות</button>
-            </div>
-          </details>
-        </nav>
-        <nav class="sbSection" aria-labelledby="sbProjectsTitle">
-          <h3 id="sbProjectsTitle" data-i18n="recentProjects"></h3>
-          <ul class="sbList" id="sbProjects"></ul>
-        </nav>
+        <span class="brand sbWordmark" dir="ltr">148<b>AI</b></span>
+        <button class="ghost" id="sbCollapse" type="button" aria-controls="sidebar" aria-expanded="true"><svg class="sbIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg><span data-i18n="close">סגירה</span></button>
       </div>
       <button class="sbNew" id="newProjectTopBtn" type="button"><span aria-hidden="true">＋</span> <span data-i18n="newProject"></span></button>
-      <div class="sbFoot">
-        <span class="email" id="sbEmail" dir="auto"></span>
-        <span id="sbBalance" hidden></span>
+      <div class="sbScroll">
+        <nav class="sbSection" aria-labelledby="sbProjectsTitle">
+          <h3 id="sbProjectsTitle" data-i18n="yourProjects"></h3>
+          <label class="sbSearch"><span class="sr" data-i18n="searchProjects"></span><svg class="sbSearchIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4.5 4.5"></path></svg>
+            <input id="sbSearch" type="search" autocomplete="off" data-i18n-placeholder="searchProjects"></label>
+          <ul class="sbList" id="sbProjects"></ul>
+          <button id="sbAll" class="ghost sbRow" type="button" aria-haspopup="dialog"><span id="sbAllText"></span><svg class="sbChev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"></path></svg></button>
+        </nav>
+        <div class="sbGroup">
+          <h3 id="sbLangTitle"><svg class="sbIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"></path></svg><span data-i18n="language"></span></h3>
+          <div id="langBtn2" class="sbChoices" role="group" aria-labelledby="sbLangTitle"></div>
+        </div>
+        <div class="sbGroup">
+          <h3 id="sbTextTitle" aria-live="polite"></h3>
+          <div id="sbTextSizes" class="sbChoices sbSizes" role="group" aria-labelledby="sbTextTitle">
+            <button type="button" class="sbChoice" data-size="normal" aria-pressed="false"><span class="sbSample" aria-hidden="true"></span><span class="sr"></span></button>
+            <button type="button" class="sbChoice" data-size="large" aria-pressed="false"><span class="sbSample" aria-hidden="true"></span><span class="sr"></span></button>
+            <button type="button" class="sbChoice" data-size="xlarge" aria-pressed="false"><span class="sbSample" aria-hidden="true"></span><span class="sr"></span></button>
+          </div>
+        </div>
+        <div class="sbGroup">
+          <button id="sbTemplates" class="ghost sbRow" type="button" aria-haspopup="dialog"><span data-i18n="workspaceTemplates"></span><svg class="sbChev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"></path></svg></button>
+          <button id="sbDomains" class="ghost sbRow" type="button" aria-haspopup="dialog"><span class="sbRowText"><span data-i18n="workspaceDomains"></span><span class="meta" data-i18n="notYet"></span></span><svg class="sbChev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"></path></svg></button>
+        </div>
+        <div class="sbFoot" role="group" aria-labelledby="sbAccountTitle">
+          <h3 id="sbAccountTitle" data-i18n="yourAccount"></h3>
+          <span class="email" id="sbEmail" dir="auto"></span>
+          <span id="sbBalance" hidden></span>
+          <button class="ghost sbSignOut" id="logoutBtn2" type="button" aria-haspopup="dialog" data-i18n="menuSignOut">יציאה מהחשבון</button>
+        </div>
       </div>
     </aside>
     <div class="sbScrim" id="sbScrim" hidden></div>

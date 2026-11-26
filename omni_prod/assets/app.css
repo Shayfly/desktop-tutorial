@@ -860,3 +860,83 @@ body.signed-out .topbar .brand b{background:none;color:var(--v-yellow);padding:0
   .ctx.open #ctxMinimize::after{content:attr(aria-label);font-size:15px;font-weight:600;padding-inline:12px}
   .ctx.open .panel{box-shadow:none}
 }
+
+/* The side menu (the owner's phone screenshot, 2026-11-25; build: sidebar spec). The close button and "new project" stay
+   in view; one inner area scrolls with the projects, the language, the text size, the two links and the account; every
+   text starts on one edge, 12px inside the panel; the open project is gold with a straight bar on the reading-start
+   edge; each project row has a drawn mark next to its state words. Appended only: no rule above is changed; the rules
+   above that no longer match anything in the menu (.sbLinks, summary, .langPick) are left for a separate tidy-up.
+   Contrast is WCAG 2.x, computed from these values: row text 16.37, small print 10.81, the open row 11.37 and 8.08,
+   the yellow buttons 12.93; edges and marks at least 4.08 against what they sit on (3:1 is the bar). */
+:root{--v-rail-edge:#8f8778;--v-rail-ok:#89cfa7;--v-rail-warn:#ffd58a}
+.sidebar,.workspaceDialog{--sb-inset:12px;--sb-gap:4px;--sb-group:20px}
+.sidebar{overflow:hidden}
+.sidebar .sbScroll{display:flex;flex-direction:column;gap:var(--sb-group);flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:4px 0}
+.sidebar :is(.sbHead,.sbNew){flex:none}
+.sidebar .sbHead{min-height:44px;padding:0;padding-inline-start:var(--sb-inset);gap:8px}
+.sidebar #sbCollapse{display:inline-flex;align-items:center;gap:8px;min-width:44px;min-height:44px;padding:8px 12px;color:var(--v-rail-fg);font-size:1rem;font-weight:400;line-height:1.2}
+.sidebar :is(.sbIcon,.sbChev){flex:none}
+:is(.sidebar,.workspaceDialog) :focus-visible{outline:3px solid var(--nav-focus);outline-offset:-2px}
+/* groups and their headings */
+.sidebar :is(.sbSection,.sbGroup){display:flex;flex-direction:column;gap:var(--sb-gap);flex:none;min-height:auto;overflow:visible;padding:0}
+.sidebar h3{display:flex;align-items:center;gap:8px;margin:0 0 4px;padding-inline:var(--sb-inset);font-size:.875rem;font-weight:600;line-height:1.3;color:var(--nav-meta)}
+/* the search field, with its magnifier */
+.sidebar .sbSearch{position:relative;display:block;margin:0}
+.sidebar .sbSearch input{min-height:44px;border-radius:12px;background:var(--v-rail-input);border:1px solid var(--v-rail-edge);color:#fff;font-size:1rem;padding-block:8px;padding-inline:40px 12px}
+.sidebar .sbSearchIcon{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:var(--nav-meta);pointer-events:none}
+/* project rows: 56px, the name on up to two lines aligned to the page's side, the state line under it */
+:is(.sidebar,.workspaceDialog) .sbList{gap:var(--sb-gap)}
+:is(.sidebar,.workspaceDialog) .sbList button{position:relative;min-height:56px;padding:8px 12px;border-radius:12px;align-content:center}
+:is(.sidebar,.workspaceDialog) .sbList .ttl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+html[dir="rtl"] :is(.sidebar,.workspaceDialog) .sbList .ttl{text-align:right}
+html[dir="ltr"] :is(.sidebar,.workspaceDialog) .sbList .ttl{text-align:left}
+:is(.sidebar,.workspaceDialog) .sbList button[aria-current="true"],[dir] :is(.sidebar,.workspaceDialog) .sbList button[aria-current="true"]{box-shadow:none}
+:is(.sidebar,.workspaceDialog) .sbList button[aria-current="true"]::before{content:"";position:absolute;inset-block:10px;inset-inline-start:0;width:3px;background:var(--v-yellow);border-start-end-radius:3px;border-end-end-radius:3px}
+:is(.sidebar,.workspaceDialog) .sbList .hint{color:var(--nav-meta);padding:8px var(--sb-inset)}
+/* the state mark, drawn: a ring (no build, cancelled, unavailable), a green dot (built), a yellow dot (building), an
+   amber triangle (did not succeed). The words stay next to it, so the state is never colour alone. */
+.sbStatus[data-state]::before{content:"";display:inline-block;box-sizing:border-box;width:.75rem;height:.75rem;margin-inline-end:.375rem;vertical-align:-.0625rem;border:2px solid var(--nav-meta);border-radius:50%}
+.sbStatus[data-state="ready"]::before{border:0;background:var(--v-rail-ok)}
+.sbStatus[data-state="building"]::before{border:0;background:var(--v-yellow)}
+.sbStatus[data-state="failed"]::before{border:0;border-radius:0;background:var(--v-rail-warn);clip-path:polygon(50% 0,100% 100%,0 100%)}
+/* row buttons: all projects, ideas, web address; the arrow at the reading end */
+.sidebar button.sbRow{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 12px;border-radius:12px;font-size:1rem;font-weight:400;line-height:1.3;color:var(--v-rail-fg);text-align:start}
+.sidebar .sbChev{color:var(--nav-meta)}
+[dir="rtl"] .sidebar .sbChev{transform:scaleX(-1)}
+.sidebar .sbRowText{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sidebar .sbRow .meta{font-size:.875rem;color:var(--nav-meta)}
+/* choices: the three languages, each in its own letters, and the three text sizes; the chosen one gold with a yellow edge.
+   position:relative keeps each size button's hidden spoken name (.sr, absolutely placed) inside the scrolling area:
+   placed against the fixed panel instead, it made the panel itself scrollable (found by M1, 2026-11-25). */
+.sidebar .sbChoices{display:flex;flex-wrap:wrap;gap:8px}
+.sidebar .sbChoice{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:8px 12px;border:1px solid var(--v-rail-edge);border-radius:12px;background:transparent;color:var(--v-rail-fg);font-size:1rem;font-weight:400;line-height:1.2}
+.sidebar .sbChoice:hover{background:var(--nav-hover)}
+.sidebar .sbChoice[aria-pressed="true"]{background:var(--v-rail-active);color:var(--v-rail-active-fg);font-weight:600;border-color:var(--v-yellow);box-shadow:inset 0 0 0 1px var(--v-yellow)}
+.sidebar .sbChoice[aria-pressed="true"]:focus-visible{outline-color:var(--v-rail-fg)}
+.sidebar .sbSizes .sbChoice{width:44px;height:44px;padding:0}
+.sidebar .sbSample{line-height:1}
+.sidebar .sbChoice[data-size="normal"] .sbSample{font-size:1rem}
+.sidebar .sbChoice[data-size="large"] .sbSample{font-size:1.25rem}
+.sidebar .sbChoice[data-size="xlarge"] .sbSample{font-size:1.5rem}
+/* the account, at the bottom of the panel when there is room */
+.sidebar .sbFoot{display:flex;flex-direction:column;gap:var(--sb-gap);flex:none;min-width:0;margin-block-start:auto;padding:12px 0 0;border-top:1px solid var(--nav-line)}
+.sidebar .sbFoot .email{display:block;max-width:100%;padding-inline:var(--sb-inset);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;font-size:.875rem;color:var(--nav-meta)}
+.sidebar #sbBalance{padding-inline:var(--sb-inset);font-size:1rem;color:var(--v-rail-fg)}
+.sidebar button.sbSignOut{width:100%;min-height:44px;margin-block-start:4px;border:1px solid var(--v-rail-edge);border-radius:12px;font-size:1rem;font-weight:400;color:var(--v-rail-fg);text-align:center}
+/* the sign-out question, in the existing window */
+.workspaceDialog .email{max-width:none;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;color:var(--nav-meta)}
+.workspaceDialog #workspaceDialogBody>:is(.dlgStay,.dlgGo){width:100%;min-height:44px;border-radius:12px;font-size:1rem;text-align:center}
+.workspaceDialog .dlgStay{background:var(--v-yellow);color:var(--v-dark);border:1px solid var(--v-yellow-line);font-weight:600}
+.workspaceDialog .dlgStay:hover{background:#ffe27a}
+.workspaceDialog .dlgStay:focus-visible{outline-color:var(--v-dark)}
+.workspaceDialog .dlgGo{background:transparent;color:var(--v-rail-fg);border:1px solid var(--v-rail-edge);font-weight:400}
+.workspaceDialog .dlgGo:hover{background:var(--nav-hover)}
+@media (max-width:900px){
+  /* the panel takes the height that is really visible, as the body already does (app.js syncViewport) */
+  .sidebar{inset-block:0 auto;block-size:var(--vvh,100dvh);box-shadow:0 0 30px rgba(0,0,0,.45);border-inline-end-color:var(--v-rail-edge)}
+  .workspace.sb-open .sbScrim{background:rgba(21,20,16,.5)}
+  /* an open card sheet (.ctx.open, z-index 60 above) was drawn over the open menu (z-index 30): with the menu's rows now
+     lower in the panel, "All projects" sat under the history sheet (found by tests/workspace_sidebar_local.cjs at 320px).
+     The sheet stays above the conversation and under the dimmed page (29) and the menu (30), as the preview already is. */
+  .workspace .ctx.open{z-index:28}
+}

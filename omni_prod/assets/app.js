@@ -783,6 +783,12 @@ Object.assign(T.he, {
   stepPreview: 'מראים לכם איך זה נראה',
   noteGenerate: 'הבנייה, הבדיקות והתיקונים קורים ביחד. בסוף נדווח כמה תיקונים היו.',
   stepState: { done: 'הושלם', active: 'קורה עכשיו', pending: 'ממתין', failed: 'נכשל', skipped: 'לא בוצע' },
+  // the side menu (the owner's phone screenshot, 2026-11-25): its words; showSidebar overrides the earlier value
+  showSidebar: 'פתיחת התפריט', menuName: 'תפריט', yourProjects: 'הפרויקטים שלכם',
+  noProjectsYet: 'עוד אין פרויקטים. כתבו בשיחה מה אתם צריכים, והפרויקט הראשון יופיע כאן.',
+  notYet: 'עוד לא זמין', textSizeSample: 'א', yourAccount: 'החשבון שלכם', menuSignOut: 'יציאה מהחשבון',
+  logoutAsk: 'לצאת מהחשבון?', logoutNote: 'כדי להיכנס שוב צריך אימייל וסיסמה.',
+  logoutDraft: 'מה שכתבתם ועוד לא שלחתם יימחק.', logoutStay: 'להישאר בחשבון', logoutGo: 'כן, לצאת',
 });
 Object.assign(T.en, {
   hero: 'Describe what you need in your own words.',
@@ -815,6 +821,12 @@ Object.assign(T.en, {
   stepPreview: 'Showing you how it looks',
   noteGenerate: 'Building, testing and repairs happen together. At the end we report how many repairs there were.',
   stepState: { done: 'Done', active: 'Happening now', pending: 'Waiting', failed: 'Failed', skipped: 'Not done' },
+  // the side menu (2026-11-25)
+  showSidebar: 'Open menu', menuName: 'Menu', yourProjects: 'Your projects',
+  noProjectsYet: 'No projects yet. Write what you need in the chat, and your first project will appear here.',
+  notYet: 'Not available yet', textSizeSample: 'A', yourAccount: 'Your account', menuSignOut: 'Sign out',
+  logoutAsk: 'Sign out?', logoutNote: 'To come back in you will need your email and password.',
+  logoutDraft: 'What you wrote and have not sent will be deleted.', logoutStay: 'Stay signed in', logoutGo: 'Yes, sign out',
 });
 
 // Arabic, the same plain words (2026-11-23). Written by Claude, not yet independently reviewed like the 2026-11-22 block.
@@ -849,6 +861,12 @@ Object.assign(T.ar, {
   stepPreview: 'نريكم كيف يبدو',
   noteGenerate: 'البناء والفحص والإصلاحات تحدث معًا. في النهاية نخبركم كم إصلاحًا كان.',
   stepState: { done: 'اكتمل', active: 'يحدث الآن', pending: 'في الانتظار', failed: 'فشل', skipped: 'لم يُنفَّذ' },
+  // the side menu (2026-11-25; written by Claude, not yet read by a native reader)
+  showSidebar: 'فتح القائمة', menuName: 'القائمة', yourProjects: 'مشاريعكم',
+  noProjectsYet: 'لا توجد مشاريع بعد. اكتبوا في المحادثة ما تحتاجونه، وسيظهر مشروعكم الأول هنا.',
+  notYet: 'غير متاح بعد', textSizeSample: 'ع', yourAccount: 'حسابكم', menuSignOut: 'تسجيل الخروج',
+  logoutAsk: 'هل تريدون الخروج من الحساب؟', logoutNote: 'للدخول مرة أخرى تحتاجون إلى البريد الإلكتروني وكلمة المرور.',
+  logoutDraft: 'ما كتبتموه ولم ترسلوه بعد سيُحذف.', logoutStay: 'البقاء في الحساب', logoutGo: 'نعم، خروج',
 });
 
 const $ = id => document.getElementById(id);
@@ -942,26 +960,51 @@ let currentTextSize = (() => {
 })();
 function applyTextSize() {
   document.documentElement.dataset.text = currentTextSize;
-  for (const b of [$('textSizeBtn'), $('textSizeBtn2')]) if (b) b.textContent = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  // the entry's button cycles; the menu has three buttons under a heading that names the current size (2026-11-25).
+  // The heading is a live region, so it is written only when it changes: one announcement per change.
+  const label = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  $('textSizeBtn').textContent = label;
+  if ($('sbTextTitle').textContent !== label) $('sbTextTitle').textContent = label;
+  for (const b of $('sbTextSizes').querySelectorAll('button')) {
+    b.setAttribute('aria-pressed', String(b.dataset.size === currentTextSize));
+    b.querySelector('.sbSample').textContent = t('textSizeSample');
+    b.querySelector('.sr').textContent = t('textSizes')[b.dataset.size];
+  }
 }
-function nextTextSize() {
-  currentTextSize = TEXT_SIZES[(TEXT_SIZES.indexOf(currentTextSize) + 1) % TEXT_SIZES.length];
+function setTextSize(size) {
+  if (!TEXT_SIZES.includes(size)) throw new Error(`unknown text size: ${size}`);   // never a silent default
+  currentTextSize = size;
   try { localStorage.setItem('148ai_text', currentTextSize); } catch { /* see above */ }
   applyTextSize();
 }
+function nextTextSize() {
+  setTextSize(TEXT_SIZES[(TEXT_SIZES.indexOf(currentTextSize) + 1) % TEXT_SIZES.length]);
+}
 
 /* ---------- language ---------- */
+// The menu offers every language as a visible button, each named in its own letters (the owner's phone screenshot,
+// 2026-11-25: the choice was folded behind "Settings"). A tap goes through the entry's picker, so both stay in step;
+// the menu stays open.
+function renderLangChoice() {
+  const box = $('langBtn2');
+  if (!box.children.length) box.append(...Object.entries(LANGS).map(([code, l]) => h('button', { type: 'button', class: 'sbChoice',
+    'data-lang': code, lang: code, dir: l.dir, 'aria-pressed': 'false',
+    onclick: () => { $('langBtn').value = code; $('langBtn').dispatchEvent(new Event('change')); } }, l.name)));
+  for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.lang === S.lang));
+}
 function applyLang() {
   document.documentElement.lang = S.lang;
   document.documentElement.dir = (LANGS[S.lang] || LANGS.he).dir;
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-label]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nLabel)); el.title = t(el.dataset.i18nLabel); });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   if ($('passwordToggle')) { const label = t($('password').type === 'password' ? 'showPassword' : 'hidePassword'); $('passwordToggle').setAttribute('aria-label', label); $('passwordToggle').title = label; }
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
-  for (const pick of [$('langBtn'), $('langBtn2')]) {
+  for (const pick of [$('langBtn')]) {
     if (!pick.options.length) pick.append(...Object.entries(LANGS).map(([code, l]) => h('option', { value: code, lang: code, dir: l.dir }, l.name)));
     pick.value = S.lang;
   }
+  renderLangChoice();
   $('chatInput').placeholder = t('chatPlaceholder');
   applyTextSize();
   $('publishNote').textContent = t('publishNotConfigured');
@@ -978,7 +1021,6 @@ function signOutLocal() {
   S.lastShownProject = null;
   $('chatInput').value = ''; $('followup').value = ''; $('sbSearch').value = '';
   if ($('workspaceDialog').open) $('workspaceDialog').close();
-  $('sbSettings').open = false;
   closeSidebarMobile();
   renderProjects();
   Object.values(S.timers).forEach(clearTimeout); S.timers = {};
@@ -1121,7 +1163,7 @@ function orderedProjects(query) {
   return S.projects.filter(p => (p.title || t('untitled')).toLocaleLowerCase().includes(q))
     .sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
 }
-function showProjectRows(list, projects) {
+function showProjectRows(list, projects, emptyText) {
   const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.project : null;
   list.replaceChildren(...projects.map(p => {
     const status = projectStatus(p);
@@ -1133,22 +1175,29 @@ function showProjectRows(list, projects) {
         if (p.id !== S.projectId) selectProject(p.id);
       } },
       h('span', { class: 'ttl', dir: 'auto' }, title),
-      h('span', { class: 'sbStatus' }, t('workspaceStates')[status])));
+      h('span', { class: 'sr' }, ', '),
+      h('span', { class: 'sbStatus', 'data-state': status }, t('workspaceStates')[status])));
   }));
-  if (!projects.length) list.append(h('li', { class: 'hint' }, t('noMatches')));
+  if (!projects.length) list.append(h('li', { class: 'hint' }, emptyText));
   if (focusedId) Array.from(list.querySelectorAll('button')).find(button => button.dataset.project === focusedId)?.focus();
 }
+// The menu shows the newest five, and the open project is always one of them (2026-11-25: a project opened from "All
+// projects" took the fifth row's place). "All projects" says how many there are when the menu does not show them all.
+const SIDEBAR_ROWS = 5;
 function renderSidebarProjects() {
   const query = $('sbSearch').value;
   const projects = orderedProjects(query);
-  const shown = query.trim() ? projects : projects.slice(0, 5);
-  showProjectRows($('sbProjects'), shown);
+  const shown = query.trim() ? projects : projects.slice(0, SIDEBAR_ROWS);
+  const current = projects.find(p => p.id === S.projectId);
+  if (!query.trim() && current && !shown.includes(current)) shown[SIDEBAR_ROWS - 1] = current;
+  showProjectRows($('sbProjects'), shown, !S.projects.length && !query.trim() ? t('noProjectsYet') : t('noMatches'));
   loadProjectStates(shown);
+  $('sbAllText').textContent = t('allProjects') + (S.projects.length > shown.length ? ` (${new Intl.NumberFormat(locale()).format(S.projects.length)})` : '');
 }
 function renderProjectCatalogue() {
   const status = $('workspaceProjectState').value;
   const projects = orderedProjects($('workspaceProjectSearch').value);
-  showProjectRows($('workspaceProjectList'), projects.filter(p => !status || projectStatus(p) === status));
+  showProjectRows($('workspaceProjectList'), projects.filter(p => !status || projectStatus(p) === status), !S.projects.length && !$('workspaceProjectSearch').value.trim() && !status ? t('noProjectsYet') : t('noMatches'));
   loadProjectStates(projects);
 }
 function openWorkspaceDialog(view) {
@@ -1174,11 +1223,23 @@ function openWorkspaceDialog(view) {
         $('workspaceDialog').close();
         openNewProject(null, prompt);
       } }, name)));
+  } else if (view === 'logoutAsk') {
+    // the menu's "Sign out" asks first (2026-11-25): one stray tap no longer signs a person out. Staying is the first
+    // choice and takes the focus; "Close" and Escape also mean stay. Unsent words are named, because sign-out clears them.
+    const unsent = Boolean($('chatInput').value.trim()) || [...projectDrafts.values()].some(v => String(v || '').trim());
+    body.replaceChildren(...[
+      h('p', { class: 'email', dir: 'auto' }, S.me?.email || ''),
+      h('p', {}, t('logoutNote')),
+      unsent && h('p', {}, t('logoutDraft')),
+      h('button', { type: 'button', id: 'logoutStayBtn', class: 'dlgStay', onclick: () => $('workspaceDialog').close() }, t('logoutStay')),
+      h('button', { type: 'button', id: 'logoutGoBtn', class: 'dlgGo', onclick: () => { $('workspaceDialog').close(); logout(); } }, t('logoutGo')),
+    ].filter(Boolean));
   } else {
     body.replaceChildren(h('p', {}, t('workspaceDomainsNote')));
   }
   $('workspaceDialog').showModal();
   $('workspaceProjectSearch')?.focus();
+  $('logoutStayBtn')?.focus();
 }
 async function createProject(title) {
   const p = await api('/api/v28/projects', { method: 'POST', body: { title: title || t('untitled') } });
@@ -2718,6 +2779,7 @@ function openSidebar(e) {
   if(matchMedia('(max-width:900px)').matches)ws.classList.add('sb-open');
   else{ws.classList.remove('sb-collapsed');try{localStorage.removeItem('148ai_sb');}catch{}}
   syncSidebar();$('sbCollapse').focus();
+  document.querySelector('#sidebar .sbScroll').scrollTop = 0;
   refreshWorkspaceBalance();
 }
 function closeSidebarMobile() {
@@ -2794,8 +2856,7 @@ function wireWorkspace() {
   });
   syncSidebar();
   $('sbScrim').addEventListener('click', closeSidebarMobile);
-  $('langBtn2').addEventListener('change', e => { $('langBtn').value = e.target.value; $('langBtn').dispatchEvent(new Event('change')); });
-  $('logoutBtn2').addEventListener('click', logout);
+  $('logoutBtn2').addEventListener('click', () => openWorkspaceDialog('logoutAsk'));
   $('togglePreviewBtn').addEventListener('click', () => {
     if (matchMedia('(max-width:900px)').matches) ws.classList.toggle('stage-mobile');
     else { ws.classList.toggle('stage-hidden'); ws.classList.remove('stage-max'); }
@@ -2846,7 +2907,8 @@ function wire() {
   $('langBtn').addEventListener('change', e => { if (!(e.target.value in LANGS)) return; S.lang = e.target.value; localStorage.setItem('148ai_lang', S.lang); applyLang(); });
   $('projectSelect').addEventListener('change', e => selectProject(e.target.value));
   $('projectMenuBtn').addEventListener('click', openProjectDialog);
-  for (const b of [$('textSizeBtn'), $('textSizeBtn2')]) b.addEventListener('click', nextTextSize);
+  $('textSizeBtn').addEventListener('click', nextTextSize);
+  for (const b of $('sbTextSizes').querySelectorAll('button')) b.addEventListener('click', () => setTextSize(b.dataset.size));
   wireWorkspace();
   $('renameBtn').addEventListener('click', () => dialogAction(async () => {
     await api(`/api/v28/projects/${pid()}`, { method: 'PATCH', body: { title: $('renameInput').value.trim() } });
