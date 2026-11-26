@@ -2475,6 +2475,13 @@ function windowsChoice(offer) {
       h('span', { class: 'wtext' }, h('b', {}, w.label), h('span', { class: 'benefit' }, w.benefit)))));
   return { node, read: () => Object.fromEntries(offer.map((w, i) => [w.id, Boolean(boxes[i].checked)])) };
 }
+// warehouse 134: an approved game's build is started by the server with the approval itself (the same approve button,
+// POST .../spec-approval); its progress is then shown the way a reload shows a running build.
+function followGameBuild() {
+  const it = S.chat && S.chat.turn && S.chat.turn.interpretation;
+  if (!it || !it.game_build_id) return;
+  S.build = null; restoreBuild();
+}
 function actionButtons(actions) {
   const out = [];
   for (const a of actions || []) {
@@ -2486,10 +2493,10 @@ function actionButtons(actions) {
       const incomplete = a.canon && a.canon.status === 'CANON_INCOMPLETE';
       const wins = windowsChoice(a.windows);
       if (wins.node) out.push(wins.node);
-      const btn = h('button', { type: 'button', disabled: incomplete, onclick: () => sendChat(
+      const btn = h('button', { type: 'button', disabled: incomplete, onclick: async () => { if (await sendChat(
         { brief_fingerprint: a.brief_fingerprint, canon_ack: incomplete ? Boolean(box && box.checked) : false,
           windows: wins.read() },
-        t('actApproveSpec'), specApprovalPath) }, t('actApproveSpec'));
+        t('actApproveSpec'), specApprovalPath)) followGameBuild(); } }, t('actApproveSpec'));
       const box = incomplete ? h('input', { type: 'checkbox', id: 'canonAck', onchange: (e) => { btn.disabled = !e.target.checked; } }) : null;
       if (incomplete) out.push(h('label', { class: 'canonAck', for: 'canonAck' }, box, ' ', t('canonAck')));
       out.push(btn);
@@ -2503,7 +2510,7 @@ function actionButtons(actions) {
     // warehouse 69 (A0): a type without an output profile was refused; the one action is to describe a site or app instead
     if (a.type === 'describe_web_instead') out.push(h('button', { type: 'button', class: 'primary', onclick: () => { const i = $('chatInput'); if (i) i.focus(); } }, t('actDescribeInstead')));
     // warehouse 77c: a failed build's one action in the conversation -- back to the approval screen to try again
-    if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actRetryBuild')));
+    if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: async () => { if (a.brief_fingerprint) { if (await sendChat({ brief_fingerprint: a.brief_fingerprint }, t('actRetryBuild'), specApprovalPath)) followGameBuild(); return; } if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actRetryBuild')));
     if (a.type === 'approve_build') out.push(h('button', { type: 'button', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actApprove')));
     if (a.type === 'confirm_modification') out.push(h('button', { type: 'button', disabled: modActive() || !currentVersionId(),
       onclick: () => { $('followup').value = a.request; openTab('change'); sendModification(a.attachment_ids && a.attachment_ids.length ? { attachment_ids: a.attachment_ids } : null); } }, t('actConfirmMod')));
