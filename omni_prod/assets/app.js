@@ -789,6 +789,9 @@ Object.assign(T.he, {
   notYet: 'עוד לא זמין', textSizeSample: 'א', yourAccount: 'החשבון שלכם', menuSignOut: 'יציאה מהחשבון',
   logoutAsk: 'לצאת מהחשבון?', logoutNote: 'כדי להיכנס שוב צריך אימייל וסיסמה.',
   logoutDraft: 'מה שכתבתם ועוד לא שלחתם יימחק.', logoutStay: 'להישאר בחשבון', logoutGo: 'כן, לצאת',
+  workspaceRowStates: { none: 'עוד לא נבנה', unknown: 'מצב לא זמין', building: 'בבנייה', ready: 'נבנה',
+    failed: 'הבנייה לא הצליחה', cancelled: 'הבנייה בוטלה' },
+  workspaceSavedStates: { failed: 'יש גרסה שמורה · הבנייה האחרונה לא הצליחה', cancelled: 'יש גרסה שמורה · הבנייה האחרונה בוטלה' },
 });
 Object.assign(T.en, {
   hero: 'Describe what you need in your own words.',
@@ -827,6 +830,9 @@ Object.assign(T.en, {
   notYet: 'Not available yet', textSizeSample: 'A', yourAccount: 'Your account', menuSignOut: 'Sign out',
   logoutAsk: 'Sign out?', logoutNote: 'To come back in you will need your email and password.',
   logoutDraft: 'What you wrote and have not sent will be deleted.', logoutStay: 'Stay signed in', logoutGo: 'Yes, sign out',
+  workspaceRowStates: { none: 'No build yet', unknown: 'Status unavailable', building: 'Building', ready: 'Built',
+    failed: 'The build did not succeed', cancelled: 'The build was cancelled' },
+  workspaceSavedStates: { failed: 'A saved version exists · the last build did not succeed', cancelled: 'A saved version exists · the last build was cancelled' },
 });
 
 // Arabic, the same plain words (2026-11-23). Written by Claude, not yet independently reviewed like the 2026-11-22 block.
@@ -867,6 +873,9 @@ Object.assign(T.ar, {
   notYet: 'غير متاح بعد', textSizeSample: 'ع', yourAccount: 'حسابكم', menuSignOut: 'تسجيل الخروج',
   logoutAsk: 'هل تريدون الخروج من الحساب؟', logoutNote: 'للدخول مرة أخرى تحتاجون إلى البريد الإلكتروني وكلمة المرور.',
   logoutDraft: 'ما كتبتموه ولم ترسلوه بعد سيُحذف.', logoutStay: 'البقاء في الحساب', logoutGo: 'نعم، خروج',
+  workspaceRowStates: { none: 'لم يُبنَ بعد', unknown: 'الحالة غير متاحة', building: 'قيد البناء', ready: 'تم البناء',
+    failed: 'لم ينجح البناء', cancelled: 'أُلغي البناء' },
+  workspaceSavedStates: { failed: 'توجد نسخة محفوظة · آخر بناء لم ينجح', cancelled: 'توجد نسخة محفوظة · أُلغي آخر بناء' },
 });
 
 const $ = id => document.getElementById(id);
@@ -1018,6 +1027,7 @@ function applyLang() {
 function signOutLocal() {
   S.signedIn = false; S.me = null;
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
+  projectSavedVersion.clear();
   S.lastShownProject = null;
   $('chatInput').value = ''; $('followup').value = ''; $('sbSearch').value = '';
   if ($('workspaceDialog').open) $('workspaceDialog').close();
@@ -1109,6 +1119,9 @@ function renderProjects() {
 }
 const projectBuildStates = new Map();
 const projectDrafts = new Map();
+// project id -> true/false: whether its history, read in this session, holds a saved version (2026-11-25). Written only
+// after a history read that succeeded; nothing else is asked of the server for it.
+const projectSavedVersion = new Map();
 function renderWorkspaceBalance() {
   const credits = S.me?.subscription?.credits_remaining;
   const balance = $('sbBalance');
@@ -1158,6 +1171,20 @@ function rememberBuildState(status) {
   renderSidebarProjects();
   if ($('workspaceDialog').open && $('workspaceProjectList')) renderProjectCatalogue();
 }
+function rememberSavedVersion(project, has) {
+  if (!project || projectSavedVersion.get(project) === has) return;
+  projectSavedVersion.set(project, has);
+  renderSidebarProjects();
+  if ($('workspaceDialog').open && $('workspaceProjectList')) renderProjectCatalogue();
+}
+// A row says its state in a sentence ("the build did not succeed", not "failed"), and, for a project whose history
+// was read in this session and holds a version, that a saved version exists. The top bar's label keeps its own
+// short words (workspaceStates): it has 42% of a 428px phone's bar (app.css .mobileWorkspaceHead .pill).
+function rowStateLabel(p) {
+  const state = projectStatus(p);
+  const saved = projectSavedVersion.get(p.id) === true && t('workspaceSavedStates')[state];
+  return saved || t('workspaceRowStates')[state];
+}
 function orderedProjects(query) {
   const q = query.trim().toLocaleLowerCase();
   return S.projects.filter(p => (p.title || t('untitled')).toLocaleLowerCase().includes(q))
@@ -1176,7 +1203,7 @@ function showProjectRows(list, projects, emptyText) {
       } },
       h('span', { class: 'ttl', dir: 'auto' }, title),
       h('span', { class: 'sr' }, ', '),
-      h('span', { class: 'sbStatus', 'data-state': status }, t('workspaceStates')[status])));
+      h('span', { class: 'sbStatus', 'data-state': status }, rowStateLabel(p))));
   }));
   if (!projects.length) list.append(h('li', { class: 'hint' }, emptyText));
   if (focusedId) Array.from(list.querySelectorAll('button')).find(button => button.dataset.project === focusedId)?.focus();
@@ -1214,7 +1241,7 @@ function openWorkspaceDialog(view) {
       } }, t('newProject')),
       h('label', {}, t('workspaceStatusFilter'), h('select', { id: 'workspaceProjectState', onchange: renderProjectCatalogue },
         h('option', { value: '' }, t('workspaceAllStates')),
-        Object.entries(t('workspaceStates')).map(([value, label]) => h('option', { value }, label)))),
+        Object.entries(t('workspaceRowStates')).map(([value, label]) => h('option', { value }, label)))),
       h('ul', { id: 'workspaceProjectList', class: 'sbList' }));
     renderProjectCatalogue();
   } else if (view === 'workspaceTemplates') {
@@ -2159,6 +2186,7 @@ async function loadVersions() {
     const d = await api(`/api/v28/projects/${pid()}/history`);
     if (!stillOn(project)) return;
     S.versions = (d.versions || []).slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    rememberSavedVersion(project, S.versions.length > 0);
   } catch { S.versions = []; }
   renderVersions(); renderMod(); renderBuilt(); renderPreview();
   $('downloadBtn').disabled = !currentVersionId();

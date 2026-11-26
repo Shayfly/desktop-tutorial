@@ -16,6 +16,8 @@
  *   M2  the three languages are buttons on view, exactly one marked as chosen; a tap switches the page, the menu stays open
  *   M3  three text-size buttons; the largest makes the root 20px, names itself in the heading, and is kept after a reload
  *   M4  "sign out" asks first: one tap sends nothing; staying is the focused choice; unsent words are named; "yes" signs out
+ *   M5  each row says its state in a sentence; a failed project whose history (read here) holds a version says so
+ *   M6  a history that cannot be read is not taken as "has a saved version"
  *   M7  the open project is always one of the five rows, and "All projects" says how many there are
  *   M8  a new account reads how to start, not "no projects found"
  *   M9  a screen reader hears each row's name and its state apart ("name, state"), and the state has a drawn mark
@@ -49,6 +51,8 @@ const OLD = {
   M2: [`  for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.lang === S.lang));\n`, ''],
   M3: [`  for (const b of $('sbTextSizes').querySelectorAll('button')) b.addEventListener('click', () => setTextSize(b.dataset.size));\n`, ''],
   M4: [`  $('logoutBtn2').addEventListener('click', () => openWorkspaceDialog('logoutAsk'));`, `  $('logoutBtn2').addEventListener('click', logout);`],
+  M5: [`  const saved = projectSavedVersion.get(p.id) === true && t('workspaceSavedStates')[state];`, `  const saved = false;`],
+  M6: [`  } catch { S.versions = []; }`, `  } catch { S.versions = []; rememberSavedVersion(project, true); }`],
   M7: [`  if (!query.trim() && current && !shown.includes(current)) shown[SIDEBAR_ROWS - 1] = current;\n`, ''],
   M8: [`  showProjectRows($('sbProjects'), shown, !S.projects.length && !query.trim() ? t('noProjectsYet') : t('noMatches'));`,
        `  showProjectRows($('sbProjects'), shown, t('noMatches'));`],
@@ -82,6 +86,7 @@ async function open(browser, fix, routes = {}, viewport = { width: 1440, height:
 // n projects, the first the newest (the menu lists the newest first)
 const many = n => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, title: `פרויקט ${i + 1}`,
   updated_at: new Date(Date.UTC(2026, 10, 25, 12) - i * 3600e3).toISOString() }));
+const latest = status => route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ build: { build_id: 'x', status } }) });
 const openMenu = async page => { await page.locator('#mobileMenuBtn').click(); await page.waitForTimeout(300); };
 
 const SCENARIOS = {
@@ -258,6 +263,37 @@ const SCENARIOS = {
       assert.equal(posts.length, 1, '"yes, sign out" signs out once');
       assert.equal(await page.evaluate(() => !document.getElementById('welcomeView').hidden && !S.signedIn), true, 'the entry is shown');
     } finally { await page.close(); }
+  },
+  async M5(browser, fix) {
+    const { page, errors } = await open(browser, fix, {
+      '/projects/a/builds/latest': latest('FAILED'), '/projects/b/builds/latest': latest('FAILED'),
+      '/projects/c/builds/latest': latest('CANCELLED'), '/projects/d/builds/latest': latest('RUNNING'),
+      '/projects/e/builds/latest': route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'unavailable' }) }),
+      '/projects/a/history': route => route.fulfill({ contentType: 'application/json',
+        body: JSON.stringify({ versions: [{ id: 'ver_1', title: 'גרסה 1', created_at: '2026-11-24T10:00:00Z' }] }) }),
+    });
+    await page.evaluate(() => { S.projects = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id, title: `פרויקט ${id}` })); S.projectId = 'a'; renderSidebarProjects(); });
+    await page.waitForTimeout(400);
+    await page.evaluate(async () => { await loadVersions(); renderSidebarProjects(); });
+    const rows = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#sbProjects button[data-project]')]
+      .map(b => [b.dataset.project, [b.querySelector('.sbStatus').textContent, b.querySelector('.sbStatus').dataset.state]])));
+    await page.close();
+    assert.deepEqual(rows, {
+      a: ['יש גרסה שמורה · הבנייה האחרונה לא הצליחה', 'failed'], b: ['הבנייה לא הצליחה', 'failed'], c: ['הבנייה בוטלה', 'cancelled'],
+      d: ['בבנייה', 'building'], e: ['מצב לא זמין', 'unknown'] }, 'each row says its state in a sentence, and the saved version where it is known');
+    assert.deepEqual(errors, [], 'no page error');
+  },
+  async M6(browser, fix) {
+    const { page } = await open(browser, fix, {
+      '/projects/a/builds/latest': latest('FAILED'),
+      '/projects/a/history': route => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'broken' }) }),
+    });
+    await page.evaluate(() => { S.projects = [{ id: 'a', title: 'פרויקט a' }]; S.projectId = 'a'; renderSidebarProjects(); });
+    await page.waitForTimeout(400);
+    await page.evaluate(async () => { await loadVersions(); renderSidebarProjects(); });
+    const row = await page.evaluate(() => document.querySelector('#sbProjects button[data-project="a"] .sbStatus').textContent);
+    await page.close();
+    assert.equal(row, 'הבנייה לא הצליחה', 'a history that could not be read claims no saved version');
   },
   async M7(browser, fix) {
     const { page } = await open(browser, fix);
