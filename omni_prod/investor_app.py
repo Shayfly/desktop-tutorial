@@ -1600,6 +1600,43 @@ def v28_subscription(request: Request) -> dict:
 # calls it (tests/test_me_settings_routes.py: two real accounts, neither reaches the other). The three that change the
 # account need the durable identity store and answer 503 without it, as the other identity routes do.
 
+EXPORT_MESSAGES_MAX = 10_000      # per project; the file says so when a project reaches it (conversation_truncated_at)
+
+
+def _me_session(request: Request) -> str:
+    """The caller's session, checked before anything else is asked: no session or a bad one is 401, also where the
+    durable identity store is missing (that is 503, after)."""
+    token = _v28_bearer(request)
+    try:
+        _v28.account(token)
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    return token
+
+
+def _me_projects(account, token: str) -> list[dict]:
+    """Every project of the account, archived ones too, each marked; the memory service has no archive."""
+    from dataclasses import asdict
+    active = _v28.list_projects(token=token)
+    lifecycle = getattr(_v28.accounts, 'project_lifecycle', None)
+    if lifecycle is None:
+        return [{**p, 'archived': False} for p in active]
+    live = {p['id'] for p in active}
+    return [{**asdict(r), 'archived': r.id not in live} for r in lifecycle.list_projects(owner_id=account.id, include_archived=True)]
+
+
+def _owned_project(account, project_id: str) -> None:
+    """The project is the account's own, archived or not (require_project refuses an archived one)."""
+    lifecycle = getattr(_v28.accounts, 'project_lifecycle', None)
+    try:
+        if lifecycle is not None:
+            lifecycle.project_state(owner_id=account.id, project_id=project_id)
+        else:
+            _v28.accounts.require_project(owner_id=account.id, project_id=project_id)
+    except Exception as exc:                          # not found or not the caller's: refused, said
+        raise HTTPException(403, 'project not found or access denied') from exc
+
+
 class V28PasswordChange(BaseModel):
     current_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=1, max_length=256)
@@ -1607,7 +1644,7 @@ class V28PasswordChange(BaseModel):
 
 @app.post('/api/v28/me/password')
 def v28_me_password(req: V28PasswordChange, request: Request, response: Response) -> dict:
-    token = _v28_bearer(request)
+    token = _me_session(request)
     identity = _m5_identity_service()
     try:
         fresh = identity.change_password(token, current_password=req.current_password, new_password=req.new_password)
@@ -1618,12 +1655,13 @@ def v28_me_password(req: V28PasswordChange, request: Request, response: Response
     except ValueError as exc:
         raise HTTPException(400, detail={'error': 'password_too_short'}) from exc
     _set_session_cookie(response, fresh)          # this device stays signed in; every other session was revoked
-    return {'changed': True, 'other_devices_signed_out': True}
+    # an API client signed in with a bearer token gets its fresh token here, as login gives it (review 2026-11-26)
+    return {'changed': True, 'other_devices_signed_out': True, 'token': fresh}
 
 
 @app.post('/api/v28/me/sessions/revoke-others')
 def v28_me_revoke_other_sessions(request: Request) -> dict:
-    token = _v28_bearer(request)
+    token = _me_session(request)
     identity = _m5_identity_service()
     try:
         return {'revoked': identity.revoke_other_sessions(token)}
@@ -1631,19 +1669,36 @@ def v28_me_revoke_other_sessions(request: Request) -> dict:
         raise HTTPException(401, str(exc)) from exc
 
 
+def _deletion_view(record) -> dict:
+    from .identity_lifecycle import deletion_scheduled_for
+    return {'request_id': record.request_id, 'status': record.status, 'requested_at': record.requested_at,
+            'scheduled_for': deletion_scheduled_for(record.requested_at), 'deleted': False}
+
+
 @app.post('/api/v28/me/deletion-request', status_code=202)
 def v28_me_deletion_request(request: Request) -> dict:
-    """A recorded request only (the owner, 2026-11-26: the grace period is his decision): the account stays open and
-    nothing is deleted. /api/v28/auth/account-deletion, which also closes the account at once, is not what the settings
-    screen calls."""
-    token = _v28_bearer(request)
+    """The owner, 2026-11-26: the account is deleted 90 days after the request; until then it stays fully usable and the
+    request can be cancelled. A repeat returns the open request. The processor (maintenance loop) carries it out."""
+    token = _me_session(request)
     identity = _m5_identity_service()
-    try:
-        account = _v28.account(token)
-    except PermissionError as exc:
-        raise HTTPException(401, str(exc)) from exc
-    record = identity.record_account_deletion_request(account.id)
-    return {'request_id': record.request_id, 'status': record.status, 'requested_at': record.requested_at, 'deleted': False}
+    account = _v28.account(token)
+    record = identity.record_account_deletion_request(account.id)   # a repeat returns the open request (same id)
+    return _deletion_view(record)
+
+
+@app.get('/api/v28/me/deletion-request')
+def v28_me_deletion_request_state(request: Request) -> dict:
+    token = _me_session(request)
+    identity = _m5_identity_service()
+    record = identity.account_deletion_request(_v28.account(token).id)
+    return {'pending': _deletion_view(record) if record else None}
+
+
+@app.post('/api/v28/me/deletion-request/cancel')
+def v28_me_deletion_request_cancel(request: Request) -> dict:
+    token = _me_session(request)
+    identity = _m5_identity_service()
+    return {'cancelled': identity.cancel_account_deletion_request(_v28.account(token).id)}
 
 
 @app.get('/api/v28/me/export')
@@ -1653,17 +1708,21 @@ def v28_me_export(request: Request):
     token = _v28_bearer(request)
     try:
         account = _v28.account(token)
-        projects = _v28.list_projects(token=token)
+        projects = _me_projects(account, token)
         subscription = _v28.subscription(token=token)
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
     out = []
     for p in projects:
-        item = {k: p.get(k) for k in ('id', 'title', 'created_at', 'updated_at', 'status', 'archived_at') if k in p}
+        item = {k: p.get(k) for k in ('id', 'title', 'created_at', 'updated_at') if k in p}
+        item['archived'] = bool(p.get('archived'))
         try:
-            _discovery_account(request, p['id'])     # the caller's own project, checked again by the token
-            view = _conversation_view(p['id'], _lang(request))
-            item['conversation'] = [{'role': m['role'], 'content': m['content']} for m in view.get('messages') or []]
+            _owned_project(account, p['id'])          # the caller's own project, checked again
+            rows = [m for m in _conversation_store().messages_for(p['id'], limit=EXPORT_MESSAGES_MAX)
+                    if not (m.get('interpretation') or {}).get('system')]     # the flow mark is not a message
+            item['conversation'] = [{'role': m['role'], 'content': m['content']} for m in rows]
+            if len(rows) >= EXPORT_MESSAGES_MAX:
+                item['conversation_truncated_at'] = EXPORT_MESSAGES_MAX
         except HTTPException as exc:
             item['conversation_unavailable'] = str(exc.detail)
         out.append(item)
@@ -1681,7 +1740,7 @@ def v28_me_charges(request: Request, limit: int = 20) -> dict:
     token = _v28_bearer(request)
     try:
         account = _v28.account(token)
-        projects = _v28.list_projects(token=token)
+        projects = _me_projects(account, token)       # archived ones too: their charges keep their names
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
     if _v28_pool is None:

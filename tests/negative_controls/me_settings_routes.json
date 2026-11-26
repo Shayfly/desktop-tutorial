@@ -43,7 +43,7 @@
   },
   {
    "id": "NC3",
-   "what": "the settings screen's deletion request closes the account at once instead of only recording it",
+   "what": "the settings screen's deletion request closes the account at once instead of scheduling it",
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
@@ -55,7 +55,11 @@
     "tests/test_me_settings_routes.py"
    ],
    "expect_failed": [
-    "test_a_deletion_request_is_only_recorded"
+    "test_a_cancel_closes_only_the_callers_own_request",
+    "test_a_deletion_request_is_only_recorded",
+    "test_a_repeated_deletion_request_returns_the_open_one",
+    "test_the_deletion_is_scheduled_90_days_after_the_request",
+    "test_the_processor_deletes_only_due_uncancelled_requests"
    ]
   },
   {
@@ -64,7 +68,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "        projects = _v28.list_projects(token=token)\n        subscription = _v28.subscription(token=token)",
+     "old": "        projects = _me_projects(account, token)\n        subscription = _v28.subscription(token=token)",
      "new": "        projects = [dict(p.__dict__) for p in _v28.accounts._projects.values()]  # NEGATIVE CONTROL\n        subscription = _v28.subscription(token=token)"
     }
    ],
@@ -130,6 +134,267 @@
    ],
    "expect_failed": [
     "test_each_account_sees_its_own_charges_without_the_internal_budget"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a repeated deletion request makes a second request",
+   "mutations": [
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "        return open_one or self.create_privacy_request(request)",
+     "new": "        return self.create_privacy_request(request)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_a_repeated_deletion_request_returns_the_open_one"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the deletion date is 30 days on, not the owner's 90",
+   "mutations": [
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "ACCOUNT_DELETION_GRACE = timedelta(days=90)",
+     "new": "ACCOUNT_DELETION_GRACE = timedelta(days=30)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_the_deletion_is_scheduled_90_days_after_the_request",
+    "test_the_processor_deletes_only_due_uncancelled_requests"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a cancel reaches another account's request (both checks of the caller taken out)",
+   "mutations": [
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "        if not r or r.user_id != user_id or r.status != from_status:",
+     "new": "        if not r or r.status != from_status:  # NEGATIVE CONTROL"
+    },
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "                     if r.user_id == user_id and r.request_type == request_type and r.status in ('REQUESTED', 'PROCESSING')), None)",
+     "new": "                     if r.request_type == request_type and r.status in ('REQUESTED', 'PROCESSING')), None)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_a_cancel_closes_only_the_callers_own_request",
+    "test_the_deletion_is_scheduled_90_days_after_the_request",
+    "test_the_processor_deletes_only_due_uncancelled_requests"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the processor carries out requests before their date",
+   "mutations": [
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "    for request in repo.due_privacy_requests(\"ACCOUNT_DELETION\", (now - ACCOUNT_DELETION_GRACE).isoformat(), limit):",
+     "new": "    for request in repo.due_privacy_requests(\"ACCOUNT_DELETION\", now.isoformat(), limit):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_the_processor_deletes_only_due_uncancelled_requests"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the processor carries out cancelled requests (the due list and the claim both taken out)",
+   "mutations": [
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "        due = [r for r in self._privacy_requests.values() if r.request_type == request_type and r.status == 'REQUESTED'",
+     "new": "        due = [r for r in self._privacy_requests.values() if r.request_type == request_type and r.status in ('REQUESTED', 'REJECTED')"
+    },
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "        if not repo.set_privacy_request_status(request.request_id, request.user_id, \"REQUESTED\", \"PROCESSING\", at):\n            continue",
+     "new": "        if False:  # NEGATIVE CONTROL\n            continue"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_the_processor_deletes_only_due_uncancelled_requests",
+    "test_the_processor_is_bounded_per_run"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the processor is not bounded per run",
+   "mutations": [
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "        return tuple(sorted(due, key=lambda r: r.requested_at)[:limit])",
+     "new": "        return tuple(sorted(due, key=lambda r: r.requested_at))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_the_processor_is_bounded_per_run"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the export carries the password hash and salt",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            'account': {'id': account.id, 'email': account.email, 'created_at': account.created_at},",
+     "new": "            'account': {'id': account.id, 'email': account.email, 'created_at': account.created_at, 'password_hash': account.password_hash, 'salt_b64': account.salt_b64},"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_the_export_carries_no_secret_field"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the export reads only the newest 100 messages",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "EXPORT_MESSAGES_MAX = 10_000",
+     "new": "EXPORT_MESSAGES_MAX = 100  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_the_export_holds_every_message_of_a_long_conversation"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the cookie writes lose their same-origin check",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "def _me_session(request: Request) -> str:\n",
+     "new": "def _me_session(request: Request) -> str:\n    from .browser_session import COOKIE_NAME\n    if request.cookies.get(COOKIE_NAME):\n        return request.cookies[COOKIE_NAME]  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_a_cookie_write_from_another_site_is_refused"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a request with a bad session gets 503 before 401",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    token = _v28_bearer(request)\n    try:\n        _v28.account(token)\n    except PermissionError as exc:\n        raise HTTPException(401, str(exc)) from exc\n    return token",
+     "new": "    token = _v28_bearer(request)\n    return token  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_the_three_account_changes_say_so_with_503"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the password answer leaves the fresh token out",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return {'changed': True, 'other_devices_signed_out': True, 'token': fresh}",
+     "new": "    return {'changed': True, 'other_devices_signed_out': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_me_settings_routes.py"
+   ],
+   "expect_failed": [
+    "test_the_password_answer_carries_the_fresh_token_for_api_clients"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "on real PostgreSQL the charges limit is not clamped",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "(account.id, max(1, min(int(limit), 50)))",
+     "new": "(account.id, int(limit) if int(limit) > 0 else 1000)"
+    }
+   ],
+   "targets": [
+    "tests/test_me_charges_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_charges_limit_is_held_between_1_and_50"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "on real PostgreSQL a repeated deletion request makes a second row",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "                    row = cur.fetchone()\n                    if row:\n                        return PrivacyRequest(",
+     "new": "                    row = None  # NEGATIVE CONTROL\n                    if row:\n                        return PrivacyRequest("
+    }
+   ],
+   "targets": [
+    "tests/test_me_charges_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_account_routes_act_on_the_caller_alone"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "on real PostgreSQL archived projects are left out of the export and the charges",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return [{**asdict(r), 'archived': r.id not in live} for r in lifecycle.list_projects(owner_id=account.id, include_archived=True)]",
+     "new": "    return [{**asdict(r), 'archived': r.id not in live} for r in lifecycle.list_projects(owner_id=account.id, include_archived=False)]"
+    }
+   ],
+   "targets": [
+    "tests/test_me_charges_pg.py"
+   ],
+   "expect_failed": [
+    "test_archived_projects_are_exported_marked_and_their_charges_keep_their_names"
    ]
   }
  ]

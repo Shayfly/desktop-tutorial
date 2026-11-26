@@ -82,7 +82,7 @@ class SettingsRoutes(unittest.TestCase):
         self.assertTrue(self.signed_in(other_a), 'a refused change signs nobody out')
         ok = self.call('POST', '/api/v28/me/password', self.a, json={'current_password': PASSWORD_A, 'new_password': 'a-brand-new-pass'})
         self.assertEqual(ok.status_code, 200, ok.text)
-        self.assertEqual(ok.json(), {'changed': True, 'other_devices_signed_out': True})
+        self.assertEqual({k: v for k, v in ok.json().items() if k != 'token'}, {'changed': True, 'other_devices_signed_out': True})
         fresh = ok.cookies.get(COOKIE_NAME)
         self.assertTrue(fresh, 'this device gets a fresh session cookie')
         self.assertTrue(self.signed_in(fresh), 'this device stays signed in')
@@ -143,9 +143,117 @@ class SettingsRoutes(unittest.TestCase):
         self.assertEqual(r.status_code, 503)
         self.assertEqual(r.json()['detail']['error'], 'charges_unavailable')
 
+    def test_a_repeated_deletion_request_returns_the_open_one(self):
+        first = self.call('POST', '/api/v28/me/deletion-request', self.a).json()
+        again = self.call('POST', '/api/v28/me/deletion-request', self.a).json()
+        self.assertEqual(again['request_id'], first['request_id'], 'two taps, one request')
+        mine = [r for r in self.accounts.identity._repo._privacy_requests.values() if r.request_type == 'ACCOUNT_DELETION']
+        self.assertEqual(len(mine), 1)
+        other = self.call('POST', '/api/v28/me/deletion-request', self.b).json()
+        self.assertNotEqual(other['request_id'], first['request_id'], "B's request is B's own")
+
+    def test_the_export_carries_no_secret_field(self):
+        self.call('POST', '/api/v28/projects', self.a, json={'title': 'A bakery'})
+        text = self.call('GET', '/api/v28/me/export', self.a).text
+        for secret in ('password_hash', 'salt_b64', 'token_hash', 'session_id', self.a):
+            with self.subTest(secret=secret[:12]):
+                self.assertNotIn(secret, text)
+
+    def test_the_export_holds_every_message_of_a_long_conversation(self):
+        from omni_prod.conversation.store import MemoryConversationStore
+        store = MemoryConversationStore()
+        pa = self.call('POST', '/api/v28/projects', self.a, json={'title': 'A long talk'}).json()['id']
+        me = self.call('GET', '/api/v28/me', self.a).json()
+        for i in range(150):
+            store.add_message(project_id=pa, account_id=me['id'], role='user' if i % 2 == 0 else 'assistant', content=f'message {i}')
+        with patch.object(appmod, '_conversation_store', lambda: store):
+            project = self.call('GET', '/api/v28/me/export', self.a).json()['projects'][0]
+            self.assertEqual([m['content'] for m in project['conversation']], [f'message {i}' for i in range(150)])
+            self.assertNotIn('conversation_truncated_at', project)
+            with patch.object(appmod, 'EXPORT_MESSAGES_MAX', 100):          # where the stated bound is reached, it is said
+                capped = self.call('GET', '/api/v28/me/export', self.a).json()['projects'][0]
+        self.assertEqual(capped['conversation_truncated_at'], 100)
+
+    def test_a_cookie_write_from_another_site_is_refused(self):
+        from omni_prod.browser_session import COOKIE_NAME
+        for path, body in (('/api/v28/me/password', {'current_password': PASSWORD_A, 'new_password': 'a-brand-new-pass'}),
+                           ('/api/v28/me/sessions/revoke-others', None), ('/api/v28/me/deletion-request', None)):
+            for origin in ('https://evil.example', 'null'):
+                with self.subTest(path=path, origin=origin):
+                    self.client.cookies.clear()
+                    r = self.client.post(path, json=body, cookies={COOKIE_NAME: self.a}, headers={'Origin': origin})
+                    self.assertEqual(r.status_code, 403, r.text)
+        self.client.cookies.clear()
+        self.assertTrue(self.login('a-owner@example.test', PASSWORD_A), 'nothing was changed')
+
+    def test_the_password_answer_carries_the_fresh_token_for_api_clients(self):
+        r = self.call('POST', '/api/v28/me/password', self.a, json={'current_password': PASSWORD_A, 'new_password': 'a-brand-new-pass'})
+        self.assertTrue(self.signed_in(r.json()['token']))
+        self.assertEqual(r.json()['token'], r.cookies.get(COOKIE_NAME))
+
+    def test_the_deletion_is_scheduled_90_days_after_the_request(self):
+        from datetime import datetime, timedelta
+        body = self.call('POST', '/api/v28/me/deletion-request', self.a).json()
+        requested, scheduled = datetime.fromisoformat(body['requested_at']), datetime.fromisoformat(body['scheduled_for'])
+        self.assertEqual(scheduled - requested, timedelta(days=90))
+        self.assertEqual(self.call('GET', '/api/v28/me/deletion-request', self.a).json()['pending']['scheduled_for'], body['scheduled_for'],
+                         'the settings read the same date on every visit')
+        self.assertIsNone(self.call('GET', '/api/v28/me/deletion-request', self.b).json()['pending'], "B has none")
+
+    def test_a_cancel_closes_only_the_callers_own_request(self):
+        mine = self.call('POST', '/api/v28/me/deletion-request', self.a).json()
+        self.assertEqual(self.call('POST', '/api/v28/me/deletion-request/cancel', self.b).json(), {'cancelled': False},
+                         "B cannot cancel A's request")
+        self.assertIsNotNone(self.call('GET', '/api/v28/me/deletion-request', self.a).json()['pending'])
+        self.assertEqual(self.call('POST', '/api/v28/me/deletion-request/cancel', self.a).json(), {'cancelled': True})
+        self.assertIsNone(self.call('GET', '/api/v28/me/deletion-request', self.a).json()['pending'])
+        self.assertEqual(self.accounts.identity._repo._privacy_requests[mine['request_id']].status, 'REJECTED')
+        again = self.call('POST', '/api/v28/me/deletion-request', self.a).json()
+        self.assertNotEqual(again['request_id'], mine['request_id'], 'after a cancel, a new request is a new one')
+
+    def test_the_processor_deletes_only_due_uncancelled_requests(self):
+        from datetime import datetime, timedelta, timezone
+        from omni_prod.identity_lifecycle import process_due_account_deletions
+        repo = self.accounts.identity._repo
+        c = self.register('c-owner@example.test', 'third-account-pass')
+        ids = {who: self.call('GET', '/api/v28/me', tok).json()['id'] for who, tok in (('a', self.a), ('b', self.b), ('c', c))}
+        ra = self.call('POST', '/api/v28/me/deletion-request', self.a).json()
+        rb = self.call('POST', '/api/v28/me/deletion-request', self.b).json()
+        self.call('POST', '/api/v28/me/deletion-request/cancel', self.b)
+        requested = datetime.fromisoformat(ra['requested_at'])
+        logs = []
+        self.assertEqual(process_due_account_deletions(repo, now=requested + timedelta(days=89, hours=23), log=logs.append), [],
+                         'before the date nothing happens')
+        self.assertTrue(self.signed_in(self.a))
+        done = process_due_account_deletions(repo, now=requested + timedelta(days=90, minutes=1), log=logs.append)
+        self.assertEqual(done, [ids['a']], "only A's due, uncancelled request")
+        self.assertEqual(repo.account_by_id(ids['a']).status, 'DELETION_PENDING')
+        self.assertFalse(self.signed_in(self.a), "A's sessions are revoked")
+        self.assertIsNone(self.login('a-owner@example.test', PASSWORD_A))
+        self.assertEqual(repo._privacy_requests[ra['request_id']].status, 'COMPLETED')
+        self.assertEqual(repo._privacy_requests[rb['request_id']].status, 'REJECTED', "B's cancelled request is left")
+        self.assertTrue(self.signed_in(self.b) and self.signed_in(c), 'B and C are untouched')
+        self.assertEqual(len(logs), 1)
+        self.assertIn(ids['a'], logs[0])
+        self.assertEqual(process_due_account_deletions(repo, now=requested + timedelta(days=200), log=logs.append), [], 'a second run is a no-op')
+
+    def test_the_processor_is_bounded_per_run(self):
+        from datetime import datetime, timedelta, timezone
+        from omni_prod.identity_lifecycle import process_due_account_deletions
+        repo = self.accounts.identity._repo
+        for i in range(3):
+            tok = self.register(f'many{i}@example.test', 'many-accounts-pass')
+            self.call('POST', '/api/v28/me/deletion-request', tok)
+        later = datetime.now(timezone.utc) + timedelta(days=91)
+        self.assertEqual(len(process_due_account_deletions(repo, now=later, limit=2, log=lambda m: None)), 2)
+        self.assertEqual(len(process_due_account_deletions(repo, now=later, limit=2, log=lambda m: None)), 1)
+        with self.assertRaises(ValueError):
+            process_due_account_deletions(repo, now=later, limit=0)
+
     def test_every_route_refuses_a_caller_without_a_session(self):
         for method, path, kw in (('POST', '/api/v28/me/password', {'json': {'current_password': 'x', 'new_password': 'y' * 12}}),
                                  ('POST', '/api/v28/me/sessions/revoke-others', {}), ('POST', '/api/v28/me/deletion-request', {}),
+                                 ('GET', '/api/v28/me/deletion-request', {}), ('POST', '/api/v28/me/deletion-request/cancel', {}),
                                  ('GET', '/api/v28/me/export', {}), ('GET', '/api/v28/me/charges', {})):
             with self.subTest(path=path):
                 r = self.client.request(method, path, **kw)
@@ -164,6 +272,10 @@ class WithoutTheDurableIdentityStore(unittest.TestCase):
                     r = client.post(path, headers={'Authorization': f'Bearer {token}'}, json=body)
                     self.assertEqual(r.status_code, 503, r.text)
             self.assertEqual(client.get('/api/v28/me/export', headers={'Authorization': f'Bearer {token}'}).status_code, 200)
+            for path in ('/api/v28/me/password', '/api/v28/me/sessions/revoke-others', '/api/v28/me/deletion-request'):
+                with self.subTest(unauthenticated=path):        # no valid session is 401 before the missing store's 503
+                    r = client.post(path, headers={'Authorization': 'Bearer not-a-session'}, json={'current_password': 'x', 'new_password': 'y' * 12})
+                    self.assertEqual(r.status_code, 401, r.text)
 
 
 if __name__ == '__main__':

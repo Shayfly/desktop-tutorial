@@ -93,6 +93,30 @@ class ChargesAndAccountRoutesOnPostgres(unittest.TestCase):
         rb = self.call('GET', '/api/v28/me/charges', self.b).json()['charges']
         self.assertEqual([(r['build_id'], r['credits'], r['status']) for r in rb], [(f'bld_b1_{tag}', 60, 'RESERVED')])
 
+    def test_archived_projects_are_exported_marked_and_their_charges_keep_their_names(self):
+        pa = self.call('POST', '/api/v28/projects', self.a, json={'title': 'Old shop of A'}).json()['id']
+        live = self.call('POST', '/api/v28/projects', self.a, json={'title': 'New shop of A'}).json()['id']
+        tag = uuid.uuid4().hex[:6]
+        self.reserve(self.a, pa, f'bld_old_{tag}', 30, 'SETTLED')
+        r = self.call('POST', f'/api/v28/projects/{pa}/archive', self.a)
+        self.assertEqual(r.status_code, 200, r.text)
+        projects = {p['id']: p for p in self.call('GET', '/api/v28/me/export', self.a).json()['projects']}
+        self.assertEqual((projects[pa]['title'], projects[pa]['archived']), ('Old shop of A', True))
+        self.assertEqual(projects[live]['archived'], False)
+        rows = self.call('GET', '/api/v28/me/charges', self.a).json()['charges']
+        self.assertEqual([(c['build_id'], c['project_title']) for c in rows], [(f'bld_old_{tag}', 'Old shop of A')])
+
+    def test_the_charges_limit_is_held_between_1_and_50(self):
+        pa = self.call('POST', '/api/v28/projects', self.a, json={'title': 'Busy shop'}).json()['id']
+        tag = uuid.uuid4().hex[:6]
+        for i in range(55):
+            self.reserve(self.a, pa, f'bld_{i}_{tag}', 1, 'SETTLED', at=f'2026-11-26T08:{i:02d}:00Z')
+        count = lambda q: len(self.call('GET', f'/api/v28/me/charges?limit={q}', self.a).json()['charges'])
+        self.assertEqual(count(1000), 50)
+        self.assertEqual(count(0), 1)
+        self.assertEqual(count(-5), 1)
+        self.assertEqual(count(7), 7)
+
     def test_the_account_routes_act_on_the_caller_alone(self):
         login = lambda who: self.client.post('/api/v28/auth/login', json={'email': who['email'], 'password': who['password']})
         second_a = {'token': login(self.a).json()['token']}
@@ -109,7 +133,38 @@ class ChargesAndAccountRoutesOnPostgres(unittest.TestCase):
                 self.assertEqual(cur.fetchone(), ('ACCOUNT_DELETION', 'REQUESTED'))
                 cur.execute('SELECT account_status FROM creator_accounts WHERE email=%s', (self.a['email'],))
                 self.assertNotEqual(cur.fetchone()[0], 'DELETION_PENDING', 'the request is only recorded')
+        again = self.call('POST', '/api/v28/me/deletion-request', self.a)
+        self.assertEqual(again.json()['request_id'], d.json()['request_id'], 'a repeat returns the open request')
+        with self.pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT count(*) FROM creator_privacy_requests WHERE user_id=(SELECT id FROM creator_accounts WHERE email=%s)", (self.a['email'],))
+                self.assertEqual(cur.fetchone()[0], 1)
         self.assertEqual(login(self.a).status_code, 200, 'the account still signs in')
+        # the owner, 2026-11-26: 90 days, then the maintenance loop's processor; a cancel on the real table
+        from datetime import datetime, timedelta
+        from omni_prod.identity_lifecycle import PostgresIdentityRepository, process_due_account_deletions
+        repo = PostgresIdentityRepository(self.pool)
+        rb = self.call('POST', '/api/v28/me/deletion-request', self.b).json()
+        self.assertEqual(self.call('POST', '/api/v28/me/deletion-request/cancel', self.a).json(), {'cancelled': True})
+        ra = self.call('POST', '/api/v28/me/deletion-request', self.a).json()
+        requested = datetime.fromisoformat(ra['requested_at'])
+        self.assertEqual(datetime.fromisoformat(ra['scheduled_for']) - requested, timedelta(days=90))
+        self.assertEqual(self.call('POST', '/api/v28/me/deletion-request/cancel', self.b).json(), {'cancelled': True})
+        logs = []
+        self.assertEqual(process_due_account_deletions(repo, now=requested + timedelta(days=89), log=logs.append), [])
+        done = process_due_account_deletions(repo, now=requested + timedelta(days=91), log=logs.append)
+        me_a = self.call('GET', '/api/v28/me', self.b)   # B is still in
+        self.assertEqual(me_a.status_code, 200)
+        self.assertEqual(len(done), 1)
+        with self.pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute('SELECT account_status FROM creator_accounts WHERE id=%s', (done[0],))
+                self.assertEqual(cur.fetchone()[0], 'DELETION_PENDING')
+                cur.execute('SELECT status FROM creator_privacy_requests WHERE id=%s', (ra['request_id'],))
+                self.assertEqual(cur.fetchone()[0], 'COMPLETED')
+                cur.execute('SELECT status FROM creator_privacy_requests WHERE id=%s', (rb['request_id'],))
+                self.assertEqual(cur.fetchone()[0], 'REJECTED')
+        self.assertEqual(login(self.a).status_code, 401, 'A is closed after the date')
 
 
 if __name__ == '__main__':

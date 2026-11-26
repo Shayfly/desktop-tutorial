@@ -220,6 +220,27 @@ class MemoryIdentityRepository:
         self._privacy_requests[request.request_id] = request
         return request
 
+    def open_privacy_request(self, user_id: str, request_type: str) -> PrivacyRequest | None:
+        return next((r for r in sorted(self._privacy_requests.values(), key=lambda r: r.requested_at)
+                     if r.user_id == user_id and r.request_type == request_type and r.status in ('REQUESTED', 'PROCESSING')), None)
+
+    def set_privacy_request_status(self, request_id: str, user_id: str, from_status: str, to_status: str, at: str) -> bool:
+        r = self._privacy_requests.get(request_id)
+        if not r or r.user_id != user_id or r.status != from_status:
+            return False
+        self._privacy_requests[request_id] = replace(r, status=to_status, completed_at=at if to_status in ('COMPLETED', 'REJECTED') else r.completed_at)
+        return True
+
+    def due_privacy_requests(self, request_type: str, requested_before: str, limit: int) -> tuple[PrivacyRequest, ...]:
+        due = [r for r in self._privacy_requests.values() if r.request_type == request_type and r.status == 'REQUESTED'
+               and _as_datetime(r.requested_at) <= _as_datetime(requested_before)]
+        return tuple(sorted(due, key=lambda r: r.requested_at)[:limit])
+
+    def create_privacy_request_once(self, request: PrivacyRequest) -> PrivacyRequest:
+        open_one = next((r for r in self._privacy_requests.values() if r.user_id == request.user_id
+                         and r.request_type == request.request_type and r.status in ('REQUESTED', 'PROCESSING')), None)
+        return open_one or self.create_privacy_request(request)
+
 
 class PostgresIdentityRepository:
     def __init__(self, pool: DatabasePool):
@@ -380,6 +401,58 @@ class PostgresIdentityRepository:
         with self._pool.connection() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO creator_privacy_requests(id,user_id,request_type,status,requested_at,completed_at) VALUES(%s,%s,%s,%s,%s,%s)",
+                        (request.request_id, request.user_id, request.request_type, request.status, request.requested_at, request.completed_at),
+                    )
+        return request
+
+    @staticmethod
+    def _request(row) -> PrivacyRequest | None:
+        if not row:
+            return None
+        return PrivacyRequest(request_id=str(row[0]), user_id=str(row[1]), request_type=str(row[2]), status=str(row[3]),
+                              requested_at=_as_iso(row[4]), completed_at=_as_iso(row[5]) if row[5] else None)
+
+    def open_privacy_request(self, user_id: str, request_type: str) -> PrivacyRequest | None:
+        with self._pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id,user_id,request_type,status,requested_at,completed_at FROM creator_privacy_requests "
+                            "WHERE user_id=%s AND request_type=%s AND status IN ('REQUESTED','PROCESSING') ORDER BY requested_at LIMIT 1",
+                            (user_id, request_type))
+                return self._request(cur.fetchone())
+
+    def set_privacy_request_status(self, request_id: str, user_id: str, from_status: str, to_status: str, at: str) -> bool:
+        closed = to_status in ('COMPLETED', 'REJECTED')
+        with self._pool.connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute("UPDATE creator_privacy_requests SET status=%s, completed_at=CASE WHEN %s THEN %s ELSE completed_at END "
+                                "WHERE id=%s AND user_id=%s AND status=%s RETURNING id",
+                                (to_status, closed, at, request_id, user_id, from_status))
+                    return cur.fetchone() is not None
+
+    def due_privacy_requests(self, request_type: str, requested_before: str, limit: int) -> tuple[PrivacyRequest, ...]:
+        with self._pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id,user_id,request_type,status,requested_at,completed_at FROM creator_privacy_requests "
+                            "WHERE request_type=%s AND status='REQUESTED' AND requested_at <= %s ORDER BY requested_at LIMIT %s",
+                            (request_type, requested_before, limit))
+                return tuple(self._request(r) for r in cur.fetchall())  # type: ignore[misc]
+
+    def create_privacy_request_once(self, request: PrivacyRequest) -> PrivacyRequest:
+        with self._pool.connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id FROM creator_accounts WHERE id=%s FOR UPDATE", (request.user_id,))
+                    cur.execute("SELECT id,user_id,request_type,status,requested_at,completed_at FROM creator_privacy_requests "
+                                "WHERE user_id=%s AND request_type=%s AND status IN ('REQUESTED','PROCESSING') "
+                                "ORDER BY requested_at LIMIT 1", (request.user_id, request.request_type))
+                    row = cur.fetchone()
+                    if row:
+                        return PrivacyRequest(request_id=str(row[0]), user_id=str(row[1]), request_type=str(row[2]),
+                                              status=str(row[3]), requested_at=_as_iso(row[4]),
+                                              completed_at=_as_iso(row[5]) if row[5] else None)
                     cur.execute(
                         "INSERT INTO creator_privacy_requests(id,user_id,request_type,status,requested_at,completed_at) VALUES(%s,%s,%s,%s,%s,%s)",
                         (request.request_id, request.user_id, request.request_type, request.status, request.requested_at, request.completed_at),
@@ -627,5 +700,54 @@ class IdentityService:
     def record_account_deletion_request(self, user_id: str) -> PrivacyRequest:
         """Only a record (the owner, 2026-11-26): the request is kept as REQUESTED. Unlike request_account_deletion,
         the account stays open, every session stays, and nothing is deleted; what happens next, and after how long, is
-        the owner's decision (no code acts on these records today)."""
-        return self._privacy_request(user_id, "ACCOUNT_DELETION")
+        the owner's decision (no code acts on these records today). A repeat returns the request that is still open
+        (same id), so two taps never make two requests (review 2026-11-26)."""
+        if not self._repo.account_by_id(user_id):
+            raise IdentityError("account not found")
+        return self._repo.create_privacy_request_once(PrivacyRequest(
+            request_id="ipr_" + secrets.token_urlsafe(12), user_id=user_id, request_type="ACCOUNT_DELETION",
+            status="REQUESTED", requested_at=self._now().isoformat()))
+
+    def account_deletion_request(self, user_id: str) -> PrivacyRequest | None:
+        """The caller's open deletion request, or None: the settings screen shows it, with its date, on every visit."""
+        return self._repo.open_privacy_request(user_id, "ACCOUNT_DELETION")
+
+    def cancel_account_deletion_request(self, user_id: str) -> bool:
+        """The customer changes their mind before the date: their own open request is closed as REJECTED (the table's
+        closed status for a request that will not be carried out). Another account's request is never read."""
+        request = self._repo.open_privacy_request(user_id, "ACCOUNT_DELETION")
+        if not request or request.status != "REQUESTED":
+            return False
+        return self._repo.set_privacy_request_status(request.request_id, user_id, "REQUESTED", "REJECTED", self._now().isoformat())
+
+
+# the owner, 2026-11-26: "מחיקה אחרי שלושה חודשים עם הודעה מעודכנת ללקוח"
+ACCOUNT_DELETION_GRACE = timedelta(days=90)
+ACCOUNT_DELETIONS_PER_RUN = 20
+
+
+def deletion_scheduled_for(requested_at: str) -> str:
+    """The date the account is deleted: 90 days after the request (kept as the request date, no new column)."""
+    return (_as_datetime(requested_at) + ACCOUNT_DELETION_GRACE).isoformat()
+
+
+def process_due_account_deletions(repo, *, now: datetime | None = None, limit: int = ACCOUNT_DELETIONS_PER_RUN,
+                                  log: Callable[[str], None] = print) -> list[str]:
+    """Carry out the deletion requests whose date has passed and that were not cancelled, at most `limit` per run.
+    Each goes through the existing account-deletion steps (request_account_deletion: the account becomes
+    DELETION_PENDING and every session is revoked), claimed first (REQUESTED -> PROCESSING) so two runs never take the
+    same request, then COMPLETED. Every account is logged. Returns the user ids done."""
+    now = (now or _utc_now()).astimezone(timezone.utc)
+    if limit < 1:
+        raise ValueError("limit must be at least 1")
+    done = []
+    for request in repo.due_privacy_requests("ACCOUNT_DELETION", (now - ACCOUNT_DELETION_GRACE).isoformat(), limit):
+        at = now.isoformat()
+        if not repo.set_privacy_request_status(request.request_id, request.user_id, "REQUESTED", "PROCESSING", at):
+            continue                                   # cancelled or taken by another run in between
+        repo.set_account_status(request.user_id, "DELETION_PENDING", at)
+        repo.revoke_all_sessions(request.user_id, at)
+        repo.set_privacy_request_status(request.request_id, request.user_id, "PROCESSING", "COMPLETED", at)
+        log(f"account deletion: {request.user_id} (request {request.request_id} of {request.requested_at}) carried out")
+        done.append(request.user_id)
+    return done

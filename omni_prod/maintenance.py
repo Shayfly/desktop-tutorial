@@ -232,6 +232,13 @@ def run_once(*, pool, preview_repo, jobs, subscriptions, stop_preview, runtime_h
             out['reservations'] = resolved
         except Exception as exc:
             out['errors'].append(f'reservations: {type(exc).__name__}: {exc}')
+    # the owner, 2026-11-26: an account is deleted 90 days after its request, unless the customer cancelled it
+    if isinstance(subscriptions, PostgresSubscriptionService):
+        try:
+            from .identity_lifecycle import PostgresIdentityRepository, process_due_account_deletions
+            out['account_deletions'] = process_due_account_deletions(PostgresIdentityRepository(pool))
+        except Exception as exc:
+            out['errors'].append(f'account_deletions: {type(exc).__name__}: {exc}')
     if queued_ids is not None and enqueue is not None:
         try:
             out['redispatched'] = redispatch_lost(pool, queued_ids=queued_ids, enqueue=enqueue)
