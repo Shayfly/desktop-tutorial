@@ -1885,6 +1885,7 @@ function renderTrack() {
     }
   }
   else msg.textContent = '';
+  if (status === 'ready' && pwaVerified(b)) msg.append(pwaInstall());
 }
 
 /* ---------- preview ---------- */
@@ -2004,6 +2005,39 @@ function notRunLine(b) {
   const names = t('checkNames') || {};
   const list = qr.not_run.map(c => names[c.check] || c.check);
   return list.length ? `${t('checksNotRun')}: ${list.join(', ')}.` : '';
+}
+// Warehouse 135: the built app installs from the browser. The three steps are offered only when this build's check in a
+// real browser passed (evidence.pwa.last: the manifest, the icons and the service worker load, Chromium can install it,
+// and it opens with the network off) -- never on a promise. Hebrew, English and Arabic, as every screen.
+Object.assign(T.he, {
+  pwaTitle: 'להתקין את האפליקציה',
+  pwaIphone: 'באייפון: פתחו את האפליקציה בספארי, הקישו על כפתור השיתוף ואז על "הוספה למסך הבית".',
+  pwaAndroid: 'באנדרואיד: פתחו את האפליקציה בכרום, הקישו על שלוש הנקודות ואז על "התקנת אפליקציה" או "הוספה למסך הבית".',
+  pwaDesktop: 'במחשב: פתחו את האפליקציה בכרום או באדג׳ ולחצו על סמל ההתקנה בקצה שורת הכתובת.',
+  pwaOffline: 'אחרי ההתקנה היא נפתחת ממסך הבית כמו כל אפליקציה, גם בלי אינטרנט. שמירה או טעינה של נתונים צריכות חיבור.',
+});
+Object.assign(T.en, {
+  pwaTitle: 'Install the app',
+  pwaIphone: 'iPhone: open the app in Safari, tap the Share button, then "Add to Home Screen".',
+  pwaAndroid: 'Android: open the app in Chrome, tap the three dots, then "Install app" or "Add to Home screen".',
+  pwaDesktop: 'Computer: open the app in Chrome or Edge and click the install icon at the end of the address bar.',
+  pwaOffline: 'Once installed it opens from the home screen like any app, even without internet. Saving or loading data needs a connection.',
+});
+Object.assign(T.ar, {
+  pwaTitle: "تثبيت التطبيق",
+  pwaIphone: "على الآيفون: افتحوا التطبيق في سفاري، واضغطوا على زر المشاركة ثم على \"إضافة إلى الشاشة الرئيسية\".",
+  pwaAndroid: "على أندرويد: افتحوا التطبيق في كروم، واضغطوا على النقاط الثلاث ثم على \"تثبيت التطبيق\" أو \"إضافة إلى الشاشة الرئيسية\".",
+  pwaDesktop: "على الكمبيوتر: افتحوا التطبيق في كروم أو إيدج، وانقروا على رمز التثبيت في نهاية شريط العنوان.",
+  pwaOffline: "بعد التثبيت يُفتح من الشاشة الرئيسية مثل أي تطبيق، حتى من دون إنترنت. حفظ البيانات أو تحميلها يحتاج إلى اتصال.",
+});
+function pwaVerified(b) {
+  const p = b && b.evidence && b.evidence.pwa;
+  const last = p && p.last;
+  return Boolean(last && last.status === 'pass' && last.installable === true);
+}
+function pwaInstall() {
+  return h('details', { class: 'pwa' }, h('summary', {}, t('pwaTitle')),
+    h('ul', {}, ['pwaIphone', 'pwaAndroid', 'pwaDesktop'].map(k => h('li', {}, t(k)))), h('p', { class: 'hint' }, t('pwaOffline')));
 }
 // warehouse 102 (owner, 2026-11-15, narrow scope): why the automatic repair stopped, in the customer's words. The reason
 // is the engine's own (autonomous_core stop_reason, stored by the worker as evidence.repair_stop_reason); a reason the
