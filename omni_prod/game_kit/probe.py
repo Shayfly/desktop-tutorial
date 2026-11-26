@@ -23,6 +23,10 @@ import tempfile
 from pathlib import Path
 
 DESKTOP = {'width': 1280, 'height': 800}
+# Every kind of finding `find` reports (the list in the docstring above); omni_prod/gate_words has the customer's words
+# for each as 'game-probe:<kind>' (warehouse 134, tests/test_game_profile.py holds the two together).
+FINDING_KINDS = ('page_error', 'blank_canvas', 'input_ignored', 'no_touch_controls', 'score_never_rose', 'never_ends',
+                 'no_end_screen', 'slow')
 PHONE = {'width': 390, 'height': 844}
 MIN_FPS = 30
 MIN_TARGET_PX = 44

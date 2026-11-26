@@ -1025,6 +1025,16 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     else:
         prompt = request['prompt']
 
+    # Warehouse 134: the request's own builder. A request made from an approved game brief is built by canvas_game_v1
+    # (omni_prod/game_builder) and never reaches the web engine below; every other request is the web engine's.
+    from .output_profile import BUILDER_GAME_V1, BUILDER_WEB_V1, builder_for_request
+    builder = builder_for_request(prompt)
+    if builder == BUILDER_GAME_V1:
+        return _run_game_build_job(build_id, request=request, prompt=prompt, jobs=jobs, platform=platform,
+                                   workspace=workspace, components_factory=components_factory, preflight=preflight)
+    if builder != BUILDER_WEB_V1:
+        raise RuntimeError(f'build {build_id}: no engine runs the builder {builder!r}')
+
     gateway = None
     engine = None
     version_id = None
@@ -1475,6 +1485,91 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         error_code=error_code, error_message=error_message,
         result_version_id=version_id, artifact_key=artifact_key,
         repair_rounds=result.repair_rounds, evidence_json=evidence,
+        actual_provider_cost_usd=actual_cost,
+    )
+    return target.value
+
+
+def _run_game_build_job(build_id: str, *, request: dict, prompt: str, jobs, platform, workspace, components_factory,
+                        preflight=None) -> str:
+    """Warehouse 134: one approved game, built by canvas_game_v1 -- the model writes the game definition through the
+    build's own routed, budget-bound gateway; the schema checks it before anything runs; the page is assembled from the
+    tested runtime and played by game_probe at a computer's and a phone's width (omni_prod/game_builder.build).
+
+    READY only when game_probe found nothing: only then is a version committed, so only then can the game be shown.
+    Anything else is FAILED with the checks that stopped it in the evidence (gates.verification.failures), which
+    build_announcement says to the customer in plain words with the next action (warehouse 132). The web engine, its
+    gates and its repair loop never run for a game. Billing is the same settlement as every build."""
+    from . import game_builder
+    subscriptions = platform.subscriptions
+    gateway = None
+    model_budget_binding = None
+    version_id = artifact_key = None
+    try:
+        if preflight is not None:
+            preflight()
+        _report_phase(jobs, build_id, 'PLANNING', 'reading the approved game')
+        _web_engine, gateway = components_factory()        # only the gateway: the web engine never runs for a game
+        model_budget_binding = bind_model_budget_to_reservation(gateway, request)
+        _report_phase(jobs, build_id, 'GENERATING', 'writing the game, assembling it and playing it in a browser')
+        result = game_builder.build(prompt, gateway=gateway)
+        ready = result.ready
+        if ready:
+            version = workspace.commit(project_id=request['internal_project_id'], repository=dict(result.repository),
+                                       message=_version_message(build_id, False))
+            version_id, artifact_key = version.id, getattr(version, 'artifact_key', None)
+        spent, calls = spend_snapshot(gateway)
+        evidence = {
+            'builder': game_builder.BUILDER,
+            'game': result.evidence(),
+            'gates': {'verification': {'passed': ready, 'failures': list(result.failures)}},
+            'release_ready': ready,
+            'repair_rounds': max(0, len(result.attempts) - 1),
+            'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),
+            'provider_usage': provider_usage_evidence(gateway),
+            'provider_spend_usd': str(spent), 'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
+            'model_budget_binding': model_budget_binding,
+            'llm_cap_overage': llm_cap_overage(request, spent),
+        }
+    except Exception as exc:
+        spent, calls = spend_snapshot(gateway)
+        economics_quote = request.get('economics_quote') or {}
+        if economics_quote:
+            billing, settlement_evidence, actual_cost = resolve_m5_billing(
+                subscriptions, build_id=build_id, ready=False, gateway=gateway,
+                capability_evidence=None, economics_quote=economics_quote)
+        else:
+            billing = resolve_billing(subscriptions, build_id=build_id, ready=False, spent=spent, external_calls=calls)
+            settlement_evidence, actual_cost = {'action': billing}, spent if billing == 'settled' else None
+        jobs.transition(
+            build_id=build_id, expected=BuildStatus.RUNNING, target=BuildStatus.FAILED,
+            error_code=failure_code(exc), error_message=f'{type(exc).__name__}: {exc}'[:2000],
+            evidence_json={'builder': game_builder.BUILDER, 'billing': billing, 'economics_quote': economics_quote or None,
+                           'economics_settlement': settlement_evidence,
+                           'provider_usage': provider_usage_evidence(gateway),
+                           'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])],
+                           **rejected_json_evidence(gateway),
+                           'provider_spend_usd': str(spent), 'external_model_calls': calls,
+                           'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': model_budget_binding},
+            actual_provider_cost_usd=actual_cost,
+        )
+        raise
+    economics_quote = request.get('economics_quote') or {}
+    if economics_quote:
+        billing, settlement_evidence, actual_cost = resolve_m5_billing(
+            subscriptions, build_id=build_id, ready=ready, gateway=gateway, capability_evidence=None,
+            economics_quote=economics_quote)
+        evidence.update(billing=billing, economics_quote=economics_quote, economics_settlement=settlement_evidence)
+    else:
+        evidence['billing'] = resolve_billing(subscriptions, build_id=build_id, ready=ready, spent=spent,
+                                              external_calls=calls)
+        actual_cost = spent if evidence['billing'] == 'settled' else None
+    target = BuildStatus.READY if ready else BuildStatus.FAILED
+    jobs.transition(
+        build_id=build_id, expected=BuildStatus.RUNNING, target=target,
+        error_code=result.error_code, error_message=result.error_message,
+        result_version_id=version_id, artifact_key=artifact_key,
+        repair_rounds=evidence['repair_rounds'], evidence_json=evidence,
         actual_provider_cost_usd=actual_cost,
     )
     return target.value

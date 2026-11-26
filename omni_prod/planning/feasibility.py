@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..intake.families import EXECUTABLE
+from ..intake.families import WEB_FAMILIES as EXECUTABLE   # the web engine's families; a game has its own builder
 from . import registry_view as R
 
 FEASIBLE, WITH_CONSTRAINTS, BLOCKED, UNSUPPORTED, UNKNOWN = (

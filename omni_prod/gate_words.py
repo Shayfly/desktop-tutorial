@@ -302,6 +302,53 @@ WORDS: dict[str, Entry] = {
         ('המשחק לא עלה כשניסינו לפתוח אותו', 'אי אפשר לשחק בו'),
         ('لم تعمل اللعبة عندما حاولنا فتحها', 'لا يمكن اللعب بها'),
         ('The game did not come up when we tried to open it', 'it cannot be played')),
+    # ---- warehouse 134, the game builder (omni_prod/game_builder.py): a definition the schema refused, a game
+    # game_probe could not play (one key per finding kind, game_kit.probe.FINDING_KINDS), a probe that could not run.
+    # The game is written and played by us, so every one is 'retry'.
+    'game-definition': _r(
+        ('לא הצלחנו להרכיב את המשחק לפי מה שביקשתם', 'אין עדיין משחק שאפשר לשחק בו'),
+        ('لم ننجح في تركيب اللعبة حسب ما طلبتم', 'لا توجد بعد لعبة يمكن اللعب بها'),
+        ('We could not put the game together from what you asked for', 'there is no game to play yet')),
+    'game-probe': _r(
+        ('המשחק לא עבר את הבדיקה שלנו', 'אנחנו לא מראים משחק שלא עבר אותה'),
+        ('اللعبة لم تنجح في فحصنا', 'نحن لا نعرض لعبة لم تنجح فيه'),
+        ('The game did not pass our check', 'we do not show a game that did not pass it')),
+    'game-probe-not-run': _r(
+        ('לא הצלחנו לבדוק את המשחק', 'אנחנו לא מראים משחק שלא שיחקנו בו בעצמנו'),
+        ('لم نتمكن من فحص اللعبة', 'نحن لا نعرض لعبة لم نلعبها بأنفسنا'),
+        ('We could not check the game', 'we do not show a game we have not played ourselves')),
+    'game-probe:page_error': _r(
+        ('המשחק נתקע בגלל תקלה', 'מי שמשחק נתקע באמצע'),
+        ('اللعبة تتعطل بسبب خلل', 'من يلعب يتوقف في المنتصف'),
+        ('The game breaks down partway', 'players get stuck in the middle')),
+    'game-probe:blank_canvas': _r(
+        ('המסך של המשחק נשאר ריק', 'מי שנכנס רואה מסך ריק ועוזב'),
+        ('تبقى شاشة اللعبة فارغة', 'من يدخل يرى شاشة فارغة ويغادر'),
+        ("The game's screen stays empty", 'people see an empty screen and leave')),
+    'game-probe:input_ignored': _r(
+        ('המשחק לא מגיב למקשים או למגע', 'אי אפשר לשחק בו'),
+        ('اللعبة لا تستجيب للأزرار أو للمس', 'لا يمكن اللعب بها'),
+        ('The game does not respond to keys or touch', 'it cannot be played')),
+    'game-probe:no_touch_controls': _r(
+        ('בטלפון אין במשחק כפתורים על המסך שאפשר ללחוץ עליהם', 'בטלפון אי אפשר לשחק בו'),
+        ('على الهاتف لا توجد في اللعبة أزرار على الشاشة يمكن الضغط عليها', 'لا يمكن اللعب بها على الهاتف'),
+        ('On a phone the game has no buttons on the screen to press', 'it cannot be played on a phone')),
+    'game-probe:score_never_rose': _r(
+        ('במשחק אי אפשר לצבור נקודות', 'למשחק אין מטרה שאפשר להגיע אליה'),
+        ('لا يمكن جمع نقاط في اللعبة', 'ليس للعبة هدف يمكن الوصول إليه'),
+        ('Points cannot be scored in the game', 'the game has no goal anyone can reach')),
+    'game-probe:never_ends': _r(
+        ('המשחק לא נגמר אף פעם', 'אין בו ניצחון ואין הפסד, ומי שמשחק לא יודע מתי סיים'),
+        ('اللعبة لا تنتهي أبدا', 'لا فوز فيها ولا خسارة، ومن يلعب لا يعرف متى انتهى'),
+        ('The game never ends', 'there is no win and no loss, and players never know when they are done')),
+    'game-probe:no_end_screen': _r(
+        ('בסוף המשחק לא מופיע מסך הסיום', 'מי שמשחק לא יודע אם ניצח או הפסיד'),
+        ('في نهاية اللعبة لا تظهر شاشة النهاية', 'من يلعب لا يعرف إن كان قد فاز أو خسر'),
+        ('At the end of the game the end screen does not appear', 'players do not know whether they won or lost')),
+    'game-probe:slow': _r(
+        ('המשחק זז לאט מדי', 'קשה לשחק בו והוא נראה תקוע'),
+        ('اللعبة تتحرك ببطء شديد', 'يصعب اللعب بها وتبدو عالقة'),
+        ('The game moves too slowly', 'it is hard to play and looks stuck')),
     # ---- warehouse 130, APP_STATES (omni_prod/app_states.py): the failure id is ACCEPTANCE_PREFIX + its code; the
     # requirement APP-STATES and the bare prefix have the family's words. The generated code is ours, so: retry.
     'APP-STATES': _APP_STATES,

@@ -23,6 +23,16 @@ from ..planning.feasibility import CORE_CHECKS
 from .. import pricing
 
 BUILDER_WEB_V1 = 'web_graph_v1'        # planning.architect.web_graph + the autonomous core: the one engine that exists
+# Warehouse 134 (released by the owner 2026-11-23): a 2D browser game is built by its own builder -- a model-written
+# game definition (omni_prod/game_kit/schema) in the tested game kit, played by game_probe in a real browser before it
+# is shown (omni_prod/game_builder). Never by web_graph_v1.
+BUILDER_GAME_V1 = 'canvas_game_v1'
+# Which builder each executable family must have. check_builders reads the profiles against it at import: a game
+# profile that points to the web engine stops the import, like a profile the engine cannot keep (check_truth).
+BUILDERS = {'web_app': BUILDER_WEB_V1, 'website': BUILDER_WEB_V1, 'game': BUILDER_GAME_V1}
+# The checks every game build passes before it is shown (omni_prod/game_builder.build): the definition against the
+# kit's schema, then game_probe at a computer's and a phone's width.
+GAME_GATES = ('game_definition_schema', 'game_probe')
 
 
 class ProfileMissing(LookupError):
@@ -77,6 +87,8 @@ def _field_names(kind: str) -> tuple[str, ...]:
 
 
 def _profile(kind: str) -> OutputProfile:
+    if kind == 'game':
+        return _game_profile()
     others = {f for other in EXECUTABLE if other != kind for f in _field_names(other)}
     required = _field_names(kind)
     return OutputProfile(
@@ -92,6 +104,25 @@ def _profile(kind: str) -> OutputProfile:
     )
 
 
+def _game_profile() -> OutputProfile:
+    """The game profile: the game brief's own fields (discovery.GAME_FIELDS) and none of a site's or an app's. Its
+    limits are the game builder's own: one definition call and at most GAME_CORRECTIONS corrective calls."""
+    from ..discovery import GAME_FIELDS, QUESTIONS
+    from ..game_builder import GAME_CORRECTIONS
+    web = {f for other in EXECUTABLE if other != 'game' for f in _field_names(other)} | {q.field for q in QUESTIONS}
+    return OutputProfile(
+        type='game', builder=BUILDER_GAME_V1,
+        required_brief_fields=tuple(GAME_FIELDS),
+        forbidden_brief_fields=tuple(sorted(web - set(GAME_FIELDS))),
+        asset_kinds=(),
+        gates=GAME_GATES,
+        acceptance_checks=('omni_prod.game_kit.schema', 'omni_prod.game_kit.probe'),
+        cost_ceiling_usd=pricing.m5_class_llm_cap(pricing.CostClass.LIGHT),
+        repair_rounds_max=GAME_CORRECTIONS,
+        human_review=False,
+    )
+
+
 _EXIT_HE = ' כתבו במשפט מה האתר או האפליקציה צריכים לעשות, ונמשיך משם. ההודעה שלכם נשמרה בשיחה.'
 _EXIT_EN = ' Tell me in a sentence what the site or app should do, and we continue from there. Your message is kept in this conversation.'
 _WEB_HE = 'אתר או אפליקציה שנפתחים בטלפון ובמחשב, בלי להתקין כלום'
@@ -99,9 +130,6 @@ _WEB_EN = 'a site or an app that opens on the phone and the computer, nothing to
 
 _UNSUPPORTED: dict[str, tuple[str, str, str]] = {
     # family: (reason for the record, Hebrew sentence, English sentence). Structure: not yet / yes / how to continue.
-    'game': ('no runtime or load gate (G8) and no game builder; P3 of the output-platform plan',
-             f'משחק עוד לא. כן: {_WEB_HE}.',
-             f'A game, not yet. Yes: {_WEB_EN}.'),
     'media': ('no media fidelity gate (G7), no audio/video rights check (A7); P4-P5 of the plan',
               f'שיר, סרטון או מוזיקה עוד לא. כן: {_WEB_HE}, ותמונות וסרטונים שיש לכם אפשר להעלות לתוכם.',
               f'A song, a video or music, not yet. Yes: {_WEB_EN}, and photos or videos you already have can go into it.'),
@@ -141,6 +169,31 @@ def check_truth(profiles, unsupported, executable, families) -> None:
 
 
 check_truth(PROFILES, UNSUPPORTED, EXECUTABLE, FAMILIES)
+
+
+def check_builders(profiles, builders=None) -> None:
+    """Each profile is built by the builder its family must have (BUILDERS). A family with no declared builder, or a
+    profile that names another one -- a game sent to the web engine -- stops the import."""
+    builders = BUILDERS if builders is None else builders
+    for kind, p in profiles.items():
+        if kind not in builders:
+            raise RuntimeError(f'no builder is declared for the output profile {kind!r}')
+        if p.builder != builders[kind]:
+            raise RuntimeError(f'the output profile {kind!r} names the builder {p.builder!r}; {kind!r} is built only by '
+                               f'{builders[kind]!r}')
+
+
+check_builders(PROFILES)
+
+
+def builder_for_request(prompt: str) -> str:
+    """The builder of one build request. A request made from an approved game brief (game_builder.GAME_BRIEF_MARKER)
+    is built by the game profile's builder; every other request is the web engine's, as every request was before
+    warehouse 134."""
+    from ..game_builder import is_game_request
+    if is_game_request(prompt):
+        return PROFILES['game'].builder
+    return BUILDER_WEB_V1
 
 
 def profile_for(family: str) -> OutputProfile | None:

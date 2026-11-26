@@ -41,6 +41,9 @@ TEXT = {
            'retry': 'يمكنكم المحاولة مرة أخرى: اضغطوا على "' + RETRY_BUTTON['ar'] + '".',
            'needs_input': 'ينقص تفصيل لا يستطيع أحد غيركم أن يعطيه. أضيفوه إلى الطلب: اضغطوا على "' + EDIT_BUTTON['ar'] + '".'},
 }
+# Warehouse 134: a failed GAME build names the game, not a site (the rest of the message is the same).
+FAILED_GAME = {'he': 'לא הצלחנו לבנות את המשחק הפעם.', 'en': 'We could not build the game this time.',
+               'ar': 'لم نتمكن من بناء اللعبة هذه المرة.'}
 # More findings than MAX_SHOWN: the rest are counted, not listed.
 MORE = {'he': 'ועוד {n} דברים כאלה.', 'en': 'And {n} more like these.', 'ar': 'وهناك {n} أمور أخرى مثلها.'}
 MAX_SHOWN = 3
@@ -66,13 +69,15 @@ class FailureWitness:
 
 
 def message_for(*, build_id: str, error_code: str | None, billing: str | None, lang: str = 'he',
-                findings=()) -> dict:
+                findings=(), product: str = 'site') -> dict:
     """The assistant message for a failed build: text + the one action. `findings`: gate_words keys (gate_words.
     findings), said one sentence each before the action; empty = the general sentence alone, as before."""
     lang = lang if lang in TEXT else 'en'   # #505: an Arabic customer reads English, not Hebrew, until Arabic is written
     T = TEXT[lang]
     customer = error_code in CUSTOMER_FIXES
-    parts = [T['failed']]
+    if product not in ('site', 'game'):
+        raise ValueError(f'build_announcement: no failure sentence for the product {product!r}')
+    parts = [FAILED_GAME[lang] if product == 'game' else T['failed']]
     final = None
     keys, said = [], []
     if findings:
@@ -122,7 +127,9 @@ def announce_if_failed(witness: FailureWitness, *, conversation, request: dict |
                                         error_message=witness.failed.get('error_message'))
     for reason in unworded:                   # D1: each one loud; the worded findings are still said
         _LOG.error('BUILD_FINDING_UNWORDED build=%s: %s -- not said', build_id, reason)
-    msg = message_for(build_id=build_id, error_code=witness.failed.get('error_code'),
+    from .game_builder import is_game_request
+    product = 'game' if is_game_request(request.get('prompt')) else 'site'      # warehouse 134: a game names the game
+    msg = message_for(build_id=build_id, error_code=witness.failed.get('error_code'), product=product,
                       billing=evidence.get('billing'), lang=str(request.get('lang') or 'he'), findings=keys)
     try:
         conversation.add_message(project_id=project_id, account_id=str(account_id), role='assistant',

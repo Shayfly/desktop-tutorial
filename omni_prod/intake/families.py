@@ -1,8 +1,9 @@
 """Product families and which ones the build engine can execute today.
 
 The classifier is deterministic (keywords in Hebrew and English, tolerant of
-common misspellings). `EXECUTABLE` is the truth about the engine: only web
-applications/websites have a verified execution path (Golden E2E). Every other
+common misspellings). `EXECUTABLE` is the truth about the engine: web
+applications/websites have a verified execution path (Golden E2E), and a 2D browser
+game has its own builder and browser check (warehouse 134). Every other
 family is recognized and planned, and its plan reports the capability gap
 instead of pretending to build it.
 """
@@ -12,7 +13,11 @@ import re
 
 FAMILIES = ('web_app', 'website', 'mobile_app', 'game', 'ai_agent', 'automation', 'api_integration', 'media',
             '3d_experience')
-EXECUTABLE = {'web_app', 'website'}
+# The web engine (planning.architect.web_graph + the autonomous core) builds these two. A game is built by its own
+# builder, canvas_game_v1 (omni_prod/game_builder, warehouse 134): it enters EXECUTABLE only together with its output
+# profile (omni_prod/output_profile), and never reaches the web engine's plan.
+WEB_FAMILIES = frozenset({'web_app', 'website'})
+EXECUTABLE = set(WEB_FAMILIES) | {'game'}
 
 # "שיר" (a song) as a WORD: alone or after one Hebrew prefix letter ("השיר", "לשיר", "ושיר", "בשיר"), never the tail
 # of another word. Production 2026-11-17, "148 דלתות": the owner pasted a full brief for a doors company's site; its
@@ -131,7 +136,7 @@ def classify_family(text: str) -> str:
             # not a game). A request with no cue keeps the web_app default as before: "אתר לניהול ספרייה עם מנויים"
             # stays web_app (tests/test_discovery_and_approval.py relies on it), and both families are built.
             opening = _opening(t)
-            if opening is None and family not in EXECUTABLE and _NAMES_A_SITE.search(t):
+            if opening is None and family not in WEB_FAMILIES and _NAMES_A_SITE.search(t):
                 return 'website'           # a passing word in a text that describes a site is not a request for it
             return opening or family
     # Conversation rehearsal 2026-11-17: "אתר לאטליז "בשר השכונה"..." matched no rule and became a web APP --
