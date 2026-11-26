@@ -412,21 +412,30 @@ _GAME_TXT = {
            'unclear': 'לא הבנתי את התשובה.',
            'summary': 'זה המשחק שנבנה: {play}. איך מנצחים: {win}. למי: {audience}. בטלפון משחקים בכפתורים על המסך, '
                       'ובמחשב במקלדת.',
-           'approve': 'אם הכול נכון, אשרו ונבנה אותו. כדי לשנות משהו, כתבו מה לשנות.',
+           'approve': 'אם הכול נכון, לחצו על "' + AF.CONFIRM_BUTTON['he'] + '" ונבנה אותו. כדי לשנות משהו, כתבו מה '
+                      'לשנות.',
+           'press': 'כדי להתחיל לבנות, לחצו על "' + AF.CONFIRM_BUTTON['he'] + '" מתחת לסיכום.',
            'usual': 'כמו שמקובל במשחק כזה',
            'separate': 'משחק בונים בפרויקט נפרד. הבקשה שלכם כאן נשארת כמו שהיא; כדי לבנות משחק, פתחו פרויקט חדש וכתבו '
                        'בו מה המשחק.',
            'language': 'משחק בשפה הזו עוד לא. כן: משחק בעברית, בערבית או באנגלית. כתבו לי באחת מהן מה המשחק.',
            'not_ready': 'לפני שבונים, חסרה עוד תשובה אחת.',
            'stale': 'הבקשה השתנתה מאז שהוצג הסיכום, ולכן לא התחלנו לבנות. זה הסיכום העדכני:',
-           'not_open': 'אישרתם את המשחק, והוא נשמר כמו שהוא. את הבנייה של משחק עוד אי אפשר להתחיל מהשיחה. כן: אתר או '
-                       'אפליקציה שנפתחים בטלפון ובמחשב, ואותם אפשר לבנות כבר עכשיו.',
-           'building': 'אישרתם. אנחנו בונים את המשחק עכשיו. לפני שנראה לכם אותו, נשחק בו בעצמנו בטלפון ובמחשב.'},
+           'building': 'אישרתם. אנחנו בונים את המשחק עכשיו. לפני שנראה לכם אותו, נשחק בו בעצמנו בטלפון ובמחשב.',
+           'already': 'המשחק כבר נבנה עכשיו. נראה לכם אותו כשהבנייה תסתיים.',
+           'refused': {'build_allowance_exhausted': 'לא התחלנו לבנות: נגמרו הקרדיטים לבנייה. אפשר להוסיף קרדיטים ואז '
+                                                    'ללחוץ שוב על "' + AF.CONFIRM_BUTTON['he'] + '".',
+                       'plan_cannot_authorize_cost': 'לא התחלנו לבנות: בנייה כזו לא כלולה בתוכנית שלכם. אפשר לשדרג את '
+                                                     'התוכנית ואז ללחוץ שוב על "' + AF.CONFIRM_BUTTON['he'] + '".',
+                       None: 'לא התחלנו לבנות, ולא חויבתם: משהו אצלנו לא עבד. אפשר ללחוץ שוב על "'
+                             + AF.CONFIRM_BUTTON['he'] + '" בעוד רגע.'}},
     'en': {'intro': 'We will build a game that opens on the phone and the computer, nothing to install.',
            'unclear': 'I did not understand the answer.',
            'summary': 'This is the game we will build: {play}. How to win: {win}. Who it is for: {audience}. On a phone '
                       'it is played with buttons on the screen, and on a computer with the keyboard.',
-           'approve': 'If it is all right, approve it and we build it. To change something, write what to change.',
+           'approve': 'If it is all right, press "' + AF.CONFIRM_BUTTON['en'] + '" and we build it. To change '
+                      'something, write what to change.',
+           'press': 'To start building, press "' + AF.CONFIRM_BUTTON['en'] + '" under the summary.',
            'usual': 'the usual way for this kind of game',
            'separate': 'A game is built in a project of its own. Your request here stays as it is; to build a game, open '
                        'a new project and write in it what the game is.',
@@ -434,11 +443,15 @@ _GAME_TXT = {
                        'them what the game is.',
            'not_ready': 'Before we build, one more answer is missing.',
            'stale': 'The request changed after the summary was shown, so nothing was built. This is the current summary:',
-           'not_open': 'You approved the game and it is saved as it is. Building a game cannot be started from the '
-                       'conversation yet. Yes: a site or an app that opens on the phone and the computer, and those can '
-                       'be built right now.',
            'building': 'Approved. We are building the game now. Before we show it to you, we play it ourselves on a phone '
-                       'and a computer.'},
+                       'and a computer.',
+           'already': 'The game is being built right now. We show it to you when the build ends.',
+           'refused': {'build_allowance_exhausted': 'Nothing was started: the build credits have run out. Add credits, '
+                                                    'then press "' + AF.CONFIRM_BUTTON['en'] + '" again.',
+                       'plan_cannot_authorize_cost': 'Nothing was started: this build is not included in your plan. '
+                                                     'Upgrade the plan, then press "' + AF.CONFIRM_BUTTON['en'] + '" again.',
+                       None: 'Nothing was started and you were not charged: something on our side failed. Press "'
+                             + AF.CONFIRM_BUTTON['en'] + '" again in a moment.'}},
 }
 
 
@@ -1260,7 +1273,9 @@ class ConversationSupervisor:
         else:
             turn = Turn('requirements', lang, ' '.join(x for x in (lead, self._game_summary(row.brief, lang),
                                                                     G['approve']) if x), row, [])
-            turn.actions.append({'type': 'approve_game_build', 'brief_revision': row.revision,
+            # the screen's existing approve button (app.js actionButtons: approve_spec -> POST .../spec-approval,
+            # which approve_spec hands to approve_game for a game): no new control
+            turn.actions.append({'type': 'approve_spec', 'brief_revision': row.revision,
                                  'brief_fingerprint': row.fingerprint})
         turn.interpretation = {'product': d.GAME_PRODUCT}
         return turn
@@ -1314,7 +1329,8 @@ class ConversationSupervisor:
                     brief = d.answer(brief, {asked.id: value})
             elif (classify_intent(message, has_version=False, has_brief=True) == 'approve'
                   or _GAME_APPROVE.fullmatch(message)):
-                return self._game_build_turn(project_id, account_id, row, row.fingerprint, lang)   # "מאשר" typed
+                # a typed "yes" points at the button: a chat message never starts a paid build (approval is explicit)
+                return self._game_ask(row, lang, G['press'])
             else:
                 brief = d.game_change_from_text(brief, message)
         if brief.fingerprint() != row.fingerprint:
@@ -1330,6 +1346,8 @@ class ConversationSupervisor:
         row = self.briefs.latest(project_id)
         if row is None or not d.is_game(row.brief):
             raise ValueError('approve_game: this project holds no game brief')
+        if self.game_admission is None:     # checked before anything is stored: a configuration error, said loudly
+            raise RuntimeError('game_admission is not configured: an approved game cannot be admitted to a build here')
         lang = lang or row.brief.values().get('game_lang') or 'he'
         current = row.complete and brief_fingerprint == row.fingerprint
         self.store.add_message(project_id=project_id, account_id=account_id, role='customer',
@@ -1342,25 +1360,33 @@ class ConversationSupervisor:
         return turn
 
     def _game_build_turn(self, project_id, account_id, row, brief_fingerprint, lang) -> Turn:
-        """The approval of a game brief: only a complete brief, only the revision the customer saw. Admitted through
-        `game_admission`, or said plainly that a game's build cannot be started yet."""
+        """The approval of a game brief: only a complete brief, only the revision the customer saw. Its build is
+        admitted through `game_admission` (investor_app._admit_game_build: the site's reservation, queue and worker).
+        A refusal is said in words with what to do; nothing was reserved. No admission at all is a configuration
+        error and raises: an approved game is never answered with a build that was not started."""
         from .. import game_builder as GB
         G = self._game_text(lang)
         if not row.complete:
             return self._game_ask(row, lang, G['not_ready'])
         if brief_fingerprint != row.fingerprint:
             return self._game_ask(row, lang, G['stale'])
+        if self.game_admission is None:
+            raise RuntimeError('game_admission is not configured: an approved game cannot be admitted to a build here')
         prompt = GB.request_text(row.brief)
         turn = Turn('approve_game', lang, '', row, [])
-        if self.game_admission is None:
-            turn.reply = G['not_open']
-            turn.interpretation = {'product': d.GAME_PRODUCT, 'game_build': 'not_admitted',
-                                   'reason': 'no game build admission in this deployment'}
+        try:
+            admitted = self.game_admission(project_id=project_id, account_id=account_id, prompt=prompt,
+                                           brief_revision=row.revision, brief_fingerprint=row.fingerprint)
+        except GB.AdmissionRefused as exc:
+            logging.getLogger(__name__).warning('GAME_BUILD_REFUSED project=%s code=%s: %s', project_id, exc.code, exc)
+            turn.reply = G['refused'].get(exc.code, G['refused'][None])
+            turn.interpretation = {'product': d.GAME_PRODUCT, 'game_build_refused': exc.code}
+            turn.actions.append({'type': 'approve_spec', 'brief_revision': row.revision,
+                                 'brief_fingerprint': row.fingerprint})
             return turn
-        admitted = self.game_admission(project_id=project_id, account_id=account_id, prompt=prompt,
-                                       brief_revision=row.revision, brief_fingerprint=row.fingerprint)
-        turn.reply = G['building']
-        turn.interpretation = {'product': d.GAME_PRODUCT, 'game_build': admitted['build_id']}
+        turn.reply = G['already'] if admitted.get('already_active') else G['building']
+        turn.interpretation = {'product': d.GAME_PRODUCT, 'game_build_id': admitted['build_id'],
+                               'game_build_status': admitted.get('status')}
         return turn
 
     def _requirements(self, project_id, account_id, row, message, answers, request_key, lang, T, attachments=()) -> Turn:

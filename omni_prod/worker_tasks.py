@@ -1512,7 +1512,11 @@ def _run_game_build_job(build_id: str, *, request: dict, prompt: str, jobs, plat
         _web_engine, gateway = components_factory()        # only the gateway: the web engine never runs for a game
         model_budget_binding = bind_model_budget_to_reservation(gateway, request)
         _report_phase(jobs, build_id, 'GENERATING', 'writing the game, assembling it and playing it in a browser')
-        result = game_builder.build(prompt, gateway=gateway)
+        # the definition is model-written content, like a site's content document: the same task class (codegen);
+        # game_probe runs in the browser sandbox every site's browser check uses (game_builder.worker_probe)
+        from .attempt_ledger import TaskTaggedGateway
+        result = game_builder.build(prompt, gateway=TaskTaggedGateway(gateway, 'codegen'),
+                                    probe=game_builder.worker_probe(build_id))
         ready = result.ready
         if ready:
             version = workspace.commit(project_id=request['internal_project_id'], repository=dict(result.repository),

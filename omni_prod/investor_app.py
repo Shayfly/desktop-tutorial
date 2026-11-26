@@ -2120,10 +2120,14 @@ def _supervisor(key: str, account_id: str | None = None):
             from .build_contract_repository import MemoryBuildContractRepository
             prompt = (row.brief.prompt + '\n' + d.requirements_text(row.brief))[:12000]   # = _brief_prompt
             return _plan_admission(account_id, project_id, prompt, row, MemoryBuildContractRepository(), lang)[0]
-    return ConversationSupervisor(briefs=_brief_repo(), store=_conversation_store(), gateway=None,
+    supervisor = ConversationSupervisor(briefs=_brief_repo(), store=_conversation_store(), gateway=None,
                                   credits=credits, credits_from_plan=credits_from_plan, context=_project_context(key),
                                   budget_usd=budget_usd,
                                   reservations=reservations, enqueue=enqueue, admission=admission)
+    if account_id is not None:
+        # warehouse 134: the customer's approval of a game brief starts its build, admitted like a site's
+        supervisor.game_admission = lambda **kw: _admit_game_build(key=key, **kw)
+    return supervisor
 
 
 def _conversation_view(project_id: str, lang: str, turn=None) -> dict:
@@ -2222,6 +2226,8 @@ def v28_conversation_turn(project_id: str, req: V28ConversationMessage, request:
 def v28_spec_approval(project_id: str, req: V28SpecApproval, request: Request) -> dict:
     """Gate 1: approve THIS spec by its fingerprint (its own route, never a chat message). A stale or incomplete spec
     is answered in the conversation by the supervisor (no plan is made); a malformed fingerprint is a 422."""
+    # warehouse 134: for a GAME's brief this approval is the build's approval -- approve_spec hands it to approve_game,
+    # which admits the build (_admit_game_build: the site's reservation, queue and worker); the reply carries its id
     from .brief_repository import StaleBrief
     token = _v28_bearer(request)
     try:
@@ -2433,6 +2439,23 @@ def _budget_fingerprint(contract, quote, funding: str, credits: int = _M5_BUILD_
     return hashlib.sha256(basis.encode()).hexdigest()
 
 
+GAME_BRIEF_ERROR = 'game_brief_approved_in_conversation'
+
+
+_GAME_BRIEF_WORDS = {'he': 'משחק מאשרים בשיחה: לחצו על "כן, זה נכון" מתחת לסיכום שלו.',
+                     'en': 'A game is approved in the conversation: press "Yes, that is right" under its summary.',
+                     'ar': 'تتم الموافقة على اللعبة في المحادثة: اضغطوا على "نعم، هذا صحيح" تحت ملخصها.'}
+
+
+def _refuse_a_game_brief(row, lang: str = 'he') -> None:
+    """Warehouse 134: a game's brief is approved in the conversation and built by canvas_game_v1. The site's plan and
+    approval routes refuse it (409), so no web build contract -- and no web build -- is ever made from a game."""
+    from . import discovery as d
+    if row is not None and d.is_game(row.brief):
+        raise HTTPException(409, detail={'error': GAME_BRIEF_ERROR,
+                                         'message': _GAME_BRIEF_WORDS.get(lang, _GAME_BRIEF_WORDS['en'])})
+
+
 def _brief_prompt(project_id: str, revision: int) -> tuple[str, object]:
     from . import discovery as d
     row = _brief_repo().latest(project_id)
@@ -2506,6 +2529,7 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
     from .brief_repository import ApprovalError
     account = _discovery_account(request, project_id)
     _, row = _brief_prompt(project_id, req.brief_revision)
+    _refuse_a_game_brief(row, _lang(request))    # warehouse 134: a game is approved in the conversation, never here
     _bind_execution_plan(project_id, row.fingerprint)
     contracts = PostgresBuildContractRepository(_v28_pool)
     try:
@@ -2603,6 +2627,7 @@ def v28_build_contract_preview(project_id: str, req: V28PlanRequest, request: Re
     brief_row = None
     if req.brief_revision is not None:
         prompt, brief_row = _brief_prompt(project_id, req.brief_revision)
+        _refuse_a_game_brief(brief_row, _lang(request))   # warehouse 134: a game never gets a web build contract
     from .pricing import m5_build_terms
     build_credits = m5_build_terms(_v28.subscriptions.plan_for(account.id).code)[1]
     preview, internal_qa, qa_policy = _plan_admission(account.id, project_id, prompt, brief_row, repository,
@@ -2890,6 +2915,94 @@ def _close_preview_build(jobs, build_id: str) -> None:
         _v28.subscriptions.release(build_id=build_id)
     except Exception:
         log.error('build %s: preview build credits not released', build_id, exc_info=True)
+
+
+GAME_BUILD_BINDING = 'GAME_BRIEF'     # a game build is bound to the approved game brief, not to a web build contract
+
+
+def _admit_game_build(*, key: str, project_id: str, account_id: str, prompt: str, brief_revision: int,
+                      brief_fingerprint: str) -> dict:
+    """Warehouse 134: the build of an approved game, admitted the way POST .../builds admits a site's -- one active
+    build per project; the account's plan decides the cost class and the credits (pricing.m5_build_terms, the same
+    class a site of that account gets: no new price and no new cap, WAREHOUSE 136); the same conservative quote and
+    ONE durable reservation (subscriptions.reserve, internal QA funding included) before anything is queued; the
+    same build request, job and outbox rows; the same queue and the same worker job, which routes the request to
+    canvas_game_v1 (worker_tasks._run_game_build_job). The approval is the customer's own approval of THIS game brief
+    (ConversationSupervisor.approve_game, by fingerprint), recorded with the quote. A refusal raises
+    game_builder.AdmissionRefused with the site's own code; nothing is reserved or queued."""
+    from .game_builder import AdmissionRefused, is_game_request
+    from .pricing import m5_build_terms
+    if not is_game_request(prompt):
+        raise ValueError('_admit_game_build: not a game build request')
+    if _v28_pool is None:
+        raise AdmissionRefused('durable_backend_required', 'no durable build backend on this server')
+    jobs = PostgresBuildRepository(_v28_pool)
+    active = jobs.latest_for_project(key)
+    if active and active.get('status') in ('queued', 'running'):
+        return {'build_id': active['build_id'], 'status': active['status'], 'duplicate': True, 'already_active': True}
+    plan = _v28.subscriptions.plan_for(account_id)
+    cost_class, credits = m5_build_terms(plan.code)
+    qa_policy, internal_qa = _internal_qa_funding(account_id)
+    try:
+        economics_quote, cost_components = _m5_build_economics_quote(
+            plan, credits=credits, cost_inputs=None, with_components=True,
+            funding='internal_qa' if internal_qa else None, cost_class=cost_class, founder=_founder(account_id))
+    except PermissionError as exc:
+        logging.getLogger(__name__).info('game build %s: not authorized by plan economics: %s', project_id, exc)
+        raise AdmissionRefused('plan_cannot_authorize_cost', _PLAN_NOT_INCLUDED) from exc
+    provider_reservation_usd = economics_quote.total_authorized_variable_usd
+    economics_evidence = {**economics_quote.to_dict(), 'components': cost_components,
+                          'approval': {'kind': 'game_brief', 'brief_revision': brief_revision,
+                                       'brief_fingerprint': brief_fingerprint}}
+    build_id = f"bld_{uuid.uuid4().hex}"
+    with _v28_pool.connection() as conn:
+        with conn.transaction():
+            with conn.cursor() as cur:
+                if internal_qa:
+                    from .qa_budget import QABudgetDenied, authorize_qa_build
+                    try:
+                        economics_evidence['funding'] = authorize_qa_build(
+                            cur, qa_policy, account_id=account_id, max_cost_usd=provider_reservation_usd)
+                    except QABudgetDenied as exc:
+                        raise AdmissionRefused('qa_budget_denied', str(exc)[:300]) from exc
+                else:
+                    economics_evidence['funding'] = {'funding_source': 'customer_plan', 'plan': plan.code.value}
+                decision = _v28.subscriptions.reserve(
+                    cur, build_id=build_id, user_id=account_id, project_id=key,
+                    cost_class=cost_class.value, credits=credits,
+                    estimated_provider_cost_usd=provider_reservation_usd,
+                    **({'internal_qa': True} if internal_qa else {}),
+                )
+                if not decision.allowed:
+                    if decision.reason == 'cost class not included in plan':
+                        raise AdmissionRefused('plan_cannot_authorize_cost', _PLAN_NOT_INCLUDED)
+                    raise AdmissionRefused('build_allowance_exhausted',
+                                           'Your budget or credits have run out. Add credits or build a smaller project.')
+                jobs.create_request(
+                    cur, build_id=build_id, user_id=account_id, internal_project_id=key, prompt=prompt,
+                    target_markets=(), branding_visible=_v28._project_brand_visible.get(key),
+                    white_label_name=_v28._project_white_label.get(key), rights_evidence=[],
+                    public_project_id=project_id, build_contract_id=None,
+                )
+                jobs.create_with_cursor(
+                    cur, build_id=build_id, project_id=key, version_id='pending',
+                    evidence_json={'economics_quote': economics_evidence, 'builder': 'canvas_game_v1',
+                                   'build_contract': {'id': None, 'fingerprint': None, 'binding': GAME_BUILD_BINDING},
+                                   'environment': _build_environment()},
+                    estimated_provider_cost_usd=provider_reservation_usd,
+                )
+                jobs.create_outbox(cur, build_id=build_id)
+    if _preview_without_build_queue():
+        _close_preview_build(jobs, build_id)      # 72 part 2: an environment outcome, the credits go back
+        return {'build_id': build_id, 'status': 'failed', 'dispatch': PREVIEW_NO_BUILD_QUEUE, 'credits': 0}
+    redis_url = os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0')
+    try:
+        enqueue_build(redis_url, "omni_prod.worker_tasks.execute_live_build_job", build_id, job_id=build_id)
+        jobs.mark_outbox_enqueued(build_id)
+        dispatch = 'enqueued'
+    except Exception:
+        dispatch = 'deferred'            # committed with its reservation and outbox row; the outbox relay dispatches it
+    return {'build_id': build_id, 'status': 'queued', 'dispatch': dispatch, 'credits': decision.credits}
 
 
 @app.get('/api/v28/projects/{project_id}/builds/latest')

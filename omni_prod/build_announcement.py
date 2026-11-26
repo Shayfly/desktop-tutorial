@@ -131,6 +131,13 @@ def announce_if_failed(witness: FailureWitness, *, conversation, request: dict |
     product = 'game' if is_game_request(request.get('prompt')) else 'site'      # warehouse 134: a game names the game
     msg = message_for(build_id=build_id, error_code=witness.failed.get('error_code'), product=product,
                       billing=evidence.get('billing'), lang=str(request.get('lang') or 'he'), findings=keys)
+    if product == 'game':
+        # warehouse 134: "try again" approves the same game brief again -- a new build through the game's own admission
+        # (app.js retry_build with brief_fingerprint -> POST .../spec-approval), never the site's plan screen
+        approval = (request.get('economics_quote') or {}).get('approval') or {}
+        for action in msg['interpretation']['actions']:
+            if action['type'] == 'retry_build' and approval.get('brief_fingerprint'):
+                action['brief_fingerprint'] = approval['brief_fingerprint']
     try:
         conversation.add_message(project_id=project_id, account_id=str(account_id), role='assistant',
                                  content=msg['content'], interpretation=msg['interpretation'],

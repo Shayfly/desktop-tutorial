@@ -21,7 +21,9 @@ customer in plain words with the next action (warehouse 132).
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .game_kit import InvalidGame, build_html, validate
 from .game_kit.schema import KINDS, SCHEMA
@@ -39,6 +41,15 @@ _AUDIENCES = ('kids', 'family', 'adults')
 
 class ProbeNotRun(RuntimeError):
     """The browser that plays the game could not be started: the game was not checked."""
+
+
+class AdmissionRefused(RuntimeError):
+    """An approved game's build was not admitted (no credits left, not in the plan, no build backend): nothing was
+    reserved or queued. `code` is the same code a site's admission answers with."""
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        super().__init__(message)
 
 
 def is_game_request(prompt: str | None) -> bool:
@@ -168,6 +179,78 @@ def default_probe(html: str, defn: dict) -> dict:
         return probe_html(html, defn)
     except ImportError as exc:
         raise ProbeNotRun(f'the browser that plays the game is not installed here: {exc}') from exc
+
+
+# game_probe inside the existing browser sandbox (infra/browser-sandbox: Debian chromium + Playwright, run by the
+# sandbox runner with no network, a read-only source and dropped capabilities -- the same isolation as every browser
+# check of a site). The probe module travels with the page as a file; the runner script prints one verdict line.
+SANDBOX_PROBE_MODULE = '.omni/_sandbox/omni_game_probe.py'
+VERDICT = 'GAME-PROBE '
+_SANDBOX_RUNNER = (
+    "import json, sys\n"
+    "sys.path.insert(0, '.omni/_sandbox')\n"
+    "from omni_game_probe import probe_html\n"
+    "defn = json.load(open('game.json', encoding='utf-8'))\n"
+    "html = open('index.html', encoding='utf-8').read()\n"
+    "print('" + VERDICT + "' + json.dumps(probe_html(html, defn), ensure_ascii=False))\n"
+)
+
+
+def sandbox_repository(html: str, defn: dict) -> tuple[dict, tuple]:
+    """(the snapshot the browser sandbox runs, its single-line argv): the page, the definition, the probe module and
+    the runner script (sandbox_script.staged_script, the way every sandbox probe travels)."""
+    from .sandbox_script import staged_script
+    repository = {'index.html': html, 'game.json': json.dumps(defn, ensure_ascii=False),
+                  SANDBOX_PROBE_MODULE: (Path(__file__).parent / 'game_kit' / 'probe.py').read_text(encoding='utf-8')}
+    return staged_script(repository, 'game_probe', _SANDBOX_RUNNER)
+
+
+def parse_verdict(stdout: str) -> dict | None:
+    for line in reversed((stdout or '').splitlines()):
+        if line.startswith(VERDICT):
+            try:
+                report = json.loads(line[len(VERDICT):])
+            except json.JSONDecodeError:
+                return None
+            return report if isinstance(report, dict) and isinstance(report.get('findings'), list) else None
+    return None
+
+
+def sandbox_probe(run, label: str):
+    """A probe that plays the game in the browser sandbox through `run` (RemoteSandboxRepositoryExecutor._run:
+    repository, argv, build id, profile). A run that fails, or prints no verdict, raises ProbeNotRun: never a pass."""
+    def probe(html: str, defn: dict) -> dict:
+        staged, argv = sandbox_repository(html, defn)
+        try:
+            result = run(staged, argv, label, profile='browser')
+        except Exception as exc:
+            raise ProbeNotRun(f'the browser sandbox could not play the game: {type(exc).__name__}: {exc}') from exc
+        report = parse_verdict((result or {}).get('stdout', ''))
+        if report is None:
+            tail = ((result or {}).get('stderr') or (result or {}).get('stdout') or '')[-400:]
+            raise ProbeNotRun(f'the browser sandbox printed no verdict (exit {(result or {}).get("returncode")}): {tail}')
+        return report
+    return probe
+
+
+def worker_probe(build_id: str, env=None):
+    """The probe of a build on this worker: the browser sandbox when a sandbox runner is configured (production:
+    OMNI_SANDBOX_RUNNER_URL, the runner every site build already uses), else Chromium in this process (CI, a developer
+    machine). Either way a probe that cannot run fails the build as game_probe_not_run."""
+    env = os.environ if env is None else env
+    url = (env.get('OMNI_SANDBOX_RUNNER_URL') or '').strip()
+    if not url:
+        return default_probe
+    try:
+        from .remote_sandbox import RemoteSandboxConfig, RemoteSandboxRepositoryExecutor
+        executor = RemoteSandboxRepositoryExecutor(RemoteSandboxConfig(url, env.get('OMNI_SANDBOX_SHARED_SECRET', '')))
+    except Exception as exc:
+        reason = f'the browser sandbox is not configured: {type(exc).__name__}: {exc}'
+
+        def not_run(html, defn):
+            raise ProbeNotRun(reason)
+        return not_run
+    return sandbox_probe(executor._run, f'{build_id}-game')
 
 
 def _preview_contract() -> str:
