@@ -674,15 +674,17 @@ try:
                 out["icons"].append({"src": icon["src"], "sizes": icon.get("sizes"), "type": icon.get("type"),
                                      "seen": page.evaluate(ICON, src)})
         sw = page.evaluate(SW)
-        if sw.get("ready") and not sw.get("controlled"):
-            page.reload(wait_until="load", timeout=20000)     # the first visit is not controlled until clients.claim
-            page.wait_for_timeout(500)
+        if sw.get("ready"):
+            # the second visit: every request the page makes as it loads (its data too) now goes through the worker
+            page.reload(wait_until="load", timeout=20000)
+            page.wait_for_timeout(1500)
             sw = page.evaluate(SW)
         out["sw"] = sw
-        page.wait_for_timeout(1500)                            # the page's own data requests, now through the worker
         out["online"] = page.evaluate(SNAP)
         out["installability"] = [{"id": e.get("errorId"), "arguments": e.get("errorArguments")}
                                  for e in (cdp.send("Page.getInstallabilityErrors").get("installabilityErrors") or [])]
+        srv.terminate()                                        # no network: the app's own server is gone too,
+        srv.wait(timeout=5)                                    # so nothing can answer but the service worker
         ctx.set_offline(True)
         cold = ctx.new_page()                                  # opened from the home screen, with no network
         off = {"error": None, "status": None, "from_service_worker": None, "snap": None}
@@ -701,7 +703,8 @@ try:
         out["caches"] = page.evaluate(CACHES)
         ctx.close()
 finally:
-    srv.terminate()
+    if srv.poll() is None:
+        srv.terminate()
     try:
         srv.wait(timeout=5)
     except Exception:
