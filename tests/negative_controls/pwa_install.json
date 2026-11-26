@@ -1,0 +1,465 @@
+{
+ "pr": "pwa",
+ "sha256": [
+  "tests/test_pwa.py",
+  "tests/test_pwa_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "M1",
+   "what": "Warehouse 135 mutation 1: the manifest is missing (not written) and no test fails.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "    out[MANIFEST_PATH] = json.dumps(manifest(name=name,",
+     "new": "    out['.148ai/manifest-not-written'] = json.dumps(manifest(name=name,"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_a_blank_icon_in_the_repository_is_refused",
+    "test_a_browser_check_that_cannot_run_is_never_a_pass",
+    "test_a_manifest_that_is_not_standalone_or_lacks_an_icon_is_invalid",
+    "test_a_page_linking_another_manifest_is_named",
+    "test_a_page_string_that_cannot_take_the_tags_is_left_as_written_and_named",
+    "test_an_app_build_gets_a_valid_manifest_from_its_brief",
+    "test_an_app_build_on_the_real_worker_path_commits_the_files_and_says_the_browser_check_did_not_run",
+    "test_an_icon_of_the_wrong_size_is_refused",
+    "test_block_fails_the_round_with_what_to_change",
+    "test_the_part_ledger_names_the_files_as_the_platforms",
+    "test_warn_records_and_goes_on",
+    "test_without_a_declared_name_the_page_title_names_the_app"
+   ]
+  },
+  {
+   "id": "M1B",
+   "what": "Warehouse 135 mutation 1 in the browser: the manifest is missing and the real-browser check passes.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "    out[MANIFEST_PATH] = json.dumps(manifest(name=name,",
+     "new": "    out['.148ai/manifest-not-written'] = json.dumps(manifest(name=name,"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_worker_that_stores_an_api_answer_fails",
+    "test_an_empty_icon_fails_in_the_browser",
+    "test_offline_that_returns_an_error_fails",
+    "test_the_first_server_is_repaired_by_the_gates_words_and_the_build_is_ready_and_installable",
+    "test_the_good_app_installs_and_opens_without_network"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "M2",
+   "what": "Warehouse 135 mutation 2: the service worker is not registered (the page script only asks for a registration).",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "navigator.serviceWorker.register('/sw.js').catch(console.error)</script>\"",
+     "new": "navigator.serviceWorker.getRegistration('/sw.js').catch(console.error)</script>\""
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_a_blank_icon_in_the_repository_is_refused",
+    "test_a_browser_check_that_cannot_run_is_never_a_pass",
+    "test_an_app_build_on_the_real_worker_path_commits_the_files_and_says_the_browser_check_did_not_run",
+    "test_an_icon_of_the_wrong_size_is_refused",
+    "test_every_page_links_the_manifest_and_registers_the_worker",
+    "test_the_model_never_reads_the_platform_files_and_a_repair_cannot_drop_them"
+   ]
+  },
+  {
+   "id": "M2B",
+   "what": "Warehouse 135 mutation 2 in the browser: the probe reports an active, controlling worker it never saw.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "        out[\"sw\"] = sw\n",
+     "new": "        out[\"sw\"] = {\"registrations\": 1, \"ready\": True, \"scope\": base + \"/\", \"script\": base + \"/sw.js\", \"state\": \"activated\", \"controlled\": True}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_server_that_does_not_serve_the_two_files_fails_with_what_the_browser_said",
+    "test_a_worker_that_is_not_registered_fails"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "M3",
+   "what": "Warehouse 135 mutation 3: offline returns an error and pwa_probe passes (the judge accepts any offline result).",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "    offline_ok = (not off.get('error') and",
+     "new": "    offline_ok = True or (not off.get('error') and"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_offline_that_errors_fails",
+    "test_offline_that_shows_another_page_fails"
+   ]
+  },
+  {
+   "id": "M3B",
+   "what": "Warehouse 135 mutation 3 in the browser: the probe never takes the network away, so an offline error passes.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "        srv.terminate()                                        # no network: the app's own server is gone too,\n        srv.wait(timeout=5)                                    # so nothing can answer but the service worker\n        ctx.set_offline(True)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa_browser.py"
+   ],
+   "expect_failed": [
+    "test_offline_that_returns_an_error_fails"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "M4",
+   "what": "Warehouse 135 mutation 4: an empty icon passes (a one-colour icon is not refused).",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "    if differ < (rgb.width * rgb.height) / 100:",
+     "new": "    if differ < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_a_blank_icon_in_the_repository_is_refused",
+    "test_a_logo_in_the_background_colour_goes_on_the_primary_colour",
+    "test_an_empty_logo_is_refused_never_shipped_as_an_empty_icon"
+   ]
+  },
+  {
+   "id": "M4B",
+   "what": "Warehouse 135 mutation 4 in the browser: an icon the browser decodes as one colour passes.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "        elif (got.get('differ') or 0) < (got.get('pixels') or 1) / 100:",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa_browser.py"
+   ],
+   "expect_failed": [
+    "test_an_empty_icon_fails_in_the_browser"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "C5",
+   "what": "The service worker answers a navigation with no network with an error instead of the stored page.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "      .then((shell) => shell || Response.error())));",
+     "new": "      .then(() => Response.error())));"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_it_stores_the_shell_without_credentials_and_nothing_else_ever"
+   ]
+  },
+  {
+   "id": "C6",
+   "what": "The service worker stores API answers (runtime caching of /api/).",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;",
+     "new": "  if (url.origin !== self.location.origin) return;\n  if (url.pathname.startsWith('/api/')) { event.respondWith(fetch(request).then((r) => caches.open(CACHE).then((c) => c.put(request, r.clone())).then(() => r))); return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_it_stores_the_shell_without_credentials_and_nothing_else_ever"
+   ]
+  },
+  {
+   "id": "C7",
+   "what": "The judge ignores an API answer or JSON in the caches.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "    stored = [c for c in m.get('caches') or () if '/api/' in (c.get('url') or '')",
+     "new": "    stored = [c for c in () if '/api/' in (c.get('url') or '')"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_a_cached_api_answer_fails_and_the_manifest_does_not"
+   ]
+  },
+  {
+   "id": "C7B",
+   "what": "The probe does not read the caches, so a worker that stores API answers passes in the browser.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "        out[\"caches\"] = page.evaluate(CACHES)\n",
+     "new": "        out[\"caches\"] = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_worker_that_stores_an_api_answer_fails",
+    "test_the_good_app_installs_and_opens_without_network"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "C8",
+   "what": "Chromium's installability errors are ignored.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "    elif errors:",
+     "new": "    elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_installability_errors_fail"
+   ]
+  },
+  {
+   "id": "C8B",
+   "what": "The probe never asks Chromium whether the app can be installed.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "        out[\"installability\"] = [{\"id\": e.get(\"errorId\"), \"arguments\": e.get(\"errorArguments\")}",
+     "new": "        out[\"installability\"] = [] and [{\"id\": e.get(\"errorId\"), \"arguments\": e.get(\"errorArguments\")}"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_manifest_the_page_does_not_link_fails"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "C9",
+   "what": "A manifest whose display is not standalone is accepted.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "    if data.get('display') and data['display'] != 'standalone':",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_a_manifest_that_is_not_standalone_or_lacks_an_icon_is_invalid"
+   ]
+  },
+  {
+   "id": "C10",
+   "what": "The worker does not install the installable-app files on an app build.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        install_pwa(engine, prompt=prompt)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_an_app_build_on_the_real_worker_path_commits_the_files_and_says_the_browser_check_did_not_run",
+    "test_the_worker_installs_it_after_the_design_contract_and_records_it"
+   ]
+  },
+  {
+   "id": "C11",
+   "what": "The manifest's theme colour is not the brief's primary colour.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "        return {'theme': t['--color-primary'], 'background': t['--color-bg'],",
+     "new": "        return {'theme': t['--color-text'], 'background': t['--color-bg'],"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_a_logo_in_the_background_colour_goes_on_the_primary_colour",
+    "test_an_app_build_gets_a_valid_manifest_from_its_brief",
+    "test_without_a_logo_the_icons_are_the_initials_on_the_brand_colour"
+   ]
+  },
+  {
+   "id": "C12",
+   "what": "The repair model reads the platform's own files (and may rewrite them).",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "        return {p: c for p, c in repo.items() if p not in PLATFORM_FILES}",
+     "new": "        return dict(repo)"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_the_model_never_reads_the_platform_files_and_a_repair_cannot_drop_them"
+   ]
+  },
+  {
+   "id": "C13",
+   "what": "The install steps are offered on a build whose browser check did not pass.",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  return Boolean(last && last.status === 'pass' && last.installable === true);",
+     "new": "  return Boolean(last);"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_never_offered_on_a_promise"
+   ]
+  },
+  {
+   "id": "C14",
+   "what": "The mobile_app refusal promises more than the platform builds (offline).",
+   "mutations": [
+    {
+     "file": "omni_prod/output_profile/__init__.py",
+     "old": "and can be added to the home screen.'),",
+     "new": "and can be added to the home screen and works offline.'),"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_the_mobile_app_refusal_offers_exactly_what_the_platform_builds"
+   ]
+  },
+  {
+   "id": "C15",
+   "what": "APP_STATES judges the platform's service worker as a screen of the app again.",
+   "mutations": [
+    {
+     "file": "omni_prod/app_states.py",
+     "old": "    orphans = [(p, t) for p, t in orphans if not is_platform_worker(p, t)]",
+     "new": "    orphans = list(orphans)"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_app_states_does_not_judge_the_platforms_worker_as_a_screen"
+   ]
+  },
+  {
+   "id": "C16",
+   "what": "The part ledger does not name the platform's files (the icons become unresolved, the worker ai_written).",
+   "mutations": [
+    {
+     "file": "omni_prod/part_ledger.py",
+     "old": "    _pwa(L)\n    _images(L, brief)\n",
+     "new": "    _images(L, brief)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_the_part_ledger_names_the_files_as_the_platforms"
+   ]
+  },
+  {
+   "id": "C17",
+   "what": "A missing name, an empty logo or a missing font is dropped silently instead of named.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "    if last.get('not_written'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_an_empty_logo_is_refused_never_shipped_as_an_empty_icon",
+    "test_no_name_at_all_writes_nothing_and_says_so",
+    "test_with_no_font_for_the_letters_the_finding_names_the_fonts_tried"
+   ]
+  },
+  {
+   "id": "C18",
+   "what": "A manifest URL that answers the page instead of the manifest is not named as not served.",
+   "mutations": [
+    {
+     "file": "omni_prod/pwa.py",
+     "old": "    elif got.get('status') != 200 or man.get('data') is None:",
+     "new": "    elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_pwa.py"
+   ],
+   "expect_failed": [
+    "test_a_manifest_that_is_the_page_fails"
+   ]
+  }
+ ]
+}
