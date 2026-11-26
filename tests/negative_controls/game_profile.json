@@ -190,9 +190,11 @@
     "test_a_game_request_is_asked_game_questions_and_never_a_site_question",
     "test_a_language_the_kit_cannot_write_is_refused_in_words_and_nothing_is_saved",
     "test_a_project_with_a_site_brief_is_never_turned_into_a_game",
+    "test_a_refused_admission_is_said_in_words_and_offers_the_button_again",
     "test_a_typed_answer_that_names_no_option_is_asked_again",
     "test_an_approval_admits_exactly_the_approved_game_once",
-    "test_the_approval_without_an_admission_says_so_and_builds_nothing",
+    "test_an_approval_while_the_game_builds_follows_that_build",
+    "test_no_admission_is_a_configuration_error_never_a_quiet_answer",
     "test_the_game_brief_never_reads_a_sites_fields_from_the_request",
     "test_what_how_to_win_and_for_whom_one_question_at_a_time_then_one_approval"
    ]
@@ -335,6 +337,185 @@
    ],
    "expect_failed": [
     "test_the_requirements_panel_and_the_summary_show_the_game_and_nothing_of_a_site"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "warehouse 134: the game admission is restored to None (an approved game starts no build)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        supervisor.game_admission = lambda **kw: _admit_game_build(key=key, **kw)",
+     "new": "        supervisor.game_admission = None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheConversation",
+    "tests/test_game_profile.py::TheTwoAccounts"
+   ],
+   "expect_failed": [
+    "test_each_account_builds_its_own_game_on_its_own_credits",
+    "test_the_owner_builds_and_another_account_cannot",
+    "test_the_production_supervisor_admits_through_the_sites_admission"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "warehouse 134: the site's approval and plan routes take a game brief (a game can reach the web engine)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if row is not None and d.is_game(row.brief):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheSitesRoutesNeverTakeAGame"
+   ],
+   "expect_failed": [
+    "test_the_approval_route_refuses_a_game_brief_before_any_contract",
+    "test_the_plan_route_refuses_a_game_brief_before_any_contract"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "warehouse 134: a browser-sandbox run with no verdict passes (game_probe_not_run becomes a pass)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_builder.py",
+     "old": "        if report is None:\n",
+     "new": "        if report is None:\n            return {'ok': True, 'findings': [], 'measures': {}}  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheSandboxProbe"
+   ],
+   "expect_failed": [
+    "test_a_sandbox_run_with_no_verdict_is_never_a_pass"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "warehouse 134: a typed \"yes\" in the chat starts a paid game build (approval no longer explicit)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                return self._game_ask(row, lang, G['press'])",
+     "new": "                return self._game_build_turn(project_id, account_id, row, row.fingerprint, lang)  # NC"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheConversation"
+   ],
+   "expect_failed": [
+    "test_an_approval_admits_exactly_the_approved_game_once"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "warehouse 134: a game reserves other credits than its account's class (not the site's terms)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "user_id=account_id, project_id=key,\n                    cost_class=cost_class.value, credits=credits,",
+     "new": "user_id=account_id, project_id=key,\n                    cost_class=cost_class.value, credits=1,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheAdmission",
+    "tests/test_game_profile.py::TheTwoAccounts"
+   ],
+   "expect_failed": [
+    "test_a_game_is_reserved_by_the_accounts_class_and_queued_once"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "warehouse 134: a failed game's \"try again\" goes to the site's plan screen (no brief fingerprint)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_announcement.py",
+     "old": "            if action['type'] == 'retry_build' and approval.get('brief_fingerprint'):",
+     "new": "            if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheRetry"
+   ],
+   "expect_failed": [
+    "test_a_failed_game_carries_its_brief_for_try_again"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "warehouse 134: the screen's retry of a failed game opens the site's plan screen again",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if (a.brief_fingerprint) { if (await sendChat({ brief_fingerprint: a.brief_fingerprint }, t('actRetryBuild'), specApprovalPath)) followGameBuild(); return; } ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheRetry"
+   ],
+   "expect_failed": [
+    "test_the_screen_sends_a_games_retry_to_the_approval_route"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "warehouse 134: the game version's preview contract does not serve the page",
+   "mutations": [
+    {
+     "file": "omni_prod/game_builder.py",
+     "old": "'start': ['python', '-m', 'http.server', '8000']",
+     "new": "'start': ['python', '-c', 'import time; time.sleep(60)']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::ThePreview"
+   ],
+   "expect_failed": [
+    "test_the_contract_and_the_container_command",
+    "test_the_real_launch_task_serves_the_game"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "warehouse 134: the browser-sandbox snapshot travels without the probe",
+   "mutations": [
+    {
+     "file": "omni_prod/game_builder.py",
+     "old": "SANDBOX_PROBE_MODULE: (Path(__file__).parent / 'game_kit' / 'probe.py').read_text(encoding='utf-8')}",
+     "new": "SANDBOX_PROBE_MODULE: '# NEGATIVE CONTROL\\n'}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheSandboxProbe"
+   ],
+   "expect_failed": [
+    "test_the_snapshot_passes_the_sandbox_request_policy"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "warehouse 134: the browser sandbox's runner prints no verdict line, and the production probe still passes the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_builder.py",
+     "old": "\"print('\" + VERDICT + \"' + json.dumps(probe_html(html, defn), ensure_ascii=False))\\n\"",
+     "new": "\"print(json.dumps(probe_html(html, defn), ensure_ascii=False))\\n\""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_the_production_probe_plays_the_game_from_the_sandbox_snapshot"
+   ],
+   "expect_failed": [
+    "test_the_production_probe_plays_the_game_from_the_sandbox_snapshot"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

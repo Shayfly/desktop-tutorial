@@ -152,7 +152,8 @@
     "test_every_sample_passes_the_probe_on_the_computer_and_the_phone",
     "test_a_phone_with_no_buttons_is_caught",
     "test_a_game_build_is_played_in_a_real_browser_before_it_is_shown",
-    "test_a_game_build_with_no_buttons_on_a_phone_is_never_shown"
+    "test_a_game_build_with_no_buttons_on_a_phone_is_never_shown",
+    "test_the_production_probe_plays_the_game_from_the_sandbox_snapshot"
    ],
    "envs": [
     "browser"
@@ -216,7 +217,8 @@
     "test_keys_that_do_nothing_are_caught",
     "test_a_runner_played_to_the_end_shows_the_win_screen",
     "test_a_game_build_is_played_in_a_real_browser_before_it_is_shown",
-    "test_a_game_build_whose_keys_do_nothing_is_never_shown"
+    "test_a_game_build_whose_keys_do_nothing_is_never_shown",
+    "test_the_production_probe_plays_the_game_from_the_sandbox_snapshot"
    ],
    "envs": [
     "browser"

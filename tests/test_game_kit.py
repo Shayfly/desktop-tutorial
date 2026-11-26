@@ -232,6 +232,40 @@ class TheGamesPlay(unittest.TestCase):
         self.assertIn('game-probe:no_touch_controls', self.failed_checks(h))
         self.assertIn('בטלפון אין במשחק כפתורים על המסך', said[0]['content'])
 
+    def test_the_production_probe_plays_the_game_from_the_sandbox_snapshot(self):
+        """Production plays the game in the browser sandbox (game_builder.worker_probe -> the sandbox runner, profile
+        'browser'). Here the runner's work is done locally the way omni_prod/sandbox_service does it -- every file of
+        the snapshot written to a fresh directory, the single-line argv run there -- with this machine's Chromium."""
+        import subprocess
+        import sys
+        import tempfile
+        from tests.test_game_profile import ScriptedModel, harness, run_and_announce
+        runs = []
+
+        def local_runner(executor, repository, argv, build_id, profile='default'):
+            with tempfile.TemporaryDirectory() as root:
+                for rel, content in repository.items():
+                    dest = Path(root) / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_text(content, encoding='utf-8')
+                done = subprocess.run([sys.executable if argv[0] == 'python' else argv[0], *argv[1:]], cwd=root,
+                                      capture_output=True, text=True, timeout=150)
+            runs.append((build_id, profile, done.returncode))
+            return {'returncode': done.returncode, 'stdout': done.stdout, 'stderr': done.stderr}
+        h = harness()
+        h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
+        env = {'OMNI_SANDBOX_RUNNER_URL': 'http://sandbox-runner:8010', 'OMNI_SANDBOX_SHARED_SECRET': 's' * 40}
+        from unittest import mock
+        with mock.patch.dict(os.environ, env, clear=False), \
+                mock.patch('omni_prod.remote_sandbox.RemoteSandboxRepositoryExecutor._run', local_runner):
+            outcome, said = run_and_announce(h)
+        self.assertEqual(runs, [('bld_1-game', 'browser', 0)])
+        self.assertEqual(outcome, 'ready', h.final['evidence_json'].get('game'))
+        probe = h.final['evidence_json']['game']['probe']
+        self.assertEqual(probe['findings'], [])
+        self.assertGreaterEqual(probe['measures']['phone']['fps'], 30)
+        self.assertEqual(said, [])
+
 
 if __name__ == '__main__':
     unittest.main()

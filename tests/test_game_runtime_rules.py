@@ -59,15 +59,13 @@ class TheRules(unittest.TestCase):
         with self.assertRaises(BuildDeadline):
             GR.GameRuntimeExecutor(Late(), 'warn').execute(repository=GOOD, spec=None)
 
-    def test_the_rehearsal_judges_a_game_request_as_a_game_and_customers_still_cannot_order_one(self):
+    def test_the_rehearsal_judges_a_game_request_as_a_game_and_a_customers_game_has_its_own_builder(self):
         from omni_prod import output_profile as OP
         from omni_prod.intake.families import classify_family
         self.assertEqual(classify_family('תבנה לי משחק קפיצות עם ניקוד'), 'game')
-        # warehouse 134: the game's profile is declared with its own builder, and a customer's approved game is still
-        # not admitted to a build (ConversationSupervisor.game_admission is None until the owner opens it)
+        # warehouse 134: a customer's game is built by its own builder (canvas_game_v1, game_probe before it is shown);
+        # the rehearsal keeps its own measurement path through the web engine and the GAME gate
         self.assertEqual(OP.route('game').profile.builder, 'canvas_game_v1')
-        from omni_prod.conversation.supervisor import ConversationSupervisor
-        self.assertIsNone(ConversationSupervisor.game_admission)
         src = (Path(__file__).resolve().parent.parent / 'omni_prod' / 'rehearsal.py').read_text(encoding='utf-8')
         self.assertIn("if report['family'] == 'game':", src)
         self.assertLess(src.index('install_game_runtime(engine)'), src.index('result = engine.build(prompt)'))

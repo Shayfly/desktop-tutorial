@@ -33,7 +33,7 @@ class TheGamesArePlayedInCI(unittest.TestCase):
         import json
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_profile.json').read_text(encoding='utf-8'))
         browser = [c['id'] for c in spec['controls'] if 'browser' in (c.get('envs') or ())]
-        self.assertEqual(browser, ['NC2', 'NC3', 'NC4', 'NC5'])
+        self.assertEqual(browser, ['NC2', 'NC3', 'NC4', 'NC5', 'NC27'])
         for c in spec['controls']:
             if c['id'] in browser:      # a browser control targets only the browser tests this job runs
                 self.assertTrue(all(t.startswith('tests/test_game_kit.py::TheGamesPlay') for t in c['targets']), c['id'])

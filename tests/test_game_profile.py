@@ -209,8 +209,10 @@ class TheConversation(unittest.TestCase):
         self.assertTrue(row.complete)
         self.assertEqual(row.brief.values(), {'product': 'game', 'game_lang': 'he', 'game_play': 'shooter',
                                               'game_win': 'מנצחים כשכל החלליות נעלמות', 'game_audience': 'family'})
-        self.assertEqual(t.actions, [{'type': 'approve_game_build', 'brief_revision': row.revision,
+        # the screen's existing approve button (app.js: approve_spec -> POST .../spec-approval), no new control
+        self.assertEqual(t.actions, [{'type': 'approve_spec', 'brief_revision': row.revision,
                                       'brief_fingerprint': row.fingerprint}])
+        self.assertIn('לחצו על "כן, זה נכון"', t.reply)
         self.assertIn('יורים באויבים שמגיעים מלמעלה', t.reply)
         self.assertIn('בטלפון משחקים בכפתורים על המסך', t.reply)
         self.assertEqual(d.pending(row.brief), [])
@@ -225,23 +227,54 @@ class TheConversation(unittest.TestCase):
         t = sup.turn(project_id='p', account_id='a', message='ריצה אינסופית')
         self.assertEqual(sup.briefs.latest('p').brief.values()['game_play'], 'runner')
 
-    def test_the_approval_without_an_admission_says_so_and_builds_nothing(self):
-        sup = supervisor()
+    def test_no_admission_is_a_configuration_error_never_a_quiet_answer(self):
+        sup = supervisor()                                   # a supervisor built without investor_app's wiring
         for step in ({'message': GAME}, {'message': 'מגיעים לדגל'}, {'answers': {'game_audience': 'kids'}}):
             t = sup.turn(project_id='p', account_id='a', **step)
         fp = t.actions[0]['brief_fingerprint']
-        a = sup.approve_game(project_id='p', account_id='a', brief_fingerprint=fp)
-        self.assertEqual(a.interpretation['game_build'], 'not_admitted')
-        self.assertIn('עוד אי אפשר', a.reply)
-        self.assertIn('כן:', a.reply)
-        self.assertEqual(a.actions, [])
+        before = len(sup.store.messages_for('p', limit=50))
+        with self.assertRaises(RuntimeError):
+            sup.approve_game(project_id='p', account_id='a', brief_fingerprint=fp)
+        self.assertEqual(len(sup.store.messages_for('p', limit=50)), before)      # nothing stored, nothing said
+
+    def test_the_production_supervisor_admits_through_the_sites_admission(self):
+        """investor_app._supervisor wires game_admission to _admit_game_build for the account that owns the project."""
+        from omni_prod import investor_app
+        calls = []
+        with mock.patch.object(investor_app, '_admit_game_build', lambda **kw: calls.append(kw) or {'build_id': 'b'}), \
+                mock.patch.object(investor_app, '_brief_repo', return_value=MemoryBriefs()), \
+                mock.patch.object(investor_app, '_conversation_store', return_value=MemoryConversationStore()), \
+                mock.patch.object(investor_app, '_v28') as v28:
+            from omni_prod.pricing import PLAN_CATALOG, PlanCode
+            v28.subscriptions.plan_for.return_value = PLAN_CATALOG[PlanCode.BASIC]
+            sup = investor_app._supervisor('tenant_key', 'usr_owner')
+            self.assertTrue(callable(sup.game_admission))
+            sup.game_admission(project_id='prj', account_id='usr_owner', prompt='x', brief_revision=1,
+                               brief_fingerprint='f')
+        self.assertEqual(calls, [{'key': 'tenant_key', 'project_id': 'prj', 'account_id': 'usr_owner', 'prompt': 'x',
+                                  'brief_revision': 1, 'brief_fingerprint': 'f'}])
+
+    def test_a_refused_admission_is_said_in_words_and_offers_the_button_again(self):
+        from omni_prod.game_builder import AdmissionRefused
+        sup = supervisor()
+
+        def refuse(**kw):
+            raise AdmissionRefused('build_allowance_exhausted', 'credits')
+        sup.game_admission = refuse
+        for step in ({'message': GAME}, {'message': 'מגיעים לדגל'}, {'answers': {'game_audience': 'kids'}}):
+            t = sup.turn(project_id='p', account_id='a', **step)
+        row = sup.briefs.latest('p')
+        a = sup.approve_game(project_id='p', account_id='a', brief_fingerprint=row.fingerprint)
+        self.assertEqual(a.interpretation, {'product': 'game', 'game_build_refused': 'build_allowance_exhausted'})
+        self.assertIn('נגמרו הקרדיטים', a.reply)
+        self.assertEqual([x['type'] for x in a.actions], ['approve_spec'])
         for word in JARGON:
             self.assertFalse(says(a.reply, word), word)
 
     def test_an_approval_admits_exactly_the_approved_game_once(self):
         from omni_prod.game_builder import parse_request
         sup, calls = supervisor(), []
-        sup.game_admission = lambda **kw: calls.append(kw) or {'build_id': 'bld_game'}
+        sup.game_admission = lambda **kw: calls.append(kw) or {'build_id': 'bld_game', 'status': 'queued'}
         for step in ({'message': GAME}, {'message': 'מגיעים לדגל'}, {'answers': {'game_audience': 'kids'}}):
             t = sup.turn(project_id='p', account_id='a', **step)
         row = sup.briefs.latest('p')
@@ -250,13 +283,26 @@ class TheConversation(unittest.TestCase):
         self.assertTrue(stale.reply.startswith('הבקשה השתנתה'), stale.reply)
         a = sup.approve_spec(project_id='p', account_id='a', brief_fingerprint=row.fingerprint)
         self.assertEqual(len(calls), 1)
-        self.assertEqual(a.interpretation['game_build'], 'bld_game')
+        self.assertEqual(a.interpretation, {'product': 'game', 'game_build_id': 'bld_game',
+                                            'game_build_status': 'queued'})
+        self.assertIn('אנחנו בונים את המשחק עכשיו', a.reply)
         self.assertEqual(parse_request(calls[0]['prompt']), {
             'kind': 'platformer', 'win': 'מגיעים לדגל', 'audience': 'kids', 'lang': 'he', 'request': GAME})
         self.assertEqual((calls[0]['brief_revision'], calls[0]['brief_fingerprint']), (row.revision, row.fingerprint))
-        typed = sup.turn(project_id='p', account_id='a', message='מאשר')          # "approve" typed, same game
-        self.assertEqual(typed.interpretation['game_build'], 'bld_game')
-        self.assertEqual(len(calls), 2)
+        # a typed "yes" never starts a paid build: it points at the button (the conversation route's own promise)
+        typed = sup.turn(project_id='p', account_id='a', message='מאשר')
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(typed.reply.startswith('כדי להתחיל לבנות, לחצו על "כן, זה נכון"'), typed.reply)
+        self.assertEqual([x['type'] for x in typed.actions], ['approve_spec'])
+
+    def test_an_approval_while_the_game_builds_follows_that_build(self):
+        sup = supervisor()
+        sup.game_admission = lambda **kw: {'build_id': 'bld_running', 'status': 'running', 'already_active': True}
+        for step in ({'message': GAME}, {'message': 'מגיעים לדגל'}, {'answers': {'game_audience': 'kids'}}):
+            sup.turn(project_id='p', account_id='a', **step)
+        a = sup.approve_game(project_id='p', account_id='a', brief_fingerprint=sup.briefs.latest('p').fingerprint)
+        self.assertEqual(a.interpretation['game_build_id'], 'bld_running')
+        self.assertIn('כבר נבנה עכשיו', a.reply)
 
     def test_a_project_with_a_site_brief_is_never_turned_into_a_game(self):
         sup = supervisor()
@@ -516,6 +562,494 @@ class TheWords(unittest.TestCase):
         self.assertIn('האתר', message_for(build_id='b', error_code='x', billing=None)['content'])
         with self.assertRaises(ValueError):
             message_for(build_id='b', error_code='x', billing=None, product='song')
+
+
+# ---------------------------------------------------------------- the admission, end to end (the coordinator, 2026-11-26)
+ENV = {'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1', 'OMNI_EXTERNAL_BUDGET_USD': '0.20',
+       'OMNI_EXTERNAL_CALLS_PER_BUILD': '3', 'OMNI_BUILD_INFRA_ESTIMATED_USD': '0', 'OMNI_BUILD_INFRA_MAX_USD': '0',
+       'OMNI_BUILD_RETRY_RESERVE_USD': '0.05', 'OMNI_MIN_BUILD_VARIABLE_MARGIN': '0.60'}
+
+
+class Backend:
+    """The admission's SQL boundary, recorded: the pool's transaction, the subscription store and the build
+    repository are doubles; everything above them is investor_app's own code."""
+
+    def __init__(self, *, allowed=True, active=None, accounts=None):
+        from omni_prod.pricing import PLAN_CATALOG, PlanCode
+        self.accounts = accounts or {'tok_owner': ('usr_owner', 'tenant_owner', 'prj_owner')}
+        self.reserve = mock.MagicMock(return_value=SimpleNamespace(allowed=allowed, reason='paid-provider budget exhausted',
+                                                                   credits=45))
+        self.v28 = mock.MagicMock()
+        self.v28.subscriptions.plan_for.return_value = PLAN_CATALOG[PlanCode.BASIC]
+        self.v28.subscriptions.reserve = self.reserve
+        self.v28._project_brand_visible, self.v28._project_white_label = {}, {}
+
+        def resolve(token, project_id):
+            account, key, project = self.accounts.get(token, (None, None, None))
+            if project != project_id:
+                raise PermissionError('project not found for this account')
+            return SimpleNamespace(id=account), key
+        self.v28.resolve_project_key.side_effect = lambda token, project_id: resolve(token, project_id)
+        self.jobs = mock.MagicMock()
+        self.jobs.latest_for_project.return_value = active
+        cursor = mock.MagicMock()
+        cursor.__enter__ = lambda s: s
+        cursor.__exit__ = lambda *a: False
+        conn = mock.MagicMock()
+        conn.__enter__ = lambda s: s
+        conn.__exit__ = lambda *a: False
+        conn.cursor.return_value = cursor
+        conn.transaction.return_value = mock.MagicMock(__enter__=lambda s: s, __exit__=lambda *a: False)
+        self.pool = mock.MagicMock()
+        self.pool.connection.return_value = conn
+        self.enqueue = mock.MagicMock()
+
+    def patches(self):
+        from omni_prod import investor_app
+        return [mock.patch.dict('os.environ', ENV, clear=False),
+                mock.patch.object(investor_app, '_v28', self.v28),
+                mock.patch.object(investor_app, '_v28_pool', self.pool),
+                mock.patch.object(investor_app, 'PostgresBuildRepository', return_value=self.jobs),
+                mock.patch.object(investor_app, 'enqueue_build', self.enqueue),
+                mock.patch.object(investor_app, '_internal_qa_funding', return_value=(None, False)),
+                mock.patch.object(investor_app, '_founder', return_value=False),
+                mock.patch.object(investor_app, '_preview_without_build_queue', return_value=False)]
+
+    def __enter__(self):
+        import contextlib
+        self._stack = contextlib.ExitStack()
+        for p in self.patches():
+            self._stack.enter_context(p)
+        return self
+
+    def __exit__(self, *exc):
+        return self._stack.__exit__(*exc)
+
+
+def admit(backend, brief=None, *, key='tenant_owner', project='prj_owner', account='usr_owner'):
+    from omni_prod import investor_app
+    from omni_prod.game_builder import request_text
+    with backend:
+        return investor_app._admit_game_build(key=key, project_id=project, account_id=account,
+                                              prompt=request_text(brief or game_brief()), brief_revision=3,
+                                              brief_fingerprint='f' * 64)
+
+
+class TheAdmission(unittest.TestCase):
+    """An approved game is admitted the way POST .../builds admits a site: one reservation by the account's own
+    class, the same build request, job and outbox rows, the same queue and the same worker job."""
+
+    def test_a_game_is_reserved_by_the_accounts_class_and_queued_once(self):
+        from omni_prod import investor_app
+        from omni_prod.game_builder import is_game_request, parse_request
+        from omni_prod.pricing import PLAN_CATALOG, PlanCode, m5_build_terms
+        b = Backend()
+        out = admit(b)
+        self.assertEqual((out['status'], out['dispatch']), ('queued', 'enqueued'))
+        plan = PLAN_CATALOG[PlanCode.BASIC]
+        cost_class, credits = m5_build_terms(plan.code)                  # the class a site of this account gets
+        with mock.patch.dict('os.environ', ENV, clear=False):
+            site_quote = investor_app._m5_build_economics_quote(plan, credits=credits, cost_inputs=None,
+                                                                cost_class=cost_class, founder=False)
+        reserve = b.reserve.call_args.kwargs
+        self.assertEqual((reserve['user_id'], reserve['project_id'], reserve['cost_class'], reserve['credits']),
+                         ('usr_owner', 'tenant_owner', cost_class.value, credits))
+        self.assertEqual(reserve['estimated_provider_cost_usd'], site_quote.total_authorized_variable_usd)
+        req = b.jobs.create_request.call_args.kwargs
+        self.assertTrue(is_game_request(req['prompt']))
+        self.assertEqual(parse_request(req['prompt'])['kind'], 'platformer')
+        self.assertEqual((req['build_id'], req['user_id'], req['internal_project_id'], req['public_project_id'],
+                          req['build_contract_id']), (reserve['build_id'], 'usr_owner', 'tenant_owner', 'prj_owner', None))
+        job = b.jobs.create_with_cursor.call_args.kwargs
+        ev = job['evidence_json']
+        self.assertEqual((ev['builder'], ev['build_contract']['binding']), ('canvas_game_v1', 'GAME_BRIEF'))
+        self.assertEqual(ev['economics_quote']['approval'], {'kind': 'game_brief', 'brief_revision': 3,
+                                                             'brief_fingerprint': 'f' * 64})
+        self.assertEqual(ev['economics_quote']['components']['cost_class'], cost_class.value)
+        self.assertEqual(job['estimated_provider_cost_usd'], site_quote.total_authorized_variable_usd)
+        b.jobs.create_outbox.assert_called_once_with(mock.ANY, build_id=reserve['build_id'])
+        b.enqueue.assert_called_once()
+        self.assertEqual(b.enqueue.call_args.args[1:], ('omni_prod.worker_tasks.execute_live_build_job', reserve['build_id']))
+        b.jobs.mark_outbox_enqueued.assert_called_once_with(reserve['build_id'])
+
+    def test_no_credits_left_reserves_nothing_and_queues_nothing(self):
+        from omni_prod.game_builder import AdmissionRefused
+        b = Backend(allowed=False)
+        with self.assertRaises(AdmissionRefused) as e:
+            admit(b)
+        self.assertEqual(e.exception.code, 'build_allowance_exhausted')
+        b.jobs.create_request.assert_not_called()
+        b.jobs.create_outbox.assert_not_called()
+        b.enqueue.assert_not_called()
+
+    def test_a_running_build_of_the_project_is_followed_not_doubled(self):
+        b = Backend(active={'build_id': 'bld_old', 'status': 'running'})
+        out = admit(b)
+        self.assertEqual((out['build_id'], out['already_active']), ('bld_old', True))
+        b.reserve.assert_not_called()
+        b.enqueue.assert_not_called()
+
+    def test_a_preview_without_a_queue_closes_the_build_and_returns_the_credits(self):
+        from omni_prod import investor_app
+        b = Backend()
+        with mock.patch.object(investor_app, '_close_preview_build') as close:
+            with b:
+                with mock.patch.object(investor_app, '_preview_without_build_queue', return_value=True):
+                    from omni_prod.game_builder import request_text
+                    out = investor_app._admit_game_build(key='tenant_owner', project_id='prj_owner',
+                                                         account_id='usr_owner', prompt=request_text(game_brief()),
+                                                         brief_revision=3, brief_fingerprint='f' * 64)
+        self.assertEqual(out['dispatch'], 'preview_no_build_queue')
+        close.assert_called_once()
+        b.enqueue.assert_not_called()
+
+    def test_only_a_game_request_is_admitted_here(self):
+        from omni_prod import investor_app
+        with self.assertRaises(ValueError):
+            investor_app._admit_game_build(key='k', project_id='p', account_id='a', prompt='Build a todo app',
+                                           brief_revision=1, brief_fingerprint='f' * 64)
+
+
+class RowBriefs:
+    """In-process stand-in for PostgresBriefRepository that returns its own BriefRow (the HTTP views read to_dict)."""
+
+    def __init__(self):
+        self.rows = {}
+
+    def latest(self, project_id):
+        return (self.rows.get(project_id) or [None])[-1]
+
+    def save(self, *, project_id, account_id, brief, expected_revision, request_key=None):
+        from omni_prod import discovery as d
+        from omni_prod.brief_repository import BriefRow, StaleBrief
+        current = self.latest(project_id)
+        if (current.revision if current else 0) != expected_revision:
+            raise StaleBrief('stale')
+        b = d.Brief.from_dict(json.loads(json.dumps(brief.to_dict())))
+        row = BriefRow(f'brf_{project_id}_{expected_revision + 1}', project_id, expected_revision + 1, b, d.complete(b),
+                       b.fingerprint())
+        self.rows.setdefault(project_id, []).append(row)
+        return row
+
+
+class TheTwoAccounts(unittest.TestCase):
+    """The approval button's own route (POST .../spec-approval) on the production supervisor: the owner's approval
+    builds the owner's game on the owner's credits; another account's token is refused before anything is reserved;
+    and each account's game is reserved and requested under its own account and project."""
+
+    def setUp(self):
+        from omni_prod import investor_app
+        self.app = investor_app
+        self.briefs, self.store = RowBriefs(), MemoryConversationStore()
+        self.backend = Backend(accounts={'tok_owner': ('usr_owner', 'tenant_owner', 'prj_owner'),
+                                         'tok_other': ('usr_other', 'tenant_other', 'prj_other')})
+
+    def chat(self, token, project, **kw):
+        with self.backend, mock.patch.object(self.app, '_v28_bearer', return_value=token), \
+                mock.patch.object(self.app, '_brief_repo', return_value=self.briefs), \
+                mock.patch.object(self.app, '_conversation_store', return_value=self.store), \
+                mock.patch.object(self.app, '_project_context', return_value=lambda p: {}):
+            return self.app.v28_conversation_turn(project, self.app.V28ConversationMessage(**kw),
+                                                  SimpleNamespace(query_params={}))
+
+    def approve(self, token, project, fingerprint):
+        with self.backend, mock.patch.object(self.app, '_v28_bearer', return_value=token), \
+                mock.patch.object(self.app, '_brief_repo', return_value=self.briefs), \
+                mock.patch.object(self.app, '_conversation_store', return_value=self.store), \
+                mock.patch.object(self.app, '_project_context', return_value=lambda p: {}):
+            return self.app.v28_spec_approval(project, self.app.V28SpecApproval(brief_fingerprint=fingerprint),
+                                              SimpleNamespace(query_params={}))
+
+    def a_game(self, token, project):
+        self.chat(token, project, message=GAME)
+        self.chat(token, project, message='מגיעים לדגל')
+        view = self.chat(token, project, answers={'game_audience': 'kids'})
+        [act] = view['turn']['actions']
+        self.assertEqual(act['type'], 'approve_spec')
+        return act['brief_fingerprint']
+
+    def test_the_owner_builds_and_another_account_cannot(self):
+        fp = self.a_game('tok_owner', 'prj_owner')
+        with self.assertRaises(self.app.HTTPException) as e:
+            self.approve('tok_other', 'prj_owner', fp)              # not their project
+        self.assertEqual(e.exception.status_code, 403)
+        self.backend.reserve.assert_not_called()
+        view = self.approve('tok_owner', 'prj_owner', fp)
+        it = view['turn']['interpretation']
+        self.assertEqual(it['game_build_status'], 'queued')
+        reserve = self.backend.reserve.call_args.kwargs
+        self.assertEqual((reserve['user_id'], reserve['project_id'], reserve['build_id']),
+                         ('usr_owner', 'tenant_owner', it['game_build_id']))
+        self.backend.enqueue.assert_called_once()
+
+    def test_each_account_builds_its_own_game_on_its_own_credits(self):
+        fp_owner, fp_other = self.a_game('tok_owner', 'prj_owner'), self.a_game('tok_other', 'prj_other')
+        first = self.approve('tok_owner', 'prj_owner', fp_owner)['turn']['interpretation']['game_build_id']
+        second = self.approve('tok_other', 'prj_other', fp_other)['turn']['interpretation']['game_build_id']
+        self.assertNotEqual(first, second)
+        reserved = [(c.kwargs['user_id'], c.kwargs['project_id'], c.kwargs['build_id'])
+                    for c in self.backend.reserve.call_args_list]
+        requested = [(c.kwargs['user_id'], c.kwargs['internal_project_id'], c.kwargs['public_project_id'])
+                     for c in self.backend.jobs.create_request.call_args_list]
+        self.assertEqual(reserved, [('usr_owner', 'tenant_owner', first), ('usr_other', 'tenant_other', second)])
+        self.assertEqual(requested, [('usr_owner', 'tenant_owner', 'prj_owner'), ('usr_other', 'tenant_other', 'prj_other')])
+
+
+class TheSitesRoutesNeverTakeAGame(unittest.TestCase):
+    """A game brief never becomes a web build contract or a web build: the plan route and the approval route refuse
+    it (409) before any contract is compiled; the approval route is the only way to a paid site build."""
+
+    def game_row(self):
+        briefs = MemoryBriefs()
+        return briefs.save(project_id='p', account_id='a', brief=game_brief(), expected_revision=0)
+
+    def test_the_approval_route_refuses_a_game_brief_before_any_contract(self):
+        from omni_prod import investor_app
+        row = self.game_row()
+        with mock.patch.object(investor_app, '_discovery_account', return_value=SimpleNamespace(id='a')), \
+                mock.patch.object(investor_app, '_brief_prompt', return_value=('x', row)), \
+                mock.patch.object(investor_app, '_bind_execution_plan') as bind, \
+                mock.patch.object(investor_app, 'PostgresBuildContractRepository') as contracts:
+            with self.assertRaises(investor_app.HTTPException) as e:
+                investor_app.v28_build_approval('p', investor_app.V28ApprovalRequest(build_contract_id='bc_1',
+                                                                                    brief_revision=1),
+                                                SimpleNamespace(query_params={}))
+        self.assertEqual((e.exception.status_code, e.exception.detail['error']),
+                         (409, 'game_brief_approved_in_conversation'))
+        bind.assert_not_called()
+        contracts.assert_not_called()
+
+    def test_the_plan_route_refuses_a_game_brief_before_any_contract(self):
+        from omni_prod import investor_app
+        row = self.game_row()
+        with mock.patch.object(investor_app, '_require_durable_backend'), \
+                mock.patch.object(investor_app, '_v28_bearer', return_value='tok'), \
+                mock.patch.object(investor_app, '_v28') as v28, \
+                mock.patch.object(investor_app, '_brief_prompt', return_value=('x', row)), \
+                mock.patch.object(investor_app, '_plan_admission') as plan:
+            v28.resolve_project_key.return_value = (SimpleNamespace(id='a'), 'k')
+            with self.assertRaises(investor_app.HTTPException) as e:
+                investor_app.v28_build_contract_preview('p', investor_app.V28PlanRequest(prompt='a game', brief_revision=1),
+                                                        SimpleNamespace(query_params={'lang': 'he'}))
+        self.assertEqual(e.exception.status_code, 409)
+        self.assertIn('כן, זה נכון', e.exception.detail['message'])
+        plan.assert_not_called()
+
+    def test_a_site_brief_still_passes(self):
+        from omni_prod import discovery as d
+        from omni_prod import investor_app
+        row = MemoryBriefs().save(project_id='p', account_id='a', brief=d.start('אתר לאטליז'), expected_revision=0)
+        investor_app._refuse_a_game_brief(row, 'he')                 # no exception
+
+
+class TheBilling(unittest.TestCase):
+    """The worker settles a READY game and releases a FAILED one exactly as it does a site (the same
+    resolve_m5_billing on the same economics quote)."""
+
+    def billing(self, prompt, *, ok):
+        from omni_prod.models import BuildStatus
+        if prompt == 'site':
+            from tests.test_m3_preview_logic import BuildHarness
+            h = BuildHarness(verified=ok)
+        else:
+            h = harness(prompt=prompt)
+            h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
+        with mock.patch('omni_prod.game_builder.default_probe', passing_probe() if ok else failing_probe('slow')):
+            outcome = h.run()
+        self.assertEqual(outcome, 'ready' if ok else 'failed')
+        self.assertEqual(h.final['target'], BuildStatus.READY if ok else BuildStatus.FAILED)
+        calls = [c for c in h.subs.mock_calls if not c[0].startswith('plan_for')]
+        return [(name, kw.get('build_id')) for name, _, kw in calls], h.final['evidence_json']['billing']
+
+    def test_ready_settles_and_failed_releases_as_for_a_site(self):
+        from omni_prod.game_builder import request_text
+        game = request_text(game_brief())
+        for ok in (True, False):
+            with self.subTest(ready=ok):
+                site_calls, site_billing = self.billing('site', ok=ok)
+                game_calls, game_billing = self.billing(game, ok=ok)
+                self.assertEqual(game_calls, site_calls)
+                self.assertEqual(game_billing, site_billing)
+                self.assertIn('settle' if ok else 'release', ' '.join(name for name, _ in game_calls))
+
+
+class TheSandboxProbe(unittest.TestCase):
+    """Production plays the game in the existing browser sandbox (infra/browser-sandbox through the sandbox runner,
+    profile 'browser'); the snapshot passes the runner's own request policy; a run that cannot give a verdict is
+    never a pass."""
+
+    def test_the_snapshot_passes_the_sandbox_request_policy(self):
+        from omni_prod.game_builder import sandbox_repository
+        from omni_prod.game_kit import build_html
+        from omni_prod.sandbox_request_policy import validate_command, validate_snapshot
+        staged, argv = sandbox_repository(build_html(SAMPLES['platformer']), SAMPLES['platformer'])
+        validate_snapshot(staged)
+        validate_command(argv, build_id='bld_1-game', profile='browser', repository=staged)
+        self.assertEqual(argv, ('python', '.omni/_sandbox/game_probe.py'))
+        self.assertEqual(staged['.omni/_sandbox/omni_game_probe.py'],
+                         (ROOT / 'omni_prod/game_kit/probe.py').read_text(encoding='utf-8'))
+
+    def test_production_uses_the_sandbox_runner_every_site_build_uses(self):
+        from omni_prod import game_builder
+        seen = []
+
+        def fake_run(self, repository, argv, build_id, profile='default'):
+            seen.append((build_id, profile, tuple(argv)))
+            return {'returncode': 0, 'stderr': '',
+                    'stdout': 'GAME-PROBE ' + json.dumps({'ok': True, 'findings': [], 'measures': {}})}
+        env = {'OMNI_SANDBOX_RUNNER_URL': 'http://sandbox-runner:8010', 'OMNI_SANDBOX_SHARED_SECRET': 's' * 40}
+        with mock.patch('omni_prod.remote_sandbox.RemoteSandboxRepositoryExecutor._run', fake_run):
+            probe = game_builder.worker_probe('bld_1', env)
+            report = probe('<html></html>', SAMPLES['platformer'])
+        self.assertTrue(report['ok'])
+        self.assertEqual(seen, [('bld_1-game', 'browser', ('python', '.omni/_sandbox/game_probe.py'))])
+        self.assertIs(game_builder.worker_probe('bld_1', {}), game_builder.default_probe)   # CI, a developer machine
+
+    def no_verdict_build(self, run):
+        from omni_prod import worker_tasks
+        h = harness()
+        h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
+        env = {'OMNI_SANDBOX_RUNNER_URL': 'http://sandbox-runner:8010', 'OMNI_SANDBOX_SHARED_SECRET': 's' * 40}
+        with mock.patch.dict('os.environ', env, clear=False), \
+                mock.patch('omni_prod.remote_sandbox.RemoteSandboxRepositoryExecutor._run', run):
+            outcome = worker_tasks._run_live_build_job(
+                'bld_1', jobs=h.jobs, platform=h.platform, workspace=h.workspace, components_factory=h.factory,
+                quality_fn=lambda **kw: h.quality, security_fn=lambda repo: h.security)
+        return h, outcome
+
+    def test_a_sandbox_run_with_no_verdict_is_never_a_pass(self):
+        for name, run in (
+                ('crashed', lambda self, r, a, b, profile='default': {'returncode': 1, 'stdout': '', 'stderr': 'boom'}),
+                ('garbled', lambda self, r, a, b, profile='default': {'returncode': 0, 'stdout': 'GAME-PROBE {', 'stderr': ''}),
+                ('unreachable', mock.MagicMock(side_effect=OSError('connection refused')))):
+            with self.subTest(name):
+                h, outcome = self.no_verdict_build(run)
+                self.assertEqual(outcome, 'failed')
+                self.assertEqual(h.final['error_code'], 'game_probe_not_run')
+                h.workspace.commit.assert_not_called()
+                self.assertEqual(h.final['evidence_json']['gates']['verification']['failures'][0]['acceptance_id'],
+                                 'game-probe-not-run')
+
+    def test_a_misconfigured_sandbox_is_never_a_pass(self):
+        from omni_prod.game_builder import ProbeNotRun, worker_probe
+        probe = worker_probe('bld_1', {'OMNI_SANDBOX_RUNNER_URL': 'http://sandbox-runner:8010',
+                                       'OMNI_SANDBOX_SHARED_SECRET': 'short'})
+        with self.assertRaises(ProbeNotRun):
+            probe('<html></html>', SAMPLES['platformer'])
+
+
+class TheRetry(unittest.TestCase):
+    """A failed game's "try again" approves the same game brief again (a new build through the game's admission),
+    never the site's plan screen."""
+
+    def test_a_failed_game_carries_its_brief_for_try_again(self):
+        h = harness()
+        h.jobs.request['economics_quote'] = {**h.jobs.request['economics_quote'],
+                                             'approval': {'kind': 'game_brief', 'brief_revision': 3,
+                                                          'brief_fingerprint': 'f' * 64}}
+        h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
+        with mock.patch('omni_prod.game_builder.default_probe', failing_probe('blank_canvas')):
+            outcome, said = run_and_announce(h)
+        self.assertEqual(outcome, 'failed')
+        [m] = said
+        self.assertEqual(m['interpretation']['actions'], [{'type': 'retry_build', 'build_id': 'bld_1',
+                                                           'brief_fingerprint': 'f' * 64}])
+
+    def test_a_failed_site_keeps_its_plan_screen_retry(self):
+        from tests.test_build_failed_announced import run as run_site
+        from tests.test_m3_preview_logic import BuildHarness
+        _, _, msgs = run_site(BuildHarness(verified=False))
+        self.assertEqual(msgs[0]['interpretation']['actions'], [{'type': 'retry_build', 'build_id': 'bld_1'}])
+
+    def test_the_screen_sends_a_games_retry_to_the_approval_route(self):
+        """app.js actionButtons: retry_build with brief_fingerprint re-approves through specApprovalPath, and the
+        approve button follows the build the server started (followGameBuild)."""
+        src = (ROOT / 'omni_prod/assets/app.js').read_text(encoding='utf-8')
+        line = next(l for l in src.splitlines() if "if (a.type === 'retry_build')" in l)
+        self.assertIn('if (a.brief_fingerprint) { if (await sendChat({ brief_fingerprint: a.brief_fingerprint }, '
+                      "t('actRetryBuild'), specApprovalPath)) followGameBuild(); return; }", line)
+        self.assertIn("t('actApproveSpec'), specApprovalPath)) followGameBuild(); } }, t('actApproveSpec'));", src)
+        self.assertIn('if (!it || !it.game_build_id) return;\n  S.build = null; restoreBuild();', src)
+
+
+class ThePreview(unittest.TestCase):
+    """A READY game version opens in the existing preview path: its contract parses, the container command serves the
+    materialized files from /workspace, and the real launch task brings it to RUNNING with GET / answering the game."""
+
+    def repository(self):
+        from omni_prod import game_builder
+        from omni_prod.game_builder import request_text
+        return game_builder.build(request_text(game_brief()), gateway=ScriptedModel(SAMPLES['platformer']),
+                                  probe=passing_probe()).repository
+
+    def test_the_contract_and_the_container_command(self):
+        from omni_prod import preview_runtime as P
+        repo = self.repository()
+        contract = P.parse_preview_contract(repo)
+        self.assertEqual((contract.runtime, contract.start, contract.port, contract.health_path),
+                         ('python:3.11-slim', ('python', '-m', 'http.server', '8000'), 8000, '/'))
+        self.assertIsNone(P.parse_web_saas_acceptance_plan(repo))
+        argv = P.build_run_argv(preview_id='prv_1', contract=contract, workdir='/tmp/omni-preview-prv_1-x')
+        self.assertEqual(argv[-5:], ['python:3.11-slim', 'python', '-m', 'http.server', '8000'])
+        self.assertIn('type=bind,src=/tmp/omni-preview-prv_1-x,dst=/workspace,readonly', argv)
+        self.assertEqual(argv[argv.index('--workdir') + 1], '/workspace')
+
+    def test_the_real_launch_task_serves_the_game(self):
+        """worker_tasks._run_preview_launch with the real health probe; the provider runs the contract's own start
+        command in the materialized directory (the container's /workspace) instead of Docker."""
+        import socket
+        import subprocess
+        import sys
+        import tempfile
+        import urllib.request
+        from omni_prod import preview_runtime as P
+        from omni_prod import worker_tasks
+        repo = self.repository()
+
+        class LocalProvider:
+            persistent_data = False
+
+            def start(self, *, preview_id, project_id, version_id, repository=None, persistent=True):
+                contract = P.parse_preview_contract(repo)
+                root = Path(tempfile.mkdtemp(prefix=P.PREVIEW_WORKDIR_PREFIX))
+                P._materialize_repository(root, repo)
+                with socket.socket() as s:
+                    s.bind(('127.0.0.1', 0))
+                    port = s.getsockname()[1]
+                argv = [sys.executable if a == 'python' else a for a in contract.start]
+                argv[argv.index(str(contract.port))] = str(port)              # Docker maps 8000 to a host port
+                self.proc = subprocess.Popen(argv + ['--bind', '127.0.0.1'], cwd=root, stdout=subprocess.DEVNULL,
+                                             stderr=subprocess.DEVNULL)
+                return P.StartedPreview(container_id='local', host_port=port, workdir=str(root), contract=contract)
+
+            def is_running(self, container_id):
+                return self.proc.poll() is None, self.proc.returncode
+
+            def stop(self, container_id):
+                self.proc.terminate()
+                self.proc.wait(timeout=10)
+
+            def logs(self, container_id, tail=50):
+                return ''
+
+            def remove_workdir(self, path):
+                return True
+
+        repo_rows = mock.MagicMock()
+        repo_rows.record_runtime.return_value = True
+        repo_rows.mark_running.return_value = True
+        provider = LocalProvider()
+        try:
+            status = worker_tasks._run_preview_launch(
+                'prv_1', 'tenant', 'ver_1', repo=repo_rows, provider=provider, runtime_host='local',
+                url_template='https://{preview_id}.preview.example', probe_host='127.0.0.1', probe_timeout=20)
+            self.assertEqual(status, 'RUNNING')
+            port = repo_rows.record_runtime.call_args.kwargs['host_port']
+            body = urllib.request.urlopen(f'http://127.0.0.1:{port}/?omni_preview_token=x', timeout=5).read().decode()
+            self.assertEqual(body, repo['index.html'])
+            self.assertIn('<canvas id="game"', body)
+        finally:
+            provider.stop('local')
 
 
 if __name__ == '__main__':
