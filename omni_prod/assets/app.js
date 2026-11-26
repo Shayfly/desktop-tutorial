@@ -821,9 +821,11 @@ Object.assign(T.he, {
   exportDone: 'הקובץ ירד.',
   deleteTitle: 'מחיקת החשבון', deleteLead: 'אפשר לבקש למחוק את החשבון וכל מה שבו.', deleteStart: 'בקשה למחיקת החשבון',
   deleteNote1: 'מחיקה היא סופית: הפרויקטים, השיחות והקבצים יימחקו ולא יהיה אפשר לשחזר אותם.',
-  deleteNote2: 'כרגע הבקשה רק נרשמת: שום דבר לא נמחק עד שנחזור אליכם, והחשבון ממשיך לעבוד.',
+  deleteNote2: 'החשבון יימחק שלושה חודשים אחרי הבקשה. עד אז הוא ממשיך לעבוד כרגיל, ואפשר לבטל את הבקשה.',
   deleteConfirmLabel: 'כדי לאשר, כתבו את האימייל של החשבון', deleteSubmit: 'לרשום בקשה למחיקת החשבון',
-  deleteMismatch: 'האימייל לא תואם לחשבון.', deleteDone: d => `הבקשה נרשמה (${d}). שום דבר לא נמחק עדיין.`,
+  deleteMismatch: 'האימייל לא תואם לחשבון.', deleteDone: d => `החשבון יימחק ב-${d}. עד אז הכול נשאר כמו שהוא, ואפשר לבטל את הבקשה כאן.`,
+  deleteCancel: 'ביטול בקשת המחיקה', deleteCancelled: 'הבקשה בוטלה. החשבון נשאר.', deletePendingTitle: 'בקשה למחיקת החשבון',
+  filesPartial: 'חלק מהקבצים לא נטענו.',
   addToMessage: 'הוספה להודעה', plusCamera: 'מצלמה', plusPhotos: 'תמונות', plusFiles: 'קבצים', plusFilesNote: 'תמונות PNG, ‏JPG, ‏WEBP',
   dictate: 'הכתבה בקול', dictateStop: 'הפסקת ההכתבה', dictateListening: 'מקשיב… דברו, והמילים ייכתבו בתיבה.',
   dictateUnsupported: 'הכתבה בקול לא נתמכת בדפדפן הזה. אפשר להקליד, או ללחוץ על המיקרופון במקלדת של הטלפון.',
@@ -901,9 +903,11 @@ Object.assign(T.en, {
   exportDone: 'The file is downloaded.',
   deleteTitle: 'Delete the account', deleteLead: 'You can ask us to delete your account and everything in it.', deleteStart: 'Ask to delete the account',
   deleteNote1: 'Deleting is final: your projects, conversations and files are deleted and cannot be brought back.',
-  deleteNote2: 'For now the request is only recorded: nothing is deleted until we contact you, and your account keeps working.',
+  deleteNote2: 'The account is deleted three months after the request. Until then it keeps working as usual, and you can cancel the request.',
   deleteConfirmLabel: "To confirm, write the account's email", deleteSubmit: 'Record a request to delete the account',
-  deleteMismatch: 'The email does not match this account.', deleteDone: d => `The request is recorded (${d}). Nothing is deleted yet.`,
+  deleteMismatch: 'The email does not match this account.', deleteDone: d => `Your account will be deleted on ${d}. Until then everything stays as it is, and you can cancel the request here.`,
+  deleteCancel: 'Cancel the deletion request', deleteCancelled: 'The request is cancelled. Your account stays.', deletePendingTitle: 'A request to delete the account',
+  filesPartial: 'Some of the files could not be loaded.',
   addToMessage: 'Add to the message', plusCamera: 'Camera', plusPhotos: 'Photos', plusFiles: 'Files', plusFilesNote: 'PNG, JPG and WEBP images',
   dictate: 'Dictate', dictateStop: 'Stop dictating', dictateListening: 'Listening… speak, and your words appear in the box.',
   dictateUnsupported: "This browser cannot take dictation. You can type, or use the microphone on your phone's keyboard.",
@@ -983,9 +987,11 @@ Object.assign(T.ar, {
   exportDone: 'تم تنزيل الملف.',
   deleteTitle: 'حذف الحساب', deleteLead: 'يمكنكم طلب حذف الحساب وكل ما فيه.', deleteStart: 'طلب حذف الحساب',
   deleteNote1: 'الحذف نهائي: تُحذف المشاريع والمحادثات والملفات ولا يمكن استعادتها.',
-  deleteNote2: 'حاليًا يُسجَّل الطلب فقط: لا يُحذف شيء حتى نتواصل معكم، ويبقى الحساب يعمل.',
+  deleteNote2: 'يُحذف الحساب بعد ثلاثة أشهر من الطلب. حتى ذلك الحين يعمل كالمعتاد، ويمكن إلغاء الطلب.',
   deleteConfirmLabel: 'للتأكيد، اكتبوا البريد الإلكتروني للحساب', deleteSubmit: 'تسجيل طلب حذف الحساب',
-  deleteMismatch: 'البريد الإلكتروني لا يطابق الحساب.', deleteDone: d => `تم تسجيل الطلب (${d}). لم يُحذف شيء بعد.`,
+  deleteMismatch: 'البريد الإلكتروني لا يطابق الحساب.', deleteDone: d => `سيُحذف الحساب في ${d}. حتى ذلك الحين يبقى كل شيء كما هو، ويمكن إلغاء الطلب هنا.`,
+  deleteCancel: 'إلغاء طلب الحذف', deleteCancelled: 'أُلغي الطلب. يبقى الحساب.', deletePendingTitle: 'طلب حذف الحساب',
+  filesPartial: 'تعذّر تحميل بعض الملفات.',
   addToMessage: 'إضافة إلى الرسالة', plusCamera: 'الكاميرا', plusPhotos: 'الصور', plusFiles: 'الملفات', plusFilesNote: 'صور PNG وJPG وWEBP',
   dictate: 'الإملاء بالصوت', dictateStop: 'إيقاف الإملاء', dictateListening: 'نستمع… تحدّثوا، وستُكتب الكلمات في المربع.',
   dictateUnsupported: 'هذا المتصفح لا يدعم الإملاء بالصوت. يمكن الكتابة، أو استخدام ميكروفون لوحة المفاتيح في الهاتف.',
@@ -2651,6 +2657,7 @@ async function sendChat(body, shownText, path) {
 }
 async function submitChat(e) {
   if (e) e.preventDefault();
+  stopDictation();
   const text = $('chatInput').value.trim();
   const images = window.VE ? VE.pendingCount() : 0;
   if (!text && !images) return;
@@ -3136,6 +3143,7 @@ const SETTINGS_PARENT = { delete: 'data' };
 let settingsView = 'main', settingsReturn = null;
 function openSettings(view = 'main') {
   closeSidebarMobile();
+  loadPendingDeletion();
   if (!$('settingsDialog').open) $('settingsDialog').showModal();
   showSettingsView(view);
 }
@@ -3257,11 +3265,12 @@ async function revokeOthers() {
 async function loadFiles() {
   const list = $('filesList'); list.replaceChildren(...skeletonRows(2)); settingsMsg('filesMsg', t('loading'));
   const rows = [];
-  for (const p of S.projects.slice(0, 30)) {
+  let failed = null;
+  for (const p of S.projects) {                 // every project, not the first 30: a missing file is never "no files"
     try { const d = await api(`/api/v28/projects/${encodeURIComponent(p.id)}/attachments`); for (const a of d.attachments || []) rows.push({ p, a }); }
     catch (e) {
       if (e instanceof ApiError && e.status === 503) { list.replaceChildren(); settingsMsg('filesMsg', t('setNotHere')); return; }
-      if (e instanceof ApiError && e.status === 0) { list.replaceChildren(); settingsError('filesMsg', e, loadFiles); return; }
+      failed = e;
     }
   }
   const df = new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' });
@@ -3274,6 +3283,7 @@ async function loadFiles() {
       try { await api(`/api/v28/projects/${encodeURIComponent(p.id)}/attachments/${encodeURIComponent(a.id)}`, { method: 'DELETE' }); settingsMsg('filesMsg', t('fileDeleted')); loadFiles(); }
       catch (e) { settingsMsg('filesMsg', notHere(e)); }
     } }, t('fileDelete')))));
+  if (failed) { $('filesMsg').replaceChildren(`${t('filesPartial')} ${explain(failed)}`, ' ', retryButton(loadFiles)); return; }
   settingsMsg('filesMsg', rows.length ? '' : t('filesEmpty'));
 }
 async function downloadMyData() {
@@ -3289,12 +3299,38 @@ async function downloadMyData() {
   finally { $('exportBtn').disabled = false; $('exportBtn').removeAttribute('aria-busy'); }
 }
 function renderDelete() { $('deleteConfirm').value = ''; settingsMsg('deleteMsg', ''); }
+// the owner, 2026-11-26: deleted 90 days after the request, with the date said; until then the account works and the
+// request can be cancelled. The settings read the open request on every visit and show it at the top and under "your data".
+let pendingDeletion = null;
+const deletionDate = d => new Intl.DateTimeFormat(locale(), { dateStyle: 'long' }).format(new Date(d.scheduled_for));
+function renderPendingDeletion() {
+  for (const id of ['deletionPendingMain', 'deletionPendingData']) {
+    const box = $(id);
+    box.hidden = !pendingDeletion;
+    box.replaceChildren(...(pendingDeletion ? [h('strong', {}, t('deletePendingTitle')), h('p', {}, t('deleteDone')(deletionDate(pendingDeletion))),
+      h('button', { type: 'button', class: 'setButton setSecondary', onclick: cancelDeletion }, t('deleteCancel'))] : []));
+  }
+  $('deleteStart').hidden = Boolean(pendingDeletion);
+}
+async function loadPendingDeletion() {
+  try { pendingDeletion = (await api('/api/v28/me/deletion-request')).pending; }
+  catch { pendingDeletion = null; }        // no durable store here: there is no request to show, and none can be made
+  renderPendingDeletion();
+}
+async function cancelDeletion() {
+  try {
+    await api('/api/v28/me/deletion-request/cancel', { method: 'POST' });
+    pendingDeletion = null; renderPendingDeletion();
+    settingsMsg('deleteMsg', t('deleteCancelled')); settingsMsg('exportMsg', t('deleteCancelled'));
+  } catch (e) { settingsError('exportMsg', e, cancelDeletion); }
+}
 async function requestDeletion(e) {
   e.preventDefault();
   if (!S.me || $('deleteConfirm').value.trim().toLowerCase() !== String(S.me.email).toLowerCase()) { settingsMsg('deleteMsg', t('deleteMismatch')); return; }
   try {
     const d = await api('/api/v28/me/deletion-request', { method: 'POST' });
-    settingsMsg('deleteMsg', t('deleteDone')(new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(d.requested_at))));
+    settingsMsg('deleteMsg', t('deleteDone')(deletionDate(d)));
+    pendingDeletion = d; renderPendingDeletion();
   } catch (err) { settingsMsg('deleteMsg', notHere(err)); }
 }
 function renderLogoutAsk() {
@@ -3332,16 +3368,20 @@ function toggleDictation() {
   if (dictation) { dictation.stop(); return; }
   const rec = new Recognizer();
   rec.lang = dictationLang(); rec.interimResults = true; rec.continuous = true;
-  const before = $('chatInput').value;
-  const sep = before && !/\s$/.test(before) ? ' ' : '';
-  let heard = '';
+  let pending = '';                             // the guess shown at the end of the box, exactly as it was added
   rec.onresult = e => {
-    let interim = '';
+    let heard = '', guess = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      if (r.isFinal) heard += r[0].transcript; else interim += r[0].transcript;
+      if (r.isFinal) heard += r[0].transcript; else guess += r[0].transcript;
     }
-    $('chatInput').value = before + sep + heard + interim; autoGrow();
+    const box = $('chatInput');
+    let text = box.value;                        // the box as it is now: the customer's own edits stay
+    if (pending && text.endsWith(pending)) text = text.slice(0, -pending.length);
+    const join = words => (words && text && !/\s$/.test(text) ? ' ' : '') + words;
+    if (heard.trim()) text += join(heard.trim());
+    pending = guess.trim() ? join(guess.trim()) : '';
+    box.value = text + pending; autoGrow();
   };
   rec.onerror = e => { $('composerMsg').textContent = ['not-allowed', 'service-not-allowed'].includes(e.error) ? t('dictateDenied') : t('dictateFailed'); };
   rec.onend = () => { dictation = null; renderMic(); };
@@ -3351,6 +3391,13 @@ function toggleDictation() {
   renderMic();
 }
 
+function stopDictation() {                 // sending ends dictation: a late phrase never brings back what was sent
+  if (!dictation) return;
+  const rec = dictation;
+  rec.onresult = null; dictation = null;
+  try { rec.stop(); } catch { /* already stopped */ }
+  renderMic();
+}
 function renderShell() {
   renderAccountRow(); renderPinButton(); renderMic(); applyTheme();
   if ($('settingsDialog').open) showSettingsView(settingsView, { focus: false });

@@ -1057,3 +1057,5 @@ html[data-theme="dark"]{color-scheme:dark;--paper:#181715;--surface:#22201c;--su
   border-radius:var(--shell-radius-m);border:1px solid currentColor;background:transparent;color:inherit;font-size:var(--shell-text-m);
   font-weight:var(--shell-weight-strong)}
 .sidebar .sbList .sbError{padding:var(--shell-space-2) var(--sb-inset);color:var(--v-rail-fg)}
+.settingsSheet .setNotice{border-inline-start:4px solid var(--bad)}
+.settingsSheet .setNotice p{margin:var(--shell-space-1) 0}

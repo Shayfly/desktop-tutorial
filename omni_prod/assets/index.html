@@ -306,6 +306,7 @@
   </header>
   <div class="setBody" id="settingsBody">
     <section class="setView" data-view="main">
+      <div class="setCard setPad setNotice" id="deletionPendingMain" role="status" hidden></div>
       <button type="button" class="setCard setAccountRow" data-open="account"><span class="avatar" id="setAvatar" aria-hidden="true"></span><span class="setRowText"><span class="setStrong" id="setAccountName" dir="auto"></span><span class="setMuted" id="setAccountEmail" dir="auto"></span></span><svg class="setChev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"></path></svg></button>
       <div class="setCard setList">
           <button type="button" class="setRow" data-open="general"><svg class="setIcon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg><span class="setRowText" data-i18n="set_general"></span><svg class="setChev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"></path></svg></button>
@@ -392,6 +393,7 @@
       </div>
       <div class="setCard setPad">
         <h3 class="setGroupTitle" data-i18n="deleteTitle"></h3>
+        <div class="setNotice" id="deletionPendingData" hidden></div>
         <p class="setMuted" data-i18n="deleteLead"></p>
         <button type="button" class="setButton setDangerButton" id="deleteStart" data-open="delete" data-i18n="deleteStart"></button>
       </div>

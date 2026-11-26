@@ -19,7 +19,7 @@ FIXES = (ROOT / 'tests' / 'workspace_review_fixes_browser.cjs').read_text(encodi
 SHELL = (ROOT / 'tests' / 'platform_shell_local.cjs').read_text(encoding='utf-8')
 SIDEBAR = (ROOT / 'tests' / 'workspace_sidebar_local.cjs').read_text(encoding='utf-8')
 MENU_ROWS = ('M1', 'M5', 'M6', 'M7', 'M8', 'M9')
-SHELL_SCENARIOS = tuple(f'S{n}' for n in range(1, 12))
+SHELL_SCENARIOS = tuple(f'S{n}' for n in range(1, 15))
 
 
 def keys(block: str, text: str) -> set[str]:

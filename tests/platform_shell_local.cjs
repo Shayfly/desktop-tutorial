@@ -20,6 +20,9 @@
  *       store, check what is typed before sending, and never delete anything
  *   S10 WCAG 2.2 AA (axe-core) on the open menu, "+", and every settings screen, in Hebrew, English and Arabic, light and
  *       dark; nothing scrolls sideways at 320px with the largest text
+ *   S12 dictation writes at the end of the box as it is now (a hand edit stays) and stops when the message is sent
+ *   S13 a deletion request shows its date (90 days on) at the top of the settings on every visit, and can be cancelled
+ *   S14 "Files you uploaded" says so when a project's files could not be read, never "no files"
  *   S11 the shell's budget on a throttled phone (4x slower processor, 1.6 Mbit/s, 150 ms): first paint, sign-in to the
  *       first screen, no layout shift after load, and how long the menu, the settings and "+" take to open; the numbers
  *       are printed on every run (BUDGET below)
@@ -49,6 +52,9 @@ const FAULTS = {
   S8: ['app.js', "  $('exportBtn').addEventListener('click', downloadMyData);\n", ''],
   S9: ['app.js', "  if (next !== again) { settingsMsg('pwMsg', t('pwMismatch')); return; }\n", ''],
   S10: ['app.css', '', '\n.settingsSheet .setMuted, .settingsSheet .setGroupTitle { color: #a8a39a }'],
+  S12: ['app.js', "  if (e) e.preventDefault();\n  stopDictation();\n", "  if (e) e.preventDefault();\n"],
+  S13: ['app.js', "  closeSidebarMobile();\n  loadPendingDeletion();\n", "  closeSidebarMobile();\n"],
+  S14: ['app.js', "      failed = e;\n", ''],
   S11: ['app.js', "  syncSidebar();$('sbCollapse').focus();\n", "  syncSidebar();for(const until=performance.now()+900;performance.now()<until;);$('sbCollapse').focus();\n"],
 };
 // the shell's budget on the throttled phone profile of S11, in milliseconds (CLS is unitless)
@@ -365,6 +371,78 @@ const SCENARIOS = {
       } finally { await page.close(); }
     }
     assert.deepEqual(failures, [], 'WCAG 2.2 AA and no sideways scroll');
+  },
+  async S12(browser, fault) {
+    // the reviewer's probe (rs_scripts/dictation_probe.cjs) as a test: results accumulate as the browser sends them
+    const fake = () => {
+      window.SpeechRecognition = class { constructor() { window.__rec = this; } start() {} stop() { this.onend && this.onend(); } };
+      window.__say = (text, final) => {
+        const r = window.__rec; const alt = [{ transcript: text }]; alt.isFinal = final;
+        r.__results = r.__results || []; if (final) r.__results.push(alt);
+        const results = final ? r.__results : [...r.__results, alt];
+        r.onresult && r.onresult({ resultIndex: final ? r.__results.length - 1 : r.__results.length, results });
+      };
+    };
+    const { page } = await open(browser, fault, { initScript: fake });
+    try {
+      await page.locator('#micBtn').click();
+      await page.evaluate(() => window.__say('build me a bakery site', true));
+      assert.equal(await page.inputValue('#chatInput'), 'build me a bakery site');
+      await page.locator('#chatInput').fill('build me a bakery site with a menu');      // a hand edit while listening
+      await page.evaluate(() => window.__say(' and prices', false));
+      assert.equal(await page.inputValue('#chatInput'), 'build me a bakery site with a menu and prices', 'a guess is shown at the end');
+      await page.evaluate(() => window.__say(' and prices', true));
+      assert.equal(await page.inputValue('#chatInput'), 'build me a bakery site with a menu and prices', 'the hand edit stays');
+      await page.locator('#chatSend').click();
+      await page.waitForTimeout(800);
+      assert.equal(await page.getAttribute('#micBtn', 'aria-pressed'), 'false', 'sending stops dictation');
+      // the development server cannot start a project (no durable store), so this send fails and gives the words back
+      // to the box, as it must; what matters here is that a phrase heard after the send is never added
+      const atSend = await page.inputValue('#chatInput');
+      await page.evaluate(() => window.__say(' thanks', true));
+      const after = await page.inputValue('#chatInput');
+      assert.ok(!after.includes('thanks'), `nothing heard after the send is written (${after})`);
+      assert.equal(after, atSend, 'the box is left as the send left it');
+    } finally { await page.close(); }
+  },
+  async S13(browser, fault) {
+    // the owner, 2026-11-26: deleted 90 days after the request, the date said on every visit, a cancel. The development
+    // server has no durable identity store, so its two answers are given here; the routes are tested in Python.
+    const { page } = await open(browser, fault);
+    let pending = { request_id: 'ipr_x', status: 'REQUESTED', requested_at: '2026-11-26T10:00:00+00:00', scheduled_for: '2027-02-24T10:00:00+00:00', deleted: false };
+    await page.route('**/api/v28/me/deletion-request', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ pending }) }));
+    await page.route('**/api/v28/me/deletion-request/cancel', r => { pending = null; return r.fulfill({ contentType: 'application/json', body: '{"cancelled":true}' }); });
+    try {
+      await settings(page);
+      await page.waitForTimeout(300);
+      const notice = await page.locator('#deletionPendingMain').innerText();
+      assert.match(notice, /החשבון יימחק ב-24 בפברואר 2027/, `the date, on the settings' first screen (${notice})`);
+      assert.match(notice, /אפשר לבטל/);
+      await page.locator('#deletionPendingMain button').click();
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator('#deletionPendingMain').isHidden(), true, 'cancelled: the notice goes');
+      await page.locator('#settingsDialog [data-view="main"] [data-open="data"]').click();
+      assert.equal(await page.locator('#deleteStart').isVisible(), true, 'and a new request can be made');
+    } finally { await page.close(); }
+  },
+  async S14(browser, fault) {
+    // "Files you uploaded" never says "no files" when a project's files could not be read
+    const { page } = await open(browser, fault);
+    await page.route('**/api/v28/projects/*/attachments', async r => {
+      const id = decodeURIComponent(new URL(r.request().url()).pathname.split('/')[4]);
+      const title = await page.evaluate(pid => (S.projects.find(p => p.id === pid) || {}).title, id).catch(() => '');
+      return title === 'נכשל' ? r.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
+        : r.fulfill({ contentType: 'application/json', body: JSON.stringify({ attachments: [] }) });
+    });
+    try {
+      await projects(page, ['נכשל', 'תקין']);
+      await settings(page, 'storage');
+      await page.waitForTimeout(400);
+      const msg = await page.locator('#filesMsg').innerText();
+      assert.match(msg, /חלק מהקבצים לא נטענו/, `a failed read is said (${msg})`);
+      assert.doesNotMatch(msg, /עוד לא העליתם/, 'never "no files"');
+      assert.equal(await page.locator('#filesMsg button').count(), 1, 'with a way to try again');
+    } finally { await page.close(); }
   },
   async S11(browser, fault) {
     const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
