@@ -1932,7 +1932,7 @@ def _discovery_view(row, lang: str) -> dict:
     brief = row.brief
     group, questions = d.panel_group(brief)        # warehouse 113: the chat's own next question, one source
     answered = []
-    for q in d.QUESTIONS:
+    for q in d.QUESTIONS + d.GAME_QUESTIONS:       # warehouse 134: a game's answers are shown as answered too
         f = brief.fields.get(q.field)
         if f:
             answered.append({**q.to_dict(lang), 'value': f['value'], 'value_label': d._label(q, f['value'], lang),

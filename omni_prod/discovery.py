@@ -72,6 +72,7 @@ GROUP_TITLES = {
     'content': ('מסכים ותוכן', 'Screens and content'),
     'rules': ('כללים עסקיים', 'Business rules'),
     'design': ('עיצוב ומיתוג', 'Design and brand'),
+    'game': ('המשחק', 'The game'),                 # warehouse 134: a game brief asks only these (GAME_QUESTIONS)
 }
 
 IMAGE_KINDS = ('person', 'product', 'place', 'logo', 'other')
@@ -254,6 +255,108 @@ QUESTIONS: tuple[Question, ...] = (
     *IMAGE_QUESTIONS,
 )
 BY_ID = {q.id: q for q in QUESTIONS}
+
+# ---- warehouse 134: a 2D browser game ----------------------------------------
+# A game is not a site: its brief holds the game's own fields and none of a site's (output_profile's game profile
+# forbids them). The conversation asks what the player does, how one wins and who it is for -- one question at a
+# time, never a site question. `product` marks the brief as a game's; the builder reads the rest
+# (game_builder.request_text). The kinds are the game kit's (game_kit.schema.KINDS).
+GAME_PRODUCT = 'game'
+GAME_WIN_USUAL = 'usual'          # "choose for me": the usual goal of the kind of game the customer chose
+GAME_FIELDS = ('product', 'game_lang', 'game_play', 'game_win', 'game_audience')
+GAME_LANGS = ('he', 'ar', 'en')
+GAME_QUESTIONS = (
+    Question('game_play', 'game_play', 'game', 'מה עושים במשחק?', 'What does the player do in the game?',
+             'לפי זה נבנה את המשחק: איך זזים, מה אוספים וממה נזהרים.',
+             'This decides the game: how the player moves, what they collect and what they avoid.',
+             options=(_o('platformer', 'קופצים בין משטחים, אוספים מטבעות ומגיעים לדגל',
+                         'Jump between platforms, collect coins and reach the flag'),
+                      _o('shooter', 'יורים באויבים שמגיעים מלמעלה', 'Shoot the enemies that come from above'),
+                      _o('match', 'מחליפים אבנים צבעוניות ויוצרים שורות של שלוש', 'Swap coloured stones to make rows of three'),
+                      _o('runner', 'רצים בלי לעצור וקופצים מעל מכשולים', 'Run without stopping and jump over obstacles')),
+             recommended='platformer'),
+    Question('game_win', 'game_win', 'game', 'איך מנצחים במשחק? כתבו במשפט אחד.', 'How does the player win? One sentence.',
+             'זה מה שהמשחק יגיד לשחקן בהתחלה ובסוף, ולפי זה ייקבע מתי השלב נגמר.',
+             'This is what the game tells the player at the start and at the end, and it decides when a level ends.',
+             kind='text', recommended=GAME_WIN_USUAL),
+    Question('game_audience', 'game_audience', 'game', 'למי המשחק מיועד?', 'Who is the game for?',
+             'לפי זה נקבע את הקושי, את הקצב ואת המילים במשחק.', 'This sets the difficulty, the pace and the words in the game.',
+             options=(_o('kids', 'ילדים', 'Children'), _o('family', 'כל המשפחה', 'The whole family'),
+                      _o('adults', 'מבוגרים', 'Adults')),
+             recommended='family'),
+)
+BY_ID.update({q.id: q for q in GAME_QUESTIONS})
+
+# What a game request already says (source = message): the kind only when exactly one kind is named; the audience when
+# children are named. Anything else is asked.
+_GAME_KIND_CUES = (
+    ('platformer', r'פלטפורמ|לקפוץ|קפיצות|platform|jump'),
+    ('shooter', r'יריות|לירות|יורה|חללית|חלליות|shoot|space ?ship|invaders'),
+    ('match', r'התאמה|להתאים|שלוש בשורה|שלושה בשורה|ממתקים|match[- ]?3|match three|candy|puzzle|פאזל'),
+    ('runner', r'ריצה אינסופית|ריצה בלי סוף|לרוץ|רץ בלי|runner|endless run'),
+)
+_GAME_KIDS = r'ילדים|לילד|לילדה|לנכד|לנכדה|לבן שלי|לבת שלי|kids|children|for my (?:son|daughter)'
+
+
+def is_game(brief: 'Brief') -> bool:
+    """A game's brief (warehouse 134): marked by its `product` field when the conversation started it."""
+    return (brief.fields.get('product') or {}).get('value') == GAME_PRODUCT
+
+
+def start_game(prompt: str, lang: str) -> 'Brief':
+    """The brief of a game request: the game's own fields only. Never `start`: that reads a site's fields (colours,
+    audience, sign-in, personal data) from the request. An unknown language raises; nothing is defaulted."""
+    if lang not in GAME_LANGS:
+        raise ValueError(f'a game is written in one of {GAME_LANGS}, not {lang!r}')
+    known = {'product': {'value': GAME_PRODUCT, 'source': 'message', 'question_id': 'product', 'confidence': 'stated'},
+             'game_lang': {'value': lang, 'source': 'message', 'question_id': 'game_lang', 'confidence': 'stated'}}
+    text = prompt or ''
+    kinds = [k for k, cue in _GAME_KIND_CUES if re.search(cue, text, re.I)]
+    if len(kinds) == 1:
+        known['game_play'] = {'value': kinds[0], 'source': 'message', 'question_id': 'game_play', 'confidence': 'stated'}
+    if re.search(_GAME_KIDS, text, re.I):
+        known['game_audience'] = {'value': 'kids', 'source': 'message', 'question_id': 'game_audience',
+                                  'confidence': 'stated'}
+    return Brief(text.strip(), GUIDED, known, [], {})
+
+
+_GAME_AUDIENCE_CUES = (('kids', _GAME_KIDS + r'|ילד|ילדות|ילדה|kid|child'),
+                       ('family', r'משפחה|כולם|כל הגילאים|family|everyone|all ages'),
+                       ('adults', r'מבוגרים|מבוגר|בוגרים|adult|grown'))
+_GAME_DELEGATE = r'תחליט|תבחרו|תבחר אתה|בחרו עבורי|לא משנה|you decide|your call|up to you|choose for me'
+
+
+def game_answer_from_text(q: 'Question', text: str) -> str | None:
+    """A typed answer to one game question: a choice only when the words name exactly one option (or delegate the
+    choice); the win sentence as written. None when the words name no option or several -- the question is asked again,
+    never guessed."""
+    t = (text or '').strip()
+    if not t:
+        return None
+    if q.kind == 'text':
+        return DELEGATE if re.fullmatch(r'\W*(?:' + _GAME_DELEGATE + r')\W*', t, re.I) else t[:300]
+    if re.search(_GAME_DELEGATE, t, re.I):
+        return DELEGATE
+    cues = {'game_play': _GAME_KIND_CUES, 'game_audience': _GAME_AUDIENCE_CUES}.get(q.id, ())
+    named = {v for v, cue in cues if re.search(cue, t, re.I)}
+    named |= {o.value for o in q.options if o.he in t or o.en.lower() in t.lower()}
+    return named.pop() if len(named) == 1 else None
+
+
+def game_change_from_text(brief: 'Brief', text: str) -> 'Brief':
+    """A message to a game whose questions are all answered: it changes the kind or the audience only when it names
+    exactly one, and the win sentence when it says how one wins. Anything else changes nothing (the summary is shown
+    again). Returns a new Brief."""
+    new = Brief.from_dict(json.loads(json.dumps(brief.to_dict())))
+    t = (text or '').strip()
+    for qid, cues in (('game_play', _GAME_KIND_CUES), ('game_audience', _GAME_AUDIENCE_CUES)):
+        named = {v for v, cue in cues if re.search(cue, t, re.I)}
+        if len(named) == 1:
+            new.fields[qid] = {'value': named.pop(), 'source': 'message', 'question_id': qid, 'confidence': 'stated'}
+    if re.search(r'מנצח|לנצח|ניצחון|\bwins?\b|winning', t, re.I):
+        new.fields['game_win'] = {'value': t[:300], 'source': 'message', 'question_id': 'game_win',
+                                  'confidence': 'stated'}
+    return new
 
 # ---- what the request already says (source = message) ----------------------
 _RULES: tuple[tuple[str, str, str, str], ...] = (
@@ -678,6 +781,8 @@ def _settle_image(before: 'Brief', new: 'Brief', answers: Mapping[str, str]) -> 
 
 
 def pending(brief: Brief) -> list[Question]:
+    if is_game(brief):                       # warehouse 134: a game's brief is asked the game's questions only
+        return [q for q in GAME_QUESTIONS if q.field not in brief.fields and q.id not in brief.skipped]
     vals = _ctx(brief)
     return [q for q in QUESTIONS if q.field not in brief.fields and q.id not in brief.skipped and q.ask_if(vals)]
 
@@ -694,6 +799,9 @@ def panel_group(brief: Brief, limit: int = 4) -> tuple[str | None, list[Question
 
 def next_group(brief: Brief, limit: int = 4) -> tuple[str | None, list[Question]]:
     """The next small group: contradictions first, then the group order."""
+    if is_game(brief):                       # warehouse 134: the game's questions, in their order
+        todo = pending(brief)
+        return ('game', todo[:limit]) if todo else (None, [])
     todo = pending(brief)
     urgent = [q for q in todo if q.id == 'access_scope']
     if urgent:
@@ -1135,8 +1243,35 @@ def requirements_text(brief: Brief) -> str:
     return '\n'.join(lines)
 
 
+def game_summary(brief: Brief, lang: str = 'he') -> dict:
+    """Warehouse 134: the approval screen's understanding of a GAME -- the same keys as summary(), with the game's own
+    answers only (never a site's sign-in, personal data or visitor-data lines)."""
+    he = lang != 'en'
+
+    def item(q):
+        f = brief.fields.get(q.field)
+        if not f:
+            return None
+        value = f['value']
+        if q.field == 'game_win' and value == GAME_WIN_USUAL:
+            value = 'כמו שמקובל במשחק כזה' if he else 'the usual way for this kind of game'
+        return {'field': q.field, 'question': q.he if he else q.en, 'value': _label(q, value, lang),
+                'source': f['source']}
+    sections = {'game': [x for x in (item(q) for q in GAME_QUESTIONS) if x]}
+    included = (['נפתח בטלפון ובמחשב, בלי להתקין כלום', 'בטלפון: כפתורים על המסך', 'במחשב: המקלדת'] if he else
+                ['Opens on the phone and the computer, nothing to install', 'On a phone: buttons on the screen',
+                 'On a computer: the keyboard'])
+    return {'goal': brief.prompt[:200], 'sections': sections,
+            'group_titles': {'game': GROUP_TITLES['game'][0 if he else 1]},
+            'included': included, 'excluded': [],
+            'assumptions': [x for x in sections['game'] if x['source'] in ('delegated', 'default')],
+            'semantic_review': [], 'contradictions': [], 'complete': complete(brief)}
+
+
 def summary(brief: Brief, lang: str = 'he') -> dict:
     """Plain-language understanding for the approval screen (§5)."""
+    if is_game(brief):
+        return game_summary(brief, lang)
     v = brief.values()
     he = lang != 'en'
 

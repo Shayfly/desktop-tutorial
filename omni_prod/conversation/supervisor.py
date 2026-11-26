@@ -405,7 +405,55 @@ _PRIVACY_ROW = {'he': ('מידע מהמבקרים', 'האתר לא שומר שו
                 'ar': ('بيانات الزوار', 'الموقع لا يحفظ أي معلومات من الزوار', False)}
 
 
+# Warehouse 134: what the conversation says about a game, in the customer's words (no machinery word). One question
+# per turn, the game's own questions (discovery.GAME_QUESTIONS), and a summary the customer approves.
+_GAME_TXT = {
+    'he': {'intro': 'נבנה משחק שנפתח בטלפון ובמחשב, בלי להתקין כלום.',
+           'unclear': 'לא הבנתי את התשובה.',
+           'summary': 'זה המשחק שנבנה: {play}. איך מנצחים: {win}. למי: {audience}. בטלפון משחקים בכפתורים על המסך, '
+                      'ובמחשב במקלדת.',
+           'approve': 'אם הכול נכון, אשרו ונבנה אותו. כדי לשנות משהו, כתבו מה לשנות.',
+           'usual': 'כמו שמקובל במשחק כזה',
+           'separate': 'משחק בונים בפרויקט נפרד. הבקשה שלכם כאן נשארת כמו שהיא; כדי לבנות משחק, פתחו פרויקט חדש וכתבו '
+                       'בו מה המשחק.',
+           'language': 'משחק בשפה הזו עוד לא. כן: משחק בעברית, בערבית או באנגלית. כתבו לי באחת מהן מה המשחק.',
+           'not_ready': 'לפני שבונים, חסרה עוד תשובה אחת.',
+           'stale': 'הבקשה השתנתה מאז שהוצג הסיכום, ולכן לא התחלנו לבנות. זה הסיכום העדכני:',
+           'not_open': 'אישרתם את המשחק, והוא נשמר כמו שהוא. את הבנייה של משחק עוד אי אפשר להתחיל מהשיחה. כן: אתר או '
+                       'אפליקציה שנפתחים בטלפון ובמחשב, ואותם אפשר לבנות כבר עכשיו.',
+           'building': 'אישרתם. אנחנו בונים את המשחק עכשיו. לפני שנראה לכם אותו, נשחק בו בעצמנו בטלפון ובמחשב.'},
+    'en': {'intro': 'We will build a game that opens on the phone and the computer, nothing to install.',
+           'unclear': 'I did not understand the answer.',
+           'summary': 'This is the game we will build: {play}. How to win: {win}. Who it is for: {audience}. On a phone '
+                      'it is played with buttons on the screen, and on a computer with the keyboard.',
+           'approve': 'If it is all right, approve it and we build it. To change something, write what to change.',
+           'usual': 'the usual way for this kind of game',
+           'separate': 'A game is built in a project of its own. Your request here stays as it is; to build a game, open '
+                       'a new project and write in it what the game is.',
+           'language': 'A game in this language, not yet. Yes: a game in Hebrew, Arabic or English. Tell me in one of '
+                       'them what the game is.',
+           'not_ready': 'Before we build, one more answer is missing.',
+           'stale': 'The request changed after the summary was shown, so nothing was built. This is the current summary:',
+           'not_open': 'You approved the game and it is saved as it is. Building a game cannot be started from the '
+                       'conversation yet. Yes: a site or an app that opens on the phone and the computer, and those can '
+                       'be built right now.',
+           'building': 'Approved. We are building the game now. Before we show it to you, we play it ourselves on a phone '
+                       'and a computer.'},
+}
+
+
+# A typed approval of a game's summary ("אם הכול נכון, אשרו"): the whole message is a yes. Anything longer is read
+# as a change to the game (discovery.game_change_from_text), never as an approval.
+_GAME_APPROVE = re.compile(r'\W*(?:(?:אני\s+)?(?:מאשר|מאשרת|מאשרים)|אישור|מאושר|כן|נכון|בדיוק|יאללה|approved?|yes|ok(?:ay)?|'
+                           r'correct)(?:\s+(?:לבנות|תבנו|תבנה|build it|go))?\W*', re.I)
+
+
 class ConversationSupervisor:
+    # Warehouse 134: the durable admission of an approved game's build (project_id, account_id, prompt,
+    # brief_revision, brief_fingerprint) -> {'build_id': ...}. None: no game build can be admitted here, and
+    # approve_game says so in words instead of a button that leads nowhere.
+    game_admission = None
+
     def __init__(self, *, briefs, store, gateway=None, architect: ChiefArchitect | None = None, credits: int | None = None,
                  budget_usd: Decimal = Decimal('0.50'), context=None, worker_interpreter=None,
                  reservations=None, enqueue=None, admission=None, credits_from_plan: bool = False):
@@ -565,6 +613,8 @@ class ConversationSupervisor:
         A changed brief is a new revision with a new fingerprint: an older approval no longer matches it."""
         if row is None:
             return row
+        if d.is_game(row.brief):
+            return row                   # warehouse 134: a game's brief holds the game's fields, never a site's facts
         row = self._collected_skeleton(project_id, account_id, row)
         brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
         if not d.note_customer_texts(brief, d.customer_messages(self._messages(project_id))):
@@ -755,8 +805,13 @@ class ConversationSupervisor:
             intent = 'attachment'
         if intent == 'attachment' and row is not None and not ctx.get('latest_version_id') and _bindable_images(attachments):
             intent = 'requirements'   # an image alone, before anything was built, is part of the request: never dropped
+        game = self._game_turn(project_id, account_id, row, message, answers or {}, lang)   # warehouse 134
+        if game is not None:
+            intent = 'game'
         turn = Turn(intent, lang, '')
-        if intent == 'attachment':
+        if game is not None:
+            turn = game
+        elif intent == 'attachment':
             turn.brief_row = row
             turn.reply = T['attached_only'].format(n=T['images'](len(attachments)))
         elif intent in ('answer', 'requirements'):
@@ -839,6 +894,10 @@ class ConversationSupervisor:
         """Gate 1: the customer approves THIS spec (by fingerprint). Only now is a plan made; the separate verifier
         checks it before the customer sees it; then gate 2 shows the exact cost next to the range said earlier."""
         from ..intake import approval_flow as AF
+        latest = self.briefs.latest(project_id)
+        if latest is not None and d.is_game(latest.brief):     # warehouse 134: a game is approved as a game
+            return self.approve_game(project_id=project_id, account_id=account_id, brief_fingerprint=brief_fingerprint,
+                                     request_key=request_key, lang=lang)
         row = self._collected(project_id, account_id, self.briefs.latest(project_id))
         lang = lang or language_of(row.brief.prompt if row else 'שלום')
         t, T = AF.text(lang), _TXT['he' if lang == 'he' else 'en']
@@ -1171,6 +1230,137 @@ class ConversationSupervisor:
         turn = Turn('requirements', lang, routing.not_yet(lang), row, [])
         turn.unsupported = family
         turn.actions.append({'type': 'describe_web_instead', 'family': family})
+        return turn
+
+    # ------------------------------------------------------------- warehouse 134: a 2D browser game
+    @staticmethod
+    def _game_text(lang):
+        return _GAME_TXT['he' if lang == 'he' else 'en']
+
+    def _game_summary(self, brief, lang) -> str:
+        G = self._game_text(lang)
+        v = brief.values()
+
+        def label(qid, value):
+            q = d.BY_ID[qid]
+            return next(((o.he if lang == 'he' else o.en) for o in q.options if o.value == value), value)
+        win = v.get('game_win')
+        return G['summary'].format(play=label('game_play', v.get('game_play')),
+                                   win=G['usual'] if win == d.GAME_WIN_USUAL else win,
+                                   audience=label('game_audience', v.get('game_audience')))
+
+    def _game_ask(self, row, lang, lead: str = '') -> Turn:
+        """The turn after a game brief changed: its one open question, or its summary with the approval action."""
+        G = self._game_text(lang)
+        open_qs = d.pending(row.brief)
+        if open_qs:
+            q = open_qs[0]
+            reply = ' '.join(x for x in (lead, q.he if lang == 'he' else q.en) if x)
+            turn = Turn('requirements', lang, reply, row, [q])
+        else:
+            turn = Turn('requirements', lang, ' '.join(x for x in (lead, self._game_summary(row.brief, lang),
+                                                                    G['approve']) if x), row, [])
+            turn.actions.append({'type': 'approve_game_build', 'brief_revision': row.revision,
+                                 'brief_fingerprint': row.fingerprint})
+        turn.interpretation = {'product': d.GAME_PRODUCT}
+        return turn
+
+    def _game_turn(self, project_id, account_id, row, message, answers, lang) -> Turn | None:
+        """Warehouse 134 (released by the owner 2026-11-23): a game request is a game, never an interview for a site.
+        A new request whose family's profile is built by canvas_game_v1 starts a GAME brief (discovery.start_game: the
+        game's fields only) and is asked the game's questions -- what the player does, how one wins, who it is for --
+        one per turn; a complete brief is summarized with one approval action. Deterministic: no interpreter, no model,
+        no cost. A project that already holds a site's or an app's brief is never turned into a game: an explicit
+        request for a game there is answered with the way to a game (a project of its own), and the brief is untouched.
+        None: not a game; the conversation goes on as before."""
+        from ..intake.families import classify_family, requested_family
+        from ..output_profile import BUILDER_GAME_V1, route
+        G = self._game_text(lang)
+        if row is not None and not d.is_game(row.brief):
+            if message and not answers and requested_family(message) == 'game':
+                turn = Turn('requirements', lang, G['separate'], row, [])
+                turn.interpretation = {'product': d.GAME_PRODUCT, 'game_elsewhere': True}
+                return turn
+            return None
+        if row is None:
+            if not message or answers:
+                return None
+            profile = route(classify_family(message)).profile     # an unknown family raises here, never defaults
+            if profile is None or profile.builder != BUILDER_GAME_V1:
+                return None
+            if lang not in d.GAME_LANGS:
+                turn = Turn('requirements', lang, G['language'], None, [])
+                turn.interpretation = {'product': d.GAME_PRODUCT, 'language_refused': lang}
+                return turn
+            brief = d.start_game(self._whole_request(project_id, message), lang)
+            row = self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=0,
+                                   request_key=None)
+            return self._game_ask(row, lang, G['intro'])
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        lead = ''
+        if answers:
+            game_ids = {q.id for q in d.GAME_QUESTIONS}
+            brief = d.answer(brief, {k: v for k, v in answers.items() if k in game_ids})
+        elif message:
+            open_qs = d.pending(brief)
+            awaiting = self._awaiting(project_id)
+            # the question the last turn showed; else the first open one (every game reply that leaves one open says it)
+            asked = next((q for q in open_qs if q.id in awaiting), open_qs[0] if open_qs else None)
+            if asked is not None:
+                value = d.game_answer_from_text(asked, message)
+                if value is None:
+                    lead = G['unclear']
+                else:
+                    brief = d.answer(brief, {asked.id: value})
+            elif (classify_intent(message, has_version=False, has_brief=True) == 'approve'
+                  or _GAME_APPROVE.fullmatch(message)):
+                return self._game_build_turn(project_id, account_id, row, row.fingerprint, lang)   # "מאשר" typed
+            else:
+                brief = d.game_change_from_text(brief, message)
+        if brief.fingerprint() != row.fingerprint:
+            row = self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
+                                   expected_revision=row.revision, request_key=None)
+        return self._game_ask(row, lang, lead)
+
+    def approve_game(self, *, project_id: str, account_id: str, brief_fingerprint: str, request_key: str | None = None,
+                     lang: str | None = None) -> Turn:
+        """Warehouse 134: the customer approves THIS game brief (by fingerprint). Its build request (game_builder.
+        request_text) is admitted through `game_admission`; with none, the reply says that a game's build cannot be
+        started yet -- never a button that leads nowhere, never a site build."""
+        row = self.briefs.latest(project_id)
+        if row is None or not d.is_game(row.brief):
+            raise ValueError('approve_game: this project holds no game brief')
+        lang = lang or row.brief.values().get('game_lang') or 'he'
+        current = row.complete and brief_fingerprint == row.fingerprint
+        self.store.add_message(project_id=project_id, account_id=account_id, role='customer',
+                               content='אישרתי את המשחק' if lang == 'he' else 'I approved the game',
+                               brief_revision=row.revision, request_key=request_key,
+                               interpretation={'label': True, **({'game_approved': row.fingerprint} if current else
+                                                                 {'game_approval_refused': brief_fingerprint})})
+        turn = self._game_build_turn(project_id, account_id, row, brief_fingerprint, lang)
+        self._finish(project_id, account_id, turn, request_key)
+        return turn
+
+    def _game_build_turn(self, project_id, account_id, row, brief_fingerprint, lang) -> Turn:
+        """The approval of a game brief: only a complete brief, only the revision the customer saw. Admitted through
+        `game_admission`, or said plainly that a game's build cannot be started yet."""
+        from .. import game_builder as GB
+        G = self._game_text(lang)
+        if not row.complete:
+            return self._game_ask(row, lang, G['not_ready'])
+        if brief_fingerprint != row.fingerprint:
+            return self._game_ask(row, lang, G['stale'])
+        prompt = GB.request_text(row.brief)
+        turn = Turn('approve_game', lang, '', row, [])
+        if self.game_admission is None:
+            turn.reply = G['not_open']
+            turn.interpretation = {'product': d.GAME_PRODUCT, 'game_build': 'not_admitted',
+                                   'reason': 'no game build admission in this deployment'}
+            return turn
+        admitted = self.game_admission(project_id=project_id, account_id=account_id, prompt=prompt,
+                                       brief_revision=row.revision, brief_fingerprint=row.fingerprint)
+        turn.reply = G['building']
+        turn.interpretation = {'product': d.GAME_PRODUCT, 'game_build': admitted['build_id']}
         return turn
 
     def _requirements(self, project_id, account_id, row, message, answers, request_key, lang, T, attachments=()) -> Turn:
