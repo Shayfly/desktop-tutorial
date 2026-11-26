@@ -90,7 +90,7 @@
   },
   {
    "id": "NC5",
-   "what": "warehouse 134: game_probe stops checking the on-screen buttons, and a phone game without buttons is shown",
+   "what": "warehouse 134: game_probe stops checking the on-screen buttons, so a phone game without buttons is no longer named as such (the build still fails on the ignored tap; the customer is not told the buttons are missing)",
    "mutations": [
     {
      "file": "omni_prod/game_kit/probe.py",
