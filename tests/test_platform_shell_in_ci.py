@@ -19,7 +19,7 @@ FIXES = (ROOT / 'tests' / 'workspace_review_fixes_browser.cjs').read_text(encodi
 SHELL = (ROOT / 'tests' / 'platform_shell_local.cjs').read_text(encoding='utf-8')
 SIDEBAR = (ROOT / 'tests' / 'workspace_sidebar_local.cjs').read_text(encoding='utf-8')
 MENU_ROWS = ('M1', 'M5', 'M6', 'M7', 'M8', 'M9')
-SHELL_SCENARIOS = tuple(f'S{n}' for n in range(1, 11))
+SHELL_SCENARIOS = tuple(f'S{n}' for n in range(1, 12))
 
 
 def keys(block: str, text: str) -> set[str]:
@@ -50,6 +50,10 @@ class TheShellScenariosRun(unittest.TestCase):
         self.assertEqual(keys('FAULTS', SHELL), set(SHELL_SCENARIOS))
         self.assertIn('also passes with its fault: it proves nothing', SHELL)
         self.assertIn('mutation anchor missing', SHELL)            # a fault whose line is gone is not counted as caught
+
+    def test_the_shell_measures_its_budget_on_a_throttled_phone(self):
+        self.assertIn("await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });", SHELL)
+        self.assertIn('const BUDGET = { firstPaint: 3000, signInToFirstScreen: 4000, layoutShift: 0.1, openMenu: 400, openSettings: 400, openPlus: 300 };', SHELL)
 
     def test_the_shell_checks_wcag_in_three_languages_and_both_looks(self):
         self.assertIn("['he', 'light', 390], ['en', 'dark', 390], ['ar', 'light', 1440], ['he', 'dark', 1440]", SHELL)

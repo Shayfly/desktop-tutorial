@@ -20,6 +20,9 @@
  *       store, check what is typed before sending, and never delete anything
  *   S10 WCAG 2.2 AA (axe-core) on the open menu, "+", and every settings screen, in Hebrew, English and Arabic, light and
  *       dark; nothing scrolls sideways at 320px with the largest text
+ *   S11 the shell's budget on a throttled phone (4x slower processor, 1.6 Mbit/s, 150 ms): first paint, sign-in to the
+ *       first screen, no layout shift after load, and how long the menu, the settings and "+" take to open; the numbers
+ *       are printed on every run (BUDGET below)
  *
  * Needs: playwright, axe-core (AXE_PATH), the development server (see workspace_sidebar_local.cjs).
  */
@@ -46,7 +49,10 @@ const FAULTS = {
   S8: ['app.js', "  $('exportBtn').addEventListener('click', downloadMyData);\n", ''],
   S9: ['app.js', "  if (next !== again) { settingsMsg('pwMsg', t('pwMismatch')); return; }\n", ''],
   S10: ['app.css', '', '\n.settingsSheet .setMuted, .settingsSheet .setGroupTitle { color: #a8a39a }'],
+  S11: ['app.js', "  syncSidebar();$('sbCollapse').focus();\n", "  syncSidebar();for(const until=performance.now()+900;performance.now()<until;);$('sbCollapse').focus();\n"],
 };
+// the shell's budget on the throttled phone profile of S11, in milliseconds (CLS is unitless)
+const BUDGET = { firstPaint: 3000, signInToFirstScreen: 4000, layoutShift: 0.1, openMenu: 400, openSettings: 400, openPlus: 300 };
 
 async function open(browser, fault, { lang = 'he', width = 390, height = 844, scheme = 'light', initScript } = {}) {
   const page = await browser.newPage({ baseURL, viewport: { width, height }, colorScheme: scheme, acceptDownloads: true });
@@ -105,6 +111,10 @@ const SCENARIOS = {
       await page.waitForTimeout(200);
       assert.equal(await page.locator('#settingsDialog').evaluate(d => d.open), true, 'the account row opens the settings');
       assert.equal(await page.locator('#settingsTitle').textContent(), 'הגדרות');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#settingsDialog').evaluate(d => d.open), false, 'Escape closes the settings');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'mobileMenuBtn', 'and the focus returns to the menu button');
+      assert.equal(await page.locator('a.skip').getAttribute('href'), '#main', 'a skip link leads to the content');
       assert.deepEqual(errors, []);
     } finally { await page.close(); }
   },
@@ -355,6 +365,57 @@ const SCENARIOS = {
       } finally { await page.close(); }
     }
     assert.deepEqual(failures, [], 'WCAG 2.2 AA and no sideways scroll');
+  },
+  async S11(browser, fault) {
+    const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    try {
+      await page.addInitScript(() => {
+        try { localStorage.setItem('148ai_lang', 'he'); } catch (e) { /* private mode */ }
+        window.__cls = 0;
+        new PerformanceObserver(list => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; })
+          .observe({ type: 'layout-shift', buffered: true });
+      });
+      if (fault) {
+        const [file, from, to] = FAULTS[fault];
+        await page.route(`**/assets/${file}*`, async route => {
+          const response = await route.fetch();
+          const body = await response.text();
+          assert.equal(body.split(from).length, 2, `${fault}: mutation anchor missing`);
+          await route.fulfill({ response, body: body.replace(from, to) });
+        });
+      }
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Network.enable');
+      await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6 * 1024 * 1024 / 8, uploadThroughput: 750 * 1024 / 8 });
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      await page.goto('/');
+      await page.locator('#email').waitFor();
+      const firstPaint = await page.evaluate(() => (performance.getEntriesByName('first-contentful-paint')[0] || {}).startTime || Infinity);
+      await page.locator('#email').fill(`budget-${Date.now()}@example.test`);
+      await page.locator('#password').fill('local-shell-test-only');
+      const signedIn = Date.now();
+      await page.locator('#registerBtn').click();
+      await page.locator('.welcomeChat h2.greeting').waitFor();
+      const signInToFirstScreen = Date.now() - signedIn;
+      await page.waitForTimeout(1500);                       // the project list and the balance settle
+      const layoutShift = await page.evaluate(() => window.__cls);
+      // from the tap to the first frame that shows the result, measured inside the page
+      const open = (selector, shown) => page.evaluate(async ([sel, done]) => {
+        const start = performance.now();
+        document.querySelector(sel).click();
+        await new Promise(resolve => { const tick = () => (document.querySelector(done) ? requestAnimationFrame(() => resolve()) : requestAnimationFrame(tick)); tick(); });
+        return performance.now() - start;
+      }, [selector, shown]);
+      const openMenu = await open('#mobileMenuBtn', '#workspaceView.sb-open');
+      const openSettings = await open('#sbAccount', '#settingsDialog[open]');
+      await page.keyboard.press('Escape');
+      const openPlus = await open('#plusBtn', '#plusMenu:not([hidden])');
+      const measured = { firstPaint, signInToFirstScreen, layoutShift, openMenu, openSettings, openPlus };
+      console.log(`::notice title=shell budget::${fault ? 'with its fault: ' : ''}${Object.entries(measured).map(([k, v]) => `${k} ${k === 'layoutShift' ? v.toFixed(3) : Math.round(v) + 'ms'} (budget ${BUDGET[k]})`).join(', ')}`);
+      const over = Object.entries(measured).filter(([k, v]) => !(v <= BUDGET[k])).map(([k, v]) => `${k} ${k === 'layoutShift' ? v.toFixed(3) : Math.round(v)}`);
+      assert.deepEqual(over, [], 'every number within the shell budget on a throttled phone');
+    } finally { await context.close(); }
   },
 };
 

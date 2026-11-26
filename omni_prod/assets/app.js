@@ -1237,7 +1237,12 @@ async function enterWorkspace() {
 
 /* ---------- projects ---------- */
 async function loadProjects() {
-  const d = await api('/api/v28/projects');
+  S.projectsState = S.projects.length ? 'ready' : 'loading';
+  if (S.projectsState === 'loading') renderSidebarProjects();
+  let d;
+  try { d = await api('/api/v28/projects'); }
+  catch (e) { S.projectsState = 'error'; S.projectsError = explain(e); renderSidebarProjects(); throw e; }
+  S.projectsState = 'ready';
   S.projects = (d.projects || []).filter(p => !p.archived_at && p.status !== 'ARCHIVED');
   if (!S.projects.find(p => p.id === S.projectId)) S.projectId = S.projects[0] ? S.projects[0].id : '';
   renderProjects();
@@ -1352,6 +1357,14 @@ function showProjectRows(list, projects, emptyText) {
 const SIDEBAR_ROWS = 5;
 function renderSidebarProjects() {
   const query = $('sbSearch').value;
+  if (S.projectsState === 'loading' || S.projectsState === 'error') {      // the shape of the list while it loads; then why not
+    $('sbPinnedNav').hidden = true;
+    $('sbProjects').replaceChildren(...(S.projectsState === 'loading'
+      ? skeletonRows(3)
+      : [h('li', { class: 'sbError', role: 'alert' }, S.projectsError || t('errNet'), retryButton(() => loadProjects().catch(() => {})))]));
+    $('sbAllText').textContent = t('allProjects');
+    return;
+  }
   // pinned projects (2026-11-26, kept on this device) stand above the newest; a search looks through all of them
   const pins = query.trim() ? [] : pinnedIds();
   const pinned = pins.map(id => S.projects.find(p => p.id === id)).filter(Boolean);
@@ -3109,6 +3122,14 @@ function renderPinButton() {
   $('pinBtn').textContent = t(on ? 'unpinProject' : 'pinProject');
 }
 
+/* loading and error, the same everywhere: a skeleton while waiting, then the words and a way to try again */
+const skeletonRows = (n, text = false) => Array.from({ length: n }, () => h('li', { class: `skeleton${text ? ' skeletonText' : ''}`, 'aria-hidden': 'true' }));
+const retryButton = retry => h('button', { type: 'button', class: 'shellRetry', onclick: retry }, t('tryAgain'));
+function settingsError(id, err, retry) {
+  const unavailable = err instanceof ApiError && err.status === 503;
+  $(id).replaceChildren(unavailable ? t('setNotHere') : explain(err), ...(unavailable || !retry ? [] : [' ', retryButton(retry)]));
+}
+
 /* the settings sheet */
 const SETTINGS_VIEWS = ['main', 'account', 'general', 'usage', 'notifications', 'voice', 'security', 'storage', 'data', 'delete', 'logout'];
 const SETTINGS_PARENT = { delete: 'data' };
@@ -3149,6 +3170,8 @@ function renderSetAccount() {
   settingsMsg('setNameMsg', '');
 }
 async function loadUsage() {
+  $('usageBalance').replaceChildren(h('span', { class: 'skeleton skeletonText', 'aria-hidden': 'true' }));
+  $('usageCharges').replaceChildren(...skeletonRows(2, true)); settingsMsg('usageChargesMsg', t('loading'));
   await refreshWorkspaceBalance();
   const sub = (S.me && S.me.subscription) || {};
   const nf = new Intl.NumberFormat(locale());
@@ -3159,7 +3182,6 @@ async function loadUsage() {
   for (const p of S.projects) { const st = projectStatus(p); counts[st] = (counts[st] || 0) + 1; }
   $('usageBuilds').replaceChildren(...Object.keys(t('workspaceRowStates')).filter(k => counts[k]).map(k =>
     h('li', {}, h('span', {}, t('workspaceRowStates')[k]), h('strong', {}, nf.format(counts[k])))));
-  $('usageCharges').replaceChildren(); settingsMsg('usageChargesMsg', t('loading'));
   try {
     const d = await api('/api/v28/me/charges');
     const rows = d.charges || [];
@@ -3167,7 +3189,11 @@ async function loadUsage() {
       h('span', { dir: 'auto' }, `${c.project_title || t('untitled')} · ${(t('chargeStates') || {})[c.status] || c.status}`),
       h('strong', {}, nf.format(c.credits)))));
     settingsMsg('usageChargesMsg', rows.length ? '' : t('chargesNone'));
-  } catch (e) { settingsMsg('usageChargesMsg', e instanceof ApiError && e.status === 503 ? t('chargesUnavailable') : explain(e)); }
+  } catch (e) {
+    $('usageCharges').replaceChildren();
+    if (e instanceof ApiError && e.status === 503) settingsMsg('usageChargesMsg', t('chargesUnavailable'));
+    else settingsError('usageChargesMsg', e, loadUsage);
+  }
 }
 function renderNotify() {
   const on = device.get('148ai_notify') === 'on' && 'Notification' in window && Notification.permission === 'granted';
@@ -3203,12 +3229,13 @@ function setVoice(value) {
   device.set('148ai_voice', value); renderVoice();
 }
 async function loadDevices() {
-  settingsMsg('revokeMsg', ''); settingsMsg('pwMsg', ''); settingsMsg('devicesInfo', t('loading'));
+  settingsMsg('revokeMsg', ''); settingsMsg('pwMsg', '');
+  $('devicesInfo').replaceChildren(h('span', { class: 'skeleton skeletonText', 'aria-hidden': 'true' }), h('span', { class: 'sr' }, t('loading')));
   try {
     const d = await api('/api/v28/auth/sessions');
     const now = Date.now();
     settingsMsg('devicesInfo', t('devicesOpen')((d.sessions || []).filter(x => !x.revoked_at && Date.parse(x.expires_at) > now).length));
-  } catch (e) { settingsMsg('devicesInfo', notHere(e)); }
+  } catch (e) { settingsError('devicesInfo', e, loadDevices); }
 }
 async function changePassword(e) {
   e.preventDefault();
@@ -3228,11 +3255,14 @@ async function revokeOthers() {
   catch (e) { settingsMsg('revokeMsg', notHere(e)); }
 }
 async function loadFiles() {
-  const list = $('filesList'); list.replaceChildren(); settingsMsg('filesMsg', t('loading'));
+  const list = $('filesList'); list.replaceChildren(...skeletonRows(2)); settingsMsg('filesMsg', t('loading'));
   const rows = [];
   for (const p of S.projects.slice(0, 30)) {
     try { const d = await api(`/api/v28/projects/${encodeURIComponent(p.id)}/attachments`); for (const a of d.attachments || []) rows.push({ p, a }); }
-    catch (e) { if (e instanceof ApiError && e.status === 503) { settingsMsg('filesMsg', t('setNotHere')); return; } }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 503) { list.replaceChildren(); settingsMsg('filesMsg', t('setNotHere')); return; }
+      if (e instanceof ApiError && e.status === 0) { list.replaceChildren(); settingsError('filesMsg', e, loadFiles); return; }
+    }
   }
   const df = new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' });
   list.replaceChildren(...rows.map(({ p, a }) => h('li', {},
@@ -3247,7 +3277,7 @@ async function loadFiles() {
   settingsMsg('filesMsg', rows.length ? '' : t('filesEmpty'));
 }
 async function downloadMyData() {
-  settingsMsg('exportMsg', t('loading'));
+  settingsMsg('exportMsg', t('loading')); $('exportBtn').disabled = true; $('exportBtn').setAttribute('aria-busy', 'true');
   try {
     const res = await api('/api/v28/me/export', { raw: true });
     const url = URL.createObjectURL(await res.blob());
@@ -3255,7 +3285,8 @@ async function downloadMyData() {
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     settingsMsg('exportMsg', t('exportDone'));
-  } catch (e) { settingsMsg('exportMsg', notHere(e)); }
+  } catch (e) { settingsError('exportMsg', e, downloadMyData); }
+  finally { $('exportBtn').disabled = false; $('exportBtn').removeAttribute('aria-busy'); }
 }
 function renderDelete() { $('deleteConfirm').value = ''; settingsMsg('deleteMsg', ''); }
 async function requestDeletion(e) {

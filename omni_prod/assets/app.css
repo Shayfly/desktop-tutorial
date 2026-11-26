@@ -861,6 +861,14 @@ body.signed-out .topbar .brand b{background:none;color:var(--v-yellow);padding:0
   .ctx.open .panel{box-shadow:none}
 }
 
+/* The shell's tokens, used by every rule below (the owner, 2026-11-26: one design system, light and dark). Colours are
+   the page's own (--v-*, --nav-*, which follow the light or dark look); these are the spacing, radius, type scale,
+   weight, elevation and touch-target steps. */
+:root{--shell-space-1:4px;--shell-space-2:8px;--shell-space-3:12px;--shell-space-4:16px;--shell-space-5:20px;--shell-space-6:24px;
+  --shell-radius-s:10px;--shell-radius-m:12px;--shell-radius-l:16px;--shell-radius-xl:20px;
+  --shell-text-s:.875rem;--shell-text-m:1rem;--shell-text-l:1.125rem;--shell-text-xl:1.75rem;
+  --shell-weight-regular:400;--shell-weight-strong:600;--shell-target:44px;
+  --shell-elev-1:0 1px 3px rgba(0,0,0,.1);--shell-elev-2:0 14px 36px rgba(0,0,0,.2);--shell-elev-3:0 0 30px rgba(0,0,0,.45)}
 /* The side menu (the owner's phone screenshot, 2026-11-25; build: sidebar spec). The close button and "new project" stay
    in view; one inner area scrolls with the projects, the language, the text size, the two links and the account; every
    text starts on one edge, 12px inside the panel; the open project is gold with a straight bar on the reading-start
@@ -869,25 +877,25 @@ body.signed-out .topbar .brand b{background:none;color:var(--v-yellow);padding:0
    Contrast is WCAG 2.x, computed from these values: row text 16.37, small print 10.81, the open row 11.37 and 8.08,
    the yellow buttons 12.93; edges and marks at least 4.08 against what they sit on (3:1 is the bar). */
 :root{--v-rail-edge:#8f8778;--v-rail-ok:#89cfa7;--v-rail-warn:#ffd58a}
-.sidebar,.workspaceDialog{--sb-inset:12px;--sb-gap:4px;--sb-group:20px}
+.sidebar,.workspaceDialog{--sb-inset:var(--shell-space-3);--sb-gap:var(--shell-space-1);--sb-group:var(--shell-space-5)}
 .sidebar{overflow:hidden}
 .sidebar .sbScroll{display:flex;flex-direction:column;gap:var(--sb-group);flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:4px 0}
 .sidebar :is(.sbHead,.sbNew){flex:none}
-.sidebar .sbHead{min-height:44px;padding:0;padding-inline-start:var(--sb-inset);gap:8px}
-.sidebar #sbCollapse{display:inline-flex;align-items:center;gap:8px;min-width:44px;min-height:44px;padding:8px 12px;color:var(--v-rail-fg);font-size:1rem;font-weight:400;line-height:1.2}
+.sidebar .sbHead{min-height:var(--shell-target);padding:0;padding-inline-start:var(--sb-inset);gap:var(--shell-space-2)}
+.sidebar #sbCollapse{display:inline-flex;align-items:center;gap:var(--shell-space-2);min-width:var(--shell-target);min-height:var(--shell-target);padding:var(--shell-space-2) var(--shell-space-3);color:var(--v-rail-fg);font-size:var(--shell-text-m);font-weight:var(--shell-weight-regular);line-height:1.2}
 .sidebar :is(.sbIcon,.sbChev){flex:none}
 :is(.sidebar,.workspaceDialog) :focus-visible{outline:3px solid var(--nav-focus);outline-offset:-2px}
 /* groups and their headings */
 .sidebar :is(.sbSection,.sbGroup){display:flex;flex-direction:column;gap:var(--sb-gap);flex:none;min-height:auto;overflow:visible;padding:0}
-.sidebar h3{display:flex;align-items:center;gap:8px;margin:0 0 4px;padding-inline:var(--sb-inset);font-size:.875rem;font-weight:600;line-height:1.3;color:var(--nav-meta)}
+.sidebar h3{display:flex;align-items:center;gap:var(--shell-space-2);margin:0 0 4px;padding-inline:var(--sb-inset);font-size:var(--shell-text-s);font-weight:var(--shell-weight-strong);line-height:1.3;color:var(--nav-meta)}
 /* the search field, with its magnifier */
 .sidebar .sbSearch{position:relative;display:block;margin:0}
-.sidebar .sbSearch input{min-height:44px;border-radius:12px;background:var(--v-rail-input);border:1px solid var(--v-rail-edge);color:#fff;font-size:1rem;padding-block:8px;padding-inline:40px 12px}
+.sidebar .sbSearch input{min-height:var(--shell-target);border-radius:var(--shell-radius-m);background:var(--v-rail-input);border:1px solid var(--v-rail-edge);color:#fff;font-size:var(--shell-text-m);padding-block:8px;padding-inline:40px 12px}
 .sidebar .sbSearchIcon{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:var(--nav-meta);pointer-events:none}
 /* project rows: 56px, the name on up to two lines aligned to the page's side, the state line under it */
 :is(.sidebar,.workspaceDialog) .sbList{gap:var(--sb-gap)}
-:is(.sidebar,.workspaceDialog) .sbList button{position:relative;min-height:56px;padding:8px 12px;border-radius:12px;align-content:center}
-:is(.sidebar,.workspaceDialog) .sbList .ttl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+:is(.sidebar,.workspaceDialog) .sbList button{position:relative;min-height:56px;padding:var(--shell-space-2) var(--shell-space-3);border-radius:var(--shell-radius-m);align-content:center}
+:is(.sidebar,.workspaceDialog) .sbList .ttl{display:block;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 html[dir="rtl"] :is(.sidebar,.workspaceDialog) .sbList .ttl{text-align:right}
 html[dir="ltr"] :is(.sidebar,.workspaceDialog) .sbList .ttl{text-align:left}
 :is(.sidebar,.workspaceDialog) .sbList button[aria-current="true"],[dir] :is(.sidebar,.workspaceDialog) .sbList button[aria-current="true"]{box-shadow:none}
@@ -900,109 +908,109 @@ html[dir="ltr"] :is(.sidebar,.workspaceDialog) .sbList .ttl{text-align:left}
 .sbStatus[data-state="building"]::before{border:0;background:var(--v-yellow)}
 .sbStatus[data-state="failed"]::before{border:0;border-radius:0;background:var(--v-rail-warn);clip-path:polygon(50% 0,100% 100%,0 100%)}
 /* row buttons: all projects, ideas, web address; the arrow at the reading end */
-.sidebar button.sbRow{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 12px;border-radius:12px;font-size:1rem;font-weight:400;line-height:1.3;color:var(--v-rail-fg);text-align:start}
+.sidebar button.sbRow{display:flex;align-items:center;justify-content:space-between;gap:var(--shell-space-2);width:100%;min-height:var(--shell-target);padding:var(--shell-space-2) var(--shell-space-3);border-radius:var(--shell-radius-m);font-size:var(--shell-text-m);font-weight:var(--shell-weight-regular);line-height:1.3;color:var(--v-rail-fg);text-align:start}
 .sidebar .sbChev{color:var(--nav-meta)}
 [dir="rtl"] .sidebar .sbChev{transform:scaleX(-1)}
 .sidebar .sbRowText{display:flex;flex-direction:column;gap:2px;min-width:0}
-.sidebar .sbRow .meta{font-size:.875rem;color:var(--nav-meta)}
+.sidebar .sbRow .meta{font-size:var(--shell-text-s);color:var(--nav-meta)}
 /* the account row at the bottom of the menu, as ChatGPT's: the avatar, the name (or the e-mail) and the balance; it opens
    the settings. It stays in view: the inner area scrolls between the search field and it. */
 .sidebar .sbSearch{flex:none}
-.sidebar button.sbAccount{flex:none;display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 12px;
-  border:1px solid var(--nav-line);border-radius:12px;background:transparent;color:var(--v-rail-fg);font-size:1rem;font-weight:400;text-align:start}
+.sidebar button.sbAccount{flex:none;display:flex;align-items:center;gap:var(--shell-space-3);width:100%;min-height:56px;padding:var(--shell-space-2) var(--shell-space-3);
+  border:1px solid var(--nav-line);border-radius:var(--shell-radius-m);background:transparent;color:var(--v-rail-fg);font-size:var(--shell-text-m);font-weight:var(--shell-weight-regular);text-align:start}
 .sidebar button.sbAccount:hover{background:var(--nav-hover)}
 .sidebar .sbAccountText{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
-.sidebar .sbName{font-size:1rem;color:var(--v-rail-fg);overflow-wrap:anywhere}
+.sidebar .sbName{font-size:var(--shell-text-m);color:var(--v-rail-fg);overflow-wrap:anywhere}
 .sidebar .sbAccount :is(.email,.meta){display:block;max-width:100%;white-space:normal;overflow:visible;text-overflow:clip;
-  overflow-wrap:anywhere;font-size:.875rem;color:var(--nav-meta)}
+  overflow-wrap:anywhere;font-size:var(--shell-text-s);color:var(--nav-meta)}
 .sidebar .sbAccount .email:empty{display:none}
 .sidebar .sbGear{flex:none;color:var(--nav-meta)}
 .avatar{flex:none;display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--v-yellow);
-  color:var(--v-dark);font-size:1rem;font-weight:600;line-height:1}
-.avatar.avatarLarge{width:72px;height:72px;font-size:1.75rem}
+  color:var(--v-dark);font-size:var(--shell-text-m);font-weight:var(--shell-weight-strong);line-height:1}
+.avatar.avatarLarge{width:72px;height:72px;font-size:var(--shell-text-xl)}
 
 /* the composer, as ChatGPT's: "+" opens Camera, Photos and Files above it; the microphone dictates into the box */
 .composer{position:relative}
 .composer .plusWrap{position:relative;flex:none;align-self:flex-end}
-.composer :is(.plusBtn,.micBtn){display:inline-grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;
+.composer :is(.plusBtn,.micBtn){display:inline-grid;place-items:center;width:var(--shell-target);height:var(--shell-target);min-width:var(--shell-target);min-height:var(--shell-target);padding:0;
   border-radius:50%;border:1px solid var(--v-line);background:var(--v-bar);color:var(--v-ink)}
 .composer .micBtn{flex:none;align-self:flex-end;border-color:transparent;background:transparent}
 .composer .plusBtn[aria-expanded="true"]{background:var(--v-fire);border-color:var(--v-fire-line)}
 .composer .micBtn[aria-pressed="true"]{background:var(--v-yellow);border-color:var(--v-yellow-line);color:var(--v-dark)}
 .composer .micBtn[data-supported="false"]{color:var(--v-muted)}
-.composer .plusMenu{position:absolute;bottom:calc(100% + 10px);inset-inline-start:0;z-index:20;display:grid;gap:4px;min-width:240px;
-  padding:8px;background:var(--v-card);border:1px solid var(--v-line);border-radius:18px;box-shadow:0 14px 36px rgba(0,0,0,.2)}
-.composer .plusMenu .plusItem,.composer .plusMenu #attachBtn{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;
-  padding:6px 10px;border:0;border-radius:12px;background:transparent;color:var(--v-ink);font-size:1rem;font-weight:400;text-align:start}
+.composer .plusMenu{position:absolute;bottom:calc(100% + 10px);inset-inline-start:0;z-index:20;display:grid;gap:var(--shell-space-1);min-width:240px;
+  padding:8px;background:var(--v-card);border:1px solid var(--v-line);border-radius:var(--shell-radius-l);box-shadow:var(--shell-elev-2)}
+.composer .plusMenu .plusItem,.composer .plusMenu #attachBtn{display:flex;align-items:center;gap:var(--shell-space-3);width:100%;min-height:52px;
+  padding:6px 10px;border:0;border-radius:var(--shell-radius-m);background:transparent;color:var(--v-ink);font-size:var(--shell-text-m);font-weight:var(--shell-weight-regular);text-align:start}
 .composer .plusMenu .plusItem:hover{background:var(--v-bar)}
 .composer .plusDisc{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--v-bar);
   border:1px solid var(--v-line)}
 .composer .plusText{display:flex;flex-direction:column;gap:2px}
-.composer .plusItem .meta{font-size:.875rem;color:var(--v-muted)}
+.composer .plusItem .meta{font-size:var(--shell-text-s);color:var(--v-muted)}
 .micStatus{margin:0 1rem .4rem;text-align:center}
 
 /* the settings sheet, as ChatGPT's: a header with close and back, grouped rows with an icon and an arrow, the chosen
    option in the brand's yellow. It follows the page's light or dark look; a full screen on a phone. */
 .settingsSheet{width:min(560px,100vw);max-width:100vw;max-height:min(100dvh,900px);margin:auto;padding:0;border:1px solid var(--v-line);
-  border-radius:20px;background:var(--v-bg);color:var(--v-ink);overflow:hidden}
+  border-radius:var(--shell-radius-xl);background:var(--v-bg);color:var(--v-ink);overflow:hidden}
 .settingsSheet[open]{display:flex;flex-direction:column}
 .settingsSheet::backdrop{background:rgba(21,20,16,.5)}
-.settingsSheet .setHead{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px;padding:10px 12px;
+.settingsSheet .setHead{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:var(--shell-space-2);padding:var(--shell-space-2) var(--shell-space-3);
   border-block-end:1px solid var(--v-line);background:var(--v-bg)}
-.settingsSheet .setHead h2{grid-column:2;margin:0;text-align:center;font-size:1.125rem;font-weight:600;color:var(--v-ink)}
+.settingsSheet .setHead h2{grid-column:2;margin:0;text-align:center;font-size:var(--shell-text-l);font-weight:var(--shell-weight-strong);color:var(--v-ink)}
 .settingsSheet #settingsBack{grid-column:1;grid-row:1}
 .settingsSheet #settingsClose{grid-column:3;grid-row:1}
-.settingsSheet .setIconBtn{display:inline-grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;
+.settingsSheet .setIconBtn{display:inline-grid;place-items:center;width:var(--shell-target);height:var(--shell-target);min-width:var(--shell-target);min-height:var(--shell-target);padding:0;
   border-radius:50%;border:1px solid var(--v-line);background:var(--v-card);color:var(--v-ink)}
 [dir="ltr"] .settingsSheet .setBackIcon,[dir="rtl"] .settingsSheet .setChev{transform:scaleX(-1)}
-.settingsSheet .setBody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px}
-.settingsSheet .setView{display:grid;gap:16px}
-.settingsSheet .setCard{background:var(--v-card);border:1px solid var(--v-line);border-radius:16px;color:var(--v-ink)}
-.settingsSheet .setPad{display:grid;gap:10px;padding:16px;margin:0}
+.settingsSheet .setBody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--shell-space-4)}
+.settingsSheet .setView{display:grid;gap:var(--shell-space-4)}
+.settingsSheet .setCard{background:var(--v-card);border:1px solid var(--v-line);border-radius:var(--shell-radius-l);color:var(--v-ink)}
+.settingsSheet .setPad{display:grid;gap:var(--shell-space-3);padding:var(--shell-space-4);margin:0}
 .settingsSheet .setCenter{justify-items:center;text-align:center}
 .settingsSheet .setList{display:grid;overflow:hidden}
-.settingsSheet button.setRow,.settingsSheet button.setAccountRow{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;
-  padding:10px 16px;border:0;border-radius:0;background:transparent;color:var(--v-ink);font-size:1rem;font-weight:400;text-align:start}
-.settingsSheet button.setAccountRow{min-height:68px;border:1px solid var(--v-line);border-radius:16px;background:var(--v-card)}
-.settingsSheet button.setRow.setCard{border:1px solid var(--v-line);border-radius:16px;background:var(--v-card)}
+.settingsSheet button.setRow,.settingsSheet button.setAccountRow{display:flex;align-items:center;gap:var(--shell-space-3);width:100%;min-height:52px;
+  padding:10px 16px;border:0;border-radius:0;background:transparent;color:var(--v-ink);font-size:var(--shell-text-m);font-weight:var(--shell-weight-regular);text-align:start}
+.settingsSheet button.setAccountRow{min-height:68px;border:1px solid var(--v-line);border-radius:var(--shell-radius-l);background:var(--v-card)}
+.settingsSheet button.setRow.setCard{border:1px solid var(--v-line);border-radius:var(--shell-radius-l);background:var(--v-card)}
 .settingsSheet .setList .setRow+.setRow{border-top:1px solid var(--v-line)}
 .settingsSheet :is(button.setRow,button.setAccountRow):hover{background:var(--v-bar)}
 .settingsSheet .setRowText{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .settingsSheet :is(.setIcon,.setChev){flex:none}
 .settingsSheet .setChev{color:var(--v-muted)}
-.settingsSheet .setDanger{color:var(--bad)}
-.settingsSheet .setStrong{margin:0;font-weight:600;color:var(--v-ink);overflow-wrap:anywhere}
-.settingsSheet .setMuted{margin:0;font-size:.875rem;color:var(--v-muted);overflow-wrap:anywhere}
+.settingsSheet .setDanger,.settingsSheet button.setRow.setDanger{color:var(--bad)}
+.settingsSheet .setStrong{margin:0;font-weight:var(--shell-weight-strong);color:var(--v-ink);overflow-wrap:anywhere}
+.settingsSheet .setMuted{margin:0;font-size:var(--shell-text-s);color:var(--v-muted);overflow-wrap:anywhere}
 .settingsSheet .setMuted:empty,.settingsSheet .setMsg:empty{display:none}
-.settingsSheet .setMsg{margin:0;font-size:1rem;color:var(--v-ink)}
-.settingsSheet .setBig{margin:0;font-size:1.75rem;font-weight:600}
-.settingsSheet .setGroupTitle{margin:0;font-size:.875rem;font-weight:600;color:var(--v-muted)}
-.settingsSheet .setLabel{margin:4px 0 0;font-size:.875rem;font-weight:600;color:var(--v-ink)}
-.settingsSheet input{min-height:44px;margin:0;background:var(--v-card);color:var(--v-ink);border:1px solid var(--v-rail-edge);border-radius:12px}
-.settingsSheet .setChoices{display:flex;flex-wrap:wrap;gap:8px}
-.settingsSheet .setChoice{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;
-  padding:8px 14px;border:1px solid var(--v-rail-edge);border-radius:12px;background:var(--v-card);color:var(--v-ink);font-size:1rem;font-weight:400;line-height:1.2}
+.settingsSheet .setMsg{margin:0;font-size:var(--shell-text-m);color:var(--v-ink)}
+.settingsSheet .setBig{margin:0;font-size:var(--shell-text-xl);font-weight:var(--shell-weight-strong)}
+.settingsSheet .setGroupTitle{margin:0;font-size:var(--shell-text-s);font-weight:var(--shell-weight-strong);color:var(--v-muted)}
+.settingsSheet .setLabel{margin:4px 0 0;font-size:var(--shell-text-s);font-weight:var(--shell-weight-strong);color:var(--v-ink)}
+.settingsSheet input{min-height:var(--shell-target);margin:0;background:var(--v-card);color:var(--v-ink);border:1px solid var(--v-rail-edge);border-radius:var(--shell-radius-m)}
+.settingsSheet .setChoices{display:flex;flex-wrap:wrap;gap:var(--shell-space-2)}
+.settingsSheet .setChoice{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:var(--shell-target);min-height:var(--shell-target);
+  padding:8px 14px;border:1px solid var(--v-rail-edge);border-radius:var(--shell-radius-m);background:var(--v-card);color:var(--v-ink);font-size:var(--shell-text-m);font-weight:var(--shell-weight-regular);line-height:1.2}
 .settingsSheet .setChoice:hover{border-color:var(--v-yellow-line)}
 /* the chosen one: the yellow fill, a 2px edge in the text colour (the fill alone is 1.3:1 against a white card) and bold */
 .settingsSheet .setChoice[aria-pressed="true"]{background:var(--v-yellow);color:var(--v-dark);border-color:var(--v-ink);
-  box-shadow:inset 0 0 0 1px var(--v-ink);font-weight:600}
+  box-shadow:inset 0 0 0 1px var(--v-ink);font-weight:var(--shell-weight-strong)}
 .settingsSheet .sbSizes .setChoice{width:52px;height:52px;padding:0}
 .settingsSheet .sbSample{line-height:1}
-.settingsSheet .setChoice[data-size="normal"] .sbSample{font-size:1rem}
+.settingsSheet .setChoice[data-size="normal"] .sbSample{font-size:var(--shell-text-m)}
 .settingsSheet .setChoice[data-size="large"] .sbSample{font-size:1.25rem}
 .settingsSheet .setChoice[data-size="xlarge"] .sbSample{font-size:1.5rem}
-.settingsSheet .setButton{width:100%;min-height:44px;margin:4px 0 0;border-radius:12px;border:1px solid var(--v-yellow-line);
-  background:var(--v-yellow);color:var(--v-dark);font-size:1rem;font-weight:600}
-.settingsSheet .setButton.setSecondary{border-color:var(--v-rail-edge);background:var(--v-card);color:var(--v-ink);font-weight:400}
-.settingsSheet .setButton.setDangerButton{border-color:var(--bad);background:var(--v-card);color:var(--bad);font-weight:600}
-.settingsSheet .setFacts,.settingsSheet .setFiles{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.settingsSheet .setFacts li{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;overflow-wrap:anywhere}
-.settingsSheet .setFiles li{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.settingsSheet .setFiles img{width:48px;height:48px;border-radius:10px;object-fit:cover;border:1px solid var(--v-line)}
+.settingsSheet .setButton{width:100%;min-height:var(--shell-target);margin:4px 0 0;border-radius:var(--shell-radius-m);border:1px solid var(--v-yellow-line);
+  background:var(--v-yellow);color:var(--v-dark);font-size:var(--shell-text-m);font-weight:var(--shell-weight-strong)}
+.settingsSheet .setButton.setSecondary{border-color:var(--v-rail-edge);background:var(--v-card);color:var(--v-ink);font-weight:var(--shell-weight-regular)}
+.settingsSheet .setButton.setDangerButton{border-color:var(--bad);background:var(--v-card);color:var(--bad);font-weight:var(--shell-weight-strong)}
+.settingsSheet .setFacts,.settingsSheet .setFiles{list-style:none;margin:0;padding:0;display:grid;gap:var(--shell-space-2)}
+.settingsSheet .setFacts li{display:flex;justify-content:space-between;flex-wrap:wrap;gap:var(--shell-space-1) 12px;overflow-wrap:anywhere}
+.settingsSheet .setFiles li{display:flex;align-items:center;gap:var(--shell-space-3);flex-wrap:wrap}
+.settingsSheet .setFiles img{width:48px;height:48px;border-radius:var(--shell-radius-s);object-fit:cover;border:1px solid var(--v-line)}
 .settingsSheet .setFiles .setRowText{min-width:8rem}
-.settingsSheet .setFiles button{min-height:44px;padding:6px 14px;border-radius:12px;border:1px solid var(--bad);background:var(--v-card);color:var(--bad);font-weight:400}
-.settingsSheet button.setToggle{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:4px 0;border:0;background:transparent;
-  color:var(--v-ink);font-size:1rem;font-weight:400;text-align:start}
+.settingsSheet .setFiles button{min-height:var(--shell-target);padding:var(--shell-space-1) var(--shell-space-4);border-radius:var(--shell-radius-m);border:1px solid var(--bad);background:var(--v-card);color:var(--bad);font-weight:var(--shell-weight-regular)}
+.settingsSheet button.setToggle{display:flex;align-items:center;gap:var(--shell-space-3);width:100%;min-height:56px;padding:4px 0;border:0;background:transparent;
+  color:var(--v-ink);font-size:var(--shell-text-m);font-weight:var(--shell-weight-regular);text-align:start}
 .settingsSheet .switch{position:relative;flex:none;width:52px;height:30px;border-radius:15px;background:var(--v-btn-line);border:1px solid var(--v-muted)}
 .settingsSheet .switch::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:22px;height:22px;border-radius:50%;background:#fff;
   border:1px solid var(--v-muted)}
@@ -1027,10 +1035,25 @@ html[data-theme="dark"]{color-scheme:dark;--paper:#181715;--surface:#22201c;--su
   --v-card:#22201c;--v-bar:#26241f;--v-cream:#2a2720;--v-fire:#3a3016;--v-fire-line:#6b5a25;--v-btn-line:#6b6355;--v-shadow:none}
 @media (max-width:900px){
   /* the panel takes the height that is really visible, as the body already does (app.js syncViewport) */
-  .sidebar{inset-block:0 auto;block-size:var(--vvh,100dvh);box-shadow:0 0 30px rgba(0,0,0,.45);border-inline-end-color:var(--v-rail-edge)}
+  .sidebar{inset-block:0 auto;block-size:var(--vvh,100dvh);box-shadow:var(--shell-elev-3);border-inline-end-color:var(--v-rail-edge)}
   .workspace.sb-open .sbScrim{background:rgba(21,20,16,.5)}
   /* an open card sheet (.ctx.open, z-index 60 above) was drawn over the open menu (z-index 30): with the menu's rows now
      lower in the panel, "All projects" sat under the history sheet (found by tests/workspace_sidebar_local.cjs at 320px).
      The sheet stays above the conversation and under the dimmed page (29) and the menu (30), as the preview already is. */
   .workspace .ctx.open{z-index:28}
 }
+
+/* loading, error and offline (the owner's bar, 2026-11-26): a screen that waits shows the shape of what is coming
+   (a skeleton, with the words for a screen reader in the status line beside it); an error says what to do next and
+   offers to try again. The shimmer stops for people who ask for less motion. */
+.skeleton{display:block;list-style:none;min-height:var(--shell-target);border-radius:var(--shell-radius-m);
+  background:linear-gradient(90deg,var(--v-line) 0%,var(--v-bar) 50%,var(--v-line) 100%);background-size:200% 100%}
+.sidebar .skeleton{background:linear-gradient(90deg,var(--nav-hover) 0%,var(--nav-line) 50%,var(--nav-hover) 100%);background-size:200% 100%;
+  min-height:56px;margin-block-end:var(--shell-space-1)}
+.skeleton.skeletonText{min-height:var(--shell-space-5);max-width:12rem}
+@media (prefers-reduced-motion:no-preference){.skeleton{animation:shellShimmer 1.4s linear infinite}}
+@keyframes shellShimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+.shellRetry{display:inline-flex;align-items:center;min-height:var(--shell-target);margin-inline-start:var(--shell-space-2);padding:0 var(--shell-space-3);
+  border-radius:var(--shell-radius-m);border:1px solid currentColor;background:transparent;color:inherit;font-size:var(--shell-text-m);
+  font-weight:var(--shell-weight-strong)}
+.sidebar .sbList .sbError{padding:var(--shell-space-2) var(--sb-inset);color:var(--v-rail-fg)}
