@@ -179,14 +179,16 @@ class TheGamesPlay(unittest.TestCase):
     # the same builds with a scripted verdict). A game is a version -- something that can be shown -- only after it
     # was played at a computer's and a phone's width; a game that does not play is FAILED and said in words.
     def game_build(self, runtime=None):
-        from tests.test_game_profile import ScriptedModel, harness, run_and_announce
+        from omni_prod.game_builder import default_probe
+        from tests.test_game_profile import ScriptedModel, harness, run_and_announce, use_probe
         h = harness()
         h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
         saved = assemble.RUNTIME
         try:
             if runtime is not None:
                 assemble.RUNTIME = runtime
-            outcome, said = run_and_announce(h)
+            with use_probe(default_probe):          # this machine's Chromium (the worker uses the browser sandbox)
+                outcome, said = run_and_announce(h)
         finally:
             assemble.RUNTIME = saved
         return h, outcome, said

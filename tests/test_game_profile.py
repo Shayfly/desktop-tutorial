@@ -79,6 +79,12 @@ def passing_probe(calls=None):
     return probe
 
 
+def use_probe(probe):
+    """The worker's probe for one test: production plays the game in the browser sandbox (game_builder.worker_probe);
+    a test hands the job a scripted verdict or this machine's Chromium instead."""
+    return mock.patch('omni_prod.game_builder.worker_probe', lambda build_id, env=None: probe)
+
+
 def failing_probe(*kinds):
     def probe(html, defn):
         return {'ok': False, 'measures': {},
@@ -460,7 +466,7 @@ class TheWorker(unittest.TestCase):
         model = ScriptedModel(SAMPLES['platformer'])
         h.gateway.complete_json = model.complete_json
         calls = []
-        with mock.patch('omni_prod.game_builder.default_probe', passing_probe(calls)):
+        with use_probe(passing_probe(calls)):
             outcome, said = run_and_announce(h)
         self.assertEqual(outcome, 'ready')
         h.engine.build.assert_not_called()
@@ -483,7 +489,7 @@ class TheWorker(unittest.TestCase):
         from omni_prod.models import BuildStatus
         h = harness()
         h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
-        with mock.patch('omni_prod.game_builder.default_probe', failing_probe('no_touch_controls')):
+        with use_probe(failing_probe('no_touch_controls')):
             outcome, said = run_and_announce(h)
         self.assertEqual(outcome, 'failed')
         h.workspace.commit.assert_not_called()                   # no version: nothing can be shown
@@ -504,7 +510,7 @@ class TheWorker(unittest.TestCase):
         bad = dict(SAMPLES['platformer'], script='alert(1)')
         h.gateway.complete_json = ScriptedModel(bad, bad).complete_json
         calls = []
-        with mock.patch('omni_prod.game_builder.default_probe', passing_probe(calls)):
+        with use_probe(passing_probe(calls)):
             outcome, said = run_and_announce(h)
         self.assertEqual(outcome, 'failed')
         self.assertEqual(calls, [])
@@ -522,7 +528,7 @@ class TheWorker(unittest.TestCase):
         h = harness()
         h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
         images, infrastructure = mock.MagicMock(), mock.MagicMock()
-        with mock.patch('omni_prod.game_builder.default_probe', passing_probe()):
+        with use_probe(passing_probe()):
             outcome = worker_tasks._run_live_build_job(
                 'bld_1', jobs=h.jobs, platform=h.platform, workspace=h.workspace, components_factory=h.factory,
                 quality_fn=lambda **kw: h.quality, security_fn=lambda repo: h.security,
@@ -591,7 +597,8 @@ class Backend:
             return SimpleNamespace(id=account), key
         self.v28.resolve_project_key.side_effect = lambda token, project_id: resolve(token, project_id)
         self.jobs = mock.MagicMock()
-        self.jobs.latest_for_project.return_value = active
+        self.jobs.claim_game_build.return_value = active
+        self.jobs.claim_build_request_idempotency.return_value = (True, None)
         cursor = mock.MagicMock()
         cursor.__enter__ = lambda s: s
         cursor.__exit__ = lambda *a: False
@@ -683,7 +690,7 @@ class TheAdmission(unittest.TestCase):
         b.enqueue.assert_not_called()
 
     def test_a_running_build_of_the_project_is_followed_not_doubled(self):
-        b = Backend(active={'build_id': 'bld_old', 'status': 'running'})
+        b = Backend(active=('bld_old', 'running'))
         out = admit(b)
         self.assertEqual((out['build_id'], out['already_active']), ('bld_old', True))
         b.reserve.assert_not_called()
@@ -854,7 +861,7 @@ class TheBilling(unittest.TestCase):
         else:
             h = harness(prompt=prompt)
             h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
-        with mock.patch('omni_prod.game_builder.default_probe', passing_probe() if ok else failing_probe('slow')):
+        with use_probe(passing_probe() if ok else failing_probe('slow')):
             outcome = h.run()
         self.assertEqual(outcome, 'ready' if ok else 'failed')
         self.assertEqual(h.final['target'], BuildStatus.READY if ok else BuildStatus.FAILED)
@@ -903,7 +910,9 @@ class TheSandboxProbe(unittest.TestCase):
             report = probe('<html></html>', SAMPLES['platformer'])
         self.assertTrue(report['ok'])
         self.assertEqual(seen, [('bld_1-game', 'browser', ('python', '.omni/_sandbox/game_probe.py'))])
-        self.assertIs(game_builder.worker_probe('bld_1', {}), game_builder.default_probe)   # CI, a developer machine
+        # no runner configured fails closed: never a browser in the worker's own process (review should-fix 5)
+        with self.assertRaises(game_builder.ProbeNotRun):
+            game_builder.worker_probe('bld_1', {})('<html></html>', SAMPLES['platformer'])
 
     def no_verdict_build(self, run):
         from omni_prod import worker_tasks
@@ -948,7 +957,7 @@ class TheRetry(unittest.TestCase):
                                              'approval': {'kind': 'game_brief', 'brief_revision': 3,
                                                           'brief_fingerprint': 'f' * 64}}
         h.gateway.complete_json = ScriptedModel(SAMPLES['platformer']).complete_json
-        with mock.patch('omni_prod.game_builder.default_probe', failing_probe('blank_canvas')):
+        with use_probe(failing_probe('blank_canvas')):
             outcome, said = run_and_announce(h)
         self.assertEqual(outcome, 'failed')
         [m] = said
@@ -1050,6 +1059,224 @@ class ThePreview(unittest.TestCase):
             self.assertIn('<canvas id="game"', body)
         finally:
             provider.stop('local')
+
+
+# ---------------------------------------------------------------- the review of 1585fd1 (blocker 1, should-fix 2-5, nits)
+class ScriptedSQL:
+    """A cursor that records each statement (whitespace folded) and answers fetchone from a list."""
+
+    def __init__(self, rows=()):
+        self.rows, self.calls, self.rowcount = list(rows), [], 1
+
+    def execute(self, sql, params=None):
+        self.calls.append((' '.join(sql.split()), params))
+
+    def fetchone(self):
+        return self.rows.pop(0) if self.rows else None
+
+
+class TheOneBuildPerGame(unittest.TestCase):
+    """Blocker 1: two approvals at once give one reservation and one build -- the claims are taken inside the
+    reservation transaction, before reserve(), with the same advisory lock the site takes."""
+
+    def test_the_game_claim_takes_the_sites_advisory_lock_first(self):
+        from omni_prod.job_repository import PostgresBuildRepository
+        repo = PostgresBuildRepository.__new__(PostgresBuildRepository)
+        site, game = ScriptedSQL(), ScriptedSQL()
+        repo.claim_contract_build(site, internal_project_id='tenant', build_contract_id='bc_1')
+        self.assertIsNone(repo.claim_game_build(game, internal_project_id='tenant', brief_fingerprint='f' * 64))
+        self.assertEqual(game.calls[0][0], site.calls[0][0])           # SELECT pg_advisory_xact_lock(hashtextextended(%s, 148))
+        self.assertEqual(game.calls[0][1], ('build-approval:tenant:game',))
+        query, params = game.calls[1]
+        self.assertIn("bj.status IN ('queued', 'running')", query)
+        self.assertIn("bj.status = 'ready' AND bj.evidence_json->'economics_quote'->'approval'->>'brief_fingerprint' = %s",
+                      query)
+        self.assertEqual(params, ('tenant', 'f' * 64))
+        ready = ScriptedSQL(rows=[('bld_done', 'ready')])
+        self.assertEqual(repo.claim_game_build(ready, internal_project_id='tenant', brief_fingerprint='f' * 64),
+                         ('bld_done', 'ready'))
+
+    def test_the_claims_come_before_the_reservation_in_the_same_transaction(self):
+        b = Backend()
+        order = []
+        b.jobs.claim_build_request_idempotency.side_effect = lambda cur, **kw: order.append(('idempotency', cur)) or (True, None)
+        b.jobs.claim_game_build.side_effect = lambda cur, **kw: order.append(('game lock', cur)) or None
+        b.reserve.side_effect = lambda cur, **kw: order.append(('reserve', cur)) or SimpleNamespace(allowed=True, reason='', credits=45)
+        from omni_prod import investor_app
+        from omni_prod.game_builder import request_text
+        with b:
+            investor_app._admit_game_build(key='tenant_owner', project_id='prj_owner', account_id='usr_owner',
+                                           prompt=request_text(game_brief()), brief_revision=3,
+                                           brief_fingerprint='f' * 64, request_key='approve-key-1')
+        self.assertEqual([name for name, _ in order], ['idempotency', 'game lock', 'reserve'])
+        cursor = b.pool.connection.return_value.cursor.return_value
+        self.assertTrue(all(cur is cursor for _, cur in order))       # one transaction's cursor
+
+    def test_two_approvals_that_both_saw_no_build_reserve_once_and_build_once(self):
+        """Both requests passed every read made before the transaction; the lock serializes the claims, and the second
+        sees the build the first committed."""
+        b = Backend()
+        committed = {}
+        b.jobs.claim_game_build.side_effect = lambda cur, **kw: (committed['build'], 'queued') if committed else None
+        b.jobs.create_outbox.side_effect = lambda cur, build_id: committed.setdefault('build', build_id)
+        first, second = admit(b), admit(b)
+        self.assertEqual(b.reserve.call_count, 1)
+        self.assertEqual(b.jobs.create_request.call_count, 1)
+        self.assertEqual(b.enqueue.call_count, 1)
+        self.assertEqual((second['build_id'], second['already_active']), (first['build_id'], True))
+
+    def test_a_retried_click_replays_its_build(self):
+        b = Backend()
+        b.jobs.claim_build_request_idempotency.return_value = (False, ('bld_first', 'running'))
+        from omni_prod import investor_app
+        from omni_prod.game_builder import request_text
+        with b:
+            out = investor_app._admit_game_build(key='tenant_owner', project_id='prj_owner', account_id='usr_owner',
+                                                 prompt=request_text(game_brief()), brief_revision=3,
+                                                 brief_fingerprint='f' * 64, request_key='approve-key-1')
+        self.assertEqual((out['build_id'], out['duplicate']), ('bld_first', True))
+        b.reserve.assert_not_called()
+        b.jobs.claim_game_build.assert_not_called()
+
+
+class TheBuiltGame(unittest.TestCase):
+    """Should-fix 2: a game brief whose build is READY is not built, and charged, again; the conversation offers a
+    change instead of the approval."""
+
+    def test_the_admission_does_not_rebuild_a_ready_brief(self):
+        b = Backend(active=('bld_done', 'ready'))
+        out = admit(b)
+        self.assertEqual((out['build_id'], out['already_built'], out['already_active']), ('bld_done', True, False))
+        b.reserve.assert_not_called()
+        b.enqueue.assert_not_called()
+
+    def game(self, sup):
+        for step in ({'message': GAME}, {'message': 'מגיעים לדגל'}, {'answers': {'game_audience': 'kids'}}):
+            sup.turn(project_id='p', account_id='a', **step)
+        return sup.briefs.latest('p')
+
+    def test_an_approval_of_a_built_brief_offers_a_change(self):
+        sup = supervisor()
+        sup.game_admission = lambda **kw: {'build_id': 'bld_done', 'status': 'ready', 'duplicate': True,
+                                           'already_active': False, 'already_built': True}
+        row = self.game(sup)
+        a = sup.approve_game(project_id='p', account_id='a', brief_fingerprint=row.fingerprint)
+        self.assertEqual(a.actions, [])
+        self.assertIn('כבר נבנה', a.reply)
+        self.assertIn('כדי לשנות אותו', a.reply)
+        self.assertFalse(a.interpretation.get('game_build_id'))
+
+    def test_after_a_ready_build_a_message_offers_a_change_not_the_button(self):
+        ctx = {}
+        sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), context=lambda p: ctx)
+        sup.game_admission = lambda **kw: {'build_id': 'bld_1', 'status': 'queued'}
+        row = self.game(sup)
+        sup.approve_game(project_id='p', account_id='a', brief_fingerprint=row.fingerprint)
+        ctx['latest_build'] = {'build_id': 'bld_1', 'status': 'ready'}
+        t = sup.turn(project_id='p', account_id='a', message='מאשר')
+        self.assertEqual(t.actions, [])
+        self.assertIn('כבר נבנה', t.reply)
+        changed = sup.turn(project_id='p', account_id='a', message='בעצם למבוגרים')     # a change: a new brief
+        self.assertEqual([x['type'] for x in changed.actions], ['approve_spec'])
+
+
+class TheGameJobSafety(unittest.TestCase):
+    """Should-fix 3 and 4: the game job's write-ahead ledger, stop button and release on the exception path."""
+
+    def job(self, h, attempt_pool=None):
+        from omni_prod import worker_tasks
+        return worker_tasks._run_live_build_job(
+            'bld_1', jobs=h.jobs, platform=h.platform, workspace=h.workspace, components_factory=h.factory,
+            quality_fn=lambda **kw: h.quality, security_fn=lambda repo: h.security, attempt_pool=attempt_pool)
+
+    def test_a_recorded_attempt_survives_a_crash_before_finally(self):
+        from omni_prod.models import BuildStatus
+
+        class Killed(BaseException):
+            """The worker process dies: no except branch and no finally of the job runs."""
+        h = harness()
+        h.jobs.get_status = lambda build_id: BuildStatus.RUNNING
+        h.gateway.recorder = SimpleNamespace(records=[{'attempt_id': 'att_1', 'task_type': 'codegen'}])
+        h.gateway.on_attempt_start = None
+        model = ScriptedModel(SAMPLES['platformer'])
+
+        def complete_json(**kw):
+            h.gateway.on_attempt_start()            # RoutedModelGateway: before the provider is called
+            return model.complete_json(**kw)
+        h.gateway.complete_json = complete_json
+        persisted = []
+
+        def killed(html, defn):
+            raise Killed()
+        with mock.patch('omni_prod.attempt_ledger.persist_attempts',
+                        lambda pool, records, **kw: persisted.append((list(records), kw))), \
+                mock.patch('omni_prod.worker_tasks.prior_worker_metered_cost', return_value={'calls': 2}), \
+                use_probe(killed):
+            with self.assertRaises(Killed):
+                self.job(h, attempt_pool=mock.MagicMock())
+        self.assertTrue(persisted, 'the attempt was not written before the crash')
+        self.assertEqual(persisted[0][0], [{'attempt_id': 'att_1', 'task_type': 'codegen'}])
+        self.assertTrue(persisted[0][1]['require_active_reservation'])
+        self.assertEqual(h.gateway.prior_metered, {'calls': 2})       # a lost worker's calls are still owed
+
+    def test_the_stop_button_stops_a_game_before_any_model_call(self):
+        from omni_prod.models import BuildStatus
+        h = harness()
+        h.jobs.checkpoint = lambda build_id: True                      # the owner pressed stop
+        model = ScriptedModel(SAMPLES['platformer'])
+        h.gateway.complete_json = model.complete_json
+        with use_probe(passing_probe()):
+            outcome = h.run()
+        self.assertEqual(outcome, 'cancelled')
+        self.assertEqual(model.sent, [])
+        self.assertEqual((h.final['target'], h.final['error_code']), (BuildStatus.CANCELLED, 'cancelled_by_user'))
+        h.workspace.commit.assert_not_called()
+
+    def test_an_exception_releases_the_credits_exactly_as_for_a_site(self):
+        from omni_prod.models import BuildStatus
+        from tests.test_m3_preview_logic import BuildHarness
+        site = BuildHarness(engine_exc=RuntimeError('the engine died'))
+        with self.assertRaises(RuntimeError):
+            site.run()
+        game = harness()
+
+        def died(**kw):
+            raise RuntimeError('the model route died')
+        game.gateway.complete_json = died
+        with use_probe(passing_probe()), self.assertRaises(RuntimeError):
+            game.run()
+        for h in (site, game):
+            self.assertEqual(h.final['target'], BuildStatus.FAILED)
+            self.assertEqual(h.final['evidence_json']['billing'], 'released')
+        calls = lambda h: [(c[0], c[2].get('build_id')) for c in h.subs.mock_calls if not c[0].startswith('plan_for')]
+        self.assertEqual(calls(game), calls(site))
+        self.assertIn(('release', 'bld_1'), calls(game))
+        game.subs.settle.assert_not_called()
+
+
+class TheReviewNits(unittest.TestCase):
+    def test_an_incomplete_brief_is_answered_not_ready_never_a_500(self):
+        sup, calls = supervisor(), []
+        sup.game_admission = lambda **kw: calls.append(kw)
+        sup.turn(project_id='p', account_id='a', message='אני רוצה משחק')
+        row = sup.briefs.latest('p')
+        a = sup.approve_game(project_id='p', account_id='a', brief_fingerprint=row.fingerprint)
+        self.assertTrue(a.reply.startswith('לפני שבונים, חסרה עוד תשובה אחת.'), a.reply)
+        self.assertEqual(calls, [])
+        self.assertEqual([q.id for q in a.questions], ['game_play'])
+
+    def test_a_bare_yes_is_not_the_win_sentence(self):
+        sup = supervisor()
+        sup.turn(project_id='p', account_id='a', message=GAME)          # the win question is open
+        t = sup.turn(project_id='p', account_id='a', message='כן')
+        self.assertNotIn('game_win', sup.briefs.latest('p').brief.fields)
+        self.assertEqual([q.id for q in t.questions], ['game_win'])
+        self.assertTrue(t.reply.startswith('לא הבנתי את התשובה.'), t.reply)
+
+    def test_a_game_request_starts_with_its_marker(self):
+        from omni_prod.game_builder import is_game_request, request_text
+        self.assertTrue(is_game_request(request_text(game_brief())))
+        self.assertFalse(is_game_request('Approved brief.\\n' + request_text(game_brief())))
 
 
 if __name__ == '__main__':

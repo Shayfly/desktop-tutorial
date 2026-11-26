@@ -400,7 +400,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                return self._game_ask(row, lang, G['press'])",
+     "old": "                return self._game_ask(row, lang, G['press'], built=self._game_built(project_id, row))",
      "new": "                return self._game_build_turn(project_id, account_id, row, row.fingerprint, lang)  # NC"
     }
    ],
@@ -417,8 +417,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "user_id=account_id, project_id=key,\n                    cost_class=cost_class.value, credits=credits,",
-     "new": "user_id=account_id, project_id=key,\n                    cost_class=cost_class.value, credits=1,"
+     "old": "user_id=account_id, project_id=key,\n                        cost_class=cost_class.value, credits=credits,",
+     "new": "user_id=account_id, project_id=key,\n                        cost_class=cost_class.value, credits=1,"
     }
    ],
    "targets": [
@@ -516,6 +516,179 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "review blocker 1: the game admission takes no project lock inside its transaction (two approvals, two reservations, two builds)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "                    existing = jobs.claim_game_build(cur, internal_project_id=key, brief_fingerprint=brief_fingerprint)",
+     "new": "                    existing = None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheOneBuildPerGame",
+    "tests/test_game_profile.py::TheBuiltGame"
+   ],
+   "expect_failed": [
+    "test_the_admission_does_not_rebuild_a_ready_brief",
+    "test_the_claims_come_before_the_reservation_in_the_same_transaction",
+    "test_two_approvals_that_both_saw_no_build_reserve_once_and_build_once"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "review blocker 1: the game claim is not the site's advisory lock",
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "                    (f'build-approval:{internal_project_id}:game',))",
+     "new": "                    (f'game-approval:{internal_project_id}',))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheOneBuildPerGame"
+   ],
+   "expect_failed": [
+    "test_the_game_claim_takes_the_sites_advisory_lock_first"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "review should-fix 2: a READY game brief is admitted (and charged) again",
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "                   OR (bj.status = 'ready'\n",
+     "new": "                   OR (bj.status = 'never'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheOneBuildPerGame"
+   ],
+   "expect_failed": [
+    "test_the_game_claim_takes_the_sites_advisory_lock_first"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "review should-fix 2: after a READY build the conversation offers the approval again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if admitted.get('already_built'):",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheBuiltGame"
+   ],
+   "expect_failed": [
+    "test_an_approval_of_a_built_brief_offers_a_change"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "review should-fix 3: the game job has no write-ahead attempt ledger (a killed worker's spend is lost)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                gateway.on_attempt_start = control.flush_attempts   # write-ahead ledger\n            gateway.prior_metered = prior_worker_metered_cost(attempt_pool, build_id)\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheGameJobSafety"
+   ],
+   "expect_failed": [
+    "test_a_recorded_attempt_survives_a_crash_before_finally"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "review should-fix 3: the game job ignores the stop button",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        control.checkpoint()\n        sandbox_probe = game_builder.worker_probe(build_id)\n",
+     "new": "        sandbox_probe = game_builder.worker_probe(build_id)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheGameJobSafety"
+   ],
+   "expect_failed": [
+    "test_the_stop_button_stops_a_game_before_any_model_call"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "review should-fix 4: the game job's exception path settles instead of releasing",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                subscriptions, build_id=build_id, ready=False, gateway=gateway,\n                capability_evidence=None, economics_quote=economics_quote)",
+     "new": "                subscriptions, build_id=build_id, ready=True, gateway=gateway,\n                capability_evidence=None, economics_quote=economics_quote)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheGameJobSafety"
+   ],
+   "expect_failed": [
+    "test_an_exception_releases_the_credits_exactly_as_for_a_site"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "review should-fix 5: no sandbox runner falls back to a browser in the worker's own process",
+   "mutations": [
+    {
+     "file": "omni_prod/game_builder.py",
+     "old": "        return no_runner\n",
+     "new": "        return default_probe  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheSandboxProbe"
+   ],
+   "expect_failed": [
+    "test_production_uses_the_sandbox_runner_every_site_build_uses"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "review nit: a bare \"yes\" becomes the win sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "            return None             # \"כן\" / \"מאשר\" is no win sentence: the question is asked again",
+     "new": "            return t[:300]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheReviewNits"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_is_not_the_win_sentence"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "review nit: a prompt that only contains the game marker is a game request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_builder.py",
+     "old": "    return (prompt or '').startswith(GAME_BRIEF_MARKER)",
+     "new": "    return GAME_BRIEF_MARKER in (prompt or '')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile.py::TheReviewNits"
+   ],
+   "expect_failed": [
+    "test_a_game_request_starts_with_its_marker"
    ]
   }
  ]
