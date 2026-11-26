@@ -54,7 +54,7 @@ Rules beyond the table (to be approved by the owner with this map):
 
 | Package | Imports |
 |---|---|
-| omni_prod (top-level modules) | omni_prod.a2, omni_prod.a4, omni_prod.agent_os, omni_prod.conversation, omni_prod.first_agent, omni_prod.g_apple, omni_prod.intake, omni_prod.intelligence, omni_prod.planning, omni_prod.providers, omni_prod.site_content, omni_prod.skill_units |
+| omni_prod (top-level modules) | omni_prod.a2, omni_prod.a4, omni_prod.agent_os, omni_prod.conversation, omni_prod.first_agent, omni_prod.g_apple, omni_prod.game_kit, omni_prod.intake, omni_prod.intelligence, omni_prod.output_profile, omni_prod.planning, omni_prod.providers, omni_prod.site_content, omni_prod.skill_units |
 | omni_prod.a2 | omni_prod (top-level modules) |
 | omni_prod.a4 | omni_prod (top-level modules), omni_prod.skill_units |
 | omni_prod.agent_os | omni_prod (top-level modules), omni_prod.planning |
