@@ -7,3 +7,6 @@ redis==8.1.0
 rq==2.12.0
 boto3==1.43.94
 Pillow==12.3.0
+# Social sign-in (2026-11-26): RS256 ID-token signatures (Google, Microsoft, Apple) and the ES256 Apple client
+# secret. The standard library has no RSA or ECDSA; this is the one new dependency, PyJWT is not needed.
+cryptography==50.0.1

@@ -36,6 +36,14 @@ def _token_hash(token: str) -> str:
     return sha256(token.encode("utf-8")).hexdigest()
 
 
+# Social sign-in (2026-11-26): the account statuses that never sign in, and the mark of an account with no password.
+# A federated account (made by Google, Microsoft, Apple or Facebook) stores "!" + random text as its password hash: a
+# PBKDF2 output is base64url and never starts with "!", so no password ever matches it until the owner of the account
+# sets one through the password reset.
+UNAVAILABLE_STATUSES = frozenset({"DELETION_PENDING", "DELETED", "SUSPENDED"})
+UNUSABLE_PASSWORD_PREFIX = "!"
+
+
 @dataclass(frozen=True)
 class IdentityAccount:
     id: str
@@ -581,3 +589,41 @@ class IdentityService:
             requested_at=self._now().isoformat(),
         )
         return self._repo.create_privacy_request(request)
+
+    # ---- social sign-in (2026-11-26): the same session for an identity a provider proved -----------------------------
+    def account_by_id(self, user_id: str) -> IdentityAccount | None:
+        return self._repo.account_by_id(user_id)
+
+    def account_by_email(self, email: str) -> IdentityAccount | None:
+        return self._repo.account_by_email(email.strip().lower())
+
+    def new_federated_account(self, *, email: str, email_verified: bool) -> IdentityAccount:
+        """An account record for a sign-in through a provider, not yet stored: no password (UNUSABLE_PASSWORD_PREFIX),
+        ACTIVE, and its e-mail marked verified only when the provider asserted it."""
+        email = email.strip().lower()
+        if not _EMAIL_RE.match(email):
+            raise ValueError("valid email required")
+        now = self._now().isoformat()
+        return IdentityAccount(
+            id="usr_" + secrets.token_urlsafe(12),
+            email=email,
+            password_hash=UNUSABLE_PASSWORD_PREFIX + secrets.token_urlsafe(32),
+            salt_b64=base64.urlsafe_b64encode(secrets.token_bytes(16)).decode(),
+            created_at=now,
+            status="ACTIVE",
+            email_verified_at=now if email_verified else None,
+        )
+
+    def issue_session(self, user_id: str) -> str:
+        """The session a password login gets (creator_sessions row, same token), for an account a provider proved."""
+        account = self._repo.account_by_id(user_id)
+        if not account or account.status in UNAVAILABLE_STATUSES:
+            raise PermissionError("account unavailable")
+        return self._issue_session(user_id)
+
+    def mark_email_verified(self, user_id: str) -> IdentityAccount:
+        return self._repo.mark_email_verified(user_id, self._now().isoformat())
+
+    @staticmethod
+    def password_usable(account: IdentityAccount) -> bool:
+        return not account.password_hash.startswith(UNUSABLE_PASSWORD_PREFIX)

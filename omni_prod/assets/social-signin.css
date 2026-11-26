@@ -1,0 +1,32 @@
+/* The sign-in card's provider buttons (social-signin.js; the owner, 2026-11-26). Each button follows its provider's
+   own button rules, from their published guidelines (written from those rules, not re-checked against them today):
+     Google     white, #747775 border, #1F1F1F text; on a dark page #131314, #8E918F border, #E3E3E3 text; the
+                four-colour G, never recoloured
+     Apple      black with a white mark and text; on a dark page white with black
+     Microsoft  white, #8C8C8C border, #5E5E5E text; on a dark page #2F2F2F with white; the four squares
+     Facebook   #0866FF with the white f and white text (#0866FF, not the older #1877F2: white on it is 4.8:1, AA)
+   Every button: at least 44px high, the full width of the card (phone first), a visible 3px focus ring, text contrast
+   at least 4.5:1 and border contrast at least 3:1 against the card (WCAG 2.2 AA). Directions come from the page:
+   in Hebrew and Arabic the mark sits on the right of its words, as each provider's RTL rule asks. */
+.socialSignin{display:grid;gap:10px;margin:4px 0 18px}
+.socialSignin[hidden]{display:none}
+.socialBtn{display:flex;align-items:center;justify-content:center;gap:12px;min-height:44px;padding:10px 16px;
+  border:1px solid transparent;border-radius:var(--radius-control,8px);font:inherit;font-size:1rem;font-weight:600;
+  line-height:1.25;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.socialBtn svg{width:20px;height:20px;flex:0 0 20px}
+.socialBtn:hover{text-decoration:none;filter:brightness(.95)}
+.socialBtn:focus-visible{outline:3px solid var(--ink,#171610);outline-offset:2px}
+.socialBtn-google{background:#FFFFFF;border-color:#747775;color:#1F1F1F}
+.socialBtn-apple{background:#000000;border-color:#000000;color:#FFFFFF}
+.socialBtn-microsoft{background:#FFFFFF;border-color:#8C8C8C;color:#5E5E5E}
+.socialBtn-facebook{background:#0866FF;border-color:#0866FF;color:#FFFFFF}
+@media (prefers-color-scheme:dark){
+  .socialBtn-google{background:#131314;border-color:#8E918F;color:#E3E3E3}
+  .socialBtn-apple{background:#FFFFFF;border-color:#FFFFFF;color:#000000}
+  .socialBtn-microsoft{background:#2F2F2F;border-color:#8C8C8C;color:#FFFFFF}
+  .socialBtn:hover{filter:brightness(1.12)}
+}
+@media (forced-colors:active){.socialBtn{border-color:ButtonText}}
+.socialOr{display:flex;align-items:center;gap:12px;margin:8px 0 0;color:var(--slate);font-size:.875rem}
+.socialOr::before,.socialOr::after{content:"";flex:1;border-top:1px solid var(--rule)}
+.msg.socialNote{color:var(--ink)}

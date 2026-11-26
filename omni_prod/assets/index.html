@@ -14,6 +14,8 @@
 <link rel="stylesheet" href="/assets/app.css">
 <script defer src="/assets/app.js"></script>
 <script defer src="/assets/visual-edit.js"></script>
+<link rel="stylesheet" href="/assets/social-signin.css">
+<script defer src="/assets/social-signin.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600&family=Heebo:wght@400;600&family=Rubik:wght@400;600&display=swap">
 </head>
 <body class="signed-out">
@@ -53,6 +55,7 @@
     <form class="auth" id="authForm" novalidate>
       <h2 id="authTitle" data-i18n="signinTitle">כניסה לחשבון</h2>
       <p class="authLead" data-i18n="authLead">שום דבר לא נבנה ושום חיוב לא קורה בלי האישור שלכם.</p>
+      <div class="socialSignin" id="socialSignin" hidden></div>
       <label><span data-i18n="email">אימייל</span><input id="email" type="email" autocomplete="email" required></label>
       <label for="password"><span data-i18n="password">סיסמה</span></label>
       <div class="passwordField">

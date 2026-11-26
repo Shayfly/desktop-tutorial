@@ -1,0 +1,460 @@
+{
+ "pr": "social-login",
+ "sha256": [
+  "tests/test_social_login.py",
+  "tests/test_social_login_pg.py",
+  "tests/social_login_fakes.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the ID token's signature is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/oidc_tokens.py",
+     "old": "    try:\n        key.verify(signature, signing_input, padding.PKCS1v15(), hashes.SHA256())\n    except InvalidSignature as exc:\n        raise TokenRejected('bad_signature') from exc\n",
+     "new": "    pass  # NEGATIVE CONTROL: signature not checked\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_token_signed_by_another_key_is_refused"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the ID token's audience is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/oidc_tokens.py",
+     "old": "    _check_audience(claims, audience)\n",
+     "new": "    pass  # NEGATIVE CONTROL: audience not checked\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_token_for_another_client_is_refused",
+    "test_a_whole_sign_in_with_every_provider_logs_no_token_code_secret_or_address"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the ID token's nonce is not compared with this sign-in's",
+   "mutations": [
+    {
+     "file": "omni_prod/oidc_tokens.py",
+     "old": "    if not isinstance(got, str) or not hmac.compare_digest(got.encode('utf-8'), nonce.encode('utf-8')):\n        raise TokenRejected('bad_nonce')\n",
+     "new": "    pass  # NEGATIVE CONTROL: nonce not checked\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_token_with_another_sign_ins_nonce_is_refused"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a used state is accepted again (memory repository: the single use is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "            if record.consumed_at is not None:\n                return None\n",
+     "new": "            pass  # NEGATIVE CONTROL: state reusable\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_cancel_at_the_provider_is_said_and_ends_the_state",
+    "test_a_replayed_callback_is_refused"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an e-mail the provider did not verify links to an existing account",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "        if identity.email and identity.email_verified:\n",
+     "new": "        if identity.email:  # NEGATIVE CONTROL: email_verified ignored for linking\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_an_unverified_email_never_links_and_never_claims_the_address",
+    "test_facebook_alone_never_names_an_account_even_when_the_address_is_free"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the ID token's issuer is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/oidc_tokens.py",
+     "old": "    if not issuer_ok(claims, jwk):\n        raise TokenRejected('bad_issuer')\n",
+     "new": "    pass  # NEGATIVE CONTROL: issuer not checked\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_token_from_another_issuer_is_refused"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an expired, too old or not yet valid ID token is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/oidc_tokens.py",
+     "old": "    _check_times(claims, now)\n",
+     "new": "    pass  # NEGATIVE CONTROL: times not checked\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_an_expired_or_old_token_is_refused"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a state is accepted from a browser that did not start it (login CSRF)",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "            if record is None or record.provider != provider or record.browser_hash != browser_hash:\n",
+     "new": "            if record is None or record.provider != provider:  # NEGATIVE CONTROL: no browser binding\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_callback_in_another_browser_is_refused_and_leaves_the_state_to_its_own"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "an expired state is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "            if record.expires_at <= now:\n                return None\n            used = StateRecord(",
+     "new": "            used = StateRecord(  # NEGATIVE CONTROL: no state expiry\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_an_expired_state_is_refused"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a provider links to an account whose own e-mail nobody verified, without its password (pre-hijacking)",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "                if account.email_verified_at is None:\n                    return Resolution('password_required', account.id, self._new_pending_link(account, identity, now))\n",
+     "new": "                pass  # NEGATIVE CONTROL: no password for an unverified account\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_pending_link_is_for_that_account_once_and_expires",
+    "test_an_account_whose_email_nobody_verified_needs_its_password_once",
+    "test_another_account_can_neither_use_nor_burn_a_pending_link"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "Facebook's e-mail is treated as verified",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "        return VerifiedIdentity('facebook', subject, normalized_email(payload.get('email')), False)\n",
+     "new": "        return VerifiedIdentity('facebook', subject, normalized_email(payload.get('email')), True)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_an_unverified_email_never_links_and_never_claims_the_address",
+    "test_facebook_alone_never_names_an_account_even_when_the_address_is_free"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "Microsoft's e-mail counts as verified without xms_edov (nOAuth)",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "return _truthy(claims.get('xms_edov'))",
+     "new": "return True  # NEGATIVE CONTROL: xms_edov ignored"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_an_unverified_email_never_links_and_never_claims_the_address"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a provider is offered whether or not its variables are set",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "        return tuple(k for k in PROVIDERS if self.providers[k].status == 'ON')\n",
+     "new": "        return PROVIDERS  # NEGATIVE CONTROL: every provider offered\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_provider_with_some_variables_is_incomplete_and_not_offered",
+    "test_a_wrong_paste_is_named_on_the_status",
+    "test_an_unconfigured_provider_is_not_offered_and_its_routes_answer_a_clear_error"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "an account's identities are read without its account id (another tenant's rows are shown)",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "            return tuple(sorted((i for i in self._identities.values() if i.account_id == account_id),\n",
+     "new": "            return tuple(sorted((i for i in self._identities.values()),  # NEGATIVE CONTROL: no tenant filter\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_an_unverified_email_never_links_and_never_claims_the_address",
+    "test_each_account_lists_and_removes_only_its_own_identities"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "starting sign-ins is not rate limited",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "        if self._repo.count_recent_states(client_hash, now - START_WINDOW) >= START_LIMIT:\n            raise RateLimited(provider, int(START_WINDOW.total_seconds()))\n",
+     "new": "        pass  # NEGATIVE CONTROL: no start limit\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_starting_too_many_sign_ins_is_limited"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the PKCE verifier is not sent to the token endpoint",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "                'client_id': settings.client_id, 'code_verifier': verifier}\n",
+     "new": "                'client_id': settings.client_id}  # NEGATIVE CONTROL: no PKCE verifier\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_callback_in_another_browser_is_refused_and_leaves_the_state_to_its_own",
+    "test_a_new_verified_email_makes_an_account_marked_verified",
+    "test_a_replayed_callback_is_refused",
+    "test_a_rotated_key_is_fetched_once_and_a_forged_kid_does_not_flood_the_provider",
+    "test_a_verified_email_links_to_an_account_whose_email_was_verified",
+    "test_a_whole_sign_in_with_every_provider_logs_no_token_code_secret_or_address",
+    "test_an_account_that_cannot_sign_in_is_not_signed_in_through_a_provider",
+    "test_an_account_whose_email_nobody_verified_needs_its_password_once",
+    "test_an_unverified_email_never_links_and_never_claims_the_address",
+    "test_each_account_lists_and_removes_only_its_own_identities",
+    "test_each_provider_signs_a_new_person_in_with_the_session_a_password_login_gets",
+    "test_facebook_alone_never_names_an_account_even_when_the_address_is_free",
+    "test_the_last_way_in_is_never_removed_and_a_cookie_removal_must_be_same_origin",
+    "test_the_owner_sees_which_providers_are_on_and_nobody_else_does",
+    "test_the_pkce_verifier_reaches_the_token_endpoint",
+    "test_the_same_identity_signs_in_to_the_same_account_again"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the last way into an account can be removed (memory repository)",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "            password = account is not None and not account.password_hash.startswith(UNUSABLE_PASSWORD_PREFIX)\n            if not password and len(mine) <= 1:\n                return 'last_method'\n",
+     "new": "            pass  # NEGATIVE CONTROL: last way in removable\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_the_last_way_in_is_never_removed_and_a_cookie_removal_must_be_same_origin"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "Microsoft's issuer is not tied to the token's own tenant",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "    if claims.get('iss') != expected:\n        return False\n",
+     "new": "    pass  # NEGATIVE CONTROL: tenant issuer not checked\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_token_from_another_issuer_is_refused"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a pending link completes for another account's password",
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "            if link is None or link.account_id != account_id or link.consumed_at is not None or link.expires_at <= now:\n",
+     "new": "            if link is None or link.consumed_at is not None or link.expires_at <= now:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_another_account_can_neither_use_nor_burn_a_pending_link"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "Apple's client secret JWT names the wrong audience",
+   "mutations": [
+    {
+     "file": "omni_prod/oidc_tokens.py",
+     "old": "'aud': APPLE_AUDIENCE, 'sub': client_id}",
+     "new": "'aud': 'https://appleid.apple.com/x', 'sub': client_id}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_a_new_verified_email_makes_an_account_marked_verified",
+    "test_an_unverified_email_never_links_and_never_claims_the_address",
+    "test_apple_receives_a_fresh_es256_client_secret",
+    "test_each_provider_signs_a_new_person_in_with_the_session_a_password_login_gets",
+    "test_the_last_way_in_is_never_removed_and_a_cookie_removal_must_be_same_origin",
+    "test_the_owner_sees_which_providers_are_on_and_nobody_else_does",
+    "test_the_pkce_verifier_reaches_the_token_endpoint"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the sign-in card shows every provider, configured or not",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/social-signin.js",
+     "old": "    return ORDER.filter(k => keys.has(k));\n",
+     "new": "    return ORDER; // NEGATIVE CONTROL: every provider shown\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login.py"
+   ],
+   "expect_failed": [
+    "test_only_offered_providers_render_in_the_fixed_order_as_links_with_their_marks"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "PostgreSQL: a used state is accepted again (the single use is gone from the UPDATE)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "            f'AND consumed_at IS NULL AND expires_at>%s RETURNING {_STATE_COLUMNS}',\n",
+     "new": "            f'AND expires_at>%s RETURNING {_STATE_COLUMNS}',  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_state_is_consumed_once_even_when_eight_requests_race_for_it",
+    "test_another_browser_provider_or_an_expired_state_consumes_nothing"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "PostgreSQL: an account's identities are read without its account id",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "        rows = self._read(f'SELECT {_IDENTITY_COLUMNS} FROM creator_oauth_identities WHERE account_id=%s '\n",
+     "new": "        rows = self._read(f'SELECT {_IDENTITY_COLUMNS} FROM creator_oauth_identities WHERE %s IS NOT NULL '  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_whole_sign_in_on_postgres_and_the_password_once_for_an_unverified_account",
+    "test_identities_are_read_by_their_own_account_only",
+    "test_two_removals_at_once_never_leave_an_account_without_a_way_in"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "PostgreSQL: the last way into an account can be removed",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/social_login.py",
+     "old": "                    password = bool(row) and not str(row[0]).startswith(UNUSABLE_PASSWORD_PREFIX)\n                    if not password and len(mine) <= 1:\n                        return 'last_method'\n",
+     "new": "                    pass  # NEGATIVE CONTROL: last way in removable\n"
+    }
+   ],
+   "targets": [
+    "tests/test_social_login_pg.py"
+   ],
+   "expect_failed": [
+    "test_two_removals_at_once_never_leave_an_account_without_a_way_in"
+   ]
+  }
+ ]
+}

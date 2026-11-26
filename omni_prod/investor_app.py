@@ -1174,6 +1174,19 @@ def asset_js(): return Response((_ASSET_DIR/'app.js').read_text(encoding='utf-8'
 @app.get('/assets/visual-edit.js')
 def asset_visual_edit_js(): return Response((_ASSET_DIR/'visual-edit.js').read_text(encoding='utf-8'),media_type='application/javascript',headers=_REVALIDATE)
 
+# Social sign-in (2026-11-26): the provider buttons of the sign-in card are two files of their own, so the card's
+# buttons and the rest of the workspace (app.js, app.css) change without touching each other. Versioned like the others.
+_SOCIAL_ASSETS=('social-signin.js','social-signin.css')
+_SOCIAL_ASSET_VERSION=hashlib.sha256(b''.join((_ASSET_DIR/n).read_bytes() for n in _SOCIAL_ASSETS)).hexdigest()[:12]
+for _n in _SOCIAL_ASSETS:
+    _HTML=_HTML.replace(f'/assets/{_n}"', f'/assets/{_n}?v={_SOCIAL_ASSET_VERSION}"')
+
+@app.get('/assets/social-signin.js')
+def asset_social_signin_js(): return Response((_ASSET_DIR/'social-signin.js').read_text(encoding='utf-8'),media_type='application/javascript',headers=_REVALIDATE)
+
+@app.get('/assets/social-signin.css')
+def asset_social_signin_css(): return Response((_ASSET_DIR/'social-signin.css').read_text(encoding='utf-8'),media_type='text/css',headers=_REVALIDATE)
+
 @app.get('/manifest.webmanifest')
 def pwa_manifest(): return Response((_ASSET_DIR/'manifest.webmanifest').read_text(encoding='utf-8'),media_type='application/manifest+json',headers={'Cache-Control':'public,max-age=3600'})
 
@@ -1445,7 +1458,7 @@ async def v28_stripe_webhook(request: Request) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 @app.post('/api/v28/auth/register')
-def v28_register(req: V26AuthRequest, response: Response) -> dict:
+def v28_register(req: V26AuthRequest, response: Response, request: Request) -> dict:
     try:
         payload = _v28.register(email=req.email, password=req.password)
     except ValueError as exc:
@@ -1459,10 +1472,11 @@ def v28_register(req: V26AuthRequest, response: Response) -> dict:
     _set_session_cookie(response, payload['token'])
     if 'subscription' not in payload:
         payload['subscription'] = _v28.subscription(token=payload['token'])
+    _finish_pending_social_link(request, response, payload)
     return payload
 
 @app.post('/api/v28/auth/login')
-def v28_login(req: V26AuthRequest, response: Response) -> dict:
+def v28_login(req: V26AuthRequest, response: Response, request: Request) -> dict:
     try:
         payload = _v28.login(email=req.email, password=req.password)
     except PermissionError as exc:
@@ -1470,6 +1484,7 @@ def v28_login(req: V26AuthRequest, response: Response) -> dict:
     # A subscription failure must not look like a wrong password.
     payload['subscription'] = _v28.subscription(token=payload['token'])
     _set_session_cookie(response, payload['token'])
+    _finish_pending_social_link(request, response, payload)
     return payload
 
 @app.post('/api/v28/auth/logout')
@@ -1571,6 +1586,180 @@ def v28_request_account_deletion(request: Request) -> dict:
         return {'request_id': record.request_id, 'status': record.status}
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
+
+# ---- Social sign-in: Google, Apple, Microsoft, Facebook (the owner, 2026-11-26) ---------------------------------------
+# omni_prod/social_login.py holds the flow and the linking rule; docs/ops/social-login.md is the owner's setup guide.
+# Every route is under /api/v28/auth/ (public in production_auth); the ones that read an account authenticate in the
+# handler, as the other auth routes do. A successful sign-in gets the session a password login gets (148ai_session).
+from fastapi.responses import RedirectResponse
+from starlette.concurrency import run_in_threadpool
+from .social_login import (BINDING_COOKIE as _OAUTH_BINDING_COOKIE, PENDING_LINK_COOKIE as _OAUTH_LINK_COOKIE,
+                           PROVIDER_NAMES as _OAUTH_NAMES, PROVIDERS as _OAUTH_PROVIDERS, PostgresSocialLoginRepository,
+                           ProviderNotConfigured, RateLimited as _OAuthRateLimited, SocialLoginError, SocialLoginService,
+                           UnknownProvider as _OAuthUnknownProvider, binding_cookie as _oauth_binding_cookie,
+                           client_key as _oauth_client_key, load_config as _oauth_load_config,
+                           parse_form as _oauth_parse_form, pending_link_cookie as _oauth_link_cookie,
+                           status_payload as _oauth_status_payload)
+
+_social_service = None
+
+
+def _social_login() -> SocialLoginService:
+    """Built once from the environment (OMNI_PUBLIC_BASE_URL, OMNI_OAUTH_*). It needs the durable account store: a
+    social account must survive a restart like a password account, so memory mode answers 503, never a fallback."""
+    global _social_service
+    if _social_service is None:
+        identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
+        if identity is None or _v28_pool is None:
+            raise HTTPException(503, {'error': 'social_signin_unavailable',
+                                      'message': 'Sign-in with Google, Apple, Microsoft or Facebook needs the durable '
+                                                 'account store (OMNI_CREATOR_PERSISTENCE=postgres).'})
+        _social_service = SocialLoginService(config=_oauth_load_config(production=_PRODUCTION),
+                                             repository=PostgresSocialLoginRepository(_v28_pool), identity=identity,
+                                             secret=_control_plane_secret())
+    return _social_service
+
+
+def _oauth_cookie_secure() -> bool:
+    return cookie_settings(production=_PRODUCTION)['secure']
+
+
+def _oauth_client(request: Request) -> str:
+    return _oauth_client_key(request.headers, request.client.host if request.client else None)
+
+
+def _oauth_card(code: str, provider: str) -> Response:
+    """Back to the sign-in card, which turns the code into a sentence (assets/social-signin.js). Fixed path: no
+    redirect target ever comes from the request."""
+    from urllib.parse import urlencode
+    query = {'signin': code, **({'provider': provider} if provider in _OAUTH_PROVIDERS else {})}
+    return RedirectResponse('/?' + urlencode(query), status_code=303, headers={'Cache-Control': 'no-store'})
+
+
+def _oauth_not_offered(provider: str, exc: Exception) -> JSONResponse:
+    if isinstance(exc, _OAuthUnknownProvider):
+        return JSONResponse({'error': 'unknown_provider', 'providers': list(_OAUTH_PROVIDERS)}, status_code=404)
+    return JSONResponse({'error': 'oauth_provider_not_configured', 'provider': provider,
+                         'message': f'Sign-in with {_OAUTH_NAMES[provider]} is not configured on this server.'},
+                        status_code=503, headers={'Cache-Control': 'no-store'})
+
+
+def _finish_pending_social_link(request: Request, response: Response, payload: dict) -> None:
+    """A provider proved this account's e-mail while the account's own e-mail was unverified: the password just typed in
+    the same browser completes the link (social_login.SocialLoginService.complete_pending_link)."""
+    raw = request.cookies.get(_OAUTH_LINK_COOKIE)
+    if not raw:
+        return
+    gone = _oauth_link_cookie(secure=_oauth_cookie_secure())
+    response.delete_cookie(gone['key'], path=gone['path'], secure=gone['secure'], httponly=True, samesite=gone['samesite'])
+    try:
+        service = _social_login()
+    except HTTPException:
+        return
+    linked = service.complete_pending_link(raw, account_id=payload['user']['id'])
+    if linked:
+        payload['linked_provider'] = linked
+
+
+@app.get('/api/v28/auth/oauth/providers')
+def v28_oauth_providers() -> dict:
+    """The providers the sign-in card shows: only those whose every variable is set (and a durable account store)."""
+    try:
+        service = _social_login()
+    except HTTPException:
+        return {'providers': []}
+    return {'providers': [{'key': k, 'name': _OAUTH_NAMES[k], 'start': f'/api/v28/auth/oauth/{k}/start'}
+                          for k in service.config.enabled()]}
+
+
+@app.get('/api/v28/auth/oauth/status')
+def v28_oauth_status(request: Request) -> dict:
+    """The owner's view: which providers are on, which variable is missing, the exact redirect URIs. Names only."""
+    try:
+        account = _v28.account(_v28_bearer(request))
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    if not _founder(account.id):
+        raise HTTPException(403, 'the sign-in providers status is shown to the owner only')
+    payload = _oauth_status_payload(_oauth_load_config(production=_PRODUCTION))
+    payload['durable_accounts'] = getattr(getattr(_v28, 'accounts', None), 'identity', None) is not None and _v28_pool is not None
+    return payload
+
+
+@app.get('/api/v28/auth/oauth/{provider}/start')
+def v28_oauth_start(provider: str, request: Request):
+    service = _social_login()
+    try:
+        begun = service.begin(provider, client_key=_oauth_client(request), binding=request.cookies.get(_OAUTH_BINDING_COOKIE))
+    except (_OAuthUnknownProvider, ProviderNotConfigured) as exc:
+        return _oauth_not_offered(provider, exc)
+    except _OAuthRateLimited:
+        return _oauth_card('rate_limited', provider)
+    response = RedirectResponse(begun.authorize_url, status_code=303, headers={'Cache-Control': 'no-store'})
+    response.set_cookie(value=begun.binding, **_oauth_binding_cookie(secure=_oauth_cookie_secure()))
+    return response
+
+
+def _oauth_callback(provider: str, request: Request, method: str, params: dict):
+    service = _social_login()
+    try:
+        result = service.complete(provider, method=method, params=params,
+                                  binding=request.cookies.get(_OAUTH_BINDING_COOKIE), client_key=_oauth_client(request))
+    except (_OAuthUnknownProvider, ProviderNotConfigured) as exc:
+        return _oauth_not_offered(provider, exc)
+    except SocialLoginError as exc:
+        return _oauth_card(exc.code, provider)
+    if result.outcome == 'password_required':
+        response = _oauth_card('password_required', provider)
+        response.set_cookie(value=result.pending_link_token, **_oauth_link_cookie(secure=_oauth_cookie_secure()))
+        return response
+    if result.outcome == 'created':
+        from .pricing import PlanCode
+        _v28.subscriptions.assign_plan(result.account_id, PlanCode.FREE)     # as a password registration does
+    response = RedirectResponse('/', status_code=303, headers={'Cache-Control': 'no-store'})
+    _set_session_cookie(response, result.session_token)
+    return response
+
+
+@app.get('/api/v28/auth/oauth/{provider}/callback')
+def v28_oauth_callback(provider: str, request: Request):
+    return _oauth_callback(provider, request, 'GET', dict(request.query_params))
+
+
+@app.post('/api/v28/auth/oauth/{provider}/callback')
+async def v28_oauth_callback_form_post(provider: str, request: Request):
+    """Sign in with Apple answers with a cross-site form POST (response_mode=form_post)."""
+    params = _oauth_parse_form(await request.body(), request.headers.get('content-type', ''))
+    return await run_in_threadpool(_oauth_callback, provider, request, 'POST', params)
+
+
+@app.get('/api/v28/auth/oauth/identities')
+def v28_oauth_identities(request: Request) -> dict:
+    """The signed-in account's own ways to sign in (tenant: this account only)."""
+    try:
+        account = _v28.account(_v28_bearer(request))
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    return _social_login().sign_in_methods(account.id)
+
+
+@app.delete('/api/v28/auth/oauth/identities/{provider}')
+def v28_oauth_unlink(provider: str, request: Request) -> dict:
+    try:
+        account = _v28.account(_v28_bearer(request))
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    try:
+        outcome = _social_login().unlink(account.id, provider)
+    except _OAuthUnknownProvider:
+        raise HTTPException(404, {'error': 'unknown_provider'}) from None
+    if outcome == 'not_linked':
+        raise HTTPException(404, {'error': 'not_linked', 'provider': provider})
+    if outcome == 'last_method':
+        raise HTTPException(409, {'error': 'last_sign_in_method',
+                                  'message': 'This is the only way to sign in to this account. Set a password or link '
+                                             'another provider first.'})
+    return {'unlinked': True, 'provider': provider}
 
 @app.get('/api/v28/me')
 def v28_me(request: Request) -> dict:
