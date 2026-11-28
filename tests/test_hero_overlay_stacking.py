@@ -91,12 +91,18 @@ def panel_text_contrasts(page, doc, width):
 
 
 class HeroOverlayStacking(unittest.TestCase):
-    def test_the_overlay_is_above_the_photo_in_every_direction_and_viewport(self):
+    def _playwright(self):
+        """sync_playwright, or a skip when playwright or pillow is not installed (the same skip as the first test below)."""
         try:
             from playwright.sync_api import sync_playwright
-            from PIL import Image
+            from PIL import Image  # noqa: F401
         except ImportError:  # pragma: no cover
             self.skipTest('playwright and pillow are required to render the page')
+        return sync_playwright
+
+    def test_the_overlay_is_above_the_photo_in_every_direction_and_viewport(self):
+        sync_playwright = self._playwright()
+        from PIL import Image
         seen = {}
         with sync_playwright() as p:
             b = p.chromium.launch()
@@ -128,10 +134,7 @@ class HeroOverlayStacking(unittest.TestCase):
     def test_every_text_of_a_photo_panel_is_readable_in_every_direction_palette_and_viewport(self):
         """Claude's bug, found by the pre-merge review of #558: with the overlay now above the photo, the warm and elegant
         panels kept their dark ink and primary-coloured numbers, so dark text sat on a dark overlay (1.03-2.75:1)."""
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError:  # pragma: no cover
-            self.skipTest('playwright and pillow are required to render the page')
+        sync_playwright = self._playwright()
         palettes = L.DIRECTIONS['palettes']
         self.assertEqual({v['direction'] for v in palettes.values()}, set(SAMPLE), 'a direction has no palette to test')
         checked = 0
@@ -152,10 +155,7 @@ class HeroOverlayStacking(unittest.TestCase):
         self.assertGreater(checked, 200)
 
     def test_a_panel_without_a_photo_keeps_its_directions_own_colours(self):
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError:  # pragma: no cover
-            self.skipTest('playwright and pillow are required to render the page')
+        sync_playwright = self._playwright()
         own = {  # direction -> (panel text, dt) as tokens: the photo rule must not reach a panel with no photo
             'formal': ('--color-on-primary', '--color-on-primary'), 'bold': ('--color-on-primary', '--color-on-primary'),
             'warm': ('--color-text', '--color-muted'), 'elegant': ('--color-text', '--color-muted')}
