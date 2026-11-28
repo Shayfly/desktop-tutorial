@@ -202,27 +202,34 @@ class Turn:
     blocked: list = field(default_factory=list)    # feasibility blockers said in this turn (no plan before gate 1)
     unsupported: str | None = None                 # A0 (warehouse 69): the family refused in this turn (no output profile)
 
-    def to_dict(self, lang: str) -> dict:
+    def to_dict(self, lang: str, founder: bool = False) -> dict:
         return {'intent': self.intent, 'language': self.language, 'reply': self.reply,
                 'questions': [{**q.to_dict(lang), 'suggested': (self.brief_row.brief.hints.get(q.field) if self.brief_row else None)}
                               for q in self.questions],
                 'actions': self.actions, 'plan_id': self.plan_id,
-                'plan': _plan_view(self.plan) if self.plan else None, 'contract': self.contract,
+                'plan': _plan_view(self.plan, founder) if self.plan else None, 'contract': self.contract,
                 'interpretation': self.interpretation, 'gaps': self.gaps, 'venice': self.venice,
                 'unsupported': self.unsupported}
 
 
-def _plan_view(plan: dict) -> dict:
-    """What the workspace shows: no provider/model internals by default."""
+def _plan_view(plan: dict, founder: bool = False) -> dict:
+    """What the workspace shows: no provider/model internals by default. A finding of the feasibility gate carries its words;
+    its item and reason (the platform's English) go to the owner's account only (`founder`)."""
     return {k: plan[k] for k in ('status', 'product_family', 'complexity', 'architecture', 'feasibility', 'layers',
                                  'critical_path', 'executable', 'budget', 'milestones', 'capability_gaps', 'graph_problems',
                                  'brief_fingerprint', 'spec_gate') if k in plan} | {
         # warehouse 132: each finding carries its words in the three languages, with the next action; the screen shows these
-        **({'feasibility': {**plan['feasibility'], 'findings': FW.attach(plan['feasibility'].get('findings'))}}
+        **({'feasibility': {**plan['feasibility'], 'findings': FW.attach(plan['feasibility'].get('findings'), founder)}}
            if isinstance(plan.get('feasibility'), dict) else {}),
         'tasks': [{'task_id': t['task_id'], 'task_type': t['task_type'], 'department': t['department'],
                    'agent': t['responsible_agent'], 'dependencies': t['dependencies'], 'stage': t['stage'],
                    'conditional': t['conditional'], 'executable': t['executable']} for t in plan['execution_graph']['tasks']]}
+
+
+class BlockedPart(str):
+    """One reply part that says what blocks the build (warehouse 132). It is the text and, with it, the kind: the closing turn
+    keeps the blocker by `isinstance`, in every language, instead of matching the first words of the sentence."""
+    __slots__ = ()
 
 
 _TXT = {
@@ -1804,7 +1811,9 @@ class ConversationSupervisor:
             turn.actions = [a for a in turn.actions if a.get('type') != 'approve_spec']
             names = [_short(f, lang) for f in (row.brief.open_material or ()) if f in d.BY_ID] if row is not None else []
             # what was recorded, what was updated (D10 review: a change made at the limit is told), what blocks
-            got = [x for x in parts if x.startswith((T['got'], T['corrected'], T['blocked']))]
+            # the blocker is kept by what it IS (a BlockedPart, tagged where it was made), never by the words it starts
+            # with: those are the customer's language, and in Arabic they are not T['blocked'] (the English table)
+            got = [x for x in parts if isinstance(x, BlockedPart) or x.startswith((T['got'], T['corrected']))]
             lines = [intro, *got, T['limit_incomplete'].format(missing=', '.join(names[:4])) if names
                      else T['limit_incomplete_any']]
             # D10 review (confirmed): the spec tab edits only answered fields and, with no card, a typed answer is
@@ -2283,7 +2292,7 @@ class ConversationSupervisor:
         """What blocks the build, in the customer's language and words, each finding with its next action (warehouse 132).
         One table (planning/feasibility_words.py): this route no longer derives words of its own, and shows no platform
         name of an item to any customer."""
-        return FW.reply(blocked, lang if lang in FW.LANGS else 'en')
+        return BlockedPart(FW.reply(blocked, lang if lang in FW.LANGS else 'en'))
 
     _last_reply_was_why = False
 

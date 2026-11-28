@@ -44,7 +44,7 @@ async function run(browser, lang, width, app, options = {}) {
     if (p === '/api/v28/me') return j({ email: 'noa@example.test', ...(options.owner ? { is_founder: true } : {}) });
     if (p === '/api/v28/m5/status') return j({ blockers: [] });
     if (p === '/api/v28/projects') return j({ projects: [{ id: 'p1', title: 'x' }] });
-    if (/\/conversation$/.test(p)) return j({ messages: [{ role: 'customer', content: '.' }, { role: 'assistant', content: '.' }], turn: { actions: [] }, plan: options.unworded ? PLAN_UNWORDED : FIX.plan });
+    if (/\/conversation$/.test(p)) return j({ messages: [{ role: 'customer', content: '.' }, { role: 'assistant', content: '.' }], turn: { actions: [] }, plan: options.unworded ? PLAN_UNWORDED : options.owner ? FIX.owner_plan : FIX.plan });
     if (/\/builds\/latest$/.test(p)) return j({ build: null });
     if (p.startsWith('/api/')) return j({});
     return route.fulfill({ status: 404, body: '' });

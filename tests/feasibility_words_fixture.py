@@ -19,9 +19,11 @@ probe = dataclasses.replace(base, product_family='mobile_app',
                             authentication_requirements={'mode': 'simple', 'source': 'probe'},
                             integrations=[{'kind': 'payments', 'detected_from': 'q', 'status': 'probe'},
                                           {'kind': 'email', 'detected_from': 'q', 'status': 'probe'}])
-view = _plan_view(ChiefArchitect().plan(probe))
-findings = [f for f in view['feasibility']['findings'] if f['outcome'] != 'FEASIBLE']
-out = {'plan': view,
+plan = ChiefArchitect().plan(probe)
+view = _plan_view(plan)                                  # a customer's account
+owner_view = _plan_view(plan, True)                      # the owner's account: the findings keep their item and reason
+findings = [f for f in owner_view['feasibility']['findings'] if f['outcome'] != 'FEASIBLE']
+out = {'plan': view, 'owner_plan': owner_view,
        'blocker': {'code': 'capability_not_feasible', 'findings': FW.attach(findings)},
        'items': sorted({f['item'] for f in findings}),
        'sentences': {lang: [FW.sentence(f, lang) for f in FW.unique(findings)] for lang in FW.LANGS},

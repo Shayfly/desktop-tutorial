@@ -32,16 +32,23 @@ repo = MagicMock()
 repo.latest.return_value = row
 store = MagicMock()
 store.plan_for.return_value = {'plan': plan}
-with patch.object(investor_app, '_brief_repo', return_value=repo), \
-        patch('omni_prod.conversation.store.schema_ready', return_value=True), \
-        patch.object(investor_app, '_conversation_store', return_value=store):
-    try:
-        investor_app._bind_execution_plan('prj_1', row.fingerprint)
-        raise SystemExit('the gate did not refuse')
-    except investor_app.HTTPException as exc:
-        detail = exc.detail
-        assert exc.status_code == 409 and detail['error'] == 'capability_not_feasible', detail
-    preview = {'can_build': True, 'blockers': []}
-    investor_app._apply_execution_plan_gate(preview, 'prj_1', SimpleNamespace(fingerprint=row.fingerprint))
-print(json.dumps({'detail': detail, 'blocker': preview['blockers'][0],
-                  'items': [f['item'] for f in detail['findings']]}, ensure_ascii=False))
+def gate(founder):
+    with patch.object(investor_app, '_brief_repo', return_value=repo), \
+            patch('omni_prod.conversation.store.schema_ready', return_value=True), \
+            patch.object(investor_app, '_conversation_store', return_value=store):
+        try:
+            investor_app._bind_execution_plan('prj_1', row.fingerprint, founder)
+            raise SystemExit('the gate did not refuse')
+        except investor_app.HTTPException as exc:
+            detail = exc.detail
+            assert exc.status_code == 409 and detail['error'] == 'capability_not_feasible', detail
+        preview = {'can_build': True, 'blockers': []}
+        investor_app._apply_execution_plan_gate(preview, 'prj_1', SimpleNamespace(fingerprint=row.fingerprint), founder)
+    return detail, preview['blockers'][0]
+
+
+# the customer's answer (the default) and the owner's: the owner's account alone keeps the platform's item and reason
+detail, blocker = gate(False)
+owner_detail, owner_blocker = gate(True)
+print(json.dumps({'detail': detail, 'blocker': blocker, 'owner_detail': owner_detail, 'owner_blocker': owner_blocker,
+                  'items': [f['item'] for f in owner_detail['findings']]}, ensure_ascii=False))

@@ -7,7 +7,8 @@
   "tests/feasibility_words_browser.cjs",
   "tests/customer_flow_409_fixture.py",
   "tests/customer_flow_browser.cjs",
-  "omni_prod/investor_app.py"
+  "omni_prod/investor_app.py",
+  "tests/test_feasibility_blocked_turns.py"
  ],
  "controls": [
   {
@@ -71,8 +72,8 @@
    "mutations": [
     {
      "file": "omni_prod/planning/feasibility_words.py",
-     "old": "    'he': 'זה אצלנו, לא אצלכם. נסו שוב בעוד כמה דקות',\n",
-     "new": "    'he': 'זה בשרת שלנו, לא אצלכם. נסו שוב בעוד כמה דקות',  # NEGATIVE CONTROL\n"
+     "old": "    'he': 'זה אצלנו ולא אצלכם, ואין צורך",
+     "new": "    'he': 'זה בשרת שלנו ולא אצלכם, ואין צורך"
     }
    ],
    "targets": [
@@ -93,7 +94,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        return FW.reply(blocked, lang if lang in FW.LANGS else 'en')\n",
+     "old": "        return BlockedPart(FW.reply(blocked, lang if lang in FW.LANGS else 'en'))\n",
      "new": "        return '; '.join(f['item'] for f in blocked)  # NEGATIVE CONTROL\n"
     }
    ],
@@ -145,7 +146,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "'findings': FW.attach(plan['feasibility'].get('findings'))}}",
+     "old": "'findings': FW.attach(plan['feasibility'].get('findings'), founder)}}",
      "new": "'findings': plan['feasibility'].get('findings')}}  # NEGATIVE CONTROL"
     }
    ],
@@ -162,8 +163,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "'findings': FW.attach(findings), 'message'",
-     "new": "'findings': findings, 'message'"
+     "old": "'findings': FW.attach(findings, founder),\n",
+     "new": "'findings': findings,\n"
     }
    ],
    "targets": [
@@ -261,6 +262,202 @@
    "expect_failed": [
     "test_a_browser_test_never_hand_writes_a_finding_the_server_would_send",
     "test_the_customer_flow_browser_test_takes_its_409_from_the_real_gate"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "B1: the closing turn keeps the blocker by the first words of the reply again (T['blocked'], the supervisor's Hebrew/English table), so an Arabic customer at the limit is not told what blocks the build",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "x for x in parts if isinstance(x, BlockedPart) or x.startswith((T['got'], T['corrected']))]",
+     "new": "x for x in parts if x.startswith((T['got'], T['corrected'], T['blocked']))]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_hebrew_english_and_arabic_customers_at_the_limit_are_told_what_blocks_the_build",
+    "test_the_blocker_is_a_tagged_part_and_the_closing_turn_does_not_read_its_words"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "I1: the spec approval of an unbuildable request says the raw item names again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                turn.reply = self._blocked_reply(blocked, lang)\n            else:\n                held",
+     "new": "                turn.reply = '; '.join(f['item'] for f in blocked)  # NEGATIVE CONTROL\n            else:\n                held"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_the_gate_marks_it_blocked_and_the_real_turn_says_it_is_on_our_side",
+    "test_the_spec_approval_of_a_request_the_gate_cannot_build"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "I1: the stage-2 plan that cannot run says the raw item names again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            parts.append(self._blocked_reply(blocked, lang))\n            turn.actions += [{'type': 'show_plan'",
+     "new": "            parts.append('; '.join(f['item'] for f in blocked))  # NEGATIVE CONTROL\n            turn.actions += [{'type': 'show_plan'"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_the_plan_of_stage_two_that_cannot_run"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "I1: the message that completes a spec the gate cannot build says the raw item names again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                turn.blocked = [f['item'] for f in blocked]\n                parts.append(self._blocked_reply(blocked, lang))",
+     "new": "                turn.blocked = [f['item'] for f in blocked]\n                parts.append('; '.join(f['item'] for f in blocked))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_hebrew_english_and_arabic_customers_at_the_limit_are_told_what_blocks_the_build",
+    "test_the_message_that_completes_a_spec_the_gate_cannot_build"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "I1: the turn that is still listening says the raw item names again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                if blocked and not row.complete:\n                    parts.append(self._blocked_reply(blocked, lang))",
+     "new": "                if blocked and not row.complete:\n                    parts.append('; '.join(f['item'] for f in blocked))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_the_answer_turn_that_is_still_listening_to_a_blocked_request"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "I2: a check that BLOCKS the build is said with the words of a check that only carries a constraint (\"you can go on and approve\")",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility_words.py",
+     "old": "    if outcome in _STOPS and key in WORDS_BLOCKED:",
+     "new": "    if False and outcome in _STOPS and key in WORDS_BLOCKED:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py",
+    "tests/test_feasibility_words.py"
+   ],
+   "expect_failed": [
+    "test_the_gate_marks_it_blocked_and_the_real_turn_says_it_is_on_our_side",
+    "test_the_words_say_whose_side_it_is_and_what_is_true_next"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "I2: a finding on our side opens with \"Something you asked for cannot be built\"",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility_words.py",
+     "old": "    intro = _INTRO_STOPPED if any(_ours(f) for f in findings) else _INTRO",
+     "new": "    intro = _INTRO  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py",
+    "tests/test_feasibility_words.py"
+   ],
+   "expect_failed": [
+    "test_more_findings_than_three_are_counted_not_listed",
+    "test_the_gate_marks_it_blocked_and_the_real_turn_says_it_is_on_our_side",
+    "test_the_platforms_side_findings_have_their_own_intro_and_promise_no_recovery"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "I3: a customer's findings keep the platform's item, reason and alternative",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility_words.py",
+     "old": "        out.append({**f, 'words': words_of} if founder else {'outcome': f.get('outcome'), 'words': words_of})",
+     "new": "        out.append({**f, 'words': words_of})  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_a_customers_json_carries_no_item_reason_or_platform_message"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "I3: a customer's 409 carries the platform's English message (item: reason. Next: ...)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "**({'message': _capability_block_message(findings)} if founder else",
+     "new": "**({'message': _capability_block_message(findings)} if True else  # NEGATIVE CONTROL\n                                            "
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_a_customers_json_carries_no_item_reason_or_platform_message"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "I3: the conversation route shows every account the owner's view",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return _conversation_view(project_id, _lang(request), founder=_founder(account.id))",
+     "new": "    return _conversation_view(project_id, _lang(request), founder=True)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_a_customers_json_carries_no_item_reason_or_platform_message",
+    "test_every_route_that_returns_the_conversation_view_says_who_is_looking"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "N3: the count of the findings that are not listed says they are alike",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility_words.py",
+     "old": "'en': 'There are {n} more besides these.'}",
+     "new": "'en': 'And {n} more like these.'}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_more_than_three_are_counted_without_saying_they_are_alike"
    ]
   }
  ]

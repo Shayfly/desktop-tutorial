@@ -227,7 +227,7 @@ class TheCustomerReadsIt(unittest.TestCase):
     def test_more_findings_than_three_are_counted_not_listed(self):
         many = [{'item': i} for i in ('publishing', 'registries', 'code-writing model', 'images')]
         self.assertIn('1', FW.reply(many, 'en').splitlines()[-1][-40:])
-        self.assertEqual(FW.reply(many, 'en').count('Something you asked'), 1)
+        self.assertEqual(FW.reply(many, 'en').count('The build cannot start right now.'), 1)
 
     def test_several_open_questions_are_one_sentence(self):
         qs = [{'item': 'unresolved requirement', 'reason': 'Does it need sign-in?'},
@@ -275,7 +275,7 @@ class TheScreenGetsTheWords(unittest.TestCase):
 
     def test_the_blocker_the_workspace_reads_carries_the_words_too(self):
         src = (ROOT / 'omni_prod' / 'investor_app.py').read_text(encoding='utf-8')
-        self.assertIn("'findings': FW.attach(findings)", src)
+        self.assertIn("'findings': FW.attach(findings, founder)", src)
 
     def test_the_screen_shows_the_words_and_never_the_item_or_the_reason(self):
         app = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
@@ -320,10 +320,11 @@ class TheRealAdmissionAnswerCarriesTheWords(unittest.TestCase):
         for where, findings in (('409 detail', got['detail']['findings']), ('blocker', got['blocker']['findings'])):
             self.assertTrue(findings, where)
             for f in findings:
-                self.assertEqual(sorted(f.get('words') or {}), sorted(FW.LANGS), (where, f['item']))
+                self.assertEqual(sorted(f.get('words') or {}), sorted(FW.LANGS), (where, f['outcome']))
                 for lang in FW.LANGS:
-                    self.assertTrue(all(f['words'][lang][k] for k in ('what', 'why', 'next')), (where, f['item'], lang))
-        by_item = {f['item']: f for f in got['detail']['findings']}
+                    self.assertTrue(all(f['words'][lang][k] for k in ('what', 'why', 'next')), (where, f['outcome'], lang))
+        # the owner's answer keeps the item (tests/test_feasibility_blocked_turns.py: a customer's carries only outcome and words)
+        by_item = {f['item']: f for f in got['owner_detail']['findings']}
         # the finding of the failing flow: sign-in with roles is worded in Hebrew as the sign-in entry, by the table's own key
         self.assertIn('התחברות והרשאות', by_item['sign-in (roles)']['words']['he']['what'])
         self.assertIn('יומן', by_item['integration: calendar']['words']['he']['what'])

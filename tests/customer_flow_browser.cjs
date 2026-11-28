@@ -85,11 +85,11 @@ const GATE=JSON.parse(execFileSync('python3',[path.join(__dirname,'customer_flow
    assert.equal(await page.locator('#confirmBtn').isDisabled(),true,'fresh quote blocks approval');
    assert.match(await page.locator('#planMsg').textContent(),/הבנייה לא התחילה/);
    assert.match(await page.locator('#planMsg').textContent(),/התחברות והרשאות/,'409 names the missing capability');
-   const signIn=GATE.detail.findings.find(f=>f.item==='sign-in (roles)').words.he;
+   const signIn=GATE.detail.findings.find(f=>f.words.he.what.includes('התחברות והרשאות')).words.he;
    assert.ok((await page.locator('#planMsg').textContent()).includes(signIn.next),'409 tells the customer what to do: the finding\'s own next action');
    assert.match(await page.locator('#planPanel').textContent(),/התחברות והרשאות/);
    // every other finding of the same 409 is said too, in the customer's language, with its own next action (the calendar's)
-   const cal=GATE.detail.findings.find(f=>f.item==='integration: calendar');
+   const cal=GATE.detail.findings.find(f=>f.words.he.what.includes('יומן'));
    assert.ok(cal&&cal.words,'the real gate worded the calendar finding');
    const named=await page.evaluate(detail=>{
     const he=explain(new ApiError(409,detail));S.lang='en';

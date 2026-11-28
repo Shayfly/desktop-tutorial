@@ -360,12 +360,12 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(r.intent, 'feasibility')
         # warehouse 132: said in the customer's words with the next action; the registry's own names are not the customer's
         self.assertIn('The connection to payments is not available yet', r.reply)
-        self.assertIn('Write to me here to build without it now', r.reply)
+        self.assertIn('Write to me here if you want us to build the site without it for now', r.reply)
         self.assertNotIn('integration_agent', r.reply)
         he = self.sup.turn(project_id='p1', account_id='a1', message='אפשר להוסיף תשלומים בהמשך?')   # plural, final letters
         self.assertEqual(he.intent, 'feasibility')
         self.assertIn('החיבור לתשלומים וסליקה עדיין לא זמין', he.reply)
-        self.assertIn('כתבו לי כאן לבנות עכשיו בלי זה', he.reply)
+        self.assertIn('כתבו לי כאן אם תרצו שנבנה את האתר בלי זה בינתיים', he.reply)
         self.assertNotIn('integration_agent', he.reply)
         self.assertNotIn('NOT_IMPLEMENTED', he.reply)
 

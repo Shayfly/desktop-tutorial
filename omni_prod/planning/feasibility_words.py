@@ -20,6 +20,13 @@ Keys, most precise first:
   assignment              'assignment: <task id>' (architect.plan: a task nobody can run)
   images                  the supervisor's own probe of image generation
 
+Outcome (review of #565, 2026-11-28): the words are keyed by the item AND the outcome. A verification check that only carries a
+constraint says "you can go on"; the same check when it BLOCKS the build (`WORDS_BLOCKED`) says the build cannot start, that
+the cause is on our side, that nothing needs to change and nothing is charged -- never "you can approve", which the 409 would
+refuse. A finding on our side (`Entry.ours`) opens the reply with an intro that does not blame the request, and promises no
+recovery time. `attach` gives a customer's account the outcome and the words only: the item, reason and alternative are the
+platform's English and go to the owner's account alone (`founder=True`).
+
 tests/test_feasibility_words.py reads every `Finding(` of the code, every check of CORE_CHECKS and every integration kind,
 and fails for one with no words, for words with no next action, for a platform word (customer_words.machine_terms) and for
 the wrong script in a language. A finding that reaches `say` with no words raises NoWords -- never a guess; the callers log
@@ -31,6 +38,8 @@ import logging
 import re
 from dataclasses import dataclass
 
+from . import feasibility as F
+
 LANGS = ('he', 'ar', 'en')
 MAX_SHOWN = 3                          # more findings than this are counted, not listed
 _LOG = logging.getLogger(__name__)
@@ -41,16 +50,23 @@ class Entry:
     he: tuple[str, str, str]           # (what, why, next)
     ar: tuple[str, str, str]
     en: tuple[str, str, str]
+    ours: bool = False                 # the cause is on the platform's side, not in the customer's request
 
 
 class NoWords(LookupError):
     """A finding with no customer words: raised, never shown raw and never guessed."""
 
 
-_OURS = {                              # "this is on our side": the one next action of a gate we could not run
-    'he': 'זה אצלנו, לא אצלכם. נסו שוב בעוד כמה דקות',
-    'ar': 'هذا من جهتنا وليس من جهتكم. حاولوا مرة أخرى بعد بضع دقائق',
-    'en': 'This is on our side, not yours. Try again in a few minutes',
+_OURS = {                              # "this is on our side": the one next action of a gate we could not run.
+    # It promises nothing we cannot keep: no time of recovery, no retry that may not work. It says what is true -- the
+    # request is saved, nothing is charged, nothing needs to change -- and the one thing the customer can do (ask again;
+    # the supervisor checks the gate afresh on every message).
+    'he': 'זה אצלנו ולא אצלכם, ואין צורך לשנות את הבקשה. אי אפשר לדעת עדיין מתי זה יסתדר. מה שכתבתם נשמר ולא תחויבו על כלום. '
+          'כתבו לי כאן מאוחר יותר ואבדוק שוב',
+    'ar': 'هذا من جهتنا وليس من جهتكم، ولا حاجة لتغيير طلبكم. لا يمكن معرفة متى سيُحل ذلك. ما كتبتموه محفوظ ولن يُخصم منكم شيء. '
+          'اكتبوا لي هنا لاحقا وسأتحقق مرة أخرى',
+    'en': 'This is on our side, not yours, and you do not need to change your request. We cannot tell yet when it will be '
+          'fixed. What you wrote is saved and you are charged nothing. Write to me here later and I will check again',
 }
 _CHAT = {                              # "write it to me here"
     'he': 'כתבו לי כאן', 'ar': 'اكتبوا لي هنا', 'en': 'Write to me here'}
@@ -58,12 +74,12 @@ _CHAT = {                              # "write it to me here"
 
 def _integration(name_he: str, name_ar: str, name_en: str) -> Entry:
     return Entry(
-        (f'החיבור ל{name_he} עדיין לא זמין', 'אנשים לא יוכלו להשתמש בזה באתר',
-         'כתבו לי כאן לבנות עכשיו בלי זה ולהוסיף את זה כשיהיה זמין'),
-        (f'الربط مع {name_ar} غير متاح بعد', 'لن يتمكن الناس من استخدام ذلك في الموقع',
-         'اكتبوا لي هنا أن نبني الآن بدون ذلك ونضيفه عندما يتوفر'),
-        (f'The connection to {name_en} is not available yet', 'people will not be able to use it on the site',
-         'Write to me here to build without it now and add it when it is available'))
+        (f'החיבור ל{name_he} עדיין לא זמין', 'מי שיבקר באתר לא יוכל להשתמש בזה',
+         'כתבו לי כאן אם תרצו שנבנה את האתר בלי זה בינתיים, ונוסיף את זה כשיהיה זמין'),
+        (f'الربط مع {name_ar} غير متاح بعد', 'من يزور الموقع لن يتمكن من استخدام ذلك',
+         'اكتبوا لي هنا إن أردتم أن نبني الموقع بدون ذلك في الوقت الحالي ونضيفه عندما يتوفر'),
+        (f'The connection to {name_en} is not available yet', 'people who visit the site will not be able to use it',
+         'Write to me here if you want us to build the site without it for now, and we will add it when it is available'))
 
 
 _CHECK = Entry(                        # a verification step that is not proven end to end (a CORE_CHECKS item)
@@ -73,6 +89,14 @@ _CHECK = Entry(                        # a verification step that is not proven 
      'يمكنكم المتابعة والموافقة. إذا توقف البناء سنخبركم بالضبط بما حدث وبما يجب فعله'),
     ('One of the checks of the site has not been proven all the way on our side', 'we do not hand over a site we have not finished checking',
      'You can go on and approve. If the build stops, we will tell you exactly what happened and what to do'))
+_CHECK_BLOCKED = Entry(                # the same checks when one of them BLOCKS the build: the 409 refuses the approval
+    ('אחד משלבי הבדיקה של האתר לא פועל אצלנו כרגע', 'אנחנו לא מוסרים אתר שלא בדקנו עד הסוף, ולכן הבנייה לא יכולה להתחיל',
+     _OURS['he']),
+    ('إحدى مراحل فحص الموقع لا تعمل عندنا حاليا', 'نحن لا نسلّم موقعا لم نفحصه حتى النهاية، ولذلك لا يمكن أن يبدأ البناء',
+     _OURS['ar']),
+    ('One of the checks of the site is not working on our side right now',
+     'we do not hand over a site we have not finished checking, so the build cannot start', _OURS['en']),
+    ours=True)
 _GENERAL = Entry(
     ('יש משהו בבקשה שאי אפשר לבנות כרגע', 'לכן הבנייה לא יכולה להתחיל',
      f'{_CHAT["he"]} מה חשוב לכם, ונחפש דרך אחרת'),
@@ -92,18 +116,18 @@ WORDS: dict[str, Entry] = {
          'Answer my question here in the chat and I will go on from there')),
     'product family': Entry(
         ('סוג המוצר שביקשתם עדיין לא נבנה אצלנו', 'בשלב הזה אנחנו בונים אתרים ואפליקציות שנפתחים בדפדפן',
-         'כתבו לי כאן שתרצו גרסה שנפתחת בדפדפן במחשב ובנייד, ונבנה אותה'),
+         'כתבו לי כאן אם תרצו גרסה שנפתחת בדפדפן, במחשב ובנייד, ונבנה אותה'),
         ('نوع المنتج الذي طلبتموه لا نبنيه بعد', 'في هذه المرحلة نبني مواقع وتطبيقات تُفتح في المتصفح',
-         'اكتبوا لي هنا أنكم تريدون نسخة تُفتح في المتصفح على الحاسوب والهاتف وسنبنيها'),
+         'اكتبوا لي هنا إن أردتم نسخة تُفتح في المتصفح على الحاسوب والهاتف وسنبنيها'),
         ('The kind of product you asked for is not something we build yet', 'for now we build sites and apps that open in a browser',
-         'Write to me here that you want a version that opens in a browser on a computer and a phone, and we will build it')),
+         'Write to me here if you want a version that opens in a browser on a computer and a phone, and we will build it')),
     'sign-in': Entry(
         ('התחברות והרשאות באתר שייבנה עדיין אינן זמינות', 'מי שיפתח את האתר לא יוכל להתחבר אליו',
-         'כתבו לי כאן שאפשר לבנות כלי פנימי בלי התחברות, בקישור פרטי, או להשאיר את זה להמשך'),
+         'כתבו לי כאן אם מתאים לכם שנבנה כלי פנימי בלי התחברות, שנפתח בקישור פרטי, או שנשאיר את זה להמשך'),
         ('تسجيل الدخول والصلاحيات في الموقع الذي سيُبنى غير متاحَين بعد', 'من يفتح الموقع لن يتمكن من الدخول إليه',
-         'اكتبوا لي هنا أنه يمكن بناء أداة داخلية بدون تسجيل دخول برابط خاص، أو ترك ذلك لوقت لاحق'),
+         'اكتبوا لي هنا إن كان يناسبكم أن نبني أداة داخلية بدون تسجيل دخول برابط خاص، أو أن نترك ذلك لوقت لاحق'),
         ('Sign-in and permissions on the site we will build are not available yet', 'people who open the site will not be able to sign in',
-         'Write to me here that we can build an internal tool without sign-in behind a private link, or leave it for later')),
+         'Write to me here if you would like an internal tool without sign-in behind a private link, or if we should leave it for later')),
     'integration:payments': _integration('תשלומים וסליקה', 'المدفوعات', 'payments'),
     'integration:email': _integration('שליחת מיילים', 'إرسال البريد الإلكتروني', 'sending email'),
     'integration:sms': _integration('שליחת הודעות טקסט ווטסאפ', 'إرسال الرسائل النصية وواتساب', 'text messages and WhatsApp'),
@@ -116,7 +140,7 @@ WORDS: dict[str, Entry] = {
         ('لا توجد لدينا حاليا طريقة لبناء الموقع بالجودة التي نشترطها', 'ولذلك لا يمكن أن يبدأ البناء',
          _OURS['ar']),
         ('Right now we have no way to build the site at the quality we require', 'so the build cannot start',
-         _OURS['en'])),
+         _OURS['en']), ours=True),
     'conversation model': Entry(
         ('השיחה איתי רצה כרגע בצורה פשוטה יותר', 'אבין פחות ניסוחים חופשיים',
          'אפשר להמשיך כרגיל ולענות על השאלות במילים פשוטות'),
@@ -133,14 +157,14 @@ WORDS: dict[str, Entry] = {
          'There is nothing to do: you can go on')),
     'publishing': Entry(
         ('פרסום בכתובת קבועה עדיין אינו זמין', 'האתר ייפתח בתצוגה פרטית, ואפשר להוריד אותו',
-         'אפשר להמשיך כך, ולפרסם כשהאפשרות תיפתח'),
+         'אפשר להמשיך כך ולפרסם כשהאפשרות תהיה זמינה'),
         ('النشر على عنوان دائم غير متاح بعد', 'سيُفتح الموقع في معاينة خاصة ويمكن تنزيله',
          'يمكنكم المتابعة هكذا والنشر عندما يصبح الخيار متاحا'),
         ('Publishing at a permanent address is not available yet', 'the site opens in a private preview and you can download it',
          'You can go on like this and publish when the option opens')),
     'personal data without sign-in': Entry(
         ('פרטים אישיים יהיו גלויים לכל מי שיש לו את הקישור', 'בחרתם בזה במפורש',
-         'אם זה לא מה שרציתם, כתבו לי כאן שצריך התחברות'),
+         'אם זה לא מה שרציתם, כתבו לי כאן שאתם צריכים התחברות'),
         ('ستكون البيانات الشخصية ظاهرة لكل من لديه الرابط', 'لقد اخترتم ذلك صراحة',
          'إذا لم يكن هذا ما أردتموه فاكتبوا لي هنا أنكم تريدون تسجيل دخول'),
         ('Personal details will be visible to anyone who has the link', 'you chose this explicitly',
@@ -148,11 +172,11 @@ WORDS: dict[str, Entry] = {
     'registries': Entry(
         ('לא הצלחנו כרגע לבדוק מה אפשר לבנות', 'אנחנו לא מניחים שאפשר כשלא בדקנו', _OURS['he']),
         ('لم ننجح حاليا في فحص ما يمكن بناؤه', 'نحن لا نفترض أن ذلك ممكن عندما لا نفحص', _OURS['ar']),
-        ('We could not check right now what can be built', 'we do not assume it can be done when we have not checked', _OURS['en'])),
+        ('We could not check right now what can be built', 'we do not assume it can be done when we have not checked', _OURS['en']), ours=True),
     'assignment': Entry(
         ('חלק מתוכנית העבודה של האתר לא ניתן לביצוע כרגע', 'ולכן הבנייה לא תתחיל', _OURS['he']),
         ('جزء من خطة عمل الموقع لا يمكن تنفيذه حاليا', 'ولذلك لن يبدأ البناء', _OURS['ar']),
-        ('Part of the work plan for the site cannot be carried out right now', 'so the build will not start', _OURS['en'])),
+        ('Part of the work plan for the site cannot be carried out right now', 'so the build will not start', _OURS['en']), ours=True),
     'images': Entry(
         ('יצירת תמונות עדיין לא זמינה', 'לא נוכל ליצור לכם תמונות', 'אפשר להעלות כאן תמונות משלכם'),
         ('إنشاء الصور غير متاح بعد', 'لن نتمكن من إنشاء صور لكم', 'يمكنكم رفع صوركم الخاصة هنا'),
@@ -162,6 +186,7 @@ WORDS: dict[str, Entry] = {
 for _name in ('code generation', 'sandbox verification', 'preview smoke', 'behavioural acceptance', 'browser check',
               'visual QA', 'release policy'):
     WORDS[_name] = _CHECK
+WORDS_BLOCKED: dict[str, Entry] = {name: _CHECK_BLOCKED for name in F.CORE_CHECKS}   # the same, when the check blocks the build
 
 _INTEGRATION = re.compile(r'^integration: ([a-z_]+)$')
 _FAMILY = re.compile(r'^product family \S+$')
@@ -188,12 +213,24 @@ def key_of(item: str) -> str:
     return key
 
 
-def words(item: str, lang: str) -> dict:
+_STOPS = (F.BLOCKED, F.UNSUPPORTED, F.UNKNOWN)       # the outcomes that refuse the build (feasibility.BUILDABLE is the rest)
+
+
+def entry_of(item: str, outcome: str | None = None) -> Entry:
+    """The entry that says a finding: by its item AND its outcome. A check that only carries a constraint says "you can go
+    on"; the same check when it BLOCKS the build says it cannot start, whose side it is on, and what happens next."""
+    key = key_of(item)
+    if outcome in _STOPS and key in WORDS_BLOCKED:
+        return WORDS_BLOCKED[key]
+    return WORDS[key]
+
+
+def words(item: str, lang: str, outcome: str | None = None) -> dict:
     """{'what', 'why', 'next'} of one finding in one language; raises NoWords (no entry) or ValueError (a language we
     have no words in, or an entry that cannot be said)."""
     if lang not in LANGS:
         raise ValueError(f'no feasibility words in {lang!r}; the languages are {LANGS}')
-    return _parts(WORDS[key_of(item)], lang)
+    return _parts(entry_of(item, outcome), lang)
 
 
 def _parts(entry: Entry, lang: str) -> dict:
@@ -209,41 +246,59 @@ def say(finding: dict, lang: str) -> dict:
     error and gets the general sentence (worded False): the customer is told something true and given a next action; the
     platform's own words are not."""
     try:
-        return {**words(finding.get('item'), lang), 'worded': True}
+        return {**words(finding.get('item'), lang, finding.get('outcome')), 'worded': True}
     except NoWords as exc:
         _LOG.error('FEASIBILITY_FINDING_UNWORDED %s', exc)
         return {**_parts(_GENERAL, lang), 'worded': False}
 
 
-def attach(findings) -> list[dict]:
+def _as_finding(f) -> dict:
+    """A finding as a dict. A graph problem is a string: a part of the work plan that nobody can run."""
+    return dict(f) if isinstance(f, dict) else {'item': 'assignment: graph', 'outcome': 'BLOCKED', 'reason': str(f)}
+
+
+def attach(findings, founder: bool = False) -> list[dict]:
     """The findings, each with `words`: {lang: {what, why, next}} for the three languages (a copy; the input is not
-    changed). The workspace and the blocker list read these; nothing else of the finding is shown to a customer."""
+    changed). The workspace and the blocker list read these.
+
+    What a customer's account receives is the outcome and the words, nothing else: `item`, `reason` and `alternative` are
+    the platform's own English and stay on the server. Only the owner's account (`founder`) keeps them -- the workspace
+    shows them under "technical details" to that account alone."""
     out = []
     for f in findings or []:
-        # a graph problem is a string: a part of the work plan that nobody can run
-        f = dict(f) if isinstance(f, dict) else {'item': 'assignment: graph', 'outcome': 'BLOCKED', 'reason': str(f)}
-        f['words'] = {lang: {k: v for k, v in say(f, lang).items() if k != 'worded'} for lang in LANGS}
-        out.append(f)
+        f = _as_finding(f)
+        words_of = {lang: {k: v for k, v in say(f, lang).items() if k != 'worded'} for lang in LANGS}
+        out.append({**f, 'words': words_of} if founder else {'outcome': f.get('outcome'), 'words': words_of})
     return out
 
 
 _INTRO = {'he': 'יש דרישה שאי אפשר לבנות כרגע.', 'ar': 'هناك طلب لا يمكن بناؤه حاليا.',
           'en': 'Something you asked for cannot be built right now.'}
-_MORE = {'he': 'ועוד {n} כאלה.', 'ar': 'وهناك {n} أخرى مثلها.', 'en': 'And {n} more like these.'}
+# when any finding is on our side the request is not "what cannot be built": each sentence then says whose side it is
+_INTRO_STOPPED = {'he': 'הבנייה לא יכולה להתחיל כרגע.', 'ar': 'لا يمكن أن يبدأ البناء حاليا.',
+                  'en': 'The build cannot start right now.'}
+_MORE = {'he': 'ויש עוד {n} מלבד אלה.', 'ar': 'وهناك {n} أخرى غير هذه.', 'en': 'There are {n} more besides these.'}
 
 
 def unique(findings) -> list[dict]:
     """The findings that say different things: several unresolved questions are one sentence to the customer, said once."""
     seen, out = set(), []
-    for f in findings or []:
+    for f in map(_as_finding, findings or []):
         try:
-            said = id(WORDS[key_of(f.get('item'))])      # seven checks that share one entry are one sentence
+            said = id(entry_of(f.get('item'), f.get('outcome')))      # seven checks that share one entry are one sentence
         except NoWords:
             said = str(f.get('item'))
         if said not in seen:
             seen.add(said)
             out.append(f)
     return out
+
+
+def _ours(finding: dict) -> bool:
+    try:
+        return entry_of(finding.get('item'), finding.get('outcome')).ours
+    except NoWords:
+        return False
 
 
 def sentence(finding: dict, lang: str) -> str:
@@ -254,14 +309,17 @@ def sentence(finding: dict, lang: str) -> str:
 
 def reply(findings, lang: str) -> str:
     """The reply that says what blocks the build: the intro, the first MAX_SHOWN findings each with its next action, and
-    the rest counted. With no finding at all it still says the general sentence, so the customer has a next action."""
+    the rest counted. With no finding at all it still says the general sentence, so the customer has a next action. The
+    intro "something you asked for" is said only when every finding is about the request; a finding on our side gets the
+    intro that does not blame it."""
     findings = unique(findings)
     if lang not in LANGS:
         raise ValueError(f'no feasibility words in {lang!r}; the languages are {LANGS}')
     if not findings:
         what, why, nxt = getattr(_GENERAL, lang)
         return f'{_INTRO[lang]} {what}: {why}. {nxt}.'
-    parts = [_INTRO[lang]] + [sentence(f, lang) for f in findings[:MAX_SHOWN]]
+    intro = _INTRO_STOPPED if any(_ours(f) for f in findings) else _INTRO
+    parts = [intro[lang]] + [sentence(f, lang) for f in findings[:MAX_SHOWN]]
     if len(findings) > MAX_SHOWN:
         parts.append(_MORE[lang].format(n=len(findings) - MAX_SHOWN))
     return ' '.join(parts)

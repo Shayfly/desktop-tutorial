@@ -2254,7 +2254,7 @@ def _conversation_message(m: dict) -> dict:
             'ai_status': _conversation_message_status(m)}
 
 
-def _conversation_view(project_id: str, lang: str, turn=None) -> dict:
+def _conversation_view(project_id: str, lang: str, turn=None, founder: bool = False) -> dict:
     from .conversation.store import history_page
     store, repo = _conversation_store(), _brief_repo()
     row = repo.latest(project_id)
@@ -2264,12 +2264,12 @@ def _conversation_view(project_id: str, lang: str, turn=None) -> dict:
     # before -> GET .../conversation/messages?before=<id>); the flow mark is not a message
     page = history_page(store, project_id, shape=_conversation_message)
     return {
-        'turn': turn.to_dict(lang) if turn is not None else None,
+        'turn': turn.to_dict(lang, founder) if turn is not None else None,
         'messages': page['messages'],
         'history': {'has_older': page['has_older'], 'before': page['before']},
         'limits': {'message_chars': CONVERSATION_MESSAGE_MAX_CHARS},   # the screen's counter reads this
         'discovery': _discovery_view(row, lang) if row else None,
-        'plan': _plan_view(plan['plan']) if plan else None, 'plan_id': plan['id'] if plan else None,
+        'plan': _plan_view(plan['plan'], founder) if plan else None, 'plan_id': plan['id'] if plan else None,
         # what will actually answer the next message (never 'model' just because a switch is on)
         'interpreter': _intake_mode(project_id).mode,
     }
@@ -2330,7 +2330,7 @@ def v28_conversation_turn(project_id: str, req: V28ConversationMessage, request:
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang or 'he')   # a retried send: no second turn
+        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))   # a retried send: no second turn
     if req.brief_revision is not None:
         latest = _brief_repo().latest(project_id)
         if latest is None or latest.revision != req.brief_revision:
@@ -2343,7 +2343,7 @@ def v28_conversation_turn(project_id: str, req: V28ConversationMessage, request:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
     except ValueError as exc:
         raise HTTPException(422, detail={'error': 'invalid_answer', 'message': str(exc)}) from exc
-    return _conversation_view(project_id, turn.language, turn)
+    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id))
 
 
 # ---- direction sketches (S6.3): the card in the conversation. Three routes, each starting with _owner(): a sketch id of
@@ -2469,7 +2469,7 @@ def v28_spec_approval(project_id: str, req: V28SpecApproval, request: Request) -
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang or 'he')   # a retried click: no second approval
+        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))   # a retried click: no second approval
     from .window_catalog import CATALOG as _WINDOWS
     unknown = sorted(set(req.windows or {}) - set(_WINDOWS))
     if unknown:   # a window id the catalogue does not know is refused out loud, never dropped
@@ -2481,7 +2481,7 @@ def v28_spec_approval(project_id: str, req: V28SpecApproval, request: Request) -
                                                          canon_ack=req.canon_ack, windows=req.windows)
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
-    return _conversation_view(project_id, turn.language, turn)
+    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id))
 
 
 class V28ProposalEdit(BaseModel):
@@ -2538,8 +2538,8 @@ def v28_proposal_undo(project_id: str, req: V28ProposalUndo, request: Request) -
 
 @app.get('/api/v28/projects/{project_id}/conversation')
 def v28_conversation_get(project_id: str, request: Request) -> dict:
-    _discovery_account(request, project_id)
-    return _conversation_view(project_id, _lang(request))
+    account = _discovery_account(request, project_id)
+    return _conversation_view(project_id, _lang(request), founder=_founder(account.id))
 
 
 @app.get('/api/v28/projects/{project_id}/conversation/messages')
@@ -2583,7 +2583,7 @@ def _capability_block_message(findings) -> str:
     return 'The build did not start. ' + (' '.join(rows) or 'Review the unsupported requirements or contact support.')
 
 
-def _bind_execution_plan(project_id: str, brief_fingerprint: str) -> dict | None:
+def _bind_execution_plan(project_id: str, brief_fingerprint: str, founder: bool = False) -> dict | None:
     """At build admission: the Chief Architect's plan for the approved brief,
     gated by feasibility. Deterministic and free; stored once per fingerprint."""
     from .intake import contract as C
@@ -2643,7 +2643,12 @@ def _bind_execution_plan(project_id: str, brief_fingerprint: str) -> dict | None
         raise HTTPException(409, detail={'error': 'capability_not_feasible', 'outcome': plan['feasibility']['outcome'],
                                          # warehouse 132: each finding carries its words (he, ar, en) with the next action;
                                          # the workspace shows these and never the item or the reason
-                                         'findings': FW.attach(findings), 'message': _capability_block_message(findings)})
+                                         'findings': FW.attach(findings, founder),
+                                         # the platform's English item and reason go to the owner's account only; a
+                                         # customer's message is the same customer words, per language
+                                         **({'message': _capability_block_message(findings)} if founder else
+                                            {'message': FW.reply(findings, 'en'),
+                                             'messages': {lang: FW.reply(findings, lang) for lang in FW.LANGS}})})
     return {'plan_id': saved['id'], 'graph': plan['execution_graph'], 'graph_fingerprint': plan['graph_fingerprint'],
             'feasibility': plan['feasibility']['outcome'], 'status': 'APPROVED',
             # G3: the approved criteria travel with the plan; plan-governed builds test against them.
@@ -2742,11 +2747,11 @@ def _plan_in_customer_language(preview: dict, brief, lang: str) -> None:
                 q['question'], q['reason'] = he
 
 
-def _apply_execution_plan_gate(preview: dict, project_id: str, row) -> None:
+def _apply_execution_plan_gate(preview: dict, project_id: str, row, founder: bool = False) -> None:
     """Expose the build-admission gate before showing an approval button.
     Deterministic/free; does not reserve credits or start a build."""
     try:
-        _bind_execution_plan(project_id, row.fingerprint)
+        _bind_execution_plan(project_id, row.fingerprint, founder)
     except HTTPException as exc:
         detail = exc.detail if isinstance(exc.detail, dict) else {}
         if exc.status_code != 409 or detail.get('error') not in {'capability_not_feasible', 'requirements_invalid',
@@ -2767,7 +2772,7 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
     from .brief_repository import ApprovalError
     account = _discovery_account(request, project_id)
     _, row = _brief_prompt(project_id, req.brief_revision)
-    _bind_execution_plan(project_id, row.fingerprint)
+    _bind_execution_plan(project_id, row.fingerprint, _founder(account.id))
     contracts = PostgresBuildContractRepository(_v28_pool)
     try:
         contract = contracts.get(req.build_contract_id, project_id=project_id)
@@ -2837,7 +2842,7 @@ def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, re
         infrastructure_readiness=managed_web_saas_readiness(), image_readiness=image_provider_readiness(),
     )
     if brief_row is not None:
-        _apply_execution_plan_gate(preview, project_id, brief_row)
+        _apply_execution_plan_gate(preview, project_id, brief_row, _founder(account_id))
         _plan_in_customer_language(preview, brief_row.brief, lang)
         preview['brief_fingerprint'] = brief_row.fingerprint   # the spec the approval button approves
     from .build_readiness import primary_blocker
@@ -3033,7 +3038,8 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                                 raise HTTPException(409, detail={'error': exc.code, 'message': str(exc), **exc.details}) from exc
                             # Wave A: the approved brief's execution plan is bound to the build;
                             # an infeasible plan refuses the build (rolls back this transaction).
-                            plan_binding = _bind_execution_plan(project_id, economics_evidence['approval'].get('brief_fingerprint'))
+                            plan_binding = _bind_execution_plan(project_id, economics_evidence['approval'].get('brief_fingerprint'),
+                                                                _founder(account.id))
                         else:
                             # Durable paid builds always require a consumed approval.
                             # OMNI_REQUIRE_APPROVAL=0 remains available for legacy
@@ -3745,13 +3751,13 @@ def v28_attachment_reading(project_id: str, attachment_id: str, req: V28ReadingR
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang or 'he')     # a retried click: no second reading
+        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))     # a retried click: no second reading
     # the API host builds no model gateway (paid calls run on the worker): 'off' here, and 'gateway' fails loudly
     reader = MR.reader_from_env(gateway=None)
     turn = _supervisor(key, account.id).read_attachment(project_id=project_id, account_id=account.id,
                                                         attachment=public(row), data=data, purpose=req.purpose,
                                                         reader=reader, lang=lang, request_key=req.request_key)
-    return _conversation_view(project_id, turn.language, turn)
+    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id))
 
 
 def _reading_decision(project_id: str, draft_fingerprint: str, req, request: Request, approve: bool) -> dict:
@@ -3762,7 +3768,7 @@ def _reading_decision(project_id: str, draft_fingerprint: str, req, request: Req
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang or 'he')
+        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))
     sup = _supervisor(key, account.id)
     try:
         if approve:
@@ -3777,7 +3783,7 @@ def _reading_decision(project_id: str, draft_fingerprint: str, req, request: Req
                                        draft_fingerprint=draft_fingerprint, lang=lang, request_key=req.request_key)
     except KeyError:
         raise HTTPException(404, detail={'error': 'draft_not_found'})
-    return _conversation_view(project_id, turn.language, turn)
+    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id))
 
 
 @app.post('/api/v28/projects/{project_id}/readings/{draft_fingerprint}/approve')
