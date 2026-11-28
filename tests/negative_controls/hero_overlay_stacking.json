@@ -24,7 +24,7 @@
    "expect_failed": ["test_a_panel_without_a_photo_keeps_its_directions_own_colours"]},
   {"id": "NC5", "what": "the overlay fades out under the text again (the bottom-up fade of the first version): a bright photo shows through behind white text",
    "envs": ["browser"],
-   "mutations": [{"file": "omni_prod/section_library/library.css", "old": "linear-gradient(to bottom, transparent, color-mix(in srgb, var(--color-primary) 94%, transparent) var(--panel-pad))", "new": "linear-gradient(to top, color-mix(in srgb, var(--color-primary) 94%, transparent) 35%, transparent 85%)"}],
+   "mutations": [{"file": "omni_prod/section_library/library.css", "old": "linear-gradient(to bottom, transparent, color-mix(in srgb, var(--color-primary) 94%, transparent) var(--space-96))", "new": "linear-gradient(to top, color-mix(in srgb, var(--color-primary) 94%, transparent) 35%, transparent 85%)"}],
    "targets": ["tests/test_hero_overlay_stacking.py"],
    "expect_failed": ["test_every_text_of_a_photo_panel_is_readable_in_every_direction_palette_and_viewport"]}
 ]
