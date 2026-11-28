@@ -1,0 +1,148 @@
+{
+ "pr": "ci-test-shards",
+ "sha256": [
+  "tests/test_ci_test_shards.py",
+  "scripts/ci_shard.py",
+  "scripts/merge_junit.py",
+  "scripts/ci_shard_plugin.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the required `test` job stops waiting for the shards (it would pass without them)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "    needs: tests-shard\n    if: always()\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_shards.py"
+   ],
+   "expect_failed": [
+    "test_required_check_name_is_kept_and_it_waits_for_the_shards"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "one shard is dropped from the matrix: its test files never run",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "matrix: {shard: [1, 2, 3, 4]}\n    steps:\n      - uses: actions/checkout@v5\n        with:\n          ref: ${{ github.event.pull_request.head.sha || github.sha }}\n          persist-credentials: false\n      - uses: actions/setup-python@v6\n        with: {python-version: \"3.12\"}\n      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt\n      - run: python -m pytest",
+     "new": "matrix: {shard: [1, 2, 3]}\n    steps:\n      - uses: actions/checkout@v5\n        with:\n          ref: ${{ github.event.pull_request.head.sha || github.sha }}\n          persist-credentials: false\n      - uses: actions/setup-python@v6\n        with: {python-version: \"3.12\"}\n      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt\n      - run: python -m pytest"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_shards_run_the_whole_suite_in_parallel_and_fail_loudly"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "every shard runs the whole suite again (the option is not passed)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": " --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n        env:",
+     "new": " --junitxml=pytest-report.xml\n        env:"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_shards_run_the_whole_suite_in_parallel_and_fail_loudly"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the option stops deselecting: every shard collects every test",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_plugin.py",
+     "old": "    keep = [it for it in items if shard_of[str(Path(str(it.path)))] == mine]",
+     "new": "    keep = list(items)"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_shards_together_collect_exactly_the_unsharded_set_with_no_overlap"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a missing shard report no longer fails the merge",
+   "mutations": [
+    {
+     "file": "scripts/merge_junit.py",
+     "old": "    if len(paths) != expect:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_shards.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_shard_report_or_an_empty_one_fails_loudly"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a failed shard no longer fails `test`",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "test \"$SHARDS_RESULT\" = \"success\"",
+     "new": "true"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_shards.py"
+   ],
+   "expect_failed": [
+    "test_required_check_name_is_kept_and_it_waits_for_the_shards"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a shard number out of range is accepted",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "    if not (1 <= i <= n):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_shards.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_spec_raises_there_is_no_silent_default",
+    "test_a_bad_shard_value_fails_the_run"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a shard may run in two places: the partition is not by file",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "        k = min(range(n), key=lambda j: (load[j], j))",
+     "new": "        k = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_shards.py"
+   ],
+   "expect_failed": [
+    "test_every_file_lands_in_exactly_one_shard_and_the_load_is_balanced"
+   ]
+  }
+ ]
+}
