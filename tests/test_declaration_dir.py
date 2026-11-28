@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -297,7 +298,7 @@ class DuplicateKeysInTheLegacyFileAreUnioned(unittest.TestCase):
         anchor = repo.commit({'t.py': 'a = 1\nb = 2\n'})
         repo.commit({'t.py': 'a = 1\nb = 20\n'})
         good = self.record('the earlier twin')
-        other = dict(good, deleted_sha256='0' * 64)
+        other = dict(good, reason='the later twin')
         repo.decl.write_text('{"allowed": {"t.py": %s}, "allowed": {"t.py": %s}}' % (json.dumps(good), json.dumps(other)))
         rc, out = repo.run(DD, anchor)
         self.assertEqual(rc, 0, out)
@@ -419,7 +420,8 @@ class ARepeatedKeyInsideARecordIsRefused(unittest.TestCase):
         repo, anchor = self.deletion_repo('"author": "claude", "reviewer": "shai"')
         text = repo.decl.read_text()
         repo.decl.write_text(text[:-1] + ', "allowed": {"u.py": {"reason": "y"}}}')       # the section twice: kept
-        self.assertEqual(repo.run(DD, anchor)[0], 0)
+        self.assertIn('u.py', DECL.parse_legacy(repo.decl.read_text())['allowed'])
+        self.assertIn('t.py', DECL.parse_legacy(repo.decl.read_text())['allowed'])
 
 
 class ANestedListIsNotARecord(unittest.TestCase):
@@ -588,6 +590,235 @@ class AnUnreadableStoreExitsTwoNotWithATraceback(unittest.TestCase):
                               cwd=self.repo.dir)
                 self.assertIn(rc, (1, 2))
         self.assertEqual(list(self.repo.folder.iterdir()), [])
+
+
+class ANewDeclarationThatCoversNothingIsRefused(unittest.TestCase):
+    """Second review of #578, S1: a deletion record that matches no deletion was accepted, so a signed file added now
+    pre-authorised somebody's later deletion of those lines. weakening_declared already refused the same for a weakening."""
+
+    def setUp(self):
+        self.repo = Repo()
+        self.repo.commit({'t.py': 'a = 1\nb = 2\n', 'u.py': 'x = 1\n'})
+        self.change = self.repo.commit({'t.py': 'a = 1\nb = 20\n'})
+
+    def test_a_new_directory_file_for_lines_this_change_does_not_delete_is_refused(self):
+        anchor = self.change
+        self.repo.commit({'t.py': 'a = 1\nb = 200\n'})
+        self.repo.declare(deletion('t.py', ['b = 20']))                     # covers the change
+        self.repo.declare(deletion('u.py', ['x = 1']))                      # pre-authorises a later deletion
+        rc, out = self.repo.run(DD, anchor)
+        self.assertEqual(rc, 1, out)
+        self.assertIn('covers no deletion this change makes', out)
+        self.assertIn('u.py', out)
+
+    def test_a_new_legacy_record_that_covers_nothing_is_refused(self):
+        anchor = self.change
+        self.repo.commit({'t.py': 'a = 1\nb = 200\n'})
+        good = {'reason': 'ok', 'deleted_sha256': DD.digest(['b = 20']), 'author': 'claude', 'reviewer': 'shai'}
+        spare = dict(good, deleted_sha256=DD.digest(['x = 1']))
+        self.repo.decl.write_text(json.dumps({'allowed': {'t.py': good, 'u.py': spare}}))
+        rc, out = self.repo.run(DD, anchor)
+        self.assertEqual(rc, 1, out)
+        self.assertIn('covers no deletion this change makes', out)
+
+    def test_a_declaration_already_on_main_may_cover_nothing_now(self):
+        self.repo.declare(deletion('u.py', ['x = 1']))
+        anchor = self.repo.commit()                                          # it is on "main"
+        self.repo.commit({'t.py': 'a = 1\nb = 200\n'})
+        self.repo.declare(deletion('t.py', ['b = 20']))
+        rc, out = self.repo.run(DD, anchor)
+        self.assertEqual(rc, 0, out)
+
+    def test_an_edited_record_with_a_digest_main_already_holds_grants_nothing_new(self):
+        record = {'path': 't.py', 'deleted_sha256': 'a' * 64}
+        self.assertEqual(DD.unused_new_records({'t.py': [record]}, {}, {}, {('t.py', 'a' * 64)}), [])
+        self.assertEqual(len(DD.unused_new_records({'t.py': [record]}, {}, {}, set())), 1)
+        self.assertEqual(DD.unused_new_records({'t.py': [record]}, {'t.py': 'a' * 64}, {}, set()), [])
+        blob = {'path': 'p.png', 'deleted_blob': 'b' * 40}
+        self.assertEqual(DD.unused_new_records({'p.png': [blob]}, {}, {'p.png': 'b' * 40}, set()), [])
+        self.assertEqual(len(DD.unused_new_records({'p.png': [blob]}, {}, {'p.png': 'c' * 40}, set())), 1)
+
+
+class ARenameIntoAFamilyIsAnAddition(unittest.TestCase):
+    """Second review of #578, S2: -M paired a file renamed INTO a family law 5 reads with its old self and showed no added
+    line, so `git mv tests/fixtures/data.txt tests/conftest.py` (collect_ignore = [...]) passed."""
+    CONFTEST_BODY = 'collect_ignore = ["test_x.py"]\n'
+
+    def rename(self, old):
+        repo = Repo()
+        anchor = repo.commit({old: self.CONFTEST_BODY})
+        git(repo.dir, 'mv', old, 'tests/conftest.py')
+        repo.commit()
+        return repo, anchor
+
+    def test_a_data_file_renamed_into_conftest_is_refused(self):
+        repo, anchor = self.rename('tests/fixtures/data.txt')
+        rc, out = repo.run(W, anchor)
+        self.assertEqual(rc, 1, out)
+        self.assertIn('tests/conftest.py', out)
+        self.assertIn('a line of conftest.py', out)
+
+    def test_a_negative_control_spec_renamed_into_conftest_is_refused(self):
+        repo, anchor = self.rename('tests/negative_controls/x.json')
+        rc, out = repo.run(W, anchor)
+        self.assertEqual(rc, 1, out)
+        self.assertIn('a line of conftest.py', out)
+
+    def test_a_rename_inside_one_family_still_adds_nothing(self):
+        repo = Repo()
+        anchor = repo.commit({'tests/test_a.py': 'import pytest\n\n@pytest.mark.skip\ndef test_a():\n    assert 1\n'})
+        git(repo.dir, 'mv', 'tests/test_a.py', 'tests/test_b.py')
+        repo.commit()
+        rc, out = repo.run(W, anchor)
+        self.assertEqual(rc, 0, out)
+
+    def test_the_renamed_in_lines_can_be_declared(self):
+        repo, anchor = self.rename('tests/fixtures/data.txt')
+        repo.declare(weakening('tests/conftest.py', self.CONFTEST_BODY.rstrip('\n')))
+        rc, out = repo.run(W, anchor)
+        self.assertEqual(rc, 0, out)
+
+
+class ARepeatedDeclarationIsSaidTruthfully(unittest.TestCase):
+    """Second review of #578, S3: a second weakening of the same line cannot be a second file (the name is the content's),
+    and declare.py said "this exact change is already declared" when an EARLIER change had declared it."""
+    ARGS = DeclarePyWritesTheFile.ARGS
+
+    def test_a_line_an_earlier_change_declared_points_to_the_legacy_file(self):
+        repo = Repo()
+        anchor = repo.commit({CI: WORKFLOW})
+        repo.commit({CI: WORKFLOW + OR_TRUE + '\n'})
+        repo.declare(weakening(CI, OR_TRUE))
+        main = repo.commit()                                                 # the declaration is on "main"
+        repo.commit({CI: WORKFLOW + OR_TRUE + '\n' + OR_TRUE + '\n'})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = DCL.main([main, 'weakening', '--path', CI, '--dir', str(repo.folder), *self.ARGS], cwd=repo.dir)
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn('EARLIER change', out.getvalue())
+        self.assertIn('legacy file', out.getvalue())
+        self.assertNotIn('this exact change is already declared', out.getvalue())
+
+    def test_the_same_change_declared_twice_still_says_so(self):
+        repo = Repo()
+        anchor = repo.commit({CI: WORKFLOW})
+        repo.commit({CI: WORKFLOW + OR_TRUE + '\n'})
+        for expected, word in ((0, 'declared'), (1, 'already declared')):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = DCL.main([anchor, 'weakening', '--path', CI, '--dir', str(repo.folder), *self.ARGS], cwd=repo.dir)
+            self.assertEqual(rc, expected, out.getvalue())
+            self.assertIn(word, out.getvalue())
+
+    def test_the_undeclared_message_names_the_directory_too(self):
+        repo = Repo()
+        anchor = repo.commit({CI: WORKFLOW})
+        repo.commit({CI: WORKFLOW + OR_TRUE + '\n'})
+        rc, out = repo.run(W, anchor)
+        self.assertEqual(rc, 1, out)
+        self.assertIn('scripts/declare.py', out)
+        self.assertIn('docs/identity/declarations/', out)
+
+
+class AReviewerIsCompareByIdentityNotBySpelling(unittest.TestCase):
+    """Second review of #578, S5: "Claude Code", "claude-code", "pending review" or a zero-width character let the author
+    sign as itself. Both scripts compare identities (declarations.identity). This catches spellings, not people: a name
+    another person can type is still a name; a real identity needs a signed identity (the owner's decision)."""
+    VARIANTS = ('Claude Code', 'claude-code', 'CLAUDE', 'claude\u200b', ' claude ', 'Claude_Code', 'claude\ufeff',
+                '\uff43laude', 'pending review', 'Pending', 'author', 'AUTHOR', '')
+
+    def test_identity_collapses_the_spellings(self):
+        for name in ('Claude Code', 'claude-code', 'CLAUDE', 'claude\u200b', ' claude ', 'Claude_Code', '\uff43laude'):
+            self.assertEqual(DECL.identity(name), 'claude', repr(name))
+        self.assertEqual(DECL.identity('pending review'), 'pending')
+        self.assertEqual(DECL.identity(None), '')
+        self.assertEqual(DECL.identity('shai'), 'shai')
+        self.assertNotEqual(DECL.identity('shai'), DECL.identity('claude'))
+
+    def test_deletions_refuse_every_spelling_of_the_author_or_of_nobody(self):
+        repo = Repo()
+        anchor = repo.commit({'t.py': 'a = 1\nb = 2\n'})
+        repo.commit({'t.py': 'a = 1\nb = 20\n'})
+        for reviewer in self.VARIANTS:
+            with self.subTest(reviewer=reviewer):
+                for entry in list(repo.folder.glob('*')) if repo.folder.exists() else ():
+                    entry.unlink()
+                repo.declare(deletion('t.py', ['b = 2'], reviewer=reviewer))
+                rc, out = repo.run(DD, anchor)
+                self.assertEqual(rc, 1, out)
+                self.assertIn('no reviewer note', out)
+
+    def test_deletions_refuse_the_author_under_another_spelling(self):
+        repo = Repo()
+        anchor = repo.commit({'t.py': 'a = 1\nb = 2\n'})
+        repo.commit({'t.py': 'a = 1\nb = 20\n'})
+        repo.declare(deletion('t.py', ['b = 2'], author='Codex ', reviewer='codex'))
+        rc, out = repo.run(DD, anchor)
+        self.assertEqual(rc, 1, out)
+
+    def test_weakenings_refuse_every_spelling_too(self):
+        repo = Repo()
+        anchor = repo.commit({CI: WORKFLOW})
+        repo.commit({CI: WORKFLOW + OR_TRUE + '\n'})
+        for reviewer in self.VARIANTS:
+            with self.subTest(reviewer=reviewer):
+                for entry in list(repo.folder.glob('*')) if repo.folder.exists() else ():
+                    entry.unlink()
+                repo.declare(weakening(CI, OR_TRUE, reviewer=reviewer))
+                rc, out = repo.run(W, anchor)
+                self.assertEqual(rc, 1, out)
+                self.assertIn('declared but not signed', out)
+
+    def test_a_real_other_reviewer_still_signs(self):
+        repo = Repo()
+        anchor = repo.commit({'t.py': 'a = 1\nb = 2\n'})
+        repo.commit({'t.py': 'a = 1\nb = 20\n'})
+        repo.declare(deletion('t.py', ['b = 2'], reviewer='Shai'))
+        self.assertEqual(repo.run(DD, anchor)[0], 0)
+
+
+class TheLastGapsOfTheLoader(unittest.TestCase):
+    """Second review of #578, S4 and the nits."""
+
+    def setUp(self):
+        self.repo = Repo()
+        self.anchor = self.repo.commit({'t.py': 'a = 1\nb = 2\n'})
+        self.repo.commit({'t.py': 'a = 1\nb = 20\n'})
+        self.record = deletion('t.py', ['b = 2'])
+
+    def exit_two(self, why):
+        rc, out = self.repo.run(DD, self.anchor)
+        self.assertEqual(rc, 2, out)
+        self.assertIn(why, out)
+
+    def test_an_empty_or_blank_field_is_refused(self):
+        for key in ('reason', 'author', 'pr', 'path'):
+            for blank in ('', '   '):
+                with self.subTest(key=key, blank=blank):
+                    for entry in list(self.repo.folder.glob('*')) if self.repo.folder.exists() else ():
+                        entry.unlink()
+                    record = dict(self.record, **{key: blank})
+                    self.repo.declare(record, name=DECL.file_name('deletion', record['path'], DECL.digest_of(record)))
+                    self.exit_two(f'{key} is empty')
+
+    def test_a_pr_that_is_a_bool_is_refused_but_a_number_is_not(self):
+        self.repo.declare(dict(self.record, pr=True))
+        self.exit_two('pr is not a string')
+
+    def test_a_directory_that_cannot_be_listed_is_refused_not_a_traceback(self):
+        self.repo.declare(self.record)
+        with mock.patch.object(Path, 'iterdir', side_effect=PermissionError('denied')):
+            self.exit_two('cannot be listed')
+
+    def test_a_file_nested_too_deep_for_json_is_refused_not_a_traceback(self):
+        self.repo.folder.mkdir()
+        (self.repo.folder / 'deletion-0123456789abcdef.json').write_text('[' * 200000)
+        self.exit_two('nested too deep')
+
+    def test_a_legacy_file_nested_too_deep_is_refused_not_a_traceback(self):
+        self.repo.decl.write_text('{"allowed": ' + '[' * 200000)
+        self.exit_two('nested too deep')
+        self.assertEqual(self.repo.run(W, self.anchor)[0], 2)
 
 
 class TheRealDirectory(unittest.TestCase):

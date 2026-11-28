@@ -1,12 +1,278 @@
 {
  "pr": "declaration-dir",
  "sha256": [
+  "scripts/weakening_declared.py",
   "scripts/deletions_declared.py",
   "scripts/declarations.py",
   "scripts/declare.py",
   "tests/test_declaration_dir.py"
  ],
  "controls": [
+  {
+   "id": "NC29",
+   "what": "deletions: a new record that covers no deletion is accepted again (S1)",
+   "mutations": [
+    {
+     "file": "scripts/deletions_declared.py",
+     "old": "    if undeclared or stale or unreviewed or orphans:",
+     "new": "    if undeclared or stale or unreviewed:"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::ANewDeclarationThatCoversNothingIsRefused"
+   ],
+   "expect_failed": [
+    "test_a_new_directory_file_for_lines_this_change_does_not_delete_is_refused",
+    "test_a_new_legacy_record_that_covers_nothing_is_refused"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "deletions: every new record counts as new, an edit of a record main holds is refused (S1)",
+   "mutations": [
+    {
+     "file": "scripts/deletions_declared.py",
+     "old": "            if (path, lines) in base_digests or (path, blob) in base_digests:\n                continue\n",
+     "new": "            if False:\n                continue\n"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::ANewDeclarationThatCoversNothingIsRefused"
+   ],
+   "expect_failed": [
+    "test_an_edited_record_with_a_digest_main_already_holds_grants_nothing_new"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "weakening: a file renamed into a family it was not read as adds nothing again (S2)",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "old_fam != new_fam and new_fam:",
+     "new": "False and new_fam:"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::ARenameIntoAFamilyIsAnAddition"
+   ],
+   "expect_failed": [
+    "test_a_data_file_renamed_into_conftest_is_refused",
+    "test_a_negative_control_spec_renamed_into_conftest_is_refused",
+    "test_the_renamed_in_lines_can_be_declared"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "declare.py: an earlier change's declaration is reported as this change's (S3)",
+   "mutations": [
+    {
+     "file": "scripts/declare.py",
+     "old": "            if _on_base(args.anchor, target, cwd):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::ARepeatedDeclarationIsSaidTruthfully"
+   ],
+   "expect_failed": [
+    "test_a_line_an_earlier_change_declared_points_to_the_legacy_file"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "weakening: the undeclared message does not name declare.py or the directory (nit)",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "f'declare it with scripts/declare.py ANCHOR weakening --path {path} (one file in docs/identity/declarations/), '",
+     "new": "f'declare it '"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::ARepeatedDeclarationIsSaidTruthfully"
+   ],
+   "expect_failed": [
+    "test_the_undeclared_message_names_the_directory_too"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "declarations dir: an empty or blank field is accepted (S4)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "        if not str(record[key]).strip():",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::TheLastGapsOfTheLoader"
+   ],
+   "expect_failed": [
+    "test_an_empty_or_blank_field_is_refused"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "declarations dir: a bool pr is accepted as a number (S4)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "type(record[key]) is int",
+     "new": "isinstance(record[key], int)"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::TheLastGapsOfTheLoader"
+   ],
+   "expect_failed": [
+    "test_a_pr_that_is_a_bool_is_refused_but_a_number_is_not"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "declarations dir: a directory that cannot be listed crashes (S4)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    except OSError as exc:\n        raise DeclarationError(f'declaration directory",
+     "new": "    except ZeroDivisionError as exc:\n        raise DeclarationError(f'declaration directory"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::TheLastGapsOfTheLoader"
+   ],
+   "expect_failed": [
+    "test_a_directory_that_cannot_be_listed_is_refused_not_a_traceback"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "identity: Unicode format characters (zero-width space, BOM) are kept in a name (S5)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "if unicodedata.category(c) != 'Cf'",
+     "new": "if True"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::AReviewerIsCompareByIdentityNotBySpelling"
+   ],
+   "expect_failed": [
+    "test_deletions_refuse_every_spelling_of_the_author_or_of_nobody",
+    "test_identity_collapses_the_spellings",
+    "test_weakenings_refuse_every_spelling_too"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "identity: a hyphen or underscore is not a word break ('claude-code' is not 'claude') (S5)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "re.split(r'[\\s_\\-]+', text.strip().casefold())",
+     "new": "re.split(r'[\\s]+', text.strip().casefold())"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::AReviewerIsCompareByIdentityNotBySpelling"
+   ],
+   "expect_failed": [
+    "test_deletions_refuse_every_spelling_of_the_author_or_of_nobody",
+    "test_identity_collapses_the_spellings",
+    "test_weakenings_refuse_every_spelling_too"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "identity: a compatibility spelling (full-width letters) is not folded (S5)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "unicodedata.normalize('NFKC', str(name or ''))",
+     "new": "unicodedata.normalize('NFC', str(name or ''))"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::AReviewerIsCompareByIdentityNotBySpelling"
+   ],
+   "expect_failed": [
+    "test_deletions_refuse_every_spelling_of_the_author_or_of_nobody",
+    "test_identity_collapses_the_spellings",
+    "test_weakenings_refuse_every_spelling_too"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "deletions: the reviewer is compared by raw string again (S5)",
+   "mutations": [
+    {
+     "file": "scripts/deletions_declared.py",
+     "old": "        if DECL.identity(who) in {DECL.identity(n) for n in _NOT_A_REVIEWER} or DECL.identity(who) == DECL.identity(match.get('author')):",
+     "new": "        if who.lower() in _NOT_A_REVIEWER or who == match.get('author'):"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::AReviewerIsCompareByIdentityNotBySpelling"
+   ],
+   "expect_failed": [
+    "test_deletions_refuse_every_spelling_of_the_author_or_of_nobody",
+    "test_deletions_refuse_the_author_under_another_spelling"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "weakening: identity() is the first word of the raw string again (S5)",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "    return DECL.identity(name)",
+     "new": "    return str(name or '').strip().casefold().split()[0] if str(name or '').strip() else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::AReviewerIsCompareByIdentityNotBySpelling"
+   ],
+   "expect_failed": [
+    "test_weakenings_refuse_every_spelling_too"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "declarations dir: a file nested too deep for json crashes with RecursionError",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    except (ValueError, RecursionError) as exc:\n        raise DeclarationError(f'{where} is not valid JSON",
+     "new": "    except ValueError as exc:\n        raise DeclarationError(f'{where} is not valid JSON"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::TheLastGapsOfTheLoader"
+   ],
+   "expect_failed": [
+    "test_a_file_nested_too_deep_for_json_is_refused_not_a_traceback"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "legacy file: a file nested too deep for json crashes with RecursionError",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    except (ValueError, RecursionError) as exc:\n        raise DeclarationError(f'the legacy",
+     "new": "    except ValueError as exc:\n        raise DeclarationError(f'the legacy"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::TheLastGapsOfTheLoader"
+   ],
+   "expect_failed": [
+    "test_a_legacy_file_nested_too_deep_is_refused_not_a_traceback"
+   ]
+  },
   {
    "id": "NC11",
    "what": "legacy file: a key repeated inside one record is unioned into a list again (a self-signed record passes) (B1)",
@@ -18,7 +284,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ARepeatedKeyInsideARecordIsRefused"
    ],
    "expect_failed": [
     "test_a_repeat_nested_deeper_in_a_record_is_refused",
@@ -39,7 +305,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ANestedListIsNotARecord"
    ],
    "expect_failed": [
     "test_a_list_in_a_list_is_refused_not_flattened"
@@ -56,11 +322,12 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::AFileMovedOutIsADeletion"
    ],
    "expect_failed": [
     "test_a_declaration_file_renamed_out_of_the_directory_is_undeclared",
-    "test_a_test_file_renamed_out_is_undeclared"
+    "test_a_test_file_renamed_out_is_undeclared",
+    "test_the_rename_passes_once_declared_for_exactly_the_lines_it_removes"
    ]
   },
   {
@@ -74,7 +341,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe"
    ],
    "expect_failed": [
     "test_a_field_that_is_not_a_string_is_refused"
@@ -91,7 +358,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe"
    ],
    "expect_failed": [
     "test_both_digest_keys_are_refused"
@@ -108,7 +375,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe"
    ],
    "expect_failed": [
     "test_no_digest_key_is_refused"
@@ -125,7 +392,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe"
    ],
    "expect_failed": [
     "test_a_subdirectory_is_refused_by_name"
@@ -142,7 +409,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe"
    ],
    "expect_failed": [
     "test_a_digest_that_is_not_hex_of_the_right_length_is_refused"
@@ -159,7 +426,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe"
    ],
    "expect_failed": [
     "test_a_digest_that_is_not_hex_of_the_right_length_is_refused"
@@ -176,7 +443,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe"
    ],
    "expect_failed": [
     "test_a_date_that_is_not_yyyy_mm_dd_is_refused"
@@ -193,7 +460,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe"
    ],
    "expect_failed": [
     "test_a_date_that_is_not_yyyy_mm_dd_is_refused"
@@ -210,7 +477,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe"
    ],
    "expect_failed": [
     "test_a_count_that_is_not_a_whole_number_of_at_least_one_is_refused"
@@ -227,7 +494,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe"
    ],
    "expect_failed": [
     "test_a_count_that_is_not_a_whole_number_of_at_least_one_is_refused"
@@ -244,7 +511,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::TheDirectoryIsStrict"
    ],
    "expect_failed": [
     "test_a_repeated_key_is_refused"
@@ -261,18 +528,16 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe",
+    "tests/test_declaration_dir.py::ARepeatedKeyInsideARecordIsRefused",
+    "tests/test_declaration_dir.py::TheDirectoryIsStrict"
    ],
    "expect_failed": [
     "test_a_copy_under_another_name_is_a_duplicate_and_is_refused",
     "test_a_count_that_is_not_a_whole_number_of_at_least_one_is_refused",
-    "test_a_dangling_symlink_exits_two",
     "test_a_date_that_is_not_yyyy_mm_dd_is_refused",
     "test_a_digest_that_is_not_hex_of_the_right_length_is_refused",
     "test_a_field_that_is_not_a_string_is_refused",
-    "test_a_file_that_is_not_utf8_exits_two",
-    "test_a_legacy_file_that_is_not_utf8_exits_two",
-    "test_a_list_in_a_list_is_refused_not_flattened",
     "test_a_missing_signature_field_is_refused",
     "test_a_name_that_is_not_its_content_is_refused",
     "test_a_path_that_leaves_the_repository_is_refused",
@@ -285,7 +550,6 @@
     "test_an_author_repeated_with_the_same_name_as_reviewer_is_refused",
     "test_an_unknown_key_is_refused",
     "test_an_unknown_kind_is_refused",
-    "test_an_unreadable_legacy_file_is_not_a_pass",
     "test_both_digest_keys_are_refused",
     "test_invalid_json_is_refused",
     "test_no_digest_key_is_refused"
@@ -302,7 +566,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::AnUnreadableStoreExitsTwoNotWithATraceback"
    ],
    "expect_failed": [
     "test_a_file_that_is_not_utf8_exits_two"
@@ -319,7 +583,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::AnUnreadableStoreExitsTwoNotWithATraceback"
    ],
    "expect_failed": [
     "test_a_dangling_symlink_exits_two"
@@ -336,7 +600,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::AnUnreadableStoreExitsTwoNotWithATraceback"
    ],
    "expect_failed": [
     "test_a_legacy_file_that_is_not_utf8_exits_two"
@@ -353,7 +617,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::TheDirectoryIsStrict"
    ],
    "expect_failed": [
     "test_a_copy_under_another_name_is_a_duplicate_and_is_refused",
@@ -371,7 +635,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::TheDirectoryIsStrict"
    ],
    "expect_failed": [
     "test_an_unknown_key_is_refused"
@@ -388,21 +652,19 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ADeclarationFieldIsExactlyWhatItShouldBe",
+    "tests/test_declaration_dir.py::DeletionsFromTheDirectory",
+    "tests/test_declaration_dir.py::TheDirectoryIsStrict"
    ],
    "expect_failed": [
     "test_a_binary_is_declared_by_blob_in_a_file_too",
     "test_a_copy_under_another_name_is_a_duplicate_and_is_refused",
     "test_a_count_that_is_not_a_whole_number_of_at_least_one_is_refused",
-    "test_a_dangling_symlink_exits_two",
     "test_a_date_that_is_not_yyyy_mm_dd_is_refused",
     "test_a_declaration_file_covers_exactly_its_change",
     "test_a_declaration_file_for_another_change_covers_nothing",
-    "test_a_deletion_declared_by_the_tool_passes_the_check",
     "test_a_digest_that_is_not_hex_of_the_right_length_is_refused",
     "test_a_field_that_is_not_a_string_is_refused",
-    "test_a_file_that_covers_no_weakening_of_this_change_is_an_error",
-    "test_a_file_that_is_not_utf8_exits_two",
     "test_a_file_without_a_reviewer_who_is_not_the_author_is_refused",
     "test_a_missing_signature_field_is_refused",
     "test_a_name_that_is_not_its_content_is_refused",
@@ -411,19 +673,12 @@
     "test_a_repeated_key_is_refused",
     "test_a_stray_file_is_refused",
     "test_a_subdirectory_is_refused_by_name",
-    "test_a_weakening_declared_by_the_tool_passes_the_check",
     "test_an_unknown_key_is_refused",
     "test_an_unknown_kind_is_refused",
-    "test_an_unsigned_file_is_refused",
     "test_both_digest_keys_are_refused",
     "test_invalid_json_is_refused",
     "test_no_digest_key_is_refused",
-    "test_removing_it_with_a_signed_declaration_of_the_removal_passes",
-    "test_the_count_must_equal_the_net_new_occurrences",
-    "test_the_directory_and_the_legacy_file_add_up",
-    "test_the_directory_and_the_legacy_file_are_one_union",
-    "test_the_rename_passes_once_declared_for_exactly_the_lines_it_removes",
-    "test_undeclared_is_refused_and_a_file_declares_it"
+    "test_the_directory_and_the_legacy_file_are_one_union"
    ]
   },
   {
@@ -437,7 +692,9 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::ANestedListIsNotARecord",
+    "tests/test_declaration_dir.py::ARepeatedKeyInsideARecordIsRefused",
+    "tests/test_declaration_dir.py::DuplicateKeysInTheLegacyFileAreUnioned"
    ],
    "expect_failed": [
     "test_a_repeat_nested_deeper_in_a_record_is_refused",
@@ -446,7 +703,6 @@
     "test_a_reviewer_repeated_as_pending_is_refused",
     "test_an_author_repeated_with_the_same_name_as_reviewer_is_refused",
     "test_the_repeats_that_are_meant_stay_unioned",
-    "test_the_script_judges_with_the_earlier_twin",
     "test_the_weakening_script_refuses_a_repeated_reviewer_too",
     "test_the_weakening_script_unions_a_repeated_section",
     "test_two_allowed_sections_and_a_repeated_path_keep_every_record"
@@ -457,13 +713,13 @@
    "what": "weakening: the directory at the merge base is not read, so a file already on main counts as new",
    "mutations": [
     {
-     "file": "scripts/weakening_declared.py",
-     "old": "DECL.parse_dir(files))['weakening']",
-     "new": "DECL.parse_dir({}))['weakening']  # NEGATIVE CONTROL"
+     "file": "scripts/declarations.py",
+     "old": "parse_dir(files))[section] if section",
+     "new": "parse_dir({}))[section] if section"
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::WeakeningsFromTheDirectory"
    ],
    "expect_failed": [
     "test_a_file_already_on_main_covers_nothing_new"
@@ -480,7 +736,8 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::AFileMovedOutIsADeletion",
+    "tests/test_declaration_dir.py::ASignedDeclarationIsNeverSilentlyRemoved"
    ],
    "expect_failed": [
     "test_a_declaration_file_renamed_out_of_the_directory_is_undeclared",
@@ -500,7 +757,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::DeclarePyWritesTheFile"
    ],
    "expect_failed": [
     "test_nothing_is_signed_by_default"
@@ -517,7 +774,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::DeclarePyWritesTheFile"
    ],
    "expect_failed": [
     "test_a_deletion_declared_by_the_tool_passes_the_check"
@@ -534,7 +791,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::TheDirectoryIsStrict"
    ],
    "expect_failed": [
     "test_a_path_that_leaves_the_repository_is_refused"
@@ -551,7 +808,7 @@
     }
    ],
    "targets": [
-    "tests/test_declaration_dir.py"
+    "tests/test_declaration_dir.py::TheDirectoryIsStrict"
    ],
    "expect_failed": [
     "test_a_stray_file_is_refused"

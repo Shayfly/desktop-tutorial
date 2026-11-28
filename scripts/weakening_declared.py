@@ -349,6 +349,14 @@ def measure(base: str, head: str = 'HEAD', cwd: str | None = None) -> tuple[dict
         key = p['new'] or p['old']
         new_fam = family(p['new']) if p['new'] else None
         old_fam = family(p['old']) if p['old'] else None
+        if p['old'] and p['new'] and p['old'] != p['new'] and old_fam != new_fam and new_fam:
+            # A file renamed INTO a family it was not read as (tests/fixtures/data.txt or a negative_controls/*.json
+            # -> tests/conftest.py): -M pairs it with the old file and shows no added line, yet every line of it is now
+            # one this family reads. The whole new file is added; the old one offsets nothing (another family).
+            lines = _git('cat-file', 'blob', f'{head}:{p["new"]}', cwd=cwd).split('\n')
+            if lines[-1] == '':
+                lines.pop()
+            p = dict(p, added=[(i + 1, text) for i, text in enumerate(lines)], deleted=[])
         if new_fam and p['added']:
             read += len(p['added'])
             for number, text, names in flagged(new_fam, head, p['new'], p['added'], cwd, notes):
@@ -373,9 +381,9 @@ def line_digest(path: str, line: str) -> str:
 
 
 def identity(name) -> str:
-    """'Claude Code', 'claude-code' and 'CLAUDE' are one identity: the first word of the name, case-folded."""
-    words = re.split(r'[\s_-]+', str(name or '').strip().casefold())
-    return words[0] if words else ''
+    """One identity per spelling (scripts/declarations.py identity): 'Claude Code', 'claude-code', 'CLAUDE' and 'claude'
+    plus a zero-width character are one."""
+    return DECL.identity(name)
 
 
 def unsigned(record: dict) -> list[str]:
@@ -416,45 +424,23 @@ def records(weakening, where: str) -> dict[str, list[dict]]:
 def base_records(base: str, declarations: Path, cwd: str | None) -> dict[str, list[dict]]:
     """The weakening records at the merge base: the declarations file and the declarations directory beside it, as
     scripts/declarations.py reads them ({} where neither existed)."""
-    top = Path(_git('rev-parse', '--show-toplevel', cwd=cwd).strip()).resolve()
     try:
-        rel = declarations.resolve().relative_to(top).as_posix()
-        reldir = (declarations.resolve().parent / 'declarations').relative_to(top).as_posix()
+        top = Path(_git('rev-parse', '--show-toplevel', cwd=cwd).strip()).resolve()
+        declarations.resolve().relative_to(top)
     except ValueError as exc:
-        raise Unreadable(f'{declarations} is not in the repository {top}: its merge-base version cannot be read') from exc
-    where = f'the merge base {base[:7]}'
+        raise Unreadable(f'{declarations} is not in the repository: its merge-base version cannot be read') from exc
     try:
-        legacy = {}
-        if _git('ls-tree', '-z', base, '--', rel, cwd=cwd):
-            legacy = DECL.parse_legacy(_git('cat-file', 'blob', f'{base}:{rel}', cwd=cwd))['weakening']
-        files = {}
-        for name in _git('ls-tree', '-r', '--name-only', '-z', base, '--', reldir, cwd=cwd).split('\0'):
-            if name:
-                files[name.rsplit('/', 1)[-1]] = _git('cat-file', 'blob', f'{base}:{name}', cwd=cwd)
-        return DECL.union({'weakening': legacy}, DECL.parse_dir(files))['weakening']
+        return DECL.base_records(base, declarations, cwd, 'weakening')
     except DECL.DeclarationError as exc:
-        raise Unreadable(f'{where}: {exc}') from exc
+        raise Unreadable(str(exc)) from exc
 
 
-def new_in_change(head: dict[str, list[dict]], base: dict[str, list[dict]]) -> dict[str, list[dict]]:
-    """The records of HEAD that the merge base does not hold (as a multiset: a copy of an old record is new)."""
-    out = {}
-    for path, entries in head.items():
-        old = Counter(json.dumps(e, sort_keys=True, ensure_ascii=False) for e in base.get(path, []))
-        fresh = []
-        for e in entries:
-            canon = json.dumps(e, sort_keys=True, ensure_ascii=False)
-            if old[canon]:
-                old[canon] -= 1
-            else:
-                fresh.append(e)
-        if fresh:
-            out[path] = fresh
-    return out
+new_in_change = DECL.new_in_change
 
 
 def how_to_declare(path: str, digest: str, net: int) -> str:
-    return (f'declare it in {DECLARATIONS_IN_REPO} with a NEW record under "weakening" -> "{path}": '
+    return (f'declare it with scripts/declare.py ANCHOR weakening --path {path} (one file in docs/identity/declarations/), '
+            f'or in {DECLARATIONS_IN_REPO} with a NEW record under "weakening" -> "{path}": '
             f'{{"line_sha256": "{digest}", "count": {net}, "reason": "...", "pr": "...", "author": "...", '
             f'"reviewer": "...", "reviewed_at": "YYYY-MM-DD", "signature_note": "..."}} -- the reviewer is not the '
             f'author; an agent that writes a person\'s name records that person\'s instruction and its date in '

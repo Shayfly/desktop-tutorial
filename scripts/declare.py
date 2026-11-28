@@ -49,6 +49,17 @@ def build(args, cwd: str | None = None) -> list[dict]:
             for (path, text), f in sorted(found.items(), key=lambda kv: kv[1]['lines'][0]) if path == args.path]
 
 
+def _on_base(anchor: str, target: Path, cwd: str | None) -> bool:
+    """Is this declaration file part of the merge base of ANCHOR and HEAD (declared by an earlier change)?"""
+    try:
+        base = W.merge_base(anchor, cwd)
+        top = Path(W._git('rev-parse', '--show-toplevel', cwd=cwd).strip()).resolve()
+        rel = target.resolve().relative_to(top).as_posix()
+        return bool(W._git('ls-tree', '-z', base, '--', rel, cwd=cwd))
+    except (W.Unreadable, ValueError):
+        return False
+
+
 def main(argv: list[str], cwd: str | None = None) -> int:
     parser = argparse.ArgumentParser(prog='declare.py', description=__doc__.split('\n')[0])
     parser.add_argument('anchor')
@@ -78,7 +89,13 @@ def main(argv: list[str], cwd: str | None = None) -> int:
         DECL.check_file(name, json.dumps(record))               # the file this writes is one the loader accepts
         target = directory / name
         if target.exists():
-            print(f'::error title=declare::{target} exists: this exact change is already declared')
+            if _on_base(args.anchor, target, cwd):
+                print(f'::error title=declare::{target.name} is already on {args.anchor}: an EARLIER change declared this '
+                      f'{record["kind"]} of {record["path"]}. A file covers one change and its name is its content, so a '
+                      f'repeat of the same {"line" if record["kind"] == "weakening" else "deletion"} cannot be a second '
+                      f'file: declare it with a NEW record in docs/identity/allowed-deletions.json (the legacy file)')
+            else:
+                print(f'::error title=declare::{target} exists: this exact change is already declared')
             return 1
         written.append((target, record))
     directory.mkdir(parents=True, exist_ok=True)

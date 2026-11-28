@@ -36,6 +36,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
+import unicodedata
+from collections import Counter
 from pathlib import Path
 
 DIR = Path(__file__).resolve().parent.parent / 'docs' / 'identity' / 'declarations'
@@ -44,6 +47,17 @@ COMMON = ('kind', 'path', 'reason', 'pr', 'author', 'reviewer', 'reviewed_at', '
 DIGEST_KEYS = {'deletion': ('deleted_sha256', 'deleted_blob'), 'weakening': ('line_sha256',)}
 _DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
 _DIGEST = re.compile(r'[0-9a-f]{40}([0-9a-f]{24})?')        # a git blob id (40) or a sha256 (64)
+
+
+def identity(name) -> str:
+    """One identity per spelling: NFKC, no Unicode format characters (zero-width space and joiners, BOM, bidi marks),
+    case-folded, "-", "_" and any whitespace alike, then the first word. 'Claude Code', 'claude-code', 'CLAUDE',
+    'claude\u200b' and ' claude ' are all 'claude'; 'pending review' is 'pending'. This catches spellings, not people: a
+    name another person could type is a name (the real identity needs a signed identity -- the owner's decision)."""
+    text = unicodedata.normalize('NFKC', str(name or ''))
+    text = ''.join(c for c in text if unicodedata.category(c) != 'Cf')
+    words = [w for w in re.split(r'[\s_\-]+', text.strip().casefold()) if w]
+    return words[0] if words else ''
 
 
 class DeclarationError(Exception):
@@ -106,8 +120,8 @@ def parse_legacy(text: str) -> dict[str, dict[str, list[dict]]]:
     """{'allowed': {path: [record]}, 'weakening': {path: [record]}} of the legacy file's text, duplicates unioned."""
     try:
         data = json.loads(text, object_pairs_hook=_hook)
-    except ValueError as exc:
-        raise DeclarationError(f'the legacy declarations file is not valid JSON: {exc}') from exc
+    except (ValueError, RecursionError) as exc:
+        raise DeclarationError(f'the legacy declarations file is not valid JSON (or nested too deep): {exc}') from exc
     if not isinstance(data, dict):
         raise DeclarationError('the legacy declarations file is not a JSON object')
     return {name: _section(data.get(name, {}), name) for name in ('allowed', 'weakening')}
@@ -134,8 +148,8 @@ def check_file(name: str, text: str) -> dict:
     where = f'declaration file {name}'
     try:
         record = json.loads(text, object_pairs_hook=_strict)
-    except ValueError as exc:
-        raise DeclarationError(f'{where} is not valid JSON: {exc}') from exc
+    except (ValueError, RecursionError) as exc:
+        raise DeclarationError(f'{where} is not valid JSON (or nested too deep): {exc}') from exc
     if not isinstance(record, dict):
         raise DeclarationError(f'{where} is not a JSON object')
     kind = record.get('kind')
@@ -222,3 +236,52 @@ def load(legacy: Path, directory: Path | None = None) -> dict[str, dict[str, lis
     except (OSError, UnicodeDecodeError) as exc:
         raise DeclarationError(f'{legacy} cannot be read: {exc}') from exc
     return union(legacy_part, read_dir(directory if directory is not None else legacy.parent / 'declarations'))
+
+
+def _git(*args: str, cwd: str | None = None) -> str:
+    proc = subprocess.run(['git', '-c', 'core.quotePath=false', *args], capture_output=True, cwd=cwd)
+    if proc.returncode != 0:
+        raise DeclarationError(f'git {" ".join(args[:3])} exited {proc.returncode}: '
+                               f'{proc.stderr.decode("utf-8", "replace").strip()[:300]}')
+    return proc.stdout.decode('utf-8', 'replace')
+
+
+def base_records(base: str, legacy: Path, cwd: str | None, section: str) -> dict[str, list[dict]]:
+    """The records of one section ('allowed' or 'weakening') at the merge base: the legacy file and the declarations
+    directory beside it, read as load() reads them. {} where neither existed at the base, and when `legacy` is not
+    inside the repository (a fixture): then nothing is "already on main"."""
+    top = Path(_git('rev-parse', '--show-toplevel', cwd=cwd).strip()).resolve()
+    try:
+        rel = legacy.resolve().relative_to(top).as_posix()
+        reldir = (legacy.resolve().parent / 'declarations').relative_to(top).as_posix()
+    except ValueError:
+        return {}
+    where = f'the merge base {base[:7]}'
+    try:
+        old = {}
+        if _git('ls-tree', '-z', base, '--', rel, cwd=cwd):
+            old = parse_legacy(_git('cat-file', 'blob', f'{base}:{rel}', cwd=cwd))[section]
+        files = {}
+        for name in _git('ls-tree', '-r', '--name-only', '-z', base, '--', reldir, cwd=cwd).split('\0'):
+            if name:
+                files[name.rsplit('/', 1)[-1]] = _git('cat-file', 'blob', f'{base}:{name}', cwd=cwd)
+        return union({section: old}, parse_dir(files))[section] if section in ('allowed', 'weakening') else {}
+    except DeclarationError as exc:
+        raise DeclarationError(f'{where}: {exc}') from exc
+
+
+def new_in_change(head: dict[str, list[dict]], base: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    """The records of HEAD that the merge base does not hold (as a multiset: a copy of an old record is new)."""
+    out = {}
+    for path, entries in head.items():
+        old = Counter(json.dumps(e, sort_keys=True, ensure_ascii=False) for e in base.get(path, []))
+        fresh = []
+        for e in entries:
+            canon = json.dumps(e, sort_keys=True, ensure_ascii=False)
+            if old[canon]:
+                old[canon] -= 1
+            else:
+                fresh.append(e)
+        if fresh:
+            out[path] = fresh
+    return out

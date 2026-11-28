@@ -121,11 +121,27 @@ def judge(allowed: dict, deleted: dict[str, str]) -> tuple[list[str], list[str],
                          f'{", ".join((e.get("deleted_sha256") or "no digest")[:12] for e in entries)})')
             continue
         who = str(match.get('reviewer') or '').strip()
-        if who.lower() in _NOT_A_REVIEWER or who == match.get('author'):
-            unreviewed.append(path)
+        if DECL.identity(who) in {DECL.identity(n) for n in _NOT_A_REVIEWER} or DECL.identity(who) == DECL.identity(match.get('author')):
+            unreviewed.append(path)             # by identity(): 'Claude Code', 'claude-code', 'pending review', 'claude\u200b'
         notices.append(f'{path}: {match.get("reason")} (digest {actual[:12]}, author {match.get("author")}, '
                        f'reviewer {who or "NONE"})')
     return notices, undeclared, stale, unreviewed
+
+
+def unused_new_records(new: dict, deleted: dict[str, str], removed: dict[str, str], base_digests: set) -> list[str]:
+    """The records NEW in this change (absent from the merge base) that cover no deletion this change makes: a signed
+    file added now would pre-authorise somebody's later deletion of those lines. An edit of an existing record (same path
+    and digest already at the merge base: a reason corrected, a reviewer added) grants nothing new and is not listed."""
+    out = []
+    for path, entries in sorted(new.items()):
+        for r in entries:
+            lines, blob = r.get('deleted_sha256'), r.get('deleted_blob')
+            if (lines and deleted.get(path) == lines) or (blob and removed.get(path) == blob):
+                continue
+            if (path, lines) in base_digests or (path, blob) in base_digests:
+                continue
+            out.append(f'{path} ({str(lines or blob or "no digest")[:12]})')
+    return out
 
 
 def rolling_anchor(pr_base: str, cwd: str | None = None) -> str:
@@ -161,6 +177,16 @@ def main(argv: list[str], cwd: str | None = None, declarations: Path | None = No
         print(f'::error title=additive only::nothing measured, which is never a pass: {exc}')
         return 2
     deleted = {p: digest(deleted_lines(anchor, p, cwd)) for p in files_with_deletions(anchor, cwd)}
+    removed = removed_binaries(anchor, cwd)                          # law 6: a binary has no lines to digest
+    try:
+        at_base = DECL.base_records(_git('merge-base', anchor, 'HEAD', cwd=cwd).strip(), declarations or DECLARATIONS,
+                                    cwd, 'allowed')
+        new = DECL.new_in_change(allowed, at_base)
+        base_digests = {(p, k) for p, entries in at_base.items() for e in entries
+                        for k in (e.get('deleted_sha256'), e.get('deleted_blob')) if k}
+    except (DECL.DeclarationError, subprocess.CalledProcessError) as exc:
+        print(f'::error title=additive only::nothing measured, which is never a pass: {exc}')
+        return 2
     notices, undeclared, stale, unreviewed = judge(allowed, deleted)
     for n in notices:
         print(f'::notice title=deletion::{n}')
@@ -171,8 +197,7 @@ def main(argv: list[str], cwd: str | None = None, declarations: Path | None = No
               f'{"; ".join(stale)} (scripts/deletions_declared.py ANCHOR --digest PATH gives the digest to declare)')
     if unreviewed:
         print(f'::error title=additive only::deletions in {", ".join(unreviewed)} have no reviewer note (a reviewer '
-              f'other than the author must sign in docs/identity/allowed-deletions.json)')
-    removed = removed_binaries(anchor, cwd)                          # law 6: a binary has no lines to digest
+              f'other than the author must sign, in docs/identity/allowed-deletions.json or as a file in docs/identity/declarations/)')
     b_notices, b_undeclared, b_stale, b_unreviewed = judge(blob_view(allowed, removed), removed)
     for n in b_notices:
         print(f'::notice title=deletion (binary)::{n}')
@@ -186,7 +211,11 @@ def main(argv: list[str], cwd: str | None = None, declarations: Path | None = No
         return 1
     print(f'::notice title=no deleting evidence::{len(removed)} binary file(s) deleted or rewritten, each declared for '
           f'the removed version and reviewed')
-    if undeclared or stale or unreviewed:
+    orphans = unused_new_records(new, deleted, removed, base_digests)
+    for o in orphans:
+        print(f'::error title=additive only::a NEW deletion record covers no deletion this change makes: {o} -- it would '
+              f'pre-authorise somebody\'s future deletion; remove it, or correct its path or digest')
+    if undeclared or stale or unreviewed or orphans:
         return 1
     print(f'::notice title=additive only::{len(deleted)} file(s) with deletions, each declared for this exact change and reviewed')
     return 0
