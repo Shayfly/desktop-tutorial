@@ -17,6 +17,9 @@
 - **Cost, as the code does it:** a passing round starts ONE Chromium and one server when some file has Hebrew or Arabic text or a
   direction marker, measures at most 3 pages (home first) at 320, 375, 390, 768 and 1280 px; otherwise no browser.
 - **Not done:** pages not linked from the home page are not measured; the gate has not run on a real worker build.
+- **CI, run 46198569737 (head 513cd33):** the `rtl-verify` step "Right-to-left tests" ran 22:50:11 to 22:54:23, i.e. it hit its 4-minute cap
+  (56 browser tests, 5 widths per page), so `rtl.xml` was never written and the guard step failed; the 31 browser controls passed (31/31).
+  The caps are re-split inside the job's 20 minutes: install 6 (100 s per attempt; the install took 18 s), tests 8, controls 5.
 
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
 
