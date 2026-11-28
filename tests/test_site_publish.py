@@ -267,7 +267,7 @@ class TheFlag(unittest.TestCase):
 
     def test_a_domain_that_is_not_a_plain_host_name_is_refused(self):
         env = {'OMNI_SITE_PUBLISH': '1', 'OMNI_S3_ENDPOINT': 'e', 'OMNI_S3_BUCKET': 'b', 'OMNI_S3_ACCESS_KEY': 'k',
-               'OMNI_S3_SECRET_KEY': 's'}
+               'OMNI_S3_SECRET_KEY': 's', 'OMNI_ALLOWED_ORIGINS': 'https://app.example.org'}
         for bad in ('https://example.net', '*.example.net', 'example.net:443', 'localhost', 'a b.net'):
             with self.assertRaises(ValueError, msg=bad):
                 C.load({**env, 'OMNI_SITES_DOMAIN': bad})
@@ -275,7 +275,20 @@ class TheFlag(unittest.TestCase):
                          'https://shop.sites.example.net/')
 
     ENV = {'OMNI_SITE_PUBLISH': '1', 'OMNI_S3_ENDPOINT': 'e', 'OMNI_S3_BUCKET': 'b', 'OMNI_S3_ACCESS_KEY': 'k',
-           'OMNI_S3_SECRET_KEY': 's'}
+           'OMNI_S3_SECRET_KEY': 's', 'OMNI_ALLOWED_ORIGINS': 'https://app.example.org'}
+
+    def test_the_guard_does_not_fail_open_when_no_platform_host_is_set(self):
+        """Review 2026-11-28: the sites app runs in its own project; with no platform variable the old guard passed
+        'sites.148ai.com' and '148ai.com'. The platform's own domains are fixed, and 'nothing known' is a refusal."""
+        bare = {k: v for k, v in self.ENV.items() if k != 'OMNI_ALLOWED_ORIGINS'}
+        for bad in ('sites.148ai.com', '148ai.com', 'x.148ailabs.com', '148ailabs.com', '148aiv28.vercel.app', 'a.148aiv28.vercel.app'):
+            for env in (bare, {**bare, 'OMNI_ALLOWED_ORIGINS': 'https://app.example.org'}):
+                with self.assertRaises(ValueError, msg=(bad, env.get('OMNI_ALLOWED_ORIGINS'))):
+                    C.load({**env, 'OMNI_SITES_DOMAIN': bad})
+        with self.assertRaises(ValueError) as ctx:
+            C.load({**bare, 'OMNI_SITES_DOMAIN': 'sites.example.net'})
+        self.assertIn('OMNI_ALLOWED_ORIGINS', str(ctx.exception))
+        self.assertEqual(C.load({**self.ENV, 'OMNI_SITES_DOMAIN': 'sites.example.net'}).domain, 'sites.example.net')
 
     def test_a_sites_domain_that_shares_a_site_with_the_platform_is_refused_at_load(self):
         """Review 2026-11-28 (finding 2): customer JavaScript on a sibling subdomain of the platform can set a cookie for the
@@ -298,7 +311,7 @@ class TheFlag(unittest.TestCase):
 
     def test_the_refusal_names_the_variable_and_prints_no_secret(self):
         with self.assertRaises(ValueError) as ctx:
-            C.load({**self.ENV, 'OMNI_ALLOWED_ORIGINS': 'https://app.148ai.com', 'OMNI_SITES_DOMAIN': '148ai.com'})
+            C.load({**self.ENV, 'OMNI_ALLOWED_ORIGINS': 'https://app.example.org', 'OMNI_SITES_DOMAIN': 'sites.example.org'})
         self.assertIn('OMNI_ALLOWED_ORIGINS', str(ctx.exception))
         self.assertNotIn('OMNI_S3_SECRET_KEY', str(ctx.exception))
 
@@ -398,7 +411,8 @@ class TheSitesApp(unittest.TestCase):
     def env(self, **extra):
         self.os.environ.update({'OMNI_SITE_PUBLISH': '1', 'OMNI_SITES_DOMAIN': 'sites.example.net', 'OMNI_S3_ENDPOINT': 'https://s3.example',
                                 'OMNI_S3_BUCKET': 'b', 'OMNI_S3_ACCESS_KEY': 'rw-key', 'OMNI_S3_SECRET_KEY': 'rw-secret',
-                                'OMNI_DATABASE_URL': 'postgresql://u:p@127.0.0.1:1/x', **extra})
+                                'OMNI_DATABASE_URL': 'postgresql://u:p@127.0.0.1:1/x',
+                                'OMNI_ALLOWED_ORIGINS': 'https://app.example.org', **extra})
 
     def test_an_unknown_flag_value_is_a_503_naming_it_not_a_500(self):
         self.os.environ['OMNI_SITE_PUBLISH'] = 'maybe'

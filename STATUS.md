@@ -26,6 +26,10 @@
      `frame-ancestors 'none'`. A page whose script calls `fetch`/XHR is already refused by the snapshot
      (`page_sends_data`), so `connect-src 'none'` costs no accepted page its function; a plain `http://` resource is not refused by the
      snapshot (the browser blocks it as mixed content on https; not changed here).
+     **The guard does not depend on the environment:** `config.FIXED_PLATFORM_DOMAINS` (`148ai.com`, `148ailabs.com`,
+     `148aiv28.vercel.app`) are refused whatever is set, and with the flag on a sites domain is refused when NO platform host variable
+     is set (the sites project must be given `OMNI_ALLOWED_ORIGINS` too). **A SUSPENDED account's site stays public** (only
+     `DELETION_PENDING`/`DELETED` take a site down): out of scope here, said.
   3. *"The public app has no account data" was false.* It connected with the full `OMNI_DATABASE_URL` and the workspace's read/write
      `OMNI_S3_*` key. The claim is corrected (docstrings, the spec). Nothing in credentials or infrastructure changed: the app can now
      take `OMNI_SITES_DATABASE_URL` and `OMNI_SITES_S3_ACCESS_KEY`/`OMNI_SITES_S3_SECRET_KEY` (optional; a half pair is an error),

@@ -41,6 +41,11 @@ PLATFORM_HOST_VARS = ('OMNI_ALLOWED_ORIGINS', 'OMNI_PUBLIC_BASE_URL', 'PREVIEW_D
                       'VERCEL_PROJECT_PRODUCTION_URL', 'VERCEL_BRANCH_URL')
 
 
+# The platform's own registrable domains, FIXED here and checked whatever the environment holds: the sites app runs in its own
+# project and may be given none of the platform host variables, and a guard that needs them fails open (review 2026-11-28).
+FIXED_PLATFORM_DOMAINS = ('148ai.com', '148ailabs.com', '148aiv28.vercel.app')
+
+
 def registrable(host: str) -> str:
     """The suffix-plus-one-label of a host name, by PUBLIC_SUFFIXES (the longest listed suffix; else the last label)."""
     labels = host.lower().rstrip('.').split('.')
@@ -67,7 +72,15 @@ def platform_hosts(env) -> list[tuple[str, str]]:
 def _refuse_shared_site(domain: str, env) -> None:
     if domain in PUBLIC_SUFFIXES:
         raise ValueError(f'OMNI_SITES_DOMAIN {domain!r} is a public suffix shared by unrelated sites; use a domain you own')
-    for var, host in platform_hosts(env):
+    for fixed in FIXED_PLATFORM_DOMAINS:
+        if domain == fixed or domain.endswith('.' + fixed) or fixed.endswith('.' + domain) or registrable(domain) == registrable(fixed):
+            raise ValueError(f'OMNI_SITES_DOMAIN {domain!r} is, or shares a site with, the platform\'s own domain {fixed!r}: '
+                             'customers\' pages must live on a different site, never a sibling')
+    hosts = platform_hosts(env)
+    if not hosts:                                   # never read "nothing known" as "nothing shared"
+        raise ValueError('OMNI_SITES_DOMAIN cannot be checked against the platform: none of ' + ', '.join(PLATFORM_HOST_VARS)
+                         + ' is set (set OMNI_ALLOWED_ORIGINS to the platform address, also in the sites project)')
+    for var, host in hosts:
         if (domain == host or host.endswith('.' + domain) or domain.endswith('.' + host)
                 or registrable(domain) == registrable(host)):
             raise ValueError(f'OMNI_SITES_DOMAIN {domain!r} shares its registrable domain {registrable(host)!r} with the '
