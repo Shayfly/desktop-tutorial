@@ -254,7 +254,7 @@ class EveryPlantedFaultIsNamed(unittest.TestCase):
         self.assertGreaterEqual(verdict['not_judged']['icons'], 1)       # the .caret has no side and no meaning
 
     def test_an_arrow_with_no_known_meaning_is_not_judged_and_is_not_a_pass(self):
-        page = planted(HE, ('<p>הפקודה', '<p>ממתינים <span class="sep">→</span> ומשלמים. הפקודה'))
+        page = planted(HE, ('<p>הפקודה', '<p>ממתינים <span class="sep">→</span> ומשלמים <span class="sep">←</span> ומקבלים. הפקודה'))
         verdict = verdict_of([('nomeaning', page)])
         self.assertEqual(verdict['findings'], [])
         self.assertGreaterEqual(verdict['not_judged']['icons'], 1)
