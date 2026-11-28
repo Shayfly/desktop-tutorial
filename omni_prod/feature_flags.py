@@ -20,11 +20,12 @@ SITE_AUTH_V2: bool = _on('OMNI_SITE_AUTH_V2')
 # ---- output rollout (the owner, 2026-11-27; plan S9.2) ---------------------------------------------------------------
 # One question per output type: may THIS account have it? OMNI_OUTPUT_<TYPE> = off | owner | all. A type whose profile
 # exists but whose rollout excludes the account gets today's "not yet" sentence from the A0 router
-# (omni_prod/output_profile). Sites and web apps are always `all` unless the variable says otherwise: their behaviour is
-# byte for byte what it was. Any other value raises -- a mistyped rollout is never read as `off` or as `all`
-# (CLAUDE.md section 3).
+# (omni_prod/output_profile). Only `game` has a rollout. Sites and web apps have none and no variable: they are always
+# through, their behaviour is byte for byte what it was, and asking for their rollout raises (a documented variable that
+# nothing reads would accept `OMNI_OUTPUT_WEBSITE=bogus` silently, F3 of the pre-merge review 2026-11-28). Any other value of
+# OMNI_OUTPUT_GAME raises -- a mistyped rollout is never read as `off` or as `all` (CLAUDE.md section 3).
 OUTPUT_ROLLOUTS = ('off', 'owner', 'all')
-_OUTPUT_DEFAULT = {'website': 'all', 'web_app': 'all', 'game': 'off'}
+_OUTPUT_DEFAULT = {'game': 'off'}
 
 
 def output_rollout(kind: str, account_id=None) -> bool:

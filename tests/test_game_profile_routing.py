@@ -54,11 +54,14 @@ class TheRollout(unittest.TestCase):
     def test_a_type_with_no_rollout_defined_raises_and_sites_and_apps_are_always_through(self):
         with flag(), self.assertRaises(ValueError):
             output_rollout('hologram', OTHER)
-        with flag():
-            self.assertTrue(output_rollout('website', OTHER))
-            self.assertTrue(output_rollout('web_app', OTHER))
-        with mock.patch.dict(os.environ, {'OMNI_OUTPUT_WEBSITE': 'owner'}):
-            self.assertFalse(output_rollout('website', OTHER))        # a variable is honoured when someone sets it
+        # a site and an app have no rollout and no variable (F3 of the pre-merge review): asking for one raises, so a
+        # documented-but-unread OMNI_OUTPUT_WEBSITE=bogus cannot be silently accepted
+        for kind in ('website', 'web_app'):
+            with self.subTest(kind), flag(), self.assertRaises(ValueError):
+                output_rollout(kind, OTHER)
+            with self.subTest(kind + ' variable'), mock.patch.dict(os.environ, {f'OMNI_OUTPUT_{kind.upper()}': 'bogus'}), \
+                    self.assertRaises(ValueError):
+                output_rollout(kind, OTHER)
 
 
 class TheProfile(unittest.TestCase):

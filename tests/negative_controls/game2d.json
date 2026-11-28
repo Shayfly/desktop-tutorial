@@ -522,6 +522,23 @@
    "expect_failed": [
     "test_a_game_is_never_given_the_agentic_repairer_and_a_double_is_not_a_game"
    ]
+  },
+  {
+   "id": "NC39",
+   "what": "OMNI_OUTPUT_WEBSITE / OMNI_OUTPUT_WEB_APP are documented again but nothing reads them (a mistyped value is accepted)",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "_OUTPUT_DEFAULT = {'game': 'off'}",
+     "new": "_OUTPUT_DEFAULT = {'website': 'all', 'web_app': 'all', 'game': 'off'}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_profile_routing.py"
+   ],
+   "expect_failed": [
+    "test_a_type_with_no_rollout_defined_raises_and_sites_and_apps_are_always_through"
+   ]
   }
  ]
 }
