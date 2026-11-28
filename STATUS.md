@@ -1,4 +1,4 @@
-# 2026-11-28 — Warehouse 127, acceptance 6: every business with a domain gets a legal page, and the build fails without it (Claude Code; PR #568, branch `claude/practical-hopper-oi3qj2-wh127`; pre-merge review fixes B1, I1-I6, N1, N2, N4-N6 applied; CI on the exact head SHA not yet seen)
+# 2026-11-28 — Warehouse 127, acceptance 6: every business with a domain gets a legal page, and the build fails without it (Claude Code; PR #568, branch `claude/practical-hopper-oi3qj2-wh127`; pre-merge review fixes of both reviews applied; CI on the exact head SHA not yet seen)
 
 - **What remained of 127:** slices 1-4 (#500) and acceptance 5 were built. Acceptance 6 was the one left: "a legal page per domain,
   derived from its legal section" (DECISIONS 13, 2026-11-22: only what the platform knows, "this is not legal advice" in plain
@@ -19,18 +19,23 @@
   without them or their disclaimer, a missing link, or data of another domain. `gate-SITE_LEGAL` has an owner (`platform`,
   `site_content/owners.py`) and customer words in three languages (`gate_words.py`). The part ledger claims the files, the renderer
   version covers the legal text.
-- **Review fixes (what changed):** B1 the questions left the public page and carry the disclaimer; I1 owner and words for
-  `gate-SITE_LEGAL`; I2 the sentence "no company number was given" is gone (the schema has no such field; the page says nothing about
-  one); I3 the page says Google Fonts send the visitor's address to Google (read from the page) and lists the fields the form
-  renders (the topic only when the business has topics); I5 the review's page fallback (`skills_runtime._pages`) spares
-  `public/legal.html` only when `content/legal.json` carries the engine's own `written_by` and the page is a section-library
-  document; I6 the false "can be changed without rewriting the page" claim and `editable` are gone; N1 `route.script` is passed on
-  instead of the default; N2 the accessibility paragraph claims checks only when gate G3 was on for the build; N6 the English
-  headings are gone with the questions (the page has no `lang="en"`).
-- **Evidence (this machine, 2026-11-28):** see the report of the fix commit: `tests/test_domain_legal_127.py`,
-  `tests/test_domain_legal_review_127.py`, `tests/test_domain_legal_chain_127.py` (the real engine and the real production
-  verification chain, local Chromium); controls `domain_legal_127` 15/15, `domain_legal_review_127` 13/13,
-  `domain_legal_chain_127` 4/4 (browser). Flag-off digest `fd3a45bf...` unchanged (`tests.test_site_auth_v2.SourceIdentity`).
+- **Review fixes (what changed), first review:** B1 the questions left the public page and carry the disclaimer; I1 owner and
+  words for `gate-SITE_LEGAL`; I2 the "no company number" sentence is gone; I3 Google Fonts and the form's fields are read from the
+  page; I6 the false "can be changed" claim and `editable` are gone; N1 `route.script` is passed on; N6 no English headings.
+- **Review fixes, second review (2026-11-28):**
+  K1 root cause: `SiteParityExecutor.execute` returned the inner chain's failure before it looked at the legal page, so any failed
+  earlier stage (here `BROWSER_UNVERIFIED` on a CI runner, run 46195507785) hid `gate-SITE_LEGAL` and the chain test that proves the
+  gate depended on the browser probe. The legal check reads the repository only; it is now reported beside the earlier failure.
+  I-A the public notice no longer advises the owner ("draft, worth a lawyer's reading" is `owner_questions.note`, owner side); the
+  page speaks of "this site", not "we checked". I-B the page says that pressing send hands name, phone, topic and message to WhatsApp
+  (Meta) in the link, with or without JavaScript. I-C the accessibility claim is made only when G3 is in block mode (the build is not
+  delivered otherwise); warn and off claim nothing. I-D the business owner sees the questions in the build's evidence panel
+  (`omni_prod/assets/app.js`, `legalQuestionsRows`): collapsed, with the disclaimer, he/en/ar title; never on the published site.
+  I-E the review spares `public/legal.html` only if the repository's text has the sha256 the build's own library route recorded
+  (`core.site_legal_written` -> `context['engine_written']`); nothing is read from the repository's files, so a forged data file
+  hides nothing. N-a the committed empty `font-range-notices.txt` is deleted. N-b the form fields are named by the labels the visitor
+  sees. N-c the customer words of `gate-SITE_LEGAL` say it is ours to fix, not "try again". N-d the counts in the self-record are
+  corrected. I-F the weakening record of `tests/test_domain_legal_chain_127.py` (this PR's own) names the `legal-chain` job.
 - **Not covered (I4), precisely:** a brief that goes to the LEGACY route (the content-route flag off, an account not listed, not
   content-only, not Hebrew, plan-governed, an uploaded logo, an approved window the library does not render, or a category with no
   domain file) gets NO legal page and NO `gate-SITE_LEGAL`. The legal page and its gate exist on the content route only
@@ -40,10 +45,7 @@
   file. (3) The page is written for a Hebrew page (Israel); another script raises `LegalNotBuilt`. (4) A business whose category has
   no domain file (alcohol, catering, digital marketing, furniture and interior, jewelry, moving, vets) gets no legal page, and the
   evidence says so. (5) Acceptance 5's "replace a dead reference" stays a person's act. (6) The work order's "a sample page for each
-  of the 30 domains" is not built (a paid model call each). (7) Not run in production. (8) N4: the weakening record of
-  `tests/test_domain_legal_chain_127.py` still names v24-ci.yml; the tests run in the `legal-chain` job of `browser-python.yml`.
-  `scripts/weakening_declared.py` refuses two records for one occurrence, so the correction is written in the self-record of
-  `docs/identity/allowed-deletions.json` instead of a second weakening record. (9) N3 (record order) left as is.
+  of the 30 domains" is not built (a paid model call each). (7) Not run in production. (8) N3 (record order) left as is.
 
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
 
