@@ -21,6 +21,7 @@ import re
 from decimal import Decimal
 
 from ..agent_os.departments import department_of
+from ..intake.families import EXECUTABLE
 from . import feasibility as F
 from .graph import ExecutionGraph, PlanTask
 from .router import AgentSkillRouter

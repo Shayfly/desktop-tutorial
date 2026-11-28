@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ..intake.families import EXECUTABLE
 from . import registry_view as R
 
 FEASIBLE, WITH_CONSTRAINTS, BLOCKED, UNSUPPORTED, UNKNOWN = (
