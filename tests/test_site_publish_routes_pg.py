@@ -3,7 +3,7 @@ tests/test_direction_sketch_routes_pg.py). A customer registers, owns a project 
 build_jobs row with the acceptance report), and presses publish. Real: the app, accounts, the workspace over PostgreSQL, the
 approval check, the service, the store, serve(). Doubles: the object store (`Bucket`, the S3 boundary: SC.object_store is
 replaced) and the network of the live check (`Outside` calls the real serve()). Run alone in its own process (it imports the
-app with its own environment). Skipped, reported, when PostgreSQL is unavailable (M4D2_DATABASE_URL, 050 included)."""
+app with its own environment). Skipped, reported, when PostgreSQL is unavailable (M4D2_DATABASE_URL, 051 included)."""
 from __future__ import annotations
 
 import hashlib
@@ -25,7 +25,7 @@ def _skip_reason():
             have = conn.execute("SELECT to_regclass('public.published_sites')").fetchone()[0]
     except Exception as exc:
         return f'no live Postgres at M4D2_DATABASE_URL: {exc}'
-    return None if have else 'the database is not migrated (050_published_sites missing): run python -m omni_prod.migrate'
+    return None if have else 'the database is not migrated (051_published_sites missing): run python -m omni_prod.migrate'
 
 
 _SKIP = _skip_reason()

@@ -2482,7 +2482,7 @@ def _site_wiring(project_id: str, request: Request):
 
 
 def _site_missing() -> HTTPException:
-    return HTTPException(503, detail={'error': 'sites_not_ready', 'missing_migration': '050_published_sites',
+    return HTTPException(503, detail={'error': 'sites_not_ready', 'missing_migration': '051_published_sites',
                                       'message': 'Publishing is not installed on this server yet.'})
 
 

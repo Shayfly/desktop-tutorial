@@ -4,7 +4,7 @@
   "tests/test_site_publish_pg.py",
   "tests/test_site_publish_routes_pg.py",
   "tests/test_site_publish_migration_pg.py",
-  "infra/postgres/050_published_sites.sql"
+  "infra/postgres/051_published_sites.sql"
  ],
  "controls": [
   {
@@ -428,7 +428,7 @@
    ],
    "mutations": [
     {
-     "file": "infra/postgres/050_published_sites.sql",
+     "file": "infra/postgres/051_published_sites.sql",
      "old": "    CONSTRAINT published_sites_live_iff_published CHECK ((state = 'published') = (live_release_id IS NOT NULL)),\n",
      "new": ""
     }
@@ -448,7 +448,7 @@
    ],
    "mutations": [
     {
-     "file": "infra/postgres/050_published_sites.sql",
+     "file": "infra/postgres/051_published_sites.sql",
      "old": "CREATE UNIQUE INDEX IF NOT EXISTS published_sites_name_unique ON published_sites (name);",
      "new": "CREATE INDEX IF NOT EXISTS published_sites_name_unique ON published_sites (name);"
     }
@@ -468,7 +468,7 @@
    ],
    "mutations": [
     {
-     "file": "infra/postgres/050_published_sites.sql",
+     "file": "infra/postgres/051_published_sites.sql",
      "old": "    CONSTRAINT site_releases_live_was_checked CHECK (status <> 'LIVE' OR (live_check IS NOT NULL AND went_live_at IS NOT NULL)),\n",
      "new": ""
     }
@@ -488,7 +488,7 @@
    ],
    "mutations": [
     {
-     "file": "infra/postgres/rollback/050_published_sites.down.sql",
+     "file": "infra/postgres/rollback/051_published_sites.down.sql",
      "old": "DROP TABLE IF EXISTS site_events;\n",
      "new": ""
     }

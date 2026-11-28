@@ -7,5 +7,5 @@ switch of that pointer. Nothing here is on by default: OMNI_SITE_PUBLISH must be
 store must be configured, otherwise every route refuses loudly (config.SitesNotConfigured).
 
 Modules: names (the address rules), snapshot (files -> manifest, eligibility), words (the customer's sentences),
-store (the four tables of migration 050), service (publish / unpublish), serve (what the public address answers), live
+store (the four tables of migration 051), service (publish / unpublish), serve (what the public address answers), live
 (the check that reads the address back from outside), config (the flag and what must be set)."""

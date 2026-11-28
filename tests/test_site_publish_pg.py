@@ -5,10 +5,10 @@
  3. a failed publish is loud (never a 2xx, a sentence with an action) and the address that was live keeps answering;
  4. unpublish works: the address answers 404, the name stays, publishing again returns at the same address.
 
-Real: migration 050, the real store, the real service, the real serve() (what the public app answers), the real workspace
+Real: migration 051, the real store, the real service, the real serve() (what the public app answers), the real workspace
 and a REAL content-route repository (the owner's law-firm production row). Doubles: the object store (one external
 boundary, `Bucket`), and the network between the check and the public app (`Outside` calls the real serve()). Skipped,
-reported, when PostgreSQL is unavailable (M4D2_DATABASE_URL, migrated with python -m omni_prod.migrate, 050 included)."""
+reported, when PostgreSQL is unavailable (M4D2_DATABASE_URL, migrated with python -m omni_prod.migrate, 051 included)."""
 from __future__ import annotations
 
 import hashlib
@@ -31,7 +31,7 @@ def _skip_reason():
             have = conn.execute("SELECT to_regclass('public.published_sites')").fetchone()[0]
     except Exception as exc:
         return f'no live Postgres at M4D2_DATABASE_URL: {exc}'
-    return None if have else 'the database is not migrated (050_published_sites missing): run python -m omni_prod.migrate'
+    return None if have else 'the database is not migrated (051_published_sites missing): run python -m omni_prod.migrate'
 
 
 _SKIP = _skip_reason()

@@ -2,7 +2,7 @@
 
 - **What exists now:** `omni_prod/site_publish/` (snapshot by hash, one live pointer, live check, unpublish, the customer's
   sentences), `omni_prod/sites_app.py` (the public app for a separate sites project), three owner routes in the control plane
-  (`GET .../site`, `POST .../site/publish`, `POST .../site/unpublish`), migration `050_published_sites.sql` with its down file.
+  (`GET .../site`, `POST .../site/publish`, `POST .../site/unpublish`), migration `051_published_sites.sql` with its down file.
   Everything answers 503 with the NAMES of what is missing unless `OMNI_SITE_PUBLISH`, `OMNI_SITES_DOMAIN` and the object store
   (`OMNI_S3_*`, the one the workspace already uses) are set. No new provider, no spend, no payment code.
 - **Verified locally (real PostgreSQL 16, throw-away database; real content-route repository from the law-firm production row):**
@@ -11,7 +11,7 @@
   routes 15 passed. Controls `site_publish` 16/16 and `site_publish_pg` 22/22 (`NC_ENV=pg`), including the four mutations of
   item 131: served files differ from the approved (SP1, SP20, SP21, SP22, SP26), a failed publish reported as success (SP23,
   SP24, SP34, SP35), a new publish breaks the previous address (SP24, SP25, SP26, SP27), unpublish leaves the page live (SP28).
-- **Not live, said:** migration 050 is NOT applied to any shared database (CLAUDE.md section 5; the owner's approval first), and
+- **Not live, said:** migration 051 is NOT applied to any shared database (CLAUDE.md section 5; the owner's approval first), and
   `REQUIRED_MIGRATION` is now 50, so the deployment check reports MIGRATIONS_PENDING until it is. No sites project, no sites
   domain, no certificate exists: acceptance 1 ("answers 200 from outside") is proven only through the real `serve()` function
   and the live check, never over the internet; the real `fetch_https` is tested for its refusal of http only.

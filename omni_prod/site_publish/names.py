@@ -1,5 +1,5 @@
 """The address rules (spec section 3.3). The reserved names are global data: they are read from the database
-(site_reserved_names, migration 050), never from a constant of the branch (CLAUDE.md section 4), and compared after the
+(site_reserved_names, migration 051), never from a constant of the branch (CLAUDE.md section 4), and compared after the
 name is normalized (lower case, one trailing dot removed), so 'Admin' and 'admin.' are the same name."""
 from __future__ import annotations
 

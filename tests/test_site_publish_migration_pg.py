@@ -1,4 +1,4 @@
-"""Warehouse 131: migration 050 (published_sites) and its down file, applied in a schema of their own on REAL PostgreSQL, so the
+"""Warehouse 131: migration 051 (published_sites) and its down file, applied in a schema of their own on REAL PostgreSQL, so the
 constraints that hold the acceptance conditions are tested on the file as it is (a mutated copy of the file is what the negative
 controls run). The migration is NOT applied to production by this work (CLAUDE.md section 5: the owner's approval first).
 Skipped, reported, when PostgreSQL is unavailable (M4D2_DATABASE_URL)."""
@@ -14,14 +14,14 @@ DATABASE_URL = os.environ.get('M4D2_DATABASE_URL', '')
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason='needs PostgreSQL (M4D2_DATABASE_URL)')
 
 ROOT = Path(__file__).resolve().parent.parent
-UP = ROOT / 'infra' / 'postgres' / '050_published_sites.sql'
-DOWN = ROOT / 'infra' / 'postgres' / 'rollback' / '050_published_sites.down.sql'
+UP = ROOT / 'infra' / 'postgres' / '051_published_sites.sql'
+DOWN = ROOT / 'infra' / 'postgres' / 'rollback' / '051_published_sites.down.sql'
 
 
 @pytest.fixture()
 def schema():
     import psycopg
-    name = f't050_{uuid.uuid4().hex[:10]}'
+    name = f't051_{uuid.uuid4().hex[:10]}'
     conn = psycopg.connect(DATABASE_URL, autocommit=True)
     conn.execute(f'CREATE SCHEMA {name}')
     conn.execute(f'SET search_path = {name}')
@@ -79,7 +79,7 @@ def test_the_database_refuses_a_release_that_is_live_or_ready_without_its_proof(
 def test_the_reserved_names_are_in_the_database_and_the_down_file_undoes_what_the_up_file_made(schema):
     kinds = dict(schema.execute('SELECT name, kind FROM site_reserved_names').fetchall())
     assert kinds['admin'] == 'exact' and kinds['prv-'] == 'prefix' and kinds['148ai'] == 'contains' and len(kinds) >= 28
-    schema.execute(DOWN.read_text(encoding='utf-8').replace('DELETE FROM schema_migrations WHERE version = 50;', ''))
+    schema.execute(DOWN.read_text(encoding='utf-8').replace('DELETE FROM schema_migrations WHERE version = 51;', ''))
     left = schema.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() "
                           "AND table_name IN ('published_sites', 'site_releases', 'site_events', 'site_reserved_names')").fetchone()[0]
     assert left == 0

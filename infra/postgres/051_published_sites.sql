@@ -1,4 +1,4 @@
--- 050: published sites (warehouse item 131, "publish to a real address"; spec docs/spec/publish-to-a-real-address.md, section 5).
+-- 051: published sites (warehouse item 131, "publish to a real address"; spec docs/spec/publish-to-a-real-address.md, section 5).
 -- Four tables: the address a customer holds (published_sites), one immutable row per publish attempt that produced a snapshot
 -- (site_releases), an append-only audit (site_events), and the names nobody may take (site_reserved_names: global data, read
 -- from the database and never from a branch, CLAUDE.md section 4). The page itself is not stored here: the snapshot's files
@@ -6,7 +6,7 @@
 -- A migration: runs with the owner's approval only (CLAUDE.md section 5: backup branch, dry count, one transaction, separate
 -- verification). It is additive (four new tables) and nothing reads it before the code that ships with it; the release that
 -- carries omni_prod/site_publish/store.py needs it applied first (the site routes answer 503 without it, fail closed).
--- Rollback: infra/postgres/rollback/050_published_sites.down.sql.
+-- Rollback: infra/postgres/rollback/051_published_sites.down.sql.
 CREATE TABLE IF NOT EXISTS published_sites (
     id                TEXT        PRIMARY KEY,
     project_id        TEXT        NOT NULL,

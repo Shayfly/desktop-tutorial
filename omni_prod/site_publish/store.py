@@ -1,11 +1,11 @@
-"""The four tables of migration 050 (published_sites, site_releases, site_events, site_reserved_names).
+"""The four tables of migration 051 (published_sites, site_releases, site_events, site_reserved_names).
 
 Every state change that must be atomic is one transaction that locks the site row (`FOR UPDATE`): the switch of the live
 pointer asserts the pointer it read (a second publish of the same site gets 'conflict', never a silent overwrite), a
 revert touches the pointer only if it still holds the release being reverted, and an unpublish clears the pointer and
 retires the release in the same transaction. The name is claimed by the unique index, never by a check in code.
 
-A database without migration 050 raises SiteStoreMissing, never an empty result: the routes answer 503 with the migration's
+A database without migration 051 raises SiteStoreMissing, never an empty result: the routes answer 503 with the migration's
 name (fail closed)."""
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ _REL = ('id, site_id, version_id, repository_sha256, manifest_key, manifest_sha2
 
 
 class SiteStoreMissing(RuntimeError):
-    """Migration 050 is not applied on this database."""
+    """Migration 051 is not applied on this database."""
 
 
 class NameTaken(Exception):
@@ -76,8 +76,8 @@ class SiteStore:
         try:
             return fn()
         except psycopg.errors.UndefinedTable as exc:
-            raise SiteStoreMissing('migration 050_published_sites is not applied '
-                                   '(infra/postgres/050_published_sites.sql)') from exc
+            raise SiteStoreMissing('migration 051_published_sites is not applied '
+                                   '(infra/postgres/051_published_sites.sql)') from exc
 
     # -- reads --------------------------------------------------------------------------------------------------
     def reserved_rows(self) -> list[tuple[str, str]]:
