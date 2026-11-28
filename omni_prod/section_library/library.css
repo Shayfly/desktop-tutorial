@@ -107,10 +107,12 @@ bdi, .hours-seg { white-space: nowrap; }
 .panel dt { color: var(--color-on-primary); }
 .panel dd { font-weight: var(--weight-bold); }
 .panel a { color: inherit; }
-.panel--photo { padding-block-start: var(--space-96); }
+.panel--photo { --panel-pad: var(--space-96); padding-block-start: var(--panel-pad); }
 .panel-photo { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; }
+/* the photo shows in the panel's top padding and fades into the primary colour exactly where the text starts: every line
+   of text sits on the 94% overlay, whatever the photo is (a bright photo under a half-faded overlay left white text at 1.4:1) */
 .panel--photo::before { content: ""; position: absolute; inset: 0; z-index: 1;
-  background: linear-gradient(to top, color-mix(in srgb, var(--color-primary) 94%, transparent) 35%, transparent 85%); }
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--color-primary) 94%, transparent) var(--panel-pad)); }
 .panel--photo > :not(img) { position: relative; z-index: 2; }
 
 /* ---------- numbers strip ---------- */
@@ -314,6 +316,14 @@ bdi, .hours-seg { white-space: nowrap; }
 .panel-stats dd { font-family: var(--font-display); font-size: var(--text-40); line-height: 1.1; color: var(--color-primary);
   font-variant-numeric: tabular-nums; }
 .panel-stats dt { color: var(--color-muted); margin-block-start: var(--space-8); }
+/* a photo panel is the primary colour under all its text in EVERY direction (the overlay above), so its text is the on-primary
+   colour whatever the direction's own panel rules say (warm and elegant set dark ink and a primary-coloured number, which
+   read 1.0-2.8:1 on their own overlay); a panel with no photo keeps its direction's colours. Placed after those rules. */
+[data-direction] .panel--photo { color: var(--color-on-primary); }
+[data-direction] .panel--photo :is(dt, dd, a) { color: var(--color-on-primary); }
+[data-direction] .panel--photo.panel dl { border-color: color-mix(in srgb, var(--color-on-primary) 35%, transparent); }
+[data-direction] .panel--photo a:focus-visible { outline-color: var(--color-on-primary); }
+[data-direction="elegant"] .panel--photo, .hero--banner .panel--photo { --panel-pad: var(--space-32); }
 
 /* ---------- layout variants (variety: each business gets its own combination, layout_for()) ---------- */
 /* hero banner: the headline across the page, the panel as one strip of facts under it */
@@ -431,6 +441,7 @@ bdi, .hours-seg { white-space: nowrap; }
   .svc-list h3 { font-size: var(--text-20); }
   .hero .wrap { gap: var(--space-32); }
   .panel { padding-block-start: var(--space-32); }
+  .panel--photo { --panel-pad: var(--space-32); padding-block-start: var(--panel-pad); }
   .panel-art { display: none; }
   .panel dl div { flex-direction: column; gap: var(--space-4); }
   .member-initials, .member-photo { width: 4rem; height: 4rem; }
