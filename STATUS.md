@@ -1,34 +1,21 @@
-# 2026-11-28 — Click-through gate FLOW, warehouse 148 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh148`, pushed, NO PR; the gate WARNS, it does not block)
+# 2026-11-28 — Click-through gate FLOW, warehouse 148 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh148`, pushed, PR #579; the gate WARNS, it does not block)
 
-- **Order executed:** the owner, 2026-11-28, "build everything so 148AI beats every competitor" (warehouse 148, from competitor
-  research). Highest-numbered file in `inbox/`: 005 (2026-11-27), no conflicting order.
-- **What existed:** the browser probe fills and submits forms (`browser_probe`), G11 reads links statically (`links_tel`,
-  `links_anchor`), the game gate plays a canvas (`game_runtime`). Nothing clicked a link, an anchor, a button or the menu
-  button, and nothing compared a clicked `tel:` / WhatsApp / `mailto:` address with the approved facts.
-- **Implemented, verified locally in real Chromium:** `omni_prod/click_flow.py`. It reuses the runner of `browser_probe` and
-  `game_runtime` (`staged_script` + `_run(profile='browser')`), not a second one. Actions are derived from the served page
-  (enumerated in the browser at 390 and 1280 px; a link inside a menu is reached through its button) and from
-  `fact_canon.build_canon(approved request)`. Eight codes (dead button, dead link, anchor to a missing id, link answering 4xx/5xx,
-  form that sends nothing, dead menu button, contact address that is not an approved fact, approved contact with no link), each
-  with customer words in he/ar/en in `gate_words.py` (`tests/test_customer_words.py` and `tests/test_gate_words.py` pass), an
-  owner, and a row in `skills/REGISTRY.md`. Mode `OMNI_GATE_FLOW` = warn by default (`gate.CALIBRATING`); an unknown value raises.
-  Release policy row `click_through_actions`: advisory in warn, required in block; an action not clicked is `NOT_RUN` and listed
-  (104). Findings are attributed only to the criterion whose own text names them (106).
-- **Evidence:** `tests/test_click_flow.py` 45 passed in 69.5 s (36 without a browser; the 9 browser cases run 3 walks of 2
-  viewports). Controls `click_flow`: 15/15 without a browser, 22/22 with `NC_ENV=browser`, 7/7 with `NC_SCOPE=declared NC_ENV=browser`
-  (all three on the committed test file, sha256 3c6190c3). The combined guard run (fast suite, controls-apply, customer words, gate
-  words, owners, registry, release policy, calibrating, path ownership, site-auth identity, ...) 385 passed, 1 failed
-  (`tests/test_gates_calibrating.py` pinned the CALIBRATING set: updated, declared, now green; controls gates_calibrating 9/9).
-  `OMNI_SITE_AUTH_V2=0 python -m omni_prod.pipeline_identity` = `fd3a45bf...` = main's. `deletions_declared.py` 0 files with
-  deletions; `weakening_declared.py` 2 declared skips (the browser classes, as `test_game_runtime`); `ci_test_coverage`, system map,
-  bootstrap: green.
-- **Closure files touched (flag-off digest unchanged; identity.yml is measured, not blocking, while no freeze is active):**
-  `skill_units/gate.py` (+1 line in CALIBRATING), `gate_words.py`, `release_policy.py`, `worker_tasks.py`, `site_content/owners.py`.
-  The logic itself is a new file.
-- **Not done, said:** (1) three calibration builds on real pages (the owner's rule of 2026-11-16) before the gate may block: none
-  ran; (2) the generator is not told the rule through the spec (`carry_rule`, as APP_STATES does), so a page learns of a dead
-  button only by failing; (3) the effect is judged as "not nothing", not as the right effect; (4) a page the preview cannot start
-  as Python is `NOT_RUN`; (5) the CI job `click-flow` has not run on GitHub; (6) no real build ran through the worker with the gate.
+- **Order executed:** the owner, 2026-11-28 (inbox/006 points 2 and 8): warehouse 148 from the competitor research.
+- **Implemented, verified locally in real Chromium:** `omni_prod/click_flow.py`, on the runner of `browser_probe` and `game_runtime`. Nine codes
+  (the eight of the first version and `FLOW_PAGE_ERROR`), words in he/ar/en, an owner, a registry row. `OMNI_GATE_FLOW` = warn by default; an unknown value raises.
+- **Pre-merge review fixes (this commit):** B1 the click's own scroll is no longer an effect (the element is scrolled into view before the
+  baseline; a `#` link is dead even if the browser scrolled); B2 a page with nothing clicked and judged is `NOT_RUN` with its reason, and a page that renders
+  late is waited for (bound `SETTLE_MAX_MS` = 4000, the wait recorded); I1 a page that changes by itself is learned for `LEARN_MS` and a click whose only
+  result is that is `NOT_RUN`, the same at every width; I2 same-label elements are distinct actions, caps / disabled / pages not walked are listed, pages linked from `/`
+  are walked (`MAX_PAGES` = 4); I3 external = "not followed" (its own outcome), own origin decided by origin, popups' answers seen, failed requests are not effects, an unreadable
+  result is `NOT_RUN`; I4 page errors are findings (`FLOW_PAGE_ERROR`), the probe's failures are "the probe stopped", blocked external scripts are listed and make a dead action `NOT_RUN`;
+  I5 wiring tests and controls; I6 hash routes; I7 installed outermost, not started when the build has no time left; nits (WhatsApp negation, `tel:` with no phone is a mismatch, GET search forms, slow handlers, words).
+- **Cost, real:** two sandbox browser runs (phone, desktop), each capped by the sandbox at 150 s, per `execute()` whose inner chain passed. Installed after every other gate, so in warn mode
+  it is once per build; in block mode once per such round (at most 1 + repair rounds, and each repair candidate). Its time is part of the build's time budget.
+- **Evidence:** non-browser part of `tests/test_click_flow.py` 56 passed; the browser classes ran under the shared lock with no failure. Controls `click_flow`: 57 (22 + 35 new);
+  non-browser all PASS, browser (`NC_ENV=browser NC_SCOPE=declared`) 22 PASS, each new control fails exactly the test it names. `OMNI_SITE_AUTH_V2=0 python -m omni_prod.pipeline_identity` = `fd3a45bf...` = main's.
+- **Not done, said:** (1) three calibration builds on real pages before the gate may block; (2) the generator is not told the rule through the spec; (3) the effect is judged as "not nothing", not as the right one;
+  (4) a page the preview cannot start as Python is `NOT_RUN`; (5) a change slower than the learn window, an action reached by keyboard or hover, and what is behind an external address are not checked; (6) no real build ran through the worker with the gate; (7) CI jobs `click-flow` and `click-flow-controls` have not run on GitHub.
 
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
 

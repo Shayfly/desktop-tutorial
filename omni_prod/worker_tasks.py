@@ -1535,10 +1535,6 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .app_states import carry_rule as carry_app_states_rule, install as install_app_states
         install_app_states(engine, prompt=prompt)
         carry_app_states_rule(engine)
-        # Warehouse 148: every action the approved request promises (links, anchors, buttons, the menu, the forms, the
-        # phone, WhatsApp and e-mail addresses) is clicked in Chromium and must do something; warns until calibrated.
-        from .click_flow import install as install_click_flow
-        install_click_flow(engine, prompt=prompt)
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)
@@ -1551,6 +1547,12 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .attempt_ledger import TaskTaggedGateway as _ReviewGateway
         build_prompt = install_apple_gate(engine, prompt=build_prompt,
                                           gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))
+        # Warehouse 148: the actions of the built page (links, anchors, buttons, the menu, the forms, the phone, WhatsApp and
+        # e-mail addresses) are clicked in Chromium and must do something; warns until calibrated. Installed AFTER every
+        # other gate on purpose: it costs two sandbox browser runs, so it runs only on a round that all of them passed
+        # (in warn mode: once per build). The cost is said in omni_prod/click_flow.py.
+        from .click_flow import install as install_click_flow
+        install_click_flow(engine, prompt=prompt)
         _report_phase(jobs, build_id, 'GENERATING', 'generating code, building, testing and repairing')
         from .fact_canon import needs_customer_input
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)

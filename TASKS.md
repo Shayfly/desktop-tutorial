@@ -2,7 +2,7 @@
 
 | ID | Owner | Status | Evidence |
 |---|---|---|---|
-| CLICK-FLOW (warehouse 148) | Claude Code | Implemented, verified locally in real Chromium; branch pushed, no PR; gate warns (calibrating), three real calibration builds not yet done | `claude/practical-hopper-oi3qj2-wh148`; `omni_prod/click_flow.py`, `tests/test_click_flow.py`, controls click_flow 22/22 with `NC_ENV=browser` (15/15 without); STATUS.md 2026-11-28 |
+| CLICK-FLOW (warehouse 148) | Claude Code | Implemented, verified locally in real Chromium; PR #579, pre-merge review fixes in; gate warns (calibrating); three real calibration builds not yet done; CI jobs click-flow and click-flow-controls not yet run on GitHub | `claude/practical-hopper-oi3qj2-wh148`; `omni_prod/click_flow.py`, `tests/test_click_flow.py`, controls click_flow 57 (35 new); STATUS.md 2026-11-28 |
 | MEDIA-INFRA (S13) | Claude Code | Implemented, verified locally, branch pushed, no PR; migration 050 for the owner to apply | `claude/practical-hopper-oi3qj2-media-infra`; `tests/test_media_store.py`, `tests/test_media_infra_pg.py`, controls media_infra 21/21; STATUS.md 2026-11-27 |
 | RATE-LIMITS | Claude Code | Local commits, not pushed; review fixes in (B1 lock-out, S1, S3, S4, N1, N2, N5); verified locally; 047 to be applied by the coordinator before the release | `claude/practical-hopper-oi3qj2-rate-limits`; `omni_prod/rate_limits.py`, `infra/postgres/047_rate_limits.sql`; tests 28 + 24 passed; controls rate_limits 9/9 and 17/17 (pg); STATUS.md 2026-11-26 |
 | OWNER-COSTS | Claude Code | Implemented, verified locally; not pushed | `claude/practical-hopper-oi3qj2-owner-costs`; `tests/test_owner_costs_pg.py`, `tests/test_missing_price_never_refuses.py`, controls owner_costs 8/8; STATUS.md 2026-11-26 |

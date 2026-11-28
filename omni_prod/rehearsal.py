@@ -200,8 +200,6 @@ def run(prompt: str) -> dict:
         from .app_states import carry_rule as carry_app_states_rule, install as install_app_states
         report['app_states_installed'] = install_app_states(engine, prompt=prompt)
         carry_app_states_rule(engine)
-        from .click_flow import install as install_click_flow          # warehouse 148: the promised actions are clicked
-        report['click_flow_installed'] = install_click_flow(engine, prompt=prompt)
         # A request for a game is also judged as a game (omni_prod/game_runtime). The game profile is NOT open to
         # customers; this is how the engine is proven able to build one before the profile is declared (a profile is
         # a promise the engine must keep, output_profile.check_truth).
@@ -212,6 +210,7 @@ def run(prompt: str) -> dict:
             install_game_runtime(engine)
     except Exception as exc:
         report['skill_gates_error'] = f'{type(exc).__name__}: {exc}'[:300]
+    request_prompt = prompt              # the approved request, before G-APPLE adds its design contract to the prompt
     # G-APPLE, last, right before the build: the design contract goes into the prompt, as in a customer's build.
     try:
         from .attempt_ledger import TaskTaggedGateway
@@ -220,6 +219,13 @@ def run(prompt: str) -> dict:
                                     gateway=TaskTaggedGateway(getattr(gateway, '_inner', gateway), 'review'))
     except Exception as exc:
         report['g_apple_error'] = f'{type(exc).__name__}: {exc}'[:300]
+    # warehouse 148: the promised actions are clicked; installed after every other gate (as in the worker: it costs two
+    # browser runs, so it runs only on a round all the others passed)
+    try:
+        from .click_flow import install as install_click_flow
+        report['click_flow_installed'] = install_click_flow(engine, prompt=request_prompt)
+    except Exception as exc:
+        report['click_flow_error'] = f'{type(exc).__name__}: {exc}'[:300]
     # Warehouse 117 / 118: the customer's photo, on the customer's path (uploaded_assets.install_main_image). The build is
     # not run when it cannot be installed: no spend on a build that would not carry the photo.
     photo_error = None

@@ -11,8 +11,8 @@
    "mutations": [
     {
      "file": "omni_prod/click_flow.py",
-     "old": "            if covered or not _did_something(r):\n                return fail('FLOW_DEAD_LINK', f'the link {href or",
-     "new": "            if covered:\n                return fail('FLOW_DEAD_LINK', f'the link {href or"
+     "old": "            if covered or not (set(r.get('effects') or []) - {'scroll'}):",
+     "new": "            if covered:"
     }
    ],
    "targets": [
@@ -28,12 +28,12 @@
    "mutations": [
     {
      "file": "omni_prod/click_flow.py",
-     "old": "            if not state.get('exists'):",
+     "old": "            if not state.get('exists') and not _route_worked(r):",
      "new": "            if False:"
     },
     {
      "file": "omni_prod/click_flow.py",
-     "old": "            if not state.get('visible'):",
+     "old": "            if state.get('exists') and not state.get('visible') and not _route_worked(r):",
      "new": "            if False:"
     }
    ],
@@ -75,6 +75,7 @@
     "tests/test_click_flow.py::WithoutABrowser"
    ],
    "expect_failed": [
+    "test_a_contact_link_the_request_never_gave_is_a_mismatch_with_no_approved_fact_at_all",
     "test_contacts_are_compared_with_the_approved_facts"
    ]
   },
@@ -84,8 +85,8 @@
    "mutations": [
     {
      "file": "omni_prod/click_flow.py",
-     "old": "    if covered or not _did_something(r):\n        return fail('FLOW_DEAD_BUTTON'",
-     "new": "    if covered:\n        return fail('FLOW_DEAD_BUTTON'"
+     "old": "    if covered or not _did_something(r):\n        return dead('FLOW_DEAD_BUTTON'",
+     "new": "    if covered:\n        return dead('FLOW_DEAD_BUTTON'"
     }
    ],
    "targets": [
@@ -274,8 +275,8 @@
    "mutations": [
     {
      "file": "omni_prod/click_flow.py",
-     "old": "known.add(x[\"key\"]); queue.append((x[\"key\"], key))",
-     "new": "known.add(x[\"key\"])"
+     "old": "known.add(k2); queue.append(",
+     "new": "known.add(k2); (lambda *a: None)("
     }
    ],
    "targets": [
@@ -294,7 +295,7 @@
    "mutations": [
     {
      "file": "omni_prod/click_flow.py",
-     "old": "                ext.append(u[:200]); route.abort()",
+     "old": "                ext.append({\"url\": u[:200], \"type\": route.request.resource_type}); route.abort()",
      "new": "                route.abort()"
     }
    ],
@@ -334,8 +335,8 @@
    "mutations": [
     {
      "file": "omni_prod/click_flow.py",
-     "old": "                rec[\"effects\"].remove(\"navigation\"); rec[\"effects\"].append(\"reload\")",
-     "new": "                pass"
+     "old": "                else:\n                    rec[\"effects\"].append(\"reload\")",
+     "new": "                else:\n                    rec[\"effects\"].append(\"navigation\")"
     }
    ],
    "targets": [
@@ -403,6 +404,667 @@
    ],
    "expect_failed": [
     "test_each_kind_of_effect_is_seen_on_the_working_page"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a page where nothing was clicked and judged is a pass",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    elif not judged:",
+     "new": "    elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheJudgmentKeepsItsRule"
+   ],
+   "expect_failed": [
+    "test_a_click_that_only_tried_to_leave_the_product_is_external_not_followed_and_not_a_pass",
+    "test_a_page_where_nothing_was_clicked_is_not_run_with_its_reason",
+    "test_every_action_gone_is_not_run_and_one_width_that_clicked_nothing_makes_the_walk_partial"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a link to \"#\" counts the scroll to the top as its effect (B1)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "            if covered or not (set(r.get('effects') or []) - {'scroll'}):",
+     "new": "            if covered or not _did_something(r):"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheJudgmentKeepsItsRule"
+   ],
+   "expect_failed": [
+    "test_a_link_to_a_hash_is_not_made_alive_by_the_scroll_to_the_top"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a link that only tried to leave the product is a pass, not \"external, not followed\" (I3)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if out['status'] == 'pass' and not contact and _left_the_product(r):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheJudgmentKeepsItsRule"
+   ],
+   "expect_failed": [
+    "test_a_click_that_only_tried_to_leave_the_product_is_external_not_followed_and_not_a_pass"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a failed request is not named in the finding (I3)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    return f'; its request to {bad[0][\"path\"]} answered {bad[0][\"status\"]}' if bad else ''",
+     "new": "    return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheJudgmentKeepsItsRule"
+   ],
+   "expect_failed": [
+    "test_a_request_that_failed_is_not_an_effect"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a click whose result could not be read is judged anyway (I3)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if r.get('unobserved'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheJudgmentKeepsItsRule"
+   ],
+   "expect_failed": [
+    "test_a_click_whose_result_could_not_be_read_is_not_run_never_assumed_to_be_a_navigation"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the page's own errors are reported as the probe having stopped (I4)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        for e in (m.get('errors') or [])[:2]:                          # the PROBE's own failures",
+     "new": "        for e in ((m.get('errors') or []) + (m.get('page_errors') or []))[:2]:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheJudgmentKeepsItsRule"
+   ],
+   "expect_failed": [
+    "test_an_error_on_a_page_that_lost_a_script_to_the_blocking_is_not_run_and_not_a_finding",
+    "test_the_pages_own_error_is_a_finding_and_the_probes_own_failure_is_not"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "the probe's own failure is not reported (I5)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        for e in (m.get('errors') or [])[:2]:                          # the PROBE's own failures",
+     "new": "        for e in []:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheJudgmentKeepsItsRule"
+   ],
+   "expect_failed": [
+    "test_the_pages_own_error_is_a_finding_and_the_probes_own_failure_is_not"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a dead action on a page that lost an external script is judged dead instead of NOT_RUN (I4)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        if r.get('ext_scripts'):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheJudgmentKeepsItsRule"
+   ],
+   "expect_failed": [
+    "test_what_did_nothing_on_a_page_that_lost_a_script_is_not_run_and_what_is_static_still_fails"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a hash router link is an anchor that is missing (I6)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    return 'hash' in eff and any(e in eff for e in _PAGE_CHANGES)",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheJudgmentKeepsItsRule"
+   ],
+   "expect_failed": [
+    "test_a_hash_that_changed_with_the_page_is_a_route_and_a_hash_alone_is_not"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a second action with the same words collapses into the first in the verdict (I2)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    return f' #{n}' if isinstance(n, int) and n > 1 else ''",
+     "new": "    return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheJudgmentKeepsItsRule"
+   ],
+   "expect_failed": [
+    "test_two_actions_with_the_same_words_are_two_findings_and_two_promises"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "a contact link with no approved fact to compare is NOT_RUN instead of a mismatch (the module's rule)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        if value not in facts.phones:\n            have = ",
+     "new": "        if not facts.phones:\n            return {'status': 'not_run', 'why': 'no phone'}\n        if value not in facts.phones:\n            have = "
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_a_contact_link_the_request_never_gave_is_a_mismatch_with_no_approved_fact_at_all"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a WhatsApp link that names no phone passes (I5)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                return {'status': 'not_run', 'why': 'a WhatsApp link that names no phone cannot be compared with the approved facts'}",
+     "new": "                return {'status': 'pass'}"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_a_whatsapp_link_that_names_no_phone_is_not_run_and_never_a_pass"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "\"no WhatsApp\" in the request is read as asking for WhatsApp (nit)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        if not _NO_WHATSAPP.search(before):",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_whatsapp_is_asked_for_only_when_the_request_does_not_refuse_it"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the product's origin is decided by a prefix of the text (I3)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    return (s.scheme == 'http' and s.username is None and s.password is None\n            and s.hostname in ('127.0.0.1', 'localhost') and p == port)",
+     "new": "    return str(u).startswith(f'http://127.0.0.1:{port}')"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheOriginIsDecidedByTheOriginRule"
+   ],
+   "expect_failed": [
+    "test_a_prefix_of_the_text_is_not_an_origin",
+    "test_the_products_own_server_and_the_inline_schemes_are_its_own"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a build with no time left still starts two browser runs (I7)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        if callable(out_of_time) and out_of_time():",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheGateDoesNotSpendABudgetThatIsGone"
+   ],
+   "expect_failed": [
+    "test_it_is_not_started_when_the_build_has_no_time_left"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the worker never installs the gate (I5)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        from .click_flow import install as install_click_flow\n        install_click_flow(engine, prompt=prompt)\n",
+     "new": "        from .click_flow import install as install_click_flow\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheWiringIsTested"
+   ],
+   "expect_failed": [
+    "test_a_production_worker_build_carries_the_gate_in_its_chain_and_its_mode_in_the_evidence",
+    "test_the_worker_installs_it_after_every_other_gate_and_before_the_build"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the worker never records what the gate saw (I5)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    evidence['click_flow'] = click_flow_report(engine)",
+     "new": "    evidence['click_flow'] = None"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheWiringIsTested"
+   ],
+   "expect_failed": [
+    "test_a_production_worker_build_carries_the_gate_in_its_chain_and_its_mode_in_the_evidence",
+    "test_the_worker_puts_what_the_gate_saw_into_the_evidence"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the rehearsal never installs the gate (I5)",
+   "mutations": [
+    {
+     "file": "omni_prod/rehearsal.py",
+     "old": "        report['click_flow_installed'] = install_click_flow(engine, prompt=request_prompt)",
+     "new": "        report['click_flow_installed'] = None"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheWiringIsTested"
+   ],
+   "expect_failed": [
+    "test_the_rehearsal_installs_it_before_the_build_and_reports_it"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "the worker installs the gate before the other gates, so it runs on rounds the others will fail (I7)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        from .click_flow import install as install_click_flow\n        install_click_flow(engine, prompt=prompt)\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        install_app_states(engine, prompt=prompt)\n        carry_app_states_rule(engine)\n",
+     "new": "        install_app_states(engine, prompt=prompt)\n        carry_app_states_rule(engine)\n        from .click_flow import install as install_click_flow\n        install_click_flow(engine, prompt=prompt)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheWiringIsTested"
+   ],
+   "expect_failed": [
+    "test_the_worker_installs_it_after_every_other_gate_and_before_the_build"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "the gate is installed without its build, so it cannot see the time budget (I7)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "ClickFlowExecutor(core.executor, m, Facts(prompt), core)",
+     "new": "ClickFlowExecutor(core.executor, m, Facts(prompt))"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheInstallGivesTheGateItsBuild"
+   ],
+   "expect_failed": [
+    "test_a_gate_installed_on_an_engine_sees_that_engines_time_budget"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "the probe's own scroll into view is counted as the click's effect (B1)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "            page.evaluate(SCROLL_TO, d[\"n\"])               # the probe's own scrolling happens BEFORE the baseline",
+     "new": "            pass"
+    },
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "window.addEventListener('click', (e) => { f.ev = e; f.y = scrollY; f.x = scrollX; }, true);",
+     "new": "window.addEventListener('click', (e) => { f.ev = e; }, true);"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserBelowTheFold"
+   ],
+   "expect_failed": [
+    "test_a_dead_button_a_dead_form_and_a_hash_link_below_the_fold_are_found_at_both_widths",
+    "test_a_working_action_below_the_fold_passes_for_its_own_effect_and_not_for_the_probes_scroll"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "a page that renders its buttons late is judged on the buttons it had at the load (B2)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "            while not full[\"items\"] and (time.time() - t0) * 1000 < LIM[\"settle_max_ms\"]:",
+     "new": "            while False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserWhenThePageSettles::test_buttons_a_script_adds_after_the_load_are_waited_for_and_clicked",
+    "tests/test_click_flow.py::RealClicksInARealBrowserWhenThePageSettles::test_a_handler_slower_than_the_first_window_is_waited_for_up_to_its_bound"
+   ],
+   "expect_failed": [
+    "test_a_handler_slower_than_the_first_window_is_waited_for_up_to_its_bound",
+    "test_buttons_a_script_adds_after_the_load_are_waited_for_and_clicked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "every mutation counts as the click's effect, so a ticker makes a dead button pass (I1)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                if st[\"novel\"] > 0: rec[\"effects\"].append(\"mutation\")",
+     "new": "                if st[\"clk\"] > 0: rec[\"effects\"].append(\"mutation\")"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserWhenThePageSettles::test_a_ticker_beside_a_dead_button_is_not_run_at_both_widths"
+   ],
+   "expect_failed": [
+    "test_a_ticker_beside_a_dead_button_is_not_run_at_both_widths"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "two buttons with the same words are one element (I2)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "el.getAttribute('action') || '', path(el)].join('|');",
+     "new": "el.getAttribute('action') || ''].join('|');"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_two_buttons_with_the_same_words_are_two_actions_and_a_disabled_one_is_named"
+   ],
+   "expect_failed": [
+    "test_two_buttons_with_the_same_words_are_two_actions_and_a_disabled_one_is_named"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "the pages the home page links to are never walked (I2)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "            todo = todo[:LIM[\"max_pages\"] - 1]",
+     "new": "            todo = []"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_the_pages_the_home_page_links_to_are_walked_and_the_ones_that_answer_an_error_are_named",
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_what_a_cap_cut_and_the_pages_not_walked_are_named_never_dropped"
+   ],
+   "expect_failed": [
+    "test_the_pages_the_home_page_links_to_are_walked_and_the_ones_that_answer_an_error_are_named",
+    "test_what_a_cap_cut_and_the_pages_not_walked_are_named_never_dropped"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "the answers of a popup are not seen, so a link in a new window to a missing page passes (I3)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "ctx.on(\"response\", on_resp)",
+     "new": "page.on(\"response\", on_resp)"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_a_link_in_a_new_window_to_a_missing_page_and_a_page_that_crashes_are_broken_links"
+   ],
+   "expect_failed": [
+    "test_a_link_in_a_new_window_to_a_missing_page_and_a_page_that_crashes_are_broken_links"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "a request that answered 404 counts as the form having sent (I3)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "            if any(r[\"status\"] < 400 for r in fetches): rec[\"effects\"].append(\"request\")",
+     "new": "            if fetches: rec[\"effects\"].append(\"request\")"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_a_form_whose_request_fails_is_not_a_form_that_sends"
+   ],
+   "expect_failed": [
+    "test_a_form_whose_request_fails_is_not_a_form_that_sends"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "the product's own server under the name localhost is treated as outside the product (I3)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "            if is_own_origin(u, port):\n                route.continue_()",
+     "new": "            if u.startswith(base) or u.startswith(\"data:\") or u.startswith(\"blob:\") or u.startswith(\"about:\"):\n                route.continue_()"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_the_products_own_server_under_another_name_is_not_external"
+   ],
+   "expect_failed": [
+    "test_the_products_own_server_under_another_name_is_not_external"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "a click whose page state could not be read is assumed to be a reload (I3)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                elif not rec[\"navs\"] and not moved:",
+     "new": "                elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_a_click_whose_result_cannot_be_read_is_not_run_and_never_assumed_to_be_a_navigation"
+   ],
+   "expect_failed": [
+    "test_a_click_whose_result_cannot_be_read_is_not_run_and_never_assumed_to_be_a_navigation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "a form on a same-path page that shows other text after the query is still \"only reloaded\" (nit)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                elif changed:",
+     "new": "                elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_a_get_form_on_a_page_that_answers_its_query_with_other_text_is_a_search_and_not_a_reload"
+   ],
+   "expect_failed": [
+    "test_a_get_form_on_a_page_that_answers_its_query_with_other_text_is_a_search_and_not_a_reload"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "the external scripts the load lost are not recorded, so the dead action is judged dead (I4)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                if x[\"type\"] == \"script\":",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_an_action_that_did_nothing_on_a_page_that_lost_a_script_is_not_run_and_the_script_is_named"
+   ],
+   "expect_failed": [
+    "test_an_action_that_did_nothing_on_a_page_that_lost_a_script_is_not_run_and_the_script_is_named"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "the page's own error is a probe failure (I4)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        page.on(\"pageerror\", on_error)",
+     "new": "        page.on(\"pageerror\", lambda e: out[\"errors\"].append(str(e)[:300]))"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_the_pages_own_script_error_is_a_finding_about_the_product_not_a_probe_failure"
+   ],
+   "expect_failed": [
+    "test_the_pages_own_script_error_is_a_finding_about_the_product_not_a_probe_failure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "elements cut by the cap are listed as disabled and not as not run (I2)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                if s[\"why\"] == \"disabled\":",
+     "new": "                if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_what_a_cap_cut_and_the_pages_not_walked_are_named_never_dropped"
+   ],
+   "expect_failed": [
+    "test_what_a_cap_cut_and_the_pages_not_walked_are_named_never_dropped"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "a disabled button is dropped without being named (I2)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "{ if (skipped.length < 60) skipped.push({tag: tag, text: label(el), href: null, why: 'disabled'}); continue; }",
+     "new": "{ continue; }"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserLinksAndForms::test_two_buttons_with_the_same_words_are_two_actions_and_a_disabled_one_is_named"
+   ],
+   "expect_failed": [
+    "test_two_buttons_with_the_same_words_are_two_actions_and_a_disabled_one_is_named"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "a handler slower than the first window reads as dead (nit)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "            while not rec[\"effects\"] and not rec.get(\"unclickable\") and (time.time() - t_click) * 1000 < LIM[\"slow_ms\"]:",
+     "new": "            while False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowserWhenThePageSettles::test_a_handler_slower_than_the_first_window_is_waited_for_up_to_its_bound"
+   ],
+   "expect_failed": [
+    "test_a_handler_slower_than_the_first_window_is_waited_for_up_to_its_bound"
    ],
    "envs": [
     "browser"

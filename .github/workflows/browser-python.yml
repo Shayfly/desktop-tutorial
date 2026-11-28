@@ -155,11 +155,12 @@ jobs:
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_kit
 
-  # Warehouse 148 (2026-11-28): every action the approved request promises -- links, anchors, the menu button, buttons,
-  # forms, the phone, WhatsApp and e-mail addresses -- is clicked in real Chromium on a working page and on a page full of
-  # faults (tests/test_click_flow.py), with the gate's browser-only negative controls. A job of its own: browser-python's
-  # steps already fill its 34-minute cap (tests/test_ci_browser_python.py), and its step sum is unchanged. Locally the
-  # tests take about 75 s and the 7 browser controls about 3 minutes. A skip fails here too.
+  # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
+  # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages
+  # whose actions are below the fold, on pages that render late or change by themselves, and on pages with external
+  # links, popups and failing requests (tests/test_click_flow.py). Two jobs of their own, because browser-python's steps
+  # already fill its 34-minute cap (tests/test_ci_browser_python.py) and no job may pass 20 minutes: `click-flow` runs the
+  # tests, `click-flow-controls` the gate's browser-only negative controls. A skip fails here too.
   click-flow:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -185,7 +186,7 @@ jobs:
           echo "::error title=playwright install::failed 3 times; the click-through tests cannot run"
           exit 1
       - name: Click-through tests
-        timeout-minutes: 4
+        timeout-minutes: 9
         run: python -m pytest -q -rs --junitxml=clickflow.xml tests/test_click_flow.py
       - name: No test may be skipped
         if: always()
@@ -203,9 +204,33 @@ jobs:
               print(f'::notice title=failed test::{f}')
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
+
+  click-flow-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the click-through controls cannot run"
+          exit 1
       - name: Negative controls (browser)
-        if: always()
-        timeout-minutes: 5
+        timeout-minutes: 9
         env:
           NC_ENV: browser
           NC_JOBS: "2"

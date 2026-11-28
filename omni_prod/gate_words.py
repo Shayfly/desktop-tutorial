@@ -373,9 +373,10 @@ WORDS: dict[str, Entry] = {
         ('A link on the page should lead to a part of the page, and that part does not exist or is hidden',
          'whoever presses it will not reach what they were looking for')),
     'gate-FLOW-FLOW_LINK_BROKEN': _r(
-        ('קישור בעמוד פותח עמוד שלא קיים', 'מי שילחץ עליו יראה הודעת שגיאה במקום האתר שלכם'),
-        ('رابط في الصفحة يفتح صفحة غير موجودة', 'من سيضغط عليه سيرى رسالة خطأ بدلا من موقعكم'),
-        ('A link on the page opens a page that does not exist', 'whoever presses it will see a message that something went wrong, instead of your site')),
+        ('קישור בעמוד פותח עמוד שלא קיים או שלא עובד', 'מי שילחץ עליו יראה הודעת שגיאה במקום האתר שלכם'),
+        ('رابط في الصفحة يفتح صفحة غير موجودة أو لا تعمل', 'من سيضغط عليه سيرى رسالة خطأ بدلا من موقعكم'),
+        ('A link on the page opens a page that does not exist or does not work',
+         'whoever presses it will see a message that something went wrong, instead of your site')),
     'gate-FLOW-FLOW_FORM_NO_ACTION': _r(
         ('מילאנו טופס בעמוד ושלחנו אותו, ושום דבר לא קרה', 'לקוח שישאיר פרטים לא ידע אם הם הגיעו אליכם, ואתם לא תקבלו אותם'),
         ('ملأنا نموذجا في الصفحة وأرسلناه ولم يحدث أي شيء', 'الزبون الذي سيترك بياناته لن يعرف إن وصلت إليكم، ولن تتلقوها'),
@@ -392,10 +393,14 @@ WORDS: dict[str, Entry] = {
         ('A link to call, to WhatsApp or to e-mail leads to a number or an address you did not give us',
          'customers will reach someone else, not you')),
     'gate-FLOW-FLOW_CONTACT_MISSING': _r(
-        ('ביקשתם שאפשר להתקשר, לכתוב בוואטסאפ או במייל, ואין בעמוד קישור שעושה את זה', 'לקוח שרוצה ליצור קשר יצטרך להעתיק את הפרטים בעצמו'),
-        ('طلبتم أن يكون بالإمكان الاتصال أو الكتابة عبر الواتساب أو البريد، ولا يوجد في الصفحة رابط يفعل ذلك', 'الزبون الذي يريد التواصل سيضطر إلى نسخ البيانات بنفسه'),
-        ('You asked for people to be able to call, or write on WhatsApp or by e-mail, and the page has no link that does it',
+        ('נתתם מספר טלפון, וואטסאפ או כתובת מייל, ואין בעמוד קישור שמאפשר להשתמש בהם', 'לקוח שרוצה ליצור קשר יצטרך להעתיק את הפרטים בעצמו'),
+        ('أعطيتمونا رقم هاتف أو واتساب أو عنوان بريد، ولا يوجد في الصفحة رابط يتيح استخدامه', 'الزبون الذي يريد التواصل سيضطر إلى نسخ البيانات بنفسه'),
+        ('You gave us a phone number, WhatsApp or an e-mail address, and the page has no link that lets people use it',
          'a customer who wants to get in touch will have to copy the details by hand')),
+    'gate-FLOW-FLOW_PAGE_ERROR': _r(
+        ('בעמוד יש תקלה שמופיעה ברגע שהוא נפתח', 'חלקים בעמוד עלולים לא לעבוד, ומי שנכנס עלול לראות עמוד שבור'),
+        ('في الصفحة خلل يظهر بمجرد فتحها', 'قد لا تعمل أجزاء من الصفحة، وقد يرى الزائر صفحة معطلة'),
+        ('The page has a fault that appears the moment it opens', 'parts of the page may not work, and a visitor may see a broken page')),
     'gate-SITE_CLAIMS': _r(
         ('בעמוד נכתבה טענה כמו "הכי טוב" או "מספר 1" בלי שום עובדה מאחוריה',
          'טענה כזו פוגעת באמון, ולפעמים אסור לכתוב אותה'),

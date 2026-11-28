@@ -1,4 +1,4 @@
-"""FLOW: every action the approved request promises is clicked in real Chromium, and its effect is checked
+"""FLOW: the actions of a built page are clicked in real Chromium, and what each one did is checked
 (warehouse 148, competitor research; the owner, 2026-11-28: "build everything so 148AI beats every competitor").
 
 A page can look finished and do nothing: a button with no handler, a link to "#", an anchor to an id that is not on the
@@ -7,43 +7,67 @@ customer never gave. The static gates see the markup (G11 reads the links); the 
 submits the forms. Nothing CLICKED the rest. This gate does, with the same sandbox runner and the same browser profile
 as browser_probe and game_runtime (staged_script + `_run(profile='browser')`): it is not a second runner.
 
+The rule the code keeps: something that was not observed is NOT_RUN with its reason, never a pass; and every action that
+is not judged is NAMED in the evidence (not_run, not_clicked, left_out, or promises with status `external`).
+
 The actions are DERIVED, never listed by hand:
-  from the rendered page   every visible link, button, menu toggle and form, enumerated in the browser at a phone and a
-                           computer width (a link inside a menu is reached through its toggle); each is clicked on a
-                           fresh load, and what it did is recorded: a hash change, a scroll, a changed page, a request,
-                           a navigation (with its status), a popup, a dialog, an opened aria-expanded, an external
-                           address (every request that leaves the product is aborted and recorded, so nothing real is
-                           contacted);
+  from the rendered page   the visible links, buttons, menu toggles and forms of `/` and of the pages `/` links to (same
+                           origin, at most MAX_PAGES pages), enumerated in the browser at a phone and a computer width
+                           (a link inside a menu is reached through its toggle); each is scrolled into view, then clicked
+                           on a fresh load, and what it did is recorded: a hash change, a scroll the click itself caused, a
+                           changed page, a request that succeeded, a navigation (with its status), a popup, a dialog, an
+                           opened aria-expanded. Every request that leaves the product is aborted and recorded, so nothing
+                           real is contacted: a link that goes outside is recorded as "external, not followed" (its own
+                           outcome; it is neither a pass nor a failure of the page);
   from the approved facts  fact_canon.build_canon(the approved request): each phone must have a tel: link that dials
-                           it, WhatsApp (when the request names it) a link that opens a chat with a phone of the canon,
-                           a shown e-mail a mailto: link; and every tel:, mailto: and WhatsApp link or form action the
-                           page has must point at an approved fact.
+                           it, WhatsApp (when the request asks for it) a link that opens a chat with a phone of the
+                           canon, a shown e-mail a mailto: link; and every tel:, mailto: and WhatsApp link or form action
+                           the page has must point at an approved fact (with no approved phone, a tel: link is a mismatch).
 
 Codes (each is written for the repair model here, and for the customer in gate_words):
   FLOW_DEAD_BUTTON       a button was clicked and nothing changed
   FLOW_DEAD_LINK         a link to "#", to javascript:, or whose click is cancelled, changed nothing
-  FLOW_ANCHOR_MISSING    a link to #name, and no visible element of the page has that name
-  FLOW_LINK_BROKEN       a link inside the product answered 4xx or 5xx
+  FLOW_ANCHOR_MISSING    a link to #name, and no visible element of the page has that name (and the link is not a route
+                         the page itself handles: a hash that changed together with the page)
+  FLOW_LINK_BROKEN       a link inside the product answered 4xx or 5xx (in a popup too)
   FLOW_FORM_NO_ACTION    a form was filled and sent and nothing happened (no action, or an action that answers an error)
   FLOW_MENU_DEAD         a menu button that opens nothing, or names (aria-controls) an element that does not exist
   FLOW_CONTACT_MISMATCH  a tel:, mailto: or WhatsApp address that is not one of the approved facts
   FLOW_CONTACT_MISSING   an approved phone, WhatsApp or shown e-mail that no link of the page reaches
+  FLOW_PAGE_ERROR        the page's own script raised an error (a finding about the product; the probe's own failure is
+                         never this: it is listed as "the probe stopped")
 
-What this does NOT prove: that the effect is the RIGHT one (a button that shows a wrong message), only that it is not
-nothing; and it cannot see an action the page reaches only by a keyboard or a hover. A page that changes by itself while
-it is watched (a moving banner) makes a click on it undecidable: that action is NOT_RUN, said and listed, never passed.
+Limits, said and listed in the evidence, never hidden:
+  - The effect is not judged to be the RIGHT one (a button that shows a wrong message), only that it is not nothing; an
+    action reached only by a keyboard or a hover is not clicked.
+  - Waiting is bounded: a page gets SETTLE_MAX_MS to stop changing and to show its first action (a page that renders
+    its buttons from a script is waited for, the time is recorded), a fresh load SETTLE_FRESH_MS more, and a click
+    SLOW_MS to show an effect (a handler slower than that reads as dead; the wait is recorded for each action).
+  - A page that changes by itself (a ticker, a carousel) is watched for LEARN_MS before the first click; a click whose only
+    visible result is something the page does by itself is NOT_RUN, said, never a pass and never dead. A change slower
+    than the watch is not learned.
+  - Per page state at most MAX_ENUM elements are listed, MAX_ACTIONS actions are clicked per viewport and MAX_PAGES pages
+    are walked, inside WALL_SECONDS; what a cap or the wall cut is listed as not_run with the reason. A disabled button
+    is listed as not_clicked (it is a state of the page, not a gap in the walk).
+  - A page that loads an address outside the product (a script from a CDN) loses it: the request is aborted and listed as
+    blocked_on_load. An action that did nothing on such a page is NOT_RUN ("may depend on the blocked script"), not dead.
+  - An address outside the product is never contacted, so what is behind it is not checked.
+  - Cost: the walk is two sandbox browser runs (phone, desktop), each capped by the sandbox at 150 s, per execute() whose
+    inner chain passed. The gate is installed outermost (worker_tasks), so in warn mode that is once per build, on the round
+    everything else passed; in block mode once per such round (at most 1 + max repair rounds, and each repair candidate).
+    Its time is part of the build's time budget; it is not started when the budget is already used (NOT_RUN, said).
 
 Per-criterion attribution (warehouse 106): a finding is attributed only to the approved acceptance criteria whose own
 text names the thing it is about (its phone number, its address, its label, its anchor); never to all of them. A criterion
 no finding names is not marked passed by this gate: it is not judged by it.
 
-Bounded: two viewports, MAX_ACTIONS actions each, WALL_SECONDS at most, MAX_FINDINGS kept. A new gate enters at warn
-(skill_units.gate.CALIBRATING, the owner's rule of 2026-11-16): its findings go to the log and to the evidence of every
-build, and it blocks only after three calibration builds. OMNI_GATE_FLOW = block | warn | off; any other value raises.
-An action not clicked (the cap, the wall, a form that could not be filled) is listed as not_run with its reason.
+A new gate enters at warn (skill_units.gate.CALIBRATING, the owner's rule of 2026-11-16): its findings go to the log and to
+the evidence of every build, and it blocks only after three calibration builds. OMNI_GATE_FLOW = block | warn | off; any
+other value raises.
 """
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import re
@@ -55,23 +79,49 @@ from .sandbox_script import staged_script
 GATE = 'FLOW'
 ACCEPTANCE_PREFIX = 'gate-FLOW-'
 CODES = ('FLOW_DEAD_BUTTON', 'FLOW_DEAD_LINK', 'FLOW_ANCHOR_MISSING', 'FLOW_LINK_BROKEN', 'FLOW_FORM_NO_ACTION',
-         'FLOW_MENU_DEAD', 'FLOW_CONTACT_MISMATCH', 'FLOW_CONTACT_MISSING')
+         'FLOW_MENU_DEAD', 'FLOW_CONTACT_MISMATCH', 'FLOW_CONTACT_MISSING', 'FLOW_PAGE_ERROR')
 VIEWPORTS = {'phone': (390, 844, True), 'desktop': (1280, 800, False)}
-MAX_ACTIONS = 40                # actions clicked per viewport
+MAX_ACTIONS = 40                # actions clicked per viewport (all pages)
 MAX_ENUM = 80                   # elements looked at per page state
+MAX_PAGES = 4                   # `/` and the pages it links to, same origin
 WALL_SECONDS = 90               # per viewport
-SETTLE_MS = 450                 # what a click may take to show its effect (a menu's own animation)
-AMBIENT_MS = 250                # how long the page is watched alone before a click
+SETTLE_MS = 450                 # what a click may take to show its effect; also the length of the watch before the click
+SLOW_MS = 1500                  # a handler slower than this reads as dead
+SETTLE_MAX_MS = 4000            # a page's first load: to stop changing and to show its first action
+SETTLE_FRESH_MS = 1000          # a fresh load before a click
+QUIET_MS = 400                  # no DOM change for this long = the page has settled
+LEARN_MS = 1500                 # a settled page is watched this long for changes it makes by itself
 MAX_FINDINGS = 40
 MAX_TEXT = 20000
 CLICK_TIMEOUT_MS = 2500
+LIMITS = {'max_actions': MAX_ACTIONS, 'max_enum': MAX_ENUM, 'max_pages': MAX_PAGES, 'wall_s': WALL_SECONDS,
+          'settle_ms': SETTLE_MS, 'slow_ms': SLOW_MS, 'settle_max_ms': SETTLE_MAX_MS, 'settle_fresh_ms': SETTLE_FRESH_MS,
+          'quiet_ms': QUIET_MS, 'learn_ms': LEARN_MS, 'click_ms': CLICK_TIMEOUT_MS, 'max_text': MAX_TEXT}
 _LOG = logging.getLogger(__name__)
+
+
+def is_own_origin(u, port):
+    """True for the product's own server, decided by scheme, host and port (never by a prefix of the text: a port that
+    continues, a user name before an @ and a look-alike host are other origins), and for data:, blob: and about:."""
+    from urllib.parse import urlsplit
+    if str(u).lower().startswith(('data:', 'blob:', 'about:')):
+        return True
+    try:
+        s = urlsplit(str(u))
+        p = s.port
+    except ValueError:
+        return False
+    return (s.scheme == 'http' and s.username is None and s.password is None
+            and s.hostname in ('127.0.0.1', 'localhost') and p == port)
+
 
 # Runs inside the sandbox (browser profile). argv[1] = viewport name. Prints one line: "CLICK-FLOW <json>".
 _PROBE = r'''
-import json, os, subprocess, sys, tempfile, time, urllib.request
+import json, os, re, subprocess, sys, tempfile, time, urllib.request
+from urllib.parse import urlsplit, urljoin
+#OWN#
 VIEW = #VIEWPORTS#[sys.argv[1]]
-MAX_ACTIONS, MAX_ENUM, WALL_S, SETTLE_MS, AMBIENT_MS, CLICK_MS, MAX_TEXT = #LIMITS#
+LIM = #LIMITS#
 START = time.time()
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
@@ -79,23 +129,42 @@ scratch = (os.environ.get("OMNI_SCRATCH_DIR") or tempfile.gettempdir())
 env = dict(os.environ, PORT=str(port), HOME=scratch, DATA_DIR=scratch, PYTHONDONTWRITEBYTECODE="1")
 srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 base = "http://127.0.0.1:%d" % port
-out = {"viewport": sys.argv[1], "started": False, "errors": [], "links": [], "text": "", "actions": [], "not_run": [], "enumerated": 0}
+out = {"viewport": sys.argv[1], "started": False, "errors": [], "page_errors": [], "links": [], "text": "", "actions": [],
+       "not_run": [], "not_clicked": [], "left_out": [], "pages": [], "blocked_on_load": [], "enumerated": 0,
+       "settle_limit_ms": LIM["settle_max_ms"]}
 for _ in range(40):
     try:
         urllib.request.urlopen(base + c.get("health_path", "/"), timeout=2); out["started"] = True; break
     except Exception:
         if srv.poll() is not None: break
         time.sleep(0.5)
+INIT = """(() => {
+  const sig = (m) => { let e = m.target; if (e && e.nodeType !== 1) e = e.parentElement; if (!e) return null;
+    if (m.type === 'attributes' && /^data-omni-flow/.test(m.attributeName)) return null;
+    const p = []; for (let i = 0; e && e.nodeType === 1 && i < 8; i++, e = e.parentElement) { let n = 1;
+      for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === e.tagName) n++;
+      p.push(e.tagName.toLowerCase() + n); }
+    return p.reverse().join('>') + '|' + (m.type === 'attributes' ? 'a:' + m.attributeName : (m.type === 'childList' ? 'c' : 't')); };
+  const q = window.__omniQuiet = {last: performance.now(), sigs: {}, sig: sig};
+  try { new MutationObserver((list) => { for (const m of list) { const s = sig(m); if (s) { q.last = performance.now(); q.sigs[s] = (q.sigs[s] || 0) + 1; } } })
+    .observe(document, {attributes: true, childList: true, characterData: true, subtree: true}); } catch (e) {}
+})();"""
 ENUM = """(max) => {
   const vis = (el) => { const s = getComputedStyle(el); const r = el.getBoundingClientRect();
     return s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.opacity || '1') > 0.05 && r.width > 0 && r.height > 0; };
+  const path = (el) => { const p = []; let e = el; for (let i = 0; e && e.nodeType === 1 && e !== document.body && i < 14; i++, e = e.parentElement) {
+      let n = 1; for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === e.tagName) n++;
+      p.push(e.tagName.toLowerCase() + n); } return p.reverse().join('>'); };
   for (const old of document.querySelectorAll('[data-omni-flow]')) old.removeAttribute('data-omni-flow');
-  const seen = new Set(); const out = []; let n = 0;
+  const seen = new Set(); const dups = {}; const out = []; const skipped = []; let n = 0;
   const add = (el, tag, text, href) => {
-    const key = [tag, href, text, el.id || '', el.getAttribute('action') || ''].join('|');
-    if (seen.has(key) || out.length >= max) return;
-    seen.add(key); el.setAttribute('data-omni-flow', String(n));
-    out.push({n: n++, key: key, tag: tag, text: text, href: href, id: el.id || '', role: el.getAttribute('role') || '',
+    const same = [tag, href, text].join('|'); dups[same] = (dups[same] || 0) + 1;
+    const key = [tag, href, text, el.id || '', el.getAttribute('action') || '', path(el)].join('|');
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (out.length >= max) { if (skipped.length < 60) skipped.push({tag: tag, text: text, href: href, why: 'cap'}); return; }
+    el.setAttribute('data-omni-flow', String(n));
+    out.push({n: n++, key: key, nth: dups[same], tag: tag, text: text, href: href, id: el.id || '', role: el.getAttribute('role') || '',
       expanded: el.getAttribute('aria-expanded'), controls: el.getAttribute('aria-controls') || '',
       label: el.getAttribute('aria-label') || '', same_origin: tag === 'a' ? el.origin === location.origin : null,
       target: el.getAttribute('target') || '', download: el.hasAttribute('download'),
@@ -106,17 +175,18 @@ ENUM = """(max) => {
     return (/[\\p{L}\\p{N}]/u.test(t) ? t : (a || t)).slice(0, 80); };
   const sel = 'a[href], button, [role=button], input[type=button], input[type=submit], summary, [onclick], [aria-expanded], [aria-controls]';
   for (const el of document.querySelectorAll(sel)) {
-    if (el.disabled || !vis(el)) continue;
+    if (!vis(el)) continue;
     const tag = el.tagName.toLowerCase();
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') { if (skipped.length < 60) skipped.push({tag: tag, text: label(el), href: null, why: 'disabled'}); continue; }
     if ((tag === 'button' || tag === 'input') && el.type === 'submit' && el.closest('form')) continue;
     add(el, tag, label(el), tag === 'a' ? el.getAttribute('href') : null);
   }
   for (const f of document.forms) { if (!vis(f)) continue;
     const b = f.querySelector('[type=submit], button:not([type])');
     add(f, 'form', b ? label(b) : (f.id || f.getAttribute('name') || ''), null); }
-  return out; }"""
+  return {items: out, skipped: skipped}; }"""
 LINKS = """() => [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).slice(0, 300)"""
-TEXT = """(max) => (document.body.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, max)"""
+TEXT = """(max) => (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').trim().slice(0, max)"""
 ANCHOR = """(id) => { let name = id; try { name = decodeURIComponent(id); } catch (e) {}
   if (name === 'top') return {exists: true, visible: true};
   const e = document.getElementById(name) || document.getElementsByName(name)[0];
@@ -129,17 +199,30 @@ ELSTATE = """(n) => { const el = document.querySelector('[data-omni-flow="' + n 
   if (ctl) { const s = getComputedStyle(ctl); const r = ctl.getBoundingClientRect();
     shown = s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 && !ctl.hidden; }
   return {expanded: el.getAttribute('aria-expanded'), ctl_exists: cid ? !!ctl : null, ctl_shown: shown}; }"""
-RECORD = """(arg) => { const f = window.__omniFlow = {mut: 0, opens: [], ev: null, submit: null, page_prevented: null, hash: location.hash, y: scrollY, x: scrollX};
+SCROLL_TO = """(n) => { const el = document.querySelector('[data-omni-flow="' + n + '"]');
+  if (el) el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); return [scrollX, scrollY]; }"""
+SCROLL_AT = """() => [scrollX, scrollY]"""
+QUIET = """() => performance.now() - window.__omniQuiet.last"""
+LEARN_START = """() => { window.__omniQuiet.sigs = {}; return true; }"""
+LEARN_READ = """() => Object.keys(window.__omniQuiet.sigs).slice(0, 200)"""
+RECORD = """(arg) => { const q = window.__omniQuiet;
+  const f = window.__omniFlow = {phase: 'ambient', known: {}, amb: {}, clk: {}, opens: [], ev: null, submit: null, page_prevented: null,
+    hash: location.hash, y: scrollY, x: scrollX};
+  for (const s of arg.known) f.known[s] = 1;
   if (arg.protocol) { const el = document.querySelector('[data-omni-flow="' + arg.n + '"]');
     if (el) el.addEventListener('click', (e) => { f.page_prevented = e.defaultPrevented; e.preventDefault(); }); }
   window.open = (u) => { f.opens.push(String(u || '')); return null; };
-  new MutationObserver((list) => { for (const m of list) if (!(m.type === 'attributes' && /^data-omni-flow/.test(m.attributeName))) f.mut++; })
+  new MutationObserver((list) => { for (const m of list) { const s = q.sig(m); if (!s) continue;
+    const bag = f.phase === 'click' ? f.clk : f.amb; bag[s] = (bag[s] || 0) + 1; } })
     .observe(document, {attributes: true, childList: true, characterData: true, subtree: true});
-  window.addEventListener('click', (e) => { f.ev = e; }, true);
+  window.addEventListener('click', (e) => { f.ev = e; f.y = scrollY; f.x = scrollX; }, true);
   window.addEventListener('submit', (e) => { f.submit = e; }, true);
   return true; }"""
+PHASE_CLICK = """() => { window.__omniFlow.phase = 'click'; return true; }"""
 STATE = """() => { const f = window.__omniFlow; if (!f) return null;
-  return {mut: f.mut, hash: location.hash, hash0: f.hash, dy: Math.abs(scrollY - f.y) + Math.abs(scrollX - f.x), opens: f.opens.slice(0, 3),
+  const novel = Object.keys(f.clk).filter(s => !(s in f.known) && !(s in f.amb)).length;
+  return {novel: novel, clk: Object.keys(f.clk).length, amb: Object.keys(f.amb).length, known: Object.keys(f.known).length,
+    hash: location.hash, hash0: f.hash, dy: Math.abs(scrollY - f.y) + Math.abs(scrollX - f.x), opens: f.opens.slice(0, 3),
     prevented: f.page_prevented !== null ? f.page_prevented : (f.ev ? f.ev.defaultPrevented : null), submitted: !!f.submit, submit_prevented: f.submit ? f.submit.defaultPrevented : null}; }"""
 FILL = """(n) => { const f = document.querySelector('[data-omni-flow="' + n + '"]'); if (!f || f.tagName !== 'FORM') return {filled: 0, valid: null, has_submit: false};
   let k = 0;
@@ -163,70 +246,169 @@ FILL = """(n) => { const f = document.querySelector('[data-omni-flow="' + n + '"
 MENU_WORDS = "(?:menu|nav|burger|hamburger|תפריט|ניווט)"
 IN_FORM_SUBMIT = """(n) => !!document.querySelector('[data-omni-flow="' + n + '"] [data-omni-flow-submit]')"""
 REQUEST_SUBMIT = """(n) => document.querySelector('[data-omni-flow="' + n + '"]').requestSubmit()"""
+FILE_EXT = re.compile(r"\.(?:pdf|zip|png|jpe?g|gif|webp|svg|ico|mp[34]|webm|css|js|json|xml|txt|docx?|xlsx?)$", re.I)
 if out["started"]:
-    import re
-    from urllib.parse import urlsplit
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=os.environ.get("OMNI_CHROMIUM", "/usr/bin/chromium"),
                               args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
         ctx = b.new_context(viewport={"width": VIEW[0], "height": VIEW[1]}, is_mobile=VIEW[2], has_touch=VIEW[2], locale="he-IL")
+        ctx.add_init_script(INIT)
         ext, resp, dialogs, popups, downloads = [], [], [], [], []
+        blocked_scripts = {}
         def on_route(route):
             u = route.request.url
-            if u.startswith(base) or u.startswith("data:") or u.startswith("blob:") or u.startswith("about:"):
+            if is_own_origin(u, port):
                 route.continue_()
             else:
-                ext.append(u[:200]); route.abort()
+                ext.append({"url": u[:200], "type": route.request.resource_type}); route.abort()
         ctx.route("**/*", on_route)
         page = ctx.new_page()
-        page.on("pageerror", lambda e: out["errors"].append(str(e)[:300]))
+        def on_error(e):
+            msg = str(e)[:200]
+            if msg not in out["page_errors"] and len(out["page_errors"]) < 5: out["page_errors"].append(msg)
+        page.on("pageerror", on_error)
         page.on("dialog", lambda d: (dialogs.append(d.type), d.dismiss()))
         ctx.on("page", lambda pg: popups.append(pg.url[:200]) if pg != page else None)
         page.on("download", lambda d: downloads.append(d.suggested_filename))
         def on_resp(r):
-            if r.url.startswith(base):
+            if is_own_origin(r.url, port) and not r.url.lower().startswith(("data:", "blob:", "about:")):
                 q = r.request
-                resp.append({"path": urlsplit(r.url).path or "/", "status": r.status, "nav": q.is_navigation_request(),
+                resp.append({"path": urlsplit(r.url).path or "/", "query": urlsplit(r.url).query, "status": r.status, "nav": q.is_navigation_request(),
                              "type": q.resource_type, "method": q.method})
-        page.on("response", on_resp)
-        def load():
-            page.goto(base + "/", wait_until="load", timeout=15000)
-            page.wait_for_timeout(300)
+        ctx.on("response", on_resp)                     # the context: a popup's answers are seen too
+        waited_first = {}
+        learned = {}
+        def close_extra():
+            for pg in list(ctx.pages):
+                if pg != page:
+                    try: pg.close()
+                    except Exception: pass
+        def settle(limit):
+            t0 = time.time()
+            while True:
+                ms = int((time.time() - t0) * 1000)
+                if page.evaluate(QUIET) >= LIM["quiet_ms"]: return ms, False
+                if ms >= limit: return ms, True
+                page.wait_for_timeout(100)
+        def load(path, first=False):
+            m = len(ext)
+            r = page.goto(base + path, wait_until="load", timeout=15000)
+            if first:
+                try: page.wait_for_load_state("networkidle", timeout=3000)
+                except Exception: pass
+            ms, capped = settle(LIM["settle_max_ms"] if first else LIM["settle_fresh_ms"])
+            for x in ext[m:]:
+                if not any(y["url"] == x["url"] for y in out["blocked_on_load"]) and len(out["blocked_on_load"]) < 20:
+                    out["blocked_on_load"].append({"page": path, "url": x["url"], "type": x["type"]})
+                if x["type"] == "script":
+                    blocked_scripts.setdefault(path, [])
+                    host = urlsplit(x["url"]).hostname or x["url"][:60]
+                    if host not in blocked_scripts[path] and len(blocked_scripts[path]) < 5: blocked_scripts[path].append(host)
+            return (r.status if r is not None else None), ms, capped
+        def enum_full():
+            return page.evaluate(ENUM, LIM["max_enum"])
         def enum():
-            return page.evaluate(ENUM, MAX_ENUM)
-        def find(key):
-            for d in enum():
-                if d["key"] == key: return d
-            return None
+            return enum_full()["items"]
+        def find(key, path):
+            limit = min(LIM["settle_max_ms"], LIM["settle_fresh_ms"] + int(waited_first.get(path, 0) * 1.5))
+            t0 = time.time()
+            while True:
+                for d in enum():
+                    if d["key"] == key: return d
+                if (time.time() - t0) * 1000 >= limit: return None
+                page.wait_for_timeout(200)
         def is_toggle(d):
             hay = (d["text"] + " " + d["label"] + " " + d["id"]).lower()
             return d["tag"] != "a" and d["tag"] != "form" and (d["expanded"] is not None or bool(d["controls"]) or bool(re.search(MENU_WORDS, hay)))
         def click(d):
             if d["tag"] == "form":
                 if page.evaluate(IN_FORM_SUBMIT, d["n"]):
-                    page.locator('[data-omni-flow-submit="1"]').first.click(timeout=CLICK_MS)
+                    page.locator('[data-omni-flow-submit="1"]').first.click(timeout=LIM["click_ms"])
                 else:
                     page.evaluate(REQUEST_SUBMIT, d["n"])
             else:
-                page.locator('[data-omni-flow="%d"]' % d["n"]).first.click(timeout=CLICK_MS)
-        def act(key, via):
-            load()
-            rec = {"key": key, "via": via, "effects": [], "navs": [], "ext": [], "opens": []}
+                page.locator('[data-omni-flow="%d"]' % d["n"]).first.click(timeout=LIM["click_ms"])
+        def scroll_stable():
+            last, t0 = None, time.time()
+            while time.time() - t0 < 1.5:
+                now = page.evaluate(SCROLL_AT)
+                if now == last: return
+                last = now; page.wait_for_timeout(80)
+        def gather(d, rec, before, mk, url0, text0):
+            """Recompute what the click did, from the page and from the answers since the click. Idempotent."""
+            rec["effects"], rec["unobserved"] = [], None
+            scroll_stable()
+            try:
+                st = page.evaluate(STATE)
+            except Exception:
+                st = None
+            new = resp[mk["resp"]:]
+            rec["navs"] = [{"path": r["path"], "status": r["status"]} for r in new if r["nav"]][:3]
+            fetches = [r for r in new if r["type"] in ("fetch", "xhr")]
+            rec["failed_requests"] = [{"path": r["path"], "status": r["status"]} for r in fetches if r["status"] >= 400][:3]
+            if any(r["status"] < 400 for r in fetches): rec["effects"].append("request")
+            if st is not None:
+                rec["prevented"], rec["submit_prevented"], rec["submitted"] = st["prevented"], st["submit_prevented"], st["submitted"]
+                if st["novel"] > 0: rec["effects"].append("mutation")
+                rec["noisy"] = bool(st["known"] or st["amb"])
+                rec["page_changes_by_itself"] = st["known"] + st["amb"]
+                if st["hash"] != st["hash0"]: rec["effects"].append("hash")
+                if st["dy"] > 2: rec["effects"].append("scroll")
+                rec["opens"] = st["opens"]
+                if st["opens"]: rec["effects"].append("open")
+                try:
+                    after = page.evaluate(ELSTATE, d["n"])
+                except Exception:
+                    after = None
+                if before and after and (before["expanded"] != after["expanded"] or before["ctl_shown"] != after["ctl_shown"]):
+                    rec["effects"].append("toggle")
+                if after: rec["ctl_exists"] = after["ctl_exists"]
+            else:
+                try: page.wait_for_load_state("load", timeout=3000)
+                except Exception: pass
+                now = urlsplit(page.url)
+                was = urlsplit(url0)
+                try: text1 = page.evaluate(TEXT, LIM["max_text"])
+                except Exception: text1 = None
+                moved = now.path != was.path or now.query != was.query
+                changed = text1 is not None and text1 != text0
+                if ext[mk["ext"]:]:
+                    pass                       # it tried to leave the product: said below as "external", which is an observation
+                elif now.path != was.path:
+                    rec["effects"].append("navigation")
+                elif not rec["navs"] and not moved:
+                    rec["unobserved"] = "the page state could not be read after the click, and no navigation was seen"
+                elif changed:
+                    rec["effects"].append("navigation")
+                else:
+                    rec["effects"].append("reload")
+            if ext[mk["ext"]:]:
+                rec["effects"].append("external"); rec["ext"] = [x["url"] for x in ext[mk["ext"]:]][:3]
+            if len(dialogs) > mk["dlg"]: rec["effects"].append("dialog")
+            if len(popups) > mk["pop"]: rec["effects"].append("popup")
+            if len(downloads) > mk["dl"]: rec["effects"].append("download")
+        def act(path, key, via):
+            close_extra()
+            rec = {"page": path, "key": key, "via": via, "effects": [], "navs": [], "ext": [], "opens": []}
+            status, _ms, _cap = load(path)
+            if status is not None and status >= 400:
+                rec["gone"] = "the page answered %s on a fresh load" % status; return rec
             if via:
-                v = find(via)
+                v = find(via, path)
                 if v is None:
                     rec["gone"] = "the menu button was not found on a fresh load"; return rec
                 try:
-                    click(v); page.wait_for_timeout(SETTLE_MS)
+                    click(v); page.wait_for_timeout(LIM["settle_ms"])
                 except Exception as e:
                     rec["gone"] = "the menu button could not be pressed: " + str(e)[:120]; return rec
-            d = find(key)
+            d = find(key, path)
             if d is None:
                 rec["gone"] = "the element was not found on a fresh load"; return rec
             rec.update({k: d[k] for k in ("tag", "text", "href", "id", "label", "expanded", "controls", "same_origin", "target",
-                                          "download", "action", "method", "anchor")})
+                                          "download", "action", "method", "anchor", "nth")})
             rec["toggle"] = is_toggle(d)
+            rec["ext_scripts"] = list(blocked_scripts.get(path, []))
             before = page.evaluate(ELSTATE, d["n"])
             if d["anchor"]:
                 rec["anchor_state"] = page.evaluate(ANCHOR, d["anchor"])
@@ -235,77 +417,138 @@ if out["started"]:
                 rec["filled"], rec["valid"] = f["filled"], f["valid"]
                 if f["valid"] is False:
                     rec["gone"] = "the form could not be filled in a way its own rules accept"; return rec
-            page.evaluate(RECORD, {"n": d["n"], "protocol": d["tag"] == "a" and bool(re.match(r"^(?:tel|mailto|sms|callto|whatsapp):", d["href"] or "", re.I))})
-            page.wait_for_timeout(AMBIENT_MS)
-            rec["ambient"] = page.evaluate("() => window.__omniFlow.mut")
-            page.evaluate("() => { window.__omniFlow.mut = 0; }")
-            m_resp, m_ext, m_dlg, m_pop, m_dl = len(resp), len(ext), len(dialogs), len(popups), len(downloads)
+            page.evaluate(SCROLL_TO, d["n"])               # the probe's own scrolling happens BEFORE the baseline
+            scroll_stable()
+            page.evaluate(RECORD, {"n": d["n"], "known": learned.get(path, []),
+                                   "protocol": d["tag"] == "a" and bool(re.match(r"^(?:tel|mailto|sms|callto|whatsapp):", d["href"] or "", re.I))})
+            page.wait_for_timeout(LIM["settle_ms"])        # the watch before the click is as long as the window after it
+            page.evaluate(PHASE_CLICK)
+            mk = {"resp": len(resp), "ext": len(ext), "dlg": len(dialogs), "pop": len(popups), "dl": len(downloads)}
             url0 = page.url.split("#")[0]
+            text0 = page.evaluate(TEXT, LIM["max_text"])
+            t_click = time.time()
             try:
                 click(d)
             except Exception as e:
                 rec["unclickable"] = str(e).split("\n")[0][:160]
-            page.wait_for_timeout(SETTLE_MS)
-            try:
-                st = page.evaluate(STATE)
-            except Exception:
-                st = None
-            if st is not None:
-                rec["prevented"], rec["submit_prevented"], rec["submitted"] = st["prevented"], st["submit_prevented"], st["submitted"]
-                if st["mut"] > rec["ambient"] * 2 and st["mut"] > 0: rec["effects"].append("mutation")
-                elif rec["ambient"] > 0: rec["noisy"] = True
-                if st["hash"] != st["hash0"]: rec["effects"].append("hash")
-                if st["dy"] > 2: rec["effects"].append("scroll")
-                rec["opens"] = st["opens"]
-                if st["opens"]: rec["effects"].append("open")
-                after = page.evaluate(ELSTATE, d["n"])
-                if before and after and (before["expanded"] != after["expanded"] or before["ctl_shown"] != after["ctl_shown"]):
-                    rec["effects"].append("toggle")
-                if after: rec["ctl_exists"] = after["ctl_exists"]
-            else:
-                rec["effects"].append("navigation")
-            new = resp[m_resp:]
-            rec["navs"] = [{"path": r["path"], "status": r["status"]} for r in new if r["nav"]][:3]
-            if any(r["type"] in ("fetch", "xhr") for r in new): rec["effects"].append("request")
-            if ext[m_ext:]:
-                rec["effects"].append("external"); rec["ext"] = ext[m_ext:][:3]
-            if len(dialogs) > m_dlg: rec["effects"].append("dialog")
-            if len(popups) > m_pop: rec["effects"].append("popup")
-            if len(downloads) > m_dl: rec["effects"].append("download")
-            if st is None and rec["navs"] and urlsplit(page.url).path == urlsplit(url0).path:
-                rec["effects"].remove("navigation"); rec["effects"].append("reload")
+            page.wait_for_timeout(LIM["settle_ms"])
+            gather(d, rec, before, mk, url0, text0)
+            while not rec["effects"] and not rec.get("unclickable") and (time.time() - t_click) * 1000 < LIM["slow_ms"]:
+                page.wait_for_timeout(150)                 # a slow handler: wait, up to the stated bound
+                gather(d, rec, before, mk, url0, text0)
+            rec["waited_ms"] = int((time.time() - t_click) * 1000)
             if rec["toggle"] and rec["effects"] and not rec.get("unclickable"):
                 try:
-                    rec["revealed"] = [x for x in enum() if x["tag"] != "form"][:MAX_ENUM]
+                    full = enum_full()
+                    rec["revealed"] = [x for x in full["items"] if x["tag"] != "form"][:LIM["max_enum"]]
+                    rec["revealed_cut"] = len([x for x in full["skipped"] if x["why"] == "cap"])
                 except Exception:
                     rec["revealed"] = []
             return rec
+        def walk_page(path, queue_all):
+            """Load, wait for the first action, learn what the page does by itself, list its actions into queue_all."""
+            status, ms, capped = load(path, first=True)
+            if status is not None and status >= 400:
+                out["left_out"].append({"page": path, "why": "the page answered %s (a link to it is judged as a link)" % status}); return False
+            t0 = time.time()
+            full = enum_full()
+            while not full["items"] and (time.time() - t0) * 1000 < LIM["settle_max_ms"]:
+                page.wait_for_timeout(200); full = enum_full()
+            waited = int((time.time() - t0) * 1000)
+            waited_first[path] = waited
+            if full["items"]: ms2, capped2 = settle(LIM["settle_max_ms"]); ms += ms2; capped = capped or capped2
+            page.evaluate(LEARN_START); page.wait_for_timeout(LIM["learn_ms"])
+            learned[path] = page.evaluate(LEARN_READ)
+            full = enum_full()
+            items = full["items"]
+            out["enumerated"] += len(items)
+            out["pages"].append({"page": path, "enumerated": len(items), "waited_for_actions_ms": waited, "settle_ms": ms,
+                                 "settle_capped": capped, "changes_by_itself": len(learned[path])})
+            for s in full["skipped"]:
+                if s["why"] == "disabled":
+                    out["not_clicked"].append({"page": path, "tag": s["tag"], "text": s["text"][:60], "why": "disabled: a state of the page, not clicked"})
+                else:
+                    out["not_run"].append({"key": "%s \"%s\"" % (s["tag"], s["text"][:60]), "page": path,
+                                           "why": "more than %d elements on the page: this one was not clicked" % LIM["max_enum"]})
+            links = page.evaluate(LINKS)
+            for h in links:
+                if h not in out["links"] and len(out["links"]) < 600: out["links"].append(h)
+            if len(out["text"]) < LIM["max_text"]:
+                out["text"] = (out["text"] + " " + page.evaluate(TEXT, LIM["max_text"]))[:LIM["max_text"] * 2].strip()
+            for d in items:
+                queue_all.append({"path": path, "key": d["key"], "via": None, "label": "%s \"%s\"" % (d["tag"], d["text"][:60])})
+            return links
+        queue = []
+        known = set()
+        fails = 0
         try:
-            load()
-            first = enum()
-            out["enumerated"] = len(first)
-            out["links"] = page.evaluate(LINKS)
-            out["text"] = page.evaluate(TEXT, MAX_TEXT)
-            queue = [(d["key"], None) for d in first]
-            known = {d["key"] for d in first}
-            while queue and len(out["actions"]) < MAX_ACTIONS and time.time() - START < WALL_S:
-                key, via = queue.pop(0)
-                rec = act(key, via)
-                for x in rec.pop("revealed", []):
-                    if x["key"] not in known and len(known) < MAX_ENUM * 2:
-                        known.add(x["key"]); queue.append((x["key"], key))
-                out["actions"].append(rec)
-            for key, via in queue:
-                out["not_run"].append({"key": key, "via": via, "why": "the action limit or the time limit was reached"})
+            home_links = walk_page("/", queue)
+            for it in queue: known.add((it["path"], it["key"]))
+            todo = []
+            for h in home_links or []:
+                if re.match(r"^(?:#|mailto:|tel:|sms:|javascript:|whatsapp:|data:)", h or "", re.I): continue
+                full_url = urljoin(base + "/", h)
+                if not is_own_origin(full_url, port): continue
+                pth = urlsplit(full_url).path or "/"
+                if pth == "/" or FILE_EXT.search(pth) or pth in todo: continue
+                todo.append(pth)
+            for pth in todo[LIM["max_pages"] - 1:]:
+                out["left_out"].append({"page": pth, "why": "more than %d pages: this one was not walked" % LIM["max_pages"]})
+            todo = todo[:LIM["max_pages"] - 1]
+            while True:
+                while queue and len(out["actions"]) < LIM["max_actions"] and time.time() - START < LIM["wall_s"]:
+                    it = queue.pop(0)
+                    try:
+                        rec = act(it["path"], it["key"], it["via"]); fails = 0
+                    except Exception as e:
+                        fails += 1
+                        rec = {"page": it["path"], "key": it["key"], "via": it["via"], "effects": [], "navs": [], "ext": [], "opens": [],
+                               "gone": "the probe failed on this action: " + str(e)[:140], "tag": it["label"].split(" ")[0], "text": it["label"]}
+                        if fails >= 3:
+                            out["errors"].append("probe: stopped after 3 failures in a row: " + str(e)[:200])
+                            out["actions"].append(rec)
+                            break
+                    revealed = rec.pop("revealed", [])
+                    cut = rec.pop("revealed_cut", 0)
+                    if cut:
+                        out["not_run"].append({"key": "elements revealed by %s" % it["label"], "page": it["path"],
+                                               "why": "%d revealed elements were beyond the %d-element cap: not clicked" % (cut, LIM["max_enum"])})
+                    for x in revealed:
+                        k2 = (it["path"], x["key"])
+                        if k2 not in known and len(known) < LIM["max_enum"] * 2 * LIM["max_pages"]:
+                            known.add(k2); queue.append({"path": it["path"], "key": x["key"], "via": it["key"], "label": "%s \"%s\"" % (x["tag"], x["text"][:60])})
+                        elif k2 not in known:
+                            out["not_run"].append({"key": "%s \"%s\"" % (x["tag"], x["text"][:60]), "page": it["path"], "why": "beyond the cap of revealed elements: not clicked"})
+                    out["actions"].append(rec)
+                if fails >= 3 or len(out["actions"]) >= LIM["max_actions"] or time.time() - START >= LIM["wall_s"] or not todo:
+                    break
+                pth = todo.pop(0)
+                try:
+                    walk_page(pth, queue)
+                except Exception as e:
+                    out["left_out"].append({"page": pth, "why": "the page could not be walked: " + str(e)[:120]})
+                for it in queue: known.add((it["path"], it["key"]))
+            for pth in todo:
+                out["left_out"].append({"page": pth, "why": "the action limit or the time limit was reached before this page"})
         except Exception as e:
             out["errors"].append("probe: " + str(e)[:300])
-        b.close()
+        for it in queue:
+            out["not_run"].append({"key": it["label"], "page": it["path"], "via": it["via"],
+                                   "why": "the probe stopped" if fails >= 3 else "the action limit or the time limit was reached"})
+        out["blocked_scripts"] = blocked_scripts
+        try: b.close()
+        except Exception: pass
 if srv.poll() is None:
     srv.terminate()
 print("CLICK-FLOW " + json.dumps(out, ensure_ascii=False))
 '''
-_PROBE = (_PROBE.replace('#VIEWPORTS#', repr({k: list(v) for k, v in VIEWPORTS.items()}))
-          .replace('#LIMITS#', repr((MAX_ACTIONS, MAX_ENUM, WALL_SECONDS, SETTLE_MS, AMBIENT_MS, CLICK_TIMEOUT_MS, MAX_TEXT))))
+
+
+def _probe_source() -> str:
+    """The probe with its limits, its viewports and the origin rule filled in. Built at the call, so a test can narrow them."""
+    return (_PROBE.replace('#OWN#', inspect.getsource(is_own_origin))
+            .replace('#VIEWPORTS#', repr({k: list(v) for k, v in VIEWPORTS.items()}))
+            .replace('#LIMITS#', repr(dict(LIMITS))))
 
 
 def parse(stdout: str) -> dict | None:
@@ -326,6 +569,17 @@ def parse(stdout: str) -> dict | None:
 _WHATSAPP_WORDS = re.compile(r'וואטסאפ|ווטסאפ|וואצאפ|واتساب|whats\s?app', re.I)
 _WA_HOST = re.compile(r'^(?:https?://)?(?:wa\.me|api\.whatsapp\.com|web\.whatsapp\.com|wa\.link|chat\.whatsapp\.com)', re.I)
 _SHORT_TOKEN = 3
+_NO_WHATSAPP = re.compile(r'(?<!\w)ו?(?:בלי|ללא|אין|לא|without|no|not|بدون|بلا|لا)\s+(?:\S+\s+){0,2}$', re.I)
+
+
+def asks_for_whatsapp(prompt: str) -> bool:
+    """True when the request asks for WhatsApp: a mention of it that is not negated ("בלי וואטסאפ", "no WhatsApp")."""
+    text = prompt or ''
+    for m in _WHATSAPP_WORDS.finditer(text):
+        before = re.split(r'[.!?;\n]', text[max(0, m.start() - 30):m.start()])[-1]
+        if not _NO_WHATSAPP.search(before):
+            return True
+    return False
 
 
 class Facts:
@@ -336,7 +590,7 @@ class Facts:
         canon = build_canon(prompt or '')
         self.phones = {f.value: f.source_ref for f in canon.facts if f.key == 'phone'}
         self.emails = {f.value: f.source_ref for f in canon.facts if f.key == 'email'}
-        self.whatsapp = bool(_WHATSAPP_WORDS.search(prompt or ''))
+        self.whatsapp = asks_for_whatsapp(prompt or '')
         self.hash = canon.hash
 
     def to_dict(self) -> dict:
@@ -384,6 +638,8 @@ _FIX = {
                              'mailto:..., https://wa.me/972... with the same number.',
     'FLOW_CONTACT_MISSING': 'Add the link the customer asked for: tel: for each approved phone, a WhatsApp link when '
                             'the request names WhatsApp, a mailto: link for an e-mail the page shows.',
+    'FLOW_PAGE_ERROR': 'Fix the error the page raises when it opens (the message is in the finding): a name that is not '
+                       'defined, a script that runs before the element it uses exists, a call on something empty.',
 }
 
 
@@ -396,32 +652,78 @@ def _label(r: dict) -> str:
     return (r.get('text') or r.get('label') or r.get('id') or r.get('href') or r.get('tag') or '?')[:60]
 
 
+def _ordinal(r: dict) -> str:
+    n = r.get('nth')
+    return f' #{n}' if isinstance(n, int) and n > 1 else ''          # a second button with the same words is its own action
+
+
 def _did_something(r: dict) -> bool:
     return bool(r.get('effects'))
 
 
+_PAGE_CHANGES = ('mutation', 'toggle', 'request', 'open', 'dialog', 'popup', 'download')
+
+
+def _route_worked(r: dict) -> bool:
+    """A hash that changed together with the page is a route the page handles (#/menu), not an anchor."""
+    eff = r.get('effects') or []
+    return 'hash' in eff and any(e in eff for e in _PAGE_CHANGES)
+
+
+def _left_the_product(r: dict) -> bool:
+    """The only thing the click did was to try to leave the product (and the request was aborted)."""
+    eff = set(r.get('effects') or [])
+    return bool(r.get('ext')) and not (eff & {'mutation', 'hash', 'scroll', 'toggle', 'request', 'open', 'dialog', 'download'})
+
+
+def _failed_request_note(r: dict) -> str:
+    bad = r.get('failed_requests') or []
+    return f'; its request to {bad[0]["path"]} answered {bad[0]["status"]}' if bad else ''
+
+
 def judge_action(r: dict, facts: Facts, viewport: str) -> dict:
-    """One clicked action -> {'status': 'pass'|'fail'|'not_run', 'finding'|'why'}. Pure."""
+    """One clicked action -> {'status': 'pass'|'fail'|'not_run'|'external', 'finding'|'why'}. Pure. `external`: the click
+    only tried to leave the product and the request was aborted: the address was not followed, so it is not a pass."""
+    out = _judge_action(r, facts, viewport)
+    contact = (r.get('tag') == 'a' and contact_of((r.get('href') or '').strip()) is not None) or (
+        r.get('tag') == 'form' and contact_of((r.get('action') or '').strip()) is not None)
+    if out['status'] == 'pass' and not contact and _left_the_product(r):
+        return {'status': 'external', 'why': 'external, not followed: ' + str((r.get('ext') or [''])[0])[:120]}
+    return out
+
+
+def _judge_action(r: dict, facts: Facts, viewport: str) -> dict:
     tag, href = r.get('tag'), (r.get('href') or '').strip()
     label = _label(r)
-    where = f"{tag} \"{label}\"" + (f" ({href})" if href else '')
+    where = f"{tag} \"{label}\"{_ordinal(r)}" + (f" ({href})" if href else '')
     source = f'{tag} "{label}" on the {viewport} page'
     toks = [label, href]
 
     def fail(code, why, tokens=toks):
         return {'status': 'fail', 'finding': _finding(code, viewport, where, why, source, tokens)}
 
+    def dead(code, why):
+        """An action that did nothing. On a page that lost an external script to this check's blocking, that is not a
+        verdict: the handler may be in the script."""
+        if r.get('ext_scripts'):
+            return {'status': 'not_run', 'why': 'nothing changed, and the page loads an address outside the product ('
+                    + ', '.join(str(h) for h in r['ext_scripts'][:2]) + ') that this check blocks: the action may depend on it'}
+        return fail(code, why)
+
     if r.get('gone'):
         return {'status': 'not_run', 'why': r['gone']}
+    if r.get('unobserved'):
+        return {'status': 'not_run', 'why': str(r['unobserved'])}
     if r.get('noisy') and not _did_something(r):
         return {'status': 'not_run', 'why': 'the page changes by itself while watched; the click could not be told apart'}
     covered = r.get('unclickable')
+    note = _failed_request_note(r)
     if tag == 'form':
-        return _judge_form(r, facts, fail)
+        return _judge_form(r, facts, fail, dead)
     if tag == 'a':
         if href.lower().startswith(('javascript:',)) or href in ('', '#'):
-            if covered or not _did_something(r):
-                return fail('FLOW_DEAD_LINK', f'the link {href or "(empty)"!r} was clicked and nothing changed' +
+            if covered or not (set(r.get('effects') or []) - {'scroll'}):      # "#" scrolls to the top: that is not its handler
+                return dead('FLOW_DEAD_LINK', f'the link {href or "(empty)"!r} was clicked and nothing changed' +
                             (f' ({covered})' if covered else ''))
             return {'status': 'pass'}
         contact = contact_of(href)
@@ -429,21 +731,21 @@ def judge_action(r: dict, facts: Facts, viewport: str) -> dict:
             return _judge_contact(r, contact, facts, fail)
         if r.get('anchor'):
             state = r.get('anchor_state') or {}
-            if not state.get('exists'):
+            if not state.get('exists') and not _route_worked(r):
                 return fail('FLOW_ANCHOR_MISSING', f'the link points to #{r["anchor"]}, and nothing on the page has that name',
                             toks + [r['anchor']])
-            if not state.get('visible'):
+            if state.get('exists') and not state.get('visible') and not _route_worked(r):
                 return fail('FLOW_ANCHOR_MISSING', f'the link points to #{r["anchor"]}, which is hidden', toks + [r['anchor']])
             if covered or (r.get('prevented') and not _did_something(r)):
-                return fail('FLOW_DEAD_LINK', f'the link to #{r["anchor"]} was clicked and nothing moved')
+                return dead('FLOW_DEAD_LINK', f'the link to #{r["anchor"]} was clicked and nothing moved')
             return {'status': 'pass'}
         if covered:
-            return fail('FLOW_DEAD_LINK', f'the link could not be clicked: {covered}')
+            return dead('FLOW_DEAD_LINK', f'the link could not be clicked: {covered}')
         bad = [n for n in r.get('navs') or [] if n.get('status', 0) >= 400]
         if bad:
             return fail('FLOW_LINK_BROKEN', f'the link opened {bad[0]["path"]}, which answered {bad[0]["status"]}')
         if not _did_something(r):
-            return fail('FLOW_DEAD_LINK', 'the link was clicked and nothing happened')
+            return dead('FLOW_DEAD_LINK', 'the link was clicked and nothing happened' + note)
         return {'status': 'pass'}
     # buttons and everything else that can be pressed
     if r.get('toggle'):
@@ -451,11 +753,11 @@ def judge_action(r: dict, facts: Facts, viewport: str) -> dict:
             return fail('FLOW_MENU_DEAD', f'the menu button names #{r.get("controls")} (aria-controls), and nothing has that id',
                         toks + [r.get('controls') or ''])
         if covered or not _did_something(r):
-            return fail('FLOW_MENU_DEAD', 'the menu button was pressed and no menu opened or closed' +
-                        (f' ({covered})' if covered else ''))
+            return dead('FLOW_MENU_DEAD', 'the menu button was pressed and no menu opened or closed' +
+                        (f' ({covered})' if covered else '') + note)
         return {'status': 'pass'}
     if covered or not _did_something(r):
-        return fail('FLOW_DEAD_BUTTON', 'the button was pressed and nothing changed' + (f' ({covered})' if covered else ''))
+        return dead('FLOW_DEAD_BUTTON', 'the button was pressed and nothing changed' + (f' ({covered})' if covered else '') + note)
     return {'status': 'pass'}
 
 
@@ -467,36 +769,33 @@ def _judge_contact(r, contact, facts: Facts, fail) -> dict:
             if kind == 'wa':
                 return {'status': 'not_run', 'why': 'a WhatsApp link that names no phone cannot be compared with the approved facts'}
             return fail('FLOW_CONTACT_MISMATCH', f'{href} is not a phone number', [href])
-        if not facts.phones:
-            return {'status': 'not_run', 'why': 'the approved request has no phone to compare the link with'}
         if value not in facts.phones:
-            return fail('FLOW_CONTACT_MISMATCH', f'{href} reaches {value}, which is not one of the approved phones '
-                        f'({", ".join(sorted(facts.phones))})', [value, re.sub(r'\D', '', value)])
+            have = ', '.join(sorted(facts.phones)) or 'none'
+            return fail('FLOW_CONTACT_MISMATCH', f'{href} reaches {value}, which is not one of the approved phones ({have})',
+                        [value, re.sub(r'\D', '', value)])
     else:
-        if not facts.emails:
-            return {'status': 'not_run', 'why': 'the approved request has no e-mail address to compare the link with'}
         if value not in facts.emails:
-            return fail('FLOW_CONTACT_MISMATCH', f'{href} writes to {value}, which is not one of the approved addresses '
-                        f'({", ".join(sorted(facts.emails))})', [value])
+            have = ', '.join(sorted(facts.emails)) or 'none'
+            return fail('FLOW_CONTACT_MISMATCH', f'{href} writes to {value}, which is not one of the approved addresses ({have})', [value])
     if r.get('unclickable') or (r.get('prevented') and not _did_something(r)):
         return fail('FLOW_DEAD_LINK', f'{href} was clicked and the page cancelled it')
     return {'status': 'pass'}
 
 
-def _judge_form(r, facts: Facts, fail) -> dict:
+def _judge_form(r, facts: Facts, fail, dead) -> dict:
     action = (r.get('action') or '').strip()
     contact = contact_of(action) if action else None
     if contact is not None:
         return _judge_contact({**r, 'href': action}, contact, facts, fail)
     if r.get('unclickable'):
-        return fail('FLOW_FORM_NO_ACTION', f'the send button could not be pressed: {r["unclickable"]}')
+        return dead('FLOW_FORM_NO_ACTION', f'the send button could not be pressed: {r["unclickable"]}')
     real = [e for e in r.get('effects') or [] if e != 'reload']
     bad = [n for n in r.get('navs') or [] if n.get('status', 0) >= 400]
     if bad:
         return fail('FLOW_FORM_NO_ACTION', f'sending the form opened {bad[0]["path"]}, which answered {bad[0]["status"]}')
     if not real:
-        return fail('FLOW_FORM_NO_ACTION', 'the form was filled and sent, and ' + (
-            'the page only reloaded' if 'reload' in (r.get('effects') or []) else 'nothing happened'))
+        return dead('FLOW_FORM_NO_ACTION', 'the form was filled and sent, and ' + (
+            'the page only reloaded' if 'reload' in (r.get('effects') or []) else 'nothing happened') + _failed_request_note(r))
     return {'status': 'pass'}
 
 
@@ -568,22 +867,47 @@ def attribute(findings: list[dict], criteria) -> dict:
     return out
 
 
+def _action_id(v: str, r: dict) -> str:
+    page = r.get('page') or '/'
+    return f"{v}:{'' if page == '/' else page + ':'}{r.get('tag')}:{_label(r)}{_ordinal(r)}:{r.get('href') or ''}"
+
+
 def judge(measurements: dict[str, dict], facts: Facts) -> dict:
-    """{'status': pass|partial|fail|NOT_RUN, 'findings', 'promises', 'not_run', 'counts'} from the viewports' measurements
-    ({viewport: parsed probe output}). A viewport whose server did not start is NOT_RUN; if none ran the gate is NOT_RUN."""
+    """{'status': pass|partial|fail|NOT_RUN, 'findings', 'promises', 'not_run', 'counts', ...} from the viewports'
+    measurements ({viewport: parsed probe output}). A viewport whose server did not start is NOT_RUN; if none ran, or
+    nothing was clicked, the gate is NOT_RUN with its reason: a page where nothing was observed is never a pass."""
     promises, findings, not_run, seen = [], [], [], set()
+    external, not_clicked = [], []
     ran = {v: m for v, m in measurements.items() if m.get('started')}
     for v, m in measurements.items():
         if not m.get('started'):
             not_run.append({'viewport': v, 'promise': '*', 'why': 'the server did not answer'})
     for v, m in ran.items():
-        for e in (m.get('errors') or [])[:2]:
+        for e in (m.get('errors') or [])[:2]:                          # the PROBE's own failures
             not_run.append({'viewport': v, 'promise': '*', 'why': 'the probe stopped: ' + str(e)[:160]})
+        blocked = sorted({h for hosts in (m.get('blocked_scripts') or {}).values() for h in hosts})
+        for e in (m.get('page_errors') or [])[:3]:                     # the PAGE's own errors: about the product
+            if blocked:
+                not_run.append({'viewport': v, 'promise': 'page error', 'why': f'the page raised "{str(e)[:100]}" and loads an '
+                                f'address outside the product ({", ".join(blocked[:2])}) that this check blocks: the error may come from it'})
+                continue
+            f = _finding('FLOW_PAGE_ERROR', v, 'page script: ' + str(e)[:60], f'the page raised an error: {str(e)[:200]}',
+                         f'the {v} page', [])
+            promises.append({'promise': f'{v}:page error:{str(e)[:40]}', 'status': 'fail', 'code': f['code']})
+            if (f['code'], f['where']) not in seen:
+                seen.add((f['code'], f['where']))
+                findings.append(f)
+        if not m['actions']:
+            not_run.append({'viewport': v, 'promise': '*', 'why': 'no button, link or form was found on the page (waited up to '
+                            f'{m.get("settle_limit_ms", "?")} ms for one): nothing was clicked'})
         for r in m['actions']:
             result = judge_action(r, facts, v)
-            pid = f"{v}:{r.get('tag')}:{_label(r)}:{r.get('href') or ''}"
+            pid = _action_id(v, r)
             if result['status'] == 'pass':
                 promises.append({'promise': pid, 'status': 'pass', 'effects': r.get('effects', [])[:6]})
+            elif result['status'] == 'external':
+                promises.append({'promise': pid, 'status': 'external'})
+                external.append({'viewport': v, 'page': r.get('page') or '/', 'action': _label(r), 'to': result['why'][-120:]})
             elif result['status'] == 'not_run':
                 not_run.append({'viewport': v, 'promise': pid, 'why': result['why']})
                 promises.append({'promise': pid, 'status': 'not_run'})
@@ -595,7 +919,10 @@ def judge(measurements: dict[str, dict], facts: Facts) -> dict:
                     seen.add(key)
                     findings.append(f)
         for n in m['not_run']:
-            not_run.append({'viewport': v, 'promise': str(n.get('key'))[:80], 'why': n.get('why')})
+            not_run.append({'viewport': v, 'promise': (str(n.get('page') or '/') + ' ' + str(n.get('key')))[:80], 'why': n.get('why')})
+        for n in m.get('left_out') or []:
+            not_run.append({'viewport': v, 'promise': 'page ' + str(n.get('page')), 'why': n.get('why')})
+        not_clicked.extend({'viewport': v, **n} for n in (m.get('not_clicked') or [])[:20])
     if ran:
         links = [h for m in ran.values() for h in m['links']]
         text = ' '.join(m.get('text', '') for m in ran.values())
@@ -605,17 +932,28 @@ def judge(measurements: dict[str, dict], facts: Facts) -> dict:
                 findings.append(p['finding'])
             elif p['status'] == 'not_run':
                 not_run.append({'viewport': 'page', 'promise': p['promise'], 'why': p['why']})
+    judged = any(p['status'] == 'pass' for p in promises)
+    reason = None
     if not ran:
         status = 'NOT_RUN'
     elif findings:
         status = 'fail'
+    elif not judged:                       # nothing was seen to work: not a pass (a page with no action, only external links)
+        status = 'NOT_RUN'
+        said = [str(n.get('why')) for n in not_run[:2]] + (
+            [f'{len(external)} address(es) outside the product were not followed'] if external else [])
+        reason = 'nothing was clicked and judged: ' + '; '.join(said)
     elif not_run:
         status = 'partial'
     else:
         status = 'pass'
-    return {'status': status, 'findings': findings[:MAX_FINDINGS], 'findings_total': len(findings),
-            'promises': promises[:200], 'not_run': not_run[:60],
-            'counts': {s: sum(1 for p in promises if p['status'] == s) for s in ('pass', 'fail', 'not_run')}}
+    out = {'status': status, 'findings': findings[:MAX_FINDINGS], 'findings_total': len(findings),
+           'promises': promises[:200], 'not_run': not_run[:60], 'external_not_followed': external[:40],
+           'not_clicked': not_clicked[:40],
+           'counts': {s: sum(1 for p in promises if p['status'] == s) for s in ('pass', 'fail', 'not_run', 'external')}}
+    if reason:
+        out['reason'] = reason[:300]
+    return out
 
 
 # ---- the executor: the same runner as browser_probe and game_runtime -------------------------------------------------
@@ -628,8 +966,8 @@ class ClickFlowExecutor:
     """warn: findings are recorded (last_check, the log, the build evidence) and the build goes on. block: one failure
     per code, written for the repair model. A check that could not run is NOT_RUN and never blocks."""
 
-    def __init__(self, inner, mode_: str, facts: Facts):
-        self._inner, self.mode, self.facts, self.last_check = inner, mode_, facts, None
+    def __init__(self, inner, mode_: str, facts: Facts, core=None):
+        self._inner, self.mode, self.facts, self.last_check, self._core = inner, mode_, facts, None, core
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
@@ -649,6 +987,9 @@ class ClickFlowExecutor:
         from .autonomous_core import AcceptanceFailure
         from .preview_runtime import NotPreviewable, parse_preview_contract
         from .verification_verdict import reraise_control
+        out_of_time = getattr(self._core, 'out_of_time', None)
+        if callable(out_of_time) and out_of_time():           # two browser runs of up to 150 s each: not on a spent budget
+            return self._not_run("the build's time budget is used up: the click-through was not started", report)
         try:
             contract = parse_preview_contract(repository)
         except NotPreviewable as exc:
@@ -659,7 +1000,7 @@ class ClickFlowExecutor:
         measured = {}
         for name in VIEWPORTS:                                       # bounded: two viewports
             try:
-                staged, argv = staged_script(repository, 'click_flow', _PROBE, name)
+                staged, argv = staged_script(repository, 'click_flow', _probe_source(), name)
                 result = run(staged, argv, f'click-flow-{name}', profile='browser')
             except Exception as exc:
                 reraise_control(exc)
@@ -671,10 +1012,15 @@ class ClickFlowExecutor:
         verdict = judge(measured, self.facts)
         verdict['attribution'] = attribute(verdict['findings'], getattr(spec, 'acceptance', ()))
         self.last_check = {**verdict, 'mode': self.mode, 'facts': self.facts.to_dict(),
-                           'enumerated': {v: m.get('enumerated') for v, m in measured.items()}}
+                           'enumerated': {v: m.get('enumerated') for v, m in measured.items()},
+                           'walk': {v: {'pages': (m.get('pages') or [])[:MAX_PAGES], 'left_out': (m.get('left_out') or [])[:10],
+                                        'blocked_on_load': (m.get('blocked_on_load') or [])[:10],
+                                        'not_clicked': len(m.get('not_clicked') or []), 'settle_limit_ms': m.get('settle_limit_ms')}
+                                    for v, m in measured.items()}}
         _LOG.info('CLICK_FLOW mode=%s status=%s counts=%s findings=%s', self.mode, verdict['status'], verdict['counts'],
                   [(f['code'], f['where']) for f in verdict['findings']][:12])
         if verdict['status'] == 'NOT_RUN':
+            _LOG.warning('GATE_NOT_RUN gate=%s mode=%s %s', GATE, self.mode, verdict.get('reason') or 'no viewport ran')
             return report
         if not verdict['findings'] or self.mode != 'block':
             return report
@@ -701,7 +1047,7 @@ def install(engine, *, prompt: str) -> str:
         _LOG.warning('GATE_OFF gate=%s (OMNI_GATE_%s): this build is NOT checked by %s', GATE, GATE, GATE)
         return m
     _LOG.info('GATE_ON gate=%s mode=%s', GATE, m)
-    core.executor = core.click_flow_check = ClickFlowExecutor(core.executor, m, Facts(prompt))
+    core.executor = core.click_flow_check = ClickFlowExecutor(core.executor, m, Facts(prompt), core)
     return m
 
 

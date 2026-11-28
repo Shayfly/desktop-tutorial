@@ -100,6 +100,7 @@
 | click_flow | FLOW | FLOW_FORM_NO_ACTION |
 | click_flow | FLOW | FLOW_LINK_BROKEN |
 | click_flow | FLOW | FLOW_MENU_DEAD |
+| click_flow | FLOW | FLOW_PAGE_ERROR |
 | a4.placement | A4 | not_first |
 | a4.placement | A4 | no_section |
 | a4.placement | A4 | wrong_section |
