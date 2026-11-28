@@ -8,9 +8,10 @@ holds only what the platform knows, for a visitor:
     a cookie window, the fonts loaded from Google), never assumed;
   * who is responsible -- the business name, and the home page, which holds the contact facts the customer gave (this page
     carries no phone or e-mail link of its own, so the gates that judge a business page have nothing to judge on it);
-  * what the platform checked for accessibility -- exactly the skill units of gate G3, named, and what was NOT checked; when
-    gate G3 was off for the build the page says nothing was checked;
-  * "זה לא ייעוץ משפטי", in plain Hebrew, first on the page.
+  * the accessibility checks of gate G3 -- named, and what was NOT checked -- only when G3 blocks the delivery (mode block); in
+    warn or off mode the page claims nothing;
+  * "זה לא ייעוץ משפטי", in plain Hebrew, first on the page. The page speaks about "this site" in the business's voice; advice
+    to the owner (that the page is a draft worth a lawyer's reading) is owner-side only (`owner_questions.note`).
 
 The domain's "questions for your lawyer" (section 7 of the domain file) are for the BUSINESS OWNER, not for a visitor (the
 owner's decision on the review of #568): they are NOT on the public page. They are kept on the owner's side only, in
@@ -33,14 +34,16 @@ LEGAL_JSON = 'content/legal.json'
 HREF = 'legal.html'
 JURISDICTION_BY_SCRIPT = {'hebrew': 'Israel'}
 NOT_ADVICE = 'זה לא ייעוץ משפטי.'
-WRITTEN_BY = 'omni_prod.site_content.legal'       # the marker of content/legal.json: this engine wrote the page (skills_runtime reads it)
 # The owner's questions carry the domain files' own disclaimer (docs/domains/*.md, the line that closes section 7).
 DISCLAIMER = ('A checklist of questions for the business owner to take to their own lawyer, not legal advice. The author is '
               'not a lawyer and read no statute for it: nothing here was checked against any law, and the items marked '
               '"not verified" in the domain file are not verified either. Each item needs checking by someone qualified '
               'in the business\'s country before it is relied on.')
 # The names of the fields the library's contact form renders (section_library.contact), in the customer's words.
-FORM_FIELDS = {'name': 'שם', 'phone': 'טלפון', 'topic': 'נושא הפנייה', 'message': 'הודעה'}
+# (the labels the visitor reads next to each field)
+FORM_FIELDS = {'name': 'שם מלא', 'phone': 'טלפון', 'topic': 'נושא הפנייה', 'message': 'כמה מילים על הפנייה'}
+OWNER_NOTE = ('The public legal page is a draft: it only summarises what the site does and what was given about the business, and '
+              'is worth going through with a lawyer.')
 # The skill units of gate G3 (omni_prod/skill_units): what the page says was checked is this list, in the customer's words.
 ACCESSIBILITY_CHECKS = {
     'a11y_alt_text': 'טקסט חלופי לכל תמונה',
@@ -104,6 +107,7 @@ def owner_questions(domain: dict, script: str | None = 'hebrew') -> dict:
     for g in groups:
         lines += ['', f'{g["heading"]}:'] + [f'- {i}' for i in g['items']]
     return {'for': 'the business owner, not for visitors; not shown on the public page', 'disclaimer': DISCLAIMER,
+            'note': OWNER_NOTE,
             'domain_name': domain['name'], 'groups': [{'heading': g['heading'], 'items': list(g['items'])} for g in groups],
             'copy_text': '\n'.join(lines)}
 
@@ -119,27 +123,29 @@ def document(domain: dict, c: dict, html: str, *, script: str = 'hebrew') -> dic
     paragraphs = []
     if seen['form']:
         shown = ', '.join(FORM_FIELDS[f] for f in seen['form_fields'])
-        paragraphs.append(f'באתר יש טופס יצירת קשר. השדות שמוצגים בו: {shown}. מה שתכתבו בו לא נשמר באתר. כשתלחצו על '
-                          'שליחה נפתחת שיחה בוואטסאפ עם ההודעה מוכנה, והיא נשלחת רק אם תלחצו שם על שליחה.')
+        paragraphs.append(f'באתר הזה יש טופס יצירת קשר. השדות בטופס: {shown}. האתר עצמו לא שומר את מה שנכתב בו. '
+                          'כשלוחצים על כפתור השליחה, הדפדפן עובר אל וואטסאפ (שירות של חברת Meta), ומה שנכתב בטופס '
+                          'נשלח אליו בכתובת הקישור, כדי לפתוח שיחה עם העסק. גם בלי JavaScript שולח הדפדפן את אותם שדות '
+                          'לאותה כתובת.')
     else:
-        paragraphs.append('באתר אין טופס ששומר פרטים. מי שרוצה ליצור קשר מתקשר או כותב לפרטים שמופיעים באתר.')
+        paragraphs.append('באתר הזה אין טופס ששומר פרטים. מי שרוצה ליצור קשר מתקשר או כותב לפרטים שמופיעים באתר.')
     if seen['cookie_window']:
-        paragraphs.append('באתר יש הודעת עוגיות. הבחירה שלכם נשמרת בדפדפן שלכם, לביקור הנוכחי בלבד.')
+        paragraphs.append('באתר הזה יש הודעת עוגיות. הבחירה נשמרת בדפדפן של המבקר, לביקור הנוכחי בלבד.')
     if seen['google_fonts']:
-        paragraphs.append('האתר טוען גופנים משירות Google Fonts. לכן בכל ביקור הדפדפן פונה לשרתים של Google, וכתובת הרשת '
-                          'של המבקר נשלחת אליהם. מה שנעשה בנתון הזה אצל Google נקבע על ידי Google.')
-    paragraphs.append('השרת של האתר רושם כל בקשה אליו ביומן טכני, כולל כתובת הרשת של המבקר. כמה זמן היומן נשמר נקבע '
-                      'אצל מי שמארח את האתר, ואינו ידוע לנו.')
+        paragraphs.append('האתר הזה טוען גופנים משירות Google Fonts. לכן בכל ביקור הדפדפן פונה לשרתים של Google, וכתובת '
+                          'הרשת של המבקר נשלחת אליהם. מה שנעשה בנתון הזה אצל Google נקבע על ידי Google.')
+    paragraphs.append('השרת של האתר הזה רושם כל בקשה אליו ביומן טכני, כולל כתובת הרשת של המבקר. כמה זמן היומן נשמר נקבע '
+                      'אצל מי שמארח את האתר.')
     from ..skill_units import gate
-    if gate.enabled('G3'):
-        access = {'paragraphs': ['לפני שהאתר נמסר בדקנו אותו אוטומטית בנקודות האלה:'],
+    if gate.mode('G3') == 'block':               # the build is not delivered unless every G3 check passed
+        access = {'paragraphs': ['האתר הזה עובר, לפני שהוא נמסר, בדיקה אוטומטית של הנקודות האלה, והמסירה נעצרת אם אחת '
+                                 'מהן נכשלת:'],
                   'items': list(ACCESSIBILITY_CHECKS.values())
                   + ['לא נבדק: שימוש בקורא מסך, והתאמה מלאה לתקן הנגישות. זו לא הצהרת נגישות רשמית. '
                      'מי שנתקל בקושי בגלישה מוזמן לפנות בפרטי הקשר שבעמוד הבית.']}
-    else:                                        # the check was switched off for this build: no claim that it ran
-        access = {'paragraphs': ['הבדיקה האוטומטית של נגישות לא פעלה בבנייה של האתר הזה, ולכן אין לנו מה לומר על מה '
-                                 'נבדק. זו לא הצהרת נגישות רשמית. מי שנתקל בקושי בגלישה מוזמן לפנות בפרטי הקשר שבעמוד '
-                                 'הבית.']}
+    else:                                        # warn or off: nothing blocked the delivery, so nothing is claimed
+        access = {'paragraphs': ['העמוד הזה לא טוען שנגישות האתר נבדקה. זו לא הצהרת נגישות רשמית. מי שנתקל בקושי בגלישה '
+                                 'מוזמן לפנות בפרטי הקשר שבעמוד הבית.']}
     sections = [
         {'id': 'legal-collected', 'title': 'אילו פרטים האתר אוסף', 'paragraphs': paragraphs},
         {'id': 'legal-responsible', 'title': 'מי אחראי על האתר',
@@ -149,9 +155,8 @@ def document(domain: dict, c: dict, html: str, *, script: str = 'hebrew') -> dic
     ]
     return {
         'title': 'מידע משפטי ופרטיות',
-        'lead': f'מה האתר של {name} אוסף, מי אחראי עליו, ומה נבדק בנגישות.',
-        'notice': f'{NOT_ADVICE} העמוד הזה הוא טיוטה: הוא מסכם רק מה שהאתר עושה בפועל ומה שנמסר לנו, ושווה לעבור עליו '
-                  'עם עורך דין.',
+        'lead': f'מה האתר של {name} אוסף, מי אחראי עליו, ומה נאמר בו על נגישות.',
+        'notice': f'{NOT_ADVICE} העמוד הזה מתאר מה שהאתר הזה עושה בפועל ומה שנמסר עליו.',
         'sections': sections,
     }
 
@@ -167,8 +172,7 @@ def files(domain: dict | None, c: dict, html: str, contract: dict, *, script: st
     doc = document(domain, c, html, script=script)
     page = L.legal_page({k: v for k, v in c.items() if k != 'legal_href'}, contract, doc)
     data = {'domain': domain['slug'], 'script': script, 'collects': collects(html), 'document': doc,
-            'accessibility_checked': gate.enabled('G3'), 'owner_questions': owner_questions(domain, script),
-            'written_by': WRITTEN_BY,
+            'accessibility_checked': gate.mode('G3') == 'block', 'owner_questions': owner_questions(domain, script),
             'about': 'written by the platform from what the site does and the domain file, at build time; a record of what '
                      'the page was built from, not a file the page reads. The owner_questions are for the business owner '
                      'and are not on the public page.'}
