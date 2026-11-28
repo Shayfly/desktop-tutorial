@@ -15,7 +15,11 @@ from dataclasses import dataclass
 
 SITE_STATES = ('draft', 'published', 'unpublished', 'failed', 'suspended')
 OK, CONFLICT, SUSPENDED = 'ok', 'conflict', 'suspended'
-_SITE = 'id, project_id, account_id, name, state, live_release_id, tier, created_at, updated_at'
+_SITE = 'id, project_id, owner_project_id, account_id, name, state, live_release_id, tier, created_at, updated_at'
+# How long an abandoned publish (a request killed between its steps leaves PENDING or READY): after this long the same
+# idempotency key stops answering 'busy' and the release is closed as FAILED('abandoned'). The publish itself is bounded by the
+# live check's 30 s deadline and the platform's request limit, so ten minutes is far past any live request.
+STALE_AFTER_S = 600
 _REL = ('id, site_id, version_id, repository_sha256, manifest_key, manifest_sha256, gates, status, reason, requested_by, '
         'idempotency_key, went_live_at, retired_at, live_check')
 
@@ -32,6 +36,7 @@ class NameTaken(Exception):
 class Site:
     id: str
     project_id: str
+    owner_project_id: str
     account_id: str
     name: str
     state: str
@@ -103,6 +108,23 @@ class SiteStore:
             return None if row is None else Site(*row)
         return self._run(run)
 
+    def site_for_serving(self, name: str) -> tuple[Site | None, bool]:
+        """(the site, gone): the public app's read. `gone` is True when the site exists but its project or its account is
+        deleted or marked for deletion, or the project's row is missing, or the account's status is not one this code knows:
+        such a site is never served, whatever its own state says (the second guard behind takedown.py). The join needs read
+        access to creator_projects(id, owner_id, deleted_at) and creator_accounts(id, account_status), nothing else."""
+        def run():
+            cols = ', '.join('s.' + c.strip() for c in _SITE.split(','))
+            with self.pool.connection() as conn, conn.cursor() as cur:
+                cur.execute(f'SELECT {cols}, (p.id IS NOT NULL AND p.deleted_at IS NULL AND '
+                            "a.account_status IN ('ACTIVE', 'PENDING_VERIFICATION', 'SUSPENDED')) AS alive "
+                            'FROM published_sites s '
+                            'LEFT JOIN creator_projects p ON p.id = s.owner_project_id AND p.owner_id = s.account_id '
+                            'LEFT JOIN creator_accounts a ON a.id = s.account_id WHERE s.name = %s', (name,))
+                row = cur.fetchone()
+            return (None, False) if row is None else (Site(*row[:-1]), not bool(row[-1]))
+        return self._run(run)
+
     def name_exists(self, name: str) -> bool:
         return self.site_by_name(name) is not None
 
@@ -132,7 +154,7 @@ class SiteStore:
         return self._run(run)
 
     # -- the name ------------------------------------------------------------------------------------------------
-    def claim_site(self, *, project_id: str, account_id: str, name: str) -> tuple[Site, bool]:
+    def claim_site(self, *, project_id: str, owner_project_id: str, account_id: str, name: str) -> tuple[Site, bool]:
         """(the site, whether this call created it). The unique index on `name` decides a race: of two first publishes
         for one free name exactly one inserts; the other raises NameTaken and nothing of the first changes."""
         def run():
@@ -143,9 +165,9 @@ class SiteStore:
                     if row is not None:
                         return Site(*row), False
                     cur.execute(
-                        "INSERT INTO published_sites (id, project_id, account_id, name, state) "
-                        "VALUES (%s, %s, %s, %s, 'draft') ON CONFLICT DO NOTHING RETURNING " + _SITE,
-                        (new_site_id(), project_id, account_id, name))
+                        "INSERT INTO published_sites (id, project_id, owner_project_id, account_id, name, state) "
+                        "VALUES (%s, %s, %s, %s, %s, 'draft') ON CONFLICT DO NOTHING RETURNING " + _SITE,
+                        (new_site_id(), project_id, owner_project_id, account_id, name))
                     row = cur.fetchone()
                     if row is not None:
                         return Site(*row), True
@@ -167,7 +189,7 @@ class SiteStore:
 
     # -- a publish attempt -----------------------------------------------------------------------------------------
     def create_release(self, *, site_id: str, version_id: str, repository_sha256: str, requested_by: str,
-                       idempotency_key: str) -> tuple[Release, bool]:
+                       idempotency_key: str, stale_after_s: int = STALE_AFTER_S) -> tuple[Release, bool]:
         def run():
             with self.pool.connection() as conn:
                 with conn.transaction(), conn.cursor() as cur:
@@ -181,8 +203,43 @@ class SiteStore:
                         return Release(*row), True
                     cur.execute(f'SELECT {_REL} FROM site_releases WHERE site_id = %s AND idempotency_key = %s',
                                 (site_id, idempotency_key))
-                    return Release(*cur.fetchone()), False
+                    existing = Release(*cur.fetchone())
+                    if existing.status in ('PENDING', 'READY') and self._abandoned(cur, existing, stale_after_s):
+                        cur.execute(f'SELECT {_REL} FROM site_releases WHERE id = %s', (existing.id,))
+                        existing = Release(*cur.fetchone())
+                    return existing, False
         return self._run(run)
+
+    @staticmethod
+    def _abandoned(cur, release: Release, stale_after_s: int) -> bool:
+        """Close a release that a killed request left PENDING or READY for longer than `stale_after_s`: FAILED('abandoned'),
+        with its event. If the site's pointer was already moved onto it (killed between the switch and the live check) the
+        pointer goes back to the release that was live before (the latest one retired, still LIVE), or the site is taken down:
+        an unverified page is never left on the air. Same transaction as the caller's lookup (the site row is locked)."""
+        cur.execute('SELECT state, live_release_id FROM published_sites WHERE id = %s FOR UPDATE', (release.site_id,))
+        state, current = cur.fetchone()
+        cur.execute("UPDATE site_releases SET status = 'FAILED', reason = 'abandoned' WHERE id = %s "
+                    "AND status IN ('PENDING', 'READY') AND requested_at < now() - make_interval(secs => %s) RETURNING id",
+                    (release.id, stale_after_s))
+        if cur.fetchone() is None:
+            return False
+        if current == release.id:
+            cur.execute("SELECT id FROM site_releases WHERE site_id = %s AND id <> %s AND status = 'LIVE' "
+                        'AND retired_at IS NOT NULL ORDER BY retired_at DESC LIMIT 1', (release.site_id, release.id))
+            prev = cur.fetchone()
+            if prev is not None:
+                cur.execute('UPDATE site_releases SET retired_at = NULL WHERE id = %s', (prev[0],))
+                cur.execute("UPDATE published_sites SET state = 'published', live_release_id = %s, updated_at = now() "
+                            'WHERE id = %s', (prev[0], release.site_id))
+            else:
+                cur.execute("UPDATE published_sites SET state = 'failed', live_release_id = NULL, updated_at = now() "
+                            'WHERE id = %s', (release.site_id,))
+        elif state == 'draft':
+            cur.execute("UPDATE published_sites SET state = 'failed', updated_at = now() WHERE id = %s", (release.site_id,))
+        cur.execute('INSERT INTO site_events (site_id, kind, actor, release_id, detail) VALUES (%s, %s, %s, %s, %s::jsonb)',
+                    (release.site_id, 'publish_failed', 'system:expiry', release.id,
+                     json.dumps({'reason': 'abandoned', 'was': release.status})))
+        return True
 
     def mark_ready(self, release_id: str, *, manifest_key: str, manifest_sha256: str, gates: list) -> None:
         def run():
