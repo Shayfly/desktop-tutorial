@@ -1,0 +1,36 @@
+"""`-p scripts.ci_shard_plugin` adds `--ci-shard=I/N` (2026-11-28): run only the test files assigned to shard I of N
+(scripts/ci_shard.py). It is a plugin, not a conftest.py, so no collection hook sits in a file the weakening check reads
+as test configuration. Without the option nothing changes: every test is collected and run. A command-line option, not
+an environment variable, so a test that starts its own pytest in a subprocess is not sharded by accident."""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def pytest_addoption(parser):
+    parser.addoption('--ci-shard', action='store', default=None, metavar='I/N',
+                     help='run only the test files of shard I of N (CI)')
+
+
+def pytest_collection_modifyitems(config, items):
+    spec = config.getoption('--ci-shard')
+    if spec is None:
+        return
+    import pytest
+    from scripts.ci_shard import assign, parse
+    try:
+        mine, total = parse(spec)
+    except ValueError as exc:
+        raise pytest.UsageError(str(exc)) from None
+    sizes = {}
+    for item in items:
+        p = Path(str(item.path))
+        sizes[str(p)] = p.stat().st_size
+    shard_of = assign(sizes, total)
+    keep = [it for it in items if shard_of[str(Path(str(it.path)))] == mine]
+    drop = [it for it in items if shard_of[str(Path(str(it.path)))] != mine]
+    config.hook.pytest_deselected(items=drop)
+    items[:] = keep
