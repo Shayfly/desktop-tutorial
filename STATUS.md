@@ -1,3 +1,32 @@
+# 2026-11-28 — The customer's channels with icons, warehouse 155 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh155`, pushed, NO PR; flag `OMNI_SITE_CHANNELS` off)
+
+- **Owner decision (2026-11-28):** item 155 out of the warehouse, "סט אייקונים מורחב מאוד בבקשה". Before: only WhatsApp (button and
+  form) and a text link to Waze beside the address; the fact sheet had no field for channels and there were no icons.
+- **Implemented and verified locally (flag on):** `omni_prod/channels.py`, the one registry (76 channels: the 73 asked for and
+  PayPal, Flickr and the generic link), each with Hebrew and English names, allowed hosts, a normaliser (link,
+  `@handle`, phone, `tel:`/`sms:`/`mailto:`, navigation from an address) and an icon; `omni_prod/channel_icons.py` (60 brand marks (used by 61 channels)
+  vendored from `simple-icons` 16.38.1, CC0, by `tools/vendor_channel_icons.py`; inline SVG, no request). `FactSheet.channels`
+  (+ `channels_rejected`, `channels_unresolved`) filled by `channels.from_prompt` from the customer's words; the intake asks once
+  (a required field `channels` in `page_requirements`, answered into its own brief line; no new model call). Rendering: one component
+  (`channels.render`, `channels.CSS`) used by the content route's footer, contact section and navigation (Waze, Google Maps, Apple
+  Maps as channels with icons; a link the customer gave for one replaces the address-built one). The model's copy that names a
+  social channel the page lacks is `CHANNEL_NOT_GIVEN`.
+- **Brands the package does not carry (a neutral glyph and the name beside it, no invented mark):** LinkedIn, Wolt, 10bis, PayBox,
+  Microsoft Teams, Skype, Amazon, Moovit, Google Business Profile (shown as the Google mark with its name); Bit has a glyph (the
+  package's `bit` is a developer tool). Apple Maps has a navigation glyph, not the Apple logo.
+- **Flag off:** page sha256 `14bf0d03...a143`, sheet and model view equal main's (pinned in `tests/test_channels.py::TheFlagOff`,
+  computed on main `9f1ea59`); `python3 -m omni_prod.pipeline_identity` = `fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084`
+  (the `BASELINE_DIGEST` of `tests/test_site_auth_v2.py`, which passes). `renderer` in `content/site.json` is a hash of the renderer's
+  source bytes and changes with any edit of those files, so it differs from main; the page does not.
+- **Not wired (said):** 2D games (`game_kit.assemble.build_html` has a seam, but nothing supplies channels to a game definition),
+  web apps/SaaS (code the model writes; no platform-written shell), the direction sketch, the legacy (non-library) site path, the
+  hero/mobile-bar WhatsApp and call buttons (they keep their own line icons), JSON-LD `sameAs`. Not verified live: no real
+  build on production, no owner build with channels. Not done: Viber, WeChat, Skype, Teams, Kakao, Spotify, Apple, Deezer,
+  Zoom, Discord, Reddit have no handle form (they need the customer's link); the Israeli payment hosts (Bit, PayBox, 10bis, Wolt)
+  are from public knowledge and unverified live: a link whose host does not match is shown as a generic link, never dropped;
+  Moovit has no address-built link (its parameter is not documented). **A known interplay, not changed (the fact canon is inside
+  the frozen digest):** an address holding a long digit run (a `wa.me/972...` link) is read by the canon as a second phone, and the
+  build takes the legacy route as `phone_not_one`; the channels are then not drawn.
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
 
 - **Owner decision (inbox/005, answer 6):** warehouse 137 is released for the INFRASTRUCTURE only: large-asset storage, tenant
