@@ -63,8 +63,24 @@ class TheCheckCatches(unittest.TestCase):
 
     def test_a_shard_that_does_not_run_leaves_files_unrun(self):
         wf = self.root / '.github' / 'workflows' / 'v24-ci.yml'
-        wf.write_text(wf.read_text().replace(C.SHARD_MATRIX, 'matrix: {shard: [1, 2, 3]}'))
+        wf.write_text(wf.read_text().replace('matrix: {shard: [1, 2, 3, 4]}', 'matrix: {shard: [1, 2, 3]}'))
         self.assertIn('tests-shard no longer has the matrix', ' '.join(C.problems(self.root)))
+
+    def test_a_commented_matrix_above_a_real_one_with_a_shard_less_does_not_count(self):
+        # A comment that spells the right matrix must not satisfy the check while the real value lost a shard.
+        wf = self.root / '.github' / 'workflows' / 'v24-ci.yml'
+        text = wf.read_text().replace('matrix: {shard: [1, 2, 3, 4]}\n    steps:', '# matrix: {shard: [1, 2, 3, 4]}\n      matrix: {shard: [1, 2, 3]}\n    steps:', 1)
+        self.assertIn('# matrix: {shard: [1, 2, 3, 4]}', text)
+        wf.write_text(text)
+        self.assertIn('tests-shard no longer has the matrix', ' '.join(C.problems(self.root)))
+
+    def test_an_exclude_or_include_in_the_matrix_fails_closed(self):
+        # `exclude: [{shard: 4}]` leaves `shard: [1, 2, 3, 4]` in place while shard 4 never runs.
+        for extra in ('exclude: [{shard: 4}]', 'include: [{shard: 5}]'):
+            with self.subTest(extra=extra):
+                wf = self.root / '.github' / 'workflows' / 'v24-ci.yml'
+                wf.write_text(wf.read_text().replace('matrix: {shard: [1, 2, 3, 4]}', 'matrix: {shard: [1, 2, 3, 4], %s}' % extra, 1))
+                self.assertIn('tests-shard no longer has the matrix', ' '.join(C.problems(self.root)))
 
 
 if __name__ == '__main__':
