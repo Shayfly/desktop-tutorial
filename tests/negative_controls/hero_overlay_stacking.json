@@ -6,7 +6,7 @@
    "mutations": [{"file": "omni_prod/section_library/library.css", "old": ".panel--photo::before { content: \"\"; position: absolute; inset: 0; z-index: 1;", "new": ".panel--photo::before { content: \"\"; position: absolute; inset: 0; z-index: 0;"},
                  {"file": "omni_prod/section_library/library.css", "old": ".panel-photo { position: absolute; inset: 0; z-index: 0;", "new": ".panel-photo { position: absolute; inset: 0;"}],
    "targets": ["tests/test_hero_overlay_stacking.py"],
-   "expect_failed": ["test_the_overlay_is_above_the_photo_in_every_direction_and_viewport", "test_the_stacking_is_photo_then_overlay_then_text"]},
+   "expect_failed": ["test_every_text_of_a_photo_panel_is_readable_in_every_direction_palette_and_viewport", "test_the_overlay_is_above_the_photo_in_every_direction_and_viewport", "test_the_stacking_is_photo_then_overlay_then_text"]},
   {"id": "NC2", "what": "the text is under the overlay (z-index 1 beside the overlay's 1): the order photo, overlay, text is lost",
    "mutations": [{"file": "omni_prod/section_library/library.css", "old": ".panel--photo > :not(img) { position: relative; z-index: 2; }", "new": ".panel--photo > :not(img) { position: relative; z-index: 1; }"}],
    "targets": ["tests/test_hero_overlay_stacking.py"],
