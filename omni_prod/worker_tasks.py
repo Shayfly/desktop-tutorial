@@ -2100,6 +2100,12 @@ def resolve_modification_billing(subscriptions, *, modification_id: str, billabl
     return 'released'
 
 
+# A change request (modification_requests) can end FAILED with a code of its own: every check passed but the repair left
+# the repository exactly as it was. Not a build code; app.js says it in modErrCodes.
+NO_CHANGE_PRODUCED = 'no_change_produced'
+NO_CHANGE_PRODUCED_MESSAGE = ('every check passed, but the repair left the repository unchanged (every repair was '
+                              'discarded); there is no candidate to review')
+
 _MODIFICATION_STATUS_MAP = {
     'needs_clarification': 'NEEDS_CLARIFICATION',
     'ready_for_review': 'READY_FOR_REVIEW',
@@ -2212,7 +2218,12 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['cost_data_missing'] = cost_data_missing(gateway)
 
     error_code = error_message = None
-    if status == 'FAILED' and outcome.gates is not None:
+    if status == 'FAILED' and outcome.gates is not None and outcome.gates.passed:
+        # Warehouse 70 (review of #574, S2): the engine fails a free repair whose candidate is the unchanged original even
+        # though every gate passed (modification_engine.propose). There is no blocking gate to name, and the row used to
+        # be written with no code and no message -- the customer read the generic line and the owner's block was empty.
+        error_code, error_message = NO_CHANGE_PRODUCED, NO_CHANGE_PRODUCED_MESSAGE
+    elif status == 'FAILED' and outcome.gates is not None:
         error_code, error_message = outcome.gates.blocking_gate, outcome.gates.detail
     elif status == 'FAILED':
         error_code, error_message = 'verification_failed', 'candidate did not pass sandbox verification'

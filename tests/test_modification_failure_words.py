@@ -17,8 +17,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from omni_prod.worker_tasks import failure_code
-from tests.test_error_codes_tell_the_real_cause import OTHER_FAILED_CODES, ui_messages, worker_failed_codes
+from omni_prod.worker_tasks import NO_CHANGE_PRODUCED, failure_code
+from tests.test_error_codes_tell_the_real_cause import OTHER_FAILED_CODES, worker_failed_codes
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / 'omni_prod' / 'assets' / 'app.js'
@@ -48,9 +48,9 @@ def run_js(expression, *, lang='he', me=None):
              'function t(k) { return T[S.lang][k]; }',
              'const __errors = []; console.error = (m) => __errors.push(String(m));',
              *(_const(source, c) for c in ('NOT_CHARGED_BILLING', 'NOT_CHARGED_CODES', 'CHARGE_UNKNOWN_CODES', 'FAIL_ACTION',
-                                           'MOD_GATE_CODES')),
-             *(_fn(source, f) for f in ('notRunLine', 'stopReasonLine', 'friendlyError', 'ownerView', 'failureView',
-                                        'modFailureView', 'requestEditLabel')),
+                                           'MOD_GATE_CODES', 'MOD_WORDS_AS', 'MOD_FAIL_ACTION', 'LOGGED_NO_WORDS')),
+             *(_fn(source, f) for f in ('notRunLine', 'stopReasonLine', 'noWordsFor', 'notChargedFor', 'friendlyError',
+                                        'ownerView', 'failureView', 'modFailureView', 'modOutcomeView', 'requestEditLabel')),
              f'console.log(JSON.stringify([{expression}, __errors]));']
     done = subprocess.run(['node', '-'], input='\n'.join(parts), capture_output=True, text=True, timeout=50)
     assert done.returncode == 0, done.stderr[-1500:]
@@ -59,6 +59,32 @@ def run_js(expression, *, lang='he', me=None):
 
 def failed_mod(code, **evidence):
     return {'status': 'FAILED', 'error_code': code, 'error_message': RAW, 'evidence': evidence}
+
+
+# Codes a FAILED build can carry that a change request cannot: each is set only on the build route (the queue's
+# build_not_found / preview_no_build_queue, the customer-input and dependency gates, the image checks, the site-content
+# route, the build's release policy and preview, the build's capability and infrastructure checks). A new code in
+# worker_tasks must be put here (a build code) or get words in modErrCodes (a change can carry it): the test below fails
+# until one is done.
+BUILD_ONLY = {'build_not_found', 'needs_customer_input', 'unsupported_dependency', 'image_mismatch', 'site_content_invalid',
+              'site_render_defect', 'release_policy_failed', 'release_policy_unavailable', 'preview_not_ready',
+              'capability_gate_failed', 'capability_not_configured', 'infrastructure_not_configured'}
+EDIT_CODES = {'rights_gate_not_clear', 'model_budget_exhausted', NO_CHANGE_PRODUCED}
+GATE_CODES_WORDS = ('verification_failed', 'quality_gate_failed', 'security_gate_failed', 'rights_gate_not_clear', NO_CHANGE_PRODUCED)
+MACHINERY = re.compile(r'שרת|server|redis|worker|queue|docker|sandbox|خادم|سيرفر|الخادم', re.IGNORECASE)
+BUILT_AND_SAVED = re.compile(r'built|saved|נבנה|נשמר|بُني|حُفظ', re.IGNORECASE)
+
+
+def mod_words(lang):
+    source = APP.read_text(encoding='utf-8')
+    translations = source[source.index('const T ='):source.index('const S =')]
+    js = translations + f'\nconsole.log(JSON.stringify(T[{json.dumps(lang)}].modErrCodes));'
+    return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+
+def change_codes():
+    queue = (worker_failed_codes() | set(OTHER_FAILED_CODES)) - {'preview_no_build_queue'}
+    return engine_gate_names() | {NO_CHANGE_PRODUCED} | (queue - BUILD_ONLY)
 
 
 def engine_gate_names():
@@ -72,26 +98,63 @@ class AFailedChangeIsSaidInTheCustomersWords(unittest.TestCase):
         mapped, _ = run_js('MOD_GATE_CODES')
         self.assertEqual(set(mapped), gates)
         for lang in LANGS:
-            words = set(ui_messages(lang))
+            words = set(mod_words(lang))
             for gate, code in mapped.items():
                 with self.subTest(lang=lang, gate=gate):
                     self.assertIn(code, words)
 
-    def test_every_gate_and_every_queue_failure_of_a_change_reads_its_own_words_never_the_raw_text(self):
-        gates = sorted(engine_gate_names())
-        queue = sorted((worker_failed_codes() | set(OTHER_FAILED_CODES)) - {'preview_no_build_queue'})
-        mapped, _ = run_js('MOD_GATE_CODES')
+    def test_the_build_only_list_names_real_codes_and_every_other_code_has_change_words_in_all_languages(self):
+        queue = (worker_failed_codes() | set(OTHER_FAILED_CODES)) - {'preview_no_build_queue'}
+        self.assertEqual(BUILD_ONLY - queue, set(), 'BUILD_ONLY names a code no build route sets any more')
+        aliases, _ = run_js('MOD_WORDS_AS')
+        gates, _ = run_js('MOD_GATE_CODES')
         for lang in LANGS:
-            known = ui_messages(lang)
-            for code in gates + queue:
+            words = mod_words(lang)
+            for code in sorted(change_codes()):
+                with self.subTest(lang=lang, code=code):
+                    key = aliases.get(gates.get(code, code), gates.get(code, code))
+                    self.assertIn(key, words, f'a change failing with {code} has no words in {lang}')
+
+    def test_every_change_code_reads_its_own_words_in_every_language_never_the_raw_text(self):
+        gates, _ = run_js('MOD_GATE_CODES')
+        aliases, _ = run_js('MOD_WORDS_AS')
+        for lang in LANGS:
+            words = mod_words(lang)
+            stayed, _ = run_js('t("modStayed")', lang=lang)
+            for code in sorted(change_codes()):
                 with self.subTest(lang=lang, code=code):
                     view, errors = run_js(f'modFailureView({json.dumps(failed_mod(code))})', lang=lang)
                     self.assertEqual(errors, [], f'{code} has no words')
                     for leak in ('ModelGatewayError', 'gemini', 'quality score', 'routes failed', 'valid JSON', code):
                         self.assertNotIn(leak, view['text'])
                     self.assertTrue(view['text'].rstrip().endswith('".'), view['text'])
-                    # the sentence is the code's own (a gate name through its mapping), not the default line
-                    self.assertIn(known[mapped.get(code, code)], view['text'])
+                    mapped = gates.get(code, code)
+                    self.assertIn(words[aliases.get(mapped, mapped)], view['text'])
+                    self.assertIn(stayed, view['text'])      # the site stayed as it was, nothing saved: true for every FAILED change
+
+    def test_the_words_of_a_change_name_no_machinery_and_never_say_the_site_was_built_or_saved(self):
+        for lang in LANGS:
+            for code, text in mod_words(lang).items():
+                with self.subTest(lang=lang, code=code):
+                    self.assertIsNone(MACHINERY.search(text), text)
+                    if code in GATE_CODES_WORDS:
+                        # the build's gate sentences say "the site was built (and saved)": false for a change, whose
+                        # candidate is stored only when it is ready for review
+                        self.assertIsNone(BUILT_AND_SAVED.search(text), text)
+
+    def test_a_rights_failure_tells_the_customer_to_edit_the_request_not_to_resend_it(self):
+        # the same words fail the same rights check again (modification_engine._evaluate_gates), so "try again" is wrong
+        for code in EDIT_CODES:
+            for lang, tail in (('he', 'שנו את הניסוח ולחצו על "שליחת שינוי".'), ('en', 'change it and press "Send change".'),
+                               ('ar', 'عدّلوه واضغطوا على "إرسال التغيير".')):
+                with self.subTest(code=code, lang=lang):
+                    view, _ = run_js(f'modFailureView({json.dumps(failed_mod(code))})', lang=lang)
+                    self.assertTrue(view['text'].endswith(tail), view['text'])
+        view, _ = run_js(f'modFailureView({json.dumps(failed_mod("rights"))})')
+        self.assertTrue(view['text'].endswith('שנו את הניסוח ולחצו על "שליחת שינוי".'), view['text'])
+        for code in sorted(change_codes() - EDIT_CODES - {'rights'}):
+            view, _ = run_js(f'modFailureView({json.dumps(failed_mod(code))})')
+            self.assertTrue(view['text'].endswith('כתבו את השינוי ולחצו על "שליחת שינוי".'), (code, view['text']))
 
     def test_a_failed_change_names_the_button_it_has_not_the_builds(self):
         view, _ = run_js(f'modFailureView({json.dumps(failed_mod("worker_lost"))})')
@@ -102,21 +165,33 @@ class AFailedChangeIsSaidInTheCustomersWords(unittest.TestCase):
 
     def test_not_charged_is_said_only_when_the_record_says_so(self):
         released, _ = run_js(f'modFailureView({json.dumps(failed_mod("worker_lost", billing="released"))})')
-        self.assertIn('הבנייה נתקעה ועצרנו אותה.', released['text'])
+        self.assertIn('הטיפול בשינוי נתקע ועצרנו אותו.', released['text'])
         self.assertIn('לא חויבתם.', released['text'])
         unknown, _ = run_js(
             f'modFailureView({json.dumps(failed_mod("provider_liability_unknown", billing="released"))})')
         self.assertNotIn('לא חויבתם.', unknown['text'])
         self.assertIn('עוד לא ידוע אם חויבתם', unknown['text'])
 
-    def test_an_unknown_code_fails_loudly_and_still_never_shows_the_raw_text(self):
-        for code in ('a_code_nobody_wrote_words_for', None, 'quality '):
+    def test_an_unknown_code_fails_loudly_once_and_still_never_shows_the_raw_text(self):
+        for code in ('a_code_nobody_wrote_words_for', None, 'quality ', *sorted(BUILD_ONLY)):
             with self.subTest(code=code):
                 view, errors = run_js(f'modFailureView({json.dumps(failed_mod(code))})')
                 self.assertEqual(len(errors), 1, errors)
                 self.assertIn('no customer words for failure code', errors[0])
-                self.assertIn('הבנייה לא הצליחה בגלל תקלה אצלנו.', view['text'])
+                self.assertIn('השינוי לא הצליח בגלל תקלה אצלנו.', view['text'])
+                self.assertIn('האתר נשאר כמו שהיה', view['text'])
                 self.assertNotIn('ModelGatewayError', view['text'])
+
+    def test_the_same_unknown_code_is_logged_once_not_on_every_render(self):
+        bad = json.dumps(failed_mod('a_code_nobody_wrote_words_for'))
+        _, errors = run_js(f'[modFailureView({bad}), modFailureView({bad}), modFailureView({bad})]')
+        self.assertEqual(len(errors), 1, errors)
+        other = json.dumps(failed_mod('another_code_nobody_wrote_words_for'))
+        _, errors = run_js(f'[modFailureView({bad}), modFailureView({other}), modFailureView({bad})]')
+        self.assertEqual(len(errors), 2, errors)
+        build = json.dumps({'status': 'failed', 'error_code': 'a_code_nobody_wrote_words_for', 'error_message': 'x'})
+        _, errors = run_js(f'[friendlyError({build}), friendlyError({build})]')
+        self.assertEqual(len(errors), 1, errors)
 
     def test_a_failed_build_with_an_unknown_code_is_loud_too(self):
         text, errors = run_js(
@@ -126,13 +201,65 @@ class AFailedChangeIsSaidInTheCustomersWords(unittest.TestCase):
         _, errors = run_js('friendlyError({status: "failed", error_code: "worker_lost", error_message: "x"})')
         self.assertEqual(errors, [])
 
-    def test_renderMod_uses_it_for_failed_changes_and_only_the_owner_sees_the_raw_text(self):
+    def test_a_clarification_or_a_conflict_reads_fixed_words_and_the_classifiers_reason_is_the_owners(self):
+        # ChangeClassifierAgent's reason is a model's free text (autonomous_agents._CHANGE_SYSTEM asks for "reason" and
+        # nothing about who reads it): it can name acceptance ids and category names
+        reason = 'category ambiguous: acceptance_ids A3, R7 conflict with system_bug'
+        for status in ('NEEDS_CLARIFICATION', 'CLARIFICATION_REQUIRED', 'CONFLICT'):
+            for lang in LANGS:
+                with self.subTest(status=status, lang=lang):
+                    view, errors = run_js(
+                        f'modOutcomeView({json.dumps({"status": status, "classification_reason": reason})})', lang=lang)
+                    self.assertEqual(errors, [])
+                    for leak in ('acceptance_ids', 'A3', 'system_bug', 'ambiguous'):
+                        self.assertNotIn(leak, view['text'])
+                    self.assertIn(reason, view['raw'])
+                    self.assertTrue(view['text'].rstrip().endswith('".'), view['text'])
+        view, _ = run_js('modOutcomeView({status: "ERROR"})')
+        self.assertNotIn('ERROR', view['text'])
+
+    def test_renderMod_and_the_visual_editor_use_it_and_only_the_owner_sees_the_raw_text(self):
         source = APP.read_text(encoding='utf-8')
         body = source[source.index('function renderMod'):]
         body = body[:body.index('box.replaceChildren(...kids)')]
-        self.assertRegex(body, r"m\.status === 'FAILED'\) \{\s*const mv = modFailureView\(m\)")
+        self.assertRegex(body, r"const mv = modOutcomeView\(m\)")
         self.assertRegex(body, r"ownerView\(\) && mv\.raw")
-        self.assertNotRegex(body, r"\['FAILED', 'ERROR'")        # FAILED is not in the raw-text list any more
+        self.assertNotIn('m.classification_reason', body)
+        self.assertNotRegex(body, r"error_message \|\|")
+        edit = (ROOT / 'omni_prod' / 'assets' / 'visual-edit.js').read_text(encoding='utf-8')
+        self.assertIn('modOutcomeView(m)', edit)
+        self.assertNotIn('m.classification_reason', edit)
+        self.assertNotRegex(edit, r"m\.error_message \|\|")
+
+
+class ARepairThatChangedNothingIsSaidWithItsOwnCode(unittest.TestCase):
+    """Review of #574 (S2): the engine fails a free repair whose candidate is the unchanged original while every gate
+    passed (modification_engine.propose). The worker wrote error_code and error_message as None."""
+
+    def run_unchanged(self):
+        from tests.test_m4_worker import ModHarness
+        h = ModHarness(category='missing_requirement', acceptance_ids=('A1',), repo={'app.py': 'WORKING'})
+        return h, h.run()
+
+    def test_the_real_engine_path_writes_a_code_and_a_message(self):
+        h, status = self.run_unchanged()
+        self.assertEqual(status, 'FAILED')
+        f = h.jobs.final
+        self.assertEqual(f['error_code'], NO_CHANGE_PRODUCED)
+        self.assertIn('unchanged', f['error_message'])
+        self.assertIsNone(f['candidate_repository'])
+
+    def test_the_code_has_words_in_every_language_and_the_customer_reads_them(self):
+        for lang, word in (('he', 'שום הבדל'), ('en', 'no difference'), ('ar', 'أي فرق')):
+            view, errors = run_js(f'modFailureView({json.dumps(failed_mod(NO_CHANGE_PRODUCED))})', lang=lang)
+            self.assertEqual(errors, [])
+            self.assertIn(word, view['text'])
+
+    def test_a_gate_failure_still_carries_its_gate_name(self):
+        from tests.test_m4_worker import ModHarness
+        h = ModHarness(category='missing_requirement', quality_ok=False)
+        self.assertEqual(h.run(), 'FAILED')
+        self.assertEqual(h.jobs.final['error_code'], 'quality')
 
 
 class TheCatchAllIsNotSilent(unittest.TestCase):

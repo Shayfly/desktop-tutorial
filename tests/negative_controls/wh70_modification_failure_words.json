@@ -2,7 +2,9 @@
  "pr": "wh70-modification-failure-words",
  "sha256": [
   "tests/test_modification_failure_words.py",
+  "tests/test_modification_failure_screen.py",
   "omni_prod/assets/app.js",
+  "omni_prod/assets/visual-edit.js",
   "omni_prod/worker_tasks.py"
  ],
  "controls": [
@@ -12,7 +14,7 @@
    "mutations": [
     {
      "file": "omni_prod/assets/app.js",
-     "old": "  const code = Object.prototype.hasOwnProperty.call(MOD_GATE_CODES, m.error_code) ? MOD_GATE_CODES[m.error_code] : m.error_code;\n",
+     "old": "  const code = own.call(MOD_GATE_CODES, m.error_code) ? MOD_GATE_CODES[m.error_code] : m.error_code;\n",
      "new": "  const code = m.error_code;\n"
     }
    ],
@@ -20,7 +22,8 @@
     "tests/test_modification_failure_words.py"
    ],
    "expect_failed": [
-    "test_every_gate_and_every_queue_failure_of_a_change_reads_its_own_words_never_the_raw_text"
+    "test_a_rights_failure_tells_the_customer_to_edit_the_request_not_to_resend_it",
+    "test_every_change_code_reads_its_own_words_in_every_language_never_the_raw_text"
    ]
   },
   {
@@ -29,7 +32,7 @@
    "mutations": [
     {
      "file": "omni_prod/assets/app.js",
-     "old": "  if (!known) console.error(`friendlyError: no customer words for failure code ${JSON.stringify(b.error_code)}`);\n",
+     "old": "  if (!known) noWordsFor('friendlyError', b.error_code);\n",
      "new": ""
     }
    ],
@@ -37,8 +40,8 @@
     "tests/test_modification_failure_words.py"
    ],
    "expect_failed": [
-    "test_an_unknown_code_fails_loudly_and_still_never_shows_the_raw_text",
-    "test_a_failed_build_with_an_unknown_code_is_loud_too"
+    "test_a_failed_build_with_an_unknown_code_is_loud_too",
+    "test_the_same_unknown_code_is_logged_once_not_on_every_render"
    ]
   },
   {
@@ -47,7 +50,7 @@
    "mutations": [
     {
      "file": "omni_prod/assets/app.js",
-     "old": "    const mv = modFailureView(m);\n",
+     "old": "    const mv = modOutcomeView(m);\n",
      "new": "    const mv = { text: m.error_message, raw: '' };\n"
     }
    ],
@@ -55,7 +58,7 @@
     "tests/test_modification_failure_words.py"
    ],
    "expect_failed": [
-    "test_renderMod_uses_it_for_failed_changes_and_only_the_owner_sees_the_raw_text"
+    "test_renderMod_and_the_visual_editor_use_it_and_only_the_owner_sees_the_raw_text"
    ]
   },
   {
@@ -72,7 +75,7 @@
     "tests/test_modification_failure_words.py"
    ],
    "expect_failed": [
-    "test_renderMod_uses_it_for_failed_changes_and_only_the_owner_sees_the_raw_text"
+    "test_renderMod_and_the_visual_editor_use_it_and_only_the_owner_sees_the_raw_text"
    ]
   },
   {
@@ -81,7 +84,7 @@
    "mutations": [
     {
      "file": "omni_prod/assets/app.js",
-     "old": "t('modFailNext')(t('modifySend'))",
+     "old": "t('modFailNext')[action](t('modifySend'))",
      "new": "t('failNext').retry(t('actRetryBuild'))"
     }
    ],
@@ -89,7 +92,8 @@
     "tests/test_modification_failure_words.py"
    ],
    "expect_failed": [
-    "test_a_failed_change_names_the_button_it_has_not_the_builds"
+    "test_a_failed_change_names_the_button_it_has_not_the_builds",
+    "test_a_rights_failure_tells_the_customer_to_edit_the_request_not_to_resend_it"
    ]
   },
   {
@@ -107,6 +111,191 @@
    ],
    "expect_failed": [
     "test_an_exception_with_no_code_of_its_own_is_named_in_the_log"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "S4: an unknown code is logged on every render and poll, not once per code",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  if (LOGGED_NO_WORDS.has(key)) return;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_words.py"
+   ],
+   "expect_failed": [
+    "test_the_same_unknown_code_is_logged_once_not_on_every_render"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "S1: a rights failure of a change says 'try again' (the same words fail the same check) instead of 'edit the request'",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "rights_gate_not_clear: 'edit', no_change_produced: 'edit' };",
+     "new": "no_change_produced: 'edit' };"
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_words.py"
+   ],
+   "expect_failed": [
+    "test_a_rights_failure_tells_the_customer_to_edit_the_request_not_to_resend_it"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "S1: a failed change no longer says the site stayed as it was and nothing was saved",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "notChargedFor(code, m.evidence) ? t('failNotCharged') : '', t('modStayed'),\n",
+     "new": "notChargedFor(code, m.evidence) ? t('failNotCharged') : '',\n"
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_words.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_code_fails_loudly_once_and_still_never_shows_the_raw_text",
+    "test_every_change_code_reads_its_own_words_in_every_language_never_the_raw_text"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "S1: a failed change reuses the build's sentences ('The site was built and saved ...') instead of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  const words = t('modErrCodes') || {};\n",
+     "new": "  const words = t('errCodes') || {};\n"
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_words.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_code_fails_loudly_once_and_still_never_shows_the_raw_text",
+    "test_every_change_code_reads_its_own_words_in_every_language_never_the_raw_text",
+    "test_not_charged_is_said_only_when_the_record_says_so",
+    "test_the_code_has_words_in_every_language_and_the_customer_reads_them"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "S2: a free repair that changed nothing is written with no code and no message again",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        error_code, error_message = NO_CHANGE_PRODUCED, NO_CHANGE_PRODUCED_MESSAGE\n",
+     "new": "        error_code, error_message = None, None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_words.py"
+   ],
+   "expect_failed": [
+    "test_the_real_engine_path_writes_a_code_and_a_message"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "S5: the classifier model's own reason is shown to the customer as the clarification text",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "return { text: t('modNeedsClarity')(t('modifySend')), raw:",
+     "new": "return { text: m.classification_reason, raw:"
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_words.py"
+   ],
+   "expect_failed": [
+    "test_a_clarification_or_a_conflict_reads_fixed_words_and_the_classifiers_reason_is_the_owners"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "S1: the visual editor prints the engine's raw message to the customer again",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "      kids.push(h('p', { class: 'msg' }, t('edFailed') + mv.text));",
+     "new": "      kids.push(h('p', { class: 'msg' }, t('edFailed') + (m.error_message || mv.text)));"
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_words.py"
+   ],
+   "expect_failed": [
+    "test_renderMod_and_the_visual_editor_use_it_and_only_the_owner_sees_the_raw_text"
+   ]
+  },
+  {
+   "id": "NCB1",
+   "what": "S3 (browser): renderMod shows the engine's raw message to every customer",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "    kids.push(h('p', { class: 'msg' }, t('modFailed') + mv.text));",
+     "new": "    kids.push(h('p', { class: 'msg' }, t('modFailed') + (m.error_message || mv.text)));"
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_screen.py"
+   ],
+   "expect_failed": [
+    "test_a_customer_never_reads_the_raw_text_or_the_technical_block_of_a_failed_change",
+    "test_the_customer_reads_the_changes_own_words_and_that_the_site_stayed_as_it_was"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB2",
+   "what": "S3 (browser): renderMod shows the technical block to every customer",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if (ownerView() && mv.raw)",
+     "new": "if (mv.raw)"
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_screen.py"
+   ],
+   "expect_failed": [
+    "test_a_customer_never_reads_the_raw_text_or_the_technical_block_of_a_failed_change",
+    "test_a_clarification_and_a_conflict_show_fixed_words_to_a_customer_and_the_reason_to_the_owner"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB3",
+   "what": "S5 (browser): the classifier's reason is the customer's clarification text",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "return { text: t('modNeedsClarity')(t('modifySend')), raw:",
+     "new": "return { text: m.classification_reason, raw:"
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_screen.py"
+   ],
+   "expect_failed": [
+    "test_a_clarification_and_a_conflict_show_fixed_words_to_a_customer_and_the_reason_to_the_owner"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]
