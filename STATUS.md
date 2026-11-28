@@ -1,23 +1,68 @@
-# 2026-11-28 — Warehouse 131, publish to a real address, slice 1 (content sites): built and tested locally; OFF, NOT live (Claude Code; branch `claude/practical-hopper-oi3qj2-wh131`, pushed, NO PR)
+# 2026-11-28 — Warehouse 131, publish to a real address, slice 1 (content sites): built and tested locally; OFF, NOT live (Claude Code; PR #577, branch `claude/practical-hopper-oi3qj2-wh131`)
 
 - **What exists now:** `omni_prod/site_publish/` (snapshot by hash, one live pointer, live check, unpublish, the customer's
-  sentences), `omni_prod/sites_app.py` (the public app for a separate sites project), three owner routes in the control plane
-  (`GET .../site`, `POST .../site/publish`, `POST .../site/unpublish`), migration `051_published_sites.sql` with its down file.
-  Everything answers 503 with the NAMES of what is missing unless `OMNI_SITE_PUBLISH`, `OMNI_SITES_DOMAIN` and the object store
-  (`OMNI_S3_*`, the one the workspace already uses) are set. No new provider, no spend, no payment code.
-- **Verified locally (real PostgreSQL 16, throw-away database; real content-route repository from the law-firm production row):**
-  `tests/test_site_publish.py` 25 passed; `tests/test_site_publish_pg.py` 30 passed; `tests/test_site_publish_routes_pg.py` 7 passed
-  (real app, real accounts, real approval row); `tests/test_site_publish_migration_pg.py` 4 passed; tenant matrix for the three
-  routes 15 passed. Controls `site_publish` 16/16 and `site_publish_pg` 22/22 (`NC_ENV=pg`), including the four mutations of
-  item 131: served files differ from the approved (SP1, SP20, SP21, SP22, SP26), a failed publish reported as success (SP23,
-  SP24, SP34, SP35), a new publish breaks the previous address (SP24, SP25, SP26, SP27), unpublish leaves the page live (SP28).
+  sentences in Hebrew, English and Arabic, the takedown of a deleted customer's site), `omni_prod/sites_app.py` (the public app for
+  a separate sites project), three owner routes in the control plane (`GET .../site`, `POST .../site/publish`,
+  `POST .../site/unpublish`), migration `051_published_sites.sql` with its down file. Everything answers 503 with the NAMES of what
+  is missing unless `OMNI_SITE_PUBLISH`, `OMNI_SITES_DOMAIN` and the object store (`OMNI_S3_*`, the one the workspace already
+  uses) are set. No new provider, no spend, no payment code. The flag is off by default.
+- **Pre-merge review fixes (2026-11-28), each with a test on real PostgreSQL and a control:**
+  1. *A deleted customer's site stayed public and could not be taken down* (`_owner()` raised `ProjectLifecycleError` = 500; `serve`
+     read only the site's own row). Now two guards, neither alone: (a) deleting a project (`soft_delete`) or marking an account
+     `DELETION_PENDING`/`DELETED` (`set_account_status`) takes its live sites offline IN THE SAME TRANSACTION
+     (`site_publish/takedown.py`); (b) the public app serves a site only while its project row exists, is not deleted and belongs to the
+     account, and the account is `ACTIVE`/`PENDING_VERIFICATION`/`SUSPENDED` (`store.site_for_serving`: a missing row or an unknown status
+     is 410, never served). The routes answer 410 `project_gone` / 409 `project_archived` in the customer's words, never 500.
+     Lifecycle rule instead of a foreign key on `published_sites.owner_project_id` (the customer's `prj_...` id; `project_id` is the
+     workspace's hashed key): a project is soft-deleted, so a foreign key would not see it, and a hard purge must not be blocked by a
+     public page. The takedown keeps the name with the site (nobody else can take a deleted customer's address).
+  2. *The sites domain could share a site with the platform* (session fixation by a sibling subdomain). `config.load` refuses, loudly,
+     a domain that equals, is a parent or child of, or shares a registrable domain with any host of `OMNI_ALLOWED_ORIGINS`,
+     `OMNI_PUBLIC_BASE_URL`, `PREVIEW_DOMAIN_TEMPLATE`, `VERCEL_URL`, `VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_BRANCH_URL`, and a bare
+     public suffix. **`config.PUBLIC_SUFFIXES` is a small explicit list, NOT the Public Suffix List** (no network lookup, no vendored
+     copy): a suffix not on it is read as one label, which refuses more, never less. Every answer carries `X-Frame-Options: DENY` and a
+     `Content-Security-Policy` (`serve.PAGE_CSP`): the page's own inline CSS/JS run (`'unsafe-inline'`, the generated pages need it),
+     fonts/styles/scripts/images from https, `connect-src 'none'`, `object-src 'none'`, `base-uri 'self'`, forms only to https, and
+     `frame-ancestors 'none'`. A page whose script calls `fetch`/XHR is already refused by the snapshot
+     (`page_sends_data`), so `connect-src 'none'` costs no accepted page its function; a plain `http://` resource is not refused by the
+     snapshot (the browser blocks it as mixed content on https; not changed here).
+  3. *"The public app has no account data" was false.* It connected with the full `OMNI_DATABASE_URL` and the workspace's read/write
+     `OMNI_S3_*` key. The claim is corrected (docstrings, the spec). Nothing in credentials or infrastructure changed: the app can now
+     take `OMNI_SITES_DATABASE_URL` and `OMNI_SITES_S3_ACCESS_KEY`/`OMNI_SITES_S3_SECRET_KEY` (optional; a half pair is an error),
+     falls back to the full ones and logs `SITES APP: ... FULL ... credentials` at startup. **Required before the flag goes on (the
+     owner creates them; not done here):** a database role with `SELECT` on `published_sites` and `site_releases` only (the two tables
+     the public app reads; `site_reserved_names` and `site_events` are not read by it) plus column `SELECT` on
+     `creator_projects(id, owner_id, deleted_at)` and `creator_accounts(id, account_status)`, and a read-only object-store key scoped to
+     `sites/`.
+  4. *Live check against a caching CDN:* `serve` sends `s-maxage=30`; the check fetched the same URL for every release, so a republish
+     inside the window could read the previous release's bytes, revert, and tell the customer it failed. Each URL of the check now
+     carries `?release=<id>`; `serve` ignores the query. Tested with a CDN double that caches by full URL. Not tested against a real CDN.
+  5. *Every refusal said "a site that keeps visitors' details".* Each `Ineligible` code has its own true sentence naming the file or
+     reference at fault, in Hebrew, English and Arabic (every code in `words.WORDS` has all three). A key over 200 characters is
+     `request_invalid`; a taken name with no free neighbour is `name_taken_none` (no "The closest free one:").
+  6. *Migration 051 (not applied anywhere, so corrected in place; new sha256 `8cd88ab084d8f1b6a1708ece709f4d384a9aa25e402ffb9d5ac74e50af45859b`):*
+     the foreign-key check looked the constraint up by name in the whole database (`AND conrelid = 'published_sites'::regclass` now),
+     proven by applying the file in a second schema; the down file is run as it is, its own `DELETE FROM schema_migrations` included;
+     `owner_project_id` and two lookup indexes; the look-alikes `l48ai`, `i48ai`, `one48ai` are reserved. Bootstrap regenerated.
+  7. *Nits:* a release a killed request left PENDING/READY expires after `store.STALE_AFTER_S` (600 s) as FAILED `abandoned` (if the
+     pointer was already on it, it goes back to the previous LIVE release, or the site is taken down); the sites app answers 503, not 500,
+     for a missing migration 051, an unknown flag value and a shared sites domain; `label_of` reads a trailing dot and a port; `serve`
+     logs a store failure (type and traceback) before its 502.
+- **Verified locally (real PostgreSQL 16, throw-away database on /dev/shm; real content-route repository from the law-firm production
+  row):** `tests/test_site_publish.py` 44 passed; `tests/test_site_publish_pg.py` 46 passed; `tests/test_site_publish_routes_pg.py` 12
+  passed (real app, real accounts, real approval row, project and account deletion through the real routes);
+  `tests/test_site_publish_migration_pg.py` 7 passed. Tenant matrix: the 15 cases of the three routes (another account in 2 modes,
+  anonymous, 2 forged tokens, per route) passed, not "15/15 owner cases". Controls: see the report of the head SHA (`site_publish`
+  29, `site_publish_pg` 50).
 - **Not live, said:** migration 051 is NOT applied to any shared database (CLAUDE.md section 5; the owner's approval first), and
-  `REQUIRED_MIGRATION` is now 50, so the deployment check reports MIGRATIONS_PENDING until it is. No sites project, no sites
-  domain, no certificate exists: acceptance 1 ("answers 200 from outside") is proven only through the real `serve()` function
-  and the live check, never over the internet; the real `fetch_https` is tested for its refusal of http only.
-- **Not built (see the report of this branch):** the customer's button in `app.js` and the three strings it must replace; the
-  two-reads and running-program checks of tier A (the content route's page is read from files); the truth, rights, contact,
-  accessibility and privacy gates of the spec's 4.1 (only the secrets gate runs); suspension routes; cache purge at a real CDN.
+  `REQUIRED_MIGRATION` is now 51, so the deployment check reports MIGRATIONS_PENDING until it is. No sites project, no sites domain,
+  no certificate, no read-only role or key exists: acceptance 1 ("answers 200 from outside") is proven only through the real `serve()`
+  function and the live check, never over the internet; the real `fetch_https` is tested for its refusal of http only.
+- **Not in this slice (said, not built):** the customer's button in `app.js` and the three strings it must replace; the two-reads and
+  running-program checks of tier A (the content route's page is read from files); the truth, rights, contact, accessibility and privacy
+  gates of the spec's 4.1 (only the secrets gate runs); suspension routes; cache purge at a real CDN; **the protected-brands list**
+  (names such as other companies' brands; only the platform's own name and its look-alikes are reserved) and **the "report this site"
+  line** on a published page (abuse intake). Both are required before the flag goes on for customers.
 
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
 

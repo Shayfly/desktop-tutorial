@@ -190,3 +190,83 @@ def test_a_version_of_another_project_is_not_publishable_and_another_account_get
                  lambda: b.browser.post(f'/api/v28/projects/{a.project}/site/publish', json={'version_id': foreign, 'name': 'abc-def'})):
         assert call().status_code == 403
     assert TestClient(served.app, base_url=ORIGIN).get(f'/api/v28/projects/{a.project}/site').status_code in (401, 403)
+
+
+# ---- review 2026-11-28, finding 1: a deleted customer's site goes down and cannot be left up --------------------------------
+def _published(on, name_prefix):
+    bucket, store = on
+    c = Customer(name_prefix)
+    name = f'{name_prefix}-{uuid.uuid4().hex[:10]}'
+    r = c.post('/publish', json={'version_id': c.version(content_repository()), 'name': name})
+    assert r.status_code == 200, r.text[:300]
+    assert serve.serve(store, bucket, f'{name}.{DOMAIN}', '/', DOMAIN)[0] == 200
+    return c, name, bucket, store
+
+
+def test_deleting_the_project_takes_the_site_down_and_unpublish_after_it_is_a_clean_4xx(world, on):
+    c, name, bucket, store = _published(on, 'del')
+    deleted = c.browser.delete(f'/api/v28/projects/{c.project}')
+    assert deleted.status_code == 202, deleted.text[:300]
+    status, headers, _ = serve.serve(store, bucket, f'{name}.{DOMAIN}', '/', DOMAIN)
+    assert status in (404, 410) and headers['Cache-Control'] == 'no-store'            # the address no longer answers 200
+    for call in (lambda: c.post('/unpublish'), lambda: c.get(), lambda: c.post('/publish', json={'version_id': 'x', 'name': name})):
+        r = call()
+        assert 400 <= r.status_code < 500, (r.status_code, r.text[:200])               # never a 500
+        detail = r.json()['detail']
+        assert detail['error'] == 'project_gone' and detail['message'] and detail['message_en'] and detail['message_ar']
+    with IA._v28_pool.connection() as conn:                                            # and the site's own row says it is down
+        state, live_id = conn.execute('SELECT state, live_release_id FROM published_sites WHERE name = %s', (name,)).fetchone()
+    assert (state, live_id) == ('unpublished', None)
+
+
+def test_deleting_the_account_takes_the_site_down_and_the_old_session_cannot_publish(world, on):
+    c, name, bucket, store = _published(on, 'acct')
+    r = c.browser.post('/api/v28/auth/account-deletion')
+    assert r.status_code == 202, r.text[:300]
+    status, headers, _ = serve.serve(store, bucket, f'{name}.{DOMAIN}', '/', DOMAIN)
+    assert status in (404, 410) and headers['Cache-Control'] == 'no-store'
+    with IA._v28_pool.connection() as conn:
+        state, live_id = conn.execute('SELECT state, live_release_id FROM published_sites WHERE name = %s', (name,)).fetchone()
+        gone_actor = conn.execute("SELECT actor FROM site_events WHERE kind = 'unpublished' AND site_id = "
+                                  "(SELECT id FROM published_sites WHERE name = %s)", (name,)).fetchone()[0]
+    assert (state, live_id, gone_actor) == ('unpublished', None, 'system:account_deleted')
+    assert 400 <= c.post('/unpublish').status_code < 500                               # the session was revoked: a clean refusal
+
+
+def test_an_archived_project_gets_a_clean_409_in_the_customers_words(world, on):
+    c, name, bucket, store = _published(on, 'arch')
+    assert c.browser.post(f'/api/v28/projects/{c.project}/archive').status_code in (200, 202)
+    r = c.post('/unpublish')
+    assert r.status_code == 409 and r.json()['detail']['error'] == 'project_archived' and r.json()['detail']['message_ar']
+    assert serve.serve(store, bucket, f'{name}.{DOMAIN}', '/', DOMAIN)[0] == 200       # archiving is not deleting: the site stays up
+
+
+def test_the_public_app_answers_410_for_a_deleted_customer_over_http(world, on):
+    from omni_prod import sites_app
+    c, name, bucket, store = _published(on, 'http')
+    sites_app._state.clear()
+    sites_app._state.update(store=store, objects=bucket, domain=DOMAIN)
+    try:
+        client = TestClient(sites_app.app)
+        assert client.get('/', headers={'host': f'{name}.{DOMAIN}'}).status_code == 200
+        with IA._v28_pool.connection() as conn:                                        # the second guard alone: no hook, plain SQL
+            conn.execute('UPDATE creator_projects SET deleted_at = now() WHERE id = %s', (c.project,))
+        r = client.get('/', headers={'host': f'{name}.{DOMAIN}'})
+        assert r.status_code == 410 and r.headers['cache-control'] == 'no-store' and r.headers['x-frame-options'] == 'DENY'
+    finally:
+        sites_app._state.clear()
+
+
+def test_on_a_server_without_durable_storage_every_site_route_refuses_and_writes_nothing(world, on, monkeypatch):
+    """The site tables are the only record of what is live: a server that keeps its state in memory must refuse, not publish
+    into a database it was not configured to use (_require_durable_backend('Publishing'))."""
+    a = world['A']
+    version = a.version(content_repository(title_suffix=' memory'))
+    name = f'mem-{uuid.uuid4().hex[:10]}'
+    monkeypatch.setenv('OMNI_CREATOR_PERSISTENCE', 'memory')
+    for call in (lambda: a.get(), lambda: a.post('/publish', json={'version_id': version, 'name': name}),
+                 lambda: a.post('/unpublish')):
+        r = call()
+        assert r.status_code == 503 and 'Publishing requires OMNI_CREATOR_PERSISTENCE=postgres' in r.text, r.text[:200]
+    with IA._v28_pool.connection() as conn:
+        assert conn.execute('SELECT count(*) FROM published_sites WHERE name = %s', (name,)).fetchone()[0] == 0

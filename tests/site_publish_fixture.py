@@ -77,3 +77,33 @@ class Outside:
         if status == 200 and path in self.wrong:
             body = self.wrong[path]
         return status, body
+
+
+class CachingEdge(Outside):
+    """A CDN in front of the public address (the way Vercel's, Cloudflare's and CloudFront's behave by default): it caches a 200
+    by its FULL URL, query string included, for as long as the response's `s-maxage` says, and the test clock does not move,
+    so a cached answer stays for the whole test (the 30 s window). A refusal (`no-store`) is never cached. The origin is the
+    real serve()."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.cache: dict[str, tuple[int, bytes]] = {}
+        self.hits = 0
+
+    def __call__(self, url: str):
+        from omni_prod.site_publish import serve
+        if url in self.cache:
+            self.hits += 1
+            self.asked.append(url)
+            return self.cache[url]
+        parts = urlsplit(url)
+        status, headers, body = serve.serve(self.store, self.bucket, parts.netloc, parts.path + ('?' + parts.query if parts.query else ''),
+                                            self.domain)
+        self.asked.append(url)
+        if status == 200 and 's-maxage=' in headers.get('Cache-Control', '') and 'no-store' not in headers['Cache-Control']:
+            self.cache[url] = (status, body)
+        return status, body
+
+    def warm(self, url: str):
+        """A visitor (or a previous check) fetched this URL a moment ago."""
+        return self(url)
