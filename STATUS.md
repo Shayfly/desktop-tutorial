@@ -1,3 +1,24 @@
+# 2026-11-28 — Warehouse 131, publish to a real address, slice 1 (content sites): built and tested locally; OFF, NOT live (Claude Code; branch `claude/practical-hopper-oi3qj2-wh131`, pushed, NO PR)
+
+- **What exists now:** `omni_prod/site_publish/` (snapshot by hash, one live pointer, live check, unpublish, the customer's
+  sentences), `omni_prod/sites_app.py` (the public app for a separate sites project), three owner routes in the control plane
+  (`GET .../site`, `POST .../site/publish`, `POST .../site/unpublish`), migration `050_published_sites.sql` with its down file.
+  Everything answers 503 with the NAMES of what is missing unless `OMNI_SITE_PUBLISH`, `OMNI_SITES_DOMAIN` and the object store
+  (`OMNI_S3_*`, the one the workspace already uses) are set. No new provider, no spend, no payment code.
+- **Verified locally (real PostgreSQL 16, throw-away database; real content-route repository from the law-firm production row):**
+  `tests/test_site_publish.py` 25 passed; `tests/test_site_publish_pg.py` 30 passed; `tests/test_site_publish_routes_pg.py` 7 passed
+  (real app, real accounts, real approval row); `tests/test_site_publish_migration_pg.py` 4 passed; tenant matrix for the three
+  routes 15 passed. Controls `site_publish` 16/16 and `site_publish_pg` 22/22 (`NC_ENV=pg`), including the four mutations of
+  item 131: served files differ from the approved (SP1, SP20, SP21, SP22, SP26), a failed publish reported as success (SP23,
+  SP24, SP34, SP35), a new publish breaks the previous address (SP24, SP25, SP26, SP27), unpublish leaves the page live (SP28).
+- **Not live, said:** migration 050 is NOT applied to any shared database (CLAUDE.md section 5; the owner's approval first), and
+  `REQUIRED_MIGRATION` is now 50, so the deployment check reports MIGRATIONS_PENDING until it is. No sites project, no sites
+  domain, no certificate exists: acceptance 1 ("answers 200 from outside") is proven only through the real `serve()` function
+  and the live check, never over the internet; the real `fetch_https` is tested for its refusal of http only.
+- **Not built (see the report of this branch):** the customer's button in `app.js` and the three strings it must replace; the
+  two-reads and running-program checks of tier A (the content route's page is read from files); the truth, rights, contact,
+  accessibility and privacy gates of the spec's 4.1 (only the secrets gate runs); suspension routes; cache purge at a real CDN.
+
 # 2026-11-27 — A requested rehearsal option that the worker ignored is now a red run (Claude Code; branch `claude/practical-hopper-oi3qj2-wh117-loud`, pushed, NO PR)
 
 - **Root cause (run 46005664127, job 140528059099):** the workflow printed `image=customer_photo account=none` and the build
