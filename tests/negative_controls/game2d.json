@@ -553,14 +553,15 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "        if plan.get('executable') and not fresh.get('executable'):\n            plan = fresh",
-     "new": "        if False:  # NEGATIVE CONTROL\n            plan = fresh"
+     "old": "            plan = fresh\n            if fresh.get('executable'):",
+     "new": "            pass  # NEGATIVE CONTROL\n            if fresh.get('executable'):"
     }
    ],
    "targets": [
     "tests/test_game_planner_rollout.py"
    ],
    "expect_failed": [
+    "test_a_plan_saved_while_the_rollout_was_closed_does_not_refuse_once_it_opens",
     "test_a_plan_saved_while_the_rollout_was_open_is_not_admitted_once_it_closes"
    ]
   },
