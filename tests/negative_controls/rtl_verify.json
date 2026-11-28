@@ -1,0 +1,599 @@
+{
+ "pr": "rtl-verify",
+ "sha256": [
+  "tests/test_rtl_verify.py",
+  "tests/fixtures/rtl_verify/hebrew_components.html",
+  "tests/fixtures/rtl_verify/arabic_clinic.html"
+ ],
+ "controls": [
+  {
+   "id": "RTL1",
+   "what": "the order numbers are DRAWN in is no longer measured: the butcher's \"07:00-19:00\" shown as \"19:00-07:00\" passes",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "a.left > z.left + 0.5) add('RTL_NUMBER_REVERSED'",
+     "new": "a.left > z.left + 1e9) add('RTL_NUMBER_REVERSED'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_numbers",
+    "tests/test_rtl_verify.py::CleanPagesHaveNoFindings::test_the_butcher_page_as_it_was_served_is_caught_and_its_fixed_form_is_not",
+    "tests/test_rtl_verify.py::TheGateInTheEngine"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_block_fails_the_build_with_one_failure_per_code_in_the_customers_words",
+    "test_the_butcher_page_as_it_was_served_is_caught_and_its_fixed_form_is_not",
+    "test_the_numbers",
+    "test_warn_records_the_findings_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "RTL2",
+   "what": "the comparison is flipped: a number that reads in order is called reversed (a clean page is blamed)",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "a.left > z.left + 0.5) add('RTL_NUMBER_REVERSED'",
+     "new": "a.left < z.left - 0.5) add('RTL_NUMBER_REVERSED'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_numbers",
+    "tests/test_rtl_verify.py::CleanPagesHaveNoFindings::test_a_clean_hebrew_page_and_a_clean_arabic_page_have_none",
+    "tests/test_rtl_verify.py::CleanPagesHaveNoFindings::test_the_butcher_page_as_it_was_served_is_caught_and_its_fixed_form_is_not"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_butcher_page_as_it_was_served_is_caught_and_its_fixed_form_is_not",
+    "test_the_numbers"
+   ]
+  },
+  {
+   "id": "RTL3",
+   "what": "a page served left-to-right is not noticed (the document direction is never read)",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (cs(doc).direction !== 'rtl') add('RTL_DOC_DIR'",
+     "new": "if (false) add('RTL_DOC_DIR'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_document"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_document"
+   ]
+  },
+  {
+   "id": "RTL4",
+   "what": "the document language is never compared with the language of the text",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "else if (!(mixed ? (langOk('hebrew') || langOk('arabic')) : langOk(script))) add('RTL_DOC_LANG'",
+     "new": "else if (false) add('RTL_DOC_LANG'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_document"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_document"
+   ]
+  },
+  {
+   "id": "RTL5",
+   "what": "Hebrew or Arabic text laid out left-to-right is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (s.direction !== 'rtl') add('RTL_BLOCK_LTR'",
+     "new": "if (false) add('RTL_BLOCK_LTR'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_text_blocks"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_text_blocks"
+   ]
+  },
+  {
+   "id": "RTL6",
+   "what": "text aligned to the physical left is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "else if (s.textAlign === 'left') add('RTL_TEXT_ALIGN', topWhile",
+     "new": "else if (s.textAlign === 'never') add('RTL_TEXT_ALIGN', topWhile"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_text_blocks"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_text_blocks"
+   ]
+  },
+  {
+   "id": "RTL7",
+   "what": "a text field typed left-to-right is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "else if (s.direction !== 'rtl') add('RTL_FIELD_DIR'",
+     "new": "else if (false) add('RTL_FIELD_DIR'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_forms"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_forms"
+   ]
+  },
+  {
+   "id": "RTL8",
+   "what": "a phone or email field typed right-to-left is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (s.direction !== 'ltr') add('RTL_FIELD_NOT_LTR'",
+     "new": "if (false) add('RTL_FIELD_NOT_LTR'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_forms"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_forms"
+   ]
+  },
+  {
+   "id": "RTL9",
+   "what": "a label on the wrong side of its field (beside it, or above it) is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (labelFirst ? !(lc > fc) : !(fc > lc)) add('RTL_LABEL_SIDE'",
+     "new": "if (false) add('RTL_LABEL_SIDE'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_forms"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_forms"
+   ]
+  },
+  {
+   "id": "RTL10",
+   "what": "a table whose first column is on the left is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "a.right < b.right - 1) { add('RTL_TABLE_ORDER'",
+     "new": "a.right < b.right - 1e9) { add('RTL_TABLE_ORDER'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_table_the_menu_and_the_lists"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_table_the_menu_and_the_lists"
+   ]
+  },
+  {
+   "id": "RTL11",
+   "what": "a menu in reverse order is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (!(cx[i] > cx[i + 1] - 1)) { add('RTL_NAV_ORDER'",
+     "new": "if (!(cx[i] > cx[i + 1] - 1e9)) { add('RTL_NAV_ORDER'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_table_the_menu_and_the_lists"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_table_the_menu_and_the_lists"
+   ]
+  },
+  {
+   "id": "RTL12",
+   "what": "bullets on the left of a list are not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (parseFloat(s.paddingLeft) > parseFloat(s.paddingRight) + 1) add('RTL_LIST_SIDE'",
+     "new": "if (false) add('RTL_LIST_SIDE'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_table_the_menu_and_the_lists"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_table_the_menu_and_the_lists"
+   ]
+  },
+  {
+   "id": "RTL13",
+   "what": "Hebrew and Latin runs in the wrong reading order are not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (!((x.left + x.right) / 2 > (y.left + y.right) / 2 + 1)) { add('RTL_READING_ORDER'",
+     "new": "if (false) { add('RTL_READING_ORDER'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_text_blocks"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_text_blocks"
+   ]
+  },
+  {
+   "id": "RTL14",
+   "what": "an arrow glyph that points right in a Hebrew sentence is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "{ checked.icons++; add('RTL_ICON_MIRROR', el, 'an arrow that points right",
+     "new": "{ checked.icons++; if (false) add('RTL_ICON_MIRROR', el, 'an arrow that points right"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_arrows"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_arrows"
+   ]
+  },
+  {
+   "id": "RTL15",
+   "what": "an arrow icon that is not mirrored is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (!mirrored(el)) add('RTL_ICON_MIRROR'",
+     "new": "if (false) add('RTL_ICON_MIRROR'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_arrows"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_arrows"
+   ]
+  },
+  {
+   "id": "RTL16",
+   "what": "a page that scrolls sideways at a phone width is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (doc.scrollWidth > vw + 1) {\n    let worst",
+     "new": "if (false) {\n    let worst"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_width"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_width"
+   ]
+  },
+  {
+   "id": "RTL17",
+   "what": "an element hanging over the right edge (unreachable on a right-to-left page) is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "r.right > vw + 2 && r.left < vw - 2 && vis(el)",
+     "new": "r.right > vw + 1e9 && r.left < vw - 2 && vis(el)"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_width"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_width"
+   ]
+  },
+  {
+   "id": "RTL18",
+   "what": "physical left/right in the CSS is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "const bad = physical(r.style.cssText); if (bad.length) add('RTL_PHYSICAL_CSS', null",
+     "new": "const bad = []; if (bad.length) add('RTL_PHYSICAL_CSS', null"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_css"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_css"
+   ]
+  },
+  {
+   "id": "RTL19",
+   "what": "a symmetric pair (margin-left:auto; margin-right:auto) is called physical",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (mate && d[mate] === v) continue;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_a_symmetric_pair_and_a_rule_scoped_to_a_direction_are_not_faults",
+    "tests/test_rtl_verify.py::CleanPagesHaveNoFindings::test_a_clean_hebrew_page_and_a_clean_arabic_page_have_none"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_a_symmetric_pair_and_a_rule_scoped_to_a_direction_are_not_faults"
+   ]
+  },
+  {
+   "id": "RTL20",
+   "what": "a rule scoped to a direction ([dir=rtl] ...) is called physical",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "/\\[dir|:dir\\(|:lang\\(/.test(r.selectorText)",
+     "new": "false"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_a_symmetric_pair_and_a_rule_scoped_to_a_direction_are_not_faults",
+    "tests/test_rtl_verify.py::CleanPagesHaveNoFindings::test_a_clean_hebrew_page_and_a_clean_arabic_page_have_none"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_a_symmetric_pair_and_a_rule_scoped_to_a_direction_are_not_faults"
+   ]
+  },
+  {
+   "id": "RTL21",
+   "what": "an English page is judged as if it were Hebrew",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "const applicable = rtlLetters >= 10 && rtlLetters / (rtlLetters + lat) >= 0.5;",
+     "new": "const applicable = true;"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::CleanPagesHaveNoFindings::test_a_page_that_is_not_hebrew_or_arabic_is_not_applicable_and_is_never_judged"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_a_page_that_is_not_hebrew_or_arabic_is_not_applicable_and_is_never_judged"
+   ]
+  },
+  {
+   "id": "RTL22",
+   "what": "the served page is ignored for a page written as a template",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "found = G.served_copy(G.pages(repository), rendered if isinstance(rendered, dict) else None)",
+     "new": "found = G.pages(repository)"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheGateInTheEngine"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_the_served_page_is_what_is_measured_when_the_source_is_a_template"
+   ]
+  },
+  {
+   "id": "RTL23",
+   "what": "the check runs outside the sandbox's browser profile (no Chromium there)",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "result = run(staged, argv, 'rtl-verify', profile=BROWSER_PROFILE)",
+     "new": "result = run(staged, argv, 'rtl-verify')"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheGateWithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_it_runs_in_the_browser_profile_with_the_pages_in_the_snapshot_and_the_script_staged"
+   ]
+  },
+  {
+   "id": "RTL24",
+   "what": "in block mode a finding does not fail the build",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if verdict['status'] != 'fail' or self.mode != 'block':\n            return report",
+     "new": "if True:\n            return report"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheGateWithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_warn_never_blocks_and_block_does"
+   ]
+  },
+  {
+   "id": "RTL25",
+   "what": "in block mode a run that could not judge passes",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "        if self.mode != 'block':\n            return report\n        from .verification_verdict import unverified      # NOT_RUN is not PASS",
+     "new": "        if True:\n            return report\n        from .verification_verdict import unverified      # NOT_RUN is not PASS"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheGateWithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_a_run_that_could_not_judge_is_not_run_and_never_a_pass"
+   ]
+  },
+  {
+   "id": "RTL26",
+   "what": "a code nobody declared in the report is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "            if f.get('kind') not in CODES:\n                raise ValueError(f\"rtl_verify: the audit reported an undeclared code {f.get('kind')!r}\")\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheGateWithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_a_report_with_a_code_nobody_declared_raises"
+   ]
+  },
+  {
+   "id": "RTL27",
+   "what": "the gate is no longer calibrating: it blocks from the first build",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_units/gate.py",
+     "old": "    'RTL',       # a Hebrew or Arabic page measured in Chromium",
+     "new": "    # RTL removed # a Hebrew or Arabic page measured in Chromium"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheModeAndTheEvidence"
+   ],
+   "expect_failed": [
+    "test_it_is_a_calibrating_gate_so_it_warns_until_three_builds_have_calibrated_it"
+   ]
+  },
+  {
+   "id": "RTL28",
+   "what": "the release policy never makes the right-to-left check required, even in block mode",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "rtl['mode'] == 'block', 'platform:rtl_verify'",
+     "new": "False, 'platform:rtl_verify'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheModeAndTheEvidence"
+   ],
+   "expect_failed": [
+    "test_the_release_policy_reads_it_and_reports_not_run"
+   ]
+  },
+  {
+   "id": "RTL29",
+   "what": "a finding of the gate has no words in the customer's language",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_words.py",
+     "old": "    'gate-RTL-verify:RTL_NUMBER_REVERSED': _r(",
+     "new": "    'gate-RTL-verify:RTL_NUMBER_REVERSED_OLD': _r("
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheModeAndTheEvidence",
+    "tests/test_gate_words.py"
+   ],
+   "expect_failed": [
+    "test_every_code_has_a_fix_and_words_in_every_language_and_an_owner",
+    "test_every_kind_a_check_lists_in_its_own_code_has_words",
+    "test_no_words_for_a_check_nobody_can_fail"
+   ]
+  },
+  {
+   "id": "RTL30",
+   "what": "the section library gains a physical margin-left",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": ".faq details[open] summary::after { transform: rotate(45deg); }",
+     "new": ".faq details[open] summary::after { transform: rotate(45deg); margin-left: 4px; }"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheLibraryStylesheet"
+   ],
+   "expect_failed": [
+    "test_the_section_library_writes_no_physical_left_or_right_where_a_logical_property_exists"
+   ]
+  }
+ ]
+}

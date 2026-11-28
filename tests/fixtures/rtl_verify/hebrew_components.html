@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מאפיית הגן</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;color:#1c1c1c;background:#fff;line-height:1.6}
+header{display:flex;align-items:center;justify-content:space-between;padding-inline:16px;border-block-end:1px solid #ddd}
+nav ul{display:flex;gap:16px;list-style:none;margin:0;padding:0}
+nav a{color:#1c1c1c;text-decoration:none;padding:8px 4px;display:inline-block}
+main{padding:16px;max-width:900px;margin-inline:auto}
+h1{font-size:28px}
+.card{border-inline-start:4px solid #a33;padding-inline-start:12px;margin-block-end:16px}
+form{display:grid;gap:12px;max-width:420px}
+label{display:block;text-align:start}
+input,textarea,select{width:100%;padding:8px;font:inherit;border:1px solid #888}
+.check{display:flex;align-items:center;gap:8px}
+.check input{width:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px;border:1px solid #ccc;text-align:start}
+ul.items{padding-inline-start:24px}
+.btn{display:inline-block;padding:10px 16px;background:#a33;color:#fff;text-decoration:none}
+.icon-arrow-next{display:inline-block;transform:scaleX(-1)}
+</style>
+</head>
+<body>
+<header>
+  <strong>מאפיית הגן</strong>
+  <nav aria-label="ראשי"><ul>
+    <li><a href="#menu">תפריט</a></li>
+    <li><a href="#hours">שעות פתיחה</a></li>
+    <li><a href="#order">הזמנה</a></li>
+    <li><a href="#contact">יצירת קשר</a></li>
+  </ul></nav>
+</header>
+<main>
+  <h1>לחם טרי כל בוקר</h1>
+  <section class="card" id="hours">
+    <h2>שעות פתיחה</h2>
+    <p>א׳–ה׳ <bdi dir="ltr">07:00–19:00</bdi>, שישי <bdi dir="ltr">07:00–14:00</bdi>, שבת סגור.</p>
+    <p>טלפון: <bdi dir="ltr">08-9312456</bdi> או וואטסאפ <bdi dir="ltr">052-7314489</bdi>.</p>
+    <p>אפשר לשלוח הודעה ב-WhatsApp או במייל info@bakery.example ונחזור אליכם.</p>
+    <p>ההזמנה המינימלית היא <bdi dir="ltr">1,200</bdi> ₪ למשלוח.</p>
+  </section>
+  <section id="menu">
+    <h2>התפריט</h2>
+    <table>
+      <thead><tr><th>מוצר</th><th>תיאור</th><th>מחיר</th></tr></thead>
+      <tbody>
+        <tr><td>חלה</td><td>חלה קלועה במחמצת</td><td>18 ₪</td></tr>
+        <tr><td>באגט</td><td>קראסט פריך</td><td>14 ₪</td></tr>
+      </tbody>
+    </table>
+    <ul class="items">
+      <li>לחם מחמצת</li>
+      <li>עוגיות שוקולד</li>
+      <li>בורקס גבינה</li>
+    </ul>
+    <ol class="items">
+      <li>בוחרים מוצרים</li>
+      <li>משאירים פרטים</li>
+    </ol>
+    <a class="btn" href="#order">להזמנה <span class="icon-arrow-next" aria-hidden="true">←</span></a>
+  </section>
+  <section id="order">
+    <h2>הזמנה</h2>
+    <form action="#" method="post">
+      <div><label for="n">שם מלא</label><input id="n" name="name" type="text" placeholder="הכניסו את שמכם" autocomplete="name"></div>
+      <div><label for="p">טלפון</label><input id="p" name="phone" type="tel" dir="ltr" placeholder="050-0000000" autocomplete="tel"></div>
+      <div><label for="e">אימייל</label><input id="e" name="email" type="email" dir="ltr" placeholder="name@example.com" autocomplete="email"></div>
+      <div><label for="m">הודעה</label><textarea id="m" name="msg" rows="3" placeholder="מה תרצו להזמין"></textarea></div>
+      <div class="check"><input id="c" type="checkbox" name="ok"><label for="c">אני מאשר קבלת עדכונים</label></div>
+      <div><button class="btn" type="submit">שליחה</button></div>
+    </form>
+  </section>
+</main>
+</body>
+</html>
