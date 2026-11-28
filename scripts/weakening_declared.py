@@ -24,7 +24,8 @@ Net new: per (path, text), the flagged occurrences this change adds minus those 
 or an edit around a line, adds nothing; an edited flagged line is a new text and counts).
 
 Declared: docs/identity/allowed-deletions.json, key "weakening": {PATH: [record, ...]}, one mechanism with the
-deletions. A record covers ONE change (rule_2026_11_15): only records NEW in this change -- absent from the file at the
+deletions -- or one file per record in docs/identity/declarations/ (owner 2026-11-28; scripts/declarations.py, written by
+scripts/declare.py), read as one union with it; a file there needs no self-record. A record covers ONE change (rule_2026_11_15): only records NEW in this change -- absent from the file at the
 merge base -- count, and their counts must add up to exactly the net-new occurrences of that line:
   {"line_sha256": sha256(PATH + "\\n" + the line exactly as committed), "count": N (1 when absent), "reason", "pr",
    "author", "reviewer", "reviewed_at", "signature_note"}
@@ -53,6 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deletions_declared as DD  # noqa: E402  (one declaration file, one anchor)
+import declarations as DECL  # noqa: E402  (that file plus docs/identity/declarations/, one union)
 
 SCOPE = ('tests', '.github/workflows', 'scripts/test_fast.sh', ':(glob)**/conftest.py', ':(glob)**/pytest.ini',
          ':(glob)**/tox.ini', ':(glob)**/setup.cfg', ':(glob)**/pyproject.toml')
@@ -412,16 +414,26 @@ def records(weakening, where: str) -> dict[str, list[dict]]:
 
 
 def base_records(base: str, declarations: Path, cwd: str | None) -> dict[str, list[dict]]:
-    """The weakening records of the declarations file as it was at the merge base ({} where it did not exist)."""
+    """The weakening records at the merge base: the declarations file and the declarations directory beside it, as
+    scripts/declarations.py reads them ({} where neither existed)."""
     top = Path(_git('rev-parse', '--show-toplevel', cwd=cwd).strip()).resolve()
     try:
         rel = declarations.resolve().relative_to(top).as_posix()
+        reldir = (declarations.resolve().parent / 'declarations').relative_to(top).as_posix()
     except ValueError as exc:
         raise Unreadable(f'{declarations} is not in the repository {top}: its merge-base version cannot be read') from exc
-    if not _git('ls-tree', '-z', base, '--', rel, cwd=cwd):
-        return {}
-    return records(json.loads(_git('cat-file', 'blob', f'{base}:{rel}', cwd=cwd)).get('weakening', {}),
-                   f'the merge base {base[:7]}')
+    where = f'the merge base {base[:7]}'
+    try:
+        legacy = {}
+        if _git('ls-tree', '-z', base, '--', rel, cwd=cwd):
+            legacy = DECL.parse_legacy(_git('cat-file', 'blob', f'{base}:{rel}', cwd=cwd))['weakening']
+        files = {}
+        for name in _git('ls-tree', '-r', '--name-only', '-z', base, '--', reldir, cwd=cwd).split('\0'):
+            if name:
+                files[name.rsplit('/', 1)[-1]] = _git('cat-file', 'blob', f'{base}:{name}', cwd=cwd)
+        return DECL.union({'weakening': legacy}, DECL.parse_dir(files))['weakening']
+    except DECL.DeclarationError as exc:
+        raise Unreadable(f'{where}: {exc}') from exc
 
 
 def new_in_change(head: dict[str, list[dict]], base: dict[str, list[dict]]) -> dict[str, list[dict]]:
@@ -498,11 +510,11 @@ def main(argv: list[str], cwd: str | None = None, declarations: Path | None = No
         return 2
     path = Path(declarations or DD.DECLARATIONS)
     try:
-        head = records(json.loads(path.read_text(encoding='utf-8')).get('weakening', {}), 'this checkout')
+        head = DECL.load(path)['weakening']
         base = merge_base(argv[0], cwd)
         new = new_in_change(head, base_records(base, path, cwd))
         found, read, notes = measure(base, 'HEAD', cwd)
-    except (Unreadable, OSError, ValueError, AttributeError) as exc:
+    except (Unreadable, DECL.DeclarationError, OSError, ValueError, AttributeError) as exc:
         print(f'::error title=law 5 (weakening)::{_data(f"nothing measured, which is never a pass: {exc}")}')
         return 2
     notices, errors = judge(found, new)

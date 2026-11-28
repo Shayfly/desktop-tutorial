@@ -61,6 +61,7 @@
 
 ## 8. זהות וחתימות
 - **הצהרות זהות** (`docs/identity/allowed-identity-changes.json`, ‏`allowed-deletions.json`): Claude **לא חותם בשם אדם**. Claude מכין את הרשומה (digests ונתיבים מדויקים, בלי wildcards, `to_digest` ייחודי) ומגיש אותה ב-PR; **הבעלים חותם `"reviewer": "shai"` בעצמו** (שי 2026-11-15; הרשומות שחתם מיכאל נשארות כהיסטוריה). (2026-11-15: ניסיון של Claude לחתום `reviewer: michael` נחסם, ובצדק — חתימה של המחבר בשם הבודק מבטלת את הבקרה.)
+- **הצהרת מחיקה או החלשה נשמרת גם כקובץ משלה** (הבעלים 2026-11-28): `docs/identity/declarations/<kind>-<hash>.json`, נכתב ב-`scripts/declare.py`, ללא רשומה עצמית וללא התנגשות בין ענפים. הכללים והחתימות זהים; הקובץ הישן ממשיך לעבוד. ראו [docs/ops/declarations-dir.md](docs/ops/declarations-dir.md).
 - **חתימה בהוראת הבעלים** (שי 2026-11-16, תקדים #371): Claude רשאי לכתוב `"reviewer": "shai"` כשהבעלים הורה על כך במפורש, ורק עם `signature_note` שמתעד את ההוראה ואת התאריך.
 - **ספירה לפני ואחרי** בכל שינוי בקובץ הצהרות: המספר עולה בדיוק במה שהוסף. ירידה = איבוד הצהרה = עצירה. הצהרה `pending` מעל יום עבודה מקבלת PR חתימה באותו יום.
 - **commit אחרי פתרון קונפליקט** רק דרך `scripts/commit_resolved.sh <worktree>`: אימות (אין סימני קונפליקט, json תקין, אין נתיב לא ממוזג) ואז commit. קודי היציאה ב-`docs/ops/conflict-commit.md`.

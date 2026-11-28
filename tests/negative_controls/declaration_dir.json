@@ -1,0 +1,206 @@
+{
+ "pr": "declaration-dir",
+ "sha256": [
+  "scripts/declarations.py",
+  "scripts/declare.py",
+  "tests/test_declaration_dir.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "declarations dir: a file whose name is not its content is accepted",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    if name != expected:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_copy_under_another_name_is_a_duplicate_and_is_refused",
+    "test_a_name_that_is_not_its_content_is_refused"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "declarations dir: an unknown key is accepted",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    if unknown:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_key_is_refused"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "declarations dir: the directory is not read at all (only the legacy file)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    return union(legacy_part, read_dir(directory if directory is not None else legacy.parent / 'declarations'))",
+     "new": "    return union(legacy_part)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_binary_is_declared_by_blob_in_a_file_too",
+    "test_a_copy_under_another_name_is_a_duplicate_and_is_refused",
+    "test_a_declaration_file_covers_exactly_its_change",
+    "test_a_declaration_file_for_another_change_covers_nothing",
+    "test_a_deletion_declared_by_the_tool_passes_the_check",
+    "test_a_file_that_covers_no_weakening_of_this_change_is_an_error",
+    "test_a_file_without_a_reviewer_who_is_not_the_author_is_refused",
+    "test_a_missing_signature_field_is_refused",
+    "test_a_name_that_is_not_its_content_is_refused",
+    "test_a_path_that_leaves_the_repository_is_refused",
+    "test_a_repeated_key_is_refused",
+    "test_a_stray_file_is_refused",
+    "test_a_weakening_declared_by_the_tool_passes_the_check",
+    "test_an_unknown_key_is_refused",
+    "test_an_unknown_kind_is_refused",
+    "test_an_unsigned_file_is_refused",
+    "test_invalid_json_is_refused",
+    "test_removing_it_with_a_signed_declaration_of_the_removal_passes",
+    "test_the_count_must_equal_the_net_new_occurrences",
+    "test_the_directory_and_the_legacy_file_add_up",
+    "test_the_directory_and_the_legacy_file_are_one_union",
+    "test_undeclared_is_refused_and_a_file_declares_it"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "legacy file: duplicate keys are last-wins again (warehouse 138)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "        data = json.loads(text, object_pairs_hook=_hook)",
+     "new": "        data = json.loads(text)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_the_script_judges_with_the_earlier_twin",
+    "test_the_weakening_script_unions_a_repeated_section",
+    "test_two_allowed_sections_and_a_repeated_path_keep_every_record"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "weakening: the directory at the merge base is not read, so a file already on main counts as new",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "DECL.parse_dir(files))['weakening']",
+     "new": "DECL.parse_dir({}))['weakening']  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_file_already_on_main_covers_nothing_new"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "deletions: a deleted or edited declaration file is not measured",
+   "mutations": [
+    {
+     "file": "scripts/deletions_declared.py",
+     "old": "        if removed not in ('0', '-'):",
+     "new": "        if removed not in ('0', '-') and 'declarations/' not in path:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_deleting_the_file_deletes_its_lines_and_fails_undeclared",
+    "test_editing_the_file_fails_undeclared_too",
+    "test_removing_it_with_a_signed_declaration_of_the_removal_passes"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "declare.py: the reviewer gets a default (it would sign for someone)",
+   "mutations": [
+    {
+     "file": "scripts/declare.py",
+     "old": "    parser.add_argument('--reviewer', required=True)",
+     "new": "    parser.add_argument('--reviewer', default='shai')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_signed_by_default"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "declare.py: an existing declaration file is overwritten",
+   "mutations": [
+    {
+     "file": "scripts/declare.py",
+     "old": "        if target.exists():",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_deletion_declared_by_the_tool_passes_the_check"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "declarations dir: a path that leaves the repository is accepted",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "'..' in path.split('/')",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_path_that_leaves_the_repository_is_refused"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "declarations dir: a stray non-declaration file is skipped, not refused",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "        if not name.endswith('.json'):",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_stray_file_is_refused"
+   ]
+  }
+ ]
+}

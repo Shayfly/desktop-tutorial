@@ -21,6 +21,11 @@ every binary file a change deletes or rewrites -- any path, like every deleted l
 `allowed` map bound by `deleted_blob`: the git blob id of the version it removes (`git show BLOB` shows that version).
 A line digest (deleted_sha256) covers no binary and a blob covers no line; the reason and reviewer rules are the same.
 A rename is a deletion at the old path. An added binary removes nothing and needs nothing.
+
+Storage (owner 2026-11-28): a declaration lives in the legacy file docs/identity/allowed-deletions.json OR as one file
+docs/identity/declarations/deletion-<hash>.json (scripts/declarations.py; scripts/declare.py writes it). Both are read as
+one union and judged by the same rules. A file there is a new file: it deletes nothing, so it needs no self-record, and
+deleting or editing one deletes lines that must be declared like any other.
 """
 from __future__ import annotations
 
@@ -29,6 +34,9 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import declarations as DECL  # noqa: E402  (the legacy file and docs/identity/declarations/, read as one union)
 
 DECLARATIONS = Path(__file__).resolve().parent.parent / 'docs' / 'identity' / 'allowed-deletions.json'
 _NOT_A_REVIEWER = {'', 'claude', 'author', 'pending'}
@@ -143,7 +151,11 @@ def main(argv: list[str], cwd: str | None = None, declarations: Path | None = No
     if len(argv) == 3 and argv[1] == '--digest':
         print(digest(deleted_lines(anchor, argv[2], cwd)))
         return 0
-    allowed = json.loads((declarations or DECLARATIONS).read_text(encoding='utf-8'))['allowed']
+    try:
+        allowed = DECL.load(declarations or DECLARATIONS)['allowed']
+    except DECL.DeclarationError as exc:
+        print(f'::error title=additive only::nothing measured, which is never a pass: {exc}')
+        return 2
     deleted = {p: digest(deleted_lines(anchor, p, cwd)) for p in files_with_deletions(anchor, cwd)}
     notices, undeclared, stale, unreviewed = judge(allowed, deleted)
     for n in notices:
