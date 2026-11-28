@@ -5069,3 +5069,17 @@ The owner's decisions (inbox/003, PR #550): the first sketch of a project is on 
 **Evidence:** tests/test_shot_fix.py, tests/test_shot_fix_pg.py, tests/test_shot_fix_routes_pg.py (12 on real PostgreSQL), tests/test_rate_limits.py, tenant isolation (registry 1041, pg 799). Controls: shot_fix_124 29/29, shot_fix_pg_124 15/15 (real PostgreSQL), rate_limits and the 60 other specs touching changed files pass; tenant_isolation 12/12. pipeline_identity unchanged (fd3a45bf...).
 
 **Not built (plain):** S2, the edit scope bound to the marked component (region marking). Today the scope of a fix is bounded by FILE (web sources shown to the model), SIZE (at most 6 blocks, old 1,500 / new 3,000 characters) and SHARE (an edit replacing 60% of a file is refused), NOT by component: a fix can change any part of a file it names. Not run here: the browser tests other than tests/shot_fix_browser.cjs (left to CI); the paid vision model.
+
+
+## 2026-11-28 -- WH-124 shot fix: fixes for the second review of 51591f5 (Claude Code, PR #567)
+
+**Implemented and verified locally (PostgreSQL 16, throw-away database; the paid vision call is NOT run):**
+- **K1 (blocking).** A screenshot fix was classified `visual_fix`; `modification_requests.classification` allows only the four categories of the change policy, so `jobs.complete` raised after the reservation was settled and the row stayed RUNNING. Now `change_request` (kind `shot_fix` in the evidence); the worker writes the result before settling or releasing, and a refused completion ends the row FAILED (`result_not_saved`) with the reservation released. Tested on the REAL `_run_modification_job` with real PostgreSQL (applied, rejected by our gates, flag off, a refused completion).
+- **I-a.** A fix our own gates rejected is not billed; an applied one is billed as a change request. No pricing code touched.
+- **I-b.** The apply route refuses with the flag off before admission (409 `shot_fix_off`, words in he/en/ar); the reservation worker releases a screenshot read when its own host has the flag off. The worker host needs OMNI_SHOT_FIX=on.
+- **I-c.** The tenant matrix probe now names a version of a finished build and probes the caller's own project with another account's version.
+- **N1-N7.** Every image is decoded before anything is stored or paid for; Pillow's size is checked against the header's; the composed-followup mark check has a test; a refused fix reaches the customer as words (the stored value is a code); the model edits the page's own front-end files only (no api/, server/, scripts/, functions/, *.config.*, dotfiles).
+
+**CI of 51591f5:** `negative-controls (2)` (run 46196420888) was cancelled at its 18-minute step limit, not on a stale expectation. The new unit tests are in `tests/test_shot_fix_review.py` (3 s against 8 s) so that their controls are cheap; the number of controls of this PR is 35 + 23.
+
+**Not built:** S2 (edit scope bound to the marked component): the scope is bounded by file, size and share, not by component. Browser tests: only `tests/shot_fix_browser.cjs` ran locally.
