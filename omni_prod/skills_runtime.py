@@ -17,6 +17,7 @@ build's budget. A build records which skills (key@version) were applied.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import json
 import re
 from typing import Callable
 
@@ -81,6 +82,22 @@ class Skill:
 
 
 LEGAL_PAGE_PATH = 'public/legal.html'        # the content route's legal page (site_content/legal.py LEGAL_PAGE)
+LEGAL_DATA_PATH = 'content/legal.json'       # its data (LEGAL_JSON); the marker below says this engine wrote the page
+LEGAL_WRITTEN_BY = 'omni_prod.site_content.legal'
+
+
+def _engine_legal_page(repository: dict) -> bool:
+    """True only for a legal page this engine wrote (warehouse 127): its data file parses and carries the engine's own
+    `written_by`, and the page is a section-library document. A file at that path on any other build -- the legacy route,
+    the flag off, a page a model wrote -- is an ordinary page and is judged like one."""
+    page, data = repository.get(LEGAL_PAGE_PATH), repository.get(LEGAL_DATA_PATH)
+    if not isinstance(page, str) or not isinstance(data, str) or 'data-148-kit="section-library/' not in page:
+        return False
+    try:
+        parsed = json.loads(data)
+    except ValueError:
+        return False
+    return isinstance(parsed, dict) and parsed.get('written_by') == LEGAL_WRITTEN_BY
 
 
 def _text_files(repository: dict) -> dict[str, str]:
@@ -100,14 +117,15 @@ def _pages(repository: dict, context: dict) -> dict[str, str]:
     page built inside a Python string or a template is seen as the user sees it (bld_1721136c: dir="rtl" was in the
     rendered page, the gate read page.py and burned two repair rounds). Without a rendered page -- unit tests, the
     quality gate before any sandbox run -- only real .html/.htm files count; HTML inside .py/.js is never judged,
-    because a string in code is not the page. The content route's legal page (warehouse 127) is not what GET / serves:
-    it is left out here as it is when a page was captured, because the facts a customer gave belong to the home page
-    (a test asserts the path is the route's)."""
+    because a string in code is not the page. The content route's own legal page (warehouse 127; _engine_legal_page: this
+    engine wrote it) is left out here as it is when a page was captured, because the facts a customer gave belong to the
+    home page; a page at that path that the engine did not write is judged like any other."""
     rendered = context.get('rendered_pages')
     if isinstance(rendered, dict) and isinstance(rendered.get('/'), str) and rendered['/'].strip():
         return {'(served page /)': rendered['/']}
+    skip = LEGAL_PAGE_PATH if _engine_legal_page(repository) else None
     return {p: c for p, c in _text_files(repository).items()
-            if p.lower().endswith(('.html', '.htm')) and p != LEGAL_PAGE_PATH}
+            if p.lower().endswith(('.html', '.htm')) and p != skip}
 
 
 def _page_css(repository: dict, context: dict, pages: dict) -> str:
