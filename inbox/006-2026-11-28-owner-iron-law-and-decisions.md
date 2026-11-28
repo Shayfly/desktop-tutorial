@@ -56,3 +56,16 @@ Claude Code reads this as:
 - No daily cost limit on the fix sessions "for now".
 - Claude Code keeps building as real customers from around the world would: games, apps, SaaS, sites and combinations (a game that opens with a short song; a site with a promotional video and a catalogue).
 - NOT decided here, and asked of the owner: the money limit for these builds. "Without limit" was said about the cost of the fixes; the last limit given for builds is 5 USD in total (point 7). Until the owner answers, builds stop at 5 USD.
+
+10. Speed, verbatim (three messages):
+
+"אז תבנה את הכול ברמה הכי גבוהה שיש למי אתה מחכה" … "כרגע 5 דולר תעדכן אותי כשנגמר"
+
+"לגבי החבילות בדיקה עד שלושה ארבעה במכה זה בסדר מבחינתך ?"
+
+"אני צריך ממך שהכול פה יזוז יותר מהר תעשה את החישובים שלך אתה מה נכון כדי לזרז את הפעולות פה"
+
+Claude Code answered that three or four full suites at once on a 4-core machine would bring back the false browser failures of 2026-11-21, and proposed two changes instead. The owner left the choice to Claude Code. The choice, in force from 2026-11-28 21:00 UTC and written into CLAUDE.md section 2 rule 8 and section 8א:
+- a push that is only a merge of main into a branch relies on CI for the full suite;
+- a push with code changes still runs the whole suite locally, split: the non-browser part up to three at once, the browser part one at a time.
+The build budget stays 5 USD in total; Claude Code reports when it is used up.
