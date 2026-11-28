@@ -23,3 +23,9 @@ The research is docs/research/COMPETITORS_2026-11-28.md; its gaps are warehouse 
 5. Declarations storage: "כן מאשר, תמשיך בכל הכוח" in answer to Claude's question whether to store one declaration per file (PR #578). The rule, the signatures and the checks do not change.
 
 6. A domain for customer sites: not now. The owner asked what a domain gives today; Claude answered that nothing needs it until customers publish. No purchase was made or asked for.
+
+7. Real builds to find our own problems, verbatim:
+
+"מהמם שאתה מוצא בעיות בעצמך מאשר לך לעשות בניות בעצמך כדי שנדע מה לא הבעיות שלנו כדי להגיע למצב שאנחנו יותר טובים מכל המתחרים !!! מאשר לך לבנות כרגע עד 5 דולר"
+
+The cap is 5 USD in total, for rehearsal builds that Claude Code starts. It is a spend approval for these builds only; payments and pricing stay frozen. The 2 USD cap per build stays (CLAUDE.md section 6).
