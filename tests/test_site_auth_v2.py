@@ -420,6 +420,7 @@ class SourceIdentity(unittest.TestCase):
         import identity_declared as D
         change = D.diff(base, got)
         if any(change.values()):
+            change['content'] = D.content_hashes(change)       # a source_only entry binds the bytes (F4, review of #570)
             base_digest = Path(os.environ['BASELINE_DIGEST_FILE']).read_text().strip()
             entry, why = D.match(D.load(), base_digest, _digest('0'), change)
             self.assertIsNotNone(entry, f'gate code differs from the anchor and no signed declaration matches: {why}')
