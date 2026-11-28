@@ -53,7 +53,6 @@ def evidence():
     return files, {'site_route': {'legal': LG.summary(DOMAINS['lawyer'], files)}}
 
 
-@unittest.skipUnless(NODE, 'node is required')
 class TheOwnerSeesTheQuestionsInTheEvidencePanel(unittest.TestCase):
     def test_a_collapsed_block_with_the_disclaimer_and_every_question_for_the_owner(self):
         files, ev = evidence()
