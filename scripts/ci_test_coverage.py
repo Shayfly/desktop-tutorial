@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PG_JOB = ROOT / '.github' / 'workflows' / 'intake-budget-pg.yml'
 GENERAL_JOB = ROOT / '.github' / 'workflows' / 'v24-ci.yml'
 NOT_YET = ROOT / 'tests' / 'pg_not_yet_run.txt'
-GENERAL_RUN = 'python -m pytest -q --junitxml=pytest-report.xml'
+GENERAL_RUN = 'python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml'
+SHARD_MATRIX = 'matrix: {shard: [1, 2, 3, 4]}'
 
 
 def needs_pg(path: Path) -> bool:
@@ -46,6 +47,9 @@ def problems(root: Path = ROOT) -> list[str]:
     general = (root / '.github' / 'workflows' / 'v24-ci.yml').read_text(encoding='utf-8')
     if GENERAL_RUN not in general:
         out.append(f'v24-ci no longer runs "{GENERAL_RUN}" (all tests, no paths): the general coverage is unknown')
+    if SHARD_MATRIX not in general:
+        out.append(f'v24-ci tests-shard no longer has the matrix "{SHARD_MATRIX}" (every shard of the --ci-shard=I/4 run): '
+                   f'a shard that does not run leaves its test files unrun')
     listed = pg_listed((root / '.github' / 'workflows' / 'intake-budget-pg.yml').read_text(encoding='utf-8'))
     nyr_file = root / 'tests' / 'pg_not_yet_run.txt'
     waived = not_yet(nyr_file.read_text(encoding='utf-8')) if nyr_file.exists() else {}
