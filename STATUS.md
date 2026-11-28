@@ -11,6 +11,15 @@
   (`channels.render`, `channels.CSS`) used by the content route's footer, contact section and navigation (Waze, Google Maps, Apple
   Maps as channels with icons; a link the customer gave for one replaces the address-built one). The model's copy that names a
   social channel the page lacks is `CHANNEL_NOT_GIVEN`.
+- **Evidence (2026-11-28):** `tests/test_channels.py` 41 passed (real fact sheet, real render, real intake); `tests/test_channels_browser.py`
+  4 passed in Chromium (every channel with an address form, 24 to a page, at 375 and 1280 px, right-to-left: icon of non-zero size,
+  right `href`, accessible name, 44 px target, focus ring, no request but the page's fonts); `tests/test_channels_in_ci.py` 4 passed
+  (the `channels` job in `browser-python.yml`, shaped like `game-kit`; `browser-python`'s cap is still 34). Controls
+  `tests/negative_controls/channel_links.json`: 16/16 PASS in v24-ci's mode (NC1-NC14, NC18, NC19) and 3/3 with `NC_ENV=browser`
+  (NC15-NC17). Full non-browser suite: 3 failed, 6647 passed; `test_g8_runtime_load` x2 passed alone on the branch (load), and
+  `test_m4_acceptance::AcceptanceW` fails the same way on main (its 600 s subprocess limit). Browser tests run locally: the channels
+  file, `test_section_library`, `test_section_library_conformance`, `test_site_content_engine` (one failure under load, passed
+  alone), `test_library_cookie_banner`; the rest of the browser set is left to CI.
 - **Brands the package does not carry (a neutral glyph and the name beside it, no invented mark):** LinkedIn, Wolt, 10bis, PayBox,
   Microsoft Teams, Skype, Amazon, Moovit, Google Business Profile (shown as the Google mark with its name); Bit has a glyph (the
   package's `bit` is a developer tool). Apple Maps has a navigation glyph, not the Apple logo.

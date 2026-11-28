@@ -208,7 +208,7 @@ jobs:
         env:
           NC_ENV: browser
           NC_JOBS: "2"
-        run: NC_SCOPE=declared python scripts/run_negative_controls.py channels_155
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py channel_links
 
   # The owner, 2026-11-25 (the font question, "א. צריך שיהיה את כל המגוון"): the font-pair library's full range is
   # checked live -- the licences, scripts and weights Google Fonts states today for every family on the allowed list,

@@ -25,7 +25,7 @@ class TheChannelsAreDrawnInCI(unittest.TestCase):
     def test_the_browser_controls_run_there(self):
         step = STEPS['Negative controls (browser)']
         self.assertEqual(step['env']['NC_ENV'], 'browser')
-        self.assertIn('run_negative_controls.py channels_155', step['run'])
+        self.assertIn('run_negative_controls.py channel_links', step['run'])
 
     def test_the_steps_fit_inside_the_job(self):
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in JOB['steps']) + 1, JOB['timeout-minutes'])
