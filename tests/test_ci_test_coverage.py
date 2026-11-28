@@ -61,6 +61,11 @@ class TheCheckCatches(unittest.TestCase):
         wf.write_text(wf.read_text().replace(C.GENERAL_RUN, 'python -m pytest -q tests/test_auth.py'))
         self.assertIn('general coverage is unknown', ' '.join(C.problems(self.root)))
 
+    def test_a_shard_that_does_not_run_leaves_files_unrun(self):
+        wf = self.root / '.github' / 'workflows' / 'v24-ci.yml'
+        wf.write_text(wf.read_text().replace(C.SHARD_MATRIX, 'matrix: {shard: [1, 2, 3]}'))
+        self.assertIn('tests-shard no longer has the matrix', ' '.join(C.problems(self.root)))
+
 
 if __name__ == '__main__':
     unittest.main()

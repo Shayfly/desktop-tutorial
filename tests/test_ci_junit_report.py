@@ -81,9 +81,10 @@ class TheJob(unittest.TestCase):
         self.assertIn("ok &= run('pytest',[sys.executable,'-m','pytest','-q'])", gate)    # a local run is unchanged
 
     def test_v24_ci_hands_the_gate_its_own_report(self):
+        # 2026-11-28: the suite runs in the `tests-shard` jobs; `test` merges their reports, then the gate reads the merge.
         steps = yaml.safe_load((ROOT / '.github/workflows/v24-ci.yml').read_text(encoding='utf-8'))['jobs']['test']['steps']
         runs = [s.get('run', '') for s in steps]
-        first = runs.index('python -m pytest -q --junitxml=pytest-report.xml')
+        first = next(i for i, r in enumerate(runs) if r.startswith('python scripts/merge_junit.py pytest-report.xml --expect 4'))
         [gate] = [s for s in steps if s.get('run') == 'python scripts/run_international_gate.py']
         self.assertEqual(gate['env']['OMNI_PYTEST_REPORT'], 'pytest-report.xml')
         self.assertLess(first, steps.index(gate))
