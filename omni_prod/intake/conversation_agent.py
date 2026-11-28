@@ -298,9 +298,14 @@ _PAGE_PART = re.compile(r'(?<![\w֐-׿])[ובהלשכמ]{0,2}(?:כפתור|כפ�
 # S4: a statement of the name ('השם שלנו הוא', 'קוראים לעסק', 'the name is') overrides a name read earlier and replaces
 # its "שם העסק:" line (with_name_line); a quoted name after it, else the rest of its sentence when that is a name.
 _EXPLICIT = re.compile(r'(?:השם\s+(?:שלנו|שלי|של\s+העסק|של\s+המקום)(?:\s+(?:הוא|היא))?|השם\s+(?:הוא|היא)|'
-                       r'(?:קוראים|קוראות)\s+(?:לעסק|לנו|לי|לו|לה|למקום)|שם\s+העסק\s+(?:הוא|היא)|'
+                       r'(?:קוראים|קוראות)\s+(?:לעסק|לנו|לי|לו|לה|למקום)|שם\s+העסק(?:\s+(?:הוא|היא))?|'
+                       r'העסק\s+(?:שלי|שלנו)\s+נקרא(?:ת)?|'
                        r"the\s+name\s+is|(?:our|my|the)\s+(?:business\s+)?name\s+is|we\s+are\s+called|"
-                       r"it\s+is\s+called|it'?s\s+called)\s*[:\-–]?\s*", re.I)
+                       r"(?:my|our)\s+(?:business|company|shop|store|studio)\s+(?:is\s+called|is\s+named|called|named)|"
+                       r"it\s+is\s+called|it'?s\s+called|"
+                       r'اسم\s+(?:المصلحة|العمل|المحل|المكان|المتجر|الشركة|المشروع)(?:\s+هو)?|اسمنا(?:\s+هو)?|نحن\s+(?:نسمى|نُسمّى)|'
+                       r'(?P<weak>העסק\s+(?:שלי|שלנו)|(?:my|our)\s+(?:business|company|shop|store|studio)\s+is|'
+                       r'مصلحتنا|عملنا))\s*[:\-–]?\s*', re.I)
 _RECORDED_LINE = re.compile(r'(?m)^שם העסק: [^\n:]*\.[ \t]*\n?')
 
 
@@ -308,7 +313,7 @@ _RECORDED_LINE = re.compile(r'(?m)^שם העסק: [^\n:]*\.[ \t]*\n?')
 # name is not important' gave "not important"; 'השם שלנו הוא "אב" אבל באתר תכתבו "גד"' recorded "אב"; a one-letter quote
 # came out as 'א" אבל באתר תכתבו "ב'. A statement now gives a name only when it reads as one (name_statement).
 _ANY_QUOTE = re.compile(r'["״“„]([^"״“”„\n]{1,40}?)["״”]')
-_NOT_A_NAME_START = re.compile(r'^(?:הכי|מה|כמו|יותר|פחות|ממש|לא|אין|בלי|כל|כולם|סתם|שם\s+דבר|a|an|not|no|very|just|'
+_NOT_A_NAME_START = re.compile(r'^(?:הוא|היא|is|هو|هي|הכי|מה|כמו|יותר|פחות|ממש|לא|אין|בלי|כל|כולם|סתם|שם\s+דבר|a|an|not|no|very|just|'
                                r'like|what|something|nothing|whatever|لا|ليس)(?:\s|$)', re.I)
 _NOT_A_NAME_WORD = re.compile(r'(?<![\wא-ת])(?:אותנו|אותי|כולם|מכירים|חשוב|important|matter|unknown|everyone)'
                               r'(?![\wא-ת])', re.I)
@@ -330,6 +335,7 @@ def name_statement(message: str) -> tuple[str, object] | None:
     m = _EXPLICIT.search(text)
     if not m:
         return None
+    weak = bool(m.group('weak'))      # "העסק שלי X": X is often the KIND of business ("מאפייה בתל אביב"), so it must not be one
     spans = []
     for q in _ANY_QUOTE.finditer(text):
         if not _PAGE_PART.search(' '.join(text[:q.start()].split()[-2:])):
@@ -351,6 +357,10 @@ def name_statement(message: str) -> tuple[str, object] | None:
     line = name_line(candidate)
     if not line or not _plausible_name(candidate, after):
         return 'unclear', None
+    if weak:
+        from ..vertical_palettes import category_of
+        if category_of(candidate):
+            return 'unclear', None            # a kind of business, not a name: asked, never guessed
     return 'name', line[len('שם העסק: '):-1]
 
 
@@ -360,6 +370,28 @@ def _plausible_name(candidate: str, after: str) -> bool:
     return not (re.search(r'[^\W\d_]', after or '') or len(candidate.split()) > 4
                 or _NOT_A_NAME_START.search(candidate) or _NOT_A_NAME_WORD.search(candidate)
                 or _NEGATION_WORD.search(candidate))
+
+
+# "X – מאפייה בתל אביב": a message that BEGINS with a short name, a dash and the kind of business says the name by its
+# shape. It names only when the first part is no product word / request and the second names a catalogue category, and it
+# never replaces a name the customer already gave (name_to_record).
+_LEAD_NAME = re.compile(r'^\s*([^\s–—|\-"״“„:,.;!?][^–—|\n:,.;!?"״“„]{1,38}?)\s+[–—|-]\s+([^\n]{3,80})$')
+_PRODUCT_WORD = re.compile(r'^(?:אתר|דף|אפליקציה|אפליקציית|מערכת|משחק|פרויקט|site|website|app|page|landing|game)(?:\s|$)|'
+                           r'רוצה|צריך|צריכה|בונה|לבנות|תבנה|בנו|want|need|build|make|موقع|تطبيق|أريد|'
+                           r'^(?:מחירים|שעות|תפריט|אודות|צור\s+קשר|גלריה|שירותים|prices|hours|menu|about|contact|gallery)(?:\s|$)', re.I)
+
+
+def lead_name(message: str) -> str | None:
+    text = ' '.join((message or '').split())
+    m = _LEAD_NAME.match(text) if '\n' not in (message or '').strip() else None
+    if not m:
+        return None
+    name, kind = m.group(1).strip(), m.group(2).strip()
+    from ..vertical_palettes import category_of
+    if (len(name.split()) > 4 or len(kind.split()) < 2 or _PRODUCT_WORD.search(name) or _NOT_A_NAME_START.search(name)
+            or _NAME_REFUSED.search(name) or _NOT_A_NAME.search(name) or not category_of(kind)):
+        return None
+    return name
 
 
 def explicit_name(message: str) -> str | None:
@@ -446,6 +478,9 @@ def name_to_record(known: str, message: str, *, answering: bool) -> str | None:
         return None          # review SF2/SF3: two names are asked which one, words that are not a name record nothing
     whole = (known or '') + '\n' + (message or '')
     names = stated_names(whole)
+    lead = None if answering or names or said is not None else lead_name(message)
+    if lead:
+        return f'שם העסק: {lead}.'
     if answering:
         chosen = [n for n in names if n in (message or '')]
         if len(names) >= 2 and len(chosen) == 1:
@@ -498,6 +533,50 @@ def without_name_question(reply: str, name: str, lang: str) -> str:
         return reply
     return ' '.join(kept + [NAME_SAID[lang if lang in NAME_SAID else 'en'].format(name=name)]).strip()
 
+
+
+# ---- the main phone (route stage 1, the owner 2026-11-28: "the system must not be robotic, a customer may have five kinds
+# of phone"). A business with several phones keeps them ALL on its page, each with the customer's own words for it
+# (site_content.phones). Only the number of the call button needs deciding: the one the customer marked ("ראשי"), else --
+# when the customer wrote several and no other rule leaves one -- the agent asks ONCE which is the main one. The answer
+# joins the request as a "טלפון ראשי: <the number as written>." line; with no usable answer the first number written
+# is the main one and the page still lists every phone. Never a number or a role the customer did not write.
+PHONE_MAIN_ID = 'phone_main'
+ASK_PHONE_MAIN_AT_MOST = 1
+PHONE_MAIN_QUESTION = {'he': 'כתבתם כמה מספרי טלפון: {list}. איזה מהם הראשי, זה שכפתור ההתקשרות באתר יחייג אליו? '
+                             'כל המספרים יופיעו באתר.',
+                       'ar': 'كتبتم عدة أرقام هاتف: {list}. أيٌّ منها هو الرئيسي، الذي سيتصل به زر الاتصال في الموقع؟ '
+                             'ستظهر كل الأرقام في الموقع.',
+                       'en': 'You wrote several phone numbers: {list}. Which one is the main one, the one the call button '
+                             'on the site dials? Every number will appear on the site.'}
+
+
+def phone_main_unclear(customer_text: str) -> list[dict]:
+    """The phones among which the main one is not clear (site_content.phones.unclear), else []."""
+    from ..site_content.phones import unclear
+    return unclear(customer_text)
+
+
+def phone_main_question(customer_text: str, lang: str) -> str:
+    items = phone_main_unclear(customer_text)
+    shown = '; '.join(p['span'] + (f' ({" · ".join(p["roles"])})' if p['roles'] else '') for p in items)
+    return PHONE_MAIN_QUESTION[lang if lang in PHONE_MAIN_QUESTION else 'en'].format(list=shown)
+
+
+def main_phone_line(customer_text: str, answer: str) -> str | None:
+    """The "טלפון ראשי:" line for the customer's answer to PHONE_MAIN_QUESTION: the one phone the answer names by its
+    digits or by the words the customer wrote next to it; None when it names none, or two (never a guess)."""
+    from ..site_content.phones import entries, unclear
+    from ..fact_canon import _PHONE, build_canon, parse_phone
+    items = entries(customer_text, build_canon(customer_text))
+    said = ' '.join((answer or '').split()).lower().strip('.!?" ')
+    typed = {parse_phone(m.group(0)).e164 for m in _PHONE.finditer(said) if parse_phone(m.group(0)).ok}
+    hits = [i for i in items if i.e164 in typed]
+    if not typed:                                         # no number typed: the words the customer wrote beside it
+        hits = [i for i in items if any(len(r) >= 2 and (r.lower() in said or (len(said) >= 3 and said in r.lower()))
+                                        for r in i.roles)]
+    hits = list({i.e164: i for i in hits}.values())
+    return f'טלפון ראשי: {hits[0].span}.' if len(hits) == 1 and unclear(customer_text) else None
 
 
 # ---- colours for a business we do not know (the owner, 2026-11-22, DECISIONS). A recognised category takes its own

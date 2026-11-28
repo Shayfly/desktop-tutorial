@@ -75,12 +75,19 @@ def render_contract(prompt: str, palette: dict, fonts: dict | None = None,
     except C.ContractError as first:
         block = (prompt or '').rsplit('--- Approved project brief', 1)
         m = _DESIGN_LINE.search(block[1] if len(block) == 2 else '')
-        if not m:
-            raise C.ContractError(f'{first}; and there is no Design line to complete') from first
-        r = colour_roles.roles(m['colours'], palette, variants)
-        line = (f"\n--- Approved project brief\nDesign: style {m['style']}; primary colour {r['primary']}; palette "
+        if m:
+            r = colour_roles.roles(m['colours'], palette, variants)
+            style, font = m['style'], m['font']
+        else:
+            # route stage 1 (2026-11-28): a brief with no Design line at all stated no colour and no style. The page takes
+            # the business category's own palette -- the one design_colours would have written -- and says so in the
+            # contract's source; a colour is never invented and the build no longer leaves the route (no_design_contract).
+            r = {k: palette[k] for k in ('primary', 'accent', 'background', 'ink')}
+            r.update(basis="no Design line: the business category's catalogue palette", source='category (no Design line)')
+            style, font = 'clean', "system-ui, sans-serif"
+        line = (f"\n--- Approved project brief\nDesign: style {style}; primary colour {r['primary']}; palette "
                 f"{r['primary']}, {r['accent']}, {r['background']}, {r['ink']} (primary, accent, background, text: "
-                f"{r['basis']}); font {m['font']} (load it from Google Fonts with a system fallback)")
+                f"{r['basis']}); font {font} (load it from Google Fonts with a system fallback)")
         return C.build(line, fonts), r['source']
 
 
@@ -124,6 +131,8 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     for key in ('whatsapp', 'email', 'address'):
         if getattr(sheet, key):
             c[key] = getattr(sheet, key)
+    if len(sheet.phones) > 1:                  # route stage 1: every phone, main first, with the customer's own words
+        c['phones'] = [dict(p) for p in sheet.phones]
     if sheet.hours:
         c['hours'] = ' · '.join(sheet.hours)
     if doc.get('layout'):

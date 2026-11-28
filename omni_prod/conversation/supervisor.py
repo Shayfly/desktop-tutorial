@@ -1394,6 +1394,12 @@ class ConversationSupervisor:
                                         answering=row is not None and agent.NAME_ID in self._awaiting(project_id))
             if line:                       # S4: one "שם העסק:" line -- a stated name replaces one read earlier
                 new_brief.prompt = agent.with_name_line(new_brief.prompt, line)
+        if (agent.enabled() and row is not None and message and not answers and d.is_website(new_brief)
+                and agent.PHONE_MAIN_ID in self._awaiting(project_id)):
+            # route stage 1: the answer to "which phone is the main one?" is the customer's own line in the request
+            line = agent.main_phone_line(d.customer_text(new_brief), message)
+            if line:
+                new_brief.prompt = (new_brief.prompt.rstrip() + '\n' + line).strip()
         if row is not None and message and not answers:
             # S1: the answer to the contract's picture question is recorded where the planner reads it; after
             # ASK_PICTURE_AT_MOST questions with no answer it can read, the stated default is recorded instead
@@ -1570,10 +1576,13 @@ class ConversationSupervisor:
                    and (not agent.declares_a_name(d.customer_text(row.brief)) or bool(name_choice))
                    and self._times_asked(project_id, agent.NAME_ID) < agent.ASK_NAME_AT_MOST)
         # the owner, 2026-11-22: a business we do not know is asked about colours once (see COLOUR_QUESTION)
-        no_colour = (agent.enabled() and not no_subject and not no_name and d.is_website(row.brief)
+        no_phone = (agent.enabled() and not no_subject and not no_name and d.is_website(row.brief)
+                    and bool(agent.phone_main_unclear(d.customer_text(row.brief)))
+                    and self._times_asked(project_id, agent.PHONE_MAIN_ID) < agent.ASK_PHONE_MAIN_AT_MOST)
+        no_colour = (agent.enabled() and not no_subject and not no_name and not no_phone and d.is_website(row.brief)
                      and agent.colour_unknown_business(row.brief)
                      and self._times_asked(project_id, agent.COLOUR_ID) < agent.ASK_COLOUR_AT_MOST)
-        if row.complete and gap_q is None and not no_subject and not no_name and not no_colour:
+        if row.complete and gap_q is None and not no_subject and not no_name and not no_phone and not no_colour:
             feas = self._feasibility(row)
             if feas.get('buildable'):
                 if recorded:
@@ -1630,7 +1639,8 @@ class ConversationSupervisor:
         # conflict), the customer sees the model's own reply and question, not the detector's question, the
         # "chosen for you" list or quick-reply buttons. The detector still records the brief and decides
         # completeness; the approval gates, cost and blockers above stay authoritative and unchanged.
-        listening = (not (row.complete and gap_q is None and not no_subject and not no_name and not no_colour) and not res.conflicts
+        listening = (not (row.complete and gap_q is None and not no_subject and not no_name and not no_phone
+                          and not no_colour) and not res.conflicts
                      and not turn.blocked)
         model_reply = (interp is not None and str(getattr(interp, 'interpreter', '')).startswith('model')
                        and bool((interp.reply or '').strip()))
@@ -1682,6 +1692,11 @@ class ConversationSupervisor:
                 a=name_choice[0], b=name_choice[1]) if name_choice else agent.name_question(d.customer_text(row.brief), lang))
             turn.reply = ((said or '') + ' ' + question).strip()
             turn.asked_in_words = [agent.NAME_ID]
+            return turn
+        if no_phone and not page_gap and not model_failed and not res.conflicts and not turn.blocked and not turn.questions:
+            words = _no_question(interp.reply.strip()) if model_reply else ''   # the model's words, never a card list
+            turn.reply = ((words or '') + ' ' + agent.phone_main_question(d.customer_text(row.brief), lang)).strip()
+            turn.asked_in_words = [agent.PHONE_MAIN_ID]
             return turn
         if no_colour and not page_gap and not model_failed and not res.conflicts and not turn.blocked and not turn.questions:
             words = _no_question(interp.reply.strip()) if model_reply else ''   # the model's words, never a card list

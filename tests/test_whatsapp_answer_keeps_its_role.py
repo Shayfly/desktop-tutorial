@@ -68,7 +68,8 @@ class TheOwnersConversation(unittest.TestCase):
     def test_a_brief_stored_before_the_fix_is_corrected_by_collecting_again(self):
         stored = json.loads(FIX.read_text(encoding='utf-8'))['assets']['facts']['spans']
         brief = owners_brief(list(stored))                       # holds the bare "0503456723" from production
-        self.assertEqual(sheet(brief).problems, ['phone_not_one'])
+        self.assertEqual(sheet(brief).problems, [])        # route stage 1: two numbers are two phone entries, never legacy
+        self.assertEqual(len(sheet(brief).phones), 2)
         self.assertTrue(d.note_customer_texts(brief, d.customer_messages(TRANSCRIPT)))
         self.assertEqual(sheet(brief).problems, [])
 

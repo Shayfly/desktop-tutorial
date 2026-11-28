@@ -474,10 +474,30 @@ def cta(c: dict, tone: str) -> str:
 FORM_NOTE = 'השליחה פותחת את וואטסאפ עם ההודעה מוכנה. היא נשלחת רק כשתלחצו שם על שליחה, ולא נשמרת באתר.'
 
 
+def _phone_label(p: dict) -> str:
+    """The row's label: the customer's own words for the number; a number with none is plainly a phone (or WhatsApp)."""
+    words = ' · '.join(p.get('roles') or ())
+    if p.get('fax'):
+        return e('פקס' + (' · ' + words if words else ''))
+    return e(words or ('וואטסאפ' if p.get('whatsapp') and not p.get('as_phone') else 'טלפון'))
+
+
+def _phone_cell(p: dict) -> str:
+    number = f'<bdi dir="ltr">{e(p["span"])}</bdi>'
+    cell = f'<a href="{tel(p["span"])}">{number}</a>'      # G11 links_tel: every number the page shows can be tapped
+    if p.get('whatsapp') and not p.get('fax'):
+        cell += f' · <a href="{ea(wa(p["span"]))}">שליחת הודעה בוואטסאפ</a>'
+    return cell
+
+
 def contact(c: dict, tone: str) -> str:
     k = c['contact']
     rows = [('טלפון', f'<a href="{tel(c["phone"])}">{e(c["phone"])}</a>')]
-    if c.get('whatsapp') and c['whatsapp'] != c['phone']:
+    if c.get('phones'):
+        # route stage 1 (2026-11-28): every phone the customer gave, main first, each with the customer's own words for
+        # it (never a role of ours); the number is isolated (<bdi dir="ltr">) so RTL text never reorders its digits
+        rows = [(_phone_label(p), _phone_cell(p), 'phone-row') for p in c['phones']]
+    elif c.get('whatsapp') and c['whatsapp'] != c['phone']:
         # a WhatsApp number of its own is a fact the customer gave: shown as written, not only behind a button; a phone
         # the page shows can be dialled (G11 links_tel)
         rows.append(('וואטסאפ', f'<a href="{tel(c["whatsapp"])}">{e(c["whatsapp"])}</a> · '
@@ -490,7 +510,8 @@ def contact(c: dict, tone: str) -> str:
                      f' · <a href="https://www.google.com/maps/search/?api=1&amp;query={q}">Google Maps</a></span>'))
     if c.get('hours'):
         rows.append(('שעות פעילות', _val(c['hours'])))
-    info = ''.join(f'<div><dt>{t}</dt><dd>{v}</dd></div>' for t, v in rows)
+    info = ''.join(f'<div{(" class=" + chr(34) + r[2] + chr(34)) if len(r) > 2 else ""}><dt>{r[0]}</dt><dd>{r[1]}</dd></div>'
+                   for r in rows)
     form = ''
     if c.get('whatsapp'):                       # the form hands the message to WhatsApp; no number -> no form
         req = ' <span class="req">(חובה)</span>'
