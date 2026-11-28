@@ -54,9 +54,10 @@
     "tests/test_domain_legal_127.py"
    ],
    "expect_failed": [
-    "test_it_says_in_plain_hebrew_that_it_is_not_legal_advice_and_says_it_first",
+    "test_a_failed_earlier_stage_with_a_whole_legal_page_adds_nothing",
     "test_a_page_for_every_domain_right_to_left_with_one_h1_and_the_notice_in_the_visible_text",
     "test_a_whole_repository_passes",
+    "test_it_says_in_plain_hebrew_that_it_is_not_legal_advice_and_says_it_first",
     "test_the_parity_executor_fails_the_build_on_it_in_every_mode"
    ]
   },
@@ -262,6 +263,7 @@
     "tests/test_domain_legal_127.py"
    ],
    "expect_failed": [
+    "test_a_failed_earlier_stage_with_a_whole_legal_page_adds_nothing",
     "test_a_page_for_every_domain_right_to_left_with_one_h1_and_the_notice_in_the_visible_text",
     "test_a_whole_repository_passes",
     "test_no_question_for_the_owners_lawyer_is_on_the_public_page_but_all_are_in_the_owners_file",

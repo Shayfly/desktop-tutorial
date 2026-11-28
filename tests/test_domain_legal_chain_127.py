@@ -44,6 +44,14 @@ class TheLegalPageThroughTheRealChain(unittest.TestCase):
         self.assertNotIn('legal.html', repo[LG.LEGAL_PAGE].replace('<a href="index.html">', ''))     # it does not link to itself
         self.assertIn('זה לא ייעוץ משפטי', repo[LG.LEGAL_PAGE])
         self.assertEqual(json.loads(repo[LG.LEGAL_JSON])['domain'], 'lawyer')
+        core = getattr(engine, 'core', engine)                        # review I-E: the route records what it wrote
+        import hashlib
+        self.assertEqual(core.site_legal_written,
+                         {LG.LEGAL_PAGE: hashlib.sha256(repo[LG.LEGAL_PAGE].encode('utf-8')).hexdigest()})
+        from omni_prod.behavior_acceptance import find_in_chain
+        from omni_prod.product_review import ProductReviewExecutor
+        review = find_in_chain(engine.executor, ProductReviewExecutor)
+        self.assertEqual(review._context(result.spec)['engine_written'], core.site_legal_written)
         evidence = site_content.report(engine)
         self.assertEqual(evidence['domain'], 'lawyer')                                  # slice 2: the domain it read
         self.assertEqual(evidence['legal']['page'], LG.LEGAL_PAGE)

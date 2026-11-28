@@ -108,10 +108,10 @@ class TheLegalDocument(unittest.TestCase):
         form = ' '.join(self.doc(html=FORM_PAGE)['sections'][0]['paragraphs'])
         bare = ' '.join(self.doc(html=BARE_PAGE)['sections'][0]['paragraphs'])
         cookie = ' '.join(self.doc(html=COOKIE_PAGE)['sections'][0]['paragraphs'])
-        self.assertIn('באתר יש טופס יצירת קשר', form)
-        self.assertIn('לא נשמר באתר', form)
-        self.assertIn('באתר אין טופס', bare)
-        self.assertNotIn('טופס יצירת קשר', bare.replace('באתר אין טופס ששומר פרטים', ''))
+        self.assertIn('באתר הזה יש טופס יצירת קשר', form)
+        self.assertIn('האתר עצמו לא שומר', form)
+        self.assertIn('באתר הזה אין טופס', bare)
+        self.assertNotIn('טופס יצירת קשר', bare.replace('באתר הזה אין טופס ששומר פרטים', ''))
         self.assertIn('הודעת עוגיות', cookie)
         self.assertNotIn('הודעת עוגיות', form)
         self.assertEqual(LG.collects(FORM_PAGE),
@@ -293,6 +293,48 @@ class TheGateFailsWhenThePageIsMissingOrWrong(unittest.TestCase):
                 self.assertEqual([f.acceptance_id for f in report.failures], ['gate-SITE_LEGAL'])
 
 
+class TheLegalCheckIsNotHiddenByAnEarlierStage(unittest.TestCase):
+    """Review of #568, K1: SiteParityExecutor returned the inner chain's failure before it looked at the legal page, so a
+    failed browser stage (BROWSER_UNVERIFIED on a CI runner) hid gate-SITE_LEGAL and the chain test that proves the gate
+    depended on the browser probe. The legal check reads the repository only: it is reported beside the earlier failure."""
+
+    def run_executor(self, repo, inner_report):
+        from omni_prod.site_content import Route
+        from omni_prod.site_content import agents as A
+
+        class Inner:
+            def execute(self, *, repository, spec):
+                return inner_report
+
+        class Core:
+            site_route = Route('section_library', 'x', domain='restaurant')
+            site_report = {}
+        return A.SiteParityExecutor(Inner(), Core, 'warn').execute(repository=repo, spec=None)
+
+    def repo(self, whole=True):
+        contract, c = _contract_and_content()
+        files = LG.files(DOMAINS['restaurant'], c, FORM_PAGE, contract)
+        repo = {'public/index.html': f'<a href="{LG.HREF}">x</a>', **files}
+        if not whole:
+            del repo[LG.LEGAL_PAGE]
+        return repo
+
+    def test_a_failed_earlier_stage_and_a_missing_legal_page_are_both_reported(self):
+        from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
+        earlier = ExecutionReport(False, (AcceptanceFailure('BROWSER_UNVERIFIED', 'the probe exited 1'),), 'log')
+        report = self.run_executor(self.repo(whole=False), earlier)
+        self.assertFalse(report.passed)
+        ids = [f.acceptance_id for f in report.failures]
+        self.assertEqual(ids[0], 'BROWSER_UNVERIFIED')                      # the earlier failure is kept, first
+        self.assertIn('gate-SITE_LEGAL', ids)
+
+    def test_a_failed_earlier_stage_with_a_whole_legal_page_adds_nothing(self):
+        from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
+        earlier = ExecutionReport(False, (AcceptanceFailure('BROWSER_UNVERIFIED', 'x'),), 'log')
+        report = self.run_executor(self.repo(), earlier)
+        self.assertEqual([f.acceptance_id for f in report.failures], ['BROWSER_UNVERIFIED'])
+
+
 class TheFixedServerServesIt(unittest.TestCase):
     def serve(self, with_legal: bool, with_data: bool = False):
         tmp = tempfile.mkdtemp()
@@ -352,9 +394,9 @@ class TheRoutesFilesAreOneThing(unittest.TestCase):
         contract, c = _contract_and_content()
         built = LG.files(DOMAINS['restaurant'], c, FORM_PAGE, contract)           # the engine's own page and data
         repo = {'public/index.html': '<html>home</html>', **built}
-        self.assertEqual(SR.LEGAL_WRITTEN_BY, LG.WRITTEN_BY)
-        self.assertEqual(SR.LEGAL_DATA_PATH, LG.LEGAL_JSON)
-        self.assertEqual(sorted(SR._pages(repo, {})), ['public/index.html'])
+        import hashlib
+        ctx = {'engine_written': {SR.LEGAL_PAGE_PATH: hashlib.sha256(built[LG.LEGAL_PAGE].encode()).hexdigest()}}
+        self.assertEqual(sorted(SR._pages(repo, ctx)), ['public/index.html'])
 
     def test_the_renderer_version_covers_the_legal_text(self):
         import hashlib

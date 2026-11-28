@@ -38,8 +38,8 @@ class ThePrivacySectionIsTrueOfTheRenderedPage(unittest.TestCase):
         self.assertEqual(LG.collects(with_topics)['form_fields'], ['name', 'phone', 'topic', 'message'])
         self.assertEqual(LG.collects(without)['form_fields'], ['name', 'phone', 'message'])
         self.assertEqual(LG.collects(none)['form_fields'], [])
-        self.assertIn('השדות שמוצגים בו: שם, טלפון, נושא הפנייה, הודעה', self.text(with_topics))
-        self.assertIn('השדות שמוצגים בו: שם, טלפון, הודעה.', self.text(without))
+        self.assertIn('השדות בטופס: שם מלא, טלפון, נושא הפנייה, כמה מילים על הפנייה.', self.text(with_topics))
+        self.assertIn('השדות בטופס: שם מלא, טלפון, כמה מילים על הפנייה.', self.text(without))
         self.assertNotIn('נושא הפנייה', self.text(without))
 
     def test_a_field_with_no_words_raises_instead_of_being_dropped(self):
@@ -72,34 +72,64 @@ class ThePrivacySectionIsTrueOfTheRenderedPage(unittest.TestCase):
             self.assertNotIn(word, doc)
 
 
-class TheAccessibilityStatementClaimsOnlyWhatRan(unittest.TestCase):
-    def section(self):
+class TheAccessibilityStatementClaimsOnlyWhatBlocked(unittest.TestCase):
+    def built(self, mode):
         html, contract, c = home()
-        return LG.document(DOMAINS['lawyer'], c, html)['sections'][2]
+        with mock.patch.dict(os.environ, {'OMNI_GATE_G3': mode}):
+            doc = LG.document(DOMAINS['lawyer'], c, html)
+            files = LG.files(DOMAINS['lawyer'], c, html, contract)
+        return doc['sections'][2], files
 
-    def test_with_gate_g3_on_it_names_the_checks_and_what_was_not_checked(self):
-        with mock.patch.dict(os.environ, {'OMNI_GATE_G3': 'block'}):
-            s = self.section()
-        self.assertIn('בדקנו אותו אוטומטית', s['paragraphs'][0])
+    def test_with_gate_g3_in_block_mode_it_names_the_checks_and_what_was_not_checked(self):
+        s, files = self.built('block')
+        self.assertIn('המסירה נעצרת אם אחת מהן נכשלת', s['paragraphs'][0])
         self.assertEqual(s['items'][:-1], list(LG.ACCESSIBILITY_CHECKS.values()))
-
-    def test_with_gate_g3_off_it_claims_no_check_and_the_evidence_lists_none(self):
-        html, contract, c = home()
-        with mock.patch.dict(os.environ, {'OMNI_GATE_G3': 'off'}):
-            s = self.section()
-            files = LG.files(DOMAINS['lawyer'], c, html, contract)
-        self.assertNotIn('items', s)
-        text = ' '.join(s['paragraphs'])
-        self.assertNotIn('בדקנו', text)
-        self.assertIn('לא פעלה', text)
-        self.assertNotIn('טקסט חלופי', files[LG.LEGAL_PAGE])
-        self.assertEqual(LG.summary(DOMAINS['lawyer'], files)['accessibility_checks'], [])
-
-    def test_the_evidence_of_a_build_with_the_gate_on_lists_the_checks(self):
-        html, contract, c = home()
-        with mock.patch.dict(os.environ, {'OMNI_GATE_G3': 'warn'}):
-            files = LG.files(DOMAINS['lawyer'], c, html, contract)
         self.assertEqual(LG.summary(DOMAINS['lawyer'], files)['accessibility_checks'], sorted(LG.ACCESSIBILITY_CHECKS))
+
+    def test_in_warn_or_off_mode_it_claims_no_check_and_the_evidence_lists_none(self):
+        for mode in ('warn', 'off'):
+            with self.subTest(mode):
+                s, files = self.built(mode)
+                self.assertNotIn('items', s)
+                text = ' '.join(s['paragraphs'])
+                self.assertIn('לא טוען שנגישות האתר נבדקה', text)
+                self.assertNotIn('עובר', text)
+                self.assertNotIn('טקסט חלופי', files[LG.LEGAL_PAGE])
+                self.assertEqual(LG.summary(DOMAINS['lawyer'], files)['accessibility_checks'], [])
+
+    def test_the_default_mode_of_g3_is_block_so_the_claim_follows_the_gates_own_default(self):
+        from omni_prod.skill_units import gate
+        with mock.patch.dict(os.environ):
+            os.environ.pop('OMNI_GATE_G3', None)
+            self.assertEqual(gate.mode('G3'), 'block')
+            html, contract, c = home()
+            self.assertIn('items', LG.document(DOMAINS['lawyer'], c, html)['sections'][2])
+
+
+class TheFormTextSaysWhereTheVisitorsWordsGo(unittest.TestCase):
+    def text(self):
+        html, contract, c = home()
+        return ' '.join(LG.document(DOMAINS['lawyer'], c, html)['sections'][0]['paragraphs'])
+
+    def test_it_says_plainly_that_pressing_send_hands_the_fields_to_whatsapp_meta_in_the_link(self):
+        said = self.text()
+        self.assertIn('וואטסאפ (שירות של חברת Meta)', said)
+        self.assertIn('נשלח אליו בכתובת הקישור', said)
+        self.assertIn('גם בלי JavaScript', said)
+
+    def test_what_it_says_is_what_the_library_form_does(self):
+        html = home()[0]
+        self.assertIn('window.location.href=f.dataset.wa+"?text="+encodeURIComponent(t)', html)
+        self.assertIn('method="get" data-wa="https://wa.me/', html)
+
+    def test_the_public_text_speaks_about_this_site_and_gives_no_advice_to_the_owner(self):
+        html, contract, c = home()
+        doc = LG.document(DOMAINS['lawyer'], c, html)
+        public = json.dumps(doc, ensure_ascii=False)
+        for said in ('טיוטה', 'עורך דין', 'שווה לעבור', 'בדקנו', 'נמסר לנו'):
+            self.assertNotIn(said, public)
+        self.assertIn(LG.OWNER_NOTE, json.dumps(LG.owner_questions(DOMAINS['lawyer']), ensure_ascii=False))
+        self.assertIn('באתר הזה', public)
 
 
 class TheOwnersQuestionsStayOnTheOwnersSide(unittest.TestCase):
@@ -167,36 +197,73 @@ class TheNewGateHasAnOwnerAndCustomerWords(unittest.TestCase):
             self.assertIn(words['what'], msg)
 
 
-class TheReviewsPageFallbackSparesOnlyALegalPageTheEngineWrote(unittest.TestCase):
+class TheCustomerWordsOfTheLegalGateSayItIsOursToFix(unittest.TestCase):
+    def test_the_failure_is_deterministic_so_no_language_says_to_try_again(self):
+        for lang, retry in (('he', 'לנסות שוב'), ('en', 'try again'), ('ar', 'المحاولة مرة أخرى')):
+            with self.subTest(lang):
+                w = GW.words('gate-SITE_LEGAL', lang)
+                self.assertNotIn(retry, w['next'])
+                self.assertNotIn(retry, w['what'] + w['why'])
+        self.assertIn('אנחנו מתקנים אותה בצד שלנו', GW.words('gate-SITE_LEGAL', 'he')['next'])
+        self.assertIn('We are fixing it on our side', GW.words('gate-SITE_LEGAL', 'en')['next'])
+        self.assertIn('نصلحه من جانبنا', GW.words('gate-SITE_LEGAL', 'ar')['next'])
+
+
+class TheRepositoryCarriesNoStrayArtifact(unittest.TestCase):
+    def test_no_font_range_notices_file_is_committed(self):
+        import subprocess
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        tracked = subprocess.run(['git', 'ls-files', 'font-range-notices.txt'], cwd=root, capture_output=True, text=True).stdout
+        self.assertEqual(tracked.strip(), '')           # a committed empty file made browser-python print "0 difference(s)"
+
+
+class TheReviewsPageFallbackSparesOnlyTheTextThisBuildsRouteWrote(unittest.TestCase):
     def repo(self):
         html, contract, c = home()
         return {'public/index.html': '<html>home</html>', **LG.files(DOMAINS['lawyer'], c, html, contract)}
 
-    def pages(self, repo):
-        return sorted(SR._pages(repo, {}))
+    def ctx(self, repo):
+        import hashlib
+        return {'engine_written': {LG.LEGAL_PAGE: hashlib.sha256(repo[LG.LEGAL_PAGE].encode()).hexdigest()}}
 
-    def test_the_engines_page_is_left_out(self):
-        self.assertEqual(self.pages(self.repo()), ['public/index.html'])
+    def pages(self, repo, ctx=None):
+        return sorted(SR._pages(repo, ctx or {}))
 
-    def test_a_page_at_that_path_without_the_engines_data_file_is_judged(self):
+    def test_the_page_the_route_recorded_is_left_out(self):
         repo = self.repo()
-        del repo[LG.LEGAL_JSON]                                           # the legacy route, or the flag off
-        self.assertEqual(self.pages(repo), ['public/index.html', LG.LEGAL_PAGE])
+        self.assertEqual(self.pages(repo, self.ctx(repo)), ['public/index.html'])
 
-    def test_a_data_file_that_the_engine_did_not_write_does_not_spare_the_page(self):
-        repo = self.repo()
-        repo[LG.LEGAL_JSON] = json.dumps({'domain': 'lawyer'})
+    def test_with_no_record_of_the_route_nothing_is_spared_whatever_the_files_say(self):
+        repo = self.repo()                                   # the legacy route, or the flag off: no engine_written at all
         self.assertEqual(self.pages(repo), ['public/index.html', LG.LEGAL_PAGE])
-        repo[LG.LEGAL_JSON] = 'not json'
-        self.assertEqual(self.pages(repo), ['public/index.html', LG.LEGAL_PAGE])
+        self.assertEqual(self.pages(repo, {'engine_written': {}}), ['public/index.html', LG.LEGAL_PAGE])
+        self.assertEqual(self.pages(repo, {'engine_written': None}), ['public/index.html', LG.LEGAL_PAGE])
 
-    def test_a_page_the_library_did_not_write_does_not_spare_itself_by_copying_the_data_file(self):
+    def test_a_forged_repository_cannot_hide_a_page_by_copying_the_engines_files(self):
+        forged = {'public/index.html': '<html>home</html>',
+                  LG.LEGAL_PAGE: '<html data-148-kit="section-library/2"><body><script>alert(1)</script></body></html>',
+                  LG.LEGAL_JSON: json.dumps({'written_by': 'omni_prod.site_content.legal', 'domain': 'lawyer'})}
+        self.assertEqual(self.pages(forged), ['public/index.html', LG.LEGAL_PAGE])
+        real = self.repo()
+        self.assertEqual(self.pages(forged, self.ctx(real)), ['public/index.html', LG.LEGAL_PAGE])   # another text: judged
+
+    def test_a_page_edited_after_the_route_wrote_it_is_judged(self):
         repo = self.repo()
-        repo[LG.LEGAL_PAGE] = '<html><body>a model wrote this</body></html>'
-        self.assertEqual(self.pages(repo), ['public/index.html', LG.LEGAL_PAGE])
+        ctx = self.ctx(repo)
+        repo[LG.LEGAL_PAGE] += '<!-- edited -->'
+        self.assertEqual(self.pages(repo, ctx), ['public/index.html', LG.LEGAL_PAGE])
 
     def test_a_captured_page_is_still_the_only_page_judged(self):
-        self.assertEqual(sorted(SR._pages(self.repo(), {'rendered_pages': {'/': '<html>x</html>'}})), ['(served page /)'])
+        repo = self.repo()
+        ctx = {**self.ctx(repo), 'rendered_pages': {'/': '<html>x</html>'}}
+        self.assertEqual(sorted(SR._pages(repo, ctx)), ['(served page /)'])
+
+    def test_the_review_hands_the_routes_record_in_and_only_on_the_library_route(self):
+        from omni_prod.product_review import ProductReviewExecutor
+        review = ProductReviewExecutor(object(), request_text='x')
+        self.assertNotIn('engine_written', review._context(None))
+        review.engine_written = lambda: {LG.LEGAL_PAGE: 'abc'}
+        self.assertEqual(review._context(None)['engine_written'], {LG.LEGAL_PAGE: 'abc'})
 
 
 class TheScriptIsTheRoutesNotAGuess(unittest.TestCase):
