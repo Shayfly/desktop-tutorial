@@ -113,9 +113,9 @@ const T = {
       security_gate_failed:'מצאנו בגרסה החדשה בעיה שעלולה לסכן את המידע של המבקרים באתר, אז לא מסרנו אותה.',
       rights_gate_not_clear:'לא הצלחנו לוודא שמותר להשתמש בכל מה שהשינוי מוסיף (למשל תמונה או שם), ולכן לא מסרנו אותו.',
       no_change_produced:'התיקון רץ, אבל לא יצא ממנו שום הבדל באתר, ולכן אין מה לאשר.',
-      worker_lost:'הטיפול בשינוי נתקע ועצרנו אותו.',
-      provider_liability_unknown:'הטיפול בשינוי נעצר באמצע. עוד לא ידוע אם חויבתם על מה שכבר נעשה.',
-      build_timeout:'הטיפול בשינוי לקח יותר מדי זמן ועצרנו אותו לפני שהסתיים.',
+      'worker_lost':'הטיפול בשינוי נתקע ועצרנו אותו.',
+      'provider_liability_unknown':'הטיפול בשינוי נעצר באמצע. עוד לא ידוע אם חויבתם על מה שכבר נעשה.',
+      'build_timeout':'הטיפול בשינוי לקח יותר מדי זמן ועצרנו אותו לפני שהסתיים.',
       worker_exception:'משהו השתבש אצלנו בזמן הטיפול בשינוי. זה לא בגללכם.',
       model_unavailable:'יש עומס גדול אצלנו כרגע, והשינוי לא הושלם. כדאי לחכות כמה דקות.',
       model_bad_output:'קיבלנו תשובות, אבל אף אחת לא הייתה בפורמט שדרוש כדי להכין את השינוי, ולכן עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש.',
@@ -285,9 +285,9 @@ const T = {
       security_gate_failed:'We found a problem in the new version that could put the site\'s visitors\' information at risk, so we did not hand it over.',
       rights_gate_not_clear:'We could not confirm that everything the change adds (a picture or a name, for example) may be used, so we did not hand it over.',
       no_change_produced:'The repair ran, but it made no difference to the site, so there is nothing to approve.',
-      worker_lost:'Working on the change got stuck and we stopped it.',
-      provider_liability_unknown:'Working on the change stopped part-way. It is not known yet whether you were charged for what was already done.',
-      build_timeout:'Working on the change took too long and we stopped it before it finished.',
+      'worker_lost':'Working on the change got stuck and we stopped it.',
+      'provider_liability_unknown':'Working on the change stopped part-way. It is not known yet whether you were charged for what was already done.',
+      'build_timeout':'Working on the change took too long and we stopped it before it finished.',
       worker_exception:'Something went wrong on our side while working on the change. It was not caused by you.',
       model_unavailable:'We are very busy right now, and the change was not finished. It is worth waiting a few minutes.',
       model_bad_output:'We received replies, but none was in the format needed to prepare the change. We stopped before the checks. This was not caused by high demand or a usage limit.',
@@ -2182,7 +2182,9 @@ const CHARGE_UNKNOWN_CODES = ['provider_liability_unknown'];
 const FAIL_ACTION = { needs_customer_input: 'input', model_budget_exhausted: 'edit', unsupported_dependency: 'edit', rights_gate_not_clear: 'edit' };
 function failureView(b) {
   const what = friendlyError(b);
-  const notCharged = notChargedFor(b.error_code, b.evidence);
+  const billing = b.evidence && b.evidence.billing;
+  const notCharged = !CHARGE_UNKNOWN_CODES.includes(b.error_code)
+    && (NOT_CHARGED_BILLING.includes(billing) || (!billing && NOT_CHARGED_CODES.includes(b.error_code)));
   const action = Object.prototype.hasOwnProperty.call(FAIL_ACTION, b.error_code) ? FAIL_ACTION[b.error_code] : 'retry';
   const label = action === 'retry' ? t('actRetryBuild') : t('editAll');
   const text = [what, notCharged ? t('failNotCharged') : '', t('failNext')[action](label)].filter(Boolean).join(' ');
