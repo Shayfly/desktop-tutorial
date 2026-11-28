@@ -50,6 +50,7 @@ class Req:
     `min_items` named items). `domain_fact` (category fields) is the row of section 3 of the domain file."""
     key: str
     kind: str
+    # kind 'channels' (warehouse 155, flag OMNI_SITE_CHANNELS): read by channels.reader, drawn as icons, no panel row
     cue: str = ''
     also: str = ''
     fact: str = ''
@@ -111,6 +112,14 @@ TEXT = {
                      'ar': ('التسجيل', 'كيف يسجّل الناس في الحدث أو يحصلون على تذكرة؟', 'هذا هو الإجراء الذي تقود إليه الصفحة كلها'),
                      'en': ('Registration', 'How do people register or get a ticket?', 'it is the one action the whole page leads to')},
 }
+# Warehouse 155 (flag OMNI_SITE_CHANNELS): the channels of the business, asked once, answered with their addresses.
+TEXT['channels'] = {
+    'he': ('ערוצים ורשתות', 'באילו ערוצים נוספים אפשר למצוא אתכם (אינסטגרם, פייסבוק, טיקטוק, יוטיוב, וייז ועוד)? כתבו לכל ערוץ את הקישור או את שם המשתמש',
+           'כל ערוץ שתכתבו יופיע בעמוד כאייקון עם קישור, ובלי קישור או שם משתמש אי אפשר להציג אותו'),
+    'ar': ('القنوات والشبكات', 'في أي قنوات أخرى يمكن العثور عليكم (إنستغرام، فيسبوك، تيك توك، يوتيوب، ويز وغيرها)؟ اكتبوا لكل قناة الرابط أو اسم المستخدم',
+           'كل قناة تكتبونها ستظهر في الصفحة كأيقونة برابط، وبدون رابط أو اسم مستخدم لا يمكن عرضها'),
+    'en': ('Channels and social networks', 'Where else can people find you (Instagram, Facebook, TikTok, YouTube, Waze and so on)? For each one, write the link or the user name',
+           'each channel you write appears on the page as an icon with a link; without a link or a user name it cannot be shown')}
 # The page types, in the customer's words (the Hebrew and English are page_types.json's labels; a test holds them equal).
 TYPE_LABEL = {
     'business': {'he': 'עסק או שירות', 'ar': 'عمل تجاري أو خدمة', 'en': 'business or service'},
@@ -221,8 +230,15 @@ def _answered_type(text: str) -> str | None:
     return None
 
 
-@lru_cache(maxsize=512)
 def profile_of(text: str) -> Profile:
+    """The profile of a customer's words (below). Warehouse 155: with OMNI_SITE_CHANNELS on, the field `channels` is one
+    more required field of every page; the flag is part of the cache key, so flipping it never serves a stale profile."""
+    from . import channels as CH
+    return _profile_of(text, CH.enabled())
+
+
+@lru_cache(maxsize=512)
+def _profile_of(text: str, with_channels: bool) -> Profile:
     """The page type the customer's words name (warehouse 123's detector), and the fields that follow from it and from
     the category: the type's own, then the category's (kosher status, delivery area). With no type named
     (`found` none or tie) only the category's fields; the type is asked first."""
@@ -238,6 +254,8 @@ def profile_of(text: str) -> Profile:
         spec = data()['domains'][domain]
         required += [_req(r) for r in spec['required']]
         defaults = [Default(x['key'], x['domain_row'], *DEFAULTS[domain][x['key']]) for x in spec['defaults']]
+    if with_channels:
+        required.append(Req('channels', 'channels'))
     return Profile(page_type, found, domain, tuple(required), tuple(defaults))
 
 
@@ -285,6 +303,9 @@ def reader(req: Req):
         return lambda text: _fact_has(text, req.fact)
     if req.kind == 'list':
         return lambda text: _items(text, req.cue, req.min_items)
+    if req.kind == 'channels':
+        from . import channels as CH
+        return CH.reader
     return lambda text: _clause(text, req.cue, req.also)
 
 
@@ -348,9 +369,13 @@ def brief_lines(customer: str, stored: dict | None, asked=()) -> list[str]:
     profile = profile_of(customer)
     stored = stored or {}
     lines = []
-    said = [f'{r.key}={_one_line(stored[r.key])}' for r in profile.required if r.kind != 'fact' and stored.get(r.key)]
+    said = [f'{r.key}={_one_line(stored[r.key])}' for r in profile.required
+            if r.kind not in ('fact', 'channels') and stored.get(r.key)]
     if said:
         lines.append(PAGE_LINE + ' | '.join(said))
+    if any(r.kind == 'channels' for r in profile.required):         # warehouse 155: its own line (addresses are not cut)
+        from . import channels as CH
+        lines.extend(CH.brief_line(stored.get('channels')))
     missing = missing_keys(profile, customer, stored)
     if missing:
         lines.append(NOT_GIVEN_LINE + ', '.join(missing) + '.')
@@ -377,6 +402,8 @@ def answers(text: str, detected: dict, value) -> dict:
         if r.kind == 'fact':
             continue
         words = value(r.key) or (detected.get('implied', {}).get(r.key) or {}).get('words')
+        if words and r.kind == 'channels':
+            words = reader(r)(words)              # only the addresses a channel's own reader finds are the answer
         if words:
             out[r.key] = words
     return out
@@ -446,7 +473,7 @@ def page_facts(prompt: str, customer: str, *, phone: str | None, has_prices: boo
     stored = parse_page_line(prompt)
     said = {}
     for r in profile.required:
-        if r.kind == 'fact':
+        if r.kind in ('fact', 'channels'):          # the channels are icons, not a row of the hero panel
             continue
         words = stored.get(r.key) or reader(r)(customer)
         if words:
