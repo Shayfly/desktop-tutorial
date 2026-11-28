@@ -74,6 +74,14 @@ class TheCheckCatches(unittest.TestCase):
         wf.write_text(text)
         self.assertIn('tests-shard no longer has the matrix', ' '.join(C.problems(self.root)))
 
+    def test_an_exclude_or_include_in_the_matrix_fails_closed(self):
+        # `exclude: [{shard: 4}]` leaves `shard: [1, 2, 3, 4]` in place while shard 4 never runs.
+        for extra in ('exclude: [{shard: 4}]', 'include: [{shard: 5}]'):
+            with self.subTest(extra=extra):
+                wf = self.root / '.github' / 'workflows' / 'v24-ci.yml'
+                wf.write_text(wf.read_text().replace('matrix: {shard: [1, 2, 3, 4]}', 'matrix: {shard: [1, 2, 3, 4], %s}' % extra, 1))
+                self.assertIn('tests-shard no longer has the matrix', ' '.join(C.problems(self.root)))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -27,7 +27,10 @@ def shard_matrix(workflow_text: str):
     """The parsed matrix of the tests-shard job, or None when the workflow has none (2026-11-28, review of #576: the
     old check looked for a substring, which a comment satisfies while the real matrix lost a shard)."""
     try:
-        return yaml.safe_load(workflow_text)['jobs']['tests-shard']['strategy']['matrix']['shard']
+        matrix = yaml.safe_load(workflow_text)['jobs']['tests-shard']['strategy']['matrix']
+        if set(matrix) != {'shard'}:   # `exclude` / `include` change the effective set: fail closed, not [1, 2, 3, 4]
+            return None
+        return matrix['shard']
     except (KeyError, TypeError, yaml.YAMLError):
         return None
 

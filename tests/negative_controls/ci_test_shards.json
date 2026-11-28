@@ -218,15 +218,135 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "produced no report (the shard stopped",
-     "new": "produced nothing (the shard stopped"
+     "old": "have no report artifact (the shard stopped",
+     "new": "have nothing (the shard stopped"
     }
    ],
    "targets": [
     "tests/test_pytest_shards.py"
    ],
    "expect_failed": [
-    "test_the_published_report_names_the_missing_shards_instead_of_blaming_pytest"
+    "test_the_published_report_names_the_missing_shards_instead_of_blaming_pytest",
+    "test_with_no_merged_report_it_says_only_what_is_known"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "publish-report prints PASS for a partial report of a run whose shard failed (the interrupted-shard case)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "verdict = ('FAIL' if failed else 'PARTIAL') if partial else ('PASS' if not failed else 'FAIL')",
+     "new": "verdict = 'PASS' if not failed else 'FAIL'"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_a_report_of_a_run_whose_shards_did_not_all_succeed_is_never_printed_as_pass"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "publish-report blames a merge annotation that may not exist",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "'Shard reports found: '",
+     "new": "'the merge step failed (see its ::error annotation). Shard reports found: '"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_with_no_merged_report_it_says_only_what_is_known"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the regression guardian passes a partial report",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/meta.py",
+     "old": "return 1 if problems or partial else 0",
+     "new": "return 1 if problems else 0"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_guardian_and_the_international_gate_do_not_pass_a_partial_report"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the international gate reads a partial report as a pass",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/meta.py",
+     "old": "    return (False, f'{detail} -- {reason}') if reason else (ok, detail)",
+     "new": "    return (ok, detail)"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_guardian_and_the_international_gate_do_not_pass_a_partial_report"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the guardian step is not told the shard result",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "        env:\n          OMNI_SHARDS_RESULT: ${{ needs.tests-shard.result }}   # not `success`: the merged report is PARTIAL, never a pass\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_hands_both_gates_the_shard_result"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the gate step assigns the shard result itself (every substring check still passes)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "          echo \"::notice title=tests-shard::result=$SHARDS_RESULT\"\n",
+     "new": "          SHARDS_RESULT=success\n          echo \"::notice title=tests-shard::result=$SHARDS_RESULT\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_required_check_name_is_kept_and_it_waits_for_the_shards"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "an `exclude` drops shard 4 while the matrix still lists it",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "matrix: {shard: [1, 2, 3, 4]}\n",
+     "new": "matrix: {shard: [1, 2, 3, 4], exclude: [{shard: 4}]}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_shards_run_the_whole_suite_in_parallel_and_fail_loudly"
    ]
   }
  ]

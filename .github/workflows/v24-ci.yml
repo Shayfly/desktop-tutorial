@@ -186,6 +186,8 @@ jobs:
       - name: Regression guardian (agent 48) -- every protected area keeps its tests and passes
         if: always()   # restored (dropped in #576): it names the failing tests of a failed shard from the merged report
         run: python -m omni_prod.agent_os.meta regression pytest-report.xml
+        env:
+          OMNI_SHARDS_RESULT: ${{ needs.tests-shard.result }}   # not `success`: the merged report is PARTIAL, never a pass
       - name: Capability auditor (agent 47) -- no registry inflation
         run: python -m omni_prod.agent_os.audit
       - run: python scripts/run_hostile_static_suite.py
@@ -193,6 +195,7 @@ jobs:
         run: python scripts/run_international_gate.py
         env:
           OMNI_PYTEST_REPORT: pytest-report.xml
+          OMNI_SHARDS_RESULT: ${{ needs.tests-shard.result }}
       - name: Every pytest shard must have succeeded
         # Last, so the steps above still run when a shard failed; `always()` so no earlier failure can skip it.
         if: always()
@@ -280,12 +283,13 @@ jobs:
                    f"- run_id: [{os.environ['RUN_ID']}]({os.environ['RUN_URL']}) (attempt {os.environ['RUN_ATTEMPT']})",
                    f"- test job: **{os.environ['TEST_RESULT'].upper()}**",
                    f"- tests-shard jobs: **{os.environ['SHARDS_RESULT'].upper()}**"]
+          partial = os.environ['SHARDS_RESULT'] != 'success'   # a failed or interrupted shard still writes a report of the tests that ran
           if not os.path.exists(path):
               missing = [n for n in (1, 2, 3, 4) if not os.path.exists(f'shard-reports/pytest-report-shard-{n}/pytest-report.xml')]
+              lines += ['', 'No merged pytest report was published (test job: ' + os.environ['TEST_RESULT'] + '; its log says why).']
+              lines += ['Shard reports found: ' + (', '.join(str(n) for n in (1, 2, 3, 4) if n not in missing) or 'none') + '.']
               if missing:
-                  lines += ['', 'No merged pytest report: shard(s) ' + ', '.join(map(str, missing)) + ' of 4 produced no report (the shard stopped before pytest wrote one: setup, install, collection or timeout).']
-              else:
-                  lines += ['', 'No merged pytest report although all 4 shard reports exist: the merge step failed (see its ::error annotation).']
+                  lines += ['Shard(s) ' + ', '.join(map(str, missing)) + ' of 4 have no report artifact (the shard stopped before it uploaded one, or this job could not download it).']
           else:
               per = collections.defaultdict(lambda: collections.Counter()); failed = []
               for c in ET.parse(path).getroot().iter('testcase'):
@@ -295,11 +299,12 @@ jobs:
                   if kind == 'fail':
                       failed.append(f"{c.get('classname')}.{c.get('name')}")
               tot = sum((v for v in per.values()), collections.Counter())
-              verdict = 'PASS' if not failed else 'FAIL'
+              verdict = ('FAIL' if failed else 'PARTIAL') if partial else ('PASS' if not failed else 'FAIL')
               acc = [n for n in failed if 'AcceptanceW' in n]
               seen = any('AcceptanceW' in (c.get('classname') or '') for c in ET.parse(path).getroot().iter('testcase'))
-              lines += [f"- tests: **{verdict}** — {tot['pass']} passed, {tot['fail']} failed, {tot['skip']} skipped",
-                        f"- AcceptanceW: **{'FAIL' if acc else ('PASS' if seen else 'NOT RUN')}**", '',
+              of_ran = ' of the tests that ran: the report is PARTIAL because not every shard succeeded' if partial else ''
+              lines += [f"- tests: **{verdict}** — {tot['pass']} passed, {tot['fail']} failed, {tot['skip']} skipped{of_ran}",
+                        f"- AcceptanceW: **{'FAIL' if acc else (('NOT PROVEN (partial report)' if partial else 'PASS') if seen else 'NOT RUN')}**", '',
                         '## Failing tests', '']
               lines += [f"- FAIL `{n}`" for n in failed] or ['- none']
               # CostClass behavioural proofs: each named test reported on its own.
