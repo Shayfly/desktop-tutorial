@@ -143,6 +143,91 @@
    "expect_failed": [
     "test_every_file_lands_in_exactly_one_shard_and_the_load_is_balanced"
    ]
+  },
+  {
+   "id": "NC9",
+   "what": "the shard-result assertion only runs when the shards succeeded (it can never fail the job)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "        if: always()\n        env:\n          SHARDS_RESULT: ${{ needs.tests-shard.result }}\n        run: |",
+     "new": "        if: needs.tests-shard.result == 'success'\n        env:\n          SHARDS_RESULT: ${{ needs.tests-shard.result }}\n        run: |"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_no_step_level_if_can_skip_the_gate_the_merge_or_the_shards_pytest"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the merge step is skipped (no merged report, the gates read nothing)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "(every shard must have produced one)\n        run:",
+     "new": "(every shard must have produced one)\n        if: false\n        run:"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_no_step_level_if_can_skip_the_gate_the_merge_or_the_shards_pytest"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "shard 4 does not run its pytest step",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "      - run: python -m pytest -q -p scripts.ci_shard_plugin",
+     "new": "      - if: matrix.shard != 4\n        run: python -m pytest -q -p scripts.ci_shard_plugin"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_no_step_level_if_can_skip_the_gate_the_merge_or_the_shards_pytest"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the regression guardian is skipped again when a shard failed (dropped in #576)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "        if: always()   # restored (dropped in #576): it names the failing tests of a failed shard from the merged report\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_no_step_level_if_can_skip_the_gate_the_merge_or_the_shards_pytest"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the published report blames pytest again when a shard produced no report",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "produced no report (the shard stopped",
+     "new": "produced nothing (the shard stopped"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_published_report_names_the_missing_shards_instead_of_blaming_pytest"
+   ]
   }
  ]
 }

@@ -90,15 +90,48 @@ class Merge(unittest.TestCase):
                 merge_junit.merge([a, str(Path(d) / 'missing.xml')], 2)
 
 
+def _gate():
+    return next(s for s in JOBS['test']['steps'] if s.get('name') == 'Every pytest shard must have succeeded')
+
+
+def _merge_step():
+    return next(s for s in JOBS['test']['steps'] if s.get('run', '').startswith('python scripts/merge_junit.py'))
+
+
+def _shard_pytest_step():
+    return next(s for s in JOBS['tests-shard']['steps'] if 'scripts.ci_shard_plugin' in s.get('run', ''))
+
+
 class WorkflowSplit(unittest.TestCase):
     def test_required_check_name_is_kept_and_it_waits_for_the_shards(self):
         test = JOBS['test']
         self.assertEqual(test['needs'], 'tests-shard')
         self.assertEqual(test['if'], 'always()')      # a skipped required check reads as passing
-        first = test['steps'][0]
-        self.assertIn('SHARDS_RESULT" = "success"', first['run'])
-        self.assertEqual(first['env']['SHARDS_RESULT'], '${{ needs.tests-shard.result }}')
+        gate = _gate()
+        self.assertIn('SHARDS_RESULT" = "success"', gate['run'])      # red on failure, cancelled AND skipped
+        self.assertEqual(gate['env']['SHARDS_RESULT'], '${{ needs.tests-shard.result }}')
         self.assertNotIn('name', test)                # the check is named by the job key: `test`
+
+    def test_no_step_level_if_can_skip_the_gate_the_merge_or_the_shards_pytest(self):
+        # 2026-11-28, review of #576: a failed shard used to skip the merge, the report upload and the guardian, and the
+        # published report then claimed "pytest did not finish". The assertion is the last step, `if: always()`; the
+        # steps that make the report carry no `if` that could skip them. An `if` there is a way to read red as green.
+        self.assertEqual(_gate().get('if'), 'always()')
+        self.assertIs(JOBS['test']['steps'][-1], _gate())             # last: the steps before it run on a failed shard
+        for step in (_merge_step(), _shard_pytest_step()):
+            self.assertIn(step.get('if'), (None, 'always()'), step.get('name') or step.get('run'))
+        for step in JOBS['test']['steps']:                            # the report of a failed shard is kept and judged
+            if step.get('with', {}).get('name') == 'pytest-report' or 'meta regression' in step.get('run', ''):
+                self.assertEqual(step.get('if'), 'always()', step.get('name') or step.get('run'))
+
+    def test_the_published_report_names_the_missing_shards_instead_of_blaming_pytest(self):
+        pub = JOBS['publish-report']
+        self.assertEqual(pub['needs'], ['tests-shard', 'test'])
+        text = '\n'.join(s.get('run', '') for s in pub['steps'])
+        self.assertNotIn('before pytest finished', text)             # false when a shard failed its tests
+        self.assertIn('produced no report', text)
+        self.assertIn("shard-reports/pytest-report-shard-{n}/pytest-report.xml", text)
+        self.assertTrue(any(str(s.get('with', {}).get('pattern', '')) == 'pytest-report-shard-*' for s in pub['steps']))
 
     def test_the_shards_run_the_whole_suite_in_parallel_and_fail_loudly(self):
         shard = JOBS['tests-shard']

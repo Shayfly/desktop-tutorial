@@ -148,17 +148,16 @@ jobs:
   test:
     # The REQUIRED check (with `validate`): its name must not change. It runs when the shards are done, even if one
     # failed (`always()`), and fails unless every shard succeeded: a skipped required check reads as passing.
+    # 2026-11-28 (review of #576): the shard-result assertion is the LAST step (`if: always()`), so a failed shard no
+    # longer skips the merge, the upload of `pytest-report` and the regression guardian: the report with the failing
+    # tests is published. The job stays red on any shard result but `success`. The merge still fails loudly when a
+    # shard produced no report (--expect 4). tests/test_pytest_shards.py pins that no step-level `if` can skip the
+    # assertion, the merge or the shard's pytest step.
     needs: tests-shard
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Every pytest shard must have succeeded
-        env:
-          SHARDS_RESULT: ${{ needs.tests-shard.result }}
-        run: |
-          echo "::notice title=tests-shard::result=$SHARDS_RESULT"
-          test "$SHARDS_RESULT" = "success"
       # Audited registry snapshots refer to the PR HEAD, not GitHub's
       # synthetic merge SHA, which can include unrelated base-branch changes.
       # Merge compatibility still requires a separately verified merge gate.
@@ -185,6 +184,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Regression guardian (agent 48) -- every protected area keeps its tests and passes
+        if: always()   # restored (dropped in #576): it names the failing tests of a failed shard from the merged report
         run: python -m omni_prod.agent_os.meta regression pytest-report.xml
       - name: Capability auditor (agent 47) -- no registry inflation
         run: python -m omni_prod.agent_os.audit
@@ -193,6 +193,14 @@ jobs:
         run: python scripts/run_international_gate.py
         env:
           OMNI_PYTEST_REPORT: pytest-report.xml
+      - name: Every pytest shard must have succeeded
+        # Last, so the steps above still run when a shard failed; `always()` so no earlier failure can skip it.
+        if: always()
+        env:
+          SHARDS_RESULT: ${{ needs.tests-shard.result }}
+        run: |
+          echo "::notice title=tests-shard::result=$SHARDS_RESULT"
+          test "$SHARDS_RESULT" = "success"
   # 2026-11-17: the negative controls ran inside `test`, after pytest, and the two together passed the job's 20-minute
   # policy limit on #426 (pytest 8.5 min + controls over 11 min; `test` was cancelled, no test had failed). This is
   # the follow-up the comment on `test` asked for: the controls run in their own job, beside the tests. Every spec
@@ -232,7 +240,7 @@ jobs:
     # rewrites the file, so the additive-only check (`light`) failed it on every push, and auto-merge stands against
     # CLAUDE.md section 2.5 (no auto-merge in place of approval). Now nothing is pushed and nothing waits to merge: the job
     # only reads (contents: read), and the file is no longer kept in the repository.
-    needs: test
+    needs: [tests-shard, test]
     if: >-
       always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -249,9 +257,15 @@ jobs:
           name: pytest-report
           path: report
         continue-on-error: true
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: pytest-report-shard-*
+          path: shard-reports
+        continue-on-error: true   # a shard that produced no report has no artifact: the next step names it
       - name: Write the report (run summary and artifact)
         env:
           TEST_RESULT: ${{ needs.test.result }}
+          SHARDS_RESULT: ${{ needs.tests-shard.result }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           COMMIT: ${{ github.sha }}
@@ -264,9 +278,14 @@ jobs:
           lines = [f"# v24-ci — last main run ({datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ})", '',
                    f"- commit: `{os.environ['COMMIT']}`",
                    f"- run_id: [{os.environ['RUN_ID']}]({os.environ['RUN_URL']}) (attempt {os.environ['RUN_ATTEMPT']})",
-                   f"- test job: **{os.environ['TEST_RESULT'].upper()}**"]
+                   f"- test job: **{os.environ['TEST_RESULT'].upper()}**",
+                   f"- tests-shard jobs: **{os.environ['SHARDS_RESULT'].upper()}**"]
           if not os.path.exists(path):
-              lines += ['', 'No pytest report was produced (the run failed before pytest finished).']
+              missing = [n for n in (1, 2, 3, 4) if not os.path.exists(f'shard-reports/pytest-report-shard-{n}/pytest-report.xml')]
+              if missing:
+                  lines += ['', 'No merged pytest report: shard(s) ' + ', '.join(map(str, missing)) + ' of 4 produced no report (the shard stopped before pytest wrote one: setup, install, collection or timeout).']
+              else:
+                  lines += ['', 'No merged pytest report although all 4 shard reports exist: the merge step failed (see its ::error annotation).']
           else:
               per = collections.defaultdict(lambda: collections.Counter()); failed = []
               for c in ET.parse(path).getroot().iter('testcase'):
