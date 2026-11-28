@@ -181,8 +181,8 @@ def main(argv: list[str], cwd: str | None = None, declarations: Path | None = No
     try:
         at_base = DECL.base_records(_git('merge-base', anchor, 'HEAD', cwd=cwd).strip(), declarations or DECLARATIONS,
                                     cwd, 'allowed')
-        new = DECL.new_in_change(allowed, at_base)
-        base_digests = {(p, k) for p, entries in at_base.items() for e in entries
+        new = {} if at_base is None else DECL.new_in_change(allowed, at_base)       # None: a file outside the repository
+        base_digests = {(p, k) for p, entries in (at_base or {}).items() for e in entries
                         for k in (e.get('deleted_sha256'), e.get('deleted_blob')) if k}
     except (DECL.DeclarationError, subprocess.CalledProcessError) as exc:
         print(f'::error title=additive only::nothing measured, which is never a pass: {exc}')

@@ -246,16 +246,16 @@ def _git(*args: str, cwd: str | None = None) -> str:
     return proc.stdout.decode('utf-8', 'replace')
 
 
-def base_records(base: str, legacy: Path, cwd: str | None, section: str) -> dict[str, list[dict]]:
+def base_records(base: str, legacy: Path, cwd: str | None, section: str) -> dict[str, list[dict]] | None:
     """The records of one section ('allowed' or 'weakening') at the merge base: the legacy file and the declarations
-    directory beside it, read as load() reads them. {} where neither existed at the base, and when `legacy` is not
-    inside the repository (a fixture): then nothing is "already on main"."""
+    directory beside it, read as load() reads them. {} where neither existed at the base. None when `legacy` is not
+    inside the repository (a fixture): what is new cannot be known, so the caller must not judge by it."""
     top = Path(_git('rev-parse', '--show-toplevel', cwd=cwd).strip()).resolve()
     try:
         rel = legacy.resolve().relative_to(top).as_posix()
         reldir = (legacy.resolve().parent / 'declarations').relative_to(top).as_posix()
     except ValueError:
-        return {}
+        return None
     where = f'the merge base {base[:7]}'
     try:
         old = {}
