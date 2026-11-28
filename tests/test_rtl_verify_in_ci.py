@@ -1,7 +1,11 @@
-"""Warehouse 150's browser checks stay where a skip fails (2026-11-28): tests/test_rtl_verify.py measures the section
-library's pages and every planted fault in real Chromium and is SKIPPED without one, and v24-ci has none. browser-python's
-`rtl-verify` job runs it, fails on a skip, and runs the spec's browser-only controls (NC_SCOPE=declared); its steps fit
-inside its own cap, and browser-python's own cap is not raised for it."""
+"""Warehouse 150's browser checks run where a skip fails (2026-11-28; review of #580).
+
+tests/test_rtl_verify.py measures the section library's pages and every planted fault in a real Chromium. Without
+playwright and a Chromium its browser classes are SKIPPED, with the reason (unittest.skipUnless; they used to be replaced
+by empty classes and vanished with 0 skipped), so the required `test` job of v24-ci, which has no Chromium, shows them
+as skipped. browser-python's `rtl-verify` job installs one, runs them and FAILS on any skipped test, on a failed one
+and on a missing one; it also runs the spec's browser-only controls (NC_SCOPE=declared). Its steps fit inside its own
+20-minute cap; browser-python's own cap is not raised for it."""
 from __future__ import annotations
 
 import json
@@ -25,7 +29,7 @@ class TheRightToLeftChecksRunWhereASkipFails(unittest.TestCase):
         self.assertEqual(guard['if'], 'always()')
         self.assertIn("ET.parse('rtl.xml')", guard['run'])
         self.assertIn('sys.exit(1 if skipped or failed or missing or not cases else 0)', guard['run'])
-        # the browser classes are not collected without Chromium, so the guard names three of them and fails when absent
+        # the guard names three browser tests and fails when one of them is not among the cases (renamed, deleted)
         for name in ('test_every_page_of_the_section_library_in_hebrew_has_none', 'test_the_numbers', 'test_the_forms'):
             self.assertIn(name, guard['run'])
             self.assertIn(f'def {name}(', (ROOT / 'tests' / 'test_rtl_verify.py').read_text(encoding='utf-8'))

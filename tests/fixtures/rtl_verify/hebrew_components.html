@@ -22,7 +22,9 @@ table{border-collapse:collapse;width:100%}
 th,td{padding:8px;border:1px solid #ccc;text-align:start}
 ul.items{padding-inline-start:24px}
 .btn{display:inline-block;padding:10px 16px;background:#a33;color:#fff;text-decoration:none}
-.icon-arrow-next{display:inline-block;transform:scaleX(-1)}
+.icon-arrow-next,.icon-arrow-back{display:inline-block}
+.pager{display:flex;flex-wrap:wrap;gap:8px}
+svg{width:16px;height:16px;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -62,7 +64,16 @@ ul.items{padding-inline-start:24px}
       <li>בוחרים מוצרים</li>
       <li>משאירים פרטים</li>
     </ol>
-    <a class="btn" href="#order">להזמנה <span class="icon-arrow-next" aria-hidden="true">←</span></a>
+    <p class="pager">
+      <a class="btn" href="#order">להזמנה <span class="icon-arrow-next" aria-hidden="true">←</span></a>
+      <a class="btn" href="#menu"><span class="icon-arrow-back" aria-hidden="true">→</span> חזרה לתפריט</a>
+      <a class="btn" href="#order">הבא <svg class="arrow-left" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2M7 3L2 8l5 5" fill="none" stroke="currentColor"/></svg></a>
+      <a class="btn" href="#menu">הקודם <svg class="arrow-right" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M9 3l5 5-5 5" fill="none" stroke="currentColor"/></svg></a>
+      <a class="btn" href="#order">לשלב הבא <svg class="arrow-right" style="transform:scaleX(-1)" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M9 3l5 5-5 5" fill="none" stroke="currentColor"/></svg></a>
+    </p>
+    <details><summary>עוד פרטים <span class="caret">▾</span> <span class="chevron down" aria-hidden="true">⌄</span></summary><p>כל המוצרים נאפים בבוקר.</p></details>
+    <button type="button" class="btn">▶ הפעלת הסרטון</button>
+    <p>הפקודה <code dir="ltr">npm run build → dist</code> בונה את האתר.</p>
   </section>
   <section id="order">
     <h2>הזמנה</h2>

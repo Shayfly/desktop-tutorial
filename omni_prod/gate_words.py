@@ -349,9 +349,9 @@ WORDS: dict[str, Entry] = {
         ('نقاط القائمة أو أرقامها في الجانب الأيسر', 'تبدو القائمة معكوسة'),
         ('The bullets or numbers of a list are on the left', 'the list looks reversed')),
     'gate-RTL-verify:RTL_NUMBER_REVERSED': _r(
-        ('שעות, מספר טלפון או טווח מספרים מוצגים הפוך, למשל 19:00–07:00 במקום 07:00–19:00', 'לקוח יקרא שעות פתיחה או מספר שגויים'),
-        ('ساعات أو رقم هاتف أو نطاق أرقام تُعرض معكوسة، مثلا 19:00–07:00 بدل 07:00–19:00', 'سيقرأ الزبون ساعات عمل أو رقما خاطئا'),
-        ('Hours, a phone number or a range of numbers is shown backwards, for example 19:00–07:00 instead of 07:00–19:00', 'a customer will read the wrong opening hours or the wrong number')),
+        ('שעות, מספר טלפון או טווח מספרים מוצגים הפוך, למשל \u206619:00–07:00\u2069 במקום \u206607:00–19:00\u2069', 'לקוח יקרא שעות פתיחה או מספר שגויים'),
+        ('ساعات أو رقم هاتف أو نطاق أرقام تُعرض معكوسة، مثلا \u206619:00–07:00\u2069 بدل \u206607:00–19:00\u2069', 'سيقرأ الزبون ساعات عمل أو رقما خاطئا'),
+        ('Hours, a phone number or a range of numbers is shown backwards, for example \u206619:00–07:00\u2069 instead of \u206607:00–19:00\u2069', 'a customer will read the wrong opening hours or the wrong number')),
     'gate-RTL-verify:RTL_READING_ORDER': _r(
         ('מילים בעברית ובאנגלית באותה שורה מסודרות בסדר קריאה לא נכון', 'המשפט נקרא בצורה מבולבלת'),
         ('كلمات عبرية أو عربية مع كلمات لاتينية في السطر نفسه مرتبة بترتيب قراءة خاطئ', 'تُقرأ الجملة بصورة مربكة'),

@@ -263,7 +263,7 @@ jobs:
           failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
                     if c.find('failure') is not None or c.find('error') is not None]
           need = {'test_every_page_of_the_section_library_in_hebrew_has_none', 'test_the_numbers', 'test_the_forms'}
-          missing = sorted(need - {c.get('name') for c in cases})     # browser tests are not collected without Chromium
+          missing = sorted(need - {c.get('name') for c in cases})     # a renamed or deleted browser test fails here too
           print(f'::notice title=rtl-verify::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped, {len(missing)} browser test(s) not run')
           for s in skipped:
               print(f'::error title=skipped::{s}')

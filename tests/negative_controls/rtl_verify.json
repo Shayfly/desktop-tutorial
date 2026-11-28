@@ -276,12 +276,12 @@
   },
   {
    "id": "RTL14",
-   "what": "an arrow glyph that points right in a Hebrew sentence is not noticed",
+   "what": "an arrow of known meaning that points the wrong way (a next arrow pointing right, a back arrow pointing left) is not noticed",
    "mutations": [
     {
      "file": "omni_prod/rtl_verify.py",
-     "old": "{ checked.icons++; add('RTL_ICON_MIRROR', el, 'an arrow that points right",
-     "new": "{ checked.icons++; if (false) add('RTL_ICON_MIRROR', el, 'an arrow that points right"
+     "old": "if (points !== want) add('RTL_ICON_MIRROR'",
+     "new": "if (false) add('RTL_ICON_MIRROR'"
     }
    ],
    "targets": [
@@ -296,22 +296,26 @@
   },
   {
    "id": "RTL15",
-   "what": "an arrow icon that is not mirrored is not noticed",
+   "what": "the mirroring of an icon is not taken into account: a correctly mirrored arrow is called wrong, a wrongly mirrored one passes",
    "mutations": [
     {
      "file": "omni_prod/rtl_verify.py",
-     "old": "if (!mirrored(el)) add('RTL_ICON_MIRROR'",
-     "new": "if (false) add('RTL_ICON_MIRROR'"
+     "old": "const points = flips(el) ? (drawn === 'left' ? 'right' : 'left') : drawn,",
+     "new": "const points = drawn,"
     }
    ],
    "targets": [
-    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_arrows"
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_the_arrows",
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_a_correct_arrow_is_never_flagged_and_the_arrows_it_cannot_judge_are_counted_not_passed",
+    "tests/test_rtl_verify.py::CleanPagesHaveNoFindings::test_a_clean_hebrew_page_and_a_clean_arabic_page_have_none"
    ],
    "envs": [
     "browser"
    ],
    "expect_failed": [
-    "test_the_arrows"
+    "test_the_arrows",
+    "test_a_correct_arrow_is_never_flagged_and_the_arrows_it_cannot_judge_are_counted_not_passed",
+    "test_a_clean_hebrew_page_and_a_clean_arabic_page_have_none"
    ]
   },
   {
@@ -438,22 +442,24 @@
   },
   {
    "id": "RTL22",
-   "what": "the served page is ignored for a page written as a template",
+   "what": "B1: the page is measured as an HTML string with every request blocked, so a linked stylesheet or script never loads (the old set_content path)",
    "mutations": [
     {
      "file": "omni_prod/rtl_verify.py",
-     "old": "found = G.served_copy(G.pages(repository), rendered if isinstance(rendered, dict) else None)",
-     "new": "found = G.pages(repository)"
+     "old": "if r.request.url.startswith((base + \"/\", \"data:\", \"about:\", \"blob:\")) or r.request.url == base:",
+     "new": "if r.request.url.startswith((\"data:\", \"about:\", \"blob:\")):"
     }
    ],
    "targets": [
-    "tests/test_rtl_verify.py::TheGateInTheEngine"
+    "tests/test_rtl_verify.py::TheCustomersPageIsTheServedPreview"
    ],
    "envs": [
     "browser"
    ],
    "expect_failed": [
-    "test_the_served_page_is_what_is_measured_when_the_source_is_a_template"
+    "test_a_correct_page_with_a_linked_stylesheet_and_script_passes_and_its_css_is_what_is_read",
+    "test_a_hebrew_app_written_by_a_script_is_judged_whether_the_script_is_inline_or_a_file",
+    "test_the_same_bad_css_reads_the_same_inline_and_as_a_linked_file"
    ]
   },
   {
@@ -593,6 +599,258 @@
    ],
    "expect_failed": [
     "test_the_section_library_writes_no_physical_left_or_right_where_a_logical_property_exists"
+   ]
+  },
+  {
+   "id": "RTL31",
+   "what": "B1: a local stylesheet or script that did not load is ignored: the page is judged anyway (and passes)",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "        if bad:\n            entry[\"error\"]",
+     "new": "        if False:\n            entry[\"error\"]"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheCustomersPageIsTheServedPreview"
+   ],
+   "expect_failed": [
+    "test_a_missing_local_stylesheet_or_script_is_not_run_with_the_reason_never_a_pass",
+    "test_the_findings_of_a_page_whose_stylesheet_did_not_load_are_not_reported_on_a_broken_page"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "RTL32",
+   "what": "I3: the pages left out by the limit are not named",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "out[\"skipped\"].append({\"path\": label, \"reason\": \"beyond the limit of %d pages\" % MAX_PAGES})",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheCustomersPageIsTheServedPreview::test_the_home_page_is_measured_first_and_every_page_left_out_is_named"
+   ],
+   "expect_failed": [
+    "test_the_home_page_is_measured_first_and_every_page_left_out_is_named"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "RTL33",
+   "what": "I4: a Hebrew or Arabic text in the files no longer makes the product a candidate: a Hebrew page is called not applicable without a browser",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "        if letters >= 10:",
+     "new": "        if letters >= 10 and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheGateWithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_the_cheap_decision_starts_no_browser_for_a_product_with_no_hebrew_or_arabic_and_runs_when_unsure"
+   ]
+  },
+  {
+   "id": "RTL34",
+   "what": "I4: a browser is started for every product, English included",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "        if why is None:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheGateWithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_the_cheap_decision_starts_no_browser_for_a_product_with_no_hebrew_or_arabic_and_runs_when_unsure"
+   ]
+  },
+  {
+   "id": "RTL35",
+   "what": "I1: a number match may end on a comma, full stop or colon again: the opening-hours line is flagged though it is drawn right",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "',.:]*[' + DG + '])?'",
+     "new": "',.:]*)?'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::ANumberThatIsDrawnRightIsNeverFlagged"
+   ],
+   "expect_failed": [
+    "test_correct_numbers_with_the_punctuation_of_a_sentence_are_clean",
+    "test_the_butcher_ranges_are_still_named_without_their_punctuation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "RTL36",
+   "what": "I1: a dash with spaces between plain numbers is a range again (an age, then a price)",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "'(?:[-–—−/]' + NUMB",
+     "new": "'(?:\\\\s*[-–—−/]\\\\s*' + NUMB"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::ANumberThatIsDrawnRightIsNeverFlagged::test_correct_numbers_with_the_punctuation_of_a_sentence_are_clean"
+   ],
+   "expect_failed": [
+    "test_correct_numbers_with_the_punctuation_of_a_sentence_are_clean"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "RTL37",
+   "what": "I2: an arrow whose meaning is unknown is judged anyway (as a back arrow): the verdict is a guess",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (!drawn || !meaning) {",
+     "new": "if (!drawn) {"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_an_arrow_with_no_known_meaning_is_not_judged_and_is_not_a_pass",
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_a_correct_arrow_is_never_flagged_and_the_arrows_it_cannot_judge_are_counted_not_passed"
+   ],
+   "expect_failed": [
+    "test_an_arrow_with_no_known_meaning_is_not_judged_and_is_not_a_pass",
+    "test_a_correct_arrow_is_never_flagged_and_the_arrows_it_cannot_judge_are_counted_not_passed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "RTL38",
+   "what": "a password field typed left-to-right is called a fault",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "range|color|reset|password)$/",
+     "new": "range|color|reset)$/"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheSmallerFaultsOfTheReview::test_a_password_field_typed_left_to_right_is_not_a_fault_and_a_name_field_is"
+   ],
+   "expect_failed": [
+    "test_a_password_field_typed_left_to_right_is_not_a_fault_and_a_name_field_is"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "RTL39",
+   "what": "the centring left:50% with translateX(-50%) is called physical CSS (and its fix would break the centring)",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (centred && (p === 'left'",
+     "new": "if (false && (p === 'left'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheSmallerFaultsOfTheReview::test_centring_with_left_50_percent_and_translate_is_not_reported_and_a_bare_left_is"
+   ],
+   "expect_failed": [
+    "test_centring_with_left_50_percent_and_translate_is_not_reported_and_a_bare_left_is"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "RTL40",
+   "what": "375 px is no longer one of the widths",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "SIZES = ((320, False), (375, False), (390, True)",
+     "new": "SIZES = ((320, False), (390, True)"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheCustomersPageIsTheServedPreview::test_the_widths_include_375_and_a_wide_element_is_named_at_it"
+   ],
+   "expect_failed": [
+    "test_the_widths_include_375_and_a_wide_element_is_named_at_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "RTL41",
+   "what": "MAX_FINDINGS_PER_PAGE no longer caps a page",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "findings += own[:MAX_FINDINGS_PER_PAGE]",
+     "new": "findings += own"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheGateWithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_each_page_keeps_its_own_findings_up_to_the_cap_and_the_rest_are_counted"
+   ]
+  },
+  {
+   "id": "RTL42",
+   "what": "the customer's words for reversed numbers carry unisolated examples again (the gate itself would flag them)",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_words.py",
+     "old": "למשל \\u206619:00–07:00\\u2069 במקום \\u206607:00–19:00\\u2069",
+     "new": "למשל 19:00–07:00 במקום 07:00–19:00"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheSmallerFaultsOfTheReview::test_the_customers_words_for_reversed_numbers_are_themselves_drawn_in_order"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_for_reversed_numbers_are_themselves_drawn_in_order"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "RTL43",
+   "what": "the browser tests are replaced by empty classes again where there is no Chromium: they vanish with 0 skipped",
+   "mutations": [
+    {
+     "file": "tests/test_rtl_verify.py",
+     "old": "    return unittest.skipUnless(HAVE_BROWSER, NO_BROWSER)(cls)",
+     "new": "    return cls if HAVE_BROWSER else type(cls.__name__, (), {})"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheBrowserTestsAreSkippedNotEmptied"
+   ],
+   "expect_failed": [
+    "test_a_class_that_needs_a_browser_is_skipped_with_a_reason_where_there_is_none"
    ]
   }
  ]

@@ -6,12 +6,17 @@ time ranges are DRAWN, mixed Hebrew and Latin runs, arrows, sideways scroll and 
 
 The real path: the script the sandbox runs (omni_prod.rtl_verify.SCRIPT) is staged exactly as the executor stages it
 (sandbox_script.staged_script) and run here by a local runner in a temp directory -- no stand-in for the browser check.
+It starts the product's own server (.omni/project.json `start`) and opens the SERVED pages with page.goto, as the preview
+does, so linked stylesheets and scripts load. The tests' product is a static file server (serve.py) over the files of the
+case; the pages of a case are linked from an index page, and OMNI_RTL_MAX_PAGES (the production default is 3) is raised so
+that one browser run measures them all.
 Hebrew: the section library's own pages (10 palettes x 4 content shapes, all 4 art directions) and the butcher's page as
 it was served (tests/fixtures/butcher_served_page_2026_11_14.json, the page that showed 07:00-19:00 as 19:00-07:00).
 Arabic: the section library writes its own words in Hebrew only (section_library.LIBRARY_SCRIPT), so Arabic is judged on
 a hand-made page (tests/fixtures/rtl_verify/arabic_clinic.html). Each planted fault is one replacement in a clean
-fixture and must be named by its own code. The browser tests need playwright and Chromium and are not collected without them
-(CI: browser-python's rtl-verify job, whose guard step fails when they did not run)."""
+fixture and must be named by its own code. The browser tests need playwright and a Chromium; without them they are
+SKIPPED, with the reason (visible as skipped to the required `test` job; CI's browser-python `rtl-verify` job has a
+Chromium, runs them, and its guard step fails when any of them was skipped)."""
 import json
 import os
 import re
@@ -31,39 +36,61 @@ ROOT = Path(__file__).resolve().parents[1]
 FX = ROOT / 'tests' / 'fixtures' / 'rtl_verify'
 HE = (FX / 'hebrew_components.html').read_text(encoding='utf-8')
 AR = (FX / 'arabic_clinic.html').read_text(encoding='utf-8')
-CHROMIUM = os.environ.get('OMNI_CHROMIUM') or next((p for p in ('/opt/pw-browsers/chromium', '/usr/bin/chromium')
-                                                     if os.path.exists(p)), None)
-try:
-    import playwright  # noqa: F401
-    HAVE_BROWSER = True
-except ImportError:
-    HAVE_BROWSER = False
+def _chromium() -> str | None:
+    """A Chromium file the script can launch (OMNI_CHROMIUM): the one named, a fixed path that is a FILE (a directory of
+    that name is not a browser), else the one playwright has installed. None when there is none."""
+    candidates = [os.environ.get('OMNI_CHROMIUM'), '/opt/pw-browsers/chromium', '/usr/bin/chromium']
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return path
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            path = p.chromium.executable_path
+        return path if os.path.isfile(path) else None
+    except Exception:           # no playwright, or it cannot say: no browser
+        return None
 
 
-def chromium_path() -> str:
-    """The Chromium the script is told to launch (OMNI_CHROMIUM): the machine's own, else playwright's installed one."""
-    if CHROMIUM:
-        return CHROMIUM
-    from playwright.sync_api import sync_playwright
-    with sync_playwright() as p:
-        return p.chromium.executable_path
-
-
+CHROMIUM = _chromium()
+HAVE_BROWSER = CHROMIUM is not None
+NO_BROWSER = 'needs playwright and a Chromium (OMNI_CHROMIUM, or `python -m playwright install chromium`); CI runs it in browser-python rtl-verify'
 
 
 def browser_only(cls):
-    """A class that needs Chromium is collected only where there is one (no skip marker: a skipped test reads as green).
-    CI's rtl-verify job has one, and its guard step fails when the browser tests are not among the cases it ran."""
-    return cls if HAVE_BROWSER else type(cls.__name__, (), {})
+    """A class that needs Chromium is SKIPPED, with the reason, where there is none -- never replaced by an empty class
+    (the 21 tests would vanish: 0 skipped, invisible to the required `test` job). CI's browser-python `rtl-verify` job has
+    a Chromium and fails on any skipped test."""
+    return unittest.skipUnless(HAVE_BROWSER, NO_BROWSER)(cls)
 
+
+SERVER = '''import http.server, os, sys
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), Quiet).serve_forever()
+'''
+
+
+def free_port() -> int:
+    import socket
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def site(files: dict[str, str]) -> dict[str, str]:
+    """A product repository: the files, a static file server over them and the manifest the preview reads."""
+    return {**files, 'serve.py': SERVER,
+            '.omni/project.json': json.dumps({'start': [sys.executable, 'serve.py'], 'port': free_port(), 'health_path': '/'})}
 
 
 class LocalSandbox:
     """The sandbox's `_run`, in a temp directory: writes the staged snapshot and runs its argv with this python."""
     last_pages = None
 
-    def __init__(self):
-        self.calls = []
+    def __init__(self, **env):
+        self.calls, self.env = [], env
 
     def execute(self, **_):
         return ExecutionReport(True, (), '')
@@ -75,17 +102,35 @@ class LocalSandbox:
                 target = Path(d) / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text, encoding='utf-8')
-            proc = subprocess.run([sys.executable, *argv[1:]], cwd=d, capture_output=True, text=True, timeout=240,
-                                  env=dict(os.environ, OMNI_CHROMIUM=chromium_path()))
+            proc = subprocess.run([sys.executable, *argv[1:]], cwd=d, capture_output=True, text=True, timeout=300,
+                                  env=dict(os.environ, OMNI_CHROMIUM=CHROMIUM or '', **self.env))
         return {'returncode': proc.returncode, 'stdout': proc.stdout, 'stderr': proc.stderr}
 
 
-def measured(pages: list[tuple[str, str]]) -> dict[str, set]:
-    """{page name: the set of codes found} for pages measured in one browser run."""
-    verdict = R.measure(LocalSandbox()._run, pages)
+def index_of(names: list[str]) -> str:
+    """The home page of a case: a clean Hebrew page that links every page of the case."""
+    links = ''.join(f'<li><a href="/{n}.html">עמוד מספר {i}</a></li>' for i, n in enumerate(names, 1))
+    return ('<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+            '<title>בדיקה</title></head><body><main><h1>בדיקת כיוון הכתיבה של הדפים</h1><p>הדפים הבאים נבדקים כל אחד לגופו.</p>'
+            f'<ul>{links}</ul></main></body></html>')
+
+
+def verdict_of(pages: list[tuple[str, str]], extra: dict[str, str] | None = None) -> dict:
+    """One browser run over a served site: `pages` are (name, html) served at /<name>.html and linked from the home page."""
+    names = [n for n, _ in pages]
+    assert all(re.fullmatch(r'[\w-]+', n) for n in names), names
+    files = {'index.html': index_of(names), **{f'{n}.html': html for n, html in pages}, **(extra or {})}
+    return R.measure(LocalSandbox(OMNI_RTL_MAX_PAGES=str(len(pages) + 1))._run, site(files))
+
+
+def measured(pages: list[tuple[str, str]], extra: dict[str, str] | None = None) -> dict[str, set]:
+    """{page name: the set of codes found} for pages measured in one browser run (the home page must be clean)."""
+    verdict = verdict_of(pages, extra)
+    assert verdict['not_run'] == [] and verdict['skipped'] == [], verdict
     out = {name: set() for name, _ in pages}
     for f in verdict['findings']:
-        out[f['page']].add(f['kind'])
+        assert f['page'] != '/', f
+        out[f['page'][1:-len('.html')]].add(f['kind'])
     return out
 
 
@@ -103,7 +148,7 @@ def library_pages() -> list[tuple[str, str]]:
     for palette in PALETTES:
         for shape, content in shapes().items():
             doc, _ = L.page(dict(content, direction=L.direction_for(palette)['direction']), contract_for(palette))
-            out.append((f'{palette}/{shape}', re.sub(r'<link[^>]+fonts\.g[^>]+>', '', doc)))     # no network: system fonts
+            out.append((f'{palette}_{shape}', re.sub(r'<link[^>]+fonts\.g[^>]+>', '', doc)))     # no network: system fonts
     return out
 
 
@@ -116,22 +161,22 @@ class CleanPagesHaveNoFindings(unittest.TestCase):
     def test_every_page_of_the_section_library_in_hebrew_has_none(self):
         pages = library_pages()
         self.assertEqual(len(pages), 40)
-        verdict = R.measure(LocalSandbox()._run, pages)
+        verdict = verdict_of(pages)
         self.assertEqual(verdict['findings'], [])
-        self.assertEqual((verdict['status'], verdict['applicable_pages'], verdict['pages']), ('pass', 40, 40))
+        self.assertEqual((verdict['status'], verdict['applicable_pages'], verdict['pages'], verdict['skipped']), ('pass', 41, 41, []))
 
     def test_the_butcher_page_as_it_was_served_is_caught_and_its_fixed_form_is_not(self):
         from omni_prod.bidi_ranges import wrap_ranges
         served = json.loads((ROOT / 'tests' / 'fixtures' / 'butcher_served_page_2026_11_14.json').read_text(encoding='utf-8'))['page']
-        verdict = R.measure(LocalSandbox()._run, [('served', served), ('fixed', wrap_ranges(served))])
-        by_page = {p: sorted({f['detail'].split(' reads')[0] for f in verdict['findings'] if f['page'] == p and f['kind'] == 'RTL_NUMBER_REVERSED'})
+        verdict = verdict_of([('served', served), ('fixed', wrap_ranges(served))])
+        by_page = {p: sorted({f['detail'].split(' reads')[0] for f in verdict['findings'] if f['page'] == f'/{p}.html' and f['kind'] == 'RTL_NUMBER_REVERSED'})
                    for p in ('served', 'fixed')}
         self.assertEqual(by_page, {'served': ['"07:00–14:00"', '"07:00–19:00"'], 'fixed': []})
 
     def test_a_page_that_is_not_hebrew_or_arabic_is_not_applicable_and_is_never_judged(self):
         english = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Bakery</title></head><body>'
                    '<p style="text-align:left;margin-left:8px">Fresh bread every morning. Open 07:00-19:00.</p></body></html>')
-        verdict = R.measure(LocalSandbox()._run, [('english', english)])
+        verdict = R.measure(LocalSandbox()._run, site({'index.html': english}))
         self.assertEqual((verdict['status'], verdict['findings']), ('NOT_APPLICABLE', []))
 
 
@@ -187,12 +232,32 @@ class EveryPlantedFaultIsNamed(unittest.TestCase):
             'time_range_unisolated': (HE, [('<bdi dir="ltr">07:00–19:00</bdi>', '07:00–19:00')], 'RTL_NUMBER_REVERSED'),
             'phone_with_spaces': (HE, [('<bdi dir="ltr">052-7314489</bdi>', '052 731 4489')], 'RTL_NUMBER_REVERSED'),
             'arabic_time_range': (AR, [('<bdi dir="ltr">08:00–17:00</bdi>', '08:00–17:00')], 'RTL_NUMBER_REVERSED'),
-            'number_range': (HE, [('<td>18 ₪</td>', '<td>18 – 24 ₪</td>')], 'RTL_NUMBER_REVERSED')})
+            'number_range': (HE, [('<td>18 ₪</td>', '<td>18–24 ₪</td>')], 'RTL_NUMBER_REVERSED'),
+            'time_range_with_spaces': (HE, [('<bdi dir="ltr">07:00–19:00</bdi>', '07:00 – 19:00')], 'RTL_NUMBER_REVERSED'),
+            'arabic_indic_range': (AR, [('<bdi dir="ltr">08:00–17:00</bdi>', '٠٨:٠٠–١٧:٠٠')], 'RTL_NUMBER_REVERSED')})
 
     def test_the_arrows(self):
         self.check({
-            'arrow_glyph_points_right': (HE, [('>←</span>', '>→</span>')], 'RTL_ICON_MIRROR'),
-            'icon_not_mirrored': (HE, [('transform:scaleX(-1)', 'transform:none')], 'RTL_ICON_MIRROR')})
+            'next_glyph_points_right': (HE, [('>←</span>', '>→</span>')], 'RTL_ICON_MIRROR'),
+            'back_glyph_points_left': (HE, [('>→</span> חזרה', '>←</span> חזרה')], 'RTL_ICON_MIRROR'),
+            'next_icon_not_mirrored': (HE, [('transform:scaleX(-1)', 'transform:none')], 'RTL_ICON_MIRROR'),
+            'next_arrow_left_mirrored_by_mistake': (HE, [('<svg class="arrow-left" ', '<svg class="arrow-left" style="transform:scaleX(-1)" ')], 'RTL_ICON_MIRROR'),
+            'back_arrow_right_mirrored_by_mistake': (HE, [('הקודם <svg class="arrow-right" ', 'הקודם <svg class="arrow-right" style="transform:scaleX(-1)" ')], 'RTL_ICON_MIRROR'),
+            'next_by_the_aria_label_points_right': (HE, [('<a class="btn" href="#order">הבא <svg class="arrow-left" ', '<a class="btn" href="#order" aria-label="הבא">הבא <svg class="arrow-right" ')], 'RTL_ICON_MIRROR')})
+
+    def test_a_correct_arrow_is_never_flagged_and_the_arrows_it_cannot_judge_are_counted_not_passed(self):
+        """arrow-left for "next", arrow-right for "back", a mirrored arrow-right for "next"; a caret, a chevron pointing down,
+        a play triangle and an arrow inside <code dir="ltr"> are not direction-of-travel arrows: nothing is flagged, and
+        the arrows whose meaning or side is unknown are reported as not judged."""
+        verdict = verdict_of([('arrows', HE)])
+        self.assertEqual(verdict['findings'], [])
+        self.assertGreaterEqual(verdict['not_judged']['icons'], 1)       # the .caret has no side and no meaning
+
+    def test_an_arrow_with_no_known_meaning_is_not_judged_and_is_not_a_pass(self):
+        page = planted(HE, ('<p>הפקודה', '<p>ממתינים <span class="sep">→</span> ומשלמים. הפקודה'))
+        verdict = verdict_of([('nomeaning', page)])
+        self.assertEqual(verdict['findings'], [])
+        self.assertGreaterEqual(verdict['not_judged']['icons'], 1)
 
     def test_the_width(self):
         self.check({
@@ -212,12 +277,156 @@ class EveryPlantedFaultIsNamed(unittest.TestCase):
 
 
 @browser_only
+class TheCustomersPageIsTheServedPreview(unittest.TestCase):
+    """B1 (review of #580): the gate measured the HTML string with set_content and blocked every request, so a linked
+    stylesheet or script never loaded: the same bad CSS read `fail` inline and `pass` as a file, and a Hebrew app whose
+    script is a separate file read NOT_APPLICABLE. It now opens the served preview with page.goto."""
+    HEAD = ('<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+            '<title>מאפייה</title>')
+    BODY = ('<body><h1>לחם טרי כל בוקר בשכונה</h1><p class="lead">אנחנו אופים כל לילה לחם, חלות ועוגות לכל המשפחה, באהבה גדולה.</p></body></html>')
+    BAD_CSS = 'body{direction:ltr} p{text-align:left} h1{margin-left:8px}'
+    SPA = 'document.getElementById("root").innerHTML = "<h1>לחם טרי כל בוקר בשכונה</h1><p>שעות: 07:00–19:00</p>";'
+
+    def kinds(self, files, **env):
+        verdict = R.measure(LocalSandbox(**env)._run, site(files))
+        return verdict['status'], {f['kind'] for f in verdict['findings']}, verdict
+
+    def test_the_same_bad_css_reads_the_same_inline_and_as_a_linked_file(self):
+        inline = self.kinds({'index.html': self.HEAD + '<style>' + self.BAD_CSS + '</style></head>' + self.BODY})
+        linked = self.kinds({'index.html': self.HEAD + '<link rel="stylesheet" href="style.css"></head>' + self.BODY, 'style.css': self.BAD_CSS})
+        self.assertEqual(inline[:2], linked[:2])
+        self.assertEqual(linked[0], 'fail')
+        self.assertTrue({'RTL_BLOCK_LTR', 'RTL_PHYSICAL_CSS'} <= linked[1])
+
+    def test_a_hebrew_app_written_by_a_script_is_judged_whether_the_script_is_inline_or_a_file(self):
+        shell = '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div>%s</body></html>'
+        inline = self.kinds({'index.html': shell % f'<script>{self.SPA}</script>'})
+        linked = self.kinds({'index.html': shell % '<script src="main.js"></script>', 'main.js': self.SPA})
+        self.assertEqual(inline[:2], linked[:2])
+        self.assertEqual(linked[0], 'fail')
+        self.assertTrue({'RTL_DOC_DIR', 'RTL_DOC_LANG'} <= linked[1])
+
+    def test_a_correct_page_with_a_linked_stylesheet_and_script_passes_and_its_css_is_what_is_read(self):
+        css = 'body{margin:0} .lead{margin-inline-start:8px}'
+        page = self.HEAD + '<link rel="stylesheet" href="style.css"></head>' + self.BODY.replace('</body>', '<script src="a.js"></script></body>')
+        status, found, verdict = self.kinds({'index.html': page, 'style.css': css, 'a.js': 'document.title = "מאפייה";'})
+        self.assertEqual((status, found, verdict['not_run']), ('pass', set(), []))
+
+    def test_a_missing_local_stylesheet_or_script_is_not_run_with_the_reason_never_a_pass(self):
+        for name, head, body in (('stylesheet', '<link rel="stylesheet" href="gone.css"></head>', self.BODY),
+                                 ('script', '</head>', self.BODY.replace('</body>', '<script src="gone.js"></script></body>'))):
+            with self.subTest(name):
+                status, found, verdict = self.kinds({'index.html': self.HEAD + head + body})
+                self.assertEqual((status, found), ('NOT_RUN', set()))
+                self.assertIn('gone', ' '.join(verdict['not_run']))
+                self.assertIn('404', ' '.join(verdict['not_run']))
+
+    def test_the_findings_of_a_page_whose_stylesheet_did_not_load_are_not_reported_on_a_broken_page(self):
+        page = self.HEAD + '<link rel="stylesheet" href="gone.css"></head>' + self.BODY.replace('<h1>', '<h1 dir="ltr">')
+        status, found, _ = self.kinds({'index.html': page})
+        self.assertEqual((status, found), ('NOT_RUN', set()))
+
+    def test_a_product_that_cannot_be_served_is_not_run(self):
+        repo = site({'index.html': self.HEAD + '</head>' + self.BODY})
+        repo['.omni/project.json'] = json.dumps({'start': [sys.executable, '-c', 'raise SystemExit(3)'], 'port': free_port()})
+        verdict = R.measure(LocalSandbox()._run, repo)
+        self.assertEqual(verdict['status'], 'NOT_RUN')
+        self.assertIn('exited with code 3', verdict['not_run'][0])
+
+    def test_a_home_page_that_is_not_html_is_not_run(self):
+        repo = site({'index.html': '{"a": 1}'})
+        repo['serve.py'] = SERVER.replace('    def log_message', '    def guess_type(self, path):\n        return "application/json"\n    def log_message')
+        verdict = R.measure(LocalSandbox()._run, repo)
+        self.assertEqual(verdict['status'], 'NOT_RUN')
+        self.assertIn('not an HTML page', verdict['not_run'][0])
+
+    def test_other_hosts_are_blocked_and_counted_and_the_page_is_still_judged(self):
+        page = self.HEAD + '<link rel="stylesheet" href="https://fonts.example.invalid/x.css"></head>' + self.BODY
+        status, found, verdict = self.kinds({'index.html': page})
+        self.assertEqual((status, found), ('pass', set()))
+        self.assertGreaterEqual(verdict['blocked_external'], 1)
+
+    def test_the_home_page_is_measured_first_and_every_page_left_out_is_named(self):
+        """A site with about, blog, contact and index: the home page (with the fault) is never the one dropped."""
+        clean = self.HEAD + '</head>' + self.BODY
+        home = '<!doctype html><html lang="he"><head><meta charset="utf-8"></head><body><h1>שלום וברוכים הבאים לאתר</h1><p>' + ''.join(
+            f'<a href="/{n}.html">{t}</a> ' for n, t in (('about', 'עלינו'), ('blog', 'הבלוג שלנו'), ('contact', 'יצירת קשר'), ('extra', 'עוד דפים'))) + '</p></body></html>'
+        verdict = R.measure(LocalSandbox()._run, site({'index.html': home, **{f'{n}.html': clean for n in ('about', 'blog', 'contact', 'extra')}}))
+        self.assertEqual(verdict['pages'], R.MAX_PAGES)
+        self.assertEqual({f['page'] for f in verdict['findings']}, {'/'})          # the home page's missing dir is found
+        self.assertEqual([s['path'] for s in verdict['skipped']], ['/contact.html', '/extra.html'])
+        self.assertTrue(all('beyond the limit' in s['reason'] for s in verdict['skipped']))
+
+    def test_the_cap_is_a_setting_and_a_wrong_value_raises(self):
+        verdict = R.measure(LocalSandbox(OMNI_RTL_MAX_PAGES='1')._run, site({'index.html': index_of(['a', 'b']), 'a.html': index_of([]), 'b.html': index_of([])}))
+        self.assertEqual((verdict['pages'], [s['path'] for s in verdict['skipped']]), (1, ['/a.html', '/b.html']))
+        with self.assertRaises(R.CouldNotRun):                  # the script raises on a value it does not know: no report
+            R.measure(LocalSandbox(OMNI_RTL_MAX_PAGES='0')._run, site({'index.html': index_of([])}))
+
+    def test_the_widths_include_375_and_a_wide_element_is_named_at_it(self):
+        self.assertIn(375, [w for w, _ in R.SIZES])
+        verdict = verdict_of([('wide', planted(HE, ('<h1>', '<div style="width:600px;height:10px;background:#000"></div><h1>')))])
+        at_375 = [f for f in verdict['findings'] if f['kind'] == 'RTL_H_SCROLL' and 375 in f['viewports']]
+        self.assertEqual(len(at_375), 1)
+        self.assertIn('screen 375px', at_375[0]['detail'])
+
+
+@browser_only
+class ANumberThatIsDrawnRightIsNeverFlagged(unittest.TestCase):
+    """I1 (review of #580): a match ended on a comma, full stop or colon and the first and last characters were compared,
+    so the standard opening-hours line was flagged although it is drawn correctly."""
+
+    def test_correct_numbers_with_the_punctuation_of_a_sentence_are_clean(self):
+        lines = ['טלפון להזמנות 03-1234567.', 'ציון 30/40.', "שעות: א'-ה' 9:00-20:00, ו' 8:00-14:00.", 'גיל 12 – 45 ₪',
+                 'הפסקה בין 13:00-14:00: סגור.']
+        page = planted(HE, ('<p>ההזמנה המינימלית', '<p>' + '</p><p>'.join(lines) + '</p><p>ההזמנה המינימלית'))
+        verdict = verdict_of([('punct', page)])
+        self.assertEqual([f for f in verdict['findings'] if f['kind'] == 'RTL_NUMBER_REVERSED'], [])
+        self.assertGreater(verdict['pages'], 1)
+
+    def test_the_butcher_ranges_are_still_named_without_their_punctuation(self):
+        page = planted(HE, ('<p>ההזמנה המינימלית', '<p>שעות: 07:00–19:00, שישי 07:00–14:00.</p><p>ההזמנה המינימלית'))
+        verdict = verdict_of([('butcher', page)])
+        self.assertEqual(sorted(f['detail'].split(' reads')[0] for f in verdict['findings'] if f['kind'] == 'RTL_NUMBER_REVERSED'),
+                         ['"07:00–14:00"', '"07:00–19:00"'])
+
+
+@browser_only
+class TheSmallerFaultsOfTheReview(unittest.TestCase):
+    def test_a_password_field_typed_left_to_right_is_not_a_fault_and_a_name_field_is(self):
+        pw = planted(HE, ('<div class="check">', '<div><label for="pw">סיסמה</label><input id="pw" type="password" dir="ltr"></div><div class="check">'))
+        name = planted(HE, ('<div class="check">', '<div><label for="pw">סיסמה</label><input id="pw" type="text" dir="ltr"></div><div class="check">'))
+        self.assertEqual(measured([('pw', pw), ('txt', name)]), {'pw': set(), 'txt': {'RTL_FIELD_DIR'}})
+
+    def test_centring_with_left_50_percent_and_translate_is_not_reported_and_a_bare_left_is(self):
+        centred = '<div style="position:absolute;left:50%;transform:translateX(-50%);width:40px;height:10px;background:#000"></div><h1>'
+        bare = '<div style="position:absolute;left:50%;width:40px;height:10px;background:#000"></div><h1>'
+        found = measured([('centred', planted(HE, ('<h1>', centred))), ('bare', planted(HE, ('<h1>', bare)))])
+        self.assertEqual(found, {'centred': set(), 'bare': {'RTL_PHYSICAL_CSS'}})
+
+    def test_the_fix_texts_do_not_tell_anyone_to_break_a_correct_arrow_or_a_centring(self):
+        self.assertIn('already points that way is correct', R._FIX['RTL_ICON_MIRROR'])
+        self.assertIn('translateX(-50%)', R._FIX['RTL_PHYSICAL_CSS'])
+        self.assertNotIn('Use a left-pointing arrow for "next" (', R._FIX['RTL_ICON_MIRROR'])
+
+    def test_the_customers_words_for_reversed_numbers_are_themselves_drawn_in_order(self):
+        """The example hours in the customer's words are isolated: the same text, in a Hebrew or Arabic page, is clean."""
+        for lang, html in (('he', HE), ('ar', AR)):
+            said = G.words('gate-RTL-verify:RTL_NUMBER_REVERSED', lang)['what']
+            self.assertIn('\u2066', said)
+            page = planted(html, ('<h1>', f'<p>{said}</p><h1>'))
+            with self.subTest(lang):
+                verdict = verdict_of([('words', page)])
+                self.assertEqual([f for f in verdict['findings'] if f['kind'] == 'RTL_NUMBER_REVERSED'], [])
+
+
+@browser_only
 class TheGateInTheEngine(unittest.TestCase):
     """The executor on the real staged path: warn records and passes, block fails with its own id and words."""
 
     def broken(self):
-        return {'index.html': planted(HE, ('<bdi dir="ltr">07:00–19:00</bdi>', '07:00–19:00'),
-                                      ('<html lang="he" dir="rtl">', '<html dir="rtl">'))}
+        return site({'index.html': planted(HE, ('<bdi dir="ltr">07:00–19:00</bdi>', '07:00–19:00'),
+                                           ('<html lang="he" dir="rtl">', '<html dir="rtl">'))})
 
     def test_warn_records_the_findings_and_the_build_goes_on(self):
         ex = R.RtlVerifyExecutor(LocalSandbox(), 'warn')
@@ -242,16 +451,49 @@ class TheGateInTheEngine(unittest.TestCase):
 
     def test_a_clean_page_passes_in_block_mode(self):
         ex = R.RtlVerifyExecutor(LocalSandbox(), 'block')
-        self.assertTrue(ex.execute(repository={'index.html': HE}, spec=None).passed)
-        self.assertEqual((ex.last_rtl['status'], ex.last_rtl['findings']), ('pass', []))
+        self.assertTrue(ex.execute(repository=site({'index.html': HE}), spec=None).passed)
+        self.assertEqual((ex.last_rtl['status'], ex.last_rtl['findings'], ex.last_rtl['browser_started']), ('pass', [], True))
 
     def test_the_served_page_is_what_is_measured_when_the_source_is_a_template(self):
-        sandbox = LocalSandbox()
-        sandbox.last_pages = {'/': HE}
-        template = {'app.py': 'HTML = """<html lang="he" dir="rtl"><body>{packages_html}</body></html>"""\n'}
-        ex = R.RtlVerifyExecutor(sandbox, 'warn')
-        ex.execute(repository=template, spec=None)
-        self.assertEqual((ex.last_rtl['status'], ex.last_rtl['applicable_pages']), ('pass', 1))
+        """The source is a Python template (`{packages_html}`); what the product SERVES is measured -- the real server runs."""
+        app = ('import http.server, os\n'
+               'PAGE = """' + HE.replace('<h1>לחם טרי כל בוקר</h1>', '<h1>לחם טרי כל בוקר</h1>{packages_html}') + '"""\n'
+               'class H(http.server.BaseHTTPRequestHandler):\n'
+               '    def do_GET(self):\n'
+               '        body = PAGE.replace("{packages_html}", "<p>שלוש חבילות לבחירה</p>").encode("utf-8")\n'
+               '        self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers(); self.wfile.write(body)\n'
+               '    def log_message(self, *a): pass\n'
+               'http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()\n')
+        repo = site({'app.py': app})
+        repo['.omni/project.json'] = repo['.omni/project.json'].replace('serve.py', 'app.py')
+        ex = R.RtlVerifyExecutor(LocalSandbox(), 'warn')
+        ex.execute(repository=repo, spec=None)
+        self.assertEqual((ex.last_rtl['status'], ex.last_rtl['applicable_pages'], ex.last_rtl['findings']), ('pass', 1, []))
+
+
+class TheBrowserTestsAreSkippedNotEmptied(unittest.TestCase):
+    """I6 (review of #580): without playwright the browser classes were replaced by EMPTY classes: 21 tests vanished with
+    0 skipped, invisible to the required `test` job. Now they are skipped, with the reason."""
+
+    def test_a_class_that_needs_a_browser_is_skipped_with_a_reason_where_there_is_none(self):
+        class Probe(unittest.TestCase):
+            def test_it(self):
+                raise AssertionError('must not run')
+        with mock.patch.dict(globals(), {'HAVE_BROWSER': False}):
+            wrapped = browser_only(Probe)
+        result = unittest.TestResult()
+        unittest.defaultTestLoader.loadTestsFromTestCase(wrapped).run(result)
+        self.assertEqual((result.testsRun, len(result.skipped), len(result.failures)), (1, 1, 0))
+        self.assertIn('Chromium', result.skipped[0][1])
+
+    def test_the_chromium_found_is_a_file_never_a_directory(self):
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': d}):          # a directory is not a browser
+                self.assertNotEqual(_chromium(), d)
+            exe = Path(d) / 'chrome'
+            exe.write_text('x')
+            with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': str(exe)}):
+                self.assertEqual(_chromium(), str(exe))
 
 
 class StubSandbox:
@@ -270,13 +512,14 @@ class StubSandbox:
         return {'returncode': self.rc, 'stdout': self.out, 'stderr': ''}
 
 
-def report_line(pages):
-    return 'OMNI_RTL ' + json.dumps({'pages': pages, 'errors': []}, ensure_ascii=False)
+def report_line(pages, **more):
+    return 'OMNI_RTL ' + json.dumps({'pages': pages, 'errors': [], **more}, ensure_ascii=False)
 
 
 class TheGateWithoutABrowser(unittest.TestCase):
     """What the executor does with each thing the sandbox can answer; no Chromium needed."""
-    PAGE = {'index.html': '<html lang="he" dir="rtl"><body><p>שלום</p></body></html>'}
+    PAGE = {'index.html': '<html lang="he" dir="rtl"><body><p>שלום</p></body></html>',
+            '.omni/project.json': json.dumps({'start': ['python', 'app.py'], 'port': 8080})}
     FOUND = {'path': 'index.html', 'applicable': True, 'script': 'hebrew', 'checked': {},
              'findings': [{'kind': 'RTL_DOC_DIR', 'at': 'html', 'detail': 'the page is laid out ltr', 'viewports': [390]}]}
 
@@ -290,8 +533,8 @@ class TheGateWithoutABrowser(unittest.TestCase):
         [(label, profile, argv, files)] = sandbox.calls
         self.assertEqual((label, profile), ('rtl-verify', 'browser'))
         self.assertEqual(argv, ('python', '.omni/_sandbox/rtl_verify.py'))
-        self.assertIn(R.PAGES_PATH, files)
         self.assertIn('.omni/_sandbox/rtl_verify.py', files)
+        self.assertIn('.omni/project.json', files)             # the script starts the product from its own manifest
 
     def test_what_it_sends_passes_the_real_sandbox_request_policy(self):
         """The seam rule: the staged snapshot and the command go through the sandbox's own validators, not a double."""
@@ -299,7 +542,6 @@ class TheGateWithoutABrowser(unittest.TestCase):
         sandbox = StubSandbox(report_line([{**self.FOUND, 'findings': []}]))
         self.run_it(sandbox, 'warn')
         repository = dict(self.PAGE)
-        repository[R.PAGES_PATH] = json.dumps([('index.html', self.PAGE['index.html'])])
         from omni_prod.sandbox_script import staged_script
         staged, argv = staged_script(repository, 'rtl_verify', R.SCRIPT)
         policy.validate_snapshot(staged)
@@ -315,12 +557,17 @@ class TheGateWithoutABrowser(unittest.TestCase):
         self.assertIn('RTL_DOC_DIR', rep.failures[0].message)
 
     def test_a_run_that_could_not_judge_is_not_run_and_never_a_pass(self):
+        no_manifest = {'index.html': self.PAGE['index.html']}
+        broken_css = {'path': '/', 'error': "the page's own stylesheet /style.css answered HTTP 404", 'findings': []}
         for name, sandbox, repository in (('no report', StubSandbox('nothing printed'), None),
                                           ('a crash exit', StubSandbox(report_line([]), returncode=1), None),
                                           ('the sandbox raised', StubSandbox(boom=RuntimeError('down')), None),
                                           ('no runner', type('NoRunner', (), {'execute': lambda s, **k: ExecutionReport(True, (), '')})(), None),
-                                          ('no page', StubSandbox(), {'app.py': 'X = 1'}),
-                                          ('a page errored', StubSandbox(report_line([{'path': 'index.html', 'error': 'TimeoutError: x', 'findings': []}])), None)):
+                                          ('no manifest: the preview cannot be served', StubSandbox(), no_manifest),
+                                          ('the server never answered', StubSandbox(report_line([], fatal="the product's server did not answer within 30s")), None),
+                                          ('a page errored', StubSandbox(report_line([{'path': '/', 'error': 'TimeoutError: x', 'findings': []}])), None),
+                                          ('a local stylesheet did not load', StubSandbox(report_line([broken_css])), None),
+                                          ('the run measured no page', StubSandbox(report_line([])), None)):
             with self.subTest(name):
                 ex, rep = self.run_it(sandbox, 'warn', repository)
                 self.assertTrue(rep.passed)
@@ -330,6 +577,52 @@ class TheGateWithoutABrowser(unittest.TestCase):
                 self.assertFalse(rep.passed)
                 self.assertEqual(rep.failures[0].acceptance_id, R.ACCEPTANCE_ID + '_UNVERIFIED')
                 self.assertEqual(G.key_of(rep.failures[0].acceptance_id, rep.failures[0].message), 'LAYER_UNVERIFIED')   # its own words: it did not run
+
+    def test_a_page_that_did_not_load_never_reads_as_a_pass_or_as_not_applicable(self):
+        verdict = R.judge({'pages': [{'path': '/', 'error': 'x', 'applicable': False, 'findings': []}]})
+        self.assertEqual(verdict['status'], 'NOT_RUN')
+        verdict = R.judge({'pages': [{'path': '/', 'applicable': True, 'findings': []}, {'path': '/a', 'error': 'x', 'findings': []}]})
+        self.assertEqual((verdict['status'], verdict['not_run']), ('NOT_RUN', ['/a: x']))
+
+    def test_each_page_keeps_its_own_findings_up_to_the_cap_and_the_rest_are_counted(self):
+        def many(path, n):
+            found = [{'kind': 'RTL_DOC_DIR', 'at': f'e{i}', 'detail': 'd', 'viewports': [390]} for i in range(n)]
+            return {'path': path, 'applicable': True, 'findings': found, 'finding_count': n}
+        verdict = R.judge({'pages': [many('/', 45), many('/a', 45), many('/b', 3)]})
+        per_page = {p: sum(1 for f in verdict['findings'] if f['page'] == p) for p in ('/', '/a', '/b')}
+        self.assertEqual(per_page, {'/': R.MAX_FINDINGS_PER_PAGE, '/a': R.MAX_FINDINGS_PER_PAGE, '/b': 3})
+        self.assertEqual(verdict['truncated'], {'/': 45 - R.MAX_FINDINGS_PER_PAGE, '/a': 45 - R.MAX_FINDINGS_PER_PAGE})
+        ex = R.RtlVerifyExecutor(StubSandbox(report_line([many('/', 45), many('/a', 45)])), 'warn')
+        ex.execute(repository=self.PAGE, spec=None)
+        self.assertEqual(len(ex.last_rtl['findings']), 2 * R.MAX_FINDINGS_PER_PAGE)       # not 40 for the whole run
+
+    def test_the_pages_that_were_not_measured_are_named_in_the_evidence_and_the_log(self):
+        skipped = [{'path': '/blog.html', 'reason': 'beyond the limit of 3 pages'}]
+        ex = R.RtlVerifyExecutor(StubSandbox(report_line([{**self.FOUND, 'findings': []}], skipped=skipped)), 'warn')
+        with self.assertLogs('omni_prod.rtl_verify', 'WARNING') as logged:
+            ex.execute(repository=self.PAGE, spec=None)
+        self.assertEqual(ex.last_rtl['skipped'], skipped)
+        self.assertIn('/blog.html', ' '.join(logged.output))
+
+    def test_the_cheap_decision_starts_no_browser_for_a_product_with_no_hebrew_or_arabic_and_runs_when_unsure(self):
+        manifest = self.PAGE['.omni/project.json']
+        english = {'index.html': '<html lang="en"><body><p>Fresh bread every morning, baked at night.</p></body></html>', '.omni/project.json': manifest}
+        sandbox = StubSandbox()
+        ex, rep = self.run_it(sandbox, 'block', english)
+        self.assertTrue(rep.passed)
+        self.assertEqual((ex.last_rtl['status'], ex.last_rtl['browser_started'], sandbox.calls), ('NOT_APPLICABLE', False, []))
+        unsure = {
+            'a script that writes the Hebrew page': {'app.js': 'root.innerHTML = "<h1>לחם טרי כל בוקר בשכונה</h1>"', '.omni/project.json': manifest},
+            'an Arabic page': {'index.html': '<p>مرحبا بكم في عيادتنا الجديدة</p>', '.omni/project.json': manifest},
+            'dir=rtl and no text': {'index.html': '<html dir="rtl"><body><div id="app"></div></body></html>', '.omni/project.json': manifest},
+            'direction:rtl in a stylesheet': {'style.css': 'body{direction:rtl}', '.omni/project.json': manifest},
+            "lang='he' in a script": {'app.py': "LANG = 'he'  # lang=\"he\"", '.omni/project.json': manifest}}
+        for name, repository in unsure.items():
+            with self.subTest(name):
+                sandbox = StubSandbox(report_line([{**self.FOUND, 'findings': []}]))
+                ex, _ = self.run_it(sandbox, 'warn', repository)
+                self.assertEqual(len(sandbox.calls), 1)
+                self.assertTrue(ex.last_rtl['browser_started'])
 
     def test_a_report_with_a_code_nobody_declared_raises(self):
         bad = {**self.FOUND, 'findings': [{'kind': 'RTL_INVENTED', 'at': 'x', 'detail': 'y', 'viewports': [390]}]}
@@ -344,7 +637,7 @@ class TheGateWithoutABrowser(unittest.TestCase):
         self.assertEqual((inner_failed.calls, ex.last_rtl, sandbox.calls), ([], None, []))
 
     def test_a_page_that_is_not_hebrew_or_arabic_is_not_applicable(self):
-        entry = {'path': 'index.html', 'applicable': False, 'script': 'arabic', 'checked': {}, 'findings': []}
+        entry = {'path': '/', 'applicable': False, 'script': 'arabic', 'checked': {}, 'findings': []}
         ex, rep = self.run_it(StubSandbox(report_line([entry])), 'block')
         self.assertTrue(rep.passed)
         self.assertEqual(ex.last_rtl['status'], 'NOT_APPLICABLE')
