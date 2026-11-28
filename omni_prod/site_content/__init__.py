@@ -7,14 +7,17 @@ a fixed GET-only app.py, fixed tests and a manifest that covers every acceptance
 and every gate are unchanged; only the architect, the generator and the repairer of the engine are replaced, and two
 route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParityExecutor).
 
-  OMNI_SITE_LIBRARY = off | accounts | on   (default off; any other value raises)
+  OMNI_SITE_LIBRARY = off | accounts | on   (default on; any other value raises)
   OMNI_SITE_LIBRARY_ACCOUNTS                 comma list of account ids, read when the flag is 'accounts' (an empty
                                              list with 'accounts' raises: never a silent off)
 
-With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
-it for the evidence and returns -- the build is byte-identical to a build without this module
-(tests/test_site_content_route.py). Every other legacy decision names its reason too (decide()); there is no silent
-path, and no fallback to the legacy generator once the route was chosen.
+The legacy SITE route is deleted (the owner, 2026-11-28: "אם לא קורה כלום לפלטפורמה אז אפשר למחוק את הישן"). A
+content-only site has ONE route: this one. A request this route cannot serve is not sent to the general code-writing
+path: install() raises SiteUnsupported with the reason in the customer's words, before any model call, so the build
+ends FAILED ('site_unsupported'), the credits are released and the evidence names the reason. Only a request that is
+not a content-only site (an app, a game, a SaaS: 'not_content_only') stays on the general path, byte-identical to a
+build without this module (tests/test_site_content_route.py). The flag is an emergency stop for sites, not a
+fallback: 'off' refuses every content site loudly. There is no silent path.
 
 Slice 1 scope: Hebrew; content_only_approved; one main phone, at most one address and one e-mail; WhatsApp only when the
 customer's own words name it and its number is known; every palette in section_library.DIRECTIONS; no approved
@@ -36,7 +39,8 @@ FLAG = 'OMNI_SITE_LIBRARY'
 ACCOUNTS = 'OMNI_SITE_LIBRARY_ACCOUNTS'
 MODES = ('off', 'accounts', 'on')
 ROUTE = 'section_library'
-LEGACY = 'legacy'
+LEGACY = 'legacy'      # the value kept in the evidence for 'the general path': since 2026-11-28 only apps take it
+APP_REASON = 'not_content_only'     # the one decision that leaves a request on the general path; any other is refused
 _LOG = logging.getLogger(__name__)
 
 # The customer's section titles (page_outline.outline) that name a library section, exactly (after spaces and quotes
@@ -71,8 +75,8 @@ def unnamed_entry(entry: dict) -> dict:
 
 
 def mode() -> str:
-    """OMNI_SITE_LIBRARY: off | accounts | on. Any other value raises; never a silent default."""
-    value = os.environ.get(FLAG, 'off').strip().lower()
+    """OMNI_SITE_LIBRARY: off | accounts | on (unset: on, the only site route). Any other value raises."""
+    value = os.environ.get(FLAG, 'on').strip().lower()
     if value not in MODES:
         raise ValueError(f'{FLAG} must be one of {MODES}, not {value!r}')
     return value
@@ -246,14 +250,15 @@ def direction(prompt: str, *, lang: str = 'he', phone_optional: bool = False) ->
 
 def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str | None = None) -> Route:
     """The route of one build, with its reason. Every precondition that fails names itself."""
-    m = mode()
-    if m == 'off':
-        return Route(LEGACY, 'flag_off')
-    if m == 'accounts' and _account(request) not in accounts():
-        return Route(LEGACY, 'account_not_listed')
+    m = mode()                                 # an unknown value raises for every request, an app too
+    listed = accounts() if m == 'accounts' else None
     from ..product_architect import content_only_approved
     if not content_only_approved(prompt):
-        return Route(LEGACY, 'not_content_only')
+        return Route(LEGACY, APP_REASON)       # an app, a game, a SaaS: the general path, whatever the flag says
+    if m == 'off':
+        return Route(LEGACY, 'flag_off')
+    if listed is not None and _account(request) not in listed:
+        return Route(LEGACY, 'account_not_listed')
     from ..page_locale import rtl_language
     lang = rtl_language(prompt)
     if lang != 'he':
@@ -305,6 +310,48 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
                  font_pair=d.pair['id'], **d.domain_kw)
 
 
+# What the customer is told when a content site cannot be built, by the reason decide() named (prefix match, longest
+# first). The words say what is not supported yet and that nothing was built or charged; an unlisted reason still
+# refuses, with the generic words and the reason itself (never a silent fallback).
+UNSUPPORTED_HE = {
+    'flag_off': 'בניית אתרי תוכן מושבתת אצלנו כרגע',
+    'account_not_listed': 'בניית אתרי תוכן עדיין לא פתוחה לחשבון הזה',
+    'not_hebrew': 'כרגע אנחנו בונים אתרי תוכן רק בעברית',
+    'plan_governed': 'בנייה לפי תוכנית קבלה מוגדרת עדיין לא נתמכת באתרי תוכן',
+    'uploaded_logo': 'לוגו שהועלה עדיין לא נתמך באתרי תוכן',
+    'approved_windows': 'אחד מהרכיבים שאושרו לאתר עדיין לא נתמך באתרי תוכן',
+    'image_place': 'תמונה במקום שאינו הפתיח או הסיפור עדיין לא נתמכת באתרי תוכן',
+    'icon_image': 'לוגו או אייקון שנוצרים כתמונה עדיין לא נתמכים באתרי תוכן',
+    'several_pictures': 'יותר מתמונה אחת עדיין לא נתמך באתרי תוכן',
+    'beyond_one_page': 'אתר ביותר מעמוד אחד, או תמונה לכל פריט, עדיין לא נתמכים באתרי תוכן',
+    'outline_': 'אחד מהסעיפים שביקשתם לעמוד אינו מוכר לנו עדיין, או שאין לו תוכן שאתם נתתם',
+    'palette_not_in_library': 'לא מצאנו לעסק הזה ערכת צבעים בספרייה שלנו',
+    'name_not_declared': 'לא ברור מהבקשה מה שם העסק, ואנחנו לא ממציאים שם',
+    'name_not_one': 'בבקשה מופיע יותר משם אחד לעסק',
+    'phone_not_one': 'בבקשה אין מספר טלפון ראשי אחד ברור',
+    'email_not_one': 'בבקשה יש יותר מכתובת דואר אחת',
+    'address_not_one': 'בבקשה יש יותר מכתובת אחת',
+    'whatsapp_': 'לא ברור לאיזה מספר לקשור את כפתור הוואטסאפ',
+    'no_design_contract': 'לא הצלחנו לקבוע מהבקשה את הצבעים והעיצוב של האתר',
+}
+
+
+def unsupported_words(reason: str) -> str:
+    """The customer's sentence for a refused content site: what is not supported, and that nothing was built."""
+    key = next((k for k in sorted(UNSUPPORTED_HE, key=len, reverse=True) if reason.startswith(k)), None)
+    what = UNSUPPORTED_HE[key] if key else f'הבקשה כוללת דבר שעדיין לא נתמך באתרי תוכן ({reason[:60]})'
+    return f'{what}. לא בנינו את האתר ולא חויבתם.'
+
+
+class SiteUnsupported(Exception):
+    """A content-only site this route cannot serve. Raised by install() before any model call; the worker ends the
+    build FAILED with error_code 'site_unsupported' (worker_tasks.failure_code) and the customer's words."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(unsupported_words(reason))
+
+
 def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool = False, year: str | None = None) -> Route:
     """Decide the route and, on the library route, replace the engine's architect, generator and repairer and add the
     route's two executors. Installed right after components_factory(), before any install that wraps the architect.
@@ -315,6 +362,9 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
         core.site_route = route
         _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,
                   route.contract_fp)
+        if route.reason != APP_REASON:             # a content site: no fallback to the general path, said out loud
+            _LOG.warning('SITE_UNSUPPORTED reason=%s', route.reason)
+            raise SiteUnsupported(route.reason)
         return route
     # Everything that can raise is resolved before the engine is touched (a bad OMNI_GATE_SITE_PARITY value raises
     # here, and the engine stays exactly as it was: never a half-installed route); then all parts are set together.
@@ -354,6 +404,32 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
         core.executor = A.SiteParityExecutor(A.AdvisoryFilterExecutor(core.executor, core, recorder), core,
                                              parity_mode)
     return route
+
+
+def legacy_site_reason(repository) -> str | None:
+    """Why a stored project is a site built on the deleted legacy route, or None. Such a project has no
+    `site_route` in .omni/project.json and its approved brief (rights manifest `original_prompt`) is a content-only
+    site; an app has the first and not the second. An unreadable file is not guessed: None (the caller edits it as
+    it always did)."""
+    import json
+    from ..product_architect import content_only_approved
+    try:
+        project = json.loads(repository['.omni/project.json'])
+        brief = json.loads(repository['rights/rights-manifest.json']).get('original_prompt')
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    if not isinstance(project, dict) or 'site_route' in project or not isinstance(brief, str):
+        return None
+    return 'legacy_site' if content_only_approved(brief) else None
+
+
+class LegacySiteNotEditable(Exception):
+    """An edit request on a site built on the deleted legacy route (the owner, 2026-11-28: "הבניות הישנות לא
+    מעניינות אותי"). Raised before any model call; error_code 'legacy_site_not_editable'."""
+
+    def __init__(self):
+        super().__init__('האתר הזה נבנה במסלול הישן שהוסר, ולכן אי אפשר לערוך אותו כאן. לא שינינו אותו ולא חויבתם. '
+                         'אפשר לבנות אותו מחדש במסלול החדש.')
 
 
 def on_route(engine) -> bool:

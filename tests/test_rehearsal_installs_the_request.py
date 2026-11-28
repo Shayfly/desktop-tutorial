@@ -113,11 +113,19 @@ class TheContentRouteIsInstalledAsInTheWorker(unittest.TestCase):
         self.assertEqual((engine.architect, engine.generator, engine.repairer, engine.executor), before)
         self.assertFalse(hasattr(engine, 'site_route'))
 
-    def test_with_the_flag_off_the_rehearsal_says_legacy_and_why(self):
+    @staticmethod
+    def owners_brief():
+        import json
+        return json.loads((ROOT / 'tests' / 'fixtures' / 'site_content_bld_b0eb47a5.json').read_text(encoding='utf-8'))['prompt']
+
+    def test_with_the_flag_off_the_rehearsal_stops_and_says_why_there_is_no_old_site_path(self):
         import os
         with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'off'}):
-            engine, _, report = run_until_the_build(BUTCHER)
-        self.assertEqual((report['site_route']['route'], report['site_route']['reason']), ('legacy', 'flag_off'))
+            engine, _, report = run_until_the_build(self.owners_brief())
+        self.assertFalse(hasattr(engine, 'given'), 'the build was reached: an old-path build was paid for')
+        self.assertEqual(report['outcome'], 'exception')
+        self.assertIn('SiteUnsupported', report['site_route_error'])
+        self.assertIn('לא בנינו את האתר', report['error'])
         self.assertIsNone(engine.architect)
 
     def test_with_the_flag_on_the_owners_brief_takes_the_route_and_the_wrappers_go_around_it(self):

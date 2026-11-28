@@ -42,11 +42,13 @@ def decide(prompt=PROMPT, request=OWNER, **kw):
 
 
 class TheFlag(unittest.TestCase):
-    def test_it_is_off_by_default(self):
+    def test_it_is_on_by_default_there_is_no_old_site_path_to_fall_back_to(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop('OMNI_SITE_LIBRARY', None)
-            self.assertEqual(SC.mode(), 'off')
-            self.assertEqual((decide().route, decide().reason), ('legacy', 'flag_off'))
+            self.assertEqual(SC.mode(), 'on')
+            self.assertEqual(decide().route, 'section_library')
+        with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'off'}):
+            self.assertEqual((decide().route, decide().reason), ('legacy', 'flag_off'))    # install() refuses it out loud
 
     def test_an_unknown_value_raises(self):
         for value in ('yes', '1', 'true', 'founder'):
@@ -185,10 +187,11 @@ class TheDecisionTable(unittest.TestCase):
 
     def test_every_decision_is_logged_and_kept_for_the_evidence(self):
         engine = SimpleNamespace()
-        with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'off'}), self.assertLogs('omni_prod.site_content') as logs:
-            SC.install(engine, prompt=PROMPT, gateway=None, request=OWNER)
-        self.assertIn('SITE_ROUTE route=legacy reason=flag_off', logs.output[0])
-        self.assertEqual(SC.report(engine)['reason'], 'flag_off')
+        app = PROMPT.replace('Product kind: CONTENT-ONLY website', 'Product kind: web app')
+        with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'on'}), self.assertLogs('omni_prod.site_content') as logs:
+            SC.install(engine, prompt=app, gateway=None, request=OWNER)
+        self.assertIn('SITE_ROUTE route=legacy reason=not_content_only', logs.output[0])
+        self.assertEqual(SC.report(engine)['reason'], 'not_content_only')
 
 
 class EveryPaletteHasAVoiceAndSections(unittest.TestCase):
@@ -237,17 +240,18 @@ def legacy_engine(gateway):
                                    repairer=RepairAgent(gateway), executor=Passing())
 
 
-class WithTheFlagOffNothingChanges(unittest.TestCase):
+class ForAnAppNothingChanges(unittest.TestCase):
     def test_the_engine_parts_are_the_same_objects_and_the_build_is_byte_identical(self):
         from omni_prod.site_content import facts as Fx
         plain_gw, routed_gw = ScriptedGateway(), ScriptedGateway()
         plain, routed = legacy_engine(plain_gw), legacy_engine(routed_gw)
         before = (routed.architect, routed.generator, routed.repairer, routed.executor)
-        with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'off'}), \
-                mock.patch.object(Fx, 'fact_sheet', side_effect=AssertionError('the flag is off: nothing is read')):
-            SC.install(routed, prompt=PROMPT, gateway=routed_gw, request=OWNER)
+        app = PROMPT.replace('Product kind: CONTENT-ONLY website', 'Product kind: web app')
+        with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'on'}), \
+                mock.patch.object(Fx, 'fact_sheet', side_effect=AssertionError('an app: nothing is read')):
+            SC.install(routed, prompt=app, gateway=routed_gw, request=OWNER)
         self.assertEqual((routed.architect, routed.generator, routed.repairer, routed.executor), before)
-        a, b = plain.build(PROMPT), routed.build(PROMPT)
+        a, b = plain.build(app), routed.build(app)
         self.assertEqual(plain_gw.calls, routed_gw.calls)
         self.assertEqual((a.status, a.repository, a.spec.to_dict()), (b.status, b.repository, b.spec.to_dict()))
         self.assertGreater(len(plain_gw.calls), 1)

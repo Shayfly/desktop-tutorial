@@ -1,0 +1,152 @@
+{
+ "pr": "drop-legacy-site",
+ "sha256": [
+  "tests/test_drop_legacy_site.py",
+  "omni_prod/site_content/__init__.py",
+  "omni_prod/worker_tasks.py",
+  "omni_prod/assets/app.js"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a content site that cannot be served falls through to the general path again, silently",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        if route.reason != APP_REASON:             # a content site",
+     "new": "        if False:             # a content site"
+    }
+   ],
+   "targets": [
+    "tests/test_drop_legacy_site.py"
+   ],
+   "expect_failed": [
+    "test_a_reason_with_no_words_still_refuses_and_names_itself",
+    "test_each_reason_raises_before_any_model_call_with_the_reason_and_the_customers_words",
+    "test_plan_governed_and_a_missing_palette_refuse_too",
+    "test_the_flag_and_the_account_list_are_stops_not_fallbacks",
+    "test_the_refusal_is_logged_as_a_warning_and_the_decision_as_info"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the refusal no longer tells the customer that nothing was built or charged",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "לא בנינו את האתר ולא חויבתם.'",
+     "new": "האתר לא נבנה.'"
+    }
+   ],
+   "targets": [
+    "tests/test_drop_legacy_site.py"
+   ],
+   "expect_failed": [
+    "test_a_reason_with_no_words_still_refuses_and_names_itself",
+    "test_each_reason_raises_before_any_model_call_with_the_reason_and_the_customers_words"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the worker reports a refused site as a generic worker exception",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return 'site_unsupported'",
+     "new": "        return 'worker_exception'"
+    }
+   ],
+   "targets": [
+    "tests/test_drop_legacy_site.py"
+   ],
+   "expect_failed": [
+    "test_each_reason_raises_before_any_model_call_with_the_reason_and_the_customers_words"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an app is refused like a content site",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        if route.reason != APP_REASON:             # a content site",
+     "new": "        if True:             # a content site"
+    }
+   ],
+   "targets": [
+    "tests/test_drop_legacy_site.py"
+   ],
+   "expect_failed": [
+    "test_whatever_the_flag_says_an_app_is_untouched"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "with the flag unset every content site is stopped",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "os.environ.get(FLAG, 'on')",
+     "new": "os.environ.get(FLAG, 'off')"
+    }
+   ],
+   "targets": [
+    "tests/test_drop_legacy_site.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_value_still_raises_and_the_default_is_on"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "an edit of a legacy-built site goes on into the edit pipeline",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if legacy_site_reason(repository):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_drop_legacy_site.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_real_legacy_build_is_recognised_and_stops_before_any_model_call"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "every project is taken for a legacy site (apps and new-route sites too)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    return 'legacy_site' if content_only_approved(brief) else None",
+     "new": "    return 'legacy_site'"
+    }
+   ],
+   "targets": [
+    "tests/test_drop_legacy_site.py"
+   ],
+   "expect_failed": [
+    "test_an_app_and_a_new_route_site_are_edited_as_before"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the customer has no words for a site that cannot be edited",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "      legacy_site_not_editable:'האתר הזה",
+     "new": "      legacy_site_not_edit:'האתר הזה"
+    }
+   ],
+   "targets": [
+    "tests/test_drop_legacy_site.py"
+   ],
+   "expect_failed": [
+    "test_the_customer_sees_it_in_all_three_languages"
+   ]
+  }
+ ]
+}

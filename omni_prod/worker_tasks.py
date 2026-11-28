@@ -502,7 +502,12 @@ def failure_code(exc: BaseException) -> str:
     from .verification_verdict import queue_timeouts
     from .site_content.agents import SiteContentInvalid, SiteRenderDefect
     from .build_checkpoint import CheckpointUnusable
+    from .site_content import LegacySiteNotEditable, SiteUnsupported
     text = str(exc)
+    if isinstance(exc, SiteUnsupported):           # a content site the one site route cannot serve: refused, said out loud
+        return 'site_unsupported'
+    if isinstance(exc, LegacySiteNotEditable):     # a site built on the deleted legacy route: not edited, said out loud
+        return 'legacy_site_not_editable'
     if isinstance(exc, CheckpointUnusable):        # S4.2: requeued to continue, but its checkpoint cannot be trusted
         return 'checkpoint_unusable'
     if isinstance(exc, SiteContentInvalid):        # the model's content document, still invalid after its correction
@@ -2115,6 +2120,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             preflight()
         source_version = workspace.get(project_id=project_id, version_id=source_version_id)
         repository = source_version.repository()
+        from .site_content import LegacySiteNotEditable, legacy_site_reason
+        if legacy_site_reason(repository):         # before any model call: nothing is rebuilt through deleted code
+            raise LegacySiteNotEditable()
         try:
             spec = spec_repo.get(source_version_id, project_id)
         except SpecNotFound as exc:
