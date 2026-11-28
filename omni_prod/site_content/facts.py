@@ -104,6 +104,10 @@ class FactSheet:
     withheld_prices: list = field(default_factory=list)  # prices of the build itself (a budget): never on the page
     name_candidates: list = field(default_factory=list)  # with no declared name: the customer's quoted names
     page: object = None             # warehouse 122: page_requirements.PageFacts (required fields and marked defaults)
+    # warehouse 155 (flag OMNI_SITE_CHANNELS, default off: all three stay empty and nothing below changes):
+    channels: list = field(default_factory=list)              # [{id, url, label?}] the customer's own addresses, valid
+    channels_rejected: list = field(default_factory=list)     # addresses written and refused ({text, code}), reported
+    channels_unresolved: list = field(default_factory=list)   # channels named with no address (ids), reported, never drawn
 
     def allowed_numbers(self) -> set[str]:
         return {n['value'] for n in self.numbers}
@@ -140,12 +144,19 @@ class FactSheet:
             'reviews': [{'id': r['id'], 'author': r['author']} for r in self.reviews],
             'business_name_given': self.name,
             'business_names_quoted': list(self.name_candidates),
-            'facts_the_platform_shows': [k for k in ('phone', 'whatsapp', 'email', 'address', 'hours')
+            'facts_the_platform_shows': [k for k in ('phone', 'whatsapp', 'email', 'address', 'hours', 'channels')
                                          if getattr(self, k)],
             'images': sorted(self.images),
         }
 
     def to_dict(self) -> dict:
+        out = self._to_dict()
+        if self.channels or self.channels_rejected or self.channels_unresolved:       # absent while the flag is off
+            out['channels'] = {'shown': [dict(e) for e in self.channels], 'rejected': list(self.channels_rejected),
+                               'unresolved': list(self.channels_unresolved)}
+        return out
+
+    def _to_dict(self) -> dict:
         return {'prompt_sha256': self.prompt_sha256, 'canon_hash': self.canon_hash, 'name': self.name,
                 'phone': self.phone, 'whatsapp': self.whatsapp, 'whatsapp_basis': self.whatsapp_basis,
                 'email': self.email, 'address': self.address, 'hours': list(self.hours), 'reviews': self.reviews,
@@ -322,6 +333,19 @@ def _images(asset_plan, images) -> tuple[dict, list[str]]:
     return out, problems
 
 
+def _channels(prompt: str, customer: str, whatsapp) -> tuple[list, list, list]:
+    """(shown, rejected, unresolved) -- warehouse 155. With the flag off nothing is read. Every shown entry is
+    channels.check()ed: an address whose host does not fit its channel, a scheme other than https/tel/sms/mailto and a
+    javascript:/data: address never reach the sheet (they are `rejected`, with the code, in the evidence). The WhatsApp the
+    sheet already has is drawn by the WhatsApp buttons: it is not drawn twice."""
+    from .. import channels as CH
+    if not CH.enabled():
+        return [], [], []
+    found = CH.from_prompt(prompt, customer)
+    shown = [e for e in found.entries if not (e['id'] == 'whatsapp' and whatsapp)]
+    return [CH.check(e) for e in shown], list(found.rejected), list(found.unresolved)
+
+
 _WHATSAPP_PROBLEM = {'negated': 'whatsapp_negated', 'landline': 'whatsapp_landline', 'unknown': 'whatsapp_number_unknown'}
 
 
@@ -352,6 +376,7 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
     hours = [v for k, v in F.facts_to_show(prompt) if k == 'hours']
     from ..page_requirements import page_facts
     page = page_facts(prompt, customer, phone=mains[0] if len(mains) == 1 else None, has_prices=bool(prices))
+    channels, rejected, unresolved = _channels(prompt, customer, whatsapp)
     return FactSheet(
         prompt_sha256=hashlib.sha256((prompt or '').encode('utf-8')).hexdigest(), canon_hash=canon.hash,
         name=names[0] if len(names) == 1 else None, phone=mains[0] if len(mains) == 1 else None,
@@ -362,7 +387,8 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
         exclusions=[x['key'] for x in read_customer_exclusions(prompt)], images=placed,
         problems=problems + image_problems,
         counts={k: sorted(canon.values(k)) for k in ('reviewCount', 'rating', 'customerCount', 'count')
-                if canon.values(k)}, page=page)
+                if canon.values(k)}, page=page, channels=channels, channels_rejected=rejected,
+        channels_unresolved=unresolved)
 
 
 def fingerprint(value) -> str:

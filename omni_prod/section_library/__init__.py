@@ -27,6 +27,7 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
+from .. import channels as CH
 from .. import typography as T
 
 HERE = Path(__file__).resolve().parent
@@ -484,12 +485,20 @@ def contact(c: dict, tone: str) -> str:
                                 f'<a href="{ea(wa(c["whatsapp"]))}">שליחת הודעה</a>'))
     if c.get('email'):
         rows.append(('דוא״ל', f'<a href="mailto:{ea(c["email"])}">{e(c["email"])}</a>'))
-    if c.get('address'):
+    ui = c.get('channel_ui')     # warehouse 155: the channels as icons (content key set by the content route, flag on)
+    if c.get('address') and ui is not None:
+        # the navigation links are channels with icons (omni_prod/channels.py): Waze, Google Maps, Apple Maps, except the
+        # ones the customer gave their own link for (those are in their channel list below)
+        rows.append(('כתובת', e(c['address']) + CH.navigation(c['address'], lang=ui['lang'],
+                                                                 skip=[i['id'] for i in ui['items']])))
+    elif c.get('address'):
         q = quote(c['address'])
         rows.append(('כתובת', e(c['address']) + f'<span class="directions">ניווט: <a href="https://waze.com/ul?q={q}">Waze</a>'
                      f' · <a href="https://www.google.com/maps/search/?api=1&amp;query={q}">Google Maps</a></span>'))
     if c.get('hours'):
         rows.append(('שעות פעילות', _val(c['hours'])))
+    if ui is not None and ui['items']:
+        rows.append(('ערוצים ורשתות', CH.render(ui['items'], lang=ui['lang'], layout='list')))
     info = ''.join(f'<div><dt>{t}</dt><dd>{v}</dd></div>' for t, v in rows)
     form = ''
     if c.get('whatsapp'):                       # the form hands the message to WhatsApp; no number -> no form
@@ -523,8 +532,11 @@ def footer(c: dict, rendered: list[str]) -> str:
         reach.append(_val(c['hours']))
     tagline = f'<p>{e(c["tagline"])}</p>' if c.get('tagline') else ''
     year = f'{e(c["year"])} ' if c.get('year') else ''
+    ui = c.get('channel_ui')                                  # warehouse 155: the icon row under the contact details
+    icons = (f'<div class="channels-block">{CH.render(ui["items"], lang=ui["lang"], layout="row")}</div>'
+             if ui is not None and ui['items'] else '')
     return (f'<footer class="site-footer"><div class="wrap"><div><b>{e(c["name"])}</b>{tagline}</div>{nav}'
-            f'<div><b>יצירת קשר</b>{"".join(f"<p>{r}</p>" for r in reach)}</div>'
+            f'<div><b>יצירת קשר</b>{"".join(f"<p>{r}</p>" for r in reach)}{icons}</div>'
             f'<p class="legal">© {year}{e(c["name"])}</p></div></footer>')
 
 
@@ -769,13 +781,14 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
               f'<main id="main">{body}</main>{footer(c, rendered)}{mobile_bar(c)}{SCRIPT}')
     T.check_headings(markup, script)            # a heading longer than its script's limit raises (warehouse 129)
     classes = {k for m in re.findall(r'class="([^"]*)"', markup) for k in m.split()}
+    channel_css = CH.CSS if 'class="chans ' in markup else ''      # warehouse 155: only a page that draws channels
     attrs = {'data-direction': direction, **({'data-display-weight': 'regular'} if single else {})}
     head = (f'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>{e(c["title"])}</title><meta name="description" content="{ea(c["description"])}">'
             f'<meta property="og:title" content="{ea(c["title"])}"><meta property="og:description" content="{ea(c["description"])}">'
             f'<meta property="og:type" content="website"><meta property="og:locale" content="{T.script(script)["og_locale"]}">'
             f'{"<meta name=robots content=noindex>" if draft is not None else ""}'
-            f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}</style>{_schema(c)}')
+            f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}{channel_css}</style>{_schema(c)}')
     doc = (f'<!doctype html><html {T.html_attrs(script)}><head>{head}</head>'
            f'<body data-direction="{direction}" data-148-kit="section-library/{LIBRARY_VERSION}" '
            f'{f"data-page-type={page_type} " if page_type else ""}'

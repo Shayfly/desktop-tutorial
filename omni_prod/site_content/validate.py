@@ -48,6 +48,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from .. import channels as CH
 from .. import fact_canon as F
 from . import schema as K
 
@@ -251,6 +252,12 @@ def _text_problems(path: str, text: str, sheet, claim_severity: str, *, context:
         out.append(Problem(path, 'CHANNEL_NOT_GIVEN', 'WhatsApp in copy: the customer gave no WhatsApp, the page has none'))
     if not sheet.email and _EMAIL_WORD.search(plain):
         out.append(Problem(path, 'CHANNEL_NOT_GIVEN', 'e-mail in copy: the customer gave no e-mail, the page has none'))
+    if CH.enabled():       # warehouse 155: a social channel named in copy that the customer gave no address for
+        have = {e['id'] for e in sheet.channels}
+        for cid in CH.copy_mentions(plain):
+            if cid not in have:
+                out.append(Problem(path, 'CHANNEL_NOT_GIVEN', f'{cid} in copy: the customer gave no {cid} address, '
+                                                              'the page has no such icon'))
     out += _number_problems(path, plain, sheet, context=context, implied=implied)
     counts = sheet.counts or {}
     bad = [ref for kind, value, ref in F.count_facts(plain) if value not in (counts.get(kind) or ())]
