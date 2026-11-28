@@ -1,3 +1,35 @@
+# 2026-11-28 — Click-through gate FLOW, warehouse 148 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh148`, pushed, NO PR; the gate WARNS, it does not block)
+
+- **Order executed:** the owner, 2026-11-28, "build everything so 148AI beats every competitor" (warehouse 148, from competitor
+  research). Highest-numbered file in `inbox/`: 005 (2026-11-27), no conflicting order.
+- **What existed:** the browser probe fills and submits forms (`browser_probe`), G11 reads links statically (`links_tel`,
+  `links_anchor`), the game gate plays a canvas (`game_runtime`). Nothing clicked a link, an anchor, a button or the menu
+  button, and nothing compared a clicked `tel:` / WhatsApp / `mailto:` address with the approved facts.
+- **Implemented, verified locally in real Chromium:** `omni_prod/click_flow.py`. It reuses the runner of `browser_probe` and
+  `game_runtime` (`staged_script` + `_run(profile='browser')`), not a second one. Actions are derived from the served page
+  (enumerated in the browser at 390 and 1280 px; a link inside a menu is reached through its button) and from
+  `fact_canon.build_canon(approved request)`. Eight codes (dead button, dead link, anchor to a missing id, link answering 4xx/5xx,
+  form that sends nothing, dead menu button, contact address that is not an approved fact, approved contact with no link), each
+  with customer words in he/ar/en in `gate_words.py` (`tests/test_customer_words.py` and `tests/test_gate_words.py` pass), an
+  owner, and a row in `skills/REGISTRY.md`. Mode `OMNI_GATE_FLOW` = warn by default (`gate.CALIBRATING`); an unknown value raises.
+  Release policy row `click_through_actions`: advisory in warn, required in block; an action not clicked is `NOT_RUN` and listed
+  (104). Findings are attributed only to the criterion whose own text names them (106).
+- **Evidence:** `tests/test_click_flow.py` 45 passed in 69.5 s (36 without a browser; the 9 browser cases run 3 walks of 2
+  viewports). Controls `click_flow`: 15/15 without a browser, 22/22 with `NC_ENV=browser`, 7/7 with `NC_SCOPE=declared NC_ENV=browser`
+  (all three on the committed test file, sha256 3c6190c3). The combined guard run (fast suite, controls-apply, customer words, gate
+  words, owners, registry, release policy, calibrating, path ownership, site-auth identity, ...) 385 passed, 1 failed
+  (`tests/test_gates_calibrating.py` pinned the CALIBRATING set: updated, declared, now green; controls gates_calibrating 9/9).
+  `OMNI_SITE_AUTH_V2=0 python -m omni_prod.pipeline_identity` = `fd3a45bf...` = main's. `deletions_declared.py` 0 files with
+  deletions; `weakening_declared.py` 2 declared skips (the browser classes, as `test_game_runtime`); `ci_test_coverage`, system map,
+  bootstrap: green.
+- **Closure files touched (flag-off digest unchanged; identity.yml is measured, not blocking, while no freeze is active):**
+  `skill_units/gate.py` (+1 line in CALIBRATING), `gate_words.py`, `release_policy.py`, `worker_tasks.py`, `site_content/owners.py`.
+  The logic itself is a new file.
+- **Not done, said:** (1) three calibration builds on real pages (the owner's rule of 2026-11-16) before the gate may block: none
+  ran; (2) the generator is not told the rule through the spec (`carry_rule`, as APP_STATES does), so a page learns of a dead
+  button only by failing; (3) the effect is judged as "not nothing", not as the right effect; (4) a page the preview cannot start
+  as Python is `NOT_RUN`; (5) the CI job `click-flow` has not run on GitHub; (6) no real build ran through the worker with the gate.
+
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
 
 - **Owner decision (inbox/005, answer 6):** warehouse 137 is released for the INFRASTRUCTURE only: large-asset storage, tenant
