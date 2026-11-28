@@ -1,0 +1,256 @@
+{
+ "pr": "domain-legal-review-127",
+ "sha256": [
+  "tests/test_domain_legal_127.py",
+  "tests/test_domain_legal_review_127.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the owner's file loses the disclaimer (the author is not a lawyer and read no statute)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "'disclaimer': DISCLAIMER,",
+     "new": "'disclaimer': '',"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_a_page_for_every_domain_right_to_left_with_one_h1_and_the_notice_in_the_visible_text",
+    "test_a_whole_repository_passes",
+    "test_an_owners_file_missing_one_question_is_found",
+    "test_no_text_on_the_owners_side_says_or_implies_a_check_against_the_law",
+    "test_the_evidence_carries_them_with_the_disclaimer_and_says_they_are_not_on_the_public_page",
+    "test_the_owners_file_carries_the_disclaimer_and_says_it_is_not_for_visitors",
+    "test_the_parity_executor_fails_the_build_on_it_in_every_mode"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the fixed server serves the owner's data file (content/legal.json) to visitors",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": ", \"/legal.html\": \"legal.html\"}",
+     "new": ", \"/legal.html\": \"legal.html\", \"/content/legal.json\": \"../content/legal.json\"}"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_data_file_is_never_served_by_the_real_fixed_server"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the owner's file claims the text is editable without rewriting the page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "    data = {'domain': domain['slug'], 'script': script,",
+     "new": "    data = {'editable': True, 'domain': domain['slug'], 'script': script,"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_file_carries_the_disclaimer_and_says_it_is_not_for_visitors"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the page says a company number was not given, when the schema has no field to know",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "                        'בפרטי הקשר שבעמוד הבית.']},",
+     "new": "                        'בפרטי הקשר שבעמוד הבית.', 'מספר עוסק או חברה לא נמסר לנו.']},"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_it_invents_no_company_number_regulator_licence_or_terms",
+    "test_it_says_nothing_about_a_company_number"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the form's fields are listed as a fixed set, not read from the page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "    fields = [] if form is None else list(dict.fromkeys(_FIELD.findall(form.group(1))))",
+     "new": "    fields = [] if form is None else ['name', 'phone', 'topic', 'message']"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_a_field_with_no_words_raises_instead_of_being_dropped",
+    "test_it_lists_the_fields_the_form_renders_and_the_topic_only_when_there_are_topics",
+    "test_what_the_site_collects_is_read_from_the_page_not_assumed"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the page does not say that Google Fonts send the visitor's address to Google",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "'google_fonts': 'fonts.googleapis.com' in html or 'fonts.gstatic.com' in html}",
+     "new": "'google_fonts': False}"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_it_says_that_google_fonts_send_the_visitors_address_to_google_when_the_page_loads_them",
+    "test_the_legal_page_loads_the_same_fonts_the_home_page_does"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the page says Google Fonts are loaded whether or not the page loads them",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "'google_fonts': 'fonts.googleapis.com' in html or 'fonts.gstatic.com' in html}",
+     "new": "'google_fonts': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_it_does_not_mention_google_when_the_page_loads_nothing_from_google",
+    "test_what_the_site_collects_is_read_from_the_page_not_assumed"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the accessibility paragraph claims checks ran when gate G3 is off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "    if gate.enabled('G3'):\n        access",
+     "new": "    if True:\n        access"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_with_gate_g3_off_it_claims_no_check_and_the_evidence_lists_none"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the review's page fallback leaves out any page at the legal path, whoever wrote it",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    skip = LEGAL_PAGE_PATH if _engine_legal_page(repository) else None",
+     "new": "    skip = LEGAL_PAGE_PATH"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_a_data_file_that_the_engine_did_not_write_does_not_spare_the_page",
+    "test_a_page_at_that_path_without_the_engines_data_file_is_judged",
+    "test_a_page_the_library_did_not_write_does_not_spare_itself_by_copying_the_data_file"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the render step ignores the route's script and always writes the Hebrew page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "return LEGAL.files(domain, content, html, contract, script=script)",
+     "new": "return LEGAL.files(domain, content, html, contract, script='hebrew')"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_the_render_step_passes_the_routes_script_on_and_a_script_with_no_words_is_a_platform_defect"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "gate-SITE_LEGAL has no owner",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/owners.py",
+     "old": "    'gate-SITE_LEGAL': 'platform',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_the_failure_the_chain_raises_has_an_owner"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "gate-SITE_LEGAL has no customer words",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_words.py",
+     "old": "    'gate-SITE_LEGAL': _r(\n",
+     "new": "    'gate-SITE_LEGAL-NOWORDS': _r(\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_the_failure_the_chain_raises_has_customer_words_in_every_language_and_the_announcement_says_them"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the evidence leaves out the owner's questions and their disclaimer",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "            'owner_questions': {'file': LEGAL_JSON, 'disclaimer': q['disclaimer'], 'groups': q['groups']},\n",
+     "new": "            'owner_questions': {'file': LEGAL_JSON, 'disclaimer': '', 'groups': []},\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_the_evidence_carries_them_with_the_disclaimer_and_says_they_are_not_on_the_public_page"
+   ]
+  }
+ ]
+}

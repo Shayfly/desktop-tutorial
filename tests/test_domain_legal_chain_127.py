@@ -50,6 +50,11 @@ class TheLegalPageThroughTheRealChain(unittest.TestCase):
         self.assertEqual(evidence['legal']['domain'], 'lawyer')
         self.assertEqual(evidence['legal']['groups'], ['Applies almost everywhere', 'Israel'])
         self.assertGreater(evidence['legal']['questions'], 10)
+        self.assertIs(evidence['legal']['questions_on_public_page'], False)          # review of #568: owner-side only
+        self.assertIn('read no statute', evidence['legal']['owner_questions']['disclaimer'])
+        owner = json.loads(repo[LG.LEGAL_JSON])['owner_questions']
+        for item in (i for g in owner['groups'] for i in g['items']):
+            self.assertNotIn(item, repo[LG.LEGAL_PAGE])
         self.assertEqual(evidence['parity']['status'], 'pass')
         self.assertNotIn('legal_findings', evidence)
         gates = gate_report(engine)

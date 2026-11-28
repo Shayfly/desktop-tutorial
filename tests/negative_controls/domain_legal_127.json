@@ -62,7 +62,7 @@
   },
   {
    "id": "NC4",
-   "what": "the page leaves out the jurisdiction's questions (Israel)",
+   "what": "the owner's questions leave out the jurisdiction's group (Israel)",
    "mutations": [
     {
      "file": "omni_prod/site_content/legal.py",
@@ -74,7 +74,7 @@
     "tests/test_domain_legal_127.py"
    ],
    "expect_failed": [
-    "test_the_questions_are_the_domains_two_groups_as_written_and_nothing_else"
+    "test_the_owners_questions_are_the_domains_two_groups_as_written_and_nothing_else"
    ]
   },
   {
@@ -83,8 +83,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/legal.py",
-     "old": "'מספר עוסק או חברה לא נמסר לנו, ולכן הוא לא מופיע כאן.'",
-     "new": "'ח.פ. 514000000, רשם החברות אישר.'"
+     "old": "                        'בפרטי הקשר שבעמוד הבית.']},",
+     "new": "                        'בפרטי הקשר שבעמוד הבית.', 'ח.פ. 514000000, רשם החברות אישר.']},"
     }
    ],
    "targets": [
@@ -100,7 +100,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/legal.py",
-     "old": "    return {'form': 'data-wa=\"' in html,",
+     "old": "    return {'form': form is not None,",
      "new": "    return {'form': True,"
     }
    ],
@@ -159,7 +159,8 @@
     "tests/test_domain_legal_127.py"
    ],
    "expect_failed": [
-    "test_legal_html_is_served_when_the_build_has_it"
+    "test_legal_html_is_served_when_the_build_has_it",
+    "test_the_owners_data_file_is_never_served_by_the_real_fixed_server"
    ]
   },
   {
@@ -185,7 +186,7 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "            if p.lower().endswith(('.html', '.htm')) and p != LEGAL_PAGE_PATH}",
+     "old": "            if p.lower().endswith(('.html', '.htm')) and p != skip}",
      "new": "            if p.lower().endswith(('.html', '.htm'))}"
     }
    ],
@@ -249,19 +250,22 @@
   },
   {
    "id": "NC15",
-   "what": "the lawyer questions are not marked English and left to right",
+   "what": "the public page shows the owner's questions for a lawyer again",
    "mutations": [
     {
-     "file": "omni_prod/section_library/__init__.py",
-     "old": "_ENGLISH = ' lang=\"en\" dir=\"ltr\"'",
-     "new": "_ENGLISH = ''"
+     "file": "omni_prod/site_content/legal.py",
+     "old": "    page = L.legal_page({k: v for k, v in c.items() if k != 'legal_href'}, contract, doc)\n",
+     "new": "    page = L.legal_page({k: v for k, v in c.items() if k != 'legal_href'}, contract, {**doc, 'sections': doc['sections'] + [{'id': 'q', 'title': 'Q', 'items': [i for g in owner_questions(domain, script)['groups'] for i in g['items']]}]})\n"
     }
    ],
    "targets": [
     "tests/test_domain_legal_127.py"
    ],
    "expect_failed": [
-    "test_the_questions_are_marked_english_and_left_to_right_inside_the_hebrew_page"
+    "test_a_page_for_every_domain_right_to_left_with_one_h1_and_the_notice_in_the_visible_text",
+    "test_a_whole_repository_passes",
+    "test_no_question_for_the_owners_lawyer_is_on_the_public_page_but_all_are_in_the_owners_file",
+    "test_the_parity_executor_fails_the_build_on_it_in_every_mode"
    ]
   }
  ]

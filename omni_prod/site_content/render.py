@@ -235,7 +235,7 @@ def render(doc: dict, sheet, contract: dict, *, expect_fp: str, direction: str, 
 
 
 def legal_files(doc: dict, sheet, contract: dict, html: str, *, domain: dict | None, direction: str, year: str,
-                outline_titles: dict, order: list[str] | None) -> dict[str, str]:
+                outline_titles: dict, order: list[str] | None, script: str | None) -> dict[str, str]:
     """The legal page and its data ({} without a domain), from the rendered home page: what the site collects is read
     from it. The same facts as the home page, so a repair round that re-renders the home page re-writes these too."""
     if domain is None:
@@ -243,7 +243,7 @@ def legal_files(doc: dict, sheet, contract: dict, html: str, *, domain: dict | N
     content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles, order=order,
                          legal=True)
     try:
-        return LEGAL.files(domain, content, html, contract)
+        return LEGAL.files(domain, content, html, contract, script=script)
     except (KeyError, ValueError, TypeError) as exc:
         raise SiteRenderDefect(f'the legal page was refused: {type(exc).__name__}: {exc}') from exc
 

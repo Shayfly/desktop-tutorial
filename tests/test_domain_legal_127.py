@@ -1,7 +1,8 @@
 """Warehouse 127, acceptance 6 (the owner's answer to DECISIONS.md question 13, 2026-11-22; the standing release of
 2026-11-27): every business that reads a domain file gets a legal page derived from section 7 of that file, and the build
 fails when it is missing. The page holds only what the platform knows, says in plain Hebrew that it is not legal advice,
-shows the domain's questions for a lawyer (copyable), and invents no company number, regulator or terms."""
+keeps the domain's questions for a lawyer on the owner's side (content/legal.json, never on the public page), and invents
+no company number, regulator or terms."""
 import copy
 import http.client
 import importlib.util
@@ -90,16 +91,18 @@ class TheLegalDocument(unittest.TestCase):
             with self.subTest(slug):
                 self.assertTrue(self.doc(slug)['notice'].startswith('זה לא ייעוץ משפטי.'))
 
-    def test_the_questions_are_the_domains_two_groups_as_written_and_nothing_else(self):
+    def test_the_owners_questions_are_the_domains_two_groups_as_written_and_nothing_else(self):
         for slug, d in DOMAINS.items():
             with self.subTest(slug):
-                q = self.doc(slug)['questions']
+                self.assertNotIn('questions', self.doc(slug))             # the public document has none
+                q = LG.owner_questions(d)
                 by = {g['heading']: g['items'] for g in d['legal']['groups']}
                 self.assertEqual([(g['heading'], g['items']) for g in q['groups']],
                                  [(h, by[h]) for h in (D.LEGAL_EVERYWHERE, D.LEGAL_ISRAEL)])
                 for g in q['groups']:
                     for item in g['items']:
                         self.assertIn('- ' + item, q['copy_text'])
+                self.assertTrue(q['copy_text'].startswith(LG.DISCLAIMER))         # the disclaimer comes first
 
     def test_what_the_site_collects_is_read_from_the_page_not_assumed(self):
         form = ' '.join(self.doc(html=FORM_PAGE)['sections'][0]['paragraphs'])
@@ -111,8 +114,10 @@ class TheLegalDocument(unittest.TestCase):
         self.assertNotIn('טופס יצירת קשר', bare.replace('באתר אין טופס ששומר פרטים', ''))
         self.assertIn('הודעת עוגיות', cookie)
         self.assertNotIn('הודעת עוגיות', form)
-        self.assertEqual(LG.collects(FORM_PAGE), {'form': True, 'cookie_window': False})
-        self.assertEqual(LG.collects(BARE_PAGE), {'form': False, 'cookie_window': False})
+        self.assertEqual(LG.collects(FORM_PAGE),
+                         {'form': True, 'form_fields': [], 'cookie_window': False, 'google_fonts': False})
+        self.assertEqual(LG.collects(BARE_PAGE),
+                         {'form': False, 'form_fields': [], 'cookie_window': False, 'google_fonts': False})
 
     def test_it_invents_no_company_number_regulator_licence_or_terms(self):
         d = self.doc()
@@ -120,7 +125,8 @@ class TheLegalDocument(unittest.TestCase):
         self.assertNotRegex(own, r'\d{5,}')                         # no registration number of any kind
         for word in ('ח.פ', 'ח״פ', 'רשם החברות', 'רישיון מספר', 'מורשה', 'תנאי השימוש הם', 'מאושר על ידי'):
             self.assertNotIn(word, own)
-        self.assertIn('לא נמסר לנו', own)                            # a fact not given is said as not given
+        self.assertNotIn('לא נמסר', own)                             # nothing is said about a number the schema has no field for
+        self.assertNotIn('עוסק', own)
 
     def test_the_accessibility_claims_are_the_g3_units_that_exist(self):
         from omni_prod.skill_units import manifest, units
@@ -144,7 +150,8 @@ class TheLegalPageRendered(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.contract, cls.c = _contract_and_content()
-        cls.pages = {slug: LG.files(d, cls.c, FORM_PAGE, cls.contract)[LG.LEGAL_PAGE] for slug, d in DOMAINS.items()}
+        cls.files = {slug: LG.files(d, cls.c, FORM_PAGE, cls.contract) for slug, d in DOMAINS.items()}
+        cls.pages = {slug: f[LG.LEGAL_PAGE] for slug, f in cls.files.items()}
 
     def test_a_page_for_every_domain_right_to_left_with_one_h1_and_the_notice_in_the_visible_text(self):
         for slug, page in self.pages.items():
@@ -152,20 +159,36 @@ class TheLegalPageRendered(unittest.TestCase):
                 self.assertIn('<html lang="he" dir="rtl">', page)
                 self.assertEqual(len(re.findall(r'<h1\b', page)), 1)
                 self.assertIn('זה לא ייעוץ משפטי', page)
-                self.assertEqual(LG.findings({LG.LEGAL_PAGE: page, LG.LEGAL_JSON: json.dumps({'domain': slug})},
+                self.assertEqual(LG.findings({**self.files[slug], 'public/index.html': f'<a href="{LG.HREF}">x</a>'},
                                              DOMAINS[slug]), [])
 
-    def test_every_question_of_the_domain_is_on_the_page_twice_as_a_list_and_in_the_copy_block(self):
+    def test_no_question_for_the_owners_lawyer_is_on_the_public_page_but_all_are_in_the_owners_file(self):
         for slug in ('restaurant', 'clinic', 'lawyer'):
+            data = json.loads(self.files[slug][LG.LEGAL_JSON])
             for g in LG._groups(DOMAINS[slug], 'hebrew'):
                 for item in g['items']:
                     with self.subTest(slug=slug, item=item[:40]):
-                        self.assertEqual(self.pages[slug].count(L.e(item)), 2)
+                        self.assertNotIn(L.e(item), self.pages[slug])
+                        self.assertIn(item, [i for gg in data['owner_questions']['groups'] for i in gg['items']])
+            self.assertNotIn('Questions for my lawyer', self.pages[slug])
 
-    def test_the_questions_are_marked_english_and_left_to_right_inside_the_hebrew_page(self):
-        page = self.pages['restaurant']
-        self.assertIn('<ul lang="en" dir="ltr">', page)
-        self.assertIn('<textarea class="legal-copy" id="legal-copy" readonly', page)
+    def test_the_public_page_has_no_english_heading_no_copy_box_and_no_questions_section(self):
+        for slug, page in self.pages.items():
+            with self.subTest(slug):
+                self.assertNotIn('lang="en"', page)
+                self.assertNotIn('<textarea', page)
+                self.assertNotIn('<h3', page)
+                self.assertNotIn('legal-questions', page)
+                self.assertNotIn('שאלות לעורך', page)
+
+    def test_the_owners_file_carries_the_disclaimer_and_says_it_is_not_for_visitors(self):
+        for slug, f in self.files.items():
+            with self.subTest(slug):
+                q = json.loads(f[LG.LEGAL_JSON])['owner_questions']
+                self.assertIn('The author is not a lawyer and read no statute', q['disclaimer'])
+                self.assertIn('nothing here was checked against any law', q['disclaimer'])
+                self.assertIn('not for visitors', q['for'])
+                self.assertNotIn('editable', json.loads(f[LG.LEGAL_JSON]))        # review I6: no claim the text can be edited
 
     def test_the_page_passes_every_skill_unit_that_judges_a_page(self):
         names = [d for d in os.listdir(os.path.dirname(U.__file__))
@@ -225,10 +248,23 @@ class TheGateFailsWhenThePageIsMissingOrWrong(unittest.TestCase):
         self.repo[LG.LEGAL_PAGE] = self.repo[LG.LEGAL_PAGE].replace('זה לא ייעוץ משפטי', 'ייעוץ')
         self.assertTrue(any('not legal advice' in f or 'לא ייעוץ' in f for f in LG.findings(self.repo, self.d)))
 
-    def test_a_page_missing_one_question_is_found(self):
+    def test_an_owners_file_missing_one_question_is_found(self):
         item = self.d['legal']['groups'][0]['items'][0]
-        self.repo[LG.LEGAL_PAGE] = self.repo[LG.LEGAL_PAGE].replace(L.e(item), 'x')
+        data = json.loads(self.repo[LG.LEGAL_JSON])
+        data['owner_questions']['groups'][0]['items'].remove(item)
+        self.repo[LG.LEGAL_JSON] = json.dumps(data)
         self.assertTrue(any('lacks the question' in f for f in LG.findings(self.repo, self.d)))
+
+    def test_an_owners_file_without_the_disclaimer_is_found(self):
+        data = json.loads(self.repo[LG.LEGAL_JSON])
+        data['owner_questions']['disclaimer'] = 'questions'
+        self.repo[LG.LEGAL_JSON] = json.dumps(data)
+        self.assertTrue(any('disclaimer' in f for f in LG.findings(self.repo, self.d)))
+
+    def test_a_public_page_that_shows_an_owners_question_is_found(self):
+        item = self.d['legal']['groups'][0]['items'][0]
+        self.repo[LG.LEGAL_PAGE] = self.repo[LG.LEGAL_PAGE].replace('</main>', f'<p>{L.e(item)}</p></main>')
+        self.assertTrue(any('for the business owner, not for visitors' in f for f in LG.findings(self.repo, self.d)))
 
     def test_data_of_another_domain_is_found(self):
         self.repo[LG.LEGAL_JSON] = json.dumps({'domain': 'clinic'})
@@ -258,9 +294,12 @@ class TheGateFailsWhenThePageIsMissingOrWrong(unittest.TestCase):
 
 
 class TheFixedServerServesIt(unittest.TestCase):
-    def serve(self, with_legal: bool):
+    def serve(self, with_legal: bool, with_data: bool = False):
         tmp = tempfile.mkdtemp()
         Path(tmp, 'public').mkdir()
+        if with_data:
+            Path(tmp, 'content').mkdir()
+            Path(tmp, 'content', 'legal.json').write_text('{"owner_questions": "SENTINEL-OWNER-ONLY"}', encoding='utf-8')
         Path(tmp, 'app.py').write_text(R.APP_PY, encoding='utf-8')
         Path(tmp, 'public', 'index.html').write_text('<html>home</html>', encoding='utf-8')
         if with_legal:
@@ -287,6 +326,16 @@ class TheFixedServerServesIt(unittest.TestCase):
         self.assertEqual(get('/'), (200, '<html>home</html>'))
         self.assertEqual(get('/api/records')[0], 404)
 
+    def test_the_owners_data_file_is_never_served_by_the_real_fixed_server(self):
+        get = self.serve(True, with_data=True)
+        self.assertEqual(get('/legal.html'), (200, '<html>legal</html>'))
+        for path in ('/content/legal.json', '/legal.json', '/public/../content/legal.json', '/content/legal.json?x=1',
+                     '/%2e%2e/content/legal.json', '/content/', '/app.py'):
+            with self.subTest(path):
+                status, body = get(path)
+                self.assertEqual(status, 404)
+                self.assertNotIn('SENTINEL-OWNER-ONLY', body)
+
     def test_legal_html_is_404_when_it_does_not_exist(self):
         get = self.serve(False)
         self.assertEqual(get('/legal.html')[0], 404)
@@ -300,7 +349,11 @@ class TheRoutesFilesAreOneThing(unittest.TestCase):
     def test_the_reviews_page_fallback_leaves_the_legal_page_out_and_names_the_same_path(self):
         from omni_prod import skills_runtime as SR
         self.assertEqual(SR.LEGAL_PAGE_PATH, LG.LEGAL_PAGE)
-        repo = {'public/index.html': '<html>home</html>', LG.LEGAL_PAGE: '<html>legal</html>'}
+        contract, c = _contract_and_content()
+        built = LG.files(DOMAINS['restaurant'], c, FORM_PAGE, contract)           # the engine's own page and data
+        repo = {'public/index.html': '<html>home</html>', **built}
+        self.assertEqual(SR.LEGAL_WRITTEN_BY, LG.WRITTEN_BY)
+        self.assertEqual(SR.LEGAL_DATA_PATH, LG.LEGAL_JSON)
         self.assertEqual(sorted(SR._pages(repo, {})), ['public/index.html'])
 
     def test_the_renderer_version_covers_the_legal_text(self):

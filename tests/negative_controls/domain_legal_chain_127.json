@@ -44,6 +44,47 @@
     "test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from",
     "test_a_repository_that_loses_the_legal_page_fails_the_chain"
    ]
+  },
+  {
+   "id": "NC3",
+   "what": "the generator does not pass the route's script to the legal page (a page of no script)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "order=route.order, script=route.script)\n        report['legal']",
+     "new": "order=route.order, script=None)\n        report['legal']"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_chain_127.py"
+   ],
+   "expect_failed": [
+    "test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from",
+    "test_a_repository_that_loses_the_legal_page_fails_the_chain"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the public legal page shows the owner's questions for a lawyer again",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "    page = L.legal_page({k: v for k, v in c.items() if k != 'legal_href'}, contract, doc)\n",
+     "new": "    page = L.legal_page({k: v for k, v in c.items() if k != 'legal_href'}, contract, {**doc, 'sections': doc['sections'] + [{'id': 'q', 'title': 'Q', 'items': [i for g in owner_questions(domain, script)['groups'] for i in g['items']]}]})\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_chain_127.py"
+   ],
+   "expect_failed": [
+    "test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from"
+   ]
   }
  ]
 }

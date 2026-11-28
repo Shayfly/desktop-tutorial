@@ -647,7 +647,7 @@ class ContentSiteGenerator:
         names = [route.outline_titles[k] for k in (route.order or []) if k in route.outline_titles]
         domain = domain_by_slug(route.domain)
         produced = R.legal_files(doc, sheet, route.contract, html, domain=domain, direction=route.direction,
-                                 year=route.year, outline_titles=route.outline_titles, order=route.order)
+                                 year=route.year, outline_titles=route.outline_titles, order=route.order, script=route.script)
         report['legal'] = LG.summary(domain, produced)             # warehouse 127: the legal page, said in the evidence
         files = R.repository(doc, sheet, html, spec=spec, contract=route.contract, bound=bound, order_names=names,
                              legal=produced)
@@ -777,7 +777,7 @@ class ContentSiteRepairer:
             # only when what the page collects changed or the page is not there
             produced = R.legal_files(doc, sheet, route.contract, html, domain=domain_by_slug(route.domain),
                                      direction=route.direction, year=route.year, outline_titles=route.outline_titles,
-                                     order=route.order)
+                                     order=route.order, script=route.script)
             try:
                 kept = json.loads(repository.get(LG.LEGAL_JSON) or 'null')
             except ValueError:

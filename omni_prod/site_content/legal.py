@@ -1,28 +1,31 @@
 """The legal page of a content site (warehouse 127, acceptance 6; the owner's answer to DECISIONS.md question 13,
 2026-11-22, standing release of 2026-11-27).
 
-A site whose business has a domain file gets `public/legal.html`, derived from section 7 of that file, and a link to it
-in the home page's footer. The page holds only what the platform knows:
+A site whose business has a domain file gets `public/legal.html`, and a link to it in the home page's footer. The page
+holds only what the platform knows, for a visitor:
 
-  * what the site collects -- read from the rendered home page (a form that hands its text to WhatsApp, a cookie
-    window), never assumed;
-  * who is responsible and where to reach them -- the business name, and the home page, which holds the contact facts
-    the customer gave (this page carries no phone or e-mail link of its own, so the gates that judge a business page
-    have nothing to judge on it);
-  * what the platform checked for accessibility -- exactly the skill units of gate G3, named, and what was NOT checked;
-  * "זה לא ייעוץ משפטי", in plain Hebrew, first on the page;
-  * the domain's questions for a lawyer -- the bullets of section 7 "Applies almost everywhere" and the jurisdiction of
-    the page's script (Israel for a Hebrew page), as written in the domain file (English, "not verified" kept), grouped,
-    then once more as one block of text to copy.
+  * what the site collects -- read from the rendered home page (the fields of the form that hands its text to WhatsApp,
+    a cookie window, the fonts loaded from Google), never assumed;
+  * who is responsible -- the business name, and the home page, which holds the contact facts the customer gave (this page
+    carries no phone or e-mail link of its own, so the gates that judge a business page have nothing to judge on it);
+  * what the platform checked for accessibility -- exactly the skill units of gate G3, named, and what was NOT checked; when
+    gate G3 was off for the build the page says nothing was checked;
+  * "זה לא ייעוץ משפטי", in plain Hebrew, first on the page.
 
-It never writes a company number, a regulator, a licence, or the wording of terms: a fact not given is said as not
-given. A domain with no file gets no legal page, and the build evidence says so (`legal.page: null`). Any script but
+The domain's "questions for your lawyer" (section 7 of the domain file) are for the BUSINESS OWNER, not for a visitor (the
+owner's decision on the review of #568): they are NOT on the public page. They are kept on the owner's side only, in
+`content/legal.json` (which the fixed server does not serve) and in the build evidence, always with the domain file's own
+disclaimer: the author is not a lawyer and read no statute, so nothing in them was checked against any law.
+
+It never writes a company number, a regulator, a licence, or the wording of terms, and it says nothing about a fact the
+platform does not have (the schema holds no company number, so the page neither gives one nor claims there is none). A domain with no file gets no legal page, and the build evidence says so (`legal.page: null`). Any script but
 Hebrew raises LegalNotBuilt: the page's own words exist in Hebrew only (warehouse 129 has not opened another script on
 this route).
 """
 from __future__ import annotations
 
 import json
+import re
 from typing import Mapping
 
 LEGAL_PAGE = 'public/legal.html'
@@ -30,6 +33,14 @@ LEGAL_JSON = 'content/legal.json'
 HREF = 'legal.html'
 JURISDICTION_BY_SCRIPT = {'hebrew': 'Israel'}
 NOT_ADVICE = 'זה לא ייעוץ משפטי.'
+WRITTEN_BY = 'omni_prod.site_content.legal'       # the marker of content/legal.json: this engine wrote the page (skills_runtime reads it)
+# The owner's questions carry the domain files' own disclaimer (docs/domains/*.md, the line that closes section 7).
+DISCLAIMER = ('A checklist of questions for the business owner to take to their own lawyer, not legal advice. The author is '
+              'not a lawyer and read no statute for it: nothing here was checked against any law, and the items marked '
+              '"not verified" in the domain file are not verified either. Each item needs checking by someone qualified '
+              'in the business\'s country before it is relied on.')
+# The names of the fields the library's contact form renders (section_library.contact), in the customer's words.
+FORM_FIELDS = {'name': 'שם', 'phone': 'טלפון', 'topic': 'נושא הפנייה', 'message': 'הודעה'}
 # The skill units of gate G3 (omni_prod/skill_units): what the page says was checked is this list, in the customer's words.
 ACCESSIBILITY_CHECKS = {
     'a11y_alt_text': 'טקסט חלופי לכל תמונה',
@@ -55,13 +66,25 @@ def _units_exist() -> None:
             raise RuntimeError(f'the legal page says {unit} is checked by gate G3; its manifest says {manifest(unit)["gate"]}')
 
 
+_FORM = re.compile(r'<form\b[^>]*\bdata-wa="[^"]*"[^>]*>(.*?)</form>', re.S)
+_FIELD = re.compile(r'<(?:input|select|textarea)\b[^>]*\bname="([^"]*)"')
+
+
 def collects(html: str) -> dict:
-    """What the rendered home page does with a visitor's data: whether it has the form that hands its text to WhatsApp
-    (the library's only form) and whether it has the cookie window. Read from the page itself."""
-    return {'form': 'data-wa="' in html, 'cookie_window': 'data-148-window="cookie_banner"' in html}
+    """What the rendered home page does with a visitor's data, read from the page itself: whether it has the form that
+    hands its text to WhatsApp (the library's only form) and which fields that form renders (the topic only when the
+    business has topics), whether it has the cookie window, and whether it loads fonts from Google (the visitor's browser
+    then sends its network address to Google). A field this module has no words for raises: nothing is guessed."""
+    form = _FORM.search(html)
+    fields = [] if form is None else list(dict.fromkeys(_FIELD.findall(form.group(1))))
+    unknown = [f for f in fields if f not in FORM_FIELDS]
+    if unknown:
+        raise LegalNotBuilt(f'the contact form has fields the legal page has no words for: {unknown}')
+    return {'form': form is not None, 'form_fields': fields, 'cookie_window': 'data-148-window="cookie_banner"' in html,
+            'google_fonts': 'fonts.googleapis.com' in html or 'fonts.gstatic.com' in html}
 
 
-def _groups(domain: dict, script: str) -> list[dict]:
+def _groups(domain: dict, script: str | None) -> list[dict]:
     if script not in JURISDICTION_BY_SCRIPT:
         raise LegalNotBuilt(f'the legal page is written in Hebrew only; a {script} page has no jurisdiction mapped')
     from ..domain_registry import LEGAL_EVERYWHERE
@@ -73,84 +96,104 @@ def _groups(domain: dict, script: str) -> list[dict]:
     return [by_heading[h] for h in wanted]
 
 
+def owner_questions(domain: dict, script: str | None = 'hebrew') -> dict:
+    """The domain's questions for the owner's lawyer, for the OWNER only: never rendered on the public page. Carries the
+    disclaimer first, and as one block of text to copy."""
+    groups = _groups(domain, script)
+    lines = [DISCLAIMER, '', f'Questions for my lawyer: {domain["name"]}']
+    for g in groups:
+        lines += ['', f'{g["heading"]}:'] + [f'- {i}' for i in g['items']]
+    return {'for': 'the business owner, not for visitors; not shown on the public page', 'disclaimer': DISCLAIMER,
+            'domain_name': domain['name'], 'groups': [{'heading': g['heading'], 'items': list(g['items'])} for g in groups],
+            'copy_text': '\n'.join(lines)}
+
+
 def document(domain: dict, c: dict, html: str, *, script: str = 'hebrew') -> dict:
-    """The legal page's text. `c` is the section library's content (name and the contact facts as the customer gave
-    them); `html` is the rendered home page, which says what the site collects."""
+    """The legal page's public text. `c` is the section library's content (name and the contact facts as the customer
+    gave them); `html` is the rendered home page, which says what the site collects. The owner's questions are not in it
+    (owner_questions); a script this page has no words for raises, as the questions would."""
     _units_exist()
+    _groups(domain, script)                      # the jurisdiction of the script, or LegalNotBuilt: before any text
     seen = collects(html)
     name = c['name']
     paragraphs = []
     if seen['form']:
-        paragraphs.append('באתר יש טופס יצירת קשר. מה שתכתבו בו (שם, טלפון, נושא והודעה) לא נשמר באתר. כשתלחצו על שליחה '
-                          'נפתחת שיחה בוואטסאפ עם ההודעה מוכנה, והיא נשלחת רק אם תלחצו שם על שליחה.')
+        shown = ', '.join(FORM_FIELDS[f] for f in seen['form_fields'])
+        paragraphs.append(f'באתר יש טופס יצירת קשר. השדות שמוצגים בו: {shown}. מה שתכתבו בו לא נשמר באתר. כשתלחצו על '
+                          'שליחה נפתחת שיחה בוואטסאפ עם ההודעה מוכנה, והיא נשלחת רק אם תלחצו שם על שליחה.')
     else:
         paragraphs.append('באתר אין טופס ששומר פרטים. מי שרוצה ליצור קשר מתקשר או כותב לפרטים שמופיעים באתר.')
     if seen['cookie_window']:
         paragraphs.append('באתר יש הודעת עוגיות. הבחירה שלכם נשמרת בדפדפן שלכם, לביקור הנוכחי בלבד.')
+    if seen['google_fonts']:
+        paragraphs.append('האתר טוען גופנים משירות Google Fonts. לכן בכל ביקור הדפדפן פונה לשרתים של Google, וכתובת הרשת '
+                          'של המבקר נשלחת אליהם. מה שנעשה בנתון הזה אצל Google נקבע על ידי Google.')
     paragraphs.append('השרת של האתר רושם כל בקשה אליו ביומן טכני, כולל כתובת הרשת של המבקר. כמה זמן היומן נשמר נקבע '
                       'אצל מי שמארח את האתר, ואינו ידוע לנו.')
+    from ..skill_units import gate
+    if gate.enabled('G3'):
+        access = {'paragraphs': ['לפני שהאתר נמסר בדקנו אותו אוטומטית בנקודות האלה:'],
+                  'items': list(ACCESSIBILITY_CHECKS.values())
+                  + ['לא נבדק: שימוש בקורא מסך, והתאמה מלאה לתקן הנגישות. זו לא הצהרת נגישות רשמית. '
+                     'מי שנתקל בקושי בגלישה מוזמן לפנות בפרטי הקשר שבעמוד הבית.']}
+    else:                                        # the check was switched off for this build: no claim that it ran
+        access = {'paragraphs': ['הבדיקה האוטומטית של נגישות לא פעלה בבנייה של האתר הזה, ולכן אין לנו מה לומר על מה '
+                                 'נבדק. זו לא הצהרת נגישות רשמית. מי שנתקל בקושי בגלישה מוזמן לפנות בפרטי הקשר שבעמוד '
+                                 'הבית.']}
     sections = [
         {'id': 'legal-collected', 'title': 'אילו פרטים האתר אוסף', 'paragraphs': paragraphs},
         {'id': 'legal-responsible', 'title': 'מי אחראי על האתר',
          'paragraphs': [f'האחראי על האתר ועל התוכן שבו הוא {name}. אפשר לפנות אליו בכל נושא שנוגע לפרטים שלכם, '
-                        'בפרטי הקשר שבעמוד הבית.',
-                        'מספר עוסק או חברה לא נמסר לנו, ולכן הוא לא מופיע כאן.']},
-        {'id': 'legal-accessibility', 'title': 'נגישות',
-         'paragraphs': ['לפני שהאתר נמסר בדקנו אותו אוטומטית בנקודות האלה:'],
-         'items': list(ACCESSIBILITY_CHECKS.values())
-                  + ['לא נבדק: שימוש בקורא מסך, והתאמה מלאה לתקן הנגישות. זו לא הצהרת נגישות רשמית. '
-                     'מי שנתקל בקושי בגלישה מוזמן לפנות בפרטי הקשר שבעמוד הבית.']},
+                        'בפרטי הקשר שבעמוד הבית.']},
+        {'id': 'legal-accessibility', 'title': 'נגישות', **access},
     ]
-    groups = _groups(domain, script)
-    lines = [f'Questions for my lawyer: {domain["name"]}']
-    for g in groups:
-        lines += ['', f'{g["heading"]}:'] + [f'- {i}' for i in g['items']]
     return {
         'title': 'מידע משפטי ופרטיות',
         'lead': f'מה האתר של {name} אוסף, מי אחראי עליו, ומה נבדק בנגישות.',
         'notice': f'{NOT_ADVICE} העמוד הזה הוא טיוטה: הוא מסכם רק מה שהאתר עושה בפועל ומה שנמסר לנו, ושווה לעבור עליו '
                   'עם עורך דין.',
         'sections': sections,
-        'questions': {
-            'title': 'שאלות לעורך הדין שלכם',
-            'lead': 'אלה שאלות לבדיקה, לא תשובות. הן נכתבו באנגלית עבור התחום "' + domain['name'] + '". מה שמסומן '
-                    '"not verified" לא נבדק מול חוק או תקנה. כאן רק מה שחל על כל מקום ועל ישראל; עסק במדינה אחרת '
-                    'צריך לשאול גם על המדינה שלו.',
-            'groups': [{'heading': g['heading'], 'items': list(g['items'])} for g in groups],
-            'copy_label': 'לחצו בתוך התיבה, בחרו הכול והעתיקו, כדי להעביר את השאלות לעורך הדין:',
-            'copy_text': '\n'.join(lines),
-        },
     }
 
 
 def files(domain: dict | None, c: dict, html: str, contract: dict, *, script: str = 'hebrew') -> dict[str, str]:
-    """{path: text} of the legal page and its data; {} when the business has no domain file."""
+    """{path: text} of the legal page and its data; {} when the business has no domain file. The data file is the owner's
+    side: the public document's text, what the site collects, and the owner's questions for a lawyer with their
+    disclaimer. The fixed server does not serve it."""
     if domain is None:
         return {}
     from .. import section_library as L
+    from ..skill_units import gate
     doc = document(domain, c, html, script=script)
     page = L.legal_page({k: v for k, v in c.items() if k != 'legal_href'}, contract, doc)
     data = {'domain': domain['slug'], 'script': script, 'collects': collects(html), 'document': doc,
-            'editable': True, 'about': 'written by the platform from what the site does and the domain file; the text '
-            'is data, so it can be changed without writing the page again'}
+            'accessibility_checked': gate.enabled('G3'), 'owner_questions': owner_questions(domain, script),
+            'written_by': WRITTEN_BY,
+            'about': 'written by the platform from what the site does and the domain file, at build time; a record of what '
+                     'the page was built from, not a file the page reads. The owner_questions are for the business owner '
+                     'and are not on the public page.'}
     return {LEGAL_PAGE: page, LEGAL_JSON: json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + '\n'}
 
 
 def summary(domain: dict | None, produced: Mapping[str, str]) -> dict:
-    """For the build evidence: the page, the domain it was derived from, the groups and how many questions it carries."""
+    """For the build evidence: the page, the domain it was derived from, what the site collects, and the owner's
+    questions (with their disclaimer), which are not on the page."""
     if domain is None or LEGAL_JSON not in produced:
         return {'page': None, 'why': 'no domain file for this business'}
     data = json.loads(produced[LEGAL_JSON])
-    q = data['document']['questions']
+    q = data['owner_questions']
     return {'page': LEGAL_PAGE, 'domain': domain['slug'], 'groups': [g['heading'] for g in q['groups']],
-            'questions': sum(len(g['items']) for g in q['groups']), 'collects': data['collects'],
-            'accessibility_checks': sorted(ACCESSIBILITY_CHECKS)}
+            'questions': sum(len(g['items']) for g in q['groups']), 'questions_on_public_page': False,
+            'owner_questions': {'file': LEGAL_JSON, 'disclaimer': q['disclaimer'], 'groups': q['groups']},
+            'collects': data['collects'],
+            'accessibility_checks': sorted(ACCESSIBILITY_CHECKS) if data['accessibility_checked'] else []}
 
 
 def findings(repository: Mapping[str, str], domain: dict | None, script: str = 'hebrew') -> list[str]:
     """What is wrong with the legal page of a repository, as sentences: a business with a domain and no page, a page
-    without the 'not legal advice' line or without one of its questions, a home page that does not link to it, a data
-    file that names another domain. A business without a domain must have no legal page."""
+    without the 'not legal advice' line, a page that shows the owner's questions for a lawyer (they are not for visitors),
+    a data file without them or without their disclaimer, a home page that does not link to it, a data file that names
+    another domain. A business without a domain must have no legal page."""
     page, data = repository.get(LEGAL_PAGE), repository.get(LEGAL_JSON)
     if domain is None:
         return [f'{p} exists but the business has no domain file' for p in (LEGAL_PAGE, LEGAL_JSON) if p in repository]
@@ -162,21 +205,34 @@ def findings(repository: Mapping[str, str], domain: dict | None, script: str = '
     index = repository.get('public/index.html')
     if isinstance(index, str) and f'href="{HREF}"' not in index:
         out.append(f'the home page does not link to {HREF}')
-    if not isinstance(page, str):
-        return out
     from ..section_library import e
-    if NOT_ADVICE not in page:
-        out.append(f'{LEGAL_PAGE} does not say {NOT_ADVICE!r}')
-    for g in _groups(domain, script):
-        for item in g['items']:
-            if e(item) not in page:
-                out.append(f'{LEGAL_PAGE} lacks the question {item[:60]!r} of the group {g["heading"]!r}')
+    if isinstance(page, str):
+        if NOT_ADVICE not in page:
+            out.append(f'{LEGAL_PAGE} does not say {NOT_ADVICE!r}')
+        for g in _groups(domain, script):
+            leaked = [i for i in g['items'] if e(i) in page]
+            if leaked:
+                out.append(f'{LEGAL_PAGE} shows the owner\'s question {leaked[0][:60]!r} of the group {g["heading"]!r}: '
+                           'the questions for a lawyer are for the business owner, not for visitors')
                 break
     if isinstance(data, str):
         try:
-            slug = json.loads(data).get('domain')
+            parsed = json.loads(data)
         except ValueError:
-            slug = None
-        if slug != domain['slug']:
-            out.append(f'{LEGAL_JSON} names the domain {slug!r}, not {domain["slug"]!r}')
+            parsed = None
+        if not isinstance(parsed, dict):
+            out.append(f'{LEGAL_JSON} is not a JSON object')
+            return out
+        if parsed.get('domain') != domain['slug']:
+            out.append(f'{LEGAL_JSON} names the domain {parsed.get("domain")!r}, not {domain["slug"]!r}')
+        q = parsed.get('owner_questions')
+        if not isinstance(q, dict) or 'not a lawyer' not in str(q.get('disclaimer')) or 'read no statute' not in str(q.get('disclaimer')):
+            out.append(f'{LEGAL_JSON} has no owner_questions with the disclaimer (the author is not a lawyer and read no statute)')
+        else:
+            have = {i for g in q.get('groups') or () for i in g.get('items') or ()}
+            for g in _groups(domain, script):
+                lacking = [i for i in g['items'] if i not in have]
+                if lacking:
+                    out.append(f'{LEGAL_JSON} lacks the question {lacking[0][:60]!r} of the group {g["heading"]!r}')
+                    break
     return out
