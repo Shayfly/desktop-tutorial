@@ -4,9 +4,9 @@ site bld_b0eb47a5: "רמה נמוכה ... אני רוצה מקצועיות"). It
 
 Fails when the page has: not exactly one <h1>; fewer than 4 <section> blocks; no visual at all; or the main contact
 action only once. A visual is a picture, not an icon (visual plan S0, 2026-11-27: the gate counted the phone, WhatsApp
-and menu icons of a page with no picture as its visual -- Claude's bug in the gate's definition): an <img> or <picture>
-or <video> whose declared size is not an icon's, a CSS background-image / url(), or an <svg> that is not inside a
-control (<a>, <button>, <summary>) and not icon-sized."""
+and menu icons of a page with no picture as its visual -- Claude's bug in the gate's definition): an <img> with no
+declared width or height of 48px or less, any <picture> or <video> (their size is not read), a CSS background-image /
+url(), or an <svg> that is not inside a control (<a>, <button>, <summary>) and not icon-sized."""
 import re
 from html.parser import HTMLParser
 
