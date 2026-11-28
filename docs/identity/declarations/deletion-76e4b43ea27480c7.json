@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/deletions_declared.py",
+ "deleted_sha256": "7f6e75d238c6e3fa6475ecfd20c0974c1cf009bc321dbecc76805e3722fc0d51",
+ "reason": "Declarations as one file each (owner 2026-11-28): the line that loaded the legacy file / the weakening loader is replaced by the union loader (scripts/declarations.py)",
+ "pr": "claude/practical-hopper-oi3qj2-decl-dir",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-28",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25; storage change approved 2026-11-28). The reviewer field was typed by the author (claude) on that instruction."
+}
