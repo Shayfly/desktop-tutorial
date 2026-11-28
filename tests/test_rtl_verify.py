@@ -39,6 +39,10 @@ AR = (FX / 'arabic_clinic.html').read_text(encoding='utf-8')
 def _chromium() -> str | None:
     """A Chromium file the script can launch (OMNI_CHROMIUM): the one named, a fixed path that is a FILE (a directory of
     that name is not a browser), else the one playwright has installed. None when there is none."""
+    try:
+        import playwright  # noqa: F401  (the script imports it: a Chromium file without it is no browser run)
+    except ImportError:
+        return None
     candidates = [os.environ.get('OMNI_CHROMIUM'), '/opt/pw-browsers/chromium', '/usr/bin/chromium']
     for path in candidates:
         if path and os.path.isfile(path):
@@ -486,14 +490,25 @@ class TheBrowserTestsAreSkippedNotEmptied(unittest.TestCase):
         self.assertEqual((result.testsRun, len(result.skipped), len(result.failures)), (1, 1, 0))
         self.assertIn('Chromium', result.skipped[0][1])
 
-    def test_the_chromium_found_is_a_file_never_a_directory(self):
+    def test_a_chromium_file_without_playwright_is_no_browser(self):
+        """CI's `validate` job has a Chromium at /usr/bin/chromium but no playwright: the browser tests must be skipped
+        there (they failed with ModuleNotFoundError: playwright)."""
         with tempfile.TemporaryDirectory() as d:
-            with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': d}):          # a directory is not a browser
-                self.assertNotEqual(_chromium(), d)
             exe = Path(d) / 'chrome'
             exe.write_text('x')
-            with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': str(exe)}):
-                self.assertEqual(_chromium(), str(exe))
+            with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': str(exe)}), mock.patch.dict(sys.modules, {'playwright': None}):
+                self.assertIsNone(_chromium())
+
+    def test_the_chromium_found_is_a_file_never_a_directory(self):
+        with tempfile.TemporaryDirectory() as d:
+            import types
+            with mock.patch.dict(sys.modules, {'playwright': types.ModuleType('playwright')}):
+                with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': d}):          # a directory is not a browser
+                    self.assertNotEqual(_chromium(), d)
+                exe = Path(d) / 'chrome'
+                exe.write_text('x')
+                with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': str(exe)}):
+                    self.assertEqual(_chromium(), str(exe))
 
 
 class StubSandbox:

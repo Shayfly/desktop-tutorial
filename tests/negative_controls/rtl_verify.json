@@ -855,6 +855,23 @@
    "expect_failed": [
     "test_a_class_that_needs_a_browser_is_skipped_with_a_reason_where_there_is_none"
    ]
+  },
+  {
+   "id": "RTL44",
+   "what": "a Chromium file without playwright counts as a browser: the browser tests run where they cannot (CI validate: ModuleNotFoundError: playwright)",
+   "mutations": [
+    {
+     "file": "tests/test_rtl_verify.py",
+     "old": "    except ImportError:\n        return None\n    candidates",
+     "new": "    except ImportError:\n        pass\n    candidates"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::TheBrowserTestsAreSkippedNotEmptied"
+   ],
+   "expect_failed": [
+    "test_a_chromium_file_without_playwright_is_no_browser"
+   ]
   }
  ]
 }
