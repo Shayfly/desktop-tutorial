@@ -262,12 +262,16 @@ jobs:
           skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
           failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
                     if c.find('failure') is not None or c.find('error') is not None]
-          print(f'::notice title=rtl-verify::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          need = {'test_every_page_of_the_section_library_in_hebrew_has_none', 'test_the_numbers', 'test_the_forms'}
+          missing = sorted(need - {c.get('name') for c in cases})     # browser tests are not collected without Chromium
+          print(f'::notice title=rtl-verify::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped, {len(missing)} browser test(s) not run')
           for s in skipped:
               print(f'::error title=skipped::{s}')
+          for m in missing:
+              print(f'::error title=not run::{m}')
           for f in failed:
               print(f'::notice title=failed test::{f}')
-          sys.exit(1 if skipped or failed or not cases else 0)
+          sys.exit(1 if skipped or failed or missing or not cases else 0)
           PY
       - name: Negative controls (browser)
         if: always()

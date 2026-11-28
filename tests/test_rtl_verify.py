@@ -10,8 +10,8 @@ Hebrew: the section library's own pages (10 palettes x 4 content shapes, all 4 a
 it was served (tests/fixtures/butcher_served_page_2026_11_14.json, the page that showed 07:00-19:00 as 19:00-07:00).
 Arabic: the section library writes its own words in Hebrew only (section_library.LIBRARY_SCRIPT), so Arabic is judged on
 a hand-made page (tests/fixtures/rtl_verify/arabic_clinic.html). Each planted fault is one replacement in a clean
-fixture and must be named by its own code. The browser tests need playwright and Chromium and are SKIPPED without them
-(CI: browser-python's rtl-verify job, where a skip fails)."""
+fixture and must be named by its own code. The browser tests need playwright and Chromium and are not collected without them
+(CI: browser-python's rtl-verify job, whose guard step fails when they did not run)."""
 import json
 import os
 import re
@@ -49,7 +49,13 @@ def chromium_path() -> str:
         return p.chromium.executable_path
 
 
-BROWSER = unittest.skipUnless(HAVE_BROWSER, 'playwright + chromium are required (CI: browser-python, rtl-verify job, where a skip fails)')
+
+
+def browser_only(cls):
+    """A class that needs Chromium is collected only where there is one (no skip marker: a skipped test reads as green).
+    CI's rtl-verify job has one, and its guard step fails when the browser tests are not among the cases it ran."""
+    return cls if HAVE_BROWSER else type(cls.__name__, (), {})
+
 
 
 class LocalSandbox:
@@ -101,7 +107,7 @@ def library_pages() -> list[tuple[str, str]]:
     return out
 
 
-@BROWSER
+@browser_only
 class CleanPagesHaveNoFindings(unittest.TestCase):
     def test_a_clean_hebrew_page_and_a_clean_arabic_page_have_none(self):
         found = measured([('hebrew', HE), ('arabic', AR)])
@@ -129,7 +135,7 @@ class CleanPagesHaveNoFindings(unittest.TestCase):
         self.assertEqual((verdict['status'], verdict['findings']), ('NOT_APPLICABLE', []))
 
 
-@BROWSER
+@browser_only
 class EveryPlantedFaultIsNamed(unittest.TestCase):
     """One replacement in a clean fixture; the code it must produce. A code in `also` may come with it (the same fault
     seen by a second measurement); nothing else may."""
@@ -205,7 +211,7 @@ class EveryPlantedFaultIsNamed(unittest.TestCase):
         self.assertEqual(found, {'pair': set(), 'scoped': set()})
 
 
-@BROWSER
+@browser_only
 class TheGateInTheEngine(unittest.TestCase):
     """The executor on the real staged path: warn records and passes, block fails with its own id and words."""
 

@@ -24,7 +24,11 @@ class TheRightToLeftChecksRunWhereASkipFails(unittest.TestCase):
         guard = STEPS['No test may be skipped']
         self.assertEqual(guard['if'], 'always()')
         self.assertIn("ET.parse('rtl.xml')", guard['run'])
-        self.assertIn('sys.exit(1 if skipped or failed or not cases else 0)', guard['run'])
+        self.assertIn('sys.exit(1 if skipped or failed or missing or not cases else 0)', guard['run'])
+        # the browser classes are not collected without Chromium, so the guard names three of them and fails when absent
+        for name in ('test_every_page_of_the_section_library_in_hebrew_has_none', 'test_the_numbers', 'test_the_forms'):
+            self.assertIn(name, guard['run'])
+            self.assertIn(f'def {name}(', (ROOT / 'tests' / 'test_rtl_verify.py').read_text(encoding='utf-8'))
 
     def test_the_browser_controls_run_there_and_only_the_declared_ones(self):
         step = STEPS['Negative controls (browser)']
