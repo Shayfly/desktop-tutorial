@@ -57,7 +57,6 @@ def pages():
     return out
 
 
-@unittest.skipUnless(HAVE_BROWSER, 'needs Python playwright (browser-python installs it)')
 class TheChannelsInARealBrowser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -159,6 +158,10 @@ class TheChannelsInARealBrowser(unittest.TestCase):
                     el.screenshot(path=str(Path(SHOTS) / f'icon-row-{name}-{width}.png'))
             finally:
                 ctx.close()
+
+
+if not HAVE_BROWSER:      # v24-ci installs no Python playwright: nothing is collected there; the `channels` job has it and fails on an empty run
+    del TheChannelsInARealBrowser
 
 
 if __name__ == '__main__':
