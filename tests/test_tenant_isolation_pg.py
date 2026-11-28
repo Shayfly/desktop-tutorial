@@ -259,6 +259,9 @@ def _seed_v28(client, customer: Customer) -> None:
     build_id = f'bld_{uuid.uuid4().hex}'
     PostgresBuildRepository(pool).create(build_id=build_id, project_id=key, version_id=v2.id)
     customer.ids['build_id'] = build_id
+    with pool.connection() as conn:                 # a finished build: it has the version it made (the screenshot route reads it)
+        with conn.transaction():
+            conn.execute("UPDATE build_jobs SET status = 'READY', phase = 'DONE', result_version_id = %s WHERE id = %s", (v2.id, build_id))
 
     preview_id = f'prv_{uuid.uuid4().hex}'
     previews = PostgresPreviewRepository(pool)

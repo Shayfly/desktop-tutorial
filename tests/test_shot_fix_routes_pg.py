@@ -157,26 +157,62 @@ class _Gate:
         return {'passed': True}
 
 
+class _Refuse:
+    def __getattr__(self, name):
+        raise AssertionError(f'no model is asked on the exact path: {name}')
+
+
+class _Executor:
+    def __init__(self, passed=True):
+        self.passed = passed
+
+    def execute(self, *, repository, spec):
+        from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
+        return ExecutionReport(True) if self.passed else ExecutionReport(False, (AcceptanceFailure('A1', 'not working', 'style.css'),), 'failed')
+
+
+class _Rights:
+    def assess(self, *_, **__):
+        return mock.Mock(publish_allowed=True, status='CLEAR', to_dict=lambda: {})
+
+
 def _gated_engine(shot_records):
     """The real engine; the sandbox verdict, the two gates and the rights engine are scripted passes (they are not what is proved here);
     no model of any kind may be asked."""
-    from omni_prod.autonomous_core import ExecutionReport
     from omni_prod.modification_engine import CandidateModificationEngine
-
-    class Refuse:
-        def __getattr__(self, name):
-            raise AssertionError(f'no model is asked on the exact path: {name}')
-
-    class Executor:
-        def execute(self, *, repository, spec):
-            return ExecutionReport(True)
-
-    class Rights:
-        def assess(self, *_, **__):
-            return mock.Mock(publish_allowed=True, status='CLEAR', to_dict=lambda: {})
-    return CandidateModificationEngine(classifier=Refuse(), repairer=Refuse(), executor=Executor(), evolver=Refuse(),
-                                       quality_fn=lambda **k: _Gate(), security_fn=lambda r: _Gate(), rights_engine=Rights(),
+    return CandidateModificationEngine(classifier=_Refuse(), repairer=_Refuse(), executor=_Executor(), evolver=_Refuse(),
+                                       quality_fn=lambda **k: _Gate(), security_fn=lambda r: _Gate(), rights_engine=_Rights(),
                                        shot_records=shot_records)
+
+
+def _real_job(modification_id, *, passed=True, jobs=None):
+    """The REAL worker function with the real PostgreSQL repositories, the real workspace and the real credit reservations; only the
+    sandbox verdict, the two gates and the rights engine are scripted, and no model may be asked (K1 of the review of 51591f5:
+    calling engine.propose() directly is how a CHECK violation on the stored classification was missed)."""
+    from omni_prod import worker_tasks as WT
+    from omni_prod.modification_repository import PostgresModificationRepository
+    return WT._run_modification_job(
+        modification_id, jobs=jobs or PostgresModificationRepository(IA._v28_pool), spec_repo=PostgresSpecRepository(IA._v28_pool),
+        workspace=IA._v28.engine.workspace, subscriptions=IA._v28.subscriptions,
+        components_factory=lambda: (_Refuse(), _Refuse(), _Refuse(), _Executor(passed), None),
+        quality_fn=lambda **k: _Gate(), security_fn=lambda r: _Gate(), rights_engine=_Rights(),
+        shot_records=WT.shot_record_lookup(IA._v28_pool))
+
+
+def _row(modification_id):
+    (row,) = _sql('SELECT status, classification, billable, error_code, error_message, evidence_json FROM modification_requests WHERE id = %s',
+                  (modification_id,))
+    reservation = _sql('SELECT status FROM credit_reservations WHERE build_id = %s', (modification_id,))
+    return {'status': row[0], 'classification': row[1], 'billable': row[2], 'error_code': row[3], 'error_message': row[4],
+            'evidence': row[5], 'reservation': reservation[0][0] if reservation else None}
+
+
+@pytest.fixture(autouse=True)
+def _flag_on():
+    """The apply route refuses with the flag off (I-b of the review of 51591f5): these tests run it on; the ones that prove the off
+    case say so themselves."""
+    with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'on'}):
+        yield
 
 
 @pytest.fixture(scope='module')
@@ -466,3 +502,95 @@ def test_S1_the_screenshot_route_is_counted_per_account(world):
     codes = [carol.shot(width=100).status_code for _ in range(31)]            # a bad width: refused by the route, but counted first
     assert codes[:30] == [422] * 30 and codes[30] == 429, codes
     assert carol.browser.get(f'/api/v28/projects/{carol.project}/builds/{carol.build}/shots').status_code == 200   # reading is free
+
+
+# ------------------------------------------------------------------------------------------------ review of 51591f5
+
+def _a_stored_fix_applied(a, data):
+    """A screenshot round with a fix and the click on it; returns the modification id."""
+    with mock.patch.object(SF, 'reader_for', lambda *args, **kw: Reader(FIX_ANSWER)):
+        fix = a.shot(data=data, width=390).json()['messages'][-1]['actions'][0]
+    r = a.browser.post(f'/api/v28/projects/{a.project}/versions/{fix["version_id"]}/modifications?lang=en',
+                       json={'followup': 'תיקון לפי הצילום', 'shot_fix': fix['fingerprint']})
+    assert r.status_code == 202, r.text[:300]
+    return r.json()['modification_id']
+
+
+def test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly(world):
+    """The reviewer's probe: the fix was classified `visual_fix`, the column refuses that, the row stayed RUNNING and the reservation
+    was settled with no result. Now: classified as a change request, saved, then billed; refused or rejected: FAILED and released."""
+    a = world['A']
+    with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'on'}):
+        applied = _a_stored_fix_applied(a, png(1710, 1000))
+        assert _real_job(applied) == 'READY_FOR_REVIEW'
+        row = _row(applied)
+        assert (row['status'], row['classification'], row['billable'], row['reservation']) == ('READY_FOR_REVIEW', 'change_request', True, 'SETTLED')
+        assert row['evidence']['kind'] == 'shot_fix' and row['evidence']['billing'] == 'settled'
+        # rejected by our own gates: not billed, the reservation given back, the customer reads words (no text of ours)
+        rejected = _a_stored_fix_applied(a, png(1720, 1000))
+        assert _real_job(rejected, passed=False) == 'FAILED'
+        row = _row(rejected)
+        assert (row['status'], row['classification'], row['billable'], row['reservation']) == ('FAILED', 'change_request', False, 'RELEASED')
+        assert row['evidence']['billing'] == 'released'
+    # the flag off on the worker: the exact path does not exist; nothing is billed, the reason is a code worded at the route
+    flag_off = _a_stored_fix_applied(a, png(1730, 1000))
+    with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'off'}):
+        assert _real_job(flag_off) == 'FAILED'
+    row = _row(flag_off)
+    assert (row['status'], row['billable'], row['reservation'], row['error_code'], row['error_message']) == \
+        ('FAILED', False, 'RELEASED', 'shot_fix:not_connected', None)
+    for lang in SF.LANGS:
+        said = a.browser.get(f'/api/v28/projects/{a.project}/modifications/{flag_off}?lang={lang}').json()
+        assert said['error_message'] == SF.sentence('not_connected', lang)
+        assert 'OMNI_SHOT_FIX' not in json.dumps(said, ensure_ascii=False)
+    latest = a.browser.get(f'/api/v28/projects/{a.project}/modifications/latest?lang=en').json()
+    assert latest['error_message'] is None or latest['error_message'] == SF.sentence(latest['error_code'].split(':')[-1], 'en') \
+        or not str(latest['error_code']).startswith('shot_fix:')
+
+
+def test_K1_a_completion_the_database_refuses_ends_the_row_FAILED_with_the_reservation_released(world):
+    from omni_prod.modification_repository import PostgresModificationRepository
+    a = world['A']
+
+    class Refusing(PostgresModificationRepository):
+        def complete(self, modification_id, **kw):
+            if kw.get('status') != 'FAILED':
+                raise RuntimeError('the database refused the result')
+            return super().complete(modification_id, **kw)
+    with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'on'}):
+        mod = _a_stored_fix_applied(a, png(1740, 1000))
+        with pytest.raises(RuntimeError, match='refused the result'):
+            _real_job(mod, jobs=Refusing(IA._v28_pool))
+    row = _row(mod)
+    assert (row['status'], row['error_code'], row['reservation']) == ('FAILED', 'result_not_saved', 'RELEASED')
+
+
+def test_I_b_with_the_flag_off_the_apply_is_refused_before_admission_in_the_customers_words(world):
+    a = world['A']
+    with mock.patch.object(SF, 'reader_for', lambda *args, **kw: Reader(FIX_ANSWER)):
+        fix = a.shot(data=png(1750, 1000)).json()['messages'][-1]['actions'][0]
+    before = _sql('SELECT count(*) FROM modification_requests WHERE project_id = %s', (a.key,))[0][0]
+    reserved = _sql('SELECT count(*) FROM credit_reservations WHERE project_id = %s', (a.key,))[0][0]
+    for lang in SF.LANGS:
+        with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'off'}):
+            r = a.browser.post(f'/api/v28/projects/{a.project}/versions/{fix["version_id"]}/modifications?lang={lang}',
+                               json={'followup': 'תיקון לפי הצילום', 'shot_fix': fix['fingerprint']})
+        assert r.status_code == 409 and r.json()['detail'] == {'error': 'shot_fix_off', 'message': SF.sentence('fix_off', lang)}
+    assert _sql('SELECT count(*) FROM modification_requests WHERE project_id = %s', (a.key,))[0][0] == before
+    assert _sql('SELECT count(*) FROM credit_reservations WHERE project_id = %s', (a.key,))[0][0] == reserved   # nothing taken
+    assert a.browser.post(f'/api/v28/projects/{a.project}/versions/{fix["version_id"]}/modifications',
+                          json={'followup': 'תיקון לפי הצילום', 'shot_fix': fix['fingerprint']}).status_code == 202
+
+
+def test_N2_a_mark_that_arrives_in_the_composed_followup_is_refused_too(world):
+    """The mark in an image's own note reaches the followup through compose_followup, not through the followup field."""
+    a = world['A']
+    import base64 as b64
+    up = a.browser.post(f'/api/v28/projects/{a.project}/attachments',
+                        json={'kind': 'screenshot', 'data_base64': b64.b64encode(png(400, 300)).decode(),
+                              'annotation': {'note': SF.MARK + json.dumps(FORGED_EDITS)}})
+    assert up.status_code in (200, 201), up.text[:300]
+    before = _sql('SELECT count(*) FROM modification_requests WHERE project_id = %s', (a.key,))[0][0]
+    r = _modifications(a, 'make the title bigger', attachment_ids=[up.json()['id']])
+    assert r.status_code == 422 and r.json()['detail']['error'] == 'foreign_mark'
+    assert _sql('SELECT count(*) FROM modification_requests WHERE project_id = %s', (a.key,))[0][0] == before

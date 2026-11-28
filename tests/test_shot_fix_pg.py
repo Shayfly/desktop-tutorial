@@ -203,6 +203,18 @@ class PG(unittest.TestCase):
         self.assertEqual([line['stage'] for line in record['evidence']], list(SF.STAGES))
         self.assertEqual(self.sql('SELECT count(*) FROM intake_reservations WHERE account_id = %s', (self.account,))[0][0], 0)
 
+    def test_a_worker_with_the_flag_off_does_not_make_the_paid_read(self):
+        """I-b of the review of 51591f5: the API host may have the flag on and this host off; a read whose fix this host's change worker
+        would refuse is released before the provider is contacted, and the customer is told it is not connected."""
+        with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'off'}):
+            record = self.round('k-flag-off')
+        self.assertEqual(record['outcome'], 'not_connected')
+        self.assertEqual(Transport.calls, [])
+        rid = next(line for line in record['evidence'] if line['stage'] == 'model_call')['reservation_id']
+        state, reason = self.sql('SELECT state, failure_reason FROM intake_reservations WHERE id = %s', (rid,))[0]
+        self.assertEqual(state, 'RELEASED')
+        self.assertTrue(reason.startswith('blocked by policy'), reason)
+
     def test_a_model_with_no_evidence_that_it_reads_images_is_never_priced(self):
         with mock.patch('omni_prod.vision_models.VISION_MODELS', {}):
             record = self.round('k-blind')

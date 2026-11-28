@@ -2190,8 +2190,6 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     spent, calls = spend_snapshot(gateway)
     evidence = outcome.to_evidence_dict()
     evidence['provider_usage'] = provider_usage_evidence(gateway)
-    evidence['billing'] = resolve_modification_billing(
-        subscriptions, modification_id=modification_id, billable=outcome.billable, spent=spent, external_calls=calls)
     evidence['provider_spend_usd'] = str(spent)
     evidence['external_model_calls'] = calls
     evidence['provider_spend_basis'] = SPEND_BASIS
@@ -2201,18 +2199,43 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     error_code = error_message = None
     if status == 'FAILED' and outcome.gates is not None:
         error_code, error_message = outcome.gates.blocking_gate, outcome.gates.detail
+        if str(outcome.gates.detail or '').startswith('shot_fix:'):
+            # a refused screenshot fix: the code is stored and the routes word it in the customer's language; no text of ours
+            error_code, error_message = outcome.gates.detail, None
     elif status == 'FAILED':
         error_code, error_message = 'verification_failed', 'candidate did not pass sandbox verification'
 
-    jobs.complete(
-        modification_id, project_id=project_id, status=status,
-        classification=outcome.assessment.category, classification_reason=outcome.assessment.reason,
-        billable=outcome.billable,
-        candidate_repository=outcome.candidate_repository if status == 'READY_FOR_REVIEW' else None,
-        candidate_spec=outcome.candidate_spec if status == 'READY_FOR_REVIEW' else None,
-        repair_rounds=outcome.repair_rounds, evidence_json=evidence,
-        error_code=error_code, error_message=error_message,
-    )
+    # K1 (review of 51591f5): the row used to be completed AFTER the reservation was settled or released, and outside any
+    # handler. A completion the database refused (a CHECK on `classification`) left the row RUNNING for ever with its
+    # reservation already settled and no result. Now the result is written FIRST (its billing word is decided by `billable`
+    # alone, so it is known in advance), the reservation follows it, and a completion that fails ends the row FAILED with
+    # the reservation released, logged loudly.
+    evidence['billing'] = 'settled' if outcome.billable else 'released'
+    try:
+        jobs.complete(
+            modification_id, project_id=project_id, status=status,
+            classification=outcome.assessment.category, classification_reason=outcome.assessment.reason,
+            billable=outcome.billable,
+            candidate_repository=outcome.candidate_repository if status == 'READY_FOR_REVIEW' else None,
+            candidate_spec=outcome.candidate_spec if status == 'READY_FOR_REVIEW' else None,
+            repair_rounds=outcome.repair_rounds, evidence_json=evidence,
+            error_code=error_code, error_message=error_message,
+        )
+    except Exception as exc:
+        logging.getLogger(__name__).exception('MODIFICATION_RESULT_NOT_SAVED id=%s status=%s', modification_id, status)
+        try:
+            subscriptions.release(build_id=modification_id)
+        finally:
+            jobs.complete(
+                modification_id, project_id=project_id, status='FAILED', error_code='result_not_saved',
+                error_message=f'{type(exc).__name__}'[:500],
+                evidence_json={'billing': 'released', 'provider_spend_usd': str(spent), 'external_model_calls': calls,
+                               'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': change_binding,
+                               'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__},
+            )
+        raise
+    resolve_modification_billing(subscriptions, modification_id=modification_id, billable=outcome.billable, spent=spent,
+                                 external_calls=calls)
     return status
 
 

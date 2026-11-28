@@ -9,7 +9,8 @@
   "omni_prod/shot_fix.py",
   "omni_prod/worker_tasks.py",
   "tests/test_shot_fix_pg.py",
-  "tests/test_shot_fix_routes_pg.py"
+  "tests/test_shot_fix_routes_pg.py",
+  "tests/test_tenant_isolation_pg.py"
  ],
  "controls": [
   {
@@ -143,8 +144,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    if req.shot_fix:\n        followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix)\n    elif",
-     "new": "    if False:\n        followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix)\n    elif"
+     "old": "    if req.shot_fix:\n        followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix, _lang(request))\n    elif",
+     "new": "    if False:\n        followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix, _lang(request))\n    elif"
     }
    ],
    "targets": [
@@ -316,6 +317,166 @@
    "expect_failed": [
     "test_S3_a_project_whose_reads_are_used_up_is_not_told_to_try_again_in_a_few_minutes",
     "test_a_spent_budget_is_said_in_words_and_the_images_are_still_kept"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "K1: a screenshot fix is classified 'visual_fix' again (the column refuses it, the row stays RUNNING)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "ChangeAssessment('change_request', 'exact edit blocks",
+     "new": "ChangeAssessment('visual_fix', 'exact edit blocks"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "K1: a completion the database refuses leaves the row RUNNING with its reservation settled",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    except Exception as exc:\n        logging.getLogger(__name__).exception('MODIFICATION_RESULT_NOT_SAVED",
+     "new": "    except ZeroDivisionError as exc:\n        logging.getLogger(__name__).exception('MODIFICATION_RESULT_NOT_SAVED"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_K1_a_completion_the_database_refuses_ends_the_row_FAILED_with_the_reservation_released"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "I-a: a fix our own gates rejected is billed",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        if status != 'ready_for_review':\n            assessment = ChangeAssessment(",
+     "new": "        if False:\n            assessment = ChangeAssessment("
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "I-b: the apply route takes the customer's credits for a fix the flag says cannot be applied",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if SF.mode() == 'off':          # I-b: refused here, before the admission takes anything (an unknown value raises)",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_I_b_with_the_flag_off_the_apply_is_refused_before_admission_in_the_customers_words"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "I-b: a worker with the flag off makes the paid read",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        if switched_off:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_worker_with_the_flag_off_does_not_make_the_paid_read"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "I-c: a version of another project is not looked up in the caller's own project",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        _v28.engine.workspace.get(project_id=key, version_id=version_id)           # this project's own version, or 404\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_I2_a_screenshot_is_bound_to_the_version_the_preview_shows_and_a_stale_one_is_refused_before_any_work"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "N2: the mark that arrives in the composed followup is accepted",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if _refuses_shot_mark(followup):\n            raise _shot_mark_refused(request)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_N2_a_mark_that_arrives_in_the_composed_followup_is_refused_too"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "N3: the customer reads the stored text of a refused screenshot fix, not words in their language",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if code.startswith('shot_fix:'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly"
    ]
   }
  ]

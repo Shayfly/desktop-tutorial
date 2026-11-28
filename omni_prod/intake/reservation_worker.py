@@ -171,6 +171,18 @@ def execute_reservation(pool, reservation_id: str, *, worker_id: str | None = No
     except ValueError as exc:   # never call a task the quote did not price
         svc.release(r.id, reason=str(exc)[:200])
         return {'ok': False, 'error': 'reserved task mismatch', 'state': B.RELEASED}
+    if task == 'screenshot_fix':
+        # I-b (review of 51591f5): the API may be on while this host is off; a read that this host's own change worker could not
+        # apply is not paid for. The reason's prefix is what the reader maps to "not connected" (shot_fix.ReservedShotReader).
+        from .. import shot_fix as SF
+        try:
+            switched_off = SF.mode() == 'off'
+        except ValueError as exc:      # an unknown value of the flag is loud, and the money is given back first
+            svc.release(r.id, reason=f'blocked by policy: {exc}'[:200])
+            raise
+        if switched_off:
+            svc.release(r.id, reason='blocked by policy: OMNI_SHOT_FIX is off on this host')
+            return {'ok': False, 'error': 'screenshot fix is switched off on this host', 'state': B.RELEASED}
     try:   # building the gateway never contacts a provider
         gateway = gateway_factory(r.quoted_usd, models) if gateway_factory else \
             build_gateway(r.quoted_usd, models, quote=r.quote)

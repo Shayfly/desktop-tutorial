@@ -3461,6 +3461,16 @@ def v28_preview_stop(project_id: str, preview_id: str, request: Request):
 
 _MODIFICATION_CREDITS = int(os.getenv('OMNI_MODIFICATION_CREDITS', '30'))
 
+def _modification_error_words(d, request: Request):
+    """The message a customer reads for a failed change. A refused screenshot fix is stored as a code (`shot_fix:<code>`, N3 of the
+    review of 51591f5) and worded here in the customer's language; every other change keeps the text it always had."""
+    code = str(d.error_code or '')
+    if code.startswith('shot_fix:'):
+        from . import shot_fix as SF
+        return SF.sentence(code.split(':', 1)[1], _lang(request))
+    return d.error_message
+
+
 def _modification_key(project_id: str, request: Request) -> str:
     token = _v28_bearer(request)
     try:
@@ -3494,7 +3504,7 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     if _refuses_shot_mark(req.followup, req.target):
         raise _shot_mark_refused(request)
     if req.shot_fix:
-        followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix)
+        followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix, _lang(request))
     elif req.target or req.attachment_ids:
         followup, visual = _visual_followup(project_id, account.id, key, version_id, req)
         if _refuses_shot_mark(followup):
@@ -3554,7 +3564,7 @@ def v28_modification_latest(project_id: str, request: Request) -> dict:
         'modification_id': d.id, 'status': d.status, 'classification': d.classification,
         'classification_reason': d.classification_reason, 'source_version_id': d.source_version_id,
         'promoted_version_id': d.promoted_version_id, 'repair_rounds': d.repair_rounds,
-        'error_code': d.error_code, 'error_message': d.error_message,
+        'error_code': d.error_code, 'error_message': _modification_error_words(d, request),
         'created_at': d.created_at, 'completed_at': d.completed_at,
     }
 
@@ -3597,7 +3607,8 @@ def v28_modification_status(project_id: str, modification_id: str, request: Requ
         'classification': d.classification, 'classification_reason': d.classification_reason,
         'billable': d.billable, 'source_version_id': d.source_version_id,
         'promoted_version_id': d.promoted_version_id, 'repair_rounds': d.repair_rounds,
-        'evidence': strip_internal_economics(d.evidence), 'error_code': d.error_code, 'error_message': d.error_message,
+        'evidence': strip_internal_economics(d.evidence), 'error_code': d.error_code,
+        'error_message': _modification_error_words(d, request),
         'created_at': d.created_at, 'started_at': d.started_at, 'completed_at': d.completed_at,
         'accepted_at': d.accepted_at, 'rejected_at': d.rejected_at,
     }
@@ -3876,10 +3887,12 @@ def _shot_mark_refused(request: Request) -> HTTPException:
     return HTTPException(422, detail={'error': 'foreign_mark', 'message': SF.sentence('foreign_mark', _lang(request))})
 
 
-def _shot_fix_followup(project_id: str, account_id: str, version_id: str, fingerprint: str) -> str:
+def _shot_fix_followup(project_id: str, account_id: str, version_id: str, fingerprint: str, lang: str = 'he') -> str:
     """The followup that applies a stored fix: a reference to the SERVER's record of the round (this account's, this project's,
     read on this version), never the edits themselves."""
     from . import shot_fix as SF
+    if SF.mode() == 'off':          # I-b: refused here, before the admission takes anything (an unknown value raises)
+        raise HTTPException(409, detail={'error': 'shot_fix_off', 'message': SF.sentence('fix_off', lang)})
     record = SF.stored_fix(_conversation_store().messages_for(project_id, limit=200), account_id=account_id,
                            version_id=version_id, fingerprint=fingerprint)
     if record is None:

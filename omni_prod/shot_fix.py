@@ -66,6 +66,9 @@ _REF = re.compile(r'([A-Za-z0-9_-]{1,160}):([0-9a-f]{64})')
 REBUILD_KEYS = ('files', 'repository', 'page', 'html', 'rebuild', 'site', 'project')
 SOURCE_EXT = ('.html', '.htm', '.css', '.js', '.mjs', '.jsx', '.tsx', '.ts', '.vue', '.svelte')
 MODES = ('off', 'on')
+# N7 (review of 51591f5): the model edits the page's own front-end files only. Build-time and server code that happens to end in
+# .js / .ts is not one: a directory of that kind, a *.config.* file or a dotfile is never shown to the model, so it can never be edited.
+NOT_FRONT_END = ('node_modules', 'vendor', '.omni', 'dist', 'api', 'server', 'scripts', 'functions', 'netlify', 'lib-server', 'bin')
 
 
 class ShotError(ValueError):
@@ -119,8 +122,10 @@ def check_width(value) -> int:
 
 
 def shrink(data: bytes) -> Shrunk:
-    """The image with its long side at most MAX_SIDE, same format, same aspect, never enlarged. An image already that small
-    is returned as it is (the reduction line says so)."""
+    """The image with its long side at most MAX_SIDE, same format, same aspect, never enlarged; an image already that small is
+    returned as it is (the reduction line says so). EVERY image is decoded once here, before anything is stored or paid for (N1
+    of the review of 51591f5: a truncated file under MAX_SIDE was never decoded, was read by the model and paid for)."""
+    from PIL import Image
     mime, w, h = A.validate_image(data)                     # the header only: no pixel is decoded yet
     if w * h > MAX_PIXELS:
         # S1 (review of ebd09fd): an 8000x8000 PNG of 264 KB decoded to 294 MB and 1.8 s on the API host. The bound is on the
@@ -128,21 +133,32 @@ def shrink(data: bytes) -> Shrunk:
         # takes: a phone is 1290x2796 (3.6 MP), a 4K window 3840x2160 (8.3 MP), a 5K display 5120x2880 (14.7 MP).
         raise ShotError('image_too_large', f'the image is {w}x{h} ({w * h:,} pixels); the most read is {MAX_PIXELS:,}', 413)
     original_sha = hashlib.sha256(data).hexdigest()
-    if max(w, h) <= MAX_SIDE:
-        return Shrunk(data, mime, w, h, w, h, False, original_sha, original_sha)
-    from PIL import Image
-    scale = MAX_SIDE / max(w, h)
-    size = (max(1, min(MAX_SIDE, round(w * scale))), max(1, min(MAX_SIDE, round(h * scale))))
     try:
         with Image.open(io.BytesIO(data)) as img:
-            if mime == 'image/jpeg':
-                img.draft('RGB', size)                      # the JPEG decoder itself scales by 1/2, 1/4, 1/8: less work and memory
-            img.load()
-            small = img.resize(size, Image.LANCZOS)
+            if img.size != (w, h):
+                # N4: the first SOF header validate_image read is not the picture Pillow decodes (a JPEG can carry two); the
+                # size Pillow reports is the one that is bounded, and a file whose two sizes differ is not a screenshot
+                if img.size[0] * img.size[1] > MAX_PIXELS:
+                    raise ShotError('image_too_large', f'the decoded image is {img.size[0]}x{img.size[1]}', 413)
+                raise ShotError('image_unreadable', 'the header and the decoder disagree on the size of the image', 422)
+            small = None
+            if max(w, h) > MAX_SIDE:
+                scale = MAX_SIDE / max(w, h)
+                size = (max(1, min(MAX_SIDE, round(w * scale))), max(1, min(MAX_SIDE, round(h * scale))))
+                if mime == 'image/jpeg':
+                    img.draft('RGB', size)              # the JPEG decoder itself scales by 1/2, 1/4, 1/8: less work and memory
+                img.load()
+                small = img.resize(size, Image.LANCZOS)
+            else:
+                img.load()                              # verified by decoding: a truncated file stops here
+    except ShotError:
+        raise
     except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
         # I3: a truncated or damaged file passes the header check and fails at the first pixel (OSError); that is the
         # customer's file, said in words, never a 500
         raise ShotError('image_unreadable', f'the image cannot be decoded: {type(exc).__name__}', 422) from exc
+    if small is None:
+        return Shrunk(data, mime, w, h, w, h, False, original_sha, original_sha)
     out = io.BytesIO()
     if mime == 'image/png':
         small.save(out, 'PNG', optimize=True)
@@ -203,11 +219,13 @@ SYSTEM = (
 
 
 def source_files(work: dict) -> dict[str, str]:
-    """The build's own sources the model may edit: web source files only, smallest first, up to MAX_SOURCE_CHARS in all. A file
+    """The build's own sources the model may edit: the page's own front-end files only (web source extensions; never a directory of
+    build or server code -- NOT_FRONT_END --, a *.config.* file or a dotfile), smallest first, up to MAX_SOURCE_CHARS in all. A file
     that does not fit is not shown and so cannot be edited: the answer is checked against exactly this list."""
     out, used = {}, 0
     for path, text in sorted(((p, t) for p, t in work.items() if isinstance(t, str) and p.lower().endswith(SOURCE_EXT)
-                              and not any(part in ('node_modules', 'vendor', '.omni', 'dist') for part in p.split('/'))
+                              and not any(part in NOT_FRONT_END for part in p.lower().split('/')[:-1])
+                              and not re.search(r'\.config\.[a-z]+$|(?:^|/)\.[^/]*$', p.lower())
                               and not p.lower().endswith(('.min.js', '.min.css', '.bundle.js'))),
                              key=lambda pt: (len(pt[1]), pt[0])):
         if used + len(text) > MAX_SOURCE_CHARS:
@@ -366,6 +384,7 @@ TEXT = {
            'version_not_current': 'הצילום הזה הוא של גרסה שאינה האחרונה של האתר, ולכן לא קראתי אותו. פתחו את הגרסה האחרונה וצלמו אותה.',
            'cap': 'הצילום נשמר, אבל הקריאות של צילומי מסך בפרויקט הזה נגמרו לעת עכשיו. כתבו לי כאן במילים איפה הבעיה, באיזה חלק של העמוד, ואטפל בזה.',
            'daily': 'הצילום נשמר, אבל הקריאה של צילומים הגיעה להיום לתקרה שלה אצלנו, וזה חולף מעצמו. נסו שוב מחר, או כתבו לי כאן במילים איפה הבעיה ואטפל בזה.',
+           'fix_off': 'התיקון לפי צילום מסך לא זמין כרגע, ולכן לא שיניתי כלום. כתבו לי כאן במילים מה לשנות, ואטפל בזה.',
            'generic_what': 'משהו שלא נראה נכון באתר'},
     'ar': {'uploaded': 'أرفقت لقطة شاشة للموقع',
            'fixed': 'رأيت ذلك: {what}. وجدت العنصر والإصلاح، وحُفظت اللقطة. للإصلاح اضغطوا على "{button}": سيتغير هذا العنصر فقط، وسيبقى باقي الموقع كما هو.',
@@ -383,6 +402,7 @@ TEXT = {
            'version_not_current': 'هذه اللقطة لنسخة ليست آخر نسخة من الموقع، ولذلك لم أقرأها. افتحوا آخر نسخة والتقطوا لقطة لها.',
            'cap': 'حُفظت اللقطة، لكن قراءات لقطات الشاشة في هذا المشروع انتهت في الوقت الحالي. اكتبوا لي هنا بكلماتكم أين المشكلة وفي أي جزء من الصفحة، وسأتولى الأمر.',
            'daily': 'حُفظت اللقطة، لكن قراءة اللقطات وصلت اليوم إلى حدها عندنا، وهذا يزول من تلقاء نفسه. حاولوا مرة أخرى غدا، أو اكتبوا لي هنا بكلماتكم أين المشكلة وسأتولى الأمر.',
+           'fix_off': 'الإصلاح حسب لقطة الشاشة غير متاح الآن، ولذلك لم أغيّر شيئا. اكتبوا لي هنا بكلماتكم ما الذي تريدون تغييره وسأتولى الأمر.',
            'generic_what': 'شيء لا يبدو صحيحا في الموقع'},
     'en': {'uploaded': 'I attached a screenshot of the site',
            'fixed': 'I see it: {what}. I found the element and the fix, and the screenshot is saved. To fix it press "{button}": only that element changes and the rest of the site stays as it is.',
@@ -400,6 +420,7 @@ TEXT = {
            'version_not_current': 'This screenshot is of a version that is not the latest of the site, so I did not read it. Open the latest version and take the screenshot of it.',
            'cap': 'The screenshot is saved, but the screenshot reads of this project are used up for now. Write to me here in your own words where the problem is, in which part of the page, and I will take care of it.',
            'daily': 'The screenshot is saved, but reading screenshots has reached its limit for today on our side, and it clears by itself. Try again tomorrow, or write to me here in your own words where the problem is and I will take care of it.',
+           'fix_off': 'Fixing from a screenshot is not available right now, so I changed nothing. Write to me here in your own words what to change and I will take care of it.',
            'generic_what': 'something that does not look right on the site'},
 }
 UNFIXED = ('rebuild_refused', 'invalid_answer', 'no_edit', 'edit_not_applicable')
