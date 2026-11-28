@@ -361,6 +361,11 @@ WORDS: dict[str, Entry] = {
         ('העמוד שמוצג לאנשים שונה מהעמוד שהכנו', 'אנשים יראו משהו אחר ממה שאישרתם'),
         ('الصفحة التي تظهر للناس تختلف عن الصفحة التي أعددناها', 'سيرى الناس شيئا غير الذي وافقتم عليه'),
         ('The page people see is different from the page we prepared', 'people would see something other than what you approved')),
+    'gate-SITE_LEGAL': _r(
+        ('לאתר חסר עמוד המידע המשפטי והפרטיות, או שהוא לא כתוב כמו שצריך', 'אנשים לא יוכלו לדעת מה האתר אוסף עליהם ומי אחראי עליו'),
+        ('تنقص الموقع صفحة المعلومات القانونية والخصوصية، أو أنها غير مكتوبة كما يجب', 'لن يستطيع الناس معرفة ما يجمعه الموقع عنهم ومن المسؤول عنه'),
+        ('The site is missing its legal and privacy page, or the page is not written the way it should be',
+         'people could not tell what the site collects about them or who is responsible for it')),
     'window-': _r(
         ('חלון באתר לא עובד כמו שאישרתם', 'אנשים ייתקעו בו או יפספסו אותו'),
         ('نافذة في الموقع لا تعمل كما وافقتم', 'سيتعثر الناس فيها أو تفوتهم'),
