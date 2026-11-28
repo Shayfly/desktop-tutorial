@@ -83,6 +83,7 @@
     "tests/test_domain_legal_chain_127.py"
    ],
    "expect_failed": [
+    "test_a_repository_that_loses_the_legal_page_fails_the_chain",
     "test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from"
    ]
   }
