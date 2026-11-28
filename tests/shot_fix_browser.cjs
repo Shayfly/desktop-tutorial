@@ -195,7 +195,7 @@ const watchdog = setTimeout(() => { console.error(`::error title=shot fix::the t
     else console.log(`::notice title=shot fix::360 px window: frame ${narrow.widths.phone} px, the upload carried ${narrow.seen.shots[1].viewport_width}, no sideways scroll`);
     // mutations: each must make the test fail
     const mutations = [
-      ['the width is not sent as the frame has it', 'viewport_width: width }, t(\'shotSent\')', 'viewport_width: 390 }, t(\'shotSent\')'],
+      ['the width is not sent as the frame has it', 'viewport_width: width, ...(shown', 'viewport_width: 390, ...(shown'],
       ['the build id is not on the card', "h('code', { dir: 'ltr', class: 'buildId' }, String(b.id))", "h('code', { dir: 'ltr', class: 'buildId' }, '')"],
       ['the build card is a second card of its own', "class: 'sketchCard buildCard'", "class: 'buildCard'"],
       ['the switch changes nothing', 'onclick: () => { st.device = device; onChange(); } }, label));', 'onclick: () => { onChange(); } }, label));'],
