@@ -309,6 +309,44 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NC18",
+   "what": "an icon is loaded from an external network address (an <image href> to a CDN)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "f'<path d=\"{ICONS.BRANDS[icon]}\"/></svg>')",
+     "new": "f'<path d=\"{ICONS.BRANDS[icon]}\"/><image href=\"https://cdn.example.com/{icon}.svg\"/></svg>')"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheRegistry"
+   ],
+   "expect_failed": [
+    "test_every_channel_has_names_and_an_inline_svg_icon"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a channel the registry does not know disappears instead of showing the generic icon with its label",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "            add(normalize(cid, raw, label if cid in GENERIC else None), start)",
+     "new": "            if cid != 'link':\n                add(normalize(cid, raw, label if cid in GENERIC else None), start)"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheCustomersWords",
+    "tests/test_channels.py::TheSheetAndThePage"
+   ],
+   "expect_failed": [
+    "test_a_channel_the_registry_does_not_know_is_the_generic_link_with_its_own_label",
+    "test_every_form_is_read_in_the_order_written",
+    "test_more_than_the_limit_is_reported_not_dropped_silently",
+    "test_the_sheet_holds_the_valid_channels_and_reports_the_rest"
+   ]
   }
  ]
 }
