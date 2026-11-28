@@ -117,9 +117,14 @@ class DiscoveryEndpointTests(unittest.TestCase):
         with patch('omni_prod.conversation.store.schema_ready',return_value=True), \
              patch.object(investor_app,'_conversation_store',return_value=store):
             with self.assertRaises(investor_app.HTTPException) as ctx:
+                investor_app._bind_execution_plan('prj_1',row.fingerprint,True)
+            with self.assertRaises(investor_app.HTTPException) as customer:
                 investor_app._bind_execution_plan('prj_1',row.fingerprint)
+        # a customer's account gets the outcome and the words, not the item, reason, alternative or English message
+        self.assertEqual([sorted(f) for f in customer.exception.detail['findings']],[['outcome','words']])
+        self.assertNotIn(finding['item'],customer.exception.detail['message'])
         self.assertEqual(ctx.exception.status_code,409)
-        # warehouse 132: each finding also carries its words in the three languages; its own fields are unchanged
+        # warehouse 132: for the owner's account each finding also carries its words in the three languages; its own fields are unchanged
         self.assertEqual([{k:v for k,v in f.items() if k!='words'} for f in ctx.exception.detail['findings']],[finding])
         self.assertEqual(sorted(ctx.exception.detail['findings'][0]['words']),['ar','en','he'])
         self.assertIn(finding['item'],ctx.exception.detail.get('message',''))

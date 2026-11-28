@@ -113,8 +113,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            got = [x for x in parts if x.startswith((T['got'], T['corrected'], T['blocked']))]\n",
-     "new": "            got = [x for x in parts if x.startswith((T['got'], T['blocked']))]  # NEGATIVE CONTROL\n"
+     "old": "            got = [x for x in parts if isinstance(x, BlockedPart) or x.startswith((T['got'], T['corrected']))]\n",
+     "new": "            got = [x for x in parts if isinstance(x, BlockedPart) or x.startswith((T['got'],))]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
