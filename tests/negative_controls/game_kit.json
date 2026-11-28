@@ -69,6 +69,7 @@
     "tests/test_game_kit.py::TheAssembler"
    ],
    "expect_failed": [
+    "test_no_less_than_sign_survives_in_the_definition_block_and_it_reads_back_unchanged",
     "test_text_cannot_close_the_script"
    ]
   },

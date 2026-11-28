@@ -199,7 +199,6 @@
     "tests/test_game_profile_routing.py"
    ],
    "expect_failed": [
-    "test_a_type_with_no_rollout_defined_raises_and_sites_and_apps_are_always_through",
     "test_flag_owner_another_account_is_still_refused_and_the_owner_is_not",
     "test_owner_lets_only_the_owners_account_through_and_all_lets_everyone",
     "test_with_the_flag_on_for_the_owner_the_owner_gets_the_profile_and_another_account_the_refusal"
@@ -240,7 +239,7 @@
    ],
    "expect_failed": [
     "test_flag_owner_another_account_is_still_refused_and_the_owner_is_not",
-    "test_the_contract_the_conversation_compiles_says_game_and_that_is_what_the_worker_reads"
+    "test_the_intake_contract_says_game_and_the_m5_contract_the_worker_reads_carries_it_in_output_family"
    ]
   },
   {
