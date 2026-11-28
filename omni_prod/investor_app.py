@@ -2665,12 +2665,21 @@ def _bind_execution_plan(project_id: str, brief_fingerprint: str, account_id=Non
     from .intake.families import ROLLOUT_GATED
     if plan.get('product_family') in ROLLOUT_GATED:
         # A saved plan is per fingerprint, not per account or per moment: it was made while the rollout said what it
-        # said then. Admission asks again; a rollout that is closed to this account is main's answer, not the stored one.
+        # said then. Admission asks again, in BOTH directions: a rollout now closed to this account is main's answer, not
+        # the stored one; a rollout opened since is not held back by a stale refusal.
         fresh = ChiefArchitect().plan(C.build(row.brief),
                                       budget_usd=Decimal(os.getenv('OMNI_EXTERNAL_BUDGET_USD', '0.50') or '0.50'),
                                       status='PROPOSED', account_id=account_id)
-        if plan.get('executable') and not fresh.get('executable'):
+        if bool(plan.get('executable')) != bool(fresh.get('executable')):
+            if two_gate and fresh.get('executable'):
+                # the verifier checked the OLD graph (a gap graph); the new one is not verified: the spec is approved again
+                raise HTTPException(409, detail={'error': 'plan_stale',
+                                                 'message': 'The plan was made before this kind of product was available; '
+                                                            'approve the spec again.'})
             plan = fresh
+            if fresh.get('executable'):
+                saved = store.save_plan(project_id=project_id, brief_revision=row.revision,
+                                        brief_fingerprint=brief_fingerprint, plan=fresh)
     if os.getenv('OMNI_FEASIBILITY_GATE', 'enforce') == 'enforce' and not plan.get('executable'):
         blocked = [f for f in plan['feasibility']['findings'] if f['outcome'] not in ('FEASIBLE', 'FEASIBLE_WITH_CONSTRAINTS')]
         findings = blocked or plan.get('graph_problems') or []

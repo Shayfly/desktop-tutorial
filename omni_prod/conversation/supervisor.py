@@ -37,6 +37,7 @@ from .. import discovery as d
 from ..intake import agent as intake_agent
 from ..intake import approval_flow as AF      # the buttons' names, said in the texts below exactly as the buttons carry them
 from ..intake import contract as C
+from ..intake.families import ROLLOUT_GATED
 from ..intake import media_reading as MR    # warehouse 128: a file's reading is a draft the customer approves first
 from ..intake.interpreter import DeterministicInterpreter, interpreter_from_env, language_of
 
@@ -1051,7 +1052,8 @@ class ConversationSupervisor:
         cached = self.store.plan_for(project_id, row.fingerprint)
 
         def make_plan(corrective=False):
-            if cached is not None and not corrective:
+            # a plan of a rollout-gated family (a game) is made for the rollout of its moment: not reused, asked again
+            if cached is not None and not corrective and cached['plan'].get('product_family') not in ROLLOUT_GATED:
                 return cached['plan']
             return self.architect.plan(C.build(row.brief), budget_usd=self.budget_usd, status='PROPOSED',
                                        account_id=_TURN_ACCOUNT.get())

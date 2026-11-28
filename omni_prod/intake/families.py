@@ -37,19 +37,23 @@ def output_type_line(family: str) -> str | None:
     return OUTPUT_TYPE_PREFIX + json.dumps({'version': 1, 'family': family}, separators=(',', ':'))
 
 
-_OUTPUT_TYPE_LINE = re.compile(re.escape(OUTPUT_TYPE_PREFIX) + r'(\{[^{}]*\})')
+_OUTPUT_TYPE_LINE = re.compile(re.escape(OUTPUT_TYPE_PREFIX.strip()) + r'\s*(\{[^{}]*\})')
 
 
 def read_output_type(full_prompt: str) -> str:
-    """The rollout-gated family an approved prompt says, '' when it says none. Read ONLY from the last server-generated
-    approved-brief block, never from text the customer typed above it (the rule of persistence.read_decision)."""
+    """The rollout-gated family an approved prompt says, '' when it says none. Read ONLY from the line that stands DIRECTLY
+    after the last server-written approved-brief marker (discovery.requirements_text writes it first in the block): a
+    customer's value further down the block (audience, main action, facts) that contains the same words is not read. A
+    marker typed inside a customer's own text can still put a line there; build admission is the backstop for that
+    (investor_app._require_output_family compares the contract's family with the one the approved brief classifies to)."""
     import json
     from ..persistence import _MARKER
     flat = ' '.join((full_prompt or '').split())
     markers = list(_MARKER.finditer(flat))
     if not markers:
         return ''
-    m = _OUTPUT_TYPE_LINE.search(flat[markers[-1].end():])
+    rest = flat[markers[-1].end():].lstrip()
+    m = _OUTPUT_TYPE_LINE.match(rest)
     if m is None:
         return ''
     try:

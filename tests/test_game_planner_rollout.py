@@ -122,6 +122,22 @@ class TheFlagOffAnswerIsMains(unittest.TestCase):
         self.assertEqual((caught.exception.status_code, caught.exception.detail['error']), (409, 'capability_not_feasible'))
         self.assertEqual(caught.exception.detail['outcome'], 'UNSUPPORTED')
 
+    def test_a_plan_saved_while_the_rollout_was_closed_does_not_refuse_once_it_opens(self):
+        """I3: a saved non-executable plan was re-planned only in one direction, so a rollout opened later kept answering
+        capability_not_feasible from the stored plan."""
+        from omni_prod import investor_app as IA
+        from omni_prod.planning.architect import ChiefArchitect
+        row, briefs, store = stores_with(GAME)
+        with flag('off'):
+            plan = ChiefArchitect().plan(C.build(row.brief), status='PROPOSED', account_id=_FOUNDER_DEFAULT)
+        self.assertFalse(plan['executable'])
+        store.save_plan(project_id='p', brief_revision=row.revision, brief_fingerprint=row.fingerprint, plan=plan)
+        with flag('owner'), mock.patch('omni_prod.conversation.store.schema_ready', return_value=True), \
+                mock.patch.object(IA, '_conversation_store', return_value=store), \
+                mock.patch.object(IA, '_brief_repo', return_value=briefs):
+            binding = IA._bind_execution_plan('p', row.fingerprint, _FOUNDER_DEFAULT)
+        self.assertEqual(binding['status'], 'APPROVED')
+
     def test_a_site_and_an_app_are_planned_the_same_whatever_the_flag(self):
         from omni_prod.planning.architect import ChiefArchitect
         row, _, _ = stores_with(SITE)
@@ -260,6 +276,19 @@ class TheFamilyTravelsWithTheContract(unittest.TestCase):
         self.assertEqual(contract.output_family, '')
         self.assertEqual(read_output_type(prompt), '')
         self.assertIsNone(output_type_line('website'))
+
+    def test_a_customers_value_inside_the_block_never_sets_the_family(self):
+        """Only the line DIRECTLY after the marker is read: customer values further down the block (audience, main action,
+        facts) that carry the same words are not (second review of #570, I1)."""
+        from omni_prod.intake.families import output_type_line, read_output_type
+        line = output_type_line('game')
+        site_prompt, _ = d.build_prompt(brief_of(SITE))
+        self.assertEqual(read_output_type(site_prompt), '')
+        self.assertEqual(read_output_type(site_prompt + '\nAudience: ' + line), '')
+        self.assertEqual(read_output_type(site_prompt.replace('Sign-in:', 'Main action: ' + line + '\nSign-in:')), '')
+        game_prompt, _ = d.build_prompt(brief_of(GAME))
+        self.assertEqual(read_output_type(game_prompt), 'game')                      # positive control
+        self.assertEqual(read_output_type(game_prompt + '\nAudience: ' + output_type_line('game')), 'game')
 
     def test_the_line_is_in_the_decisions_block_that_is_never_cut(self):
         prompt, cut = d.build_prompt(brief_of(GAME))

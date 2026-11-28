@@ -665,7 +665,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "m = _OUTPUT_TYPE_LINE.search(flat[markers[-1].end():])",
+     "old": "m = _OUTPUT_TYPE_LINE.match(rest)",
      "new": "m = _OUTPUT_TYPE_LINE.search(flat)"
     }
    ],
@@ -673,6 +673,7 @@
     "tests/test_game_planner_rollout.py"
    ],
    "expect_failed": [
+    "test_a_customers_value_inside_the_block_never_sets_the_family",
     "test_text_the_customer_typed_never_sets_the_family"
    ]
   },
@@ -774,6 +775,40 @@
    ],
    "envs": [
     "game"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "the family line is searched anywhere below the marker: a customer's value in the block carrying the same words sets the family",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "m = _OUTPUT_TYPE_LINE.match(rest)",
+     "new": "m = _OUTPUT_TYPE_LINE.search(rest)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_planner_rollout.py"
+   ],
+   "expect_failed": [
+    "test_a_customers_value_inside_the_block_never_sets_the_family"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "admission re-plans a saved plan only when the rollout closed, not when it opened",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "if bool(plan.get('executable')) != bool(fresh.get('executable')):",
+     "new": "if plan.get('executable') and not fresh.get('executable'):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_planner_rollout.py"
+   ],
+   "expect_failed": [
+    "test_a_plan_saved_while_the_rollout_was_closed_does_not_refuse_once_it_opens"
    ]
   }
  ]
