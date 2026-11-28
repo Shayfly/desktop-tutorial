@@ -1,3 +1,21 @@
+# 2026-11-28 — Failed change requests in the customer's words, review fixes of #574 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh70`)
+
+- **Root cause of the review findings:** the first fix reused the BUILD's sentences for a failed CHANGE ("The site was built and
+  saved ...", "try again"), false for a change (the candidate is stored only at READY_FOR_REVIEW, `worker_tasks.py`; the live
+  site is untouched); the unchanged free repair was written with no code and no message; the screen was guarded by a source regex.
+- **Implemented, verified locally:** S1 own words for changes (`modErrCodes`, he/en/ar, plus "the site stayed as it was";
+  a rights failure says edit the request); S2 `no_change_produced` written by the worker (billing untouched); S3
+  `tests/test_modification_failure_screen.py` executes `renderMod` in Chromium for a customer and for `is_founder === true`;
+  S4 the unknown-code console line is logged once per code and the comment says what it is; S5 `NEEDS_CLARIFICATION` /
+  `CONFLICT` show fixed words, the classifier's free-text reason (autonomous_agents `_CHANGE_SYSTEM` puts no wording rule on it)
+  is the owner's block; the visual editor (`visual-edit.js`) used the same raw text and now shares `modOutcomeView`.
+- **Correction of the earlier claim:** the customer is NOT told in the console or anywhere that a code lacks words; the console is
+  the customer's own browser. Nothing reaches us from it.
+- **Not implemented:** client-error reporting (no endpoint; a code without words is seen only if someone opens the console).
+  Not verified live: no failed change from production was read. "Deep provider" (the owner's phrase, S6) is not in the code or its
+  history; it was not traced. Browser-only controls NCB1-NCB3 and the screen tests run in the new `modification-screen` job of
+  `browser-python.yml` (browser-python's cap is unchanged).
+
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
 
 - **Owner decision (inbox/005, answer 6):** warehouse 137 is released for the INFRASTRUCTURE only: large-asset storage, tenant
