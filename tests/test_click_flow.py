@@ -25,6 +25,10 @@ PORT = 18491
 CHROMIUM = os.environ.get('OMNI_CHROMIUM') or os.environ.get('CHROMIUM_PATH') or '/opt/pw-browsers/chromium'
 try:
     import playwright  # noqa: F401
+    if not Path(CHROMIUM).is_file():   # a CI runner: `playwright install` puts Chromium in its own cache, not in /opt
+        from playwright.sync_api import sync_playwright as _sp
+        with _sp() as _p:
+            CHROMIUM = _p.chromium.executable_path
     HAVE_BROWSER = Path(CHROMIUM).is_file()
 except ImportError:
     HAVE_BROWSER = False
