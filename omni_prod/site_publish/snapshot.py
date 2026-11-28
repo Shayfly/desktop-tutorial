@@ -39,11 +39,12 @@ _PROGRAM = re.compile(r'\b(?:XMLHttpRequest|sendBeacon|WebSocket|EventSource)\b|
 
 
 class Ineligible(ValueError):
-    """This version cannot be published as a document. `code` says why; `detail` is for the evidence, not the customer."""
+    """This version cannot be published as a document. `code` says why; `detail` is for the evidence; `what` is the file, the
+    reference or the number the customer's sentence names (words.WORDS[code] has a `{what}` where it needs one)."""
 
-    def __init__(self, code: str, detail: str = ''):
+    def __init__(self, code: str, detail: str = '', what: str = ''):
         super().__init__(f'{code}: {detail}' if detail else code)
-        self.code, self.detail = code, detail
+        self.code, self.detail, self.what = code, detail, what
 
 
 @dataclass(frozen=True)
@@ -120,19 +121,19 @@ def _check_html(page_path: str, text: str, served: set[str]) -> None:
         p.feed(text)
         p.close()
     except Exception as exc:                        # the parser does not raise on bad HTML; anything else is not ours
-        raise Ineligible('unreadable_page', f'{page_path}: {type(exc).__name__}') from exc
+        raise Ineligible('unreadable_page', f'{page_path}: {type(exc).__name__}', page_path) from exc
     for form in p.forms:
         action = (form.get('action') or '').strip()
         if action.lower().startswith('https://'):
             continue                                # a form to another https address does not touch ours
-        raise Ineligible('form_to_own_address', page_path)
+        raise Ineligible('form_to_own_address', page_path, page_path)
     for chunk in p.scripts:
         if _PROGRAM.search(chunk):
-            raise Ineligible('page_sends_data', page_path)
+            raise Ineligible('page_sends_data', page_path, page_path)
     for tag, value in p.refs:
         target = _local_target(page_path, value)
         if target is not None and target not in served:
-            raise Ineligible('dangling_reference', f'{page_path} -> {target}')
+            raise Ineligible('dangling_reference', f'{page_path} -> {target}', target)
 
 
 def build(repository: dict, *, version_id: str, repository_sha256: str) -> Snapshot:
@@ -145,27 +146,27 @@ def build(repository: dict, *, version_id: str, repository_sha256: str) -> Snaps
             continue
         rel = path[len(ROOT):]
         if not rel or rel.startswith('.') or '/.' in rel or '..' in rel.split('/'):
-            raise Ineligible('unsafe_path', path)
+            raise Ineligible('unsafe_path', path, '/' + rel)
         suffix = posixpath.splitext(rel)[1].lower()
         if suffix not in TYPES:
-            raise Ineligible('unserved_file_type', path)
+            raise Ineligible('unserved_file_type', path, '/' + rel)
         content = repository[path]
         if not isinstance(content, str):
-            raise Ineligible('unreadable_page', path)
+            raise Ineligible('unreadable_page', path, '/' + rel)
         files['/' + rel] = content.encode('utf-8')
         if len(files) > MAX_FILES:
-            raise Ineligible('too_many_files', str(MAX_FILES))
+            raise Ineligible('too_many_files', str(MAX_FILES), str(MAX_FILES))
     if INDEX not in files:
         raise Ineligible('no_page', ROOT + 'index.html')
     if sum(len(b) for b in files.values()) > MAX_BYTES:
-        raise Ineligible('too_large', str(MAX_BYTES))
+        raise Ineligible('too_large', str(MAX_BYTES), str(MAX_BYTES // (1024 * 1024)))
     served = set(files)
     for path, data in files.items():
         suffix = posixpath.splitext(path)[1].lower()
         if suffix in ('.html', '.htm'):
             _check_html(path, data.decode('utf-8'), served)
         elif suffix in ('.js', '.mjs') and _PROGRAM.search(data.decode('utf-8')):
-            raise Ineligible('page_sends_data', path)
+            raise Ineligible('page_sends_data', path, path)
     manifest = {
         'schema': SCHEMA, 'version_id': version_id, 'repository_sha256': repository_sha256,
         'files': [{'path': p, 'sha256': sha256(b), 'size': len(b), 'content_type': TYPES[posixpath.splitext(p)[1].lower()]}

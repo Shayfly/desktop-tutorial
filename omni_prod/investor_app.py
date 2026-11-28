@@ -2468,8 +2468,14 @@ def _site_wiring(project_id: str, request: Request):
     """(account, key, config, objects, store) for an owner's call, or the loud refusal."""
     from .site_publish import config as SC
     from .site_publish.store import SiteStore
+    from .project_lifecycle import ProjectLifecycleError
     from .site_publish.words import both
-    account, key = _owner(project_id, request)
+    try:
+        account, key = _owner(project_id, request)
+    except ProjectLifecycleError as exc:        # a deleted or archived project: a clean answer in the customer's words, never a 500
+        gone = 'deleted' in str(exc)
+        raise HTTPException(410 if gone else 409, detail={'error': 'project_gone' if gone else 'project_archived',
+                                                          **both('project_gone' if gone else 'project_archived')}) from exc
     try:
         conf = SC.load()
         objects = SC.object_store()
@@ -2509,7 +2515,7 @@ def v28_site_publish(project_id: str, req: V28SitePublish, request: Request):
     account, key, conf, objects, store = _site_wiring(project_id, request)
     try:
         outcome = SP.publish(store=store, objects=objects, config=conf, workspace=_v28.engine.workspace,
-                             approved=_site_approved, account_id=account.id, project_id=key, version_id=req.version_id,
+                             approved=_site_approved, account_id=account.id, project_id=key, owner_project_id=project_id, version_id=req.version_id,
                              name=req.name, idempotency_key=request.headers.get('idempotency-key'))
     except SiteStoreMissing as exc:
         raise _site_missing() from exc

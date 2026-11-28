@@ -19,7 +19,7 @@ from . import live as live_check
 from . import names, snapshot
 from .config import SitesConfig
 from .store import CONFLICT, OK, SUSPENDED, NameTaken
-from .words import both, say
+from .words import INELIGIBLE, both, say
 
 
 @dataclass
@@ -32,10 +32,11 @@ class Outcome:
     address: str | None = None
     problems: list = field(default_factory=list)
     suggestion: str | None = None
+    what: str = ''                  # the file, reference or number the sentence names (words.WORDS[code] `{what}`)
     evidence: dict = field(default_factory=dict)
 
     def body(self) -> dict:
-        out = {'ok': self.ok, 'code': self.code, **both(self.code)}
+        out = {'ok': self.ok, 'code': self.code, **both(self.code, self.what)}
         if self.address:
             out['address'] = self.address
         if self.release_id:
@@ -54,6 +55,11 @@ def view(site, address: str | None) -> dict:
             'address': address if site.state == 'published' else None, 'address_kept': address}
 
 
+def _ineligible(why: snapshot.Ineligible, release_id: str | None = None) -> Outcome:
+    """A page that cannot be a document: the sentence of ITS code, naming the file or reference at fault."""
+    return Outcome(False, 422, why.code, release_id=release_id, what=why.what, evidence={'ineligible': why.code})
+
+
 def _fail(site_was_live: bool, release_id: str | None = None, *, status: int = 502) -> Outcome:
     return Outcome(False, status, "failed_site_kept" if site_was_live else "failed_nothing_live", release_id=release_id)
 
@@ -70,13 +76,13 @@ def _gates(snap: snapshot.Snapshot) -> tuple[list, list]:
 
 
 def publish(*, store, objects, config: SitesConfig, workspace, approved, account_id: str, project_id: str,
-            version_id: str, name: str | None, idempotency_key: str | None = None, fetch=None,
+            owner_project_id: str, version_id: str, name: str | None, idempotency_key: str | None = None, fetch=None,
             actor: str | None = None) -> Outcome:
     actor = actor or account_id
     fetch = fetch or live_check.fetch_https                         # looked up at call time: the one real fetcher
     key = (idempotency_key or '').strip() or f'auto-{uuid.uuid4().hex}'
     if len(key) > 200:
-        return Outcome(False, 422, 'not_approved')
+        return Outcome(False, 422, 'request_invalid')
     # 1. the approved version, byte for byte
     try:
         version = workspace.get(project_id=project_id, version_id=version_id)
@@ -99,7 +105,7 @@ def publish(*, store, objects, config: SitesConfig, workspace, approved, account
     if site is not None and site.account_id != account_id:
         return Outcome(False, 404, 'not_live')                       # never another account's site
     if site is None and why is not None:
-        return Outcome(False, 422, 'not_a_content_site', evidence={'ineligible': why.code})
+        return _ineligible(why)
     # 3. the name, the release row
     if site is None:
         if not name:
@@ -110,9 +116,11 @@ def publish(*, store, objects, config: SitesConfig, workspace, approved, account
         except names.NameRefused as exc:
             return Outcome(False, 422, 'name_reserved' if exc.code == 'reserved' else 'name_not_allowed')
         try:
-            site, _ = store.claim_site(project_id=project_id, account_id=account_id, name=clean)
+            site, _ = store.claim_site(project_id=project_id, owner_project_id=owner_project_id, account_id=account_id,
+                                       name=clean)
         except NameTaken:
-            return Outcome(False, 409, 'name_taken', suggestion=store.closest_free_name(clean, reserved))
+            free = store.closest_free_name(clean, reserved)
+            return Outcome(False, 409, 'name_taken' if free else 'name_taken_none', suggestion=free)
     elif name and names.normalize(name) != site.name:
         return Outcome(False, 409, 'name_locked')
     address = config.address(site.name)
@@ -129,10 +137,12 @@ def publish(*, store, objects, config: SitesConfig, workspace, approved, account
     was_live = site.live_release_id is not None
     if why is not None or problems:
         reason = why.code if why is not None else 'secrets'
+        if why is not None:                     # the file at fault is kept in the release's gates: a replay names it too
+            gates = [{'name': 'eligibility', 'result': 'fail', 'code': why.code, 'what': why.what}]
         store.finish_failed(release.id, status='REJECTED', reason=reason, gates=gates or None, event='publish_rejected',
                             actor=actor, detail={'detail': why.detail if why is not None else ''})
         if why is not None:
-            return Outcome(False, 422, 'not_a_content_site', release_id=release.id, evidence={'ineligible': why.code})
+            return _ineligible(why, release.id)
         return Outcome(False, 422, 'not_ready', release_id=release.id, problems=problems)
     # 4. the bytes into the store, by hash, read back
     try:
@@ -165,7 +175,7 @@ def publish(*, store, objects, config: SitesConfig, workspace, approved, account
         return Outcome(False, 409 if switched == CONFLICT else 403, 'busy' if switched == CONFLICT else 'suspended')
     # 6. read the address back from outside
     try:
-        result = live_check.check(snap.manifest, address, fetch)
+        result = live_check.check(snap.manifest, address, fetch, release_id=release.id)
     except Exception as exc:
         result = {'ok': False, 'reason': 'check_crashed', 'detail': type(exc).__name__, 'address': address}
     if not result.get('ok'):
@@ -191,8 +201,10 @@ def _replay(site, release, address) -> Outcome:
     if release.status in ('REJECTED', 'FAILED'):
         if release.reason == 'secrets':
             return Outcome(False, 422, 'not_ready', release_id=release.id, problems=[say('secrets')])
-        if release.status == 'REJECTED':
-            return Outcome(False, 422, 'not_a_content_site', release_id=release.id)
+        if release.status == 'REJECTED' and release.reason in INELIGIBLE:
+            gate = next((g for g in release.gates or [] if g.get('name') == 'eligibility'), {})
+            return Outcome(False, 422, release.reason, release_id=release.id, what=gate.get('what', ''),
+                           evidence={'ineligible': release.reason})
         return _fail(site.live_release_id is not None, release.id)
     return Outcome(False, 409, 'busy', release_id=release.id)
 
