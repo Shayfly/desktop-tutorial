@@ -403,7 +403,7 @@
   var KIND = { platformer: platformer, shooter: shooter, runner: runner, match: match }[DEF.kind];
 
   // ================= art (schema 148ai.game/2, S12.3) =================
-  // Optional images per role (DEF.art: data URIs, checked by the schema). A role with no image, or an image that has not
+  // Optional images per role (DEF.art: the path of one image file per role, checked by the schema; the page loads it like any file of the build). A role with no image, or an image that has not
   // loaded yet, draws the flat shape of version 1 -- the look of a version 1 file is exactly what it was. drawn[] counts the
   // sprites actually drawn, read only through __game.art(); the state window of __game.state() is unchanged.
   var ART = {}, artDrawn = {};

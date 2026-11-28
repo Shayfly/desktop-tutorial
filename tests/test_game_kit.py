@@ -91,6 +91,26 @@ class TheAssembler(unittest.TestCase):
         self.assertEqual(html.count('</script>'), 2)
         self.assertIn('&lt;/script&gt;', html)
 
+    HOSTILE = '<!--<script> a </script> <!-- <SCRIPT'
+
+    def hostile(self):
+        d = broken('runner', lambda d: d.update(title='<!--<script>'))
+        d['texts'] = {k: f'{self.HOSTILE[:60]}' for k in d['texts']}
+        return d
+
+    def test_no_less_than_sign_survives_in_the_definition_block_and_it_reads_back_unchanged(self):
+        # '<!--' followed by '<script' inside a script block opens the HTML parser's "double escaped" state: the real
+        # closing tag no longer ends the block and the page swallows itself. Escaping only '</' did not stop that (F5).
+        d = self.hostile()
+        html = build_html(d)
+        head = '<script id="game-def" type="application/json">'
+        block = html[html.index(head) + len(head):]
+        block = block[:block.index('</script>')]
+        self.assertNotIn('<', block)
+        self.assertEqual(json.loads(block), dict(d, dir='ltr' if d['lang'] == 'en' else 'rtl'))
+        self.assertEqual(html.count('<script'), 2)
+        self.assertEqual(html.count('</script>'), 2)
+
 
 @unittest.skipUnless(HAVE_BROWSER, 'playwright is required to play the games')
 class TheGamesPlay(unittest.TestCase):
@@ -115,6 +135,15 @@ class TheGamesPlay(unittest.TestCase):
                 m = r['measures'][where]
                 self.assertGreater(m['score'], 0, f'{kind} {where}')
                 self.assertIn(m['end'], ('won', 'lost'), f'{kind} {where}')
+
+    def test_texts_that_open_a_comment_and_a_script_do_not_break_the_page(self):
+        from omni_prod.game_kit.probe import probe_html
+        d = broken('runner', lambda d: d.update(title='<!--<script>'))
+        d['texts'] = {k: '<!--<script> ' + k for k in d['texts']}
+        r = probe_html(build_html(d), d)
+        self.assertTrue(r['ok'], r['findings'])
+        for where in ('computer', 'phone'):
+            self.assertIn(r['measures'][where]['end'], ('won', 'lost'), where)
 
     def plant(self, old, new):
         self.assertEqual(assemble.RUNTIME.count(old), 1, old)
