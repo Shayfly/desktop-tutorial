@@ -251,12 +251,12 @@
   },
   {
    "id": "NC14",
-   "what": "a message that merely has a dash is read as \"name - kind of business\"",
+   "what": "a message that merely has a dash is read as \"name - kind of business\" (the second part must name a category)",
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "or len(kind.split()) < 2 or _PRODUCT_WORD.search(name)",
-     "new": "or _PRODUCT_WORD.search(name)  # NEGATIVE CONTROL\n            "
+     "old": "or _NOT_A_NAME.search(name) or not category_of(kind)):",
+     "new": "or _NOT_A_NAME.search(name) or False):  # NEGATIVE CONTROL"
     }
    ],
    "targets": [

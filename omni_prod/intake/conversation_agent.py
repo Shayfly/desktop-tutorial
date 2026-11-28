@@ -388,7 +388,7 @@ def lead_name(message: str) -> str | None:
         return None
     name, kind = m.group(1).strip(), m.group(2).strip()
     from ..vertical_palettes import category_of
-    if (len(name.split()) > 4 or len(kind.split()) < 2 or _PRODUCT_WORD.search(name) or _NOT_A_NAME_START.search(name)
+    if (len(name.split()) > 4 or _PRODUCT_WORD.search(name) or _NOT_A_NAME_START.search(name)
             or _NAME_REFUSED.search(name) or _NOT_A_NAME.search(name) or not category_of(kind)):
         return None
     return name
