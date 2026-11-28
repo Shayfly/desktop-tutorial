@@ -10,6 +10,8 @@ DROP TABLE IF EXISTS site_events;
 DROP TABLE IF EXISTS site_reserved_names;
 DROP INDEX IF EXISTS site_releases_site_time;
 DROP TABLE IF EXISTS site_releases;
+DROP INDEX IF EXISTS published_sites_account;
+DROP INDEX IF EXISTS published_sites_owner_project;
 DROP INDEX IF EXISTS published_sites_one_per_project;
 DROP INDEX IF EXISTS published_sites_name_unique;
 DROP TABLE IF EXISTS published_sites;

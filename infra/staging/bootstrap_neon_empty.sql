@@ -2027,6 +2027,14 @@ CREATE INDEX IF NOT EXISTS media_render_jobs_waiting ON media_render_jobs (creat
 CREATE TABLE IF NOT EXISTS published_sites (
     id                TEXT        PRIMARY KEY,
     project_id        TEXT        NOT NULL,
+    -- The customer's own project id (creator_projects.id, 'prj_...'); project_id above is the workspace's internal key
+    -- ('tenant_...', a hash that cannot be joined). LIFECYCLE RULE instead of a foreign key (spec 5.1, review 2026-11-28):
+    -- a project is SOFT-deleted (the row stays), so a foreign key would not see the deletion, and a hard purge must not be
+    -- blocked by a public page. Instead (1) deleting a project or marking an account for deletion takes its site offline in
+    -- the SAME transaction (omni_prod/site_publish/takedown.py, called by the lifecycle code), and (2) the public app serves a
+    -- site only while a creator_projects row with this id exists with deleted_at NULL and its account is ACTIVE, PENDING_VERIFICATION or SUSPENDED
+    -- (store.site_for_serving): a missing row, or an unknown status, is not served. Neither alone is the guard.
+    owner_project_id  TEXT        NOT NULL,
     account_id        TEXT        NOT NULL,
     name              TEXT        NOT NULL,
     state             TEXT        NOT NULL,
@@ -2049,6 +2057,8 @@ CREATE TABLE IF NOT EXISTS published_sites (
 -- The name is unique in the database, not in code: two first publishes for one free name, exactly one succeeds. One site per project.
 CREATE UNIQUE INDEX IF NOT EXISTS published_sites_name_unique ON published_sites (name);
 CREATE UNIQUE INDEX IF NOT EXISTS published_sites_one_per_project ON published_sites (project_id);
+CREATE INDEX IF NOT EXISTS published_sites_owner_project ON published_sites (owner_project_id);
+CREATE INDEX IF NOT EXISTS published_sites_account ON published_sites (account_id);
 
 CREATE TABLE IF NOT EXISTS site_releases (
     id                TEXT        PRIMARY KEY,
@@ -2079,9 +2089,12 @@ CREATE TABLE IF NOT EXISTS site_releases (
 );
 CREATE INDEX IF NOT EXISTS site_releases_site_time ON site_releases (site_id, requested_at DESC);
 
+-- The check names the table: pg_constraint is database-wide, and a constraint of the same name in another schema (a second copy of
+-- this migration, a test schema) must not stop the one in THIS schema from being created (review 2026-11-28).
 DO $site_fk$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'published_sites_live_release_fk') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'published_sites_live_release_fk'
+                   AND conrelid = 'published_sites'::regclass) THEN
         ALTER TABLE published_sites ADD CONSTRAINT published_sites_live_release_fk
             FOREIGN KEY (live_release_id) REFERENCES site_releases (id) DEFERRABLE INITIALLY IMMEDIATE;
     END IF;
@@ -2114,7 +2127,9 @@ INSERT INTO site_reserved_names (name, kind) VALUES
     ('smtp', 'exact'), ('support', 'exact'), ('help', 'exact'), ('status', 'exact'), ('security', 'exact'),
     ('abuse', 'exact'), ('postmaster', 'exact'), ('legal', 'exact'), ('privacy', 'exact'), ('terms', 'exact'),
     ('static', 'exact'), ('assets', 'exact'), ('cdn', 'exact'), ('preview', 'exact'),
-    ('prv-', 'prefix'), ('148ai', 'contains'), ('148-ai', 'contains')
+    ('prv-', 'prefix'), ('148ai', 'contains'), ('148-ai', 'contains'),
+    -- look-alikes of the platform's own name (review 2026-11-28)
+    ('l48ai', 'contains'), ('i48ai', 'contains'), ('one48ai', 'contains')
 ON CONFLICT (name) DO NOTHING;
 
 -- END SOURCE 051_published_sites.sql
@@ -4085,6 +4100,14 @@ VALUES (51, 'published_sites', encode(sha256(convert_to($source_051$-- 051: publ
 CREATE TABLE IF NOT EXISTS published_sites (
     id                TEXT        PRIMARY KEY,
     project_id        TEXT        NOT NULL,
+    -- The customer's own project id (creator_projects.id, 'prj_...'); project_id above is the workspace's internal key
+    -- ('tenant_...', a hash that cannot be joined). LIFECYCLE RULE instead of a foreign key (spec 5.1, review 2026-11-28):
+    -- a project is SOFT-deleted (the row stays), so a foreign key would not see the deletion, and a hard purge must not be
+    -- blocked by a public page. Instead (1) deleting a project or marking an account for deletion takes its site offline in
+    -- the SAME transaction (omni_prod/site_publish/takedown.py, called by the lifecycle code), and (2) the public app serves a
+    -- site only while a creator_projects row with this id exists with deleted_at NULL and its account is ACTIVE, PENDING_VERIFICATION or SUSPENDED
+    -- (store.site_for_serving): a missing row, or an unknown status, is not served. Neither alone is the guard.
+    owner_project_id  TEXT        NOT NULL,
     account_id        TEXT        NOT NULL,
     name              TEXT        NOT NULL,
     state             TEXT        NOT NULL,
@@ -4107,6 +4130,8 @@ CREATE TABLE IF NOT EXISTS published_sites (
 -- The name is unique in the database, not in code: two first publishes for one free name, exactly one succeeds. One site per project.
 CREATE UNIQUE INDEX IF NOT EXISTS published_sites_name_unique ON published_sites (name);
 CREATE UNIQUE INDEX IF NOT EXISTS published_sites_one_per_project ON published_sites (project_id);
+CREATE INDEX IF NOT EXISTS published_sites_owner_project ON published_sites (owner_project_id);
+CREATE INDEX IF NOT EXISTS published_sites_account ON published_sites (account_id);
 
 CREATE TABLE IF NOT EXISTS site_releases (
     id                TEXT        PRIMARY KEY,
@@ -4137,9 +4162,12 @@ CREATE TABLE IF NOT EXISTS site_releases (
 );
 CREATE INDEX IF NOT EXISTS site_releases_site_time ON site_releases (site_id, requested_at DESC);
 
+-- The check names the table: pg_constraint is database-wide, and a constraint of the same name in another schema (a second copy of
+-- this migration, a test schema) must not stop the one in THIS schema from being created (review 2026-11-28).
 DO $site_fk$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'published_sites_live_release_fk') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'published_sites_live_release_fk'
+                   AND conrelid = 'published_sites'::regclass) THEN
         ALTER TABLE published_sites ADD CONSTRAINT published_sites_live_release_fk
             FOREIGN KEY (live_release_id) REFERENCES site_releases (id) DEFERRABLE INITIALLY IMMEDIATE;
     END IF;
@@ -4172,7 +4200,9 @@ INSERT INTO site_reserved_names (name, kind) VALUES
     ('smtp', 'exact'), ('support', 'exact'), ('help', 'exact'), ('status', 'exact'), ('security', 'exact'),
     ('abuse', 'exact'), ('postmaster', 'exact'), ('legal', 'exact'), ('privacy', 'exact'), ('terms', 'exact'),
     ('static', 'exact'), ('assets', 'exact'), ('cdn', 'exact'), ('preview', 'exact'),
-    ('prv-', 'prefix'), ('148ai', 'contains'), ('148-ai', 'contains')
+    ('prv-', 'prefix'), ('148ai', 'contains'), ('148-ai', 'contains'),
+    -- look-alikes of the platform's own name (review 2026-11-28)
+    ('l48ai', 'contains'), ('i48ai', 'contains'), ('one48ai', 'contains')
 ON CONFLICT (name) DO NOTHING;
 $source_051$, 'UTF8')), 'hex'));
 
