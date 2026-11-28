@@ -92,6 +92,14 @@
 | app_states | APP_STATES | APP_SERVER_ERROR_NOT_JSON |
 | app_states | APP_STATES | APP_STATUS_UNCHECKED |
 | app_states | APP_STATES | APP_TRACEBACK_TO_CLIENT |
+| click_flow | FLOW | FLOW_ANCHOR_MISSING |
+| click_flow | FLOW | FLOW_CONTACT_MISMATCH |
+| click_flow | FLOW | FLOW_CONTACT_MISSING |
+| click_flow | FLOW | FLOW_DEAD_BUTTON |
+| click_flow | FLOW | FLOW_DEAD_LINK |
+| click_flow | FLOW | FLOW_FORM_NO_ACTION |
+| click_flow | FLOW | FLOW_LINK_BROKEN |
+| click_flow | FLOW | FLOW_MENU_DEAD |
 | a4.placement | A4 | not_first |
 | a4.placement | A4 | no_section |
 | a4.placement | A4 | wrong_section |

@@ -219,6 +219,22 @@ def build_report(*, build_id: str, artifact_sha256: str, result, evidence: dict,
     add(Check('visual', 'browser_flow', FAIL if 'BROWSER' in failing_ids else _status_from(probe.get('status')),
               True, 'platform:browser_probe', True, 'high', str(probe.get('reason') or '')[:300]))
 
+    flow = ev.get('click_flow')
+    if isinstance(flow, dict) and flow.get('mode') not in (None, 'off'):
+        # Warehouse 148 (FLOW): every promised action was clicked in a browser. A gate that warns does not block (its
+        # calibration is the point); one that blocks does. A check that clicked only some actions is NOT_RUN, never PASS.
+        last = flow.get('last') or {}
+        flow_status = {'pass': PASS, 'fail': FAIL, 'partial': NOT_RUN}.get(last.get('status'), NOT_RUN)
+        if last.get('status') == 'partial':
+            flow_detail = f"{len(last.get('not_run') or [])} action(s) not clicked: " + '; '.join(
+                str(n.get('why')) for n in (last.get('not_run') or [])[:2])
+        elif last.get('status') == 'fail':
+            flow_detail = f"{last.get('findings_total', len(last.get('findings') or []))} action(s) do nothing or lead nowhere"
+        else:
+            flow_detail = str(last.get('reason') or ('' if last else 'the click-through did not run'))
+        add(Check('visual', 'click_through_actions', flow_status, flow.get('mode') == 'block', 'platform:click_flow', True,
+                  'high', flow_detail[:300]))
+
     vis = ev.get('visual_qa') or {}
     vstat = {'PASS': PASS, 'FINDINGS': FAIL, 'FAIL': FAIL, 'NOT_RUN': NOT_RUN}.get(vis.get('status'), NOT_RUN)
     counts = {}

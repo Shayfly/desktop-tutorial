@@ -1,0 +1,412 @@
+{
+ "pr": "click-flow",
+ "sha256": [
+  "tests/test_click_flow.py",
+  "omni_prod/click_flow.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a link to \"#\" that changes nothing passes",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "            if covered or not _did_something(r):\n                return fail('FLOW_DEAD_LINK', f'the link {href or",
+     "new": "            if covered:\n                return fail('FLOW_DEAD_LINK', f'the link {href or"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_a_link_that_changes_nothing_is_dead"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an anchor to an id nothing has passes",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "            if not state.get('exists'):",
+     "new": "            if False:"
+    },
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "            if not state.get('visible'):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_anchors"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a link that answers 404 passes",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        if bad:\n            return fail('FLOW_LINK_BROKEN'",
+     "new": "        if False:\n            return fail('FLOW_LINK_BROKEN'"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_internal_links"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a phone link to a number the customer never gave passes",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        if value not in facts.phones:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_contacts_are_compared_with_the_approved_facts"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a button that changes nothing passes",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if covered or not _did_something(r):\n        return fail('FLOW_DEAD_BUTTON'",
+     "new": "    if covered:\n        return fail('FLOW_DEAD_BUTTON'"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_buttons_and_menus",
+    "test_the_viewports_are_merged_and_a_server_that_did_not_answer_is_not_a_pass"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a menu button that names a missing element passes",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        if r.get('ctl_exists') is False:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_buttons_and_menus"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a form that only reloads the page counts as sending",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    real = [e for e in r.get('effects') or [] if e != 'reload']",
+     "new": "    real = list(r.get('effects') or [])"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_forms"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an approved phone no link dials is passed",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        if phone in dialled:",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_the_promises_of_the_request_itself",
+    "test_a_wrong_number_in_a_link_does_not_count_as_the_approved_one"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a finding is attributed to every criterion that shares one digit run",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                if (len(t) >= _SHORT_TOKEN and t in norm) or (len(d) >= 7 and d[-9:] in digits):",
+     "new": "                if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_attribution_never_spreads_a_finding_to_every_criterion"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a click that could not be told apart is judged as dead instead of NOT_RUN",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if r.get('noisy') and not _did_something(r):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_an_action_that_could_not_be_told_apart_or_found_is_not_run_never_passed"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a partial walk is reported as a pass",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    elif not_run:\n        status = 'partial'",
+     "new": "    elif False:\n        status = 'partial'"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_the_viewports_are_merged_and_a_server_that_did_not_answer_is_not_a_pass"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "WhatsApp named in the request but linked nowhere passes",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        elif chats & set(facts.phones):",
+     "new": "        elif True:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::WithoutABrowser"
+   ],
+   "expect_failed": [
+    "test_the_promises_of_the_request_itself"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "block mode never blocks",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        if not verdict['findings'] or self.mode != 'block':",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheExecutorOnCannedMeasurements"
+   ],
+   "expect_failed": [
+    "test_block_fails_the_round_with_the_repair_instruction_and_the_gate_prefix"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "an unknown OMNI_GATE_FLOW value is accepted as warn",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    return G.mode(GATE)",
+     "new": "    return 'warn'"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheGateIsWiredLikeTheOthers"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_and_off_and_block_are_read",
+    "test_install_says_the_mode_on_every_build_and_off_installs_nothing"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the gate is not a calibrating gate (it would block from its first build)",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_units/gate.py",
+     "old": "    'FLOW',      # click-through",
+     "new": "    # 'FLOW',      # click-through"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheGateIsWiredLikeTheOthers"
+   ],
+   "expect_failed": [
+    "test_it_is_a_calibrating_gate_that_warns_by_default"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a link inside a menu is never reached (the menu button is clicked, its links are not)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "known.add(x[\"key\"]); queue.append((x[\"key\"], key))",
+     "new": "known.add(x[\"key\"])"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowser::test_a_link_inside_a_menu_is_reached_through_its_button"
+   ],
+   "expect_failed": [
+    "test_a_link_inside_a_menu_is_reached_through_its_button"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a request that leaves the product is not recorded as an effect",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                ext.append(u[:200]); route.abort()",
+     "new": "                route.abort()"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowser::test_each_kind_of_effect_is_seen_on_the_working_page"
+   ],
+   "expect_failed": [
+    "test_each_kind_of_effect_is_seen_on_the_working_page"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a changed hash is not an effect of a click",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                if st[\"hash\"] != st[\"hash0\"]: rec[\"effects\"].append(\"hash\")",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowser::test_each_kind_of_effect_is_seen_on_the_working_page"
+   ],
+   "expect_failed": [
+    "test_each_kind_of_effect_is_seen_on_the_working_page"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a page reloaded by a form with no action counts as a navigation, so the dead form passes",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                rec[\"effects\"].remove(\"navigation\"); rec[\"effects\"].append(\"reload\")",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowser::test_a_form_that_reloads_the_page_is_not_a_form_that_sends"
+   ],
+   "expect_failed": [
+    "test_a_form_that_reloads_the_page_is_not_a_form_that_sends"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "an anchor target that is missing is reported as present",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "  if (!e) return {exists: false, visible: false};",
+     "new": "  if (!e) return {exists: true, visible: true};"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowser::test_every_fault_of_a_dead_page_is_found_with_its_code"
+   ],
+   "expect_failed": [
+    "test_every_fault_of_a_dead_page_is_found_with_its_code"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the status a link answered with is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "for r in new if r[\"nav\"]][:3]",
+     "new": "for r in new if False][:3]"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowser::test_every_fault_of_a_dead_page_is_found_with_its_code"
+   ],
+   "expect_failed": [
+    "test_every_fault_of_a_dead_page_is_found_with_its_code"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a menu button toggled by the page is not seen as toggled (aria-expanded ignored)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "if before and after and (before[\"expanded\"] != after[\"expanded\"] or before[\"ctl_shown\"] != after[\"ctl_shown\"]):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::RealClicksInARealBrowser::test_each_kind_of_effect_is_seen_on_the_working_page"
+   ],
+   "expect_failed": [
+    "test_each_kind_of_effect_is_seen_on_the_working_page"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

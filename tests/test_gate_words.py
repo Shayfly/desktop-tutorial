@@ -67,6 +67,10 @@ def kind_messages() -> dict[str, tuple[str, str]]:
     for code in app_states.CODES:                       # warehouse 130: the failure id is the prefix + its code
         out[app_states.ACCEPTANCE_PREFIX + code] = (app_states.ACCEPTANCE_PREFIX + code,
                                                     f'{code}: why. {app_states._FIX[code]}')
+    from omni_prod import click_flow
+    for code in click_flow.CODES:                       # warehouse 148: the failure id is the prefix + its code
+        out[click_flow.ACCEPTANCE_PREFIX + code] = (click_flow.ACCEPTANCE_PREFIX + code,
+                                                    f'{code}: where: why. {click_flow._FIX[code]}')
     for code in game_runtime.CODES:
         out[f'{game_runtime.ACCEPTANCE_ID}:{code}'] = (game_runtime.ACCEPTANCE_ID,
                                                        f'{code} (phone): why. {game_runtime._FIX.get(code, "")}')

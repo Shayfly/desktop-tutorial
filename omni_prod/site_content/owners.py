@@ -81,6 +81,8 @@ OWNER = {
     'gate-SITE_PARITY': 'platform',
     # app builds only (omni_prod/app_states, warehouse 130): never installed on this route; listed so no id is unowned
     'gate-APP_STATES-': 'platform',
+    # warehouse 148 (omni_prod/click_flow): every action of a built page is clicked in a browser
+    'gate-FLOW-': 'platform',
     'APP-STATES': 'platform',
     'window-': 'platform',
     'asset-plan': 'platform',

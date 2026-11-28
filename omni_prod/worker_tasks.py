@@ -1535,6 +1535,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .app_states import carry_rule as carry_app_states_rule, install as install_app_states
         install_app_states(engine, prompt=prompt)
         carry_app_states_rule(engine)
+        # Warehouse 148: every action the approved request promises (links, anchors, buttons, the menu, the forms, the
+        # phone, WhatsApp and e-mail addresses) is clicked in Chromium and must do something; warns until calibrated.
+        from .click_flow import install as install_click_flow
+        install_click_flow(engine, prompt=prompt)
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)
@@ -1869,6 +1873,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     evidence['runtime_load'] = runtime_load_report(engine)    # G8: the measurement of the last check
     from .app_states import report as app_states_report
     evidence['app_states'] = app_states_report(engine)        # warehouse 130: app or not (and why), the three states
+    from .click_flow import report as click_flow_report
+    evidence['click_flow'] = click_flow_report(engine)        # warehouse 148: the mode, and each promised action's result
     from .a4 import report as asset_plan_report
     evidence['asset_plan'] = asset_plan_report(engine)        # A4: which image is where, and the placement check
     from .web_rendition import report as image_weight_report
