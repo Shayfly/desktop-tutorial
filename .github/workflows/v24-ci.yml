@@ -101,16 +101,17 @@ jobs:
           path: system-map/SYSTEM_MAP.json
           if-no-files-found: error
           retention-days: 30
-  test:
+  # 2026-11-28: the pytest run alone took 19 min 42 s in `test` (job 141058263936) and `test` had 15-17.6 min on main,
+  # so five PRs (#558 #565 #567 #568 #570) were cancelled at the 20:00 policy maximum with every step green. The suite
+  # runs as four parallel shards (`pytest --ci-shard=I/N`, scripts/ci_shard_plugin.py, scripts/ci_shard.py: every test file in exactly
+  # one shard); `test` below keeps its name (it is a required check) and runs the gates on the merged report.
+  tests-shard:
     runs-on: ubuntu-latest
-    # 15 -> 20 (2026-11-11), the CI-cost policy maximum (tests/test_ci_workflow_concurrency.py): successful runs on
-    # main took 12.7-14.9 min and PR #297 was cancelled at exactly 15:00. The real fix is the follow-up: move the
-    # UI negative controls to their own job so this one shrinks back.
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: {shard: [1, 2, 3, 4]}
     steps:
-      # Audited registry snapshots refer to the PR HEAD, not GitHub's
-      # synthetic merge SHA, which can include unrelated base-branch changes.
-      # Merge compatibility still requires a separately verified merge gate.
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -118,18 +119,17 @@ jobs:
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
-      - run: python -m compileall -q omni_prod tests
-      - run: python -m pytest -q --junitxml=pytest-report.xml
+      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml
         env:
           OMNI_EVIDENCE_NOTICES: ${{ github.workspace }}/evidence-notices.txt
       - name: Evidence notices (readable as check-run annotations, no log access needed)
         if: always()
         run: cat evidence-notices.txt 2>/dev/null || echo "no evidence notices were written"
-      - name: Keep the test report for the published summary
+      - name: Keep the shard report for the merged report
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: pytest-report
+          name: pytest-report-shard-${{ matrix.shard }}
           path: pytest-report.xml
           if-no-files-found: warn
           retention-days: 7
@@ -145,13 +145,51 @@ jobs:
                   msg = (bad.get('message') or '').replace('\n', ' ')[:300]
                   print(f"::error title={name}::{msg}")
           PY
-      - name: Regression guardian (agent 48) -- every protected area keeps its tests and passes
+  test:
+    # The REQUIRED check (with `validate`): its name must not change. It runs when the shards are done, even if one
+    # failed (`always()`), and fails unless every shard succeeded: a skipped required check reads as passing.
+    needs: tests-shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Every pytest shard must have succeeded
+        env:
+          SHARDS_RESULT: ${{ needs.tests-shard.result }}
+        run: |
+          echo "::notice title=tests-shard::result=$SHARDS_RESULT"
+          test "$SHARDS_RESULT" = "success"
+      # Audited registry snapshots refer to the PR HEAD, not GitHub's
+      # synthetic merge SHA, which can include unrelated base-branch changes.
+      # Merge compatibility still requires a separately verified merge gate.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
+      - run: python -m compileall -q omni_prod tests
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: pytest-report-shard-*
+          path: shard-reports
+      - name: Merge the shard reports (every shard must have produced one)
+        run: python scripts/merge_junit.py pytest-report.xml --expect 4 shard-reports/pytest-report-shard-1/pytest-report.xml shard-reports/pytest-report-shard-2/pytest-report.xml shard-reports/pytest-report-shard-3/pytest-report.xml shard-reports/pytest-report-shard-4/pytest-report.xml
+      - name: Keep the test report for the published summary
         if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: pytest-report
+          path: pytest-report.xml
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Regression guardian (agent 48) -- every protected area keeps its tests and passes
         run: python -m omni_prod.agent_os.meta regression pytest-report.xml
       - name: Capability auditor (agent 47) -- no registry inflation
         run: python -m omni_prod.agent_os.audit
       - run: python scripts/run_hostile_static_suite.py
-      - name: International gate (reads the pytest report above instead of running the suite a second time)
+      - name: International gate (reads the merged pytest report instead of running the suite a second time)
         run: python scripts/run_international_gate.py
         env:
           OMNI_PYTEST_REPORT: pytest-report.xml
