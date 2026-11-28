@@ -131,11 +131,13 @@ def judge(allowed: dict, deleted: dict[str, str]) -> tuple[list[str], list[str],
 def unused_new_records(new: dict, deleted: dict[str, str], removed: dict[str, str], base_digests: set) -> list[str]:
     """The records NEW in this change (absent from the merge base) that cover no deletion this change makes: a signed
     file added now would pre-authorise somebody's later deletion of those lines. An edit of an existing record (same path
-    and digest already at the merge base: a reason corrected, a reviewer added) grants nothing new and is not listed."""
+    and digest already at the merge base: a reason corrected, a reviewer added) grants nothing new and is not listed, nor is a record with no digest (judge() never matches it)."""
     out = []
     for path, entries in sorted(new.items()):
         for r in entries:
             lines, blob = r.get('deleted_sha256'), r.get('deleted_blob')
+            if not (lines or blob):
+                continue                        # no digest: it can never match a change, so it authorises nothing
             if (lines and deleted.get(path) == lines) or (blob and removed.get(path) == blob):
                 continue
             if (path, lines) in base_digests or (path, blob) in base_digests:

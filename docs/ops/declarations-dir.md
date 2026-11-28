@@ -64,8 +64,8 @@ it, so reading it would give a record main does not see.
 
 A deletion record that is NEW in a change (absent at the merge base, in the legacy file or the directory) and matches no
 deletion that change makes is an error (exit 1): a signed file added now would pre-authorise somebody's later deletion of
-those lines. `weakening_declared.py` already did this for weakenings. Not refused: a record main already holds, and an
-edit of one (same path and digest at the merge base). A declarations file outside the repository (a test fixture) has no merge base to compare with, so this check does not apply to it.
+those lines. `weakening_declared.py` already did this for weakenings. Not refused: a record main already holds, an
+edit of one (same path and digest at the merge base), and a record with no digest (it can never match a change). A declarations file outside the repository (a test fixture) has no merge base to compare with, so this check does not apply to it.
 
 ## Reviewer names are compared by identity (S5)
 

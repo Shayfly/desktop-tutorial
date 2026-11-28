@@ -634,6 +634,7 @@ class ANewDeclarationThatCoversNothingIsRefused(unittest.TestCase):
         self.assertEqual(DD.unused_new_records({'t.py': [record]}, {}, {}, {('t.py', 'a' * 64)}), [])
         self.assertEqual(len(DD.unused_new_records({'t.py': [record]}, {}, {}, set())), 1)
         self.assertEqual(DD.unused_new_records({'t.py': [record]}, {'t.py': 'a' * 64}, {}, set()), [])
+        self.assertEqual(DD.unused_new_records({'t.py': [{'path': 't.py', 'reason': 'x'}]}, {}, {}, set()), [])  # no digest
         blob = {'path': 'p.png', 'deleted_blob': 'b' * 40}
         self.assertEqual(DD.unused_new_records({'p.png': [blob]}, {}, {'p.png': 'b' * 40}, set()), [])
         self.assertEqual(len(DD.unused_new_records({'p.png': [blob]}, {}, {'p.png': 'c' * 40}, set())), 1)

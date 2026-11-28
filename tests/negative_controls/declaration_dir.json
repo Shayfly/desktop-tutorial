@@ -9,6 +9,23 @@
  ],
  "controls": [
   {
+   "id": "NC44",
+   "what": "deletions: a new record with no digest counts as a record that covers nothing (it can never authorise anything)",
+   "mutations": [
+    {
+     "file": "scripts/deletions_declared.py",
+     "old": "            if not (lines or blob):\n                continue ",
+     "new": "            if False:\n                continue "
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py::ANewDeclarationThatCoversNothingIsRefused"
+   ],
+   "expect_failed": [
+    "test_an_edited_record_with_a_digest_main_already_holds_grants_nothing_new"
+   ]
+  },
+  {
    "id": "NC29",
    "what": "deletions: a new record that covers no deletion is accepted again (S1)",
    "mutations": [
