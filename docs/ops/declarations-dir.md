@@ -32,7 +32,11 @@ default: the tool signs for nobody. The signature rules are CLAUDE.md section 8 
 ## What the loader refuses (exit 2, never a pass)
 
 A file whose name is not `<kind>-<sha256(path + "\n" + digest)[:16]>.json`; an unknown kind or key; a missing key; a key
-that appears twice; invalid JSON; a path outside the repository; a file that is not `.json`. The name is a function of
+that appears twice; invalid JSON; a field that is not a string (`pr` may also be a whole number); a file that names both
+digest keys or neither; a digest that is not 40 or 64 lowercase hex characters (the whole string: no trailing text or
+newline); a `reviewed_at` that is not `YYYY-MM-DD` (whole string); a `count` that is not a whole number of at least 1; a
+path outside the repository; a file that is not `.json`; a subdirectory; a file that cannot be read (not UTF-8, a
+dangling symlink). The same exit 2 applies to the legacy file when it is not UTF-8. The name is a function of
 `(kind, path, digest)`, so a duplicate cannot exist: a second file would carry the first one's name or a wrong one.
 Consequence: the same change cannot be declared twice in the directory. If a later change deletes exactly the same lines
 of the same path again, declare that one in the legacy file.
@@ -44,7 +48,26 @@ until a declaration (itself a new file, signed by someone other than the author)
 
 ## Legacy file, repeated keys
 
-The legacy file is parsed with `object_pairs_hook`: a key that appears twice (a merge that kept both sides) is unioned,
-all records kept, instead of JSON's last-wins that silently dropped the earlier ones (warehouse 138).
+The legacy file is parsed with `object_pairs_hook`. A key that appears twice **at the three levels where a merge that
+kept both sides produces it** is unioned, all records kept, instead of JSON's last-wins that silently dropped the earlier
+ones (warehouse 138): the top level (`"allowed"` twice), a section (a path twice) and a path (a record or a list of
+records twice). A key repeated **inside a record** (`"reviewer"` twice, at any depth) is refused with exit 2: the hook
+used to turn it into a list, which passed the author-is-not-the-reviewer check in both scripts, while main reads the
+file last-wins and refuses it (review of #578, B1). A list inside a list (`[[{record}]]`) is refused too: main ignores
+it, so reading it would give a record main does not see.
+
+## Known limit: first match
+
+`deletions_declared.judge` takes the first record of a path whose digest matches. A pending legacy record for the same
+path and digest therefore hides a signed record from the directory (the legacy entries come first in the union). Nothing
+is wrongly accepted, but the path is reported as unreviewed until the pending record is removed or signed. Not changed
+by the directory (review of #578, N4).
+
+## Moving a file out is a deletion
+
+`deletions_declared.py` measures with `git diff --numstat --no-renames`. With rename detection a 100% rename shows
+`0 0`, so a declaration file, or a test, moved with `git mv` out of its place counted no deleted line and passed (review
+of #578, I1). Now the old path is a deletion of every line it held and must be declared like one.
+`weakening_declared.py` keeps `-M` on purpose: it pairs a renamed file's old and new lines so a move adds no weakening.
 
 Tests: `tests/test_declaration_dir.py`; controls: `tests/negative_controls/declaration_dir.json`.

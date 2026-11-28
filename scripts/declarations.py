@@ -27,6 +27,9 @@ weakening_declared.unsigned. This module only stores and loads.
 
 The legacy file is read with object_pairs_hook: a key that appears twice (a merge that kept both sides) is UNIONED --
 its records are all kept -- not last-wins, which silently dropped every earlier one (warehouse 138).
+Only at the three levels a merge produces it: the top, a section, a path. A key repeated INSIDE a record, or a list
+inside a list, is a DeclarationError (review of #578): unioned, a repeated "reviewer" became a list that passed the
+author-is-not-the-reviewer check, and main refuses that file.
 """
 from __future__ import annotations
 
@@ -39,8 +42,8 @@ DIR = Path(__file__).resolve().parent.parent / 'docs' / 'identity' / 'declaratio
 KINDS = ('deletion', 'weakening')
 COMMON = ('kind', 'path', 'reason', 'pr', 'author', 'reviewer', 'reviewed_at', 'signature_note')
 DIGEST_KEYS = {'deletion': ('deleted_sha256', 'deleted_blob'), 'weakening': ('line_sha256',)}
-_DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
-_DIGEST = re.compile(r'^[0-9a-f]{40}([0-9a-f]{24})?$')        # a git blob id (40) or a sha256 (64)
+_DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
+_DIGEST = re.compile(r'[0-9a-f]{40}([0-9a-f]{24})?')        # a git blob id (40) or a sha256 (64)
 
 
 class DeclarationError(Exception):
@@ -63,16 +66,28 @@ def _hook(pairs):
     return out
 
 
+def _no_repeat(value, where: str) -> None:
+    """A key repeated INSIDE a record is never unioned: `"reviewer": "claude", "reviewer": "claude"` would become a list,
+    and a list is neither the author nor "pending" once it is stringified, so a record the author signed for itself
+    passed. main reads such a file last-wins and refuses it; here it is refused too (DeclarationError, exit 2)."""
+    if isinstance(value, _Many):
+        raise DeclarationError(f'{where}: a key appears twice inside one record (only the top, a section and a path '
+                               f'may be repeated, and are unioned)')
+    for child in (value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()):
+        _no_repeat(child, where)
+
+
 def _records(value, where: str) -> list[dict]:
-    items = value if isinstance(value, list) else [value]       # _Many is a list: every duplicate is flattened too
+    """The records under one path key. The key may be repeated (_Many: each occurrence is one record or one list of
+    records, all kept); inside an occurrence a record is an object and a list holds only objects -- a list in a list
+    is refused (main ignores it, so reading it here would give a record main does not see)."""
     out = []
-    for item in items:
-        if isinstance(item, list):
-            out.extend(_records(item, where))
-        elif isinstance(item, dict):
+    for group in (list(value) if isinstance(value, _Many) else [value]):
+        for item in (group if isinstance(group, list) else [group]):
+            if not isinstance(item, dict):
+                raise DeclarationError(f'{where} is not a record or a list of records')
+            _no_repeat(item, where)
             out.append(item)
-        else:
-            raise DeclarationError(f'{where} is not a record or a list of records')
     return out
 
 
@@ -146,9 +161,9 @@ def check_file(name: str, text: str) -> dict:
     path = record['path']
     if not isinstance(path, str) or path.startswith('/') or '\\' in path or '..' in path.split('/'):
         raise DeclarationError(f'{where}: path {path!r} is not a repository-relative path')
-    if not _DIGEST.match(record[present[0]]):
+    if not _DIGEST.fullmatch(record[present[0]]):
         raise DeclarationError(f'{where}: {present[0]} is not a hex digest')
-    if not _DATE.match(str(record['reviewed_at'])):
+    if not _DATE.fullmatch(str(record['reviewed_at'])):
         raise DeclarationError(f'{where}: reviewed_at {record["reviewed_at"]!r} is not YYYY-MM-DD')
     if 'count' in record and (type(record['count']) is not int or record['count'] < 1):
         raise DeclarationError(f'{where}: count {record["count"]!r} is not a whole number of at least 1')
@@ -177,10 +192,17 @@ def read_dir(directory: Path) -> dict[str, dict[str, list[dict]]]:
     if not directory.exists():
         return {'allowed': {}, 'weakening': {}}
     files = {}
-    for entry in sorted(directory.iterdir()):
+    try:
+        entries = sorted(directory.iterdir())
+    except OSError as exc:
+        raise DeclarationError(f'declaration directory {directory.name} cannot be listed: {exc}') from exc
+    for entry in entries:
         if entry.is_dir():
             raise DeclarationError(f'declaration directory {directory.name} holds a directory ({entry.name})')
-        files[entry.name] = entry.read_text(encoding='utf-8')
+        try:
+            files[entry.name] = entry.read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError) as exc:         # a dangling symlink, an unreadable or non-UTF-8 file
+            raise DeclarationError(f'declaration file {entry.name} cannot be read: {exc}') from exc
     return parse_dir(files)
 
 
@@ -197,6 +219,6 @@ def load(legacy: Path, directory: Path | None = None) -> dict[str, dict[str, lis
     """The union of the legacy file and the declarations directory (default: the directory beside the legacy file)."""
     try:
         legacy_part = parse_legacy(legacy.read_text(encoding='utf-8'))
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise DeclarationError(f'{legacy} cannot be read: {exc}') from exc
     return union(legacy_part, read_dir(directory if directory is not None else legacy.parent / 'declarations'))

@@ -370,6 +370,226 @@ class DeclarePyWritesTheFile(unittest.TestCase):
                 self.assertEqual(caught.exception.code, 2)
 
 
+class ARepeatedKeyInsideARecordIsRefused(unittest.TestCase):
+    """Review of #578, B1: the legacy loader unions a repeated key at the top, in a section and on a path -- and it did the
+    same INSIDE a record, so `"reviewer": "claude", "reviewer": "claude"` became a list, was stringified, and passed the
+    not-the-author check in both scripts. main reads that file last-wins and refuses it."""
+    ALLOWED = '{"allowed": {"t.py": {"reason": "x", "deleted_sha256": "%s", %s}}}'
+
+    def deletion_repo(self, fields):
+        repo = Repo()
+        anchor = repo.commit({'t.py': 'a = 1\nb = 2\n'})
+        repo.commit({'t.py': 'a = 1\nb = 20\n'})
+        repo.decl.write_text(self.ALLOWED % (DD.digest(['b = 2']), fields))
+        return repo, anchor
+
+    def refused(self, repo, module, anchor):
+        rc, out = repo.run(module, anchor)
+        self.assertEqual(rc, 2, out)
+        self.assertIn('never a pass', out)
+        self.assertIn('appears twice inside one record', out)
+
+    def test_a_reviewer_repeated_as_claude_is_refused(self):
+        repo, anchor = self.deletion_repo('"author": "claude", "reviewer": "claude", "reviewer": "claude"')
+        self.refused(repo, DD, anchor)
+
+    def test_a_reviewer_repeated_as_pending_is_refused(self):
+        repo, anchor = self.deletion_repo('"author": "claude", "reviewer": "pending", "reviewer": "pending"')
+        self.refused(repo, DD, anchor)
+
+    def test_an_author_repeated_with_the_same_name_as_reviewer_is_refused(self):
+        repo, anchor = self.deletion_repo('"author": "codex", "author": "codex", "reviewer": "codex"')
+        self.refused(repo, DD, anchor)
+
+    def test_the_weakening_script_refuses_a_repeated_reviewer_too(self):
+        repo = Repo()
+        anchor = repo.commit({CI: WORKFLOW})
+        repo.commit({CI: WORKFLOW + OR_TRUE + '\n'})
+        rec = weakening(CI, OR_TRUE)
+        rec.pop('reviewer')
+        fields = json.dumps(rec)[1:-1]
+        repo.decl.write_text('{"weakening": {"%s": {%s, "reviewer": "claude", "reviewer": "claude"}}}' % (CI, fields))
+        self.refused(repo, W, anchor)
+
+    def test_a_repeat_nested_deeper_in_a_record_is_refused(self):
+        repo, anchor = self.deletion_repo('"author": "claude", "reviewer": "shai", "extra": {"k": 1, "k": 2}')
+        self.refused(repo, DD, anchor)
+
+    def test_the_repeats_that_are_meant_stay_unioned(self):
+        repo, anchor = self.deletion_repo('"author": "claude", "reviewer": "shai"')
+        text = repo.decl.read_text()
+        repo.decl.write_text(text[:-1] + ', "allowed": {"u.py": {"reason": "y"}}}')       # the section twice: kept
+        self.assertEqual(repo.run(DD, anchor)[0], 0)
+
+
+class ANestedListIsNotARecord(unittest.TestCase):
+    """Review of #578, N2: [[{record}]] was flattened and accepted; main ignores it (the change is undeclared there)."""
+
+    def test_a_list_in_a_list_is_refused_not_flattened(self):
+        repo = Repo()
+        anchor = repo.commit({'t.py': 'a = 1\nb = 2\n'})
+        repo.commit({'t.py': 'a = 1\nb = 20\n'})
+        rec = {'reason': 'x', 'deleted_sha256': DD.digest(['b = 2']), 'author': 'claude', 'reviewer': 'shai'}
+        repo.decl.write_text(json.dumps({'allowed': {'t.py': [[rec]]}}))
+        rc, out = repo.run(DD, anchor)
+        self.assertEqual(rc, 2, out)
+        self.assertIn('is not a record or a list of records', out)
+        self.assertEqual(repo.run(W, anchor)[0], 2)
+
+    def test_a_repeated_path_of_lists_is_still_unioned(self):
+        rec = {'reason': 'x', 'deleted_sha256': 'a' * 64, 'author': 'claude', 'reviewer': 'shai'}
+        parsed = DECL.parse_legacy('{"allowed": {"t.py": [%s], "t.py": [%s]}}' % (json.dumps(rec), json.dumps(rec)))
+        self.assertEqual(len(parsed['allowed']['t.py']), 2)
+
+
+class AFileMovedOutIsADeletion(unittest.TestCase):
+    """Review of #578, I1: `git diff --numstat` follows renames, so a 100% rename showed "0 0" and the file left the place
+    where it counted without a word -- a declaration file moved out of the directory, a test moved to attic/."""
+
+    def test_a_declaration_file_renamed_out_of_the_directory_is_undeclared(self):
+        repo = Repo()
+        repo.commit({'t.py': 'a = 1\nb = 2\n'})
+        kept = repo.declare(deletion('t.py', ['b = 2']))
+        anchor = repo.commit()
+        git(repo.dir, 'mv', kept, 'attic.json.txt')
+        repo.commit()
+        rc, out = repo.run(DD, anchor)
+        self.assertEqual(rc, 1, out)
+        self.assertIn(kept, out)
+        self.assertIn('without a declared reason', out)
+
+    def test_a_test_file_renamed_out_is_undeclared(self):
+        repo = Repo()
+        anchor = repo.commit({'tests/test_a.py': 'def test_a():\n    assert 1\n', 'u.py': 'x = 1\n'})
+        Path(repo.dir, 'attic').mkdir()
+        git(repo.dir, 'mv', 'tests/test_a.py', 'attic/test_a.py.txt')
+        repo.commit()
+        rc, out = repo.run(DD, anchor)
+        self.assertEqual(rc, 1, out)
+        self.assertIn('tests/test_a.py', out)
+
+    def test_the_rename_passes_once_declared_for_exactly_the_lines_it_removes(self):
+        repo = Repo()
+        anchor = repo.commit({'tests/test_a.py': 'def test_a():\n    assert 1\n'})
+        Path(repo.dir, 'attic').mkdir()
+        git(repo.dir, 'mv', 'tests/test_a.py', 'attic/test_a.py.txt')
+        repo.commit()
+        repo.declare(deletion('tests/test_a.py', ['def test_a():', '    assert 1']))
+        rc, out = repo.run(DD, anchor)
+        self.assertEqual(rc, 0, out)
+
+
+class ADeclarationFieldIsExactlyWhatItShouldBe(unittest.TestCase):
+    """Review of #578, I2: the checks of check_file that no test reached. Each case is a file with the RIGHT name, so only
+    the check under test can refuse it."""
+
+    def setUp(self):
+        self.repo = Repo()
+        self.anchor = self.repo.commit({'t.py': 'a = 1\nb = 2\n'})
+        self.repo.commit({'t.py': 'a = 1\nb = 20\n'})
+        self.record = deletion('t.py', ['b = 2'])
+
+    def refused_with(self, record, why):
+        digest = DECL.digest_of(record) or 'a' * 40
+        name = DECL.file_name(record['kind'], record['path'], digest if isinstance(digest, str) else 'a' * 40)
+        self.clear()
+        self.repo.declare(record, name=name)
+        rc, out = self.repo.run(DD, self.anchor)
+        self.assertEqual(rc, 2, out)
+        self.assertIn(why, out)
+
+    def clear(self):
+        """One file at a time: an earlier case's file would make every later run exit 2 on its own."""
+        for entry in self.repo.folder.glob('*') if self.repo.folder.exists() else ():
+            entry.unlink()
+
+    def test_a_field_that_is_not_a_string_is_refused(self):
+        for key, value in (('reviewer', ['shai']), ('author', ['claude']), ('reason', 7), ('reviewer', None),
+                           ('signature_note', {'a': 1}), ('reviewed_at', 20261128)):
+            with self.subTest(key=key):
+                self.refused_with(dict(self.record, **{key: value}), f'{key} is not a string')
+
+    def test_a_pr_may_be_a_number_or_a_string(self):
+        for pr in (578, '578', '#578'):
+            with self.subTest(pr=pr):
+                self.clear()
+                self.repo.declare(dict(self.record, pr=pr))
+                self.assertEqual(self.repo.run(DD, self.anchor)[0], 0)
+
+    def test_both_digest_keys_are_refused(self):
+        self.refused_with(dict(self.record, deleted_blob='b' * 40), 'names exactly one of')
+
+    def test_no_digest_key_is_refused(self):
+        record = {k: v for k, v in self.record.items() if k != 'deleted_sha256'}
+        self.clear()
+        self.repo.declare(record, name='deletion-0123456789abcdef.json')
+        rc, out = self.repo.run(DD, self.anchor)
+        self.assertEqual(rc, 2, out)
+        self.assertIn('names exactly one of', out)
+
+    def test_a_digest_that_is_not_hex_of_the_right_length_is_refused(self):
+        for bad in ('xyz', 'a' * 39, 'a' * 41, 'A' * 40, 'a' * 63, 'a' * 65, 'a' * 40 + '\n', 'g' * 64):
+            with self.subTest(digest=bad):
+                self.refused_with(dict(self.record, deleted_sha256=bad), 'is not a hex digest')
+
+    def test_a_date_that_is_not_yyyy_mm_dd_is_refused(self):
+        for bad in ('28-11-2026', '2026-1-28', '2026-11-28\n', '2026-11-28T10:00', 'yesterday', '2026/11/28'):
+            with self.subTest(date=bad):
+                self.refused_with(dict(self.record, reviewed_at=bad), 'is not YYYY-MM-DD')
+
+    def test_a_count_that_is_not_a_whole_number_of_at_least_one_is_refused(self):
+        weak = weakening(CI, OR_TRUE)
+        for bad in (0, -1, True, 1.5, '2', None):
+            with self.subTest(count=bad):
+                self.refused_with(dict(weak, count=bad), 'is not a whole number of at least 1')
+
+    def test_a_subdirectory_is_refused_by_name(self):
+        self.repo.folder.mkdir()
+        (self.repo.folder / 'nested').mkdir()
+        rc, out = self.repo.run(DD, self.anchor)
+        self.assertEqual(rc, 2, out)
+        self.assertIn('holds a directory (nested)', out)
+
+
+class AnUnreadableStoreExitsTwoNotWithATraceback(unittest.TestCase):
+    """Review of #578, N1: a non-UTF-8 file or a dangling symlink in the directory crashed deletions_declared (exit 1,
+    a traceback) instead of the documented exit 2."""
+
+    def setUp(self):
+        self.repo = Repo()
+        self.anchor = self.repo.commit({'t.py': 'a = 1\n'})
+        self.repo.folder.mkdir()
+
+    def both_exit_two(self, why):
+        for module in (DD, W):
+            rc, out = self.repo.run(module, self.anchor)
+            self.assertEqual(rc, 2, out)
+            self.assertIn('never a pass', out)
+            self.assertIn(why, out)
+
+    def test_a_file_that_is_not_utf8_exits_two(self):
+        (self.repo.folder / 'deletion-0123456789abcdef.json').write_bytes(b'{"kind": "\xff\xfe"}')
+        self.both_exit_two('cannot be read')
+
+    def test_a_dangling_symlink_exits_two(self):
+        (self.repo.folder / 'deletion-0123456789abcdef.json').symlink_to(Path(self.repo.dir) / 'nowhere.json')
+        self.both_exit_two('cannot be read')
+
+    def test_a_legacy_file_that_is_not_utf8_exits_two(self):
+        self.repo.decl.write_bytes(b'{"allowed": {"\xff": 1}}')
+        self.both_exit_two('cannot be read')
+
+    def test_declare_py_with_a_path_it_cannot_measure_exits_cleanly(self):
+        out = io.StringIO()
+        args = DeclarePyWritesTheFile.ARGS
+        for path in ('no/such/file.py', '../outside.py', ''):
+            with self.subTest(path=path), contextlib.redirect_stdout(out):
+                rc = DCL.main([self.anchor, 'deletion', '--path', path, '--dir', str(self.repo.folder), *args],
+                              cwd=self.repo.dir)
+                self.assertIn(rc, (1, 2))
+        self.assertEqual(list(self.repo.folder.iterdir()), [])
+
+
 class TheRealDirectory(unittest.TestCase):
     def test_every_file_in_the_repository_directory_is_a_valid_declaration(self):
         parsed = DECL.read_dir(DECL.DIR)

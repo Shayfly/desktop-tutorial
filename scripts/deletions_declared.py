@@ -21,6 +21,7 @@ every binary file a change deletes or rewrites -- any path, like every deleted l
 `allowed` map bound by `deleted_blob`: the git blob id of the version it removes (`git show BLOB` shows that version).
 A line digest (deleted_sha256) covers no binary and a blob covers no line; the reason and reviewer rules are the same.
 A rename is a deletion at the old path. An added binary removes nothing and needs nothing.
+Lines too (2026-11-28, review of #578): files_with_deletions passes --no-renames, because a 100% rename counted 0 lines.
 
 Storage (owner 2026-11-28): a declaration lives in the legacy file docs/identity/allowed-deletions.json OR as one file
 docs/identity/declarations/deletion-<hash>.json (scripts/declarations.py; scripts/declare.py writes it). Both are read as
@@ -52,7 +53,10 @@ def deleted_lines(anchor: str, path: str, cwd: str | None = None) -> list[str]:
 
 
 def files_with_deletions(anchor: str, cwd: str | None = None) -> list[str]:
-    out = _git('diff', '--numstat', anchor, 'HEAD', cwd=cwd)
+    # --no-renames: with rename detection a 100% rename (`git mv tests/test_a.py attic/test_a.py.txt`, or a declaration
+    # file moved out of docs/identity/declarations/) is "0 0" -- it removed a file from where it counted and passed
+    # undeclared. Without it the old path is a deletion of every line it held.
+    out = _git('diff', '--numstat', '--no-renames', anchor, 'HEAD', cwd=cwd)
     files = []
     for line in out.splitlines():
         added, removed, path = line.split('\t', 2)

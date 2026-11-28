@@ -1,11 +1,347 @@
 {
  "pr": "declaration-dir",
  "sha256": [
+  "scripts/deletions_declared.py",
   "scripts/declarations.py",
   "scripts/declare.py",
   "tests/test_declaration_dir.py"
  ],
  "controls": [
+  {
+   "id": "NC11",
+   "what": "legacy file: a key repeated inside one record is unioned into a list again (a self-signed record passes) (B1)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    if isinstance(value, _Many):\n        raise DeclarationError(f'{where}: a key appears twice inside",
+     "new": "    if False:\n        raise DeclarationError(f'{where}: a key appears twice inside"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_repeat_nested_deeper_in_a_record_is_refused",
+    "test_a_reviewer_repeated_as_claude_is_refused",
+    "test_a_reviewer_repeated_as_pending_is_refused",
+    "test_an_author_repeated_with_the_same_name_as_reviewer_is_refused",
+    "test_the_weakening_script_refuses_a_repeated_reviewer_too"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "legacy file: a list in a list is flattened and accepted again (N2)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "            if not isinstance(item, dict):\n",
+     "new": "            if isinstance(item, list):\n                out.extend(item)\n                continue\n            if not isinstance(item, dict):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_list_in_a_list_is_refused_not_flattened"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "deletions: a 100% rename is not a deletion again (git numstat follows renames) (I1)",
+   "mutations": [
+    {
+     "file": "scripts/deletions_declared.py",
+     "old": "_git('diff', '--numstat', '--no-renames', anchor, 'HEAD', cwd=cwd)",
+     "new": "_git('diff', '--numstat', anchor, 'HEAD', cwd=cwd)"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_declaration_file_renamed_out_of_the_directory_is_undeclared",
+    "test_a_test_file_renamed_out_is_undeclared"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "declarations dir: a field that is not a string is accepted (a list reviewer is stringified and signs)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "        if not (isinstance(record[key], str) or (key == 'pr' and type(record[key]) is int)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_field_that_is_not_a_string_is_refused"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "declarations dir: a file naming both digest keys is accepted",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    if len(present) != 1:",
+     "new": "    if len(present) < 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_both_digest_keys_are_refused"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "declarations dir: a file naming no digest key is accepted",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    if len(present) != 1:",
+     "new": "    if len(present) > 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_no_digest_key_is_refused"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "declarations dir: a subdirectory is accepted (its files are never read)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "        if entry.is_dir():",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_subdirectory_is_refused_by_name"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "declarations dir: the digest is not checked to be hex",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    if not _DIGEST.fullmatch(record[present[0]]):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_digest_that_is_not_hex_of_the_right_length_is_refused"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "declarations dir: the digest is matched, not fullmatched (trailing text, a newline) (N3)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "_DIGEST.fullmatch(record[present[0]])",
+     "new": "_DIGEST.match(record[present[0]])"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_digest_that_is_not_hex_of_the_right_length_is_refused"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "declarations dir: the date is not checked",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    if not _DATE.fullmatch(str(record['reviewed_at'])):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_date_that_is_not_yyyy_mm_dd_is_refused"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "declarations dir: the date is matched, not fullmatched (a trailing newline) (N3)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "_DATE.fullmatch(str(record['reviewed_at']))",
+     "new": "_DATE.match(str(record['reviewed_at']))"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_date_that_is_not_yyyy_mm_dd_is_refused"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "weakening file: a count of 0 or below is accepted",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "or record['count'] < 1):",
+     "new": "or False):"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_count_that_is_not_a_whole_number_of_at_least_one_is_refused"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "weakening file: a count that is not an int (a bool, a float, a string) is accepted",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "type(record['count']) is not int or",
+     "new": "False or"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_count_that_is_not_a_whole_number_of_at_least_one_is_refused"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "declarations dir: a repeated key inside a declaration FILE is last-wins",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    if repeated:\n        raise ValueError",
+     "new": "    if False:\n        raise ValueError"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_repeated_key_is_refused"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "deletions: an unreadable store exits 1 with a traceback, not 2 (the exit-2 handler returns 0)",
+   "mutations": [
+    {
+     "file": "scripts/deletions_declared.py",
+     "old": "        return 2\n    deleted = {",
+     "new": "        return 0\n    deleted = {"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_copy_under_another_name_is_a_duplicate_and_is_refused",
+    "test_a_count_that_is_not_a_whole_number_of_at_least_one_is_refused",
+    "test_a_dangling_symlink_exits_two",
+    "test_a_date_that_is_not_yyyy_mm_dd_is_refused",
+    "test_a_digest_that_is_not_hex_of_the_right_length_is_refused",
+    "test_a_field_that_is_not_a_string_is_refused",
+    "test_a_file_that_is_not_utf8_exits_two",
+    "test_a_legacy_file_that_is_not_utf8_exits_two",
+    "test_a_list_in_a_list_is_refused_not_flattened",
+    "test_a_missing_signature_field_is_refused",
+    "test_a_name_that_is_not_its_content_is_refused",
+    "test_a_path_that_leaves_the_repository_is_refused",
+    "test_a_repeat_nested_deeper_in_a_record_is_refused",
+    "test_a_repeated_key_is_refused",
+    "test_a_reviewer_repeated_as_claude_is_refused",
+    "test_a_reviewer_repeated_as_pending_is_refused",
+    "test_a_stray_file_is_refused",
+    "test_a_subdirectory_is_refused_by_name",
+    "test_an_author_repeated_with_the_same_name_as_reviewer_is_refused",
+    "test_an_unknown_key_is_refused",
+    "test_an_unknown_kind_is_refused",
+    "test_an_unreadable_legacy_file_is_not_a_pass",
+    "test_both_digest_keys_are_refused",
+    "test_invalid_json_is_refused",
+    "test_no_digest_key_is_refused"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "declarations dir: a file that is not UTF-8 crashes (not wrapped)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "        except (OSError, UnicodeDecodeError) as exc:         # a dangling",
+     "new": "        except (OSError,) as exc:         # a dangling"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_file_that_is_not_utf8_exits_two"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "declarations dir: a dangling symlink crashes (not wrapped)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "        except (OSError, UnicodeDecodeError) as exc:         # a dangling",
+     "new": "        except (UnicodeDecodeError,) as exc:         # a dangling"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_dangling_symlink_exits_two"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "legacy file: one that is not UTF-8 crashes (not wrapped)",
+   "mutations": [
+    {
+     "file": "scripts/declarations.py",
+     "old": "    except (OSError, UnicodeDecodeError) as exc:\n        raise DeclarationError(f'{legacy} cannot",
+     "new": "    except OSError as exc:\n        raise DeclarationError(f'{legacy} cannot"
+    }
+   ],
+   "targets": [
+    "tests/test_declaration_dir.py"
+   ],
+   "expect_failed": [
+    "test_a_legacy_file_that_is_not_utf8_exits_two"
+   ]
+  },
   {
    "id": "NC1",
    "what": "declarations dir: a file whose name is not its content is accepted",
