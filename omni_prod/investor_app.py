@@ -3489,10 +3489,16 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
 
     followup = req.followup
     visual = None
+    # B1 (review of ebd09fd): the mark of a stored screenshot fix is the server's to write. A customer's own text that holds it
+    # is refused, loudly and in words, whichever way it arrives (the followup, the picked element, an image's note).
+    if _refuses_shot_mark(req.followup, req.target):
+        raise _shot_mark_refused(request)
     if req.shot_fix:
-        followup = _shot_fix_followup(project_id, version_id, req.shot_fix)
+        followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix)
     elif req.target or req.attachment_ids:
         followup, visual = _visual_followup(project_id, account.id, key, version_id, req)
+        if _refuses_shot_mark(followup):
+            raise _shot_mark_refused(request)
 
     modification_id = f"mod_{uuid.uuid4().hex}"
     mods = PostgresModificationRepository(_v28_pool)
@@ -3793,6 +3799,9 @@ class V28ShotRequest(BaseModel):
     viewport_width: int = Field(ge=240, le=3840)                          # = shot_fix.WIDTH_MIN..WIDTH_MAX
     note: str | None = Field(default=None, max_length=500)
     request_key: str | None = Field(default=None, max_length=80)
+    # I2 (review of ebd09fd): the version the preview the customer is looking at shows. The screenshot is read against THAT
+    # version's sources; a version that is not the project's latest is refused before anything is stored or paid for.
+    version_id: str | None = Field(default=None, min_length=1, max_length=160)
 
 
 @app.post('/api/v28/projects/{project_id}/builds/{build_id}/shots')
@@ -3812,14 +3821,22 @@ def v28_build_shot(project_id: str, build_id: str, req: V28ShotRequest, request:
     if not details.result_version_id:
         raise HTTPException(409, detail={'error': 'build_has_no_version',
                                          'message': 'this build has no version to look at: a screenshot needs a finished build'})
+    version_id = req.version_id or details.result_version_id            # no id sent: the build's own, which must still be the latest
     try:
-        work = _version_repository(key, details.result_version_id)
+        _v28.engine.workspace.get(project_id=key, version_id=version_id)           # this project's own version, or 404
+        head = _v28.engine.workspace.current(key)
+    except KeyError:
+        raise HTTPException(404, 'version not found')
+    if head is None or head.id != version_id:                                       # before a byte is stored and before any paid call
+        raise HTTPException(409, detail={'error': 'version_not_current', 'message': SF.sentence('version_not_current', lang or 'he')})
+    try:
+        work = _version_repository(key, version_id)
         reader = SF.reader_for(_supervisor(key, account.id), account_id=account.id, project_id=project_id,
                                request_key=req.request_key)
     except HTTPException:
         work, reader = {}, SF.FailedReader('version_unavailable', 'the photographed version could not be opened')
     try:
-        SF.round_of(project_id=project_id, account_id=account.id, build_id=build_id, version_id=details.result_version_id,
+        SF.round_of(project_id=project_id, account_id=account.id, build_id=build_id, version_id=version_id,
                     work=work, data=decode_base64(req.data_base64), width=req.viewport_width, note=req.note or '',
                     lang=lang or 'he', repo=repo, reader=reader, store=store, request_key=req.request_key)
     except (AttachmentError, SF.ShotError) as exc:
@@ -3842,18 +3859,33 @@ def _build_screenshots(project_id: str, build_id: str) -> list[dict]:
     a build's status does not depend on it)."""
     from . import shot_fix as SF
     try:
-        return SF.records_for_build(_conversation_store().messages_for(project_id, limit=200), build_id)
+        return [SF.customer_record(r) for r in SF.records_for_build(_conversation_store().messages_for(project_id, limit=200), build_id)]
     except HTTPException:
         return []
 
 
-def _shot_fix_followup(project_id: str, version_id: str, fingerprint: str) -> str:
+def _refuses_shot_mark(*parts) -> bool:
+    import json
     from . import shot_fix as SF
-    record = SF.record_for_fix(_conversation_store().messages_for(project_id, limit=200), fingerprint)
-    if record is None or record.get('version_id') != version_id:
+    return any(SF.carries_mark(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, default=str))
+               for text in parts if text)
+
+
+def _shot_mark_refused(request: Request) -> HTTPException:
+    from . import shot_fix as SF
+    return HTTPException(422, detail={'error': 'foreign_mark', 'message': SF.sentence('foreign_mark', _lang(request))})
+
+
+def _shot_fix_followup(project_id: str, account_id: str, version_id: str, fingerprint: str) -> str:
+    """The followup that applies a stored fix: a reference to the SERVER's record of the round (this account's, this project's,
+    read on this version), never the edits themselves."""
+    from . import shot_fix as SF
+    record = SF.stored_fix(_conversation_store().messages_for(project_id, limit=200), account_id=account_id,
+                           version_id=version_id, fingerprint=fingerprint)
+    if record is None:
         raise HTTPException(409, detail={'error': 'shot_fix_not_found',
                                          'message': 'this fix belongs to another version, or it was never stored here'})
-    return SF.followup_for(record)
+    return SF.followup_for(record, project_id=project_id)
 
 
 @app.post('/api/v28/projects/{project_id}/readings/{draft_fingerprint}/approve')

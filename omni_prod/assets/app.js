@@ -2817,7 +2817,9 @@ async function uploadShot(file) {
   try {
     const width = Math.min(3840, Math.max(240, frameWidth(st.nodes.frame)));    // read now: what the customer is looking at
     const data = await shotBase64(file);
-    await sendChat({ data_base64: data, viewport_width: width }, t('shotSent'), shotPath);
+    // I2: the screenshot is of the version the frame is showing (the preview's own), not the build's first version
+    const shown = (S.preview && S.preview.version_id) || currentVersionId();
+    await sendChat({ data_base64: data, viewport_width: width, ...(shown ? { version_id: shown } : {}) }, t('shotSent'), shotPath);
   } catch (e) { st.error = explain(e); }
   finally { st.busy = false; updateBuildCardDom(st); }
 }

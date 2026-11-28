@@ -37,10 +37,12 @@ import logging
 import os
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import attachments as A
+from . import customer_words as CW
 from . import repair_edits as RE
+from .secret_redaction import redact
 
 _LOG = logging.getLogger(__name__)
 
@@ -48,6 +50,7 @@ SCHEMA = '148ai.shot_fix/1'
 TASK = 'screenshot_fix'                 # the model call's task (task_policy), quoted and reserved as this and nothing else
 PURPOSE = 'shot-fix'                    # the budget scope's name (budget.PURPOSES): an image round is not a turn
 MAX_SIDE = 1400                         # warehouse 124 rule 5: the long side the model reads
+MAX_PIXELS = 16_000_000                 # refused from the header, before any decoding (see shrink): 16 megapixels
 WIDTH_MIN, WIDTH_MAX = 240, 3840        # the window width of a screenshot, in CSS pixels
 STAGES = ('receipt', 'reduction', 'model_call', 'edit', 'result')
 LANGS = ('he', 'ar', 'en')
@@ -55,7 +58,11 @@ MAX_EDITS, MAX_OLD, MAX_NEW = 6, 1500, 3000
 MAX_SHARE = 0.6                         # an `old` that is this much of a file of 1,000 characters or more is a rebuild
 MAX_SOURCE_CHARS = 40_000               # the build's sources the model is shown (bounded, the quote counts them)
 MAX_NOTE, MAX_FIELD = 500, 200
-MARK = '[shot-fix edits v1]'            # first line of the followup of a modification that carries exact edits
+MARK = '[shot-fix edits v1]'            # the OLD inline form (edits typed into the followup): refused everywhere, never applied
+REF_MARK = '[shot-fix ref v1]'          # first line of the followup of a modification that applies a stored fix, BY REFERENCE:
+                                        # `<project id>:<fingerprint>`; the edits live only in the server's own record of the round
+_MARK_ANYWHERE = re.compile(r'\[\s*shot[\s_-]*fix', re.IGNORECASE)
+_REF = re.compile(r'([A-Za-z0-9_-]{1,160}):([0-9a-f]{64})')
 REBUILD_KEYS = ('files', 'repository', 'page', 'html', 'rebuild', 'site', 'project')
 SOURCE_EXT = ('.html', '.htm', '.css', '.js', '.mjs', '.jsx', '.tsx', '.ts', '.vue', '.svelte')
 MODES = ('off', 'on')
@@ -77,7 +84,7 @@ class ShotReadFailed(Exception):
         self.code, self.detail = code, detail
 
 
-FAILURES = ('not_connected', 'busy', 'late', 'unreadable', 'cannot_tell', 'rebuild_refused', 'invalid_answer',
+FAILURES = ('not_connected', 'busy', 'cap', 'daily', 'late', 'unreadable', 'cannot_tell', 'rebuild_refused', 'invalid_answer',
             'no_edit', 'edit_not_applicable', 'version_unavailable')
 
 
@@ -114,16 +121,28 @@ def check_width(value) -> int:
 def shrink(data: bytes) -> Shrunk:
     """The image with its long side at most MAX_SIDE, same format, same aspect, never enlarged. An image already that small
     is returned as it is (the reduction line says so)."""
-    mime, w, h = A.validate_image(data)
+    mime, w, h = A.validate_image(data)                     # the header only: no pixel is decoded yet
+    if w * h > MAX_PIXELS:
+        # S1 (review of ebd09fd): an 8000x8000 PNG of 264 KB decoded to 294 MB and 1.8 s on the API host. The bound is on the
+        # pixel count and is checked from the header, before Pillow decodes anything. 16 MP is above every screenshot a person
+        # takes: a phone is 1290x2796 (3.6 MP), a 4K window 3840x2160 (8.3 MP), a 5K display 5120x2880 (14.7 MP).
+        raise ShotError('image_too_large', f'the image is {w}x{h} ({w * h:,} pixels); the most read is {MAX_PIXELS:,}', 413)
     original_sha = hashlib.sha256(data).hexdigest()
     if max(w, h) <= MAX_SIDE:
         return Shrunk(data, mime, w, h, w, h, False, original_sha, original_sha)
     from PIL import Image
     scale = MAX_SIDE / max(w, h)
     size = (max(1, min(MAX_SIDE, round(w * scale))), max(1, min(MAX_SIDE, round(h * scale))))
-    with Image.open(io.BytesIO(data)) as img:
-        img.load()
-        small = img.resize(size, Image.LANCZOS)
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            if mime == 'image/jpeg':
+                img.draft('RGB', size)                      # the JPEG decoder itself scales by 1/2, 1/4, 1/8: less work and memory
+            img.load()
+            small = img.resize(size, Image.LANCZOS)
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+        # I3: a truncated or damaged file passes the header check and fails at the first pixel (OSError); that is the
+        # customer's file, said in words, never a 500
+        raise ShotError('image_unreadable', f'the image cannot be decoded: {type(exc).__name__}', 422) from exc
     out = io.BytesIO()
     if mime == 'image/png':
         small.save(out, 'PNG', optimize=True)
@@ -180,7 +199,7 @@ SYSTEM = (
     'it. Change only that component. Do not send whole files, a new page or a list of files.\n'
     '- "reply" is one or two sentences to the customer, in their language, saying what you changed.\n'
     'If you cannot tell which component is wrong from the picture, answer {"cannot_tell": "one sentence in the customer\'s '
-    'language asking where"} and no edits.')
+    'language asking where"} and no edits.\n' + CW.prompt_rule())
 
 
 def source_files(work: dict) -> dict[str, str]:
@@ -260,23 +279,71 @@ def answer_edits(raw, work: dict, *, build_id: str, version_id: str) -> Fix:
     return Fix(finding, clean, paths, _field(raw.get('reply'), 600), fingerprint, new_work)
 
 
-def followup_for(record: dict) -> str:
-    """The followup of the modification that applies a stored fix: the mark, the exact edits, and the finding in words."""
+def in_words(fix: Fix, lang: str) -> Fix:
+    """The finding is what the model wrote for the customer to read. A field that holds a platform word (customer_words) is not
+    shown: the part of the page and the element are left out, and `what` is the generic sentence of the customer's language."""
+    finding = dict(fix.finding)
+    for key in ('section', 'component'):
+        if CW.machine_terms(finding.get(key, '')):
+            finding[key] = ''
+    if CW.machine_terms(finding.get('what', '')) or not finding.get('what'):
+        finding['what'] = TEXT[lang]['generic_what']
+    return replace(fix, finding=finding)
+
+
+def carries_mark(text) -> bool:
+    """True when `text` holds the mark of a stored fix anywhere, in any case or spacing. The mark is the server's to write: a
+    customer's own text that holds it is refused at the routes (B1 of the review of ebd09fd)."""
+    return isinstance(text, str) and bool(_MARK_ANYWHERE.search(text))
+
+
+def followup_for(record: dict, *, project_id: str) -> str:
+    """The followup of the modification that applies a stored fix: the reference mark, `<project id>:<fingerprint>`, and the
+    finding in words. NOT the edits: they stay in the server's record and are looked up (stored_fix) where they are applied."""
     fix = record['fix']
     said = ' / '.join(x for x in (fix['finding'].get('section'), fix['finding'].get('component'), fix['finding'].get('what')) if x)
-    return f'{MARK}{json.dumps(fix["edits"], ensure_ascii=False)}\n{said or "screenshot fix"}'
+    if not _REF.fullmatch(f'{project_id}:{fix["fingerprint"]}'):
+        raise ValueError('a fix is referenced by its project id and its 64-character fingerprint')
+    return f'{REF_MARK}{project_id}:{fix["fingerprint"]}\n{" ".join(said.split()) or "screenshot fix"}'
 
 
-def edits_of(followup: str):
-    """The exact edits a modification's followup carries, or None when it carries none (an ordinary followup). A mark with edits
-    that do not parse raises ValueError: never a guess."""
-    if not isinstance(followup, str) or not followup.startswith(MARK):
+def ref_of(followup: str):
+    """(project id, fingerprint) of the stored fix a followup refers to, or None when it does not start with the reference
+    mark. A mark with a malformed reference raises ValueError: never a guess. A reference is only a name: the edits come from
+    the server's own record (stored_fix), which is looked up by account, project and version."""
+    if not isinstance(followup, str) or not followup.startswith(REF_MARK):
         return None
-    body = followup[len(MARK):].split('\n', 1)[0]
-    edits = json.loads(body)
-    if not isinstance(edits, list) or not edits:
-        raise ValueError('a shot-fix followup carries no edit block')
-    return edits
+    m = _REF.fullmatch(followup[len(REF_MARK):].split('\n', 1)[0])
+    if m is None:
+        raise ValueError('a shot-fix reference is <project id>:<64 hex characters>')
+    return m.group(1), m.group(2)
+
+
+def stored_fix(messages, *, account_id: str, version_id: str, fingerprint: str) -> dict | None:
+    """The round record the SERVER stored for this account, whose fix has this fingerprint and was read on this version, or
+    None. The only source of exact edits: never a followup's own text."""
+    for m in reversed(messages or []):
+        if m.get('role') != 'assistant' or m.get('account_id') != account_id or not isinstance(m.get('interpretation'), dict):
+            continue
+        record = m['interpretation'].get('shot_fix')
+        if (isinstance(record, dict) and record.get('version_id') == version_id
+                and (record.get('fix') or {}).get('fingerprint') == fingerprint):
+            return record
+    return None
+
+
+def verified_fix(record: dict, repository: dict, *, fingerprint: str) -> Fix:
+    """The stored fix, checked AGAIN against the repository it is about to change by the same function that checked the model's
+    answer (answer_edits: only shown files, no rebuild, size and share bounds, applied once each), and against its fingerprint.
+    A ShotReadFailed when anything differs (defence in depth: the apply does not trust the record's having been checked once)."""
+    fix = record.get('fix') or {}
+    if fix.get('fingerprint') != fingerprint:
+        raise ShotReadFailed('invalid_answer', 'the stored fix is not the one referred to')
+    result = answer_edits({'edits': fix.get('edits')}, source_files(repository), build_id=str(record.get('build_id')),
+                          version_id=str(record.get('version_id')))
+    if result.fingerprint != fingerprint:
+        raise ShotReadFailed('invalid_answer', 'the stored edits do not match their fingerprint')
+    return result
 
 
 # ------------------------------------------------------------------------------------------- the customer's words
@@ -292,7 +359,14 @@ TEXT = {
            'unreadable': 'הצילום נשמר, אבל לא הצלחנו לקרוא אותו הפעם. זה אצלנו, לא אצלכם: נסו להעלות אותו שוב בעוד כמה דקות.',
            'cannot_tell': 'הצילום נשמר, אבל לא הצלחתי לדעת מה בדיוק השתבש. כתבו לי כאן באיזה חלק של העמוד ומה לא נראה נכון, ואנסה שוב.',
            'unfixed': 'הצילום נשמר, אבל לא מצאתי דרך בטוחה לתקן את זה בלי לשנות דברים אחרים ולכן לא שיניתי כלום. כתבו לי כאן איפה הבעיה במילים, ואטפל בזה.',
-           'version_unavailable': 'הצילום נשמר, אבל לא הצלחנו לפתוח את הגרסה שצולמה. זה אצלנו, לא אצלכם: נסו שוב בעוד כמה דקות.'},
+           'version_unavailable': 'הצילום נשמר, אבל לא הצלחנו לפתוח את הגרסה שצולמה. זה אצלנו, לא אצלכם: נסו שוב בעוד כמה דקות.',
+           'foreign_mark': 'ההודעה כוללת סימון שהאתר שומר לעצמו ולכן לא שלחתי אותה. כתבו במילים שלכם מה לשנות.',
+           'image_too_large': 'הצילום גדול מדי לקריאה, ולכן לא נשמר. צלמו שוב רק את החלק שבו יש בעיה, או במסך קטן יותר.',
+           'image_unreadable': 'הקובץ לא נקרא עד סופו, ולכן לא נשמר. צלמו שוב והעלו אותו.',
+           'version_not_current': 'הצילום הזה הוא של גרסה שאינה האחרונה של האתר, ולכן לא קראתי אותו. פתחו את הגרסה האחרונה וצלמו אותה.',
+           'cap': 'הצילום נשמר, אבל הקריאות של צילומי מסך בפרויקט הזה נגמרו לעת עכשיו. כתבו לי כאן במילים איפה הבעיה, באיזה חלק של העמוד, ואטפל בזה.',
+           'daily': 'הצילום נשמר, אבל הקריאה של צילומים הגיעה להיום לתקרה שלה אצלנו, וזה חולף מעצמו. נסו שוב מחר, או כתבו לי כאן במילים איפה הבעיה ואטפל בזה.',
+           'generic_what': 'משהו שלא נראה נכון באתר'},
     'ar': {'uploaded': 'أرفقت لقطة شاشة للموقع',
            'fixed': 'رأيت ذلك: {what}. وجدت العنصر والإصلاح، وحُفظت اللقطة. للإصلاح اضغطوا على "{button}": سيتغير هذا العنصر فقط، وسيبقى باقي الموقع كما هو.',
            'applied_hint': 'يمكنكم التقاط لقطة جديدة بعد الإصلاح ونكمل من هناك.',
@@ -302,7 +376,14 @@ TEXT = {
            'unreadable': 'حُفظت اللقطة، لكننا لم ننجح في قراءتها هذه المرة. هذا من جهتنا وليس من جهتكم: حاولوا رفعها مرة أخرى بعد بضع دقائق.',
            'cannot_tell': 'حُفظت اللقطة، لكنني لم أستطع معرفة ما الذي حدث بالضبط. اكتبوا لي هنا في أي جزء من الصفحة وما الذي لا يبدو صحيحا، وسأحاول مرة أخرى.',
            'unfixed': 'حُفظت اللقطة، لكنني لم أجد طريقة آمنة للإصلاح دون تغيير أشياء أخرى، ولذلك لم أغيّر شيئا. اكتبوا لي هنا بكلماتكم أين المشكلة وسأتولى الأمر.',
-           'version_unavailable': 'حُفظت اللقطة، لكننا لم ننجح في فتح النسخة التي صُوّرت. هذا من جهتنا وليس من جهتكم: حاولوا مرة أخرى بعد بضع دقائق.'},
+           'version_unavailable': 'حُفظت اللقطة، لكننا لم ننجح في فتح النسخة التي صُوّرت. هذا من جهتنا وليس من جهتكم: حاولوا مرة أخرى بعد بضع دقائق.',
+           'foreign_mark': 'تحتوي الرسالة على علامة يحتفظ بها الموقع لنفسه، ولذلك لم أرسلها. اكتبوا بكلماتكم ما الذي تريدون تغييره.',
+           'image_too_large': 'اللقطة كبيرة جدا للقراءة، ولذلك لم تُحفظ. التقطوا لقطة جديدة للجزء الذي فيه المشكلة فقط، أو بنافذة أصغر.',
+           'image_unreadable': 'لم يُقرأ الملف حتى نهايته، ولذلك لم يُحفظ. التقطوا لقطة جديدة وارفعوها.',
+           'version_not_current': 'هذه اللقطة لنسخة ليست آخر نسخة من الموقع، ولذلك لم أقرأها. افتحوا آخر نسخة والتقطوا لقطة لها.',
+           'cap': 'حُفظت اللقطة، لكن قراءات لقطات الشاشة في هذا المشروع انتهت في الوقت الحالي. اكتبوا لي هنا بكلماتكم أين المشكلة وفي أي جزء من الصفحة، وسأتولى الأمر.',
+           'daily': 'حُفظت اللقطة، لكن قراءة اللقطات وصلت اليوم إلى حدها عندنا، وهذا يزول من تلقاء نفسه. حاولوا مرة أخرى غدا، أو اكتبوا لي هنا بكلماتكم أين المشكلة وسأتولى الأمر.',
+           'generic_what': 'شيء لا يبدو صحيحا في الموقع'},
     'en': {'uploaded': 'I attached a screenshot of the site',
            'fixed': 'I see it: {what}. I found the element and the fix, and the screenshot is saved. To fix it press "{button}": only that element changes and the rest of the site stays as it is.',
            'applied_hint': 'You can take a new screenshot after the fix and we will go on from there.',
@@ -312,7 +393,14 @@ TEXT = {
            'unreadable': 'The screenshot is saved, but we could not read it this time. This is on our side, not yours: try uploading it again in a few minutes.',
            'cannot_tell': 'The screenshot is saved, but I could not tell what exactly went wrong. Write to me here which part of the page and what does not look right, and I will try again.',
            'unfixed': 'The screenshot is saved, but I found no safe way to fix it without changing other things, so I changed nothing. Write to me here where the problem is in your own words and I will take care of it.',
-           'version_unavailable': 'The screenshot is saved, but we could not open the version that was photographed. This is on our side, not yours: try again in a few minutes.'},
+           'version_unavailable': 'The screenshot is saved, but we could not open the version that was photographed. This is on our side, not yours: try again in a few minutes.',
+           'foreign_mark': 'The message holds a mark that the site keeps for itself, so I did not send it. Write in your own words what to change.',
+           'image_too_large': 'The screenshot is too large to read, so it was not saved. Take it again of just the part with the problem, or in a smaller window.',
+           'image_unreadable': 'The file could not be read to its end, so it was not saved. Take the screenshot again and upload it.',
+           'version_not_current': 'This screenshot is of a version that is not the latest of the site, so I did not read it. Open the latest version and take the screenshot of it.',
+           'cap': 'The screenshot is saved, but the screenshot reads of this project are used up for now. Write to me here in your own words where the problem is, in which part of the page, and I will take care of it.',
+           'daily': 'The screenshot is saved, but reading screenshots has reached its limit for today on our side, and it clears by itself. Try again tomorrow, or write to me here in your own words where the problem is and I will take care of it.',
+           'generic_what': 'something that does not look right on the site'},
 }
 UNFIXED = ('rebuild_refused', 'invalid_answer', 'no_edit', 'edit_not_applicable')
 
@@ -324,7 +412,7 @@ def sentence(code: str, lang: str, *, what: str = '') -> str:
     if code == 'fix_ready':
         return TEXT[lang]['fixed'].format(what=what or '…', button=BUTTON[lang])
     key = 'unfixed' if code in UNFIXED else code
-    if key not in TEXT[lang] or key in ('uploaded', 'fixed', 'applied_hint'):
+    if key not in TEXT[lang] or key in ('uploaded', 'fixed', 'applied_hint', 'generic_what'):
         raise ValueError(f'no customer words for the shot-fix result {code!r}')
     return TEXT[lang][key]
 
@@ -378,7 +466,9 @@ class ReservedShotReader:
                                  payload={'system': system, 'user': user, 'max_tokens': max_tokens, 'task': TASK,
                                           'images_b64': [base64.b64encode(image).decode('ascii')], 'prompt_version': SCHEMA})
         except B.BudgetExceeded as exc:
-            raise ShotReadFailed('busy', f'budget {exc.scope.split(":")[0]} reached') from exc
+            # S3: the code says which cap. A project whose own reads are used up is NOT told "try again in a few minutes"
+            code = {'daily': 'daily', 'budget': 'cap'}.get(exc.kind, 'busy')
+            raise ShotReadFailed(code, f'budget {exc.scope.split(":")[0]} reached') from exc
         except Exception as exc:                       # BudgetError, ValueError, a database that is not there: fail closed
             raise ShotReadFailed('not_connected', f'{type(exc).__name__}: {str(exc)[:200]}') from exc
         self.reservation_id = r.id
@@ -390,16 +480,22 @@ class ReservedShotReader:
                 self.svc.release(r.id, reason=f'enqueue failed: {type(exc).__name__}')
                 raise ShotReadFailed('not_connected', f'the queue is not reachable: {type(exc).__name__}') from exc
         deadline = self.clock() + self.wait
-        current = self.svc.get(r.id, account_id=self.account_id)
-        while current is not None and current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED) and self.clock() < deadline:
-            self.sleep(0.3)
+        try:
             current = self.svc.get(r.id, account_id=self.account_id)
+            while current is not None and current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED) and self.clock() < deadline:
+                self.sleep(0.3)
+                current = self.svc.get(r.id, account_id=self.account_id)
+        except Exception as exc:            # a reservation exists and settles on its own: the line says so, never "skipped"
+            raise ShotReadFailed('late', f'reservation {r.id} could not be read back: {type(exc).__name__}') from exc
         if current is None or current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED):
             raise ShotReadFailed('late', f'reservation {r.id} had not settled in {self.wait} s; it settles on its own')
         self.model, self.cost_state = current.model, current.cost_state
         result = current.result or {}
         if current.state == B.RELEASED:
-            raise ShotReadFailed('busy', 'released: ' + str(current.failure_reason)[:200])
+            reason = str(current.failure_reason)
+            # released because no route or a kill switch refused the call: not something a retry in minutes changes
+            raise ShotReadFailed('not_connected' if reason.startswith(('blocked by policy', 'no model route')) else 'busy',
+                                 'released: ' + reason[:200])
         if current.state == B.UNKNOWN or not result.get('ok'):
             raise ShotReadFailed('unreadable', str(result.get('error') or current.failure_reason)[:300])
         return result.get('raw')
@@ -438,7 +534,12 @@ def round_of(*, project_id: str, account_id: str, build_id: str, version_id: str
     mime, w, h = A.validate_image(data)                                  # an unreadable file is refused here, before any storage
     ev.add('receipt', True, build_id=build_id, version_id=version_id, viewport_width=width, bytes=len(data), mime=mime, width=w,
            height=h, sha256=hashlib.sha256(data).hexdigest())
-    shrunk = shrink(data)
+    try:
+        shrunk = shrink(data)
+    except ShotError as exc:                                              # the customer's file, in the customer's words
+        if exc.code in ('image_too_large', 'image_unreadable'):
+            raise ShotError(exc.code, sentence(exc.code, lang), exc.status) from exc
+        raise
     original = repo.create(project_id=project_id, account_id=account_id, kind='screenshot', data=data,
                            annotation={'note': f'build {build_id} at {width}px'})
     reduced = original if not shrunk.scaled else repo.create(
@@ -448,7 +549,7 @@ def round_of(*, project_id: str, account_id: str, build_id: str, version_id: str
                                                               'width': shrunk.original_width, 'height': shrunk.original_height},
            reduced={'attachment_id': reduced['id'], 'sha256': shrunk.sha256, 'width': shrunk.width, 'height': shrunk.height},
            max_side=MAX_SIDE)
-    shot_id = f'shot_{hashlib.sha256((build_id + shrunk.original_sha256 + str(width)).encode()).hexdigest()[:20]}'
+    shot_id = f'shot_{hashlib.sha256((build_id + version_id + shrunk.original_sha256 + str(width)).encode()).hexdigest()[:20]}'
     record = {'schema': SCHEMA, 'shot_id': shot_id, 'build_id': build_id, 'version_id': version_id, 'viewport_width': width,
               'note': note, 'language': lang,
               'original': {'attachment_id': original['id'], 'sha256': shrunk.original_sha256},
@@ -468,14 +569,19 @@ def round_of(*, project_id: str, account_id: str, build_id: str, version_id: str
                    cost_state=getattr(reader, 'cost_state', None), reservation_id=getattr(reader, 'reservation_id', None),
                    viewport_width=width, build_id=build_id, image_long_side=max(shrunk.width, shrunk.height), files_shown=sorted(shown))
         except ShotReadFailed as exc:
-            ev.add('model_call', False, reader=getattr(reader, 'name', '?'), code=exc.code, detail=exc.detail[:300],
+            ev.add('model_call', False, reader=getattr(reader, 'name', '?'), code=exc.code, detail=redact(exc.detail)[:300],
                    reservation_id=getattr(reader, 'reservation_id', None))
             raise
+        except Exception as exc:                  # whatever else: the line records it (with the reservation, if one exists)
+            _LOG.exception('SHOT_FIX_UNEXPECTED build=%s %s', build_id, type(exc).__name__)
+            ev.add('model_call', False, reader=getattr(reader, 'name', '?'), code='unexpected', detail=type(exc).__name__,
+                   reservation_id=getattr(reader, 'reservation_id', None))
+            raise ShotReadFailed('unreadable', type(exc).__name__) from exc
         try:
-            fix = answer_edits(raw, shown, build_id=build_id, version_id=version_id)
+            fix = in_words(answer_edits(raw, shown, build_id=build_id, version_id=version_id), lang)
             ev.add('edit', True, paths=fix.paths, edits=len(fix.edits), fingerprint=fix.fingerprint)
         except ShotReadFailed as exc:
-            ev.add('edit', False, code=exc.code, detail=exc.detail[:300])
+            ev.add('edit', False, code=exc.code, detail=redact(exc.detail)[:300])
             raise
         outcome = 'fix_ready'
         reply = sentence('fix_ready', lang, what=fix.finding.get('what', ''))
@@ -483,7 +589,7 @@ def round_of(*, project_id: str, account_id: str, build_id: str, version_id: str
     except ShotReadFailed as exc:
         outcome = exc.code
         reply = sentence(exc.code, lang)
-        _LOG.warning('SHOT_FIX_NOT_FIXED build=%s code=%s detail=%s', build_id, exc.code, exc.detail[:300])
+        _LOG.warning('SHOT_FIX_NOT_FIXED build=%s code=%s detail=%s', build_id, exc.code, redact(exc.detail)[:300])
     finally:
         record['outcome'] = outcome
         ev.add('result', outcome == 'fix_ready', outcome=outcome)
@@ -510,5 +616,31 @@ def records_for_build(messages, build_id: str) -> list[dict]:
     return [r for r in records(messages) if r.get('build_id') == build_id]
 
 
-def record_for_fix(messages, fingerprint: str) -> dict | None:
-    return next((r for r in reversed(records(messages)) if (r.get('fix') or {}).get('fingerprint') == fingerprint), None)
+# ------------------------------------------------------------------------------------------- what the customer is sent
+
+# I1 (review of ebd09fd): the stored record is the platform's evidence -- reader, model, cost state, reservation id, and the raw
+# text of an exception (which can name a database host). The customer is sent a projection of it, by an allowlist: a field that
+# is not named here is not sent, whatever a later change adds to the record.
+_CUSTOMER_LINE = {
+    'receipt': ('viewport_width', 'bytes', 'mime', 'width', 'height', 'sha256'),
+    'reduction': ('scaled', 'original', 'reduced', 'max_side'),
+    'model_call': ('code',),
+    'edit': ('paths', 'edits', 'code'),
+    'result': ('outcome',),
+}
+
+
+def customer_record(record: dict) -> dict:
+    """One round as the customer's screen may have it: the images (ids and digests), the width, the five lines without the
+    platform's own fields, the outcome and the fix's words and file names -- not its edits, a model, a cost, a reservation or an
+    error text."""
+    from .customer_views import strip_internal_economics
+    out = {k: record.get(k) for k in ('schema', 'shot_id', 'build_id', 'version_id', 'viewport_width', 'note', 'language',
+                                       'original', 'reduced', 'outcome')}
+    fix = record.get('fix')
+    out['fix'] = None if not isinstance(fix, dict) else {k: fix.get(k) for k in ('fingerprint', 'finding', 'paths')}
+    out['evidence'] = [{'stage': line.get('stage'), 'ok': line.get('ok'), 'at': line.get('at'),
+                        **({'skipped': True} if line.get('skipped') else {}),
+                        **{k: line[k] for k in _CUSTOMER_LINE.get(line.get('stage'), ()) if k in line}}
+                       for line in record.get('evidence') or []]
+    return strip_internal_economics(out)

@@ -197,7 +197,7 @@ class PG(unittest.TestCase):
 
     def test_a_spent_budget_is_said_in_words_and_the_images_are_still_kept(self):
         record = self.round('k-budget', reader=self.reader('k-budget', purpose_scope_cap='0.000001'))
-        self.assertEqual(record['outcome'], 'busy')
+        self.assertEqual(record['outcome'], 'cap')                                       # S3: the project's own cap, not 'try again in minutes'
         self.assertEqual(Transport.calls, [])                                            # nothing was sent
         self.assertEqual(len(self.repo.list(project_id=self.project, account_id=self.account)), 2)
         self.assertEqual([line['stage'] for line in record['evidence']], list(SF.STAGES))

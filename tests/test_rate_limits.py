@@ -52,7 +52,8 @@ class TheLimitsAndTheirRoutes(unittest.TestCase):
             'password_reset_identifier_ip': (5, 3600, 'identifier_ip'), 'password_reset_ip': (20, 3600, 'ip'),
             'verification_send_account': (5, 3600, 'account'), 'verification_send_ip': (20, 3600, 'ip'),
             'one_time_token_ip': (30, 900, 'ip'), 'password_change_account': (10, 900, 'account'),
-            'password_change_ip': (50, 900, 'ip'), 'oauth_start_ip': (20, 600, 'ip'), 'oauth_callback_ip': (30, 60, 'ip')})
+            'password_change_ip': (50, 900, 'ip'), 'oauth_start_ip': (20, 600, 'ip'), 'oauth_callback_ip': (30, 60, 'ip'),
+            'shot_account': (30, 3600, 'account'), 'shot_ip': (120, 3600, 'ip')})
         for limit in R.LIMITS:
             self.assertGreater(len(limit.reason), 60, limit.name)
 
@@ -72,6 +73,10 @@ class TheLimitsAndTheirRoutes(unittest.TestCase):
             ('POST', '/api/v28/auth/verify-email'): {'one_time_token_ip'},
             ('POST', '/api/v28/auth/password-reset/confirm'): {'one_time_token_ip'},
             ('POST', '/api/v28/me/password'): {'password_change_ip', 'password_change_account'},
+            # warehouse 124: the screenshot upload ends in an image decode and a paid call; reading its record back is free
+            ('POST', '/api/v28/projects/p1/builds/bld_1/shots'): {'shot_ip', 'shot_account'},
+            ('GET', '/api/v28/projects/p1/builds/bld_1/shots'): set(),
+            ('POST', '/api/v28/projects/p1/builds/bld_1/shots/x'): set(),
             # the owner, 2026-11-26 10:01: no customer limit that is not money
             ('POST', '/api/v28/projects/p1/conversation'): set(), ('POST', '/api/v28/projects/p1/builds'): set(),
             ('POST', '/api/v28/projects/p1/versions/v1/modifications'): set(),
@@ -143,6 +148,21 @@ class WhoIsAsking(unittest.TestCase):
         forged = issue_token(secret='another-secret-' + 'z' * 40, user_id='usr_2', org_id='o', role='creator')
         self.assertIsNone(R.account_of({'authorization': f'Bearer {forged}'}, {}, SECRET))
         self.assertIsNone(R.account_of({}, {}, SECRET))
+
+
+class TheScreenshotRouteIsCounted(unittest.TestCase):
+    def test_an_account_is_stopped_after_30_screenshots_an_hour_and_another_account_is_not(self):
+        lim = limiter(R.MemoryRateLimitStore())
+        headers = lambda user: {'authorization': 'Bearer ' + issue_token(secret=SECRET, user_id=user, org_id='o', role='creator')}
+        limits = R.limits_for('POST', '/api/v28/projects/p1/builds/bld_1/shots')
+
+        def hits(user):
+            return lim.subjects(limits, headers=headers(user), cookies={}, peer='198.51.100.7')
+        for _ in range(30):
+            self.assertTrue(lim.check(hits('usr_1')).allowed)
+        refused = lim.check(hits('usr_1'))
+        self.assertEqual((refused.allowed, refused.limit.name), (False, 'shot_account'))
+        self.assertTrue(lim.check(hits('usr_2')).allowed)                      # nobody else's counter is fed by it
 
 
 class TheSlidingWindow(unittest.TestCase):

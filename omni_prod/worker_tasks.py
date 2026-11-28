@@ -2095,7 +2095,7 @@ _MODIFICATION_STATUS_MAP = {
 
 def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, subscriptions,
                           components_factory, quality_fn, security_fn, rights_engine,
-                          min_quality: int = 80, preflight=None, control_jobs=None) -> str | None:
+                          min_quality: int = 80, preflight=None, control_jobs=None, shot_records=None) -> str | None:
     """Returns the terminal status written, or None if nothing was done
     (unknown modification id / already claimed by another delivery)."""
     try:
@@ -2149,6 +2149,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             classifier=classifier, repairer=repairer, executor=executor, evolver=evolver,
             quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine,
             min_quality=min_quality,
+            shot_records=None if shot_records is None else (lambda *ref: shot_records(request, *ref)),
         )
         rights_evidence = _rights_evidence_from_dicts(request['rights_evidence'])
         outcome = engine.propose(
@@ -2215,6 +2216,23 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     return status
 
 
+def shot_record_lookup(pool):
+    """Warehouse 124: where an exact screenshot fix comes from at apply time -- the SERVER's own record of the round, never the
+    followup's text (B1 of the review of ebd09fd). A modification's followup names a fix as `<project id>:<fingerprint>`; this
+    finds the record in the project's conversation, and only when (1) the project id and the modification's owner give exactly
+    the modification's own project key (a customer's reference cannot reach another account's or another project's record),
+    (2) the message holding the record is the owner's, and (3) the record was read on the very version the change starts from."""
+    def lookup(request: dict, public_project_id: str, fingerprint: str):
+        from . import shot_fix as SF
+        from .account_tenant import AccountService
+        from .conversation.store import PostgresConversationStore
+        if AccountService.internal_project_key(owner_id=request['user_id'], project_id=public_project_id) != request['project_id']:
+            return None
+        return SF.stored_fix(PostgresConversationStore(pool).messages_for(public_project_id, limit=1000),
+                             account_id=request['user_id'], version_id=request['source_version_id'], fingerprint=fingerprint)
+    return lookup
+
+
 def execute_modification_job(modification_id: str) -> None:
     from .investor_app import _v28, _v28_pool, _modification_components
     from .modification_repository import PostgresModificationRepository
@@ -2242,6 +2260,7 @@ def execute_modification_job(modification_id: str) -> None:
         min_quality=int(os.getenv('OMNI_MIN_QUALITY_SCORE', '80')),
         preflight=lambda: ensure_durable_workspace(workspace, purpose='Natural-language product modification'),
         control_jobs=__import__('omni_prod.build_control', fromlist=['ModificationJobs']).ModificationJobs(_v28_pool),
+        shot_records=shot_record_lookup(_v28_pool),
     )
 
 

@@ -4,7 +4,10 @@
   "omni_prod/intake/budget.py",
   "omni_prod/intake/reservation_worker.py",
   "omni_prod/investor_app.py",
+  "omni_prod/modification_engine.py",
+  "omni_prod/rate_limits.py",
   "omni_prod/shot_fix.py",
+  "omni_prod/worker_tasks.py",
   "tests/test_shot_fix_pg.py",
   "tests/test_shot_fix_routes_pg.py"
  ],
@@ -99,9 +102,9 @@
    ],
    "mutations": [
     {
-     "file": "omni_prod/investor_app.py",
-     "old": "    if record is None or record.get('version_id') != version_id:\n        raise HTTPException(409, detail={'error': 'shot_fix_not_found',",
-     "new": "    if record is None:\n        raise HTTPException(409, detail={'error': 'shot_fix_not_found',"
+     "file": "omni_prod/shot_fix.py",
+     "old": "        if (isinstance(record, dict) and record.get('version_id') == version_id\n                and (record.get('fix') or {}).get('fingerprint') == fingerprint):",
+     "new": "        if (isinstance(record, dict)\n                and (record.get('fix') or {}).get('fingerprint') == fingerprint):"
     }
    ],
    "targets": [
@@ -140,8 +143,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    if req.shot_fix:\n        followup = _shot_fix_followup(project_id, version_id, req.shot_fix)\n    elif",
-     "new": "    if False:\n        followup = _shot_fix_followup(project_id, version_id, req.shot_fix)\n    elif"
+     "old": "    if req.shot_fix:\n        followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix)\n    elif",
+     "new": "    if False:\n        followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix)\n    elif"
     }
    ],
    "targets": [
@@ -171,6 +174,148 @@
    ],
    "expect_failed": [
     "test_a_retried_upload_is_one_round"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "B1: the route accepts a followup that holds the mark of a stored fix",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return any(SF.carries_mark(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, default=str))\n               for text in parts if text)",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_B1_a_customer_cannot_write_the_mark_of_a_stored_fix_and_nothing_is_stored"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "I1: the routes send the stored record as it is (model, cost state, reservation, error text)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        return [SF.customer_record(r) for r in SF.records_for_build(",
+     "new": "        return [r for r in SF.records_for_build("
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_I1_the_customer_gets_no_cost_model_reservation_or_error_text"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "I2: a screenshot of a version that is not the latest is read (and paid for)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if head is None or head.id != version_id:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_I2_a_screenshot_is_bound_to_the_version_the_preview_shows_and_a_stale_one_is_refused_before_any_work"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "B1: the worker's lookup finds a record for a project key that is not the request's own",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if AccountService.internal_project_key(owner_id=request['user_id'], project_id=public_project_id) != request['project_id']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_B1_a_customer_cannot_write_the_mark_of_a_stored_fix_and_nothing_is_stored"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "I3/S1: a refused image is told in the platform's English instead of the customer's words",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "        if exc.code in ('image_too_large', 'image_unreadable'):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_I3_and_S1_a_truncated_or_huge_image_is_refused_in_words_and_stores_nothing"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "S1: the screenshot upload is not counted per account (no route entry)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/rate_limits.py",
+     "old": "    _route('POST', r'/api/v28/projects/[^/]+/builds/[^/]+/shots', SHOT_PER_IP, SHOT_PER_ACCOUNT),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_S1_the_screenshot_route_is_counted_per_account"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "S3: a used-up project cap is said as 'busy' (try again in a few minutes)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "            code = {'daily': 'daily', 'budget': 'cap'}.get(exc.kind, 'busy')",
+     "new": "            code = 'busy'"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py",
+    "tests/test_shot_fix_pg.py"
+   ],
+   "expect_failed": [
+    "test_S3_a_project_whose_reads_are_used_up_is_not_told_to_try_again_in_a_few_minutes",
+    "test_a_spent_budget_is_said_in_words_and_the_images_are_still_kept"
    ]
   }
  ]
