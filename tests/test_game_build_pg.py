@@ -6,8 +6,12 @@ over loopback HTTP, PostgresBuildRepository, PostgresSubscriptionService, Postgr
 spend and billing tail, and game_probe in a REAL Chromium (the game is played at a computer's width and a phone's).
 What stands in: the model (a scripted OpenAI-compatible server answering the game definition from the request alone), object
 storage (DirectoryArtifactStore, the S3 contract), the quality and security scores (they judge a web page and are not what is
-tested here), and the build contract (the request carries `product_family: game`; a real BuildContract of a game needs the
-conversation's approval flow, which is tested separately in tests/test_game_profile_routing.py).
+tested here). The build contract is REAL since the pre-merge review of 2026-11-28 (F2): compiled by ProductArchitect from the
+approved prompt of a game brief, saved by PostgresBuildContractRepository, joined to the request by build_requests, and read
+back by PostgresBuildRepository.get_request -- the very dict the worker's engine choice reads. (It used to be a hand-built
+`product_family: game`, which the m5 contract never says: its product_family is a web profile key.) What is not here: the
+conversation's own questions and the approval route that compiles the contract in production (tests/test_game_planner_rollout.py
+runs admission on the same contract objects).
 
 Needs M4D2_DATABASE_URL and a Chromium (OMNI_CHROMIUM or CHROMIUM_PATH, or Playwright's own); otherwise NOT_RUN, said.
 """
@@ -46,6 +50,27 @@ def _problem():
 
 
 PROBLEM = _problem()
+
+
+def with_real_contract(pool, build_id, message=None):
+    """Give the build the contract production gives it: the approved prompt of a brief -> ProductArchitect.compile ->
+    PostgresBuildContractRepository.save -> build_requests.build_contract_id. Returns the compiled BuildContract."""
+    from omni_prod import discovery
+    from omni_prod.build_contract_repository import PostgresBuildContractRepository
+    from omni_prod.job_repository import PostgresBuildRepository
+    from omni_prod.product_architect import ProductArchitect
+    from tests.test_game_planner_rollout import brief_of
+    from tests.test_output_profile_router import GAME
+    request = PostgresBuildRepository(pool).get_request(build_id)
+    project, owner = request['public_project_id'], request['user_id']      # a contract is the PUBLIC project's (migration 020)
+    prompt, _ = discovery.build_prompt(brief_of(message or GAME))
+    contract = ProductArchitect().compile(prompt, project_id=project, contract_version=1)
+    with pool.connection() as conn, conn.transaction():
+        conn.execute("INSERT INTO creator_projects (id, owner_id, title) VALUES (%s, %s, 'game')", (project, owner))
+    PostgresBuildContractRepository(pool).save(contract)
+    with pool.connection() as conn, conn.transaction():
+        conn.execute('UPDATE build_requests SET build_contract_id = %s WHERE build_id = %s', (contract.id, build_id))
+    return contract
 
 
 def sample(kind='platformer'):
@@ -152,17 +177,14 @@ class TheGameBuild(unittest.TestCase):
         jobs = PostgresBuildRepository(self.pool)
         account = jobs.get_request(build_id)['user_id']
         gateway = scripted_gateway(model.url)
-
-        class AsGame:          # the request the factory reads: the real one, with the approved contract's family
-            def get_request(self, bid):
-                return {**jobs.get_request(bid), 'build_contract': {'product_family': 'game'}}
+        with_real_contract(self.pool, build_id)             # the contract the worker reads is the repository's, not a dict
 
         keep = {k: os.environ.get(k) for k in ('OMNI_OUTPUT_GAME', 'OMNI_GAME_ART', 'OMNI_FOUNDER_ACCOUNT_IDS', 'OMNI_RELEASE_POLICY', 'OMNI_MAX_REPAIR_ROUNDS')}
         os.environ.update({'OMNI_OUTPUT_GAME': 'owner', 'OMNI_FOUNDER_ACCOUNT_IDS': account, 'OMNI_RELEASE_POLICY': 'shadow', **(env or {})})
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in keep.items()])
         platform = V28Platform(token_secret='game-build-test-' + 'x' * 32, subscription_service=PostgresSubscriptionService(pool=self.pool))
         with tempfile.TemporaryDirectory() as store:
-            engine = game_engine_for(AsGame(), build_id, SimpleNamespace(web=True), gateway)
+            engine = game_engine_for(jobs, build_id, SimpleNamespace(web=True), gateway)
             if art is not None:
                 engine.game_state.art_source = art
             tap = Tap(engine.executor)                      # what the engine verified in each round, to read back below
@@ -182,30 +204,56 @@ class TheGameBuild(unittest.TestCase):
         return SimpleNamespace(build_id=build_id, model=model, outcome=outcome, status=row[0], evidence=row[1] or {}, error=row[2],
                                engine=engine, rounds=tap.rounds, raised=raised)
 
+    def test_the_family_the_customer_approved_reaches_the_worker_through_the_real_repository(self):
+        """F2: brief -> approved prompt -> m5 contract -> m5_build_contracts.contract_json -> get_request -> the worker's
+        engine choice. Every hop is the production object; nothing here writes `game` by hand."""
+        from omni_prod.game_kit.builder import GameArchitect, is_game_build
+        from omni_prod.job_repository import PostgresBuildRepository
+        from omni_prod.worker_tasks import game_engine_for
+        from tests.crash_resume_harness import create_build, scripted_gateway
+        build_id = create_build(self.pool, prompt=PROMPT)
+        contract = with_real_contract(self.pool, build_id)
+        jobs = PostgresBuildRepository(self.pool)
+        request = jobs.get_request(build_id)
+        self.assertEqual(request['build_contract_id'], contract.id)
+        self.assertNotEqual(request['build_contract']['product_family'], 'game', 'the web infrastructure profile, as in production')
+        self.assertEqual(request['build_contract']['output_family'], 'game')
+        self.assertTrue(is_game_build(request))
+        account = request['user_id']
+        keep = os.environ.get('OMNI_OUTPUT_GAME'), os.environ.get('OMNI_FOUNDER_ACCOUNT_IDS')
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+                                 for k, v in zip(('OMNI_OUTPUT_GAME', 'OMNI_FOUNDER_ACCOUNT_IDS'), keep)])
+        os.environ.update({'OMNI_OUTPUT_GAME': 'owner', 'OMNI_FOUNDER_ACCOUNT_IDS': account})
+        engine = game_engine_for(jobs, build_id, object(), scripted_gateway('http://127.0.0.1:1/v1'))
+        self.assertIsInstance(engine.architect, GameArchitect)         # the game engine, not the web engine passed in
+
     def test_the_dispatch_gives_a_game_its_own_engine_and_any_other_build_the_web_engine(self):
+        from omni_prod.game_kit.builder import is_game_build
         from omni_prod.job_repository import PostgresBuildRepository
         from omni_prod.worker_tasks import game_engine_for
         from tests.crash_resume_harness import create_build
+        from tests.test_output_profile_router import SITE
         build_id = create_build(self.pool, prompt='אתר לעסק')
+        with_real_contract(self.pool, build_id, SITE)                   # a real WEBSITE contract, saved and read the same way
         jobs, web = PostgresBuildRepository(self.pool), object()
+        self.assertFalse(is_game_build(jobs.get_request(build_id)))
         self.assertIs(game_engine_for(jobs, build_id, web, gateway=None), web)
+        legacy = create_build(self.pool, prompt='אתר לעסק')              # a build with no contract at all (an earlier build)
+        self.assertIs(game_engine_for(jobs, legacy, web, gateway=None), web)
 
     def test_a_game_is_refused_by_the_worker_for_an_account_the_rollout_does_not_allow(self):
         from omni_prod.job_repository import PostgresBuildRepository
         from omni_prod.worker_tasks import game_engine_for
         from tests.crash_resume_harness import create_build
         build_id = create_build(self.pool, prompt=PROMPT)
+        with_real_contract(self.pool, build_id)
         jobs = PostgresBuildRepository(self.pool)
-
-        class AsGame:
-            def get_request(self, bid):
-                return {**jobs.get_request(bid), 'build_contract': {'product_family': 'game'}}
         for mode in ('off', 'owner'):          # `owner`: this account is not the owner's
             with self.subTest(mode):
                 os.environ['OMNI_OUTPUT_GAME'] = mode
                 self.addCleanup(os.environ.pop, 'OMNI_OUTPUT_GAME', None)
                 with self.assertRaises(PermissionError):
-                    game_engine_for(AsGame(), build_id, object(), gateway=None)
+                    game_engine_for(jobs, build_id, object(), gateway=None)
 
     def test_a_game_is_written_validated_played_and_released(self):
         run = self.build([answer(sample())])

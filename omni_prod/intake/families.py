@@ -15,6 +15,49 @@ FAMILIES = ('web_app', 'website', 'mobile_app', 'game', 'ai_agent', 'automation'
 # 'game' (the owner, 2026-11-27, answer 11): executable only together with its profile (output_profile) and only for an
 # account the output rollout lets through (feature_flags.output_rollout; OMNI_OUTPUT_GAME, off by default).
 EXECUTABLE = {'web_app', 'website', 'game'}
+# The families whose execution depends on the output rollout (feature_flags.output_rollout): the ONE list the planner, the
+# feasibility check, the A0 router (output_profile.route) and build admission all read. Anything else in EXECUTABLE is
+# always executable. `output_profile.executable_for(account)` is the planner's answer for one account: with the rollout
+# closed it is exactly the set main had before games (a game: "not executable in this release", outcome UNSUPPORTED, 409
+# capability_not_feasible).
+ROLLOUT_GATED = frozenset({'game'})
+_ALWAYS_EXECUTABLE = frozenset(EXECUTABLE) - ROLLOUT_GATED
+
+
+OUTPUT_TYPE_PREFIX = 'Output type v1: '
+
+
+def output_type_line(family: str) -> str | None:
+    """The line discovery.requirements_text writes into the approved brief block for a rollout-gated family (a game), and
+    for no other: a site's or an app's approved prompt is byte for byte what it was. The m5 build contract reads it back
+    (read_output_type) so the family the customer approved travels with the contract to the worker."""
+    if family not in ROLLOUT_GATED:
+        return None
+    import json
+    return OUTPUT_TYPE_PREFIX + json.dumps({'version': 1, 'family': family}, separators=(',', ':'))
+
+
+_OUTPUT_TYPE_LINE = re.compile(re.escape(OUTPUT_TYPE_PREFIX) + r'(\{[^{}]*\})')
+
+
+def read_output_type(full_prompt: str) -> str:
+    """The rollout-gated family an approved prompt says, '' when it says none. Read ONLY from the last server-generated
+    approved-brief block, never from text the customer typed above it (the rule of persistence.read_decision)."""
+    import json
+    from ..persistence import _MARKER
+    flat = ' '.join((full_prompt or '').split())
+    markers = list(_MARKER.finditer(flat))
+    if not markers:
+        return ''
+    m = _OUTPUT_TYPE_LINE.search(flat[markers[-1].end():])
+    if m is None:
+        return ''
+    try:
+        family = json.loads(m.group(1)).get('family')
+    except ValueError:
+        return ''
+    return family if family in ROLLOUT_GATED else ''
+
 
 # "שיר" (a song) as a WORD: alone or after one Hebrew prefix letter ("השיר", "לשיר", "ושיר", "בשיר"), never the tail
 # of another word. Production 2026-11-17, "148 דלתות": the owner pasted a full brief for a doors company's site; its
@@ -133,7 +176,7 @@ def classify_family(text: str) -> str:
             # not a game). A request with no cue keeps the web_app default as before: "אתר לניהול ספרייה עם מנויים"
             # stays web_app (tests/test_discovery_and_approval.py relies on it), and both families are built.
             opening = _opening(t)
-            if opening is None and family not in EXECUTABLE and _NAMES_A_SITE.search(t):
+            if opening is None and family not in _ALWAYS_EXECUTABLE and _NAMES_A_SITE.search(t):
                 return 'website'           # a passing word in a text that describes a site is not a request for it
             return opening or family
     # Conversation rehearsal 2026-11-17: "אתר לאטליז "בשר השכונה"..." matched no rule and became a web APP --

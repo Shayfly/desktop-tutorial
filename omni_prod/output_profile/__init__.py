@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from ..intake import artifact_fields as AF
-from ..intake.families import EXECUTABLE, FAMILIES
+from ..intake.families import EXECUTABLE, FAMILIES, ROLLOUT_GATED
 from ..planning.feasibility import CORE_CHECKS
 from .. import pricing
 from . import page_types as PT
@@ -164,13 +164,27 @@ def profile_for(family: str) -> OutputProfile | None:
     return PROFILES.get(family)
 
 
+def rollout_open(family: str, account_id=None) -> bool:
+    """The ONE read of the output rollout (feature_flags.output_rollout) by the pipeline: A0's route() and the planner's
+    executable_for() both ask here, so they cannot disagree."""
+    from ..feature_flags import output_rollout
+    return output_rollout(family, account_id)
+
+
+def executable_for(account_id=None) -> frozenset:
+    """The families the planner and the feasibility check treat as buildable for this account: EXECUTABLE, less each
+    rollout-gated family (intake.families.ROLLOUT_GATED) the rollout does not give the account. With a rollout closed to
+    the account this is exactly what main's planner read before games existed; anything else would let the planner call a
+    game buildable that A0 refused (F1 of the pre-merge review, 2026-11-28)."""
+    return frozenset(f for f in EXECUTABLE if f not in ROLLOUT_GATED or rollout_open(f, account_id))
+
+
 def route(family: str, account_id=None) -> Routing:
     """A0: the routing of one family. Supported -> its profile; declared unsupported -> the customer's sentence;
     anything else raises, because a type the pipeline does not know must never be defaulted. A family with a profile that
     the output rollout does not give this account (feature_flags.output_rollout) is refused with its "not yet" sentence."""
     if family in PROFILES:
-        from ..feature_flags import output_rollout
-        if family in ROLLOUT_REFUSALS and not output_rollout(family, account_id):
+        if family in ROLLOUT_REFUSALS and not rollout_open(family, account_id):
             return Routing(family, None, ROLLOUT_REFUSALS[family])
         return Routing(family, PROFILES[family], None)
     if family in UNSUPPORTED:

@@ -169,14 +169,23 @@ class TheConversation(unittest.TestCase):
                 self.assertIsNone(t.unsupported)
                 self.assertIsNotNone(t.brief_row)
 
-    def test_the_contract_the_conversation_compiles_says_game_and_that_is_what_the_worker_reads(self):
+    def test_the_intake_contract_says_game_and_the_m5_contract_the_worker_reads_carries_it_in_output_family(self):
+        """F2 of the pre-merge review: this test used to build the worker's request by hand from the INTAKE contract
+        (`product_family: game`), which proved nothing about production: the worker reads the m5 contract
+        (m5_build_contracts.contract_json), whose `product_family` is a web profile key. The m5 contract is compiled here from
+        the same approved prompt the build route uses (tests/test_game_planner_rollout.py has the rest of the chain)."""
+        from omni_prod import discovery
         from omni_prod.game_kit.builder import is_game_build
         from omni_prod.intake import contract
+        from omni_prod.product_architect import ProductArchitect
         with flag('owner'):
             t, _ = self.turn(_FOUNDER_DEFAULT)
         c = contract.from_brief(t.brief_row.brief)
         self.assertEqual(c.product_family, 'game')
-        self.assertTrue(is_game_build({'build_contract': {'product_family': c.product_family}}))
+        m5 = ProductArchitect().compile(discovery.build_prompt(t.brief_row.brief)[0], project_id='prj_x', contract_version=1)
+        self.assertNotEqual(m5.product_family, 'game')
+        self.assertTrue(is_game_build({'build_contract': m5.to_dict()}))
+        self.assertFalse(is_game_build({'build_contract': {'product_family': c.product_family}}))   # the hand-made request
         self.assertFalse(is_game_build({'build_contract': {'product_family': 'website'}}))
         self.assertFalse(is_game_build({'build_contract': None}))
         self.assertFalse(is_game_build({}))

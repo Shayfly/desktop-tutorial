@@ -24,6 +24,8 @@ builds and versions are.
 """
 from __future__ import annotations
 
+import contextvars
+import functools
 import json
 import logging
 import os
@@ -53,6 +55,22 @@ class _AtLimit(DeterministicInterpreter):
         return out
 from ..planning import feasibility as F
 from ..planning.architect import ChiefArchitect
+
+# The account of the turn being answered (turn / approve_spec set it). The planner and the feasibility check answer
+# "is this family buildable" PER ACCOUNT -- the output rollout (feature_flags.output_rollout) is per account, and the plan
+# must say what A0 and build admission say, never a constant.
+_TURN_ACCOUNT: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_account', default=None)
+
+
+def _for_account(fn):
+    @functools.wraps(fn)
+    def run(self, *args, **kw):
+        token = _TURN_ACCOUNT.set(kw.get('account_id'))
+        try:
+            return fn(self, *args, **kw)
+        finally:
+            _TURN_ACCOUNT.reset(token)
+    return run
 
 # #330 (Michael 2026-11-12 19:45) set a limit on how often the customer-only question was written out; since
 # Michael 2026-11-13 it is never written out (the card asks), so there is no count to keep.
@@ -617,7 +635,7 @@ class ConversationSupervisor:
     def _feasibility(self, row) -> dict:
         """What can be built from the spec, WITHOUT a plan (gate 1 has not been passed yet)."""
         try:
-            return F.assess(C.build(row.brief)).to_dict()
+            return F.assess(C.build(row.brief), _TURN_ACCOUNT.get()).to_dict()
         except C.ContractInvalid:
             return {}
 
@@ -779,12 +797,13 @@ class ConversationSupervisor:
         except C.ContractInvalid:
             return None, None, None
         plan = self.architect.plan(contract, budget_usd=self.budget_usd,
-                                   status='PROPOSED' if row.complete else 'DRAFT')
+                                   status='PROPOSED' if row.complete else 'DRAFT', account_id=_TURN_ACCOUNT.get())
         saved = self.store.save_plan(project_id=project_id, brief_revision=row.revision,
                                      brief_fingerprint=row.fingerprint, plan=plan) if row.complete else None
         return plan, (saved or {}).get('id'), contract.to_dict()
 
     # --------------------------------------------------------------------- turn
+    @_for_account
     def turn(self, *, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
              request_key: str | None = None, lang: str | None = None, attachments: list | None = None,
              reading: dict | None = None) -> Turn:
@@ -948,6 +967,7 @@ class ConversationSupervisor:
             logging.getLogger(__name__).error('SKETCH_OFFER_FAILED %s: %s', type(exc).__name__, str(exc)[:200])
 
     # ------------------------------------------------------------- gate 1 -> plan -> verifier -> gate 2
+    @_for_account
     def approve_spec(self, *, project_id: str, account_id: str, brief_fingerprint: str, request_key: str | None = None,
                      lang: str | None = None, canon_ack: bool = False, windows: dict | None = None) -> Turn:
         """Gate 1: the customer approves THIS spec (by fingerprint). Only now is a plan made; the separate verifier
@@ -1033,7 +1053,8 @@ class ConversationSupervisor:
         def make_plan(corrective=False):
             if cached is not None and not corrective:
                 return cached['plan']
-            return self.architect.plan(C.build(row.brief), budget_usd=self.budget_usd, status='PROPOSED')
+            return self.architect.plan(C.build(row.brief), budget_usd=self.budget_usd, status='PROPOSED',
+                                       account_id=_TURN_ACCOUNT.get())
         plan, record = AF.verified_plan(make_plan, row.brief, row.fingerprint)
         lo_hi = AF.cost_range(row.brief, self.plan_credits)
         parts = [t['stage2'] + ' —']
@@ -2395,7 +2416,7 @@ class ConversationSupervisor:
                 probe = dataclasses.replace(contract, integrations=[{'kind': name, 'detected_from': 'question', 'status': 'probe'}])
             elif name == 'mobile app':
                 probe = dataclasses.replace(contract, product_family='mobile_app')
-            res = F.assess(probe)
+            res = F.assess(probe, _TURN_ACCOUNT.get())
             hit = [f for f in res.findings if name.split()[0] in f.item or (name == 'mobile app' and 'family' in f.item)
                    or (name == 'images' and False)]
             if name == 'publishing':

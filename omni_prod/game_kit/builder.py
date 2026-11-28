@@ -229,5 +229,11 @@ def game_engine(gateway, *, build_id: str, executor_wrapper=None, art_source=Non
 
 
 def is_game_build(request: dict) -> bool:
-    """True when a build request's approved contract says the product is a game (the worker's engine choice)."""
-    return ((request or {}).get('build_contract') or {}).get('product_family') == 'game'
+    """True when a build request's approved contract says the product is a game (the worker's engine choice).
+
+    The key is `output_family`, NOT `product_family`: the m5 contract's `product_family` is the WEB infrastructure profile
+    (product_architect: `profile.key`, always self_contained_web_v1 or managed_web_saas_v1), so a game never says `game`
+    there. `output_family` is read from the approved prompt's own block (families.read_output_type) when the contract is
+    compiled, and build admission refuses a contract whose output_family is not the family the approved brief classifies
+    to (investor_app._require_output_family)."""
+    return ((request or {}).get('build_contract') or {}).get('output_family') == 'game'

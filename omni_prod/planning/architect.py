@@ -21,7 +21,6 @@ import re
 from decimal import Decimal
 
 from ..agent_os.departments import department_of
-from ..intake.families import EXECUTABLE
 from . import feasibility as F
 from .graph import ExecutionGraph, PlanTask
 from .router import AgentSkillRouter
@@ -159,15 +158,17 @@ class ChiefArchitect:
     def __init__(self, router: AgentSkillRouter | None = None):
         self.router = router or AgentSkillRouter()
 
-    def plan(self, contract, *, budget_usd: D = D('0.50'), status: str = 'PROPOSED') -> dict:
-        feas = F.assess(contract)
+    def plan(self, contract, *, budget_usd: D = D('0.50'), status: str = 'PROPOSED', account_id=None) -> dict:
+        feas = F.assess(contract, account_id)
         fam = contract.product_family
-        graph = web_graph(contract, budget_usd=budget_usd) if fam in EXECUTABLE else _gap_graph(contract, budget_usd)
+        from ..output_profile import executable_for      # lazy: output_profile imports planning.feasibility
+        buildable = executable_for(account_id)        # the same rollout answer A0 uses, per account
+        graph = web_graph(contract, budget_usd=budget_usd) if fam in buildable else _gap_graph(contract, budget_usd)
         from . import registry_view as R
         problems = graph.problems(agents=R.allowed_skills() if R.snapshot()['loaded'] else None,
                                   skills=R.skill_keys() if R.snapshot()['loaded'] else None)
         assignments = [self.router.assign(t) for t in graph.tasks]
-        if fam in EXECUTABLE:
+        if fam in buildable:
             for assignment in assignments:
                 if not assignment['executable']:
                     feas.findings.append(F.Finding(
@@ -181,10 +182,10 @@ class ChiefArchitect:
             'schema': SCHEMA, 'status': status, 'brief_fingerprint': contract.brief_fingerprint,
             'requirements_fingerprint': contract.fingerprint(), 'product_family': fam, 'complexity': contract.complexity,
             'architecture': ('single web application: server-rendered pages + JSON API + embedded database, '
-                             'one repository, preview runtime') if fam in EXECUTABLE else f'{fam}: not executable in this release',
+                             'one repository, preview runtime') if fam in buildable else f'{fam}: not executable in this release',
             'technical_stack': {'server': 'Python (FastAPI/Flask per dependency allowlist)', 'storage': 'SQLite in the preview volume',
                                 'ui': 'HTML/CSS/JS with design tokens from the brief', 'tests': 'pytest in the isolated sandbox'}
-            if fam in EXECUTABLE else {},
+            if fam in buildable else {},
             'data_model': [{'entity': e, 'fields': 'derived during architecture (T03)'} for e in entities],
             'api_contracts': [{'method': m, 'path': f'/api/{e.lower()}s{s}'} for e in entities
                               for m, s in (('GET', ''), ('POST', ''), ('PUT', '/{id}'), ('DELETE', '/{id}'))],
@@ -222,7 +223,7 @@ class ChiefArchitect:
                              'must_pass': ['preview_starts', 'behavioural_acceptance', 'approved_criteria_covered',
                                            'browser_flow', 'static_security_scan', 'qa_review_blocking_findings'],
                              'decided_by': 'release policy (quality-report/1): NOT_RUN/UNKNOWN block READY'}
-                            if fam in EXECUTABLE else {'required': False, 'reason': f'{fam} is not executable in this release'}),
+                            if fam in buildable else {'required': False, 'reason': f'{fam} is not executable in this release'}),
             },
             'execution_mode': {'plan_governed_flag': 'OMNI_PLAN_DRIVEN',
                                'governed': 'every model call and verification run is admitted by this graph; '
