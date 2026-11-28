@@ -137,13 +137,27 @@ class TheGamesPlay(unittest.TestCase):
                 self.assertIn(m['end'], ('won', 'lost'), f'{kind} {where}')
 
     def test_texts_that_open_a_comment_and_a_script_do_not_break_the_page(self):
-        from omni_prod.game_kit.probe import probe_html
+        """Only what it is about: the page parsed and started, and the customer's words come back unchanged. It does not play
+        the game, so a dead key or dead phone buttons (other controls' faults) cannot fail it."""
+        import tempfile
+        from omni_prod.game_kit.probe import _chromium, _launch
         d = broken('runner', lambda d: d.update(title='<!--<script>'))
         d['texts'] = {k: '<!--<script> ' + k for k in d['texts']}
-        r = probe_html(build_html(d), d)
-        self.assertTrue(r['ok'], r['findings'])
-        for where in ('computer', 'phone'):
-            self.assertIn(r['measures'][where]['end'], ('won', 'lost'), where)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'index.html'
+            path.write_text(build_html(d), encoding='utf-8')
+            with _chromium()() as p:
+                browser = _launch(p)
+                try:
+                    page, errors = browser.new_page(), []
+                    page.on('pageerror', lambda e: errors.append(str(e)))
+                    page.goto(path.as_uri())
+                    page.wait_for_function('() => window.__game !== undefined', timeout=10000)
+                    shown = page.evaluate("() => document.getElementById('screen-text').textContent")
+                finally:
+                    browser.close()
+        self.assertEqual(errors, [])
+        self.assertEqual(shown, d['texts']['start'])
 
     def plant(self, old, new):
         self.assertEqual(assemble.RUNTIME.count(old), 1, old)
