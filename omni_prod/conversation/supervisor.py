@@ -1576,13 +1576,16 @@ class ConversationSupervisor:
                    and (not agent.declares_a_name(d.customer_text(row.brief)) or bool(name_choice))
                    and self._times_asked(project_id, agent.NAME_ID) < agent.ASK_NAME_AT_MOST)
         # the owner, 2026-11-22: a business we do not know is asked about colours once (see COLOUR_QUESTION)
+        no_colour = (agent.enabled() and not no_subject and not no_name and d.is_website(row.brief)
+                     and agent.colour_unknown_business(row.brief)
+                     and self._times_asked(project_id, agent.COLOUR_ID) < agent.ASK_COLOUR_AT_MOST)
+        # route stage 1: a website with several phones is not offered for approval before the customer said which is the
+        # main one (once). The question holds the approval like the colour question; its own reply block comes first.
         no_phone = (agent.enabled() and not no_subject and not no_name and d.is_website(row.brief)
                     and bool(agent.phone_main_unclear(d.customer_text(row.brief)))
                     and self._times_asked(project_id, agent.PHONE_MAIN_ID) < agent.ASK_PHONE_MAIN_AT_MOST)
-        no_colour = (agent.enabled() and not no_subject and not no_name and not no_phone and d.is_website(row.brief)
-                     and agent.colour_unknown_business(row.brief)
-                     and self._times_asked(project_id, agent.COLOUR_ID) < agent.ASK_COLOUR_AT_MOST)
-        if row.complete and gap_q is None and not no_subject and not no_name and not no_phone and not no_colour:
+        no_colour = no_colour or no_phone
+        if row.complete and gap_q is None and not no_subject and not no_name and not no_colour:
             feas = self._feasibility(row)
             if feas.get('buildable'):
                 if recorded:
@@ -1639,8 +1642,7 @@ class ConversationSupervisor:
         # conflict), the customer sees the model's own reply and question, not the detector's question, the
         # "chosen for you" list or quick-reply buttons. The detector still records the brief and decides
         # completeness; the approval gates, cost and blockers above stay authoritative and unchanged.
-        listening = (not (row.complete and gap_q is None and not no_subject and not no_name and not no_phone
-                          and not no_colour) and not res.conflicts
+        listening = (not (row.complete and gap_q is None and not no_subject and not no_name and not no_colour) and not res.conflicts
                      and not turn.blocked)
         model_reply = (interp is not None and str(getattr(interp, 'interpreter', '')).startswith('model')
                        and bool((interp.reply or '').strip()))
@@ -1698,7 +1700,7 @@ class ConversationSupervisor:
             turn.reply = ((words or '') + ' ' + agent.phone_main_question(d.customer_text(row.brief), lang)).strip()
             turn.asked_in_words = [agent.PHONE_MAIN_ID]
             return turn
-        if no_colour and not page_gap and not model_failed and not res.conflicts and not turn.blocked and not turn.questions:
+        if no_colour and not page_gap and not model_failed and not no_phone and not res.conflicts and not turn.blocked and not turn.questions:
             words = _no_question(interp.reply.strip()) if model_reply else ''   # the model's words, never a card list
             turn.reply = ((words or '') + ' ' + agent.COLOUR_QUESTION['he' if lang == 'he' else 'en']).strip()
             turn.asked_in_words = [agent.COLOUR_ID]
