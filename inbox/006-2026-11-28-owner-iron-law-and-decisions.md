@@ -28,7 +28,7 @@ The research is docs/research/COMPETITORS_2026-11-28.md; its gaps are warehouse 
 
 "מהמם שאתה מוצא בעיות בעצמך מאשר לך לעשות בניות בעצמך כדי שנדע מה לא הבעיות שלנו כדי להגיע למצב שאנחנו יותר טובים מכל המתחרים !!! מאשר לך לבנות כרגע עד 5 דולר"
 
-The cap is 5 USD in total, for rehearsal builds that Claude Code starts. It is a spend approval for these builds only; payments and pricing stay frozen. The 2 USD cap per build stays (CLAUDE.md section 6).
+The cap is 5 USD in total (supported by the owner's later words quoted in point 10, "כרגע 5 דולר תעדכן אותי כשנגמר"), for rehearsal builds that Claude Code starts. It is a spend approval for these builds only; payments and pricing stay frozen. The 2 USD cap per build stays (CLAUDE.md section 6).
 
 8. Channel links with icons, and the whole warehouse, verbatim (two messages):
 
@@ -38,7 +38,15 @@ The cap is 5 USD in total, for rehearsal builds that Claude Code starts. It is a
 יש לבצע כבר עכשיו אם אפשר את כל מה שיש במחסן ברמה הכי גבוהה שיש
 ולמה אתה לא מתחיל מיזוגים כבר ?"
 
-Claude Code reads this as: item 155 leaves the warehouse now, with a very extended icon set; the other warehouse items are released for work "if possible". Not possible without a further word from the owner, and so not started: anything that touches payments or pricing (frozen), a new paid provider or spend above the 5 USD of point 7, and a production migration (CLAUDE.md section 5). Each released item gets its own section, acceptance conditions and negative controls (CLAUDE.md section 7, rule 4).
+Claude Code reads this as: item 155 leaves the warehouse now, with a very extended icon set; the other warehouse items are released for work "if possible". Not possible without a further word from the owner, and so not started:
+- anything that touches payments or pricing (frozen);
+- a new paid provider or spend above the 5 USD of point 7, including warehouse item 137 (music and video) and anything else that needs a new paid provider;
+- a production migration or schema change (CLAUDE.md section 5), and any change to the approval flow;
+- deletions and destructive SQL (for example warehouse item 73);
+- permissions and secrets;
+- the frozen workflows named in AGENTS.md.
+
+A warehouse item counts as released only when its own row in WAREHOUSE.md says so. Each released item gets its own section, acceptance conditions and negative controls (CLAUDE.md section 7, rule 4).
 
 9. An agent that reports build errors and fixes them, and continuous building as a real customer, verbatim (two messages):
 
@@ -55,6 +63,8 @@ Claude Code reads this as:
 - The automatic fix changes code only. Money, pricing, the production database and deletions stay with the owner.
 - No daily cost limit on the fix sessions "for now".
 - Claude Code keeps building as real customers from around the world would: games, apps, SaaS, sites and combinations (a game that opens with a short song; a site with a promotional video and a catalogue).
+- A game with a song and a site with a promotional video need audio or video generation (warehouse item 137, a paid provider). That is NOT released by these words. Such builds are requested as a customer would request them, and the result is reported as one of: built, failed loudly, or built without the media.
+- Builds made to verify fixes count against the 5 USD of point 7.
 - NOT decided here, and asked of the owner: the money limit for these builds. "Without limit" was said about the cost of the fixes; the last limit given for builds is 5 USD in total (point 7). Until the owner answers, builds stop at 5 USD.
 
 10. Speed, verbatim (three messages):

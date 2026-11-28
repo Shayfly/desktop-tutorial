@@ -1,7 +1,7 @@
 # Competitors, 2026-11-28 (research by Claude Code)
 
 Scope: what each competitor builds, how, quality signals, publishing, pricing, weaknesses, and what 148AI could do better.
-Method: web search on 2026-11-28. Every claim has a URL. "Unverified" means no source was found or sources conflict.
+Method: web search on 2026-11-28. Every claim about a competitor carries a URL. Statements about 148AI and about the owner's GOA build come from this repository (STATUS.md, WAREHOUSE.md) and are not sourced to a file and line here ("not sourced here"). "Unverified" means no source was found or sources conflict.
 Many sources are review blogs with affiliate links, or are written by a competitor (emergent.sh, lovable.dev, ludo.ai).
 Treat prices as directional and check the vendor's own page before using them. Payments/pricing for 148AI are frozen
 by the owner; competitor pricing is described only.
