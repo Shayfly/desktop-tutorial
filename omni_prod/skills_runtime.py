@@ -17,7 +17,6 @@ build's budget. A build records which skills (key@version) were applied.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import json
 import re
 from typing import Callable
 
@@ -82,22 +81,21 @@ class Skill:
 
 
 LEGAL_PAGE_PATH = 'public/legal.html'        # the content route's legal page (site_content/legal.py LEGAL_PAGE)
-LEGAL_DATA_PATH = 'content/legal.json'       # its data (LEGAL_JSON); the marker below says this engine wrote the page
-LEGAL_WRITTEN_BY = 'omni_prod.site_content.legal'
 
 
-def _engine_legal_page(repository: dict) -> bool:
-    """True only for a legal page this engine wrote (warehouse 127): its data file parses and carries the engine's own
-    `written_by`, and the page is a section-library document. A file at that path on any other build -- the legacy route,
-    the flag off, a page a model wrote -- is an ordinary page and is judged like one."""
-    page, data = repository.get(LEGAL_PAGE_PATH), repository.get(LEGAL_DATA_PATH)
-    if not isinstance(page, str) or not isinstance(data, str) or 'data-148-kit="section-library/' not in page:
+def _engine_legal_page(repository: dict, context: dict) -> bool:
+    """True only for the legal page this engine wrote in THIS build (warehouse 127). The content route records the sha256 of
+    each legal page it writes (core.site_legal_written, set only when the route decision was the library route) and the
+    review hands that record in as context['engine_written']; the page counts only if the repository's file is that exact
+    text. Nothing is read from the repository to decide it: a legacy build, a build with the flag off, or a page a model
+    wrote or edited has no record or another hash, and is judged like any page."""
+    written = context.get('engine_written')
+    page = repository.get(LEGAL_PAGE_PATH)
+    if not isinstance(written, dict) or not isinstance(page, str):
         return False
-    try:
-        parsed = json.loads(data)
-    except ValueError:
-        return False
-    return isinstance(parsed, dict) and parsed.get('written_by') == LEGAL_WRITTEN_BY
+    import hashlib
+    sha = written.get(LEGAL_PAGE_PATH)
+    return isinstance(sha, str) and hashlib.sha256(page.encode('utf-8')).hexdigest() == sha
 
 
 def _text_files(repository: dict) -> dict[str, str]:
@@ -118,12 +116,12 @@ def _pages(repository: dict, context: dict) -> dict[str, str]:
     rendered page, the gate read page.py and burned two repair rounds). Without a rendered page -- unit tests, the
     quality gate before any sandbox run -- only real .html/.htm files count; HTML inside .py/.js is never judged,
     because a string in code is not the page. The content route's own legal page (warehouse 127; _engine_legal_page: this
-    engine wrote it) is left out here as it is when a page was captured, because the facts a customer gave belong to the
+    build's own route wrote exactly this text) is left out here as it is when a page was captured, because the facts a customer gave belong to the
     home page; a page at that path that the engine did not write is judged like any other."""
     rendered = context.get('rendered_pages')
     if isinstance(rendered, dict) and isinstance(rendered.get('/'), str) and rendered['/'].strip():
         return {'(served page /)': rendered['/']}
-    skip = LEGAL_PAGE_PATH if _engine_legal_page(repository) else None
+    skip = LEGAL_PAGE_PATH if _engine_legal_page(repository, context) else None
     return {p: c for p, c in _text_files(repository).items()
             if p.lower().endswith(('.html', '.htm')) and p != skip}
 

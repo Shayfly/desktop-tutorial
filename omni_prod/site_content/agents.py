@@ -536,6 +536,13 @@ def shortened_said(s: dict) -> str:
             'לא נכנס בתשובה אחת של המודל. אפשר לבקש שינוי ולהוסיף אותם.')
 
 
+def _record_legal(core, produced) -> None:
+    """The sha256 of the legal page this route just wrote: the review spares exactly that text (skills_runtime)."""
+    if LG.LEGAL_PAGE in produced:
+        import hashlib
+        core.site_legal_written = {LG.LEGAL_PAGE: hashlib.sha256(produced[LG.LEGAL_PAGE].encode('utf-8')).hexdigest()}
+
+
 class ContentSiteGenerator:
     def __init__(self, core, agent: ContentAgent, repair_agent: ContentRepairAgent):
         self.core, self.agent, self.repair_agent = core, agent, repair_agent
@@ -649,6 +656,7 @@ class ContentSiteGenerator:
         produced = R.legal_files(doc, sheet, route.contract, html, domain=domain, direction=route.direction,
                                  year=route.year, outline_titles=route.outline_titles, order=route.order, script=route.script)
         report['legal'] = LG.summary(domain, produced)             # warehouse 127: the legal page, said in the evidence
+        _record_legal(core, produced)
         files = R.repository(doc, sheet, html, spec=spec, contract=route.contract, bound=bound, order_names=names,
                              legal=produced)
         return tuple(FilePatch(path, text) for path, text in sorted(files.items()))
@@ -784,6 +792,7 @@ class ContentSiteRepairer:
                 kept = None
             if kept is not None and kept.get('collects') == LG.collects(html) and LG.LEGAL_PAGE in repository:
                 produced = {}
+            _record_legal(core, produced)
         except SiteRenderDefect as exc:
             self.trace.append({'declined': 'platform_render_defect', 'why': str(exc)[:1500]})
             raise RepairDeclined('platform_render_defect', str(exc), paid_call=self.agent.calls > called) from exc
@@ -902,6 +911,10 @@ class SiteParityExecutor:
 
     def execute(self, *, repository, spec):
         report = self._inner.execute(repository=repository, spec=spec)
+        legal = LG.findings(repository, domain_by_slug(getattr(getattr(self._core, 'site_route', None), 'domain', None)))
+        if not report.passed and legal:             # the legal check reads the repository only: no earlier stage hides it
+            self._core.site_report['legal_findings'] = legal
+            return replace(report, failures=tuple(report.failures) + tuple(AcceptanceFailure('gate-SITE_LEGAL', f) for f in legal))
         if not report.passed:
             return report
         from ..behavior_acceptance import find_in_chain
@@ -912,7 +925,6 @@ class SiteParityExecutor:
         others = sorted(p for p in repository if p.lower().endswith(('.html', '.htm')) and p not in (R.PAGE, LG.LEGAL_PAGE))
         if others:
             findings.append(f'other HTML documents in the repository: {others}')
-        legal = LG.findings(repository, domain_by_slug(getattr(getattr(self._core, 'site_route', None), 'domain', None)))
         if not isinstance(pages, dict) or not isinstance(pages.get('/'), str):
             self.last_parity = {'status': 'NOT_RUN', 'mode': self.mode, 'reason': 'no served page from the preview',
                                 'findings': findings}
