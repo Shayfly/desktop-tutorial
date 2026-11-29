@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/production-smoke.yml",
+ "deleted_sha256": "ecb7fd4ea417c24ab3f3c9733828cae989c80ca37c19da73fba37722bac0739f",
+ "reason": "Warehouse 73: the production smoke now has a sixth check (it asks for deletion of the synthetic account it registered), so the expected row count in the exit line goes from 5 to 6. The check set grows; no check is removed or loosened.",
+ "pr": "gate-73 (number set when the PR is opened)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds a check to the production smoke and stops synthetic accounts from piling up (owner decision 2026-11-29, 'מאשר לפי ההמלצות שלך', item 73)."
+}
