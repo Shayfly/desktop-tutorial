@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_gates_calibrating.py",
+ "deleted_sha256": "c5ba9c7a43dfd91ad6caa3ce656b98513f1ffaeaa6e09eec8c7946ba052a51c7",
+ "reason": "click-flow (warehouse 148): the expected set of calibrating gates gains FLOW, the click-through gate that enters at warn; the replaced line is the same set without it. | wh148 (merge of main b0d3620, #580 RTL): the expected set of calibrating gates holds both FLOW (this change) and RTL (main); the replaced line is main's set without FLOW. The digest covers the deleted lines of the whole change against main b0d3620.",
+ "pr": "579",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

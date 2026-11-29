@@ -38,6 +38,24 @@
   the frozen digest):** an address holding a long digit run (a `wa.me/972...` link) is read by the canon as a phone. When it is the
   SAME number as the customer's phone there is no issue; only a DIFFERENT number makes it a second phone, and the build then takes
   the legacy route as `phone_not_one` and the channels are not drawn.
+# 2026-11-28 — Click-through gate FLOW, warehouse 148 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh148`, pushed, PR #579; the gate WARNS, it does not block)
+
+- **Order executed:** the owner, 2026-11-28 (inbox/006 points 2 and 8): warehouse 148 from the competitor research.
+- **Implemented, verified locally in real Chromium:** `omni_prod/click_flow.py`, on the runner of `browser_probe` and `game_runtime`. Nine codes
+  (the eight of the first version and `FLOW_PAGE_ERROR`), words in he/ar/en, an owner, a registry row. `OMNI_GATE_FLOW` = warn by default; an unknown value raises.
+- **Pre-merge review fixes (this commit):** B1 the click's own scroll is no longer an effect (the element is scrolled into view before the
+  baseline; a `#` link is dead even if the browser scrolled); B2 a page with nothing clicked and judged is `NOT_RUN` with its reason, and a page that renders
+  late is waited for (bound `SETTLE_MAX_MS` = 4000, the wait recorded); I1 a page that changes by itself is learned for `LEARN_MS` and a click whose only
+  result is that is `NOT_RUN`, the same at every width; I2 same-label elements are distinct actions, caps / disabled / pages not walked are listed, pages linked from `/`
+  are walked (`MAX_PAGES` = 4); I3 external = "not followed" (its own outcome), own origin decided by origin, popups' answers seen, failed requests are not effects, an unreadable
+  result is `NOT_RUN`; I4 page errors are findings (`FLOW_PAGE_ERROR`), the probe's failures are "the probe stopped", blocked external scripts are listed and make a dead action `NOT_RUN`;
+  I5 wiring tests and controls; I6 hash routes; I7 installed after every gate that can fail a build (G-APPLE warns and its own test keeps it last), not started when the build has no time left; nits (WhatsApp negation, `tel:` with no phone is a mismatch, GET search forms, slow handlers, words).
+- **Cost, real:** two sandbox browser runs (phone, desktop), each capped by the sandbox at 150 s, per `execute()` whose inner chain passed. Installed after every gate that can fail a build, so in warn mode
+  it is once per build; in block mode once per such round (at most 1 + repair rounds, and each repair candidate). Its time is part of the build's time budget.
+- **Evidence:** non-browser part of `tests/test_click_flow.py` 56 passed; the browser classes ran under the shared lock with no failure. Controls `click_flow`: 57 (22 + 35 new);
+  non-browser all PASS, browser (`NC_ENV=browser NC_SCOPE=declared`) 22 PASS, each new control fails exactly the test it names. `OMNI_SITE_AUTH_V2=0 python -m omni_prod.pipeline_identity` = `fd3a45bf...` = main's.
+- **Not done, said:** (1) three calibration builds on real pages before the gate may block; (2) the generator is not told the rule through the spec; (3) the effect is judged as "not nothing", not as the right one;
+  (4) a page the preview cannot start as Python is `NOT_RUN`; (5) a change slower than the learn window, an action reached by keyboard or hover, and what is behind an external address are not checked; (6) no real build ran through the worker with the gate; (7) CI jobs `click-flow` and `click-flow-controls` have not run on GitHub.
 # 2026-11-28 — WH-132 pre-merge review of PR #565: the blocker is kept at the limit, said by outcome, and a customer's JSON carries the words only (Claude Code; PR #565)
 
 - **B1 (regression from main), root cause:** `_closing_turn` kept the blocker by matching the first words of the reply parts with
@@ -146,6 +164,12 @@
 - **CI, run 46198569737 (head 513cd33):** the `rtl-verify` step "Right-to-left tests" ran 22:50:11 to 22:54:23, i.e. it hit its 4-minute cap
   (56 browser tests, 5 widths per page), so `rtl.xml` was never written and the guard step failed; the 31 browser controls passed (31/31).
   The caps are re-split inside the job's 20 minutes: install 6 (100 s per attempt; the install took 18 s), tests 8, controls 5.
+
+- **Correction (review of 228fe89, round 2):** the control counts above are wrong. `click_flow.json` held 57 controls (35 without a browser, 22 with
+  `"envs": ["browser"]`; "22 + 35 new" counted them twice) and now holds 63 (41 without a browser, 22 with). Last runs: 41/41 PASS without a browser
+  (`NC_JOBS=2`); with `NC_ENV=browser NC_SCOPE=declared` each browser control failed exactly its named test. Browser tests of this file: 30 passed.
+  Round 2 added: a page passes only if a clicked action passed (I2); the probe's output is capped and a size line replaces a cut prefix (I3);
+  the gate is skipped with less than 300 s before the hard stop (I4); an unclickable element is `NOT_RUN` unless an overlay intercepted the click (I5).
 
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
 
