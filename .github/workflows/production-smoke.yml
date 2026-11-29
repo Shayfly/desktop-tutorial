@@ -107,10 +107,16 @@ jobs:
           status, body, _ = request("GET", "/api/v28/me")
           check("authenticated me", status, status == 200)
 
+          # Warehouse 73 (owner 2026-11-29): this run registered a synthetic account in production. Ask for its
+          # deletion (the real self-service endpoint) so the account is marked DELETION_PENDING and its sessions are
+          # revoked, instead of staying an active account for ever. 250 such rows had piled up by 2026-11-29.
+          status, body, _ = request("POST", "/api/v28/auth/account-deletion")
+          check("synthetic account deletion requested", status, status == 202)
+
           print("\n| Test | PASS/FAIL | HTTP |\n|---|---|---|")
           for name, result, http in rows:
               print(f"| {name} | {result} | {http} |")
-          sys.exit(1 if len(rows) != 5 or any(row[1] != "PASS" for row in rows) else 0)
+          sys.exit(1 if len(rows) != 6 or any(row[1] != "PASS" for row in rows) else 0)
           PY
 
       - name: summary
