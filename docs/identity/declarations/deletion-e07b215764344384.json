@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "05046062f9a63e16edc713b921bee3d37ec9e4358bacb9e80c6d1967b3c35868",
+ "reason": "Owner decision 2026-11-29 (measure mode): the shot-fix evidence's 'billing' word is no longer written as settled; a settled apply records billing measure_only, customer_charged_usd 0 and the provider cost, and a rejected one stays released; the same statement is re-added in a branch",
+ "pr": "589",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it upgrades measurement, so the cost of a screenshot-fix apply is recorded while the customer is charged nothing"
+}
