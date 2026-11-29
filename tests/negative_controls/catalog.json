@@ -112,7 +112,22 @@
     "tests/test_site_catalog.py"
    ],
    "expect_failed": [
-    "test_the_other_beyond_one_page_kinds_stay_on_the_old_path_and_are_named"
+    "test_a_big_category_is_paged_and_every_page_is_linked_in_order",
+    "test_a_catalog_takes_the_new_route_even_when_the_customer_asked_for_separate_pages",
+    "test_a_site_without_a_catalog_is_unchanged",
+    "test_an_item_without_a_price_is_shown_without_one",
+    "test_english_and_arabic_names_are_kept_and_isolated_for_bidi",
+    "test_every_category_page_is_linked_from_the_home_page_and_the_index_and_reaches_back",
+    "test_headings_breadcrumb_current_page_and_landmarks",
+    "test_no_price_item_or_option_is_shown_that_the_customer_did_not_write",
+    "test_options_with_their_extra_cost_tags_and_durations_are_rendered",
+    "test_the_cafe_and_the_shop",
+    "test_the_catalog_pages_come_with_the_patches_and_the_parity_check_allows_them_and_only_them",
+    "test_the_customers_text_is_escaped_on_every_page",
+    "test_the_model_is_told_the_platform_writes_the_catalog_and_sees_none_of_its_prices",
+    "test_the_prices_are_on_the_pages_and_not_in_the_home_page_copy",
+    "test_the_repository_declares_every_page_in_its_manifest_and_facts",
+    "test_the_server_serves_the_pages_redirects_a_directory_and_refuses_traversal"
    ]
   },
   {
