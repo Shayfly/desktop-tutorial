@@ -39,15 +39,24 @@ class TheJobThatHasPlaywrightRunsThem(unittest.TestCase):
         self.assertIn('skipped', steps['No test may be skipped']['run'])
 
     def test_the_browser_only_controls_run_there(self):
-        step = self._steps()['Negative controls (browser)']
+        step = self._steps()['Negative controls (browser, probe tail)']
         self.assertEqual(step['env']['NC_ENV'], 'browser')
         self.assertIn('run_negative_controls.py browser_probe_tail', step['run'])
+        self.assertEqual(step['if'], 'always()')
 
     def test_the_same_origin_controls_run_there_too(self):
-        step = self._steps()['Negative controls (browser)']
+        step = self._steps()['Negative controls (browser, same origin)']
         self.assertEqual(step['env']['NC_ENV'], 'browser')
         self.assertIn('run_negative_controls.py browser_probe_same_origin', step['run'])
-        self.assertIn('exit $(( a | b ))', step['run'])      # both specs decide the step, neither hides the other
+        self.assertEqual(step['if'], 'always()')      # neither spec hides the other: each is a step of its own
+
+    def test_each_spec_has_its_own_limit_above_its_measured_time(self):
+        # job 141281829501: tail 262 s, same_origin 50 s. One shared 5-minute step was cut at 312 s with 23/23 passing.
+        tail = self._steps()['Negative controls (browser, probe tail)']['timeout-minutes']
+        same = self._steps()['Negative controls (browser, same origin)']['timeout-minutes']
+        self.assertGreaterEqual(tail * 60, 262 * 2)
+        self.assertGreaterEqual(same * 60, 50 * 2)
+        self.assertNotIn('Negative controls (browser)', self._steps())   # the shared step is gone
 
 
 if __name__ == '__main__':

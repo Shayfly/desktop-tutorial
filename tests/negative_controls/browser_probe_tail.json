@@ -387,7 +387,7 @@
   },
   {
    "id": "NC21",
-   "what": "the browser controls of the same_origin spec are no longer run by the job that has playwright: they would be DID NOT RUN in v24-ci and run nowhere",
+   "what": "the browser controls of the same_origin spec are no longer run by the job that has playwright (its own step now): they would be DID NOT RUN in v24-ci and run nowhere",
    "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
@@ -400,6 +400,23 @@
    ],
    "expect_failed": [
     "test_the_same_origin_controls_run_there_too"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the probe-tail step is back under the 5-minute limit that cut it at 5:12 with every control passing (job 141281829501: the spec alone measured 4 min 22 s)",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "timeout-minutes: 9\n        env:\n          NC_ENV: browser\n          NC_JOBS: \"2\"\n        run: python scripts/run_negative_controls.py browser_probe_tail",
+     "new": "timeout-minutes: 5\n        env:\n          NC_ENV: browser\n          NC_JOBS: \"2\"\n        run: python scripts/run_negative_controls.py browser_probe_tail"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_in_ci.py::TheJobThatHasPlaywrightRunsThem"
+   ],
+   "expect_failed": [
+    "test_each_spec_has_its_own_limit_above_its_measured_time"
    ]
   }
  ]
