@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_deletions_declared.py",
+ "deleted_sha256": "a8db935904a89fff0dbb50ef4afe09d4a1ba4cb5f86ba482d9a29b899cda3b51",
+ "reason": "Review of #578 (S1): a declaration record NEW in a change must cover a deletion, so the test's 'older' record is now already on main (committed in the anchor) instead of being new beside the matching one; the assertion is unchanged",
+ "pr": "578",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-28",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
