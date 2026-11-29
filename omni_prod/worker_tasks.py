@@ -2324,9 +2324,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     if outcome.billable:
         # the owner, 2026-11-29: the apply is free to the customer while the billing flag is measure_only. The reservation was
         # admitted with 0 credits (investor_app._apply_credits) and is still SETTLED, so the build's real provider cost is
-        # written on it; the evidence carries the same fields as the image-read line. A reservation made before this change
+        # written on it; the evidence carries what the customer was charged here and what it cost us in `measurement`. A reservation made before this change
         # (30 credits) is the one case the worker does not rewrite.
-        evidence.update(SF.apply_measured(spent, evidence['cost_data_missing'], SPEND_BASIS, shot_billing, shot_credits))
+        evidence.update(SF.apply_measured(shot_billing, shot_credits))   # the cost is evidence['measurement'], only
     else:
         evidence['billing'] = 'released'
     try:

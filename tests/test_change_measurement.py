@@ -120,8 +120,12 @@ class ChangeMeasurementOnTheWorkerPath(unittest.TestCase):
         # K1 path (result_not_saved): the completion the database refused ends the row FAILED with the reservation released;
         # the cost the change really incurred stays on record, as on every other exit
         from unittest import mock
-        h = _harness(category='change_request', spend='0.20', calls=1,
+        from omni_prod import shot_fix as SF
+        request = {'project_id': 'tenant_abc', 'user_id': 'u1', 'source_version_id': 'v10', 'target_markets': ('US',),
+                   'rights_evidence': [], 'followup': f"{SF.REF_MARK}prj_1:{'a' * 64}\nthe button is cut off"}
+        h = _harness(category='change_request', spend='0.20', calls=1, request=request,
                      ledger=ProviderUsageLedger([_usage('r1', Decimal('0.0090'))]))
+        h.subs.reserved_credits.return_value = 0        # a screenshot fix the worker admitted with no credits (measure_only)
         outcome = SimpleNamespace(
             kind='shot_fix', status='ready_for_review', billable=True, repair_rounds=0, gates=None,
             assessment=SimpleNamespace(category='change_request', reason='screenshot fix'),
