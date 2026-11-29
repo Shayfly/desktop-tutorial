@@ -73,6 +73,7 @@ CALIBRATING = (
     'PRO',       # professional minimum of a business site (skill_units/design_minimum; owner 2026-11-19)
     'SITE_CLAIMS',   # content route: a superlative no fact supports, in the model's copy (omni_prod/site_content)
     'SITE_PARITY',   # content route: the served page is the rendered page, and the only page (omni_prod/site_content)
+    'FLOW',      # click-through: every promised action is clicked in Chromium and does something (omni_prod/click_flow)
     'APP_STATES',    # an app's data screens: loading, empty, error; no stack trace to the customer (omni_prod/app_states)
     'RTL',       # a Hebrew or Arabic page measured in Chromium: direction, forms, numbers, arrows (omni_prod/rtl_verify; warehouse 150)
 )

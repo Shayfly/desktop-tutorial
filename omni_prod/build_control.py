@@ -90,6 +90,10 @@ class BuildControl:
         """True once no new repair round may start (the engine asks before each round)."""
         return self.elapsed() >= self.repair_until_seconds
 
+    def time_left(self) -> float:
+        """Seconds before the hard stop (stop_at_seconds), which is what ends a build whatever it is doing."""
+        return self.stop_at_seconds - self.elapsed()
+
     def checkpoint(self) -> None:
         if self.elapsed() >= self.stop_at_seconds:
             minutes = int(self.stop_at_seconds // 60)
@@ -158,6 +162,7 @@ def install(engine, gateway, control: BuildControl):
     # the repair loop asks before each round (autonomous_core): a build that is out of time stops repairing and is
     # judged on its best version, instead of starting a round the queue would kill
     getattr(engine, 'core', engine).out_of_time = control.out_of_repair_time
+    getattr(engine, 'core', engine).time_left = control.time_left
     return engine
 
 
