@@ -2210,11 +2210,26 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     elif status == 'FAILED':
         error_code, error_message = 'verification_failed', 'candidate did not pass sandbox verification'
 
-    # K1 (review of 51591f5): the row used to be completed AFTER the reservation was settled or released, and outside any
-    # handler. A completion the database refused (a CHECK on `classification`) left the row RUNNING for ever with its
-    # reservation already settled and no result. Now the result is written FIRST (its billing word is decided by `billable`
-    # alone, so it is known in advance), the reservation follows it, and a completion that fails ends the row FAILED with
-    # the reservation released, logged loudly.
+    if outcome.kind != 'shot_fix':
+        # every other modification keeps main's order exactly (payments are frozen by the owner): billing, then the row
+        evidence['billing'] = resolve_modification_billing(
+            subscriptions, modification_id=modification_id, billable=outcome.billable, spent=spent, external_calls=calls)
+        jobs.complete(
+            modification_id, project_id=project_id, status=status,
+            classification=outcome.assessment.category, classification_reason=outcome.assessment.reason,
+            billable=outcome.billable,
+            candidate_repository=outcome.candidate_repository if status == 'READY_FOR_REVIEW' else None,
+            candidate_spec=outcome.candidate_spec if status == 'READY_FOR_REVIEW' else None,
+            repair_rounds=outcome.repair_rounds, evidence_json=evidence,
+            error_code=error_code, error_message=error_message,
+        )
+        return status
+
+    # K1 (review of 51591f5), for a screenshot fix only: the row used to be completed AFTER the reservation was settled or
+    # released, and outside any handler. A completion the database refused left the row RUNNING for ever with its reservation
+    # already settled and no result. Now the result is written FIRST (its billing word is decided by `billable` alone), the
+    # reservation follows it, and a completion that fails ends the row FAILED with the reservation released, logged loudly.
+    log = logging.getLogger(__name__)
     evidence['billing'] = 'settled' if outcome.billable else 'released'
     try:
         jobs.complete(
@@ -2227,7 +2242,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             error_code=error_code, error_message=error_message,
         )
     except Exception as exc:
-        logging.getLogger(__name__).exception('MODIFICATION_RESULT_NOT_SAVED id=%s status=%s', modification_id, status)
+        log.exception('MODIFICATION_RESULT_NOT_SAVED id=%s status=%s', modification_id, status)
         try:
             subscriptions.release(build_id=modification_id)
         finally:
@@ -2239,8 +2254,19 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                                'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__},
             )
         raise
-    resolve_modification_billing(subscriptions, modification_id=modification_id, billable=outcome.billable, spent=spent,
-                                 external_calls=calls)
+    try:
+        resolve_modification_billing(subscriptions, modification_id=modification_id, billable=outcome.billable, spent=spent,
+                                     external_calls=calls)
+    except Exception:
+        # the row already says what it says: it must not claim a settlement that did not happen. The reservation is given
+        # back, the evidence says so, and the failure is loud; the saved result stays.
+        log.exception('MODIFICATION_BILLING_NOT_SETTLED id=%s billable=%s', modification_id, outcome.billable)
+        for what, act in (('release', lambda: subscriptions.release(build_id=modification_id)),
+                          ('mark', lambda: jobs.mark_billing(modification_id, 'not_settled'))):
+            try:
+                act()
+            except Exception:
+                log.exception('MODIFICATION_BILLING_NOT_SETTLED_%s_FAILED id=%s', what.upper(), modification_id)
     return status
 
 

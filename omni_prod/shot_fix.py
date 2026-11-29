@@ -385,6 +385,13 @@ TEXT = {
            'cap': 'הצילום נשמר, אבל הקריאות של צילומי מסך בפרויקט הזה נגמרו לעת עכשיו. כתבו לי כאן במילים איפה הבעיה, באיזה חלק של העמוד, ואטפל בזה.',
            'daily': 'הצילום נשמר, אבל הקריאה של צילומים הגיעה להיום לתקרה שלה אצלנו, וזה חולף מעצמו. נסו שוב מחר, או כתבו לי כאן במילים איפה הבעיה ואטפל בזה.',
            'fix_off': 'התיקון לפי צילום מסך לא זמין כרגע, ולכן לא שיניתי כלום. כתבו לי כאן במילים מה לשנות, ואטפל בזה.',
+           'fix_not_found': 'התיקון הזה שייך לגרסה אחרת של האתר, או שלא נשמר אצלנו. צלמו שוב את הגרסה הנוכחית.',
+           'no_version': 'לבנייה הזו עדיין אין גרסה שאפשר לצלם. חכו שהבנייה תסתיים ואז צלמו.',
+           'version_not_found': 'לא מצאנו את הגרסה הזו של האתר. פתחו את הגרסה האחרונה וצלמו אותה.',
+           'build_not_found': 'לא מצאנו את הבנייה הזו אצלכם. פתחו את הבנייה שלכם וצלמו אותה.',
+           'bad_image': 'הקובץ הזה אינו תמונה שאפשר לקרוא. אפשר להעלות צילום מסך רגיל מהטלפון או מהמחשב.',
+           'file_too_large': 'הקובץ גדול מדי ולכן לא נשמר. אפשר להעלות תמונה קטנה יותר.',
+           'bad_width': 'רוחב החלון של הצילום לא תקין ולכן לא נשמר. נסו לצלם ולהעלות שוב.',
            'generic_what': 'משהו שלא נראה נכון באתר'},
     'ar': {'uploaded': 'أرفقت لقطة شاشة للموقع',
            'fixed': 'رأيت ذلك: {what}. وجدت العنصر والإصلاح، وحُفظت اللقطة. للإصلاح اضغطوا على "{button}": سيتغير هذا العنصر فقط، وسيبقى باقي الموقع كما هو.',
@@ -403,6 +410,13 @@ TEXT = {
            'cap': 'حُفظت اللقطة، لكن قراءات لقطات الشاشة في هذا المشروع انتهت في الوقت الحالي. اكتبوا لي هنا بكلماتكم أين المشكلة وفي أي جزء من الصفحة، وسأتولى الأمر.',
            'daily': 'حُفظت اللقطة، لكن قراءة اللقطات وصلت اليوم إلى حدها عندنا، وهذا يزول من تلقاء نفسه. حاولوا مرة أخرى غدا، أو اكتبوا لي هنا بكلماتكم أين المشكلة وسأتولى الأمر.',
            'fix_off': 'الإصلاح حسب لقطة الشاشة غير متاح الآن، ولذلك لم أغيّر شيئا. اكتبوا لي هنا بكلماتكم ما الذي تريدون تغييره وسأتولى الأمر.',
+           'fix_not_found': 'هذا الإصلاح يخص نسخة أخرى من الموقع، أو أنه لم يُحفظ عندنا. التقطوا لقطة جديدة للنسخة الحالية.',
+           'no_version': 'ليس لهذا البناء نسخة يمكن تصويرها بعد. انتظروا حتى ينتهي البناء ثم التقطوا لقطة.',
+           'version_not_found': 'لم نجد هذه النسخة من الموقع. افتحوا آخر نسخة والتقطوا لقطة لها.',
+           'build_not_found': 'لم نجد هذا البناء عندكم. افتحوا البناء الخاص بكم والتقطوا لقطة له.',
+           'bad_image': 'هذا الملف ليس صورة يمكن قراءتها. يمكنكم رفع لقطة شاشة عادية من الهاتف أو الحاسوب.',
+           'file_too_large': 'الملف كبير جدا ولذلك لم يُحفظ. يمكنكم رفع صورة أصغر.',
+           'bad_width': 'عرض نافذة اللقطة غير صالح ولذلك لم تُحفظ. التقطوا اللقطة وارفعوها مرة أخرى.',
            'generic_what': 'شيء لا يبدو صحيحا في الموقع'},
     'en': {'uploaded': 'I attached a screenshot of the site',
            'fixed': 'I see it: {what}. I found the element and the fix, and the screenshot is saved. To fix it press "{button}": only that element changes and the rest of the site stays as it is.',
@@ -421,9 +435,23 @@ TEXT = {
            'cap': 'The screenshot is saved, but the screenshot reads of this project are used up for now. Write to me here in your own words where the problem is, in which part of the page, and I will take care of it.',
            'daily': 'The screenshot is saved, but reading screenshots has reached its limit for today on our side, and it clears by itself. Try again tomorrow, or write to me here in your own words where the problem is and I will take care of it.',
            'fix_off': 'Fixing from a screenshot is not available right now, so I changed nothing. Write to me here in your own words what to change and I will take care of it.',
+           'fix_not_found': 'This fix belongs to another version of the site, or it was never saved here. Take a new screenshot of the current version.',
+           'no_version': 'This build has no version to photograph yet. Wait for the build to finish, then take the screenshot.',
+           'version_not_found': 'We could not find this version of the site. Open the latest version and take the screenshot of it.',
+           'build_not_found': 'We could not find this build among yours. Open your own build and take the screenshot of it.',
+           'bad_image': 'This file is not an image we can read. You can upload a PNG, JPEG or WebP image.',
+           'file_too_large': 'The file is too large, so it was not saved. You can upload an image of up to 3MB.',
+           'bad_width': 'The window width of the screenshot is not valid, so it was not saved. Take the screenshot and upload it again.',
            'generic_what': 'something that does not look right on the site'},
 }
 UNFIXED = ('rebuild_refused', 'invalid_answer', 'no_edit', 'edit_not_applicable')
+
+
+def upload_words(code: str, lang: str) -> str:
+    """The customer's words for a refused upload (an AttachmentError or a ShotError code): never the English text of the check."""
+    key = {'too_large': 'file_too_large', 'bad_width': 'bad_width', 'image_too_large': 'image_too_large',
+           'image_unreadable': 'image_unreadable'}.get(code, 'bad_image')
+    return sentence(key, lang)
 
 
 def sentence(code: str, lang: str, *, what: str = '') -> str:

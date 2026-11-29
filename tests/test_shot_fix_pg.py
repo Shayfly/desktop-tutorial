@@ -239,6 +239,19 @@ class PG(unittest.TestCase):
         out = RW.execute_reservation(self.pool, r.id, gateway_factory=gateway_with(self.transport))
         self.assertEqual(out['state'], B.RELEASED)
         self.assertEqual(Transport.calls, [])
+        # the STORED state is RELEASED too: release() does nothing once the reservation is EXECUTING (second review of 15309a4)
+        self.assertEqual(self.sql('SELECT state FROM intake_reservations WHERE id = %s', (r.id,))[0][0], 'RELEASED')
+
+    def test_an_image_that_cannot_be_decoded_releases_the_reservation_and_is_never_sent(self):
+        quote = B.quote(system='s', user='u', max_tokens=200, task='screenshot_fix', images=1, routed_only=True)
+        r = self.svc.reserve(idempotency_key=f'undecodable-{self.project}', account_id=self.account, project_id=self.project,
+                             quote_=quote, caps=B.Caps(project_usd=Decimal('1'), daily_usd=Decimal('5')), purpose=SF.PURPOSE,
+                             payload={'system': 's', 'user': 'u', 'max_tokens': 200, 'task': 'screenshot_fix',
+                                      'images_b64': ['not base64 !!']})
+        out = RW.execute_reservation(self.pool, r.id, gateway_factory=gateway_with(self.transport))
+        self.assertEqual((out['state'], out['error']), (B.RELEASED, 'image not decodable'))
+        self.assertEqual(Transport.calls, [])
+        self.assertEqual(self.sql('SELECT state FROM intake_reservations WHERE id = %s', (r.id,))[0][0], 'RELEASED')
 
     def test_a_retried_read_with_the_same_key_is_one_reservation_and_one_call(self):
         user = SF.user_message(build_id='bld_abc123', version_id='ver_1', width=390, lang='he', note='', files={'style.css': 'a{}'})

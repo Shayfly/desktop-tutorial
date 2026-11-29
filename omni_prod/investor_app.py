@@ -3828,16 +3828,15 @@ def v28_build_shot(project_id: str, build_id: str, req: V28ShotRequest, request:
     try:
         details = PostgresBuildRepository(_v28_pool).get_details(build_id, internal_project_id=key)   # isolation: this project's
     except KeyError:
-        raise HTTPException(404, 'Build not found or access denied')
+        raise HTTPException(404, detail={'error': 'build_not_found', 'message': SF.sentence('build_not_found', _lang(request))})
     if not details.result_version_id:
-        raise HTTPException(409, detail={'error': 'build_has_no_version',
-                                         'message': 'this build has no version to look at: a screenshot needs a finished build'})
+        raise HTTPException(409, detail={'error': 'build_has_no_version', 'message': SF.sentence('no_version', lang or 'he')})
     version_id = req.version_id or details.result_version_id            # no id sent: the build's own, which must still be the latest
     try:
         _v28.engine.workspace.get(project_id=key, version_id=version_id)           # this project's own version, or 404
         head = _v28.engine.workspace.current(key)
     except KeyError:
-        raise HTTPException(404, 'version not found')
+        raise HTTPException(404, detail={'error': 'version_not_found', 'message': SF.sentence('version_not_found', lang or 'he')})
     if head is None or head.id != version_id:                                       # before a byte is stored and before any paid call
         raise HTTPException(409, detail={'error': 'version_not_current', 'message': SF.sentence('version_not_current', lang or 'he')})
     try:
@@ -3851,17 +3850,18 @@ def v28_build_shot(project_id: str, build_id: str, req: V28ShotRequest, request:
                     work=work, data=decode_base64(req.data_base64), width=req.viewport_width, note=req.note or '',
                     lang=lang or 'he', repo=repo, reader=reader, store=store, request_key=req.request_key)
     except (AttachmentError, SF.ShotError) as exc:
-        raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
+        raise HTTPException(exc.status, detail={'error': exc.code, 'message': SF.upload_words(exc.code, lang or 'he')}) from exc
     return _conversation_view(project_id, lang or 'he')
 
 
 @app.get('/api/v28/projects/{project_id}/builds/{build_id}/shots')
 def v28_build_shots(project_id: str, build_id: str, request: Request) -> dict:
+    from . import shot_fix as SF
     _, key = _owner(project_id, request)
     try:
         PostgresBuildRepository(_v28_pool).get_details(build_id, internal_project_id=key)
     except KeyError:
-        raise HTTPException(404, 'Build not found or access denied')
+        raise HTTPException(404, detail={'error': 'build_not_found', 'message': SF.sentence('build_not_found', _lang(request))})
     return {'build_id': build_id, 'screenshots': _build_screenshots(project_id, build_id)}
 
 
@@ -3896,8 +3896,7 @@ def _shot_fix_followup(project_id: str, account_id: str, version_id: str, finger
     record = SF.stored_fix(_conversation_store().messages_for(project_id, limit=200), account_id=account_id,
                            version_id=version_id, fingerprint=fingerprint)
     if record is None:
-        raise HTTPException(409, detail={'error': 'shot_fix_not_found',
-                                         'message': 'this fix belongs to another version, or it was never stored here'})
+        raise HTTPException(409, detail={'error': 'shot_fix_not_found', 'message': SF.sentence('fix_not_found', lang)})
     return SF.followup_for(record, project_id=project_id)
 
 

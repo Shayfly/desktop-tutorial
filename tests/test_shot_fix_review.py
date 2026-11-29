@@ -441,7 +441,8 @@ class TheModelSpeaksTheCustomersWords(unittest.TestCase):
 
 class TheRoutesWordsAreCustomerWords(unittest.TestCase):
     def test_each_refusal_of_the_routes_is_said_in_each_language_in_plain_words(self):
-        for code in ('foreign_mark', 'image_too_large', 'image_unreadable', 'version_not_current', 'cap', 'daily', 'fix_off'):
+        for code in ('foreign_mark', 'image_too_large', 'image_unreadable', 'version_not_current', 'cap', 'daily', 'fix_off', 'fix_not_found',
+                     'no_version', 'version_not_found', 'build_not_found', 'bad_image', 'file_too_large', 'bad_width'):
             for lang, script in (('he', HEBREW), ('ar', ARABIC), ('en', None)):
                 text = SF.sentence(code, lang)
                 with self.subTest(code=code, lang=lang):

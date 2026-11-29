@@ -594,3 +594,51 @@ def test_N2_a_mark_that_arrives_in_the_composed_followup_is_refused_too(world):
     r = _modifications(a, 'make the title bigger', attachment_ids=[up.json()['id']])
     assert r.status_code == 422 and r.json()['detail']['error'] == 'foreign_mark'
     assert _sql('SELECT count(*) FROM modification_requests WHERE project_id = %s', (a.key,))[0][0] == before
+
+
+def test_a_settlement_that_fails_after_the_result_is_saved_releases_the_reservation_and_says_not_settled(world):
+    """Second review of 15309a4: the row said "settled" although nothing settled. Only the screenshot-fix path was reordered."""
+    a = world['A']
+
+    class SettleFails:
+        def __init__(self, real):
+            self.real = real
+
+        def __getattr__(self, name):
+            return getattr(self.real, name)
+
+        def settle(self, **kw):
+            raise RuntimeError('the settlement failed')
+    from omni_prod import worker_tasks as WT
+    from omni_prod.modification_repository import PostgresModificationRepository
+    mod = _a_stored_fix_applied(a, png(1760, 1000))
+    with mock.patch.object(IA._v28, 'subscriptions', SettleFails(IA._v28.subscriptions)):
+        assert _real_job(mod) == 'READY_FOR_REVIEW'                    # the saved result stays; the failure is loud in the log
+    row = _row(mod)
+    assert (row['status'], row['reservation'], row['evidence']['billing']) == ('READY_FOR_REVIEW', 'RELEASED', 'not_settled')
+    assert hasattr(PostgresModificationRepository, 'mark_billing') and WT.resolve_modification_billing
+
+
+def test_the_refusals_of_the_screenshot_routes_are_worded_for_the_customer_in_each_language(world):
+    a, b = Customer('dora'), world['B']          # a customer of its own: the upload route counts 30 an hour per account
+    for lang in SF.LANGS:
+        none = a.browser.post(f'/api/v28/projects/{a.project}/builds/{a.empty_build}/shots?lang={lang}',
+                              json={'data_base64': base64.b64encode(PNG).decode(), 'viewport_width': 390})
+        assert none.status_code == 409 and none.json()['detail'] == {'error': 'build_has_no_version', 'message': SF.sentence('no_version', lang)}
+        foreign = a.shot(version_id=b.version, **{}) if lang == 'he' else None
+        unknown_build = a.browser.get(f'/api/v28/projects/{a.project}/builds/bld_none/shots?lang={lang}')
+        assert unknown_build.status_code == 404
+        assert unknown_build.json()['detail'] == {'error': 'build_not_found', 'message': SF.sentence('build_not_found', lang)}
+        wrong_file = a.browser.post(f'/api/v28/projects/{a.project}/builds/{a.build}/shots?lang={lang}',
+                                    json={'data_base64': base64.b64encode(b'<svg xmlns="http://www.w3.org/2000/svg"/>').decode(),
+                                          'viewport_width': 390, 'version_id': a.head()})
+        assert wrong_file.status_code in (415, 422)
+        assert wrong_file.json()['detail']['message'] == SF.sentence('bad_image', lang)
+        bad_width = a.shot(width=100) if lang == 'he' else None
+        if bad_width is not None:
+            assert bad_width.status_code == 422                          # a pydantic bound, answered before the route
+        stale = a.browser.post(f'/api/v28/projects/{a.project}/versions/{a.version}/modifications?lang={lang}',
+                               json={'followup': 'x fix', 'shot_fix': 'd' * 64})
+        assert stale.status_code == 409 and stale.json()['detail'] == {'error': 'shot_fix_not_found', 'message': SF.sentence('fix_not_found', lang)}
+    gone = a.shot(version_id=b.version)
+    assert gone.status_code == 404 and gone.json()['detail'] == {'error': 'version_not_found', 'message': SF.sentence('version_not_found', 'he')}

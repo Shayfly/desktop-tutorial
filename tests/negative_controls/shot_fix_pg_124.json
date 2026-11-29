@@ -259,15 +259,15 @@
   },
   {
    "id": "NC13",
-   "what": "I3/S1: a refused image is told in the platform's English instead of the customer's words",
+   "what": "I3/S1: a refused image is told as a generic bad file (the size and the truncation words are lost)",
    "envs": [
     "pg"
    ],
    "mutations": [
     {
      "file": "omni_prod/shot_fix.py",
-     "old": "        if exc.code in ('image_too_large', 'image_unreadable'):",
-     "new": "        if False:"
+     "old": "'image_unreadable': 'image_unreadable'}.get(code, 'bad_image')",
+     "new": "'image_unreadable': 'image_unreadable'}.get('', 'bad_image')"
     }
    ],
    "targets": [
@@ -348,8 +348,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "    except Exception as exc:\n        logging.getLogger(__name__).exception('MODIFICATION_RESULT_NOT_SAVED",
-     "new": "    except ZeroDivisionError as exc:\n        logging.getLogger(__name__).exception('MODIFICATION_RESULT_NOT_SAVED"
+     "old": "    except Exception as exc:\n        log.exception('MODIFICATION_RESULT_NOT_SAVED",
+     "new": "    except ZeroDivisionError as exc:\n        log.exception('MODIFICATION_RESULT_NOT_SAVED"
     }
    ],
    "targets": [
@@ -477,6 +477,106 @@
    ],
    "expect_failed": [
     "test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a settlement that fails after the result is saved is not handled: the row says settled and the reservation stays held",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    except Exception:\n        # the row already says what it says",
+     "new": "    except ZeroDivisionError:\n        # the row already says what it says"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_settlement_that_fails_after_the_result_is_saved_releases_the_reservation_and_says_not_settled"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the worker lets an image of a task that was not quoted for it through",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        if task != 'screenshot_fix' or not isinstance(payload['images_b64'], list) or len(payload['images_b64']) != 1:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_refuses_images_on_a_task_that_was_not_quoted_for_them"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "an image that cannot be decoded raises after the reservation is executing (its release is then a no-op)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        except Exception:\n            svc.release(r.id, reason='the image of the reservation cannot be decoded')",
+     "new": "        except ZeroDivisionError:\n            svc.release(r.id, reason='the image of the reservation cannot be decoded')"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_image_that_cannot_be_decoded_releases_the_reservation_and_is_never_sent"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a stale fix is refused in the platform's English",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "detail={'error': 'shot_fix_not_found', 'message': SF.sentence('fix_not_found', lang)}",
+     "new": "detail={'error': 'shot_fix_not_found', 'message': 'this fix belongs to another version'}"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_refusals_of_the_screenshot_routes_are_worded_for_the_customer_in_each_language"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a refused upload is told with the English text of the check",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "'message': SF.upload_words(exc.code, lang or 'he')}",
+     "new": "'message': str(exc)}"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_refusals_of_the_screenshot_routes_are_worded_for_the_customer_in_each_language"
    ]
   }
  ]
