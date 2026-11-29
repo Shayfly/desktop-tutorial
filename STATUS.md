@@ -67,6 +67,27 @@
   gates of the spec's 4.1 (only the secrets gate runs); suspension routes; cache purge at a real CDN; **the protected-brands list**
   (names such as other companies' brands; only the platform's own name and its look-alikes are reserved) and **the "report this site"
   line** on a published page (abuse intake). Both are required before the flag goes on for customers.
+# 2026-11-28 — WH-132 pre-merge review of PR #565: the blocker is kept at the limit, said by outcome, and a customer's JSON carries the words only (Claude Code; PR #565)
+
+- **B1 (regression from main), root cause:** `_closing_turn` kept the blocker by matching the first words of the reply parts with
+  `T['blocked']`, the supervisor's Hebrew/English table. The words are the customer's language now, so an Arabic customer at the
+  conversation limit lost the sentence. The blocker travels as a `BlockedPart` (a tagged `str`) and is kept by what it is.
+- **I1:** the four sites that say "blocked" (`approve_spec`, the stage-2 plan, the message that completes the spec, the turn that
+  is still listening) are reached through the real supervisor in he/en/ar (`tests/test_feasibility_blocked_turns.py`); a control each.
+- **I2:** words keyed by item and outcome. A core check that BLOCKS the build says it is on our side, nothing to change, nothing
+  charged, ask again later; never "you can approve". Findings on our side open with "The build cannot start right now"; no
+  "try again in a few minutes". Tested with `capability_status('browser check')` forced to a non-executable status.
+- **I3:** the claim was true of the rendered page only. A customer's account now receives `outcome` and `words` only
+  (`plan.feasibility.findings`, the 409 `findings`) and the 409 `message`/`messages` are the customer words; the owner's account
+  (`_founder`) keeps `item`, `reason`, `alternative` and the technical message. Tested on the real route functions for both.
+- **N3, N4:** "And n more like these" no longer claims they are alike; the Hebrew next steps were rewritten.
+- **Evidence:** controls `feasibility_words_132` 25/25 (14 before, 11 new); `tests/test_feasibility_words.py` and
+  `tests/test_feasibility_blocked_turns.py` pass; `tests/feasibility_words_browser.cjs` passes (customer, owner, unworded, 6 mutations);
+  `python -m omni_prod.customer_words`: 0 platform words.
+- **Not covered, said:** N2: the admission banner (`build_readiness.primary_blocker`) still shows the generic
+  `capability_not_feasible` sentence, and that module has Hebrew and English only (Arabic gets English across all its codes):
+  a three-language rewrite of the whole table, not a small change here. Review of 06a455d: the plan view's `capability_gaps` now carry words only and `graph_problems` is empty for a customer (the owner keeps both); a blocked plan no longer lists the findings that say "you can go on and approve" (`renderArch`). Still not covered: the English tables of the supervisor (`T`) for Arabic (the lines around the blocker at
+  the limit). The stored plan keeps the item and reason (the workspace for the owner reads them).
 # 2026-11-28 — Failed change requests in the customer's words, review fixes of #574 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh70`)
 
 - **Root cause of the review findings:** the first fix reused the BUILD's sentences for a failed CHANGE ("The site was built and
