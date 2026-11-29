@@ -78,6 +78,7 @@ class ProductReviewExecutor:
         self._gateway = gateway
         self._max_reviews = max_reviews
         self._request = request_text
+        self.engine_written = None                  # content route: () -> {path: sha256} of the files it wrote (site_content.install)
         self.reviews: list[dict] = []
         # Michael 2026-11-10 §4: a static gate that repeats the same finding in three consecutive rounds is suspected
         # of judging the wrong artefact. It is quarantined: reported as advisory with the reason, and the rounds it
@@ -107,6 +108,8 @@ class ProductReviewExecutor:
             from .fact_canon import build_canon
             self.canon = build_canon(self._request or text)
         ctx['canon'] = self.canon
+        if callable(self.engine_written):
+            ctx['engine_written'] = self.engine_written()
         return ctx
 
     def _spend(self) -> tuple[Decimal, int]:

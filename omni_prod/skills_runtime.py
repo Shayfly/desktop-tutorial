@@ -80,6 +80,24 @@ class Skill:
         return {'key': self.key, 'version': self.version}
 
 
+LEGAL_PAGE_PATH = 'public/legal.html'        # the content route's legal page (site_content/legal.py LEGAL_PAGE)
+
+
+def _engine_legal_page(repository: dict, context: dict) -> bool:
+    """True only for the legal page this engine wrote in THIS build (warehouse 127). The content route records the sha256 of
+    each legal page it writes (core.site_legal_written, set only when the route decision was the library route) and the
+    review hands that record in as context['engine_written']; the page counts only if the repository's file is that exact
+    text. Nothing is read from the repository to decide it: a legacy build, a build with the flag off, or a page a model
+    wrote or edited has no record or another hash, and is judged like any page."""
+    written = context.get('engine_written')
+    page = repository.get(LEGAL_PAGE_PATH)
+    if not isinstance(written, dict) or not isinstance(page, str):
+        return False
+    import hashlib
+    sha = written.get(LEGAL_PAGE_PATH)
+    return isinstance(sha, str) and hashlib.sha256(page.encode('utf-8')).hexdigest() == sha
+
+
 def _text_files(repository: dict) -> dict[str, str]:
     return {p: c for p, c in repository.items() if isinstance(c, str)
             and p.lower().endswith(('.py', '.html', '.js', '.mjs', '.css', '.htm'))
@@ -97,11 +115,15 @@ def _pages(repository: dict, context: dict) -> dict[str, str]:
     page built inside a Python string or a template is seen as the user sees it (bld_1721136c: dir="rtl" was in the
     rendered page, the gate read page.py and burned two repair rounds). Without a rendered page -- unit tests, the
     quality gate before any sandbox run -- only real .html/.htm files count; HTML inside .py/.js is never judged,
-    because a string in code is not the page."""
+    because a string in code is not the page. The content route's own legal page (warehouse 127; _engine_legal_page: this
+    build's own route wrote exactly this text) is left out here as it is when a page was captured, because the facts a customer gave belong to the
+    home page; a page at that path that the engine did not write is judged like any other."""
     rendered = context.get('rendered_pages')
     if isinstance(rendered, dict) and isinstance(rendered.get('/'), str) and rendered['/'].strip():
         return {'(served page /)': rendered['/']}
-    return {p: c for p, c in _text_files(repository).items() if p.lower().endswith(('.html', '.htm'))}
+    skip = LEGAL_PAGE_PATH if _engine_legal_page(repository, context) else None
+    return {p: c for p, c in _text_files(repository).items()
+            if p.lower().endswith(('.html', '.htm')) and p != skip}
 
 
 def _page_css(repository: dict, context: dict, pages: dict) -> str:
