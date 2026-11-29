@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/provider_probe.py",
+ "deleted_sha256": "02e83d4387f8c647ac0ea2e1db59c669c006616ea0b5d71fe2ff3d2e04b2bc62",
+ "reason": "WH-160: probe notice lines now carry route= (same lines, extended)",
+ "pr": "0",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: every finished build now records the seconds from approval to preview, and every provider-probe line names its route, so the owner can see which route ran and how long a build took; the deleted lines are the old wording of the same lines, replaced in place (warehouse rows 152 and 160, one evidence column expression, probe line formats and their test expectations), with no check weakened"
+}

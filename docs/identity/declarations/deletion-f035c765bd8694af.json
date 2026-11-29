@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "WAREHOUSE.md",
+ "deleted_sha256": "d52bc0d1ba2fc77f8e68c655fb5d09a785d6f0b706f20d3f066d13f6b6f3f310",
+ "reason": "warehouse rows 152 and 160 moved out of the warehouse (owner order 2026-11-29)",
+ "pr": "0",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: every finished build now records the seconds from approval to preview, and every provider-probe line names its route, so the owner can see which route ran and how long a build took; the deleted lines are the old wording of the same lines, replaced in place (warehouse rows 152 and 160, one evidence column expression, probe line formats and their test expectations), with no check weakened"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/job_repository.py",
+ "deleted_sha256": "9f74c0f849a361c7994b8e1d4a791225e1373db5f0d9b117248ce3b1c6606aa8",
+ "reason": "WH-152: the evidence_json assignment in transition() becomes a variable so a terminal state also records approve_to_preview_s",
+ "pr": "0",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: every finished build now records the seconds from approval to preview, and every provider-probe line names its route, so the owner can see which route ran and how long a build took; the deleted lines are the old wording of the same lines, replaced in place (warehouse rows 152 and 160, one evidence column expression, probe line formats and their test expectations), with no check weakened"
+}
