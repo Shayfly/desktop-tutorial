@@ -97,7 +97,7 @@
    "targets": [
     "tests/test_owner_usage_pg.py"
    ],
-   "expect_failed_pg": [
+   "expect_failed": [
     "test_the_customer_view_of_a_change_carries_no_measurement_or_cost"
    ]
   },
@@ -117,7 +117,7 @@
    "targets": [
     "tests/test_owner_usage_pg.py"
    ],
-   "expect_failed_pg": [
+   "expect_failed": [
     "test_the_route_serves_the_owner_and_refuses_every_other_account"
    ]
   },
@@ -142,7 +142,7 @@
    "targets": [
     "tests/test_owner_usage_pg.py"
    ],
-   "expect_failed_pg": [
+   "expect_failed": [
     "test_a_new_build_is_read_with_its_own_measured_cost_and_the_credits_it_was_charged"
    ]
   }
