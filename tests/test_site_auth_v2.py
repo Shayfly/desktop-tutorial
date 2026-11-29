@@ -484,8 +484,9 @@ class SourceIdentity(unittest.TestCase):
         # two places of the pipeline, one line each: the router's refusal and the worker's engine choice
         self.assertEqual(set(self.BASE['stripped']), {'omni_prod/skills_runtime.py', 'omni_prod/behavior_acceptance.py',
                                                       'omni_prod/investor_app.py', 'omni_prod/probe_manifest.py',
-                                                      'omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py'})
-        for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py'):
+                                                      'omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py',
+                                                      'omni_prod/discovery.py'})      # the approved prompt's Output type line, one line
+        for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py', 'omni_prod/discovery.py'):
             self.assertEqual(self.BASE['stripped'][one_line], {'blocks': 1, 'lines': 1, 'names': 0}, one_line)
 
     def test_a_large_flag_only_rewrite_asks_for_a_human(self):
