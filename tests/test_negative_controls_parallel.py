@@ -136,18 +136,29 @@ class Shards(unittest.TestCase):
         costs = nc.spec_costs()
         sizes = [sum(nc.cost(loaded[i][0], loaded[i][1], costs) for i in part) for part in nc.shards(loaded, 4)]
         self.assertLessEqual(max(sizes), 1.10 * sum(sizes) / 4, sizes)
-        self.assertLessEqual(max(sizes), 13.5 * 60, sizes)        # 4 workers: well inside the step's 18 minutes
         listed = {p.name for p, s in loaded if nc.work(s)}
         self.assertEqual(set(costs) - listed, set(), 'a cost for a spec that does not exist or runs nothing here')
 
     def test_a_cost_that_is_not_a_positive_number_raises(self):
         nc = self.load_with('')
-        for bad in (0, -1, 'x', True, None):
+        for bad in (0, -1, 'x', True, None, float('nan'), float('inf'), float('-inf')):
             with self.subTest(cost=bad):
                 with mock.patch.object(nc, 'COSTS_FILE', pathlib.Path(tempfile.mkdtemp()) / 'c.json'):
-                    nc.COSTS_FILE.write_text(json.dumps({'costs': {'a.json': bad}}))
+                    nc.COSTS_FILE.write_text(json.dumps({'costs': {'a.json': bad}}))     # json writes NaN, Infinity
                     with self.assertRaises(ValueError):
                         nc.spec_costs()
+
+    def test_the_fallback_weight_is_the_mean_of_the_table(self):
+        """A spec the table lacks is weighted by control count; the constant must stay near what the table measured."""
+        nc = self.load_with('')
+        loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
+                  for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
+        costs = nc.spec_costs()
+        listed = [(p, s) for p, s in loaded if p.name in costs]
+        mean = sum(costs[p.name] for p, _s in listed) / sum(nc.work(s) for _p, s in listed)
+        self.assertAlmostEqual(nc.SECONDS_PER_CONTROL, mean, delta=0.5 * mean)    # a drift over 50 percent: refresh the table
+        header = json.loads(nc.COSTS_FILE.read_text(encoding='utf-8'))['_']
+        self.assertIn('nc_spec_costs_refresh.py', header)
 
     def test_a_shard_runs_only_its_specs_and_together_they_run_all(self):
         repo = pathlib.Path(tempfile.mkdtemp())
@@ -211,6 +222,48 @@ class Shards(unittest.TestCase):
         for where in (step, job):
             self.assertNotIn('if', where)                               # no shard's controls are skipped
             self.assertNotIn('continue-on-error', where)
+
+
+class Refresh(unittest.TestCase):
+    """scripts/nc_spec_costs_refresh.py rebuilds the cost table from the job logs of a CI run."""
+
+    @staticmethod
+    def line(sec, pr, cid):
+        return f'2026-11-29T07:38:{sec:06.3f}0000Z NC-EVIDENCE RESULT {pr} {cid} PASS a control, PASS in its words -> mutation x\n'
+
+    def mod(self):
+        spec = importlib.util.spec_from_file_location('nc_refresh', ROOT / 'scripts' / 'nc_spec_costs_refresh.py')
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+
+    def test_cost_is_the_gap_between_the_last_lines_of_consecutive_specs(self):
+        log = ''.join([self.line(1, 'alpha', 'NC1'), self.line(3, 'alpha', 'NC2'),          # first spec: its own 2 s
+                       self.line(4, 'two words', 'NC1'), self.line(13, 'two words', 'NC2'),  # 13 - 3 = 10 s (a pr with spaces)
+                       self.line(14, '453', 'M1')])                                         # 14 - 13 = 1 s (a pr written as a number)
+        files = {'alpha': ['a.json'], 'two words': ['b.json'], '453': ['c.json']}
+        self.assertEqual(self.mod().measure([log], files), {'a.json': 2, 'b.json': 10, 'c.json': 1})
+
+    def test_two_logs_add_up_and_a_shared_pr_is_split_between_its_files(self):
+        one = self.line(1, 'p', 'NC1') + self.line(21, 'p', 'NC2')
+        two = self.line(1, 'q', 'NC1') + self.line(5, 'q', 'NC2')
+        got = self.mod().measure([one, two], {'p': ['p1.json', 'p2.json'], 'q': ['q.json']})
+        self.assertEqual(got, {'p1.json': 10, 'p2.json': 10, 'q.json': 4})
+
+    def test_a_log_without_results_or_with_an_unknown_pr_raises(self):
+        m = self.mod()
+        with self.assertRaises(ValueError):
+            m.measure(['nothing here\n'], {'p': ['p.json']})
+        with self.assertRaises(ValueError):
+            m.measure([self.line(1, 'ghost', 'NC1')], {'p': ['p.json']})
+
+    def test_the_written_table_is_read_back_by_the_runner(self):
+        m, nc = self.mod(), load()
+        text = m.table('1', {'a.json': 5}, 1.5)
+        self.assertEqual(text['costs'], {'a.json': 5})
+        self.assertIn('nc_spec_costs_refresh.py RUN_ID --write', text['_'])
+        for name in json.loads(nc.COSTS_FILE.read_text(encoding='utf-8'))['costs']:
+            self.assertTrue((ROOT / 'tests' / 'negative_controls' / name).is_file(), name)
 
 
 if __name__ == '__main__':

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
@@ -88,15 +89,16 @@ def work(spec: dict) -> int:
 
 
 COSTS_FILE = ROOT / 'scripts' / 'nc_spec_costs.json'
-SECONDS_PER_CONTROL = 1.5          # a spec the table does not list: the table's mean (2,986 s over 1,972 controls)
+SECONDS_PER_CONTROL = 1.57         # a spec the table does not list: the table's mean (3,101 s over 1,973 controls, run 46238870336)
 
 
 def spec_costs() -> dict:
     """Measured seconds per spec file (2026-11-29). Raises when the table is unreadable: a shard is never balanced on a guess."""
     costs = json.loads(COSTS_FILE.read_text(encoding='utf-8'))['costs']
-    bad = [k for k, v in costs.items() if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0]
+    bad = [k for k, v in costs.items()
+           if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0]
     if bad:
-        raise ValueError(f'{COSTS_FILE.name}: a cost must be a positive number: {bad[:3]}')
+        raise ValueError(f'{COSTS_FILE.name}: a cost must be a finite positive number: {bad[:3]}')
     return costs
 
 
