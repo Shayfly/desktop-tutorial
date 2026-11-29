@@ -433,6 +433,8 @@ class TheRoutesFilesAreOneThing(unittest.TestCase):
             h.update((Path(L.__file__).resolve().parent / name).read_bytes())
         for name in R._TYPOGRAPHY_FILES:
             h.update((Path(R.T.__file__).resolve().parent / name).read_bytes())
+        for name in R._CHANNEL_FILES:       # warehouse 155: every other part of the version, so only legal.py is missing
+            h.update((Path(R.CH.__file__).resolve().parent / name).read_bytes())
         h.update((R.HERE / 'render.py').read_bytes())
         self.assertNotEqual(h.hexdigest()[:16], R.RENDERER_VERSION)     # without legal.py it is another version
 

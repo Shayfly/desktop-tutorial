@@ -1,3 +1,43 @@
+# 2026-11-28 — The customer's channels with icons, warehouse 155 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh155`, PR #582; flag `OMNI_SITE_CHANNELS` off)
+
+- **Owner decision (2026-11-28):** item 155 out of the warehouse, "סט אייקונים מורחב מאוד בבקשה". Before: only WhatsApp (button and
+  form) and a text link to Waze beside the address; the fact sheet had no field for channels and there were no icons.
+- **Implemented and verified locally (flag on):** `omni_prod/channels.py`, the one registry (76 channels: the 73 asked for and
+  PayPal, Flickr and the generic link), each with Hebrew and English names, allowed hosts, a normaliser (link,
+  `@handle`, phone, `tel:`/`sms:`/`mailto:`, navigation from an address) and an icon; `omni_prod/channel_icons.py` (60 brand marks (used by 61 channels)
+  vendored from `simple-icons` 16.38.1, CC0, by `tools/vendor_channel_icons.py`; inline SVG, no request). `FactSheet.channels`
+  (+ `channels_rejected`, `channels_unresolved`) filled by `channels.from_prompt` from the customer's words; the intake asks once
+  (a required field `channels` in `page_requirements`, answered into its own brief line; no new model call). Rendering: one component
+  (`channels.render`, `channels.CSS`) used by the content route's footer, contact section and navigation (Waze, Google Maps, Apple
+  Maps as channels with icons; a link the customer gave for one replaces the address-built one). The model's copy that names a
+  social channel the page lacks is `CHANNEL_NOT_GIVEN` only when it CLAIMS the channel ("follow us on...", "הפייסבוק שלנו");
+  a platform that is only the topic of the sentence ("ניהול קמפיינים בפייסבוק", "Telegram Café") is not judged.
+- **Evidence (2026-11-28):** `tests/test_channels.py` 57 passed, and the review fixes of 2026-11-28 are in them (real fact sheet, real render, real intake; multi-line lists, a fuzz that no text crashes the reader, claim versus topic); `tests/test_channels_browser.py`
+  4 passed in Chromium (every channel with an address form, 24 to a page, at 375 and 1280 px, right-to-left: icon of non-zero size,
+  right `href`, accessible name, 44 px target, focus ring, no request but the page's fonts); `tests/test_channels_in_ci.py` 4 passed
+  (the `channels` job in `browser-python.yml`, shaped like `game-kit`; `browser-python`'s cap is still 34). Controls
+  `tests/negative_controls/channel_links.json`: 24/24 PASS in v24-ci's mode (NC1-NC14, NC18-NC30; NC18 and NC19 are plain
+  tests of the registry and the reader, not browser tests) and 3/3 with `NC_ENV=browser` (NC15-NC17). Full non-browser suite: 3 failed, 6647 passed; `test_g8_runtime_load` x2 passed alone on the branch (load), and
+  `test_m4_acceptance::AcceptanceW` fails the same way on main (its 600 s subprocess limit). Browser tests run locally: the channels
+  file, `test_section_library`, `test_section_library_conformance`, `test_site_content_engine` (one failure under load, passed
+  alone), `test_library_cookie_banner`; the rest of the browser set is left to CI.
+- **Brands the package does not carry (a neutral glyph and the name beside it, no invented mark):** LinkedIn, Wolt, 10bis, PayBox,
+  Microsoft Teams, Skype, Amazon, Moovit, Google Business Profile (shown as the Google mark with its name); Bit has a glyph (the
+  package's `bit` is a developer tool). Apple Maps has a navigation glyph, not the Apple logo.
+- **Flag off:** page sha256 `14bf0d03...a143`, sheet and model view equal main's (pinned in `tests/test_channels.py::TheFlagOff`,
+  computed on main `9f1ea59`); `python3 -m omni_prod.pipeline_identity` = `fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084`
+  (the `BASELINE_DIGEST` of `tests/test_site_auth_v2.py`, which passes). `renderer` in `content/site.json` is a hash of the renderer's
+  source bytes and changes with any edit of those files, so it differs from main; the page does not.
+- **Not wired (said):** 2D games (`game_kit.assemble.build_html` has a seam, but nothing supplies channels to a game definition),
+  web apps/SaaS (code the model writes; no platform-written shell), the direction sketch, the legacy (non-library) site path, the
+  hero/mobile-bar WhatsApp and call buttons (they keep their own line icons), JSON-LD `sameAs`. Not verified live: no real
+  build on production, no owner build with channels. Not done: Viber, WeChat, Skype, Teams, Kakao, Spotify, Apple, Deezer,
+  Zoom, Discord, Reddit have no handle form (they need the customer's link); the Israeli payment hosts (Bit, PayBox, 10bis, Wolt)
+  are from public knowledge and unverified live: a link whose host does not match is shown as a generic link, never dropped;
+  Moovit has no address-built link (its parameter is not documented). **A known interplay, not changed (the fact canon is inside
+  the frozen digest):** an address holding a long digit run (a `wa.me/972...` link) is read by the canon as a phone. When it is the
+  SAME number as the customer's phone there is no issue; only a DIFFERENT number makes it a second phone, and the build then takes
+  the legacy route as `phone_not_one` and the channels are not drawn.
 # 2026-11-28 — Warehouse 131, publish to a real address, slice 1 (content sites): built and tested locally; OFF, NOT live (Claude Code; PR #577, branch `claude/practical-hopper-oi3qj2-wh131`)
 
 - **What exists now:** `omni_prod/site_publish/` (snapshot by hash, one live pointer, live check, unpublish, the customer's
