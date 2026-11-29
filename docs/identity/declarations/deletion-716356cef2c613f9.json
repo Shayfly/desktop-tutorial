@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/venice_gateway.py",
+ "deleted_sha256": "9bbc01e3e207e0f4908449c7c48f567378c35d7864741a8e7ab99158b1b17be8",
+ "reason": "parse_json_object is rewritten: the old code decoded the first JSON value of the text (the number 1 of a checklist) as the whole answer ('JSON but not an object') and took the first object after an exception; it now scans every object and returns the first complete envelope. VeniceOutputInvalid's comment no longer says the worker may use the text as the reply; complete_json returns VeniceOutputTruncated when finish_reason is length.",
+ "pr": "long-brief-real-answer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes a production failure in which the owner's own long brief got a false 'provider load' answer and, on retry, the model's internal checklist was shown to the customer (law 6, law 8); every removed line is the cause of that or is replaced by its fix, and 12 negative controls prove the tests catch each."
+}

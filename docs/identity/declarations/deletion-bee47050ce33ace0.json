@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "tests/test_intake_budget_pg.py",
  "deleted_sha256": "281b4ea962bd0a230787a9f46d82abd332e8daa9a590c8a7e9b1df0997fda6cd",
- "reason": "long-brief-real-answer: the fake output of test_output_overrun_is_flagged was the literal 5000; it is now MAX_OUTPUT_TOKENS + 1 so the test keeps its intent (one token over the quote's bound) when the bound moves. The assertion is unchanged.",
+ "reason": "test_output_overrun_is_flagged fed the literal 5000 as an overrun; the output bound is now 5000, so the literal is no longer over it. It feeds MAX_OUTPUT_TOKENS + 1, the same intent (one token over the quote's bound) without a number to keep in step. The assertion is unchanged.",
  "pr": "long-brief-real-answer",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-11-29",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the test no longer breaks, or silently stops testing, when the output bound is changed; the assertion and the intent are the same."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes a production failure in which the owner's own long brief got a false 'provider load' answer and, on retry, the model's internal checklist was shown to the customer (law 6, law 8); every removed line is the cause of that or is replaced by its fix, and 12 negative controls prove the tests catch each."
 }
