@@ -51,7 +51,7 @@
    "mutations": [
     {
      "file": "scripts/deletions_declared.py",
-     "old": "        if who.lower() in _NOT_A_REVIEWER or who == match.get('author'):\n            unreviewed.append(path)",
+     "old": "        if DECL.identity(who) in {DECL.identity(n) for n in _NOT_A_REVIEWER} or DECL.identity(who) == DECL.identity(match.get('author')):\n            unreviewed.append(path)",
      "new": "        if False:  # NEGATIVE CONTROL\n            unreviewed.append(path)"
     }
    ],
