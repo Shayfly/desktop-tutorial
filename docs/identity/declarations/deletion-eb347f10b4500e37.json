@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "1fbec465d1c3de6429a9a0e907e711f54454c677b98ecfd03ab39c455c0b8b56",
+ "reason": "F1+F2 (pre-merge review of #570, 2026-11-28), re-measured after merging main 6e33832 (#565): _bind_execution_plan keeps main's founder argument and gains account_id and build_contract after it (the planner asks the rollout per account, a saved game plan is re-planned, the contract must carry the approved family); _apply_execution_plan_gate gains account_id; their callers pass the account and, on the build route, the contract. One docstring line and the signature lines are rewritten; no check is removed.",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

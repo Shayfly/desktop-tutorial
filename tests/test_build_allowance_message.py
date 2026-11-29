@@ -85,7 +85,7 @@ class BuildAllowanceMessageTests(unittest.TestCase):
             raise PermissionError('zero/unknown revenue plan cannot authorize paid variable build cost')
         with patch.object(IA, '_discovery_account', lambda request, pid: SimpleNamespace(id='u1')), \
                 patch.object(IA, '_brief_prompt', lambda pid, rev: ('prompt', row)), \
-                patch.object(IA, '_bind_execution_plan', lambda pid, fp, founder=False: None), \
+                patch.object(IA, '_bind_execution_plan', lambda pid, fp, founder=False, account_id=None, build_contract=None: None), \
                 patch.object(IA, 'PostgresBuildContractRepository', lambda pool: SimpleNamespace(get=lambda *a, **kw: contract)), \
                 patch.object(IA._v28.subscriptions, 'plan_for', lambda uid: PLAN_CATALOG[PlanCode.FREE]), \
                 patch.object(IA, '_internal_qa_funding', lambda aid: (None, False)), \

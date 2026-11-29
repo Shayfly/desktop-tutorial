@@ -24,6 +24,8 @@ builds and versions are.
 """
 from __future__ import annotations
 
+import contextvars
+import functools
 import json
 import logging
 import os
@@ -35,6 +37,7 @@ from .. import discovery as d
 from ..intake import agent as intake_agent
 from ..intake import approval_flow as AF      # the buttons' names, said in the texts below exactly as the buttons carry them
 from ..intake import contract as C
+from ..intake.families import ROLLOUT_GATED
 from ..intake import media_reading as MR    # warehouse 128: a file's reading is a draft the customer approves first
 from ..intake.interpreter import DeterministicInterpreter, interpreter_from_env, language_of
 
@@ -54,6 +57,22 @@ class _AtLimit(DeterministicInterpreter):
 from ..planning import feasibility as F
 from ..planning import feasibility_words as FW   # warehouse 132: a finding is said in the customer's words, with its next action
 from ..planning.architect import ChiefArchitect
+
+# The account of the turn being answered (turn / approve_spec set it). The planner and the feasibility check answer
+# "is this family buildable" PER ACCOUNT -- the output rollout (feature_flags.output_rollout) is per account, and the plan
+# must say what A0 and build admission say, never a constant.
+_TURN_ACCOUNT: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_account', default=None)
+
+
+def _for_account(fn):
+    @functools.wraps(fn)
+    def run(self, *args, **kw):
+        token = _TURN_ACCOUNT.set(kw.get('account_id'))
+        try:
+            return fn(self, *args, **kw)
+        finally:
+            _TURN_ACCOUNT.reset(token)
+    return run
 
 # #330 (Michael 2026-11-12 19:45) set a limit on how often the customer-only question was written out; since
 # Michael 2026-11-13 it is never written out (the card asks), so there is no count to keep.
@@ -622,7 +641,7 @@ class ConversationSupervisor:
     def _feasibility(self, row) -> dict:
         """What can be built from the spec, WITHOUT a plan (gate 1 has not been passed yet)."""
         try:
-            return F.assess(C.build(row.brief)).to_dict()
+            return F.assess(C.build(row.brief), _TURN_ACCOUNT.get()).to_dict()
         except C.ContractInvalid:
             return {}
 
@@ -798,12 +817,13 @@ class ConversationSupervisor:
         except C.ContractInvalid:
             return None, None, None
         plan = self.architect.plan(contract, budget_usd=self.budget_usd,
-                                   status='PROPOSED' if row.complete else 'DRAFT')
+                                   status='PROPOSED' if row.complete else 'DRAFT', account_id=_TURN_ACCOUNT.get())
         saved = self.store.save_plan(project_id=project_id, brief_revision=row.revision,
                                      brief_fingerprint=row.fingerprint, plan=plan) if row.complete else None
         return plan, (saved or {}).get('id'), contract.to_dict()
 
     # --------------------------------------------------------------------- turn
+    @_for_account
     def turn(self, *, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
              request_key: str | None = None, lang: str | None = None, attachments: list | None = None,
              reading: dict | None = None) -> Turn:
@@ -967,6 +987,7 @@ class ConversationSupervisor:
             logging.getLogger(__name__).error('SKETCH_OFFER_FAILED %s: %s', type(exc).__name__, str(exc)[:200])
 
     # ------------------------------------------------------------- gate 1 -> plan -> verifier -> gate 2
+    @_for_account
     def approve_spec(self, *, project_id: str, account_id: str, brief_fingerprint: str, request_key: str | None = None,
                      lang: str | None = None, canon_ack: bool = False, windows: dict | None = None) -> Turn:
         """Gate 1: the customer approves THIS spec (by fingerprint). Only now is a plan made; the separate verifier
@@ -1050,9 +1071,11 @@ class ConversationSupervisor:
         cached = self.store.plan_for(project_id, row.fingerprint)
 
         def make_plan(corrective=False):
-            if cached is not None and not corrective:
+            # a plan of a rollout-gated family (a game) is made for the rollout of its moment: not reused, asked again
+            if cached is not None and not corrective and cached['plan'].get('product_family') not in ROLLOUT_GATED:
                 return cached['plan']
-            return self.architect.plan(C.build(row.brief), budget_usd=self.budget_usd, status='PROPOSED')
+            return self.architect.plan(C.build(row.brief), budget_usd=self.budget_usd, status='PROPOSED',
+                                       account_id=_TURN_ACCOUNT.get())
         plan, record = AF.verified_plan(make_plan, row.brief, row.fingerprint)
         lo_hi = AF.cost_range(row.brief, self.plan_credits)
         parts = [t['stage2'] + ' —']
@@ -1315,7 +1338,7 @@ class ConversationSupervisor:
             logging.getLogger(__name__).warning('REQUEST_CUT project=%s %s', project_id, self.request_cut)
         return whole
 
-    def _route_output(self, row, message, lang) -> Turn | None:
+    def _route_output(self, row, message, lang, account_id=None) -> Turn | None:
         """A0 (warehouse 69, released 2026-11-15): the output type is decided before the interpreter, the model and
         the brief. A type without an output profile is refused in the customer's words -- "not yet; this, yes" --
         with no default chosen, no question asked, no brief saved and no model called. The exit is the keyboard:
@@ -1329,7 +1352,7 @@ class ConversationSupervisor:
         family = classify_family(message) if row is None else requested_family(message)
         if family is None:
             return None
-        routing = route(family)                  # a family the registry does not know raises here, never defaults
+        routing = route(family, account_id)      # a family the registry does not know raises here, never defaults
         if routing.supported:
             return None
         turn = Turn('requirements', lang, routing.not_yet(lang), row, [])
@@ -1358,7 +1381,7 @@ class ConversationSupervisor:
                     typed, image_defaulted = {asked.id: asked.recommended}, asked.recommended
                 if typed:
                     answers, message = typed, ''
-        refused = self._route_output(row, message, lang)    # A0 (warehouse 69): the output type, before any model
+        refused = self._route_output(row, message, lang, account_id)    # A0 (warehouse 69): the output type, before any model
         if refused is not None:
             return refused
         cls, lane = (self._classify(project_id, row, message) if message else (None, None))
@@ -2435,7 +2458,7 @@ class ConversationSupervisor:
                 probe = dataclasses.replace(contract, integrations=[{'kind': name, 'detected_from': 'question', 'status': 'probe'}])
             elif name == 'mobile app':
                 probe = dataclasses.replace(contract, product_family='mobile_app')
-            res = F.assess(probe)
+            res = F.assess(probe, _TURN_ACCOUNT.get())
             hit = [f for f in res.findings if name.split()[0] in f.item or (name == 'mobile app' and 'family' in f.item)
                    or (name == 'images' and False)]
             if name == 'publishing':

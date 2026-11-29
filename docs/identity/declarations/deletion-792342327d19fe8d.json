@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/planning/feasibility.py",
+ "deleted_sha256": "3834bec0e1c12e7868eb4f9644d7dee2b9f0f50118b3803323eb25c11ed7175c",
+ "reason": "F1 (pre-merge review of #570, 2026-11-28): assess() takes the account and asks output_profile.executable_for(account_id) instead of the unconditional EXECUTABLE set (signature and the one membership test rewritten; the EXECUTABLE import stays). With the rollout closed to the account the answer is exactly main's: UNSUPPORTED, 'no verified execution engine for this product family yet'.",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

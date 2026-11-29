@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_planner_rollout.py",
+ "line_sha256": "7eda56c5a56c4230dd3f2ea7171f822c4d7d96e741108ceb3935f4c11842e5df",
+ "count": 2,
+ "reason": "F1/F2 (pre-merge review of #570): the admission and the rollout-gate tests import the app (investor_app), which needs fastapi; they skip where it is not installed (a bare container), as tests/test_media_reading_128.py does for the same import. v24-ci installs it and runs them; the file is new, so no check that ran before is skipped by this.",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

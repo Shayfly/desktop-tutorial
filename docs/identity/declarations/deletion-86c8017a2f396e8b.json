@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/identity_declared.py",
+ "deleted_sha256": "83f9ba467b9154630192956371b66b06c9862a651ba1d09212fc4564233a2712",
+ "reason": "570 option 1 (the owner, 2026-11-28): identity_declared learns the source_only kind. Three lines are rewritten, none removed in effect: the CLI paragraph of the docstring gains the source_only paragraph before it, duplicates() gains a keys set on its first line ('seen, dup = set(), []' -> 'seen, dup, keys = set(), [], set()'), and problems() returns after the kind checks. Every earlier rule (exact sets, signature, to_digest uniqueness, revert) is unchanged; the 20 existing controls still pass. | F4 (pre-merge review of #570, 2026-11-28): the duplicates() locals line, the two print lines of main() and the module docstring paragraph are rewritten for the content binding of a source_only entry (print without the content hashes; the key of 'declared once' now includes the path sets and the content). No rule is removed; the entry is bound to MORE.",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

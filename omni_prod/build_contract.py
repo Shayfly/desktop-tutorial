@@ -163,6 +163,10 @@ class BuildContract:
     persistence: str = ""                    # "none" | "records" | "stale"
     persistence_source: str = ""             # "customer" | "keyword"
     storing_capabilities: tuple[str, ...] = ()
+    # The output family the customer approved when it is one the rollout gates (a game; intake.families.ROLLOUT_GATED),
+    # read from the approved prompt's own block. `product_family` stays the WEB infrastructure profile key. Empty for every
+    # other contract, and then left out of to_dict so their stored fingerprints still verify.
+    output_family: str = ""
 
     def __post_init__(self) -> None:
         if not self.id.strip() or not self.project_id.strip():
@@ -225,6 +229,8 @@ class BuildContract:
         }
         if self.persistence:
             data.update(persistence_fields(self))
+        if self.output_family:
+            data["output_family"] = self.output_family
         if include_fingerprint:
             data["contract_fingerprint"] = self.contract_fingerprint
         return data
@@ -280,6 +286,7 @@ class BuildContract:
             persistence=str(data.get("persistence", "")),
             persistence_source=str(data.get("persistence_source", "")),
             storing_capabilities=tuple(str(x) for x in data.get("storing_capabilities", ())),
+            output_family=str(data.get("output_family", "")),
             skills_registry_version=str(data["skills_registry_version"]),
             agents_registry_version=str(data["agents_registry_version"]),
             created_at=str(data["created_at"]),
