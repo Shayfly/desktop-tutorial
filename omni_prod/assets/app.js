@@ -1146,7 +1146,12 @@ function renderProfile() {
   $('profileName').value = S.me.display_name || '';
   sel.value = S.me.preferred_lang || '';
   $('profileBusiness').value = S.me.business_name || '';
-  $('profilePrompt').hidden = Boolean(S.me.display_name) || profileAsked();
+  syncProfilePrompt();
+}
+/* The prompt shows where the customer is not inside a project (the welcome, an empty workspace): it takes room from the chat
+   column, and an open conversation (a build card, its buttons) must keep all of it. Called from renderProfile and renderChat. */
+function syncProfilePrompt() {
+  $('profilePrompt').hidden = !S.me || Boolean(S.me.display_name) || Boolean(S.projectId) || profileAsked();
 }
 async function saveProfile(fields, msg) {
   msg.className = 'msg'; msg.textContent = '';
@@ -3058,6 +3063,7 @@ function buildCard() {
 }
 function renderChat() {
   const box = $('thread'); if (!box) return;
+  syncProfilePrompt();
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
   const kids = [];
   if (S.projectId && S.chat && S.chat.history && S.chat.history.has_older && S.chat.history.before != null)

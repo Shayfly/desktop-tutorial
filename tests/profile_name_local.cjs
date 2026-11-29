@@ -24,7 +24,7 @@ const scriptMutations = {
   // an account is made without a name
   name_not_required: ["if (kind === 'register' && !displayName) return;", ''],
   // the prompt for an account without a name never shows
-  prompt_never_shown: ["$('profilePrompt').hidden = Boolean(S.me.display_name) || profileAsked();", "$('profilePrompt').hidden = true;"],
+  prompt_never_shown: ["$('profilePrompt').hidden = !S.me || Boolean(S.me.display_name) || Boolean(S.projectId) || profileAsked();", "$('profilePrompt').hidden = true;"],
   // "later" is forgotten, so the prompt comes back on every visit
   later_forgotten: ["try { localStorage.setItem(PROFILE_ASKED(S.me.id), '1'); } catch { /* asked again next time: harmless */ }", ''],
   // the name is put into the page as markup
@@ -123,6 +123,9 @@ function runMutations() {
       assert.equal(await page.locator('#profilePrompt').isVisible(), true, 'an account with no name is asked for it');
       assert.equal(await page.locator('#workspaceView').isVisible(), true, 'the prompt does not block the workspace');
       assert.deepEqual(await meFields(page), { n: null, l: null, b: null }, 'no name is invented');
+      assert.equal(await page.evaluate(() => { S.projectId = 'p_open'; syncProfilePrompt(); const hidden = $('profilePrompt').hidden; S.projectId = ''; syncProfilePrompt(); return hidden; }), true,
+        'inside an open project the prompt takes no room from the conversation');
+      assert.equal(await page.locator('#profilePrompt').isVisible(), true);
       await page.locator('#profilePromptName').fill('   ');
       await page.locator('#profilePromptSave').click();
       assert.match(await page.locator('#profilePromptMsg').innerText(), /שם פרטי/, 'an empty name is refused in words');
