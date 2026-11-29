@@ -34,7 +34,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 BRIEFS = Path(__file__).with_name('selftest_briefs.json')
 SCHEMA = 'omni_prod.selftest_briefs/1'
-ARTIFACT = 'nightly-selftest-result'
+ARTIFACT = 'nightly-selftest-result'          # the workflow uploads `<ARTIFACT>-<run_id>-<run_attempt>`
+MAX_ARTIFACT_PAGES = 30
 
 # The owner's decision of 2026-11-29 ("once a day, ~6 builds, one per output type, estimated up to ~$12/day; the
 # existing $2-per-build cap stays"). Code, not configuration: changing a cap is a reviewed change.
@@ -172,20 +173,24 @@ def fetch_records(repo: str, token: str, day: date, get=_get) -> list[dict]:
     if not token or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo or ''):
         raise SelftestError('the daily cap cannot be checked: GITHUB_TOKEN and GITHUB_REPOSITORY are required')
     records: list[dict] = []
-    for page in range(1, 11):
-        query = urlencode({'name': ARTIFACT, 'per_page': 100, 'page': page})
+    for page in range(1, MAX_ARTIFACT_PAGES + 1):
+        query = urlencode({'per_page': 100, 'page': page})
         rows = json.loads(get(f'https://api.github.com/repos/{repo}/actions/artifacts?{query}', token))['artifacts']
         for art in rows:
+            name = str(art.get('name', ''))
             if art.get('expired') or str(art.get('created_at', ''))[:10] != day.isoformat():
+                continue
+            if name != ARTIFACT and not name.startswith(ARTIFACT + '-'):   # one artifact per run attempt: ALL attempts count
                 continue
             blob = zipfile.ZipFile(io.BytesIO(get(art['archive_download_url'], token)))
             names = [n for n in blob.namelist() if n.endswith('result.json')]
             if len(names) != 1:
                 raise SelftestError(f'artifact {art.get("id")} holds {len(names)} result.json files, not one')
             records.append(json.loads(blob.read(names[0])))
-        if len(rows) < 100:
+        # newest first: once a row is older than `day`, every later row is too
+        if len(rows) < 100 or any(str(a.get('created_at', ''))[:10] < day.isoformat() for a in rows):
             return records
-    raise SelftestError('more than 1000 selftest artifacts today: refusing to guess what was spent')
+    raise SelftestError(f'the selftest artifacts of today were not reached within {MAX_ARTIFACT_PAGES} pages: refusing to guess what was spent')
 
 
 # ---- what happened --------------------------------------------------------------------------------------------

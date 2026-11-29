@@ -63,8 +63,13 @@ jobs:
       contents: read
       actions: read                         # reads today's nightly-selftest-result artifacts: the daily cap's ledger
     steps:
+      # The persisted workspace of this runner (/home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial) holds
+      # the worker's gitignored .env, and `git clean -ffdx` of a checkout into it deletes it (db-identity.yml:28-29). So
+      # the module is checked out into a NESTED repository (path: selftest-src); checkout cleans only that one, never
+      # the workspace root. docker compose runs from the persisted workspace, exactly as the `rehearsal` job does.
       - uses: actions/checkout@v5
         with:
+          path: selftest-src
           persist-credentials: false
       # The step name is the one critical-path freshness tracks for 'Golden rehearsal' (scripts/check_critical_path_freshness.py):
       # a night on which every build is ready is a proof that the rehearsal path ran; a red night is not.
@@ -75,17 +80,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail                  # every exit code below is taken explicitly (&& rc=0 || rc=$?)
+          SRC="$GITHUB_WORKSPACE/selftest-src"                  # the nested checkout; the workspace root and its .env are never touched
           STATE="$RUNNER_TEMP/selftest"; rm -rf "$STATE"; mkdir -p "$STATE"
           # The python of the self-test (briefs, cap, results) is stdlib only: the host's, else the pinned slim image.
           if command -v python3 >/dev/null; then PYRUN=(python3); else
-            PYRUN=(docker run --rm -e GITHUB_REPOSITORY -e GITHUB_TOKEN -v "$GITHUB_WORKSPACE:/w" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w /w python:3.11-slim python); fi
-          st() { ( cd "$GITHUB_WORKSPACE" && "${PYRUN[@]}" -m omni_prod.nightly_selftest "$@" ); }
+            PYRUN=(docker run --rm -e GITHUB_REPOSITORY -e GITHUB_TOKEN -v "$SRC:/w" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w /w python:3.11-slim python); fi
+          st() { ( cd "$SRC" && "${PYRUN[@]}" -m omni_prod.nightly_selftest "$@" ); }
           st plan --state "$STATE" > "$STATE/plan.out" && prc=0 || prc=$?
           cat "$STATE/plan.out"
           if [ "$prc" -ne 0 ]; then echo "::error title=selftest::the plan failed; no build was started"; exit 1; fi
           n=$(tail -n1 "$STATE/plan.out"); . "$STATE/limits.env"
           overall=0
-          cd "$GITHUB_WORKSPACE/infra/worker-host"           # docker compose reads the worker service from here, as the rehearsal does
+          cd /home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial/infra/worker-host   # the worker's own compose and .env, as the rehearsal does
           for i in $(seq 1 "$n"); do
             kind=$(cat "$STATE/$i.kind")
             st gate --state "$STATE" && grc=0 || grc=$?
@@ -107,7 +113,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: nightly-selftest-result
+          name: nightly-selftest-result-${{ github.run_id }}-${{ github.run_attempt }}   # unique per attempt: a re-run's spend reaches the ledger
           path: ${{ runner.temp }}/selftest/result.json
           if-no-files-found: warn
           retention-days: 30

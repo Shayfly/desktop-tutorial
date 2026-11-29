@@ -112,9 +112,9 @@ class Cap(unittest.TestCase):
         with zipfile.ZipFile(blob, 'w') as z:
             z.writestr('result.json', json.dumps({'date': DAY.isoformat(), 'builds': [{'cost_usd': '3'}]}))
         arts = {'artifacts': [
-            {'id': 1, 'expired': False, 'created_at': '2026-11-29T01:30:00Z', 'archive_download_url': 'https://x/1'},
-            {'id': 2, 'expired': False, 'created_at': '2026-11-28T01:30:00Z', 'archive_download_url': 'https://x/2'},
-            {'id': 3, 'expired': True, 'created_at': '2026-11-29T02:30:00Z', 'archive_download_url': 'https://x/3'}]}
+            {'id': 1, 'name': 'nightly-selftest-result-1-1', 'expired': False, 'created_at': '2026-11-29T01:30:00Z', 'archive_download_url': 'https://x/1'},
+            {'id': 2, 'name': 'nightly-selftest-result-1-1', 'expired': False, 'created_at': '2026-11-28T01:30:00Z', 'archive_download_url': 'https://x/2'},
+            {'id': 3, 'name': 'nightly-selftest-result-1-1', 'expired': True, 'created_at': '2026-11-29T02:30:00Z', 'archive_download_url': 'https://x/3'}]}
 
         def get(url, token):
             return json.dumps(arts).encode() if 'artifacts?' in url else blob.getvalue()
@@ -127,6 +127,37 @@ class Cap(unittest.TestCase):
             N.fetch_records('o/r', 'tok', DAY, get=broken)
         with self.assertRaises(N.SelftestError):
             N.fetch_records('o/r', '', DAY, get=get)
+
+    def test_every_attempt_of_the_day_counts_and_other_artifacts_do_not(self):
+        def zipped(cost):
+            blob = io.BytesIO()
+            with zipfile.ZipFile(blob, 'w') as z:
+                z.writestr('result.json', json.dumps({'date': DAY.isoformat(), 'builds': [{'cost_usd': cost}]}))
+            return blob.getvalue()
+        arts = {'artifacts': [
+            {'id': 1, 'name': 'nightly-selftest-result-100-1', 'expired': False, 'created_at': '2026-11-29T01:30:00Z', 'archive_download_url': 'https://x/1'},
+            {'id': 2, 'name': 'nightly-selftest-result-100-2', 'expired': False, 'created_at': '2026-11-29T03:30:00Z', 'archive_download_url': 'https://x/2'},
+            {'id': 3, 'name': 'system-map', 'expired': False, 'created_at': '2026-11-29T03:30:00Z', 'archive_download_url': 'https://x/3'},
+            {'id': 4, 'name': 'nightly-selftest-resultX', 'expired': False, 'created_at': '2026-11-29T03:30:00Z', 'archive_download_url': 'https://x/4'}]}
+        payload = {'https://x/1': zipped('3'), 'https://x/2': zipped('4')}
+
+        def get(url, token):
+            return json.dumps(arts).encode() if 'artifacts?' in url else payload[url]
+        self.assertEqual(N.spent_on(DAY, N.fetch_records('o/r', 'tok', DAY, get=get)), Decimal('7'))
+
+    def test_the_ledger_pages_past_other_workflows_artifacts_until_the_day_ends(self):
+        def row(i, day):
+            return {'id': i, 'name': 'other', 'expired': False, 'created_at': f'{day}T01:00:00Z', 'archive_download_url': f'https://x/{i}'}
+        pages = {'1': [row(i, '2026-11-29') for i in range(100)],
+                 '2': [row(100 + i, '2026-11-29') for i in range(99)] + [row(999, '2026-11-28')]}
+        calls = []
+
+        def get(url, token):
+            page = re.search(r'[?&]page=(\d+)', url).group(1)
+            calls.append(page)
+            return json.dumps({'artifacts': pages[page]}).encode()
+        self.assertEqual(N.fetch_records('o/r', 'tok', DAY, get=get), [])
+        self.assertEqual(calls, ['1', '2'])
 
 
 class Results(unittest.TestCase):
@@ -312,6 +343,23 @@ class Workflow(unittest.TestCase):
     def test_the_single_prompt_rehearsal_does_not_run_on_a_schedule(self):
         self.assertIn("inputs.nightly_selftest == ''", self.wf['jobs']['rehearsal']['if'])
         self.assertIn('workflow_dispatch', self.wf['jobs']['rehearsal']['if'])
+
+    def test_the_artifact_name_is_unique_per_run_attempt(self):
+        up = [s for s in self.wf['jobs']['nightly-selftest']['steps'] if str(s.get('uses', '')).startswith('actions/upload-artifact')]
+        self.assertEqual(len(up), 1)
+        name = up[0]['with']['name']
+        self.assertTrue(name.startswith(N.ARTIFACT + '-'))
+        self.assertIn('github.run_id', name)
+        self.assertIn('github.run_attempt', name)
+
+    def test_the_nightly_job_never_checks_out_into_the_workers_persisted_workspace(self):
+        steps = self.wf['jobs']['nightly-selftest']['steps']
+        checkout = next(s for s in steps if str(s.get('uses', '')).startswith('actions/checkout'))
+        self.assertEqual(checkout['with']['path'], 'selftest-src')
+        script = next(s['run'] for s in steps if s.get('name') == 'Rehearse one build')
+        self.assertIn('cd "$SRC"', script)
+        self.assertNotIn('GITHUB_WORKSPACE:/w', script)
+        self.assertIn('/home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial/infra/worker-host', script)
 
     def test_the_cap_numbers_are_in_one_place(self):
         script = WORKFLOW.read_text(encoding='utf-8')

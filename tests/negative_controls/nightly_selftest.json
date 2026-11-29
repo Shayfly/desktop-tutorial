@@ -4,7 +4,8 @@
     "omni_prod/nightly_selftest.py",
     "omni_prod/selftest_briefs.json",
     ".github/workflows/golden-rehearsal.yml",
-    "tests/test_nightly_selftest.py"
+    "tests/test_nightly_selftest.py",
+    "tests/test_worker_runner_checkout_safe.py"
   ],
   "controls": [
     {
@@ -182,6 +183,61 @@
       ],
       "expect_failed": [
         "test_a_failed_build_fails_the_run"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "the nightly job checks out into the worker's persisted workspace (git clean deletes its .env)",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "          path: selftest-src\n",
+          "new": "          # NEGATIVE CONTROL: no path\n"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py",
+        "tests/test_worker_runner_checkout_safe.py"
+      ],
+      "expect_failed": [
+        "test_no_job_on_the_worker_runner_checks_out_into_the_persisted_workspace_unprotected",
+        "test_the_nightly_selftest_is_covered",
+        "test_the_nightly_job_never_checks_out_into_the_workers_persisted_workspace"
+      ]
+    },
+    {
+      "id": "NC12",
+      "what": "the artifact name is the same for every attempt of a run (a re-run overwrites or loses its spend)",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "nightly-selftest-result-${{ github.run_id }}-${{ github.run_attempt }}",
+          "new": "nightly-selftest-result"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_the_artifact_name_is_unique_per_run_attempt"
+      ]
+    },
+    {
+      "id": "NC13",
+      "what": "the ledger reads only the artifacts named exactly like the base name: attempts are missed",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "if name != ARTIFACT and not name.startswith(ARTIFACT + '-'):",
+          "new": "if name != ARTIFACT:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_every_attempt_of_the_day_counts_and_other_artifacts_do_not",
+        "test_the_ledger_is_read_from_todays_artifacts_and_an_unreadable_one_raises"
       ]
     }
   ]
