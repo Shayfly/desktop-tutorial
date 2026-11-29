@@ -19,8 +19,8 @@ spec.loader.exec_module(C)
 def copy():
     tmp = Path(tempfile.mkdtemp())
     (tmp / '.github' / 'workflows').mkdir(parents=True)
-    for name in ('intake-budget-pg.yml', 'v24-ci.yml'):
-        shutil.copy(ROOT / '.github' / 'workflows' / name, tmp / '.github' / 'workflows' / name)
+    for src in (ROOT / '.github' / 'workflows').glob('*.yml'):    # every workflow: the browser jobs are checked too (warehouse 140)
+        shutil.copy(src, tmp / '.github' / 'workflows' / src.name)
     shutil.copytree(ROOT / 'tests', tmp / 'tests', ignore=shutil.ignore_patterns('__pycache__'))
     return tmp
 
@@ -85,3 +85,44 @@ class TheCheckCatches(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+GATED = ("import os, unittest\nHAVE_BROWSER = bool(os.environ.get('OMNI_CHROMIUM'))\n\n"
+         "@unittest.skipUnless(HAVE_BROWSER, 'needs Chromium')\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n")
+
+
+class TheBrowserTestsRunSomewhere(unittest.TestCase):
+    """Warehouse 140 (2026-11-29): tests/test_visual_qa.py skipped in v24-ci and was run by no browser job (it was named only
+    in a comment). A test file that skips without Chromium must be run by a workflow that installs it, or be listed."""
+
+    def setUp(self):
+        self.root = copy()
+        (self.root / 'tests' / 'test_new_visual.py').write_text(GATED)
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_a_chromium_gated_file_no_browser_job_runs_fails(self):
+        found = C.problems(self.root)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('tests/test_new_visual.py skips without Chromium', found[0])
+
+    def test_naming_it_only_in_a_comment_does_not_run_it(self):
+        wf = self.root / '.github' / 'workflows' / 'browser-python.yml'
+        wf.write_text(wf.read_text(encoding='utf-8') + '\n          # tests/test_new_visual.py\n', encoding='utf-8')
+        self.assertIn('tests/test_new_visual.py skips without Chromium', ' '.join(C.problems(self.root)))
+
+    def test_a_pytest_line_of_a_browser_job_runs_it(self):
+        wf = self.root / '.github' / 'workflows' / 'browser-python.yml'
+        text = wf.read_text(encoding='utf-8').replace('--junitxml=visualqa.xml tests/test_visual_qa.py', '--junitxml=visualqa.xml tests/test_visual_qa.py tests/test_new_visual.py', 1)
+        wf.write_text(text, encoding='utf-8')
+        self.assertEqual(C.problems(self.root), [])
+
+    def test_a_named_gap_with_a_reason_is_accepted(self):
+        (self.root / 'tests' / 'browser_not_yet_run.txt').write_text(
+            (ROOT / 'tests' / 'browser_not_yet_run.txt').read_text(encoding='utf-8')
+            + 'tests/test_new_visual.py  # no job yet\n', encoding='utf-8')
+        self.assertEqual(C.problems(self.root), [])
+
+    def test_the_visual_qa_tests_are_run_by_a_browser_job_on_the_real_repository(self):
+        self.assertIn('tests/test_visual_qa.py', C.browser_run_text(ROOT / '.github' / 'workflows'))

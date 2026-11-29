@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_test_coverage.py",
+ "deleted_sha256": "34571e575d4209d0b1b125a7a8b20a7b401cb32d9aa8b66f27b4271f6e7edc88",
+ "reason": "WH-140: copy() in the coverage test copies every workflow instead of two names, so the browser jobs are seen too; no assertion removed",
+ "pr": "wave1-a-nc-tooling",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it strengthens the checks that prove every fix (a control whose test already fails without the mutation, a control that cannot run in v24-ci, and a browser test no job ran now fail loudly), and it adds no weakening."
+}

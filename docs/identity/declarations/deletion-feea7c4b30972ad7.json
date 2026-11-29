@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/run_negative_controls.py",
+ "deleted_sha256": "27a40ac25c0b80ed2cda787d9e56c9ca56433ea40d6ebaca440e46d52f6ed462",
+ "reason": "WH-139/161/162: the runner's temp dir, process environment and cleanup lines are rewritten (tmp via _new_tmp with a pid marker; the process environment is built once before the baseline run instead of after the mutation); no check removed",
+ "pr": "wave1-a-nc-tooling",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it strengthens the checks that prove every fix (a control whose test already fails without the mutation, a control that cannot run in v24-ci, and a browser test no job ran now fail loudly), and it adds no weakening."
+}
