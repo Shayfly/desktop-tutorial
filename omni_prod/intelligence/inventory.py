@@ -252,6 +252,10 @@ GAPS = (
     {'capability': '3d.generate', 'state': 'NOT_CONNECTED',
      'note': 'no 3D model in the Google/OpenAI catalogs read 2026-10-11; Replicate models vary by licence: founder decision'},
     {'capability': 'media.sfx.generate', 'state': 'NOT_CONNECTED', 'note': 'no provider selected'},
+    {'capability': 'media.music.generate', 'state': 'NOT_CONNECTED',
+     'note': 'provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)'},
+    {'capability': 'media.video.generate', 'state': 'NOT_CONNECTED',
+     'note': 'provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)'},
     {'capability': 'review.independent_provider', 'state': 'BLOCKED',
      'note': 'needs a second provider with credit (OpenAI or Anthropic); same-model review is not independent'},
 )

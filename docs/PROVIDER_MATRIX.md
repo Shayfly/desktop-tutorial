@@ -65,6 +65,8 @@ Summary: 26 entries · credential {'CREDENTIAL_PRESENT': 16, 'CREDENTIAL_UNKNOWN
 
 - `3d.generate`: NOT_CONNECTED — no 3D model in the Google/OpenAI catalogs read 2026-10-11; Replicate models vary by licence: founder decision
 - `media.sfx.generate`: NOT_CONNECTED — no provider selected
+- `media.music.generate`: NOT_CONNECTED — provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)
+- `media.video.generate`: NOT_CONNECTED — provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)
 - `review.independent_provider`: BLOCKED — needs a second provider with credit (OpenAI or Anthropic); same-model review is not independent
 
 ## Evidence
