@@ -19,8 +19,7 @@
     "tests/test_browser_probe_diagnostics.py::TheFailureCarriesTheProbesOwnOutput"
    ],
    "expect_failed": [
-    "test_a_failed_process_and_a_malformed_result_carry_it_too",
-    "test_no_result_names_the_exit_code_the_time_and_the_last_stderr_line"
+    "test_a_failed_process_and_a_malformed_result_carry_it_too"
    ]
   },
   {
@@ -38,6 +37,7 @@
    ],
    "expect_failed": [
     "test_a_failed_process_and_a_malformed_result_carry_it_too",
+    "test_no_result_names_the_exit_code_the_time_and_the_last_stderr_line",
     "test_the_evidence_keeps_the_last_40_lines_of_stderr_and_of_stdout"
    ]
   },
@@ -138,12 +138,17 @@
   },
   {
    "id": "NC8",
-   "what": "a probe that dies leaves the product listening: the next probe on that port reads a stale page",
+   "what": "a probe that dies on an exception leaves the product listening (no atexit hook, no terminate in the crash handler): the next probe on that port reads a stale page",
    "mutations": [
     {
      "file": "omni_prod/browser_probe.py",
      "old": "import atexit; atexit.register(srv.terminate)",
      "new": "pass"
+    },
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "  crash(exc)\n  srv.terminate()\n",
+     "new": "  crash(exc)\n"
     }
    ],
    "targets": [
@@ -417,6 +422,26 @@
    ],
    "expect_failed": [
     "test_each_spec_has_its_own_limit_above_its_measured_time"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a probe that dies before its try block (the playwright import) leaves the product listening: only the atexit hook stops it",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "import atexit; atexit.register(srv.terminate)",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_a_probe_that_dies_before_its_try_block_does_not_leave_the_product_listening"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

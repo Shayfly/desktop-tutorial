@@ -43,7 +43,7 @@ class _Inner:
 
 
 def _run(result):
-    ex = BrowserFlowExecutor(_Inner(result))
+    ex = BrowserFlowExecutor(_Inner(result), sleep=lambda s: None)
     report = ex.execute(repository={}, spec=None)
     return ex, report, report.failures[0]
 
@@ -340,6 +340,20 @@ class TheProbeJudgesTheProductItself(unittest.TestCase):
         self.assertIn("left the product's origin", r.stderr)
         self.assertIn(f'http://127.0.0.1:{p2}/', r.stderr)
         self.assertEqual([x['kind'] for x in out['findings']], ['left_origin'])
+
+    def test_a_probe_that_dies_before_its_try_block_does_not_leave_the_product_listening(self):
+        # the playwright import sits between the product's start and the probe's try block: an exception there reaches
+        # neither the crash handler's srv.terminate() nor exit 4's, so only the atexit hook stops the product
+        broken = PROBE.replace('from playwright.sync_api import sync_playwright', 'raise ImportError("no playwright")', 1)
+        self.assertNotEqual(broken, PROBE)
+        port = _free_port()
+        r = TheProbeDoesNotWaitForAThirdParty._run_probe(self, broken, lambda app: app, port)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('no playwright', r.stderr)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and _listening(port):
+            time.sleep(0.2)
+        self.assertFalse(_listening(port), f'the product still listens on {port} after the probe died: {r.stderr[-400:]}')
 
     ROOT_PAGE = '<html><body><p>home</p></body></html>'
 
