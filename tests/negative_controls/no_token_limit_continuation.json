@@ -145,6 +145,23 @@
    "expect_failed": [
     "test_continuations_do_not_count_toward_the_call_limit"
    ]
+  },
+  {
+   "id": "NC9",
+   "what": "the model maximum is authorized above the budget that is left (the quote no longer covers the worst case)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if cost > left > 0 and out_price > 0:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_output_continuation.py"
+   ],
+   "expect_failed": [
+    "test_a_route_is_never_authorized_above_the_budget_that_is_left"
+   ]
   }
  ]
 }

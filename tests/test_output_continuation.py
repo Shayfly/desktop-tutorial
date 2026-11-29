@@ -152,3 +152,12 @@ def test_continuations_do_not_count_toward_the_call_limit():
     assert gw.complete_json(system='s', user='u', call_id='two') == {'b': 1}      # the second original call (limit 2)
     with pytest.raises(Exception, match='call limit exceeded'):                   # a third original call is the limit
         gw.complete_json(system='s', user='u', call_id='three')
+
+
+def test_a_route_is_never_authorized_above_the_budget_that_is_left():
+    """A conversation turn is reserved by its quote: asking for the model maximum must not make the worst case exceed
+    it. The output is the largest allowance the budget covers, never below what the call site asked."""
+    gw = routed(Wire([]), budget='0.0015')              # the model maximum (2000 out) alone would cost ~$0.004
+    (route, kw, _), = gw.ranked_routes({'system': 's', 'user': 'u', 'max_tokens': 500})
+    assert route.max_estimated_cost_usd <= Decimal('0.0015')
+    assert 500 <= kw['max_tokens'] < 2000
