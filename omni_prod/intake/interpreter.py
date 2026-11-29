@@ -428,6 +428,51 @@ def _bound_applied(kind: str, note: str, lang: str, dropped: list, notices: list
         notices.append({'kind': kind, 'message': _NOTICE[kind]['he' if lang == 'he' else 'en']})
 
 
+# ------------------------------------------------------------- the reply is for the customer (2026-11-29, 18:57Z)
+# Production, a barbershop brief of about 700 characters: the model's reply PARSED and passed every check, and it held its
+# own reasoning inside the Hebrew question ("5. * `product_family`: "website" (or "web_app" ... let's use `website` ...
+# Hair האם זה אתר תוכן בלבד ..."). A denylist of known leaks cannot see free reasoning, so a reply is accepted only when it
+# POSITIVELY reads as words to the customer. One function, used by validate_model_output, which every path that accepts a
+# model's reply goes through (the direct gateway, the reserved worker, a salvaged reply).
+_URL_OR_EMAIL = re.compile(r'(?:https?://|www\.)\S+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b', re.I)
+_BACKTICKED = re.compile(r'`[^`\n]*`')
+_SNAKE_ID = re.compile(r'\b[a-z]+(?:_[a-z0-9]+)+\b')                     # product_family, required_next, web_app
+_DOTTED_KEY = re.compile(r'\b(?:integration|media|target|ai|context)\.[a-z_][a-z_.]*\b')
+_INTERNAL_WORDS = re.compile(r'\b(?:proposals|semantic_decisions?|delegate_rest|still_open|expert_checklist|ask_next|'
+                             r'required_next|asked_with_buttons|json|envelope|evidence quote)\b', re.I)
+_LIST_OR_MARKUP = re.compile(r'(?m)^\s*(?:[*\u2022]|-|\d+[.)])\s+\S|\*\*|(?:^|\s)\d+\.\s+[*`\-]|\s\*\s+[`"A-Za-z]|^#{1,6}\s')
+_REASONING = re.compile(r"\blet'?s\b|\blet me (?:check|think|see|draft|write|re)|\bwait,|\?\s*(?:Yes|No)\b|(?m:^\s*(?:Yes|No)\.\s*$)|"
+                        r"generating json|\bconstraints?\b|\bchecklist\b|\bokay,|\bso (?:we|I)\b", re.I)
+_INLINE_NUMBERED = re.compile(r'(?:^|\s)\d{1,2}[.)]\s+\S')                  # "1. name 2. phone": a checklist in one line
+_LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z'\-]*")
+_ANY_WORD = re.compile(r"[A-Za-z\u05d0-\u05ea][A-Za-z\u05d0-\u05ea'\u05f3\u05f4\"\-]*")
+LATIN_RUN_MAX = 4          # five Latin words in a row is an English sentence, not a brand name ("Google Business Profile")
+LATIN_SHARE_MAX = 0.25     # of the words of a Hebrew reply (brand names, a URL and an email are not counted)
+LATIN_SHARE_FROM = 6       # ... judged only from this many Latin words
+
+
+def reply_problem(reply: str, lang: str) -> str | None:
+    """None when `reply` reads as words to the customer; otherwise the first reason it does not: 'internal_key' (a
+    backticked identifier, a field or registry name), 'list_or_reasoning_marker' (a markdown list, a numbered item, "let's",
+    "Yes."), or 'wrong_language' (a Hebrew conversation whose reply is mostly Latin words). Brand names, URLs and emails are
+    allowed. The customer's own words are not checked here: only what the model wrote to them."""
+    text = _URL_OR_EMAIL.sub(' ', reply or '')
+    if _BACKTICKED.search(text) or _SNAKE_ID.search(text) or _DOTTED_KEY.search(text) or _INTERNAL_WORDS.search(text):
+        return 'internal_key'
+    if _LIST_OR_MARKUP.search(text) or _REASONING.search(text) or len(_INLINE_NUMBERED.findall(text)) >= 2:
+        return 'list_or_reasoning_marker'
+    if lang == 'he':
+        words = _ANY_WORD.findall(text)
+        latin = [w for w in words if _LATIN_WORD.fullmatch(w)]
+        run = longest = 0
+        for w in _ANY_WORD.findall(text):
+            run = run + 1 if _LATIN_WORD.fullmatch(w) else 0
+            longest = max(longest, run)
+        if longest > LATIN_RUN_MAX or (len(latin) >= LATIN_SHARE_FROM and len(latin) / max(len(words), 1) > LATIN_SHARE_MAX):
+            return 'wrong_language'
+    return None
+
+
 def validate_model_output(raw, message: str) -> tuple[Interpretation | None, list[str]]:
     """Strict type/size validation of untrusted model JSON. Anything not exactly
     as specified is dropped (or the whole output rejected); nothing is coerced."""
@@ -508,6 +553,11 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
                        f'{MAX_REPLY_CHARS})', lang, dropped, notices)
         said = next(n['message'] for n in notices if n['kind'] == 'reply_cut')
         reply = reply.rstrip() + '\n' + said                           # said where it was cut, in the reply itself
+    problem = reply_problem(reply, lang) if reply.strip() else None
+    if problem:                  # the reply is the customer's: reasoning or a schema inside it rejects the whole answer
+        import logging
+        logging.getLogger(__name__).warning('INTAKE_REPLY_REJECTED reason=%s chars=%s lang=%s', problem, len(reply), lang)
+        return None, dropped + [f'reply rejected: {problem}']
     semantic, semantic_drops = validate_decisions(raw.get('semantic_decisions', []), customer_text=message)
     dropped.extend(semantic_drops)
     return Interpretation(lang, family, props, delegate, reqs, 'model', dropped,
@@ -574,9 +624,9 @@ class ModelInterpreter:
             base.cost_usd, base.cost_state = (None if cost is None else str(cost)), m['cost_state']
             base.interpreter = 'deterministic (model call failed)' if m['contacted'] else base.interpreter
             return base
-        model, _ = validate_model_output(raw, message)
+        model, why = validate_model_output(raw, message)
         if model is None:
-            base.dropped.append('model output malformed; deterministic result used')
+            base.dropped.append('model output malformed; deterministic result used' + (f' ({why[-1]})' if why else ''))
             base.cost_usd, base.cost_state = (None if cost is None else str(cost)), m['cost_state']
             return base
         merged = merge(base, model, interpreter='model+deterministic', cost_usd=cost, cost_state=m['cost_state'])

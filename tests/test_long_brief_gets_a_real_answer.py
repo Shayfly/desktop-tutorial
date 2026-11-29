@@ -329,5 +329,75 @@ class ACutOrUnreadableAnswerKeepsItsMessage(unittest.TestCase):
                 self.assertTrue(text.startswith(HE[key][:20]), (key, text))
 
 
+
+# ------------------------------------------- the reply is for the customer (production 18:57Z, a barbershop brief)
+LEAKED_IN_REPLY = ('שפרטים אישיים מחייבים לחשוב מי רשאי לראות אותם. 5. * `product_family`: "website" (or "web_app" - since it '
+                   'has a booking form and interactive elements, website/web_app are both fine; let\'s use `website` or '
+                   '`web_app`. Hair האם זה אתר תוכן בלבד — מציג מידע, מחירים וקישורים, ולא שומר כלום מהמבקרים?')
+CHECKLIST_REPLY = ('ONLY JSON? Yes.\n    *   No markdown outside JSON? Yes.\n    *   Quotes exact? Yes.\n    *   Hebrew primary? Yes.\n'
+                   '    Everything is solid. Generating JSON.{\n  "language":')
+
+
+class TheReplyMustReadAsWordsToTheCustomer(unittest.TestCase):
+    def test_the_text_of_18_57_is_rejected_and_so_is_the_checklist_of_18_08(self):
+        from omni_prod.intake.interpreter import reply_problem
+        self.assertEqual(reply_problem(LEAKED_IN_REPLY, 'he'), 'internal_key')
+        self.assertIsNotNone(reply_problem(CHECKLIST_REPLY, 'he'))
+
+    def test_each_rule_alone(self):
+        from omni_prod.intake.interpreter import reply_problem
+        self.assertEqual(reply_problem('כדי להמשיך אני צריך לדעת את required_next של העסק. מה שם העסק?', 'he'), 'internal_key')
+        self.assertEqual(reply_problem('הבנתי את הבקשה.\n* מספרה\n* הזמנת תור\nמה שם העסק?', 'he'), 'list_or_reasoning_marker')
+        self.assertEqual(reply_problem('הבנתי. 1. שם העסק 2. טלפון. מה השם?', 'he'), 'list_or_reasoning_marker')
+        self.assertEqual(reply_problem('Please tell me the name of your business and the main phone number now', 'he'),
+                         'wrong_language')
+
+    def test_a_good_hebrew_reply_with_brands_urls_and_emails_is_accepted(self):
+        from omni_prod.intake.interpreter import reply_problem
+        for text in (SAID,
+                     'הבנתי: מספרה בחיפה עם הזמנת תור. אפשר לשלוח לנו הודעה ב-WhatsApp או ל-info@barber.co.il, או לראות https://example.com/a_b.',
+                     'האם הלקוחות מזמינים תור דרך Google Calendar או Instagram, Facebook, TikTok ו-WhatsApp?',
+                     'שם העסק הוא "Barber Shop Haifa" ואתם רוצים אתר בעברית. מה הטלפון הראשי?'):
+            with self.subTest(text=text[:25]):
+                self.assertIsNone(reply_problem(text, 'he'))
+        self.assertIsNone(reply_problem('Got it: a barbershop site with booking. How many chairs do you have?', 'en'))
+        self.assertIsNone(reply_problem('Yes. I will prepare the summary, and let me know if anything is missing.', 'en'))
+
+    def envelope(self, reply):
+        return dict(ENVELOPE, reply=reply)
+
+    def test_a_parsed_reply_with_reasoning_inside_is_not_accepted_on_the_normal_path(self):
+        from omni_prod.intake.interpreter import validate_model_output
+        for reply in (LEAKED_IN_REPLY, CHECKLIST_REPLY):
+            with self.assertLogs('omni_prod.intake.interpreter', 'WARNING') as logs:
+                model, why = validate_model_output(self.envelope(reply), BRIEF)
+            self.assertIsNone(model)
+            self.assertTrue(why[-1].startswith('reply rejected:'), why)
+            self.assertIn('INTAKE_REPLY_REJECTED', logs.output[0])
+
+    def test_through_the_real_gateway_the_customer_reads_model_garbled_and_never_the_reasoning(self):
+        venice = Said(models('gemini-3-5-flash-lite', 'claude-haiku-5-5'), json.dumps(self.envelope(LEAKED_IN_REPLY), ensure_ascii=False))
+        out = ModelInterpreter(gateway(venice)).interpret(BRIEF)
+        self.assertFalse(out.interpreter.startswith('model'), out.interpreter)
+        self.assertTrue(any(n.startswith('model output malformed') and 'internal_key' in n for n in out.dropped), out.dropped)
+
+        class Same(Scripted):
+            def interpret(self, message, brief=None):
+                return out
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1', 'OMNI_INTAKE_MODEL': '1'}), \
+                self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            text = R._Supervisor(Same()).turn(project_id='r', account_id='a', message=BRIEF, lang='he').reply
+        self.assertTrue(text.startswith(HE['model_garbled'][:20]), text)
+        for leaked in ('product_family', 'web_app', "let's", '`'):
+            self.assertNotIn(leaked, text)
+
+    def test_a_salvaged_reply_goes_through_the_same_guard(self):
+        listed = '{"language":"he","reply":"הבנתי את הבקשה לאתר מספרה.\\n* הזמנת תור\\n* מחירון\\nמה שם העסק?","proposals":[{"field":"scr'
+        with self.assertLogs('omni_prod.intake.reservation_worker', 'ERROR'):
+            self.assertIsNone(W.raw_from_failed_output(V.VeniceOutputTruncated('cut', text=listed), 'irs_s'))
+        fine = '{"language":"he","reply":"' + SAID + '","proposals":[{"field":"scr'
+        self.assertEqual(W.raw_from_failed_output(V.VeniceOutputTruncated('cut', text=fine), 'irs_s')['reply'], SAID)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,0 +1,95 @@
+{
+ "pr": "long-brief-real-answer-guard",
+ "controls": [
+  {
+   "id": "NC13",
+   "what": "rule (a) is off: internal keys and backticked identifiers in a reply are accepted (production 18:57Z)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if _BACKTICKED.search(text) or _SNAKE_ID.search(text) or _DOTTED_KEY.search(text) or _INTERNAL_WORDS.search(text):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_alone",
+    "test_the_text_of_18_57_is_rejected_and_so_is_the_checklist_of_18_08",
+    "test_through_the_real_gateway_the_customer_reads_model_garbled_and_never_the_reasoning"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "rule (b) is off: markdown lists, numbered items and reasoning words in a reply are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if _LIST_OR_MARKUP.search(text) or _REASONING.search(text) or len(_INLINE_NUMBERED.findall(text)) >= 2:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_salvaged_reply_goes_through_the_same_guard",
+    "test_each_rule_alone"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "rule (c) is off: an English reply in a Hebrew conversation is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if lang == 'he':\n        words = _ANY_WORD",
+     "new": "    if False:\n        words = _ANY_WORD"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_alone"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "validate_model_output does not check the reply: the normal path accepts whatever parsed",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    problem = reply_problem(reply, lang) if reply.strip() else None",
+     "new": "    problem = None"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_parsed_reply_with_reasoning_inside_is_not_accepted_on_the_normal_path",
+    "test_through_the_real_gateway_the_customer_reads_model_garbled_and_never_the_reasoning"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a salvaged reply skips the guard",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "if reply_problem(reply, 'he'",
+     "new": "if False and reply_problem(reply, 'he'"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_salvaged_reply_goes_through_the_same_guard",
+    "test_reasoning_inside_the_reply_field_is_not_a_reply"
+   ]
+  }
+ ]
+}

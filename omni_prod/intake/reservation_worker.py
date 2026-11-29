@@ -351,21 +351,10 @@ def salvage_reply(text: str) -> str | None:
     except ValueError:
         return None
     reply = reply.strip()
-    if looks_leaked(reply):
-        return None
+    from .interpreter import reply_problem
+    if reply_problem(reply, 'he' if re.search('[\u05d0-\u05ea]', reply) else 'en'):
+        return None                       # the one guard of a customer's reply (interpreter.reply_problem) holds here too
     return reply[:1200] if len(reply) >= 20 else None
-
-
-# what the model wrote to itself, not to the customer: its own envelope keys, its self-check, its "now I write the JSON"
-_LEAK = re.compile(r'"(?:language|product_family|proposals|requirements|semantic_decisions|delegate_rest)"\s*:'
-                   r'|generating json|\bjson\?\s*yes|markdown outside|registered keys|required_next|context\.(?:still_open|confirmed)'
-                   r'|^\s*[*\-]\s.*\?\s*(?:yes|no)\b', re.I | re.M)
-
-
-def looks_leaked(text: str) -> bool:
-    """True when `text` reads as the model's own reasoning or self-check (found in production, 2026-11-29) and not as an
-    answer to the customer. Such text is never a reply."""
-    return bool(_LEAK.search(text or ''))
 
 
 def failure_kind(exc) -> str:
