@@ -440,5 +440,195 @@ class TheIntake(unittest.TestCase):
         self.assertIn('אינסטגרם', PR.TEXT['channels']['he'][1])
 
 
+class TheListsPeopleWrite(unittest.TestCase):
+    """Review of #582, B1: a list with one channel per line. A name's value never crosses a line, an address already read
+    is not text for the next name to read, and only something that looks like a handle becomes one."""
+    LIST = ('Facebook: https://www.facebook.com/shop\nInstagram: https://www.instagram.com/shop/\n'
+            'TikTok: https://www.tiktok.com/@shop\nWebsite: https://shop.co.il')
+
+    def test_links_one_to_a_line_are_read_as_written_and_nothing_is_invented(self):
+        found = CH.extract(self.LIST)
+        self.assertEqual([(e['id'], e['url']) for e in found.entries],
+                         [('facebook', 'https://www.facebook.com/shop'), ('instagram', 'https://www.instagram.com/shop/'),
+                          ('tiktok', 'https://www.tiktok.com/@shop'), ('website', 'https://shop.co.il')])
+        self.assertEqual((found.rejected, found.unresolved), ([], []))
+
+    def test_the_same_list_in_hebrew_and_with_windows_line_ends(self):
+        for text in ('פייסבוק: https://www.facebook.com/shop\nאינסטגרם: https://www.instagram.com/shop/\n'
+                     'טיקטוק: https://www.tiktok.com/@shop\nאתר: https://shop.co.il',
+                     self.LIST.replace('\n', '\r\n')):
+            self.assertEqual([e['id'] for e in CH.extract(text).entries], ['facebook', 'instagram', 'tiktok', 'website'], text)
+
+    def test_the_list_reaches_the_sheet_the_same_way(self):
+        with with_env(**ON):
+            sheet = Fx.fact_sheet(customer_prompt(self.LIST))
+        self.assertEqual([e['id'] for e in sheet.channels], ['facebook', 'instagram', 'tiktok', 'website'])
+        self.assertEqual(sheet.channels_rejected, [])
+
+    def test_a_value_never_crosses_a_line(self):
+        for text in ('Instagram:\nshop_il', 'Instagram\n@shop_il', 'Facebook:\n\nshopfb', 'טיקטוק:\nshop_il'):
+            found = CH.extract(text)
+            self.assertEqual(found.entries, [], text)
+            self.assertEqual(len(found.unresolved), 1, text)
+        found = CH.extract('Instagram: shop_il\nFacebook: shopfb')
+        self.assertEqual([e['url'] for e in found.entries],
+                         ['https://www.instagram.com/shop_il/', 'https://www.facebook.com/shopfb'])
+
+    def test_an_address_already_read_is_not_the_value_of_the_name_before_it(self):
+        for text in ('Instagram: https://www.instagram.com/shop/ Website', 'פייסבוק: https://www.facebook.com/shop אתר',
+                     'Facebook: https://www.facebook.com/shop shopfb', 'TikTok https://www.tiktok.com/@shop @website'):
+            found = CH.extract(text)
+            urls = [e['url'] for e in found.entries]
+            self.assertEqual(len([u for u in urls if 'tiktok' in u or 'instagram' in u or 'facebook' in u]), 1, (text, urls))
+            self.assertNotIn('Website', ''.join(urls), text)
+            self.assertNotIn('shopfb', ''.join(urls), text)
+
+    def test_words_are_not_handles_the_channel_is_named_without_an_address(self):
+        for text in ('we are on Instagram shop_il', 'Facebook cohenlaw'):
+            self.assertEqual(CH.extract(text).entries, [], text)
+        for text in ('Instagram: coming soon', 'Facebook: Cohen Law Office', 'Instagram: Shop Name Here',
+                     'TikTok: we are still deciding', 'Facebook: our page', 'Instagram: soon!', 'אינסטגרם: בקרוב'):
+            found = CH.extract(text)
+            self.assertEqual(found.entries, [], text)
+            self.assertEqual(found.rejected, [], text)
+            self.assertEqual(len(found.unresolved), 1, text)
+
+    def test_what_looks_like_a_handle_is_one(self):
+        for text, cid, url in (('Instagram: shop_il', 'instagram', 'https://www.instagram.com/shop_il/'),
+                               ('Instagram: @shop_il is ours', 'instagram', 'https://www.instagram.com/shop_il/'),
+                               ('Instagram @shop_il', 'instagram', 'https://www.instagram.com/shop_il/'),
+                               ('Instagram: shop_il.', 'instagram', 'https://www.instagram.com/shop_il/'),
+                               ('Facebook: cohenlaw.il, Instagram: shop', 'facebook', 'https://www.facebook.com/cohenlaw.il'),
+                               ('Telegram: @cohen_law_bot', 'telegram', 'https://t.me/cohen_law_bot')):
+            self.assertIn({'id': cid, 'url': url}, CH.extract(text).entries, text)
+        both = CH.extract('Instagram: shop_il and Facebook: shopfb')
+        self.assertEqual([e['id'] for e in both.entries], ['instagram', 'facebook'])
+
+
+class TheAddressesThatAreNotAddresses(unittest.TestCase):
+    """Review of #582, I1 and I3: an address with no host, a user name or a port is a ChannelError with a code (and a
+    reported rejection when read from the customer's words), never a crash and never quietly repaired."""
+    HOSTLESS = ('https://#contact', 'https://', 'https:///x', 'https://?q=1', 'https://:80/x', 'https://#', 'https://.',
+                'https://[::1', 'https://a@', 'https://@', 'https://[', 'www.', 'https://\u200b/x')
+
+    def test_an_address_with_no_host_is_a_coded_refusal_never_a_crash(self):
+        for raw in self.HOSTLESS:
+            for cid in ('link', 'facebook', 'whatsapp', 'website', 'rss'):
+                with self.assertRaises(CH.ChannelError, msg=(cid, raw)) as caught:
+                    CH.normalize(cid, raw)
+                self.assertTrue(caught.exception.code, raw)
+        with self.assertRaises(CH.ChannelError) as caught:
+            CH.normalize('link', 'https://#contact')
+        self.assertEqual(caught.exception.code, 'host_missing')
+
+    def test_read_from_the_customers_words_it_is_reported_not_raised(self):
+        found = CH.extract('אתר: https://#contact, https://wa.me@evil.com/x')
+        self.assertEqual(found.entries, [])
+        self.assertEqual([r['code'] for r in found.rejected], ['host_missing', 'userinfo'])
+        with with_env(**ON):
+            sheet = Fx.fact_sheet(customer_prompt('ערוצים: https://#contact https://www.facebook.com:8443/x'))
+        self.assertEqual(sheet.channels, [])
+        self.assertEqual(sorted(r['code'] for r in sheet.channels_rejected), ['host_missing', 'port'])
+
+    def test_a_user_name_or_a_port_is_refused_on_the_read_path_and_recorded(self):
+        for raw, code in (('https://wa.me@evil.com/x', 'userinfo'), ('https://user:pw@www.instagram.com/x', 'userinfo'),
+                          ('https://www.instagram.com@evil.example/x', 'userinfo'), ('https://www.instagram.com:8443/x', 'port'),
+                          ('https://www.instagram.com:99999999/x', 'url_malformed'), ('https://www.instagram.com:abc/x', 'url_malformed')):
+            with self.assertRaises(CH.ChannelError, msg=raw) as caught:
+                CH.normalize('instagram', raw)
+            self.assertEqual(caught.exception.code, code, raw)
+            self.assertEqual([r['code'] for r in CH.extract('ערוץ ' + raw).rejected], [code], raw)
+            self.assertEqual(CH.extract('ערוץ ' + raw).entries, [], raw)
+        with self.assertRaises(CH.ChannelError):
+            CH.normalize('whatsapp', 'https://wa.me@evil.com/x')
+        # the default port is the same address: kept as one, written without it
+        self.assertEqual(CH.normalize('instagram', 'https://www.instagram.com:443/shop')['url'], 'https://www.instagram.com/shop')
+
+    def test_no_text_makes_the_reader_or_the_normaliser_crash(self):
+        import random
+        rnd = random.Random(582)
+        pieces = ['https://', 'http://', 'www.', '@', ':', '#', '?', '/', '.', '[', ']', '%', '%zz', ' ', '\n', 'x', 'wa.me',
+                  'facebook.com', 'instagram.com', ':443', ':80', ':99999999', 'user:pw', '\u200b', '\u202e', '\x00', 'א',
+                  'אינסטגרם', 'Instagram', 'Facebook:', 'X', 'javascript:', 'tel:', 'mailto:', '972501234567', '..', '-']
+        cases = [''.join(rnd.choice(pieces) for _ in range(rnd.randint(1, 9))) for _ in range(1500)]
+        cases += list(self.HOSTLESS) + ['https://' + '#' * 40, 'https://[' + 'a' * 700, '\n' * 50, 'https://a:b:c@d:e']
+        for text in cases:
+            try:
+                found = CH.extract(text)
+                CH.brief_line(CH.serialize(found.entries))
+                CH.reader(text)
+            except Exception as exc:                                # noqa: BLE001 - the point of the test
+                self.fail(f'extract({text!r}) raised {type(exc).__name__}: {exc}')
+            for cid in CH.BY_ID:
+                try:
+                    CH.normalize(cid, text)
+                except CH.ChannelError:
+                    pass
+                except Exception as exc:                            # noqa: BLE001
+                    self.fail(f'normalize({cid!r}, {text!r}) raised {type(exc).__name__}: {exc}')
+                CH.problems({'id': cid, 'url': text})               # a bad address is a list of codes, never a raise
+
+
+class TheCopyThatClaimsAChannel(unittest.TestCase):
+    """Review of #582, I2: CHANNEL_NOT_GIVEN is for copy that tells the reader to find the business on a platform, not for
+    copy that has a platform's name as its subject."""
+    TOPIC = ('ניהול קמפיינים ממומנים בפייסבוק ובאינסטגרם', 'קורס עריכת וידאו ליוטיוב ולטיקטוק', 'Telegram Café',
+             'Instagram-worthy dishes', 'Our Telegram Café opens at nine', 'We run Facebook ads for local shops',
+             'הדרכה על שיווק בטיקטוק לעסקים קטנים', 'סדנה: איך לצלם לאינסטגרם')
+    CLAIM = (('עקבו אחרינו באינסטגרם', 'instagram'), ('בקרו אותנו בפייסבוק', 'facebook'), ('מצאו אותנו ביוטיוב', 'youtube'),
+             ('הצטרפו אלינו לטלגרם', 'telegram'), ('שלחו לנו הודעה בטלגרם', 'telegram'), ('הפייסבוק שלנו', 'facebook'),
+             ('Follow us on Instagram', 'instagram'), ('Find us on Facebook', 'facebook'), ('Message us on Telegram', 'telegram'),
+             ('Check out our TikTok.', 'tiktok'), ('Our Facebook page is open', 'facebook'))
+
+    def test_a_platform_that_is_the_topic_claims_nothing(self):
+        for text in self.TOPIC:
+            self.assertEqual(CH.copy_claims(text), [], text)
+
+    def test_copy_that_tells_the_reader_where_to_find_the_business_claims_it(self):
+        for text, cid in self.CLAIM:
+            self.assertEqual(CH.copy_claims(text), [cid], text)
+
+    def test_the_validation_flags_a_claim_and_lets_a_topic_through(self):
+        codes = TheModelsCopy().codes
+        with with_env(**ON):
+            for text in self.TOPIC:
+                self.assertEqual(codes(text, PROMPT), [], text)
+            for text, _ in self.CLAIM:
+                self.assertEqual(codes(text, PROMPT), ['CHANNEL_NOT_GIVEN'], text)
+            self.assertEqual(codes('עקבו אחרינו באינסטגרם', customer_prompt('אינסטגרם: @cohen_law_il')), [])
+            no_whatsapp = PROMPT.replace('050-5551234', '03-5551234')
+            self.assertEqual(set(codes('דברו איתנו בוואטסאפ', no_whatsapp)), {'CHANNEL_NOT_GIVEN'})   # WhatsApp: the sheet's own rule
+
+
+class TheRegistryDetails(unittest.TestCase):
+    """Review of #582, nits: the Google Maps hosts, the invisible characters, the X alias."""
+
+    def test_a_google_maps_link_is_google_com_maps_as_a_whole_path_segment(self):
+        ok = ('https://www.google.com/maps/search/?api=1&query=x', 'https://google.com/maps', 'https://maps.google.com/?q=x',
+              'https://maps.app.goo.gl/abc', 'https://goo.gl/maps/abc', 'https://www.google.com/maps/place/x/')
+        for url in ok:
+            self.assertEqual(CH.problems({'id': 'google_maps', 'url': url}), [], url)
+        for url in ('https://sites.google.com/maps/x', 'https://www.google.com/mapsfoo', 'https://google.com/maps-x',
+                    'https://docs.google.com/maps/x', 'https://goo.gl/mapsx', 'https://evil.goo.gl/maps/x',
+                    'https://www.google.com/search?q=maps'):
+            self.assertIn('host_mismatch', CH.problems({'id': 'google_maps', 'url': url}), url)
+        self.assertEqual(CH.identify('https://sites.google.com/maps/x'), None)
+        self.assertEqual(CH.identify('https://www.google.com/maps/place/x'), 'google_maps')
+
+    def test_a_label_may_not_hide_text_in_invisible_or_bidi_characters(self):
+        for bad in ('shop\u202e', '\u202aShop', 'a\u200bb', 'a\u200eb', 'a\u2066b', 'a\u2069b', '\ufeffshop', 'a\u2060b',
+                    'a\u0085b', 'a\u2028b'):
+            self.assertIn('label', CH.problems({'id': 'link', 'url': 'https://example.com/', 'label': bad}), repr(bad))
+        self.assertEqual(CH.problems({'id': 'link', 'url': 'https://example.com/', 'label': 'הבלוג שלנו'}), [])
+
+    def test_x_is_read_as_a_channel_where_it_is_one_and_nowhere_else(self):
+        self.assertEqual(CH.extract('X: @shop_il').entries, [{'id': 'x', 'url': 'https://x.com/shop_il'}])
+        self.assertEqual(CH.extract('Find us on X').unresolved, ['x'])
+        self.assertEqual(CH.copy_claims('Follow us on X'), ['x'])
+        for text in ('Generation X', 'a 5 x 3 table', 'X-ray room', 'the x factor'):
+            self.assertEqual(CH.extract(text).unresolved, [], text)
+            self.assertEqual(CH.copy_claims(text), [], text)
+
+
 if __name__ == '__main__':
     unittest.main()

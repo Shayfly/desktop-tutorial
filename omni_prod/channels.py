@@ -21,7 +21,7 @@ the component's CSS, `aria-hidden`; the link carries the accessible name; 44px m
 properties, so it works right-to-left.
 
 Flag (default off): OMNI_SITE_CHANNELS = off | on. Any other value raises. With it off nothing in this module is read by
-the content route, and the page is byte-identical to the page without this feature (tests/test_channels_render.py).
+the content route, and the page is byte-identical to the page without this feature (tests/test_channels.py::TheFlagOff).
 
 Wired: the content-site route (site_content: fact sheet -> section library footer, contact section, navigation links) and
 the intake question (page_requirements). The component is `render()`; `CSS` is its stylesheet. Not wired: see STATUS.md.
@@ -121,7 +121,7 @@ CHANNELS: tuple[Channel, ...] = (
     _c('youtube', 'יוטיוב', 'YouTube', 'youtube', hosts=('youtube.com', 'youtu.be'), handle=r'[A-Za-z0-9._-]{3,30}',
        build='www.youtube.com/@{h}', aliases=(r'youtube|יוטיוב|יוטוב',), copy_word=True),
     _c('x', 'X (טוויטר)', 'X (Twitter)', 'x', hosts=('x.com', 'twitter.com'), handle=r'[A-Za-z0-9_]{1,15}',
-       build='x.com/{h}', aliases=(r'twitter|טוויטר|טוויטר',), copy_word=True),
+       build='x.com/{h}', aliases=(r'twitter|טוויטר|(?-i:X)(?=\s*[:：@])|(?<=\bon )(?-i:X)',), copy_word=True),
     _c('linkedin', 'לינקדאין', 'LinkedIn', 'user', hosts=('linkedin.com', 'lnkd.in'), labelled=True,
        handle=r'[A-Za-z0-9-]{3,100}', build='www.linkedin.com/in/{h}/', aliases=(r'linkedin|לינקדאין|לינקדין|לינקדאין',),
        copy_word=True),
@@ -310,7 +310,9 @@ _NUMBER = re.compile(r'^\+?\d{6,15}$')
 _EMAIL = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
 _SCHEME = re.compile(r'^([A-Za-z][A-Za-z0-9+.-]*):')
 _FORBIDDEN_SCHEMES = ('javascript', 'data', 'vbscript', 'file', 'blob', 'ftp', 'ws', 'wss')
-_CTRL = re.compile(r'[\x00-\x1f\x7f<>"\\`{}|^]')
+# control characters, the markup/quoting characters, and the invisible ones that change what a reader sees: zero-width
+# characters, bidi marks, embeddings and overrides (U+202A-202E), isolates (U+2066-2069), the BOM, the C1 controls
+_CTRL = re.compile('[\\x00-\\x1f\\x7f-\\x9f<>"\\\\`{}|^\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]')
 
 
 def _host_fits(c: Channel, host: str, path: str = '/') -> bool:
@@ -320,7 +322,11 @@ def _host_fits(c: Channel, host: str, path: str = '/') -> bool:
         return True
     for h in c.hosts:
         name, _, prefix = h.partition('/')
-        if (host == name or host.endswith('.' + name)) and (not prefix or (path or '/').startswith('/' + prefix)):
+        if prefix:      # 'google.com/maps': the host itself (or its www), and the prefix as a whole path segment
+            p = path or '/'
+            if host in (name, 'www.' + name) and (p == '/' + prefix or p.startswith('/' + prefix + '/')):
+                return True
+        elif host == name or host.endswith('.' + name):
             return True
     return False
 
@@ -346,8 +352,11 @@ def _problems_for_url(c: Channel, url: str) -> list[str]:
         return ['not_https']
     if scheme != 'https' or not url.startswith('https://'):
         return ['not_https']
-    parts = urlsplit(url)
-    host = (parts.hostname or '').lower()
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or '').lower()
+    except ValueError:                  # an unbalanced "[" (an IPv6 literal that is not one)
+        return ['url_malformed']
     if '@' in parts.netloc:
         out.append('userinfo')
     try:
@@ -395,16 +404,24 @@ def check(entry) -> dict:
 
 
 def _canonical(c: Channel, raw: str) -> str:
+    """The one https form of an address. It never repairs: an address with a user name (`https://wa.me@evil.com/x` is
+    the host evil.com), a port other than 443, or no host at all (`https://#contact`) is refused with its code, so the
+    read path records it instead of keeping a different address than the one the customer wrote."""
     try:
         parts = urlsplit(raw)
         host = (parts.hostname or '').lower()
+        port = parts.port
     except ValueError as exc:
         raise ChannelError('url_malformed', f'{raw[:60]!r} is not an address') from exc
+    if '@' in parts.netloc:
+        raise ChannelError('userinfo', f'{raw[:60]!r} has a user name in it: not an address of a channel')
+    if port not in (None, 443):
+        raise ChannelError('port', f'{raw[:60]!r} has a port: not an address of a channel')
+    if not host:
+        raise ChannelError('host_missing', f'{raw[:60]!r} has no host')
     path = quote(parts.path, safe="/%:@+,;=~!$&'()*-._") if parts.path else ''
     query = '?' + quote(parts.query, safe="=&%:@+,;/?~!$'()*-._") if parts.query else ''
     frag = '#' + quote(parts.fragment, safe="/%:@+,;=~!$&'()*-._") if parts.fragment and c.fragment else ''
-    if parts.fragment and not c.fragment:
-        frag = ''
     return f'https://{host}{path}{query}{frag}'
 
 
@@ -478,8 +495,11 @@ def _from_name(c: Channel, raw: str) -> str:
 def identify(url: str) -> str | None:
     """The id of the closed channel a canonical https address belongs to, by host (and path where hosts are shared);
     None for an address no channel claims (the generic link)."""
-    parts = urlsplit(url)
-    host = (parts.hostname or '').lower()
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or '').lower()
+    except ValueError:
+        return None
     for c in CHANNELS:
         if c.open_host or c.kind != 'web' or not _host_fits(c, host, parts.path):
             continue
@@ -516,8 +536,33 @@ _STOP_HANDLES = {'yes', 'no', 'none', 'soon', 'na', 'tbd', 'link', 'page', 'prof
 _ALIAS = {c.id: re.compile(_WORDB + _PREFIX + '(?:' + '|'.join(c.aliases) + ')' + _WORDE, re.I)
           for c in CHANNELS if c.aliases}
 _LABEL_CLAUSE = re.compile(r'[,.;\n|()]')
-_NAMED = {c.id: re.compile(_WORDB + _PREFIX + '(?:' + '|'.join(c.aliases) + r')\s*(?P<sep>[:：]?)\s*(?P<v>@?[A-Za-z0-9._~+()\-\s]{1,60})', re.I)
+# "<channel name>: <value>": the value is on the SAME line as the name (a value never crosses a newline), and is read
+# further by _handle_of(): an "@name", or a single bare token that looks like a handle, never the next words of a sentence
+_NAMED = {c.id: re.compile(_WORDB + _PREFIX + '(?:' + '|'.join(c.aliases) + r')[ \t]*(?P<sep>[:：]?)[ \t]*(?P<v>[^\n]{1,60})', re.I)
           for c in CHANNELS if c.aliases and (c.handle or c.phone) and c.id not in ('whatsapp', 'phone', 'email')}
+_HANDLE_TOKEN = re.compile(r'@?[A-Za-z0-9._~-]+')
+# what may follow a bare handle: the end of the line, a clause separator, a closing/opening bracket, "and"/"or"
+_AFTER_BARE = re.compile(r'[ \t]*(?:$|[,;|()\u200f]|[.](?:\s|$)|(?:and|or|&|\+|ו|או)(?![A-Za-z0-9\u0590-\u05ff]))', re.I)
+
+
+def _handle_of(value: str, sep: str) -> str | None:
+    """The handle a "<channel name> <value>" line gives, or None when the value is not one. "@name" is a handle wherever
+    it stands. A bare name needs the colon, and must be ONE token of handle characters standing alone in its clause:
+    "Instagram: shop_il" and "Instagram: shop_il, Facebook: shopfb" are handles; "coming soon", "Cohen Law Office" and
+    "Shop Name Here" are words, not handles (the channel is then reported as named without an address)."""
+    m = _HANDLE_TOKEN.match(value)
+    if not m:
+        return None
+    token = m.group(0)
+    if token.startswith('@'):
+        return token.rstrip('._-')
+    if not sep:
+        return None
+    stripped = token.rstrip('._-')
+    if stripped != token and token.endswith('.'):           # "shop_il." ends the sentence
+        return stripped or None
+    return stripped if _AFTER_BARE.match(value, m.end()) else None
+
 
 
 @dataclass
@@ -535,8 +580,15 @@ class Found:
 
 
 def _known_host(host: str) -> bool:
-    return any(not c.open_host and any(host == h.partition('/')[0] or host.endswith('.' + h.partition('/')[0])
-                                       for h in c.hosts) for c in CHANNELS)
+    """A host a closed channel owns (a 'host/prefix' entry owns the host itself and its www, not its subdomains)."""
+    for c in CHANNELS:
+        if c.open_host:
+            continue
+        for h in c.hosts:
+            name, _, prefix = h.partition('/')
+            if (host in (name, 'www.' + name)) if prefix else (host == name or host.endswith('.' + name)):
+                return True
+    return False
 
 
 def _label_before(text: str, start: int) -> str | None:
@@ -618,7 +670,7 @@ def extract(text: str) -> Found:
                     except ChannelError:
                         cid = 'link'
             if cid in GENERIC:
-                label = label or urlsplit(raw).hostname.removeprefix('www.')[:MAX_LABEL]
+                label = label or (urlsplit(raw).hostname or '').removeprefix('www.')[:MAX_LABEL]
                 if label in (BY_ID[cid].he, BY_ID[cid].en):
                     label = None if cid != 'link' else label
             add(normalize(cid, raw, label if cid in GENERIC else None), start)
@@ -630,8 +682,8 @@ def extract(text: str) -> Found:
         except ChannelError as exc:
             reject(m.group(0), exc.code)
     masked = list(src)
-    for s, e in spans:
-        masked[s:e] = ' ' * (e - s)
+    for s, e in spans:          # NUL, not a space: a space lets the next word read as the value of the name before it
+        masked[s:e] = '\x00' * (e - s)
     flat = ''.join(masked)
     for c in CHANNELS:
         if c.id not in _NAMED:
@@ -648,11 +700,8 @@ def extract(text: str) -> Found:
                 continue
             if not (c.handle and c.build):
                 continue
-            name = re.match(r'@?[A-Za-z0-9._~-]+', value)
-            if not name or not (value.startswith('@') or sep):
-                continue
-            token = name.group(0).rstrip('._-')
-            if token.lstrip('@').lower() in _STOP_HANDLES:
+            token = _handle_of(value, sep)
+            if not token or token.lstrip('@').lower() in _STOP_HANDLES:
                 continue
             try:
                 add(normalize(c.id, token), m.start())
@@ -714,9 +763,46 @@ def from_prompt(prompt: str, customer: str) -> Found:
     return extract('\n'.join(parts))
 
 
-def copy_mentions(text: str) -> list[str]:
-    """Ids of channels (copy_word) that a model's copy names. site_content.validate flags one the page does not have."""
-    return [c.id for c in CHANNELS if c.copy_word and c.id in _ALIAS and _ALIAS[c.id].search(text or '')]
+# Copy that CLAIMS a channel is copy that tells the reader where to find or reach the business there. Copy that merely has a
+# platform's name as its topic ("campaign management on Facebook", "a video-editing course for YouTube", "Telegram Cafe",
+# "Instagram-worthy dishes") claims nothing and is not judged. A claim has one of these cues in the same clause as the name:
+_CLAUSE_END = re.compile(r'[.!?;\n]')
+_CLAIM_BEFORE = re.compile(          # an invitation to the reader, "us" and the channel, in that order
+    r'(?:עקבו|עקוב|עוקבים|בקרו|בקר|מצאו|הצטרפו|הצטרף|דברו|כתבו|שלחו|פנו|צרו|הוסיפו|היכנסו|הכירו|קראו|צפו|האזינו)'
+    r'(?:\s+\S+){0,3}?\s+(?:אחרינו|אחרי|אותנו|אלינו|לנו|איתנו|עמנו|אצלנו|קשר)(?:\s+\S+){0,3}?\s*$'
+    r'|\b(?:follow|find|message|dm|contact|reach|chat\s+with|talk\s+to|speak\s+to|join|visit|like|friend|add|check\s+us|'
+    r'check\s+out|catch|see|watch|listen\s+to)\b(?:\s+\S+){0,3}?\s+(?:us|me)\b(?:\s+\S+){0,3}?\s*$'
+    r'|(?:find|follow|join|message|contact)\s+us\s*[:\-]?\s*$', re.I)
+_CLAIM_AFTER = re.compile(            # the name is the business's own: "הפייסבוק שלנו", "Instagram: @x", "our Instagram page"
+    r'\s*(?:שלנו|שלי|של\s+העסק|שלכם)'
+    r'|\s*[:：]\s*\S'
+    r'|\s+@\w'
+    r'|\s+(?:page|profile|channel|account|group|handle|link)\b'
+    r'|\s+(?:הרשמי|הרשמית)', re.I)
+_OUR_BEFORE = re.compile(r'\b(?:our|my)\s+(?:official\s+)?$', re.I)
+_OUR_AFTER = re.compile(r'\s*(?:$|[.,!?:;)]|(?:page|profile|channel|account|group|handle|link)\b)', re.I)
+
+
+def copy_claims(text: str) -> list[str]:
+    """Ids of channels (copy_word) that a model's copy CLAIMS: it tells the reader to find, follow, message or visit the
+    business there, or calls the channel the business's own. A platform that is only the topic of the sentence is not a
+    claim. site_content.validate flags a claim for a channel the page does not have."""
+    src = text or ''
+    out: list[str] = []
+    for c in CHANNELS:
+        if not c.copy_word or c.id not in _ALIAS or c.id in out:
+            continue
+        for m in _ALIAS[c.id].finditer(src):
+            starts = [k.end() for k in _CLAUSE_END.finditer(src, 0, m.start())]
+            before = src[(starts[-1] if starts else 0):m.start()]
+            after = src[m.end():m.end() + 40]
+            if after.startswith('-'):           # "Instagram-worthy": a compound word, the platform is an adjective
+                continue
+            if (_CLAIM_BEFORE.search(before[-60:]) or _CLAIM_AFTER.match(after)
+                    or (_OUR_BEFORE.search(before) and _OUR_AFTER.match(after))):
+                out.append(c.id)
+                break
+    return out
 
 
 # ---- the component -----------------------------------------------------------------------------------------------------

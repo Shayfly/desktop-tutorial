@@ -28,8 +28,8 @@
    "mutations": [
     {
      "file": "omni_prod/channels.py",
-     "old": "        if (host == name or host.endswith('.' + name)) and (not prefix or (path or '/').startswith('/' + prefix)):\n            return True\n    return False",
-     "new": "        return True\n    return False"
+     "old": "        elif host == name or host.endswith('.' + name):\n            return True\n    return False",
+     "new": "        else:\n            return True\n    return False"
     }
    ],
    "targets": [
@@ -114,15 +114,15 @@
    "mutations": [
     {
      "file": "omni_prod/channels.py",
-     "old": "            if not name or not (value.startswith('@') or sep):",
-     "new": "            if not name:"
+     "old": "    if not sep:\n        return None\n    stripped = token.rstrip('._-')",
+     "new": "    stripped = token.rstrip('._-')"
     }
    ],
    "targets": [
     "tests/test_channels.py::TheCustomersWords"
    ],
    "expect_failed": [
-    "test_a_channel_named_without_an_address_is_reported_never_drawn_or_guessed",
+    "test_words_are_not_handles_the_channel_is_named_without_an_address",
     "test_an_email_address_is_not_taken_for_a_channel_link"
    ]
   },
@@ -203,8 +203,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/validate.py",
-     "old": "    if CH.enabled():       # warehouse 155: a social channel named in copy that the customer gave no address for",
-     "new": "    if False:       # warehouse 155: a social channel named in copy that the customer gave no address for"
+     "old": "    if CH.enabled():       # warehouse 155: copy that claims a social channel (follow us on...) the customer gave no address for",
+     "new": "    if False:       # warehouse 155: copy that claims a social channel (follow us on...) the customer gave no address for"
     }
    ],
    "targets": [
@@ -346,6 +346,204 @@
     "test_every_form_is_read_in_the_order_written",
     "test_more_than_the_limit_is_reported_not_dropped_silently",
     "test_the_sheet_holds_the_valid_channels_and_reports_the_rest"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "an address already read is blanked with spaces, so the next word is read as the value of the name before it (invented handles in a list)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "masked[s:e] = '\\x00' * (e - s)",
+     "new": "masked[s:e] = ' ' * (e - s)"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheListsPeopleWrite"
+   ],
+   "expect_failed": [
+    "test_an_address_already_read_is_not_the_value_of_the_name_before_it"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a channel name's value is read across a line break (the next line is taken for its value)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "r')[ \\t]*(?P<sep>[:：]?)[ \\t]*(?P<v>[^\\n]{1,60})'",
+     "new": "r')\\s*(?P<sep>[:：]?)\\s*(?P<v>[^\\n]{1,60})'"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheListsPeopleWrite"
+   ],
+   "expect_failed": [
+    "test_a_value_never_crosses_a_line"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "any word after a channel's name is taken for a handle ('coming soon', 'Cohen Law Office')",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "return stripped if _AFTER_BARE.match(value, m.end()) else None",
+     "new": "return stripped"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheListsPeopleWrite"
+   ],
+   "expect_failed": [
+    "test_words_are_not_handles_the_channel_is_named_without_an_address"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "an address with no host passes the normaliser and the reader reaches for the host of it (AttributeError on https://#contact)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "    if not host:\n        raise ChannelError('host_missing', f'{raw[:60]!r} has no host')\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/channels.py",
+     "old": "label = label or (urlsplit(raw).hostname or '').removeprefix('www.')[:MAX_LABEL]",
+     "new": "label = label or urlsplit(raw).hostname.removeprefix('www.')[:MAX_LABEL]"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheAddressesThatAreNotAddresses"
+   ],
+   "expect_failed": [
+    "test_an_address_with_no_host_is_a_coded_refusal_never_a_crash",
+    "test_read_from_the_customers_words_it_is_reported_not_raised",
+    "test_no_text_makes_the_reader_or_the_normaliser_crash"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a user name in an address is dropped silently (https://wa.me@evil.com/x becomes https://evil.com/x)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "    if '@' in parts.netloc:\n        raise ChannelError('userinfo'",
+     "new": "    if False:\n        raise ChannelError('userinfo'"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheAddressesThatAreNotAddresses"
+   ],
+   "expect_failed": [
+    "test_a_user_name_or_a_port_is_refused_on_the_read_path_and_recorded",
+    "test_read_from_the_customers_words_it_is_reported_not_raised"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a port in an address is dropped silently (the link keeps another address than the one written)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "    if port not in (None, 443):\n        raise ChannelError('port'",
+     "new": "    if False:\n        raise ChannelError('port'"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheAddressesThatAreNotAddresses"
+   ],
+   "expect_failed": [
+    "test_a_user_name_or_a_port_is_refused_on_the_read_path_and_recorded",
+    "test_read_from_the_customers_words_it_is_reported_not_raised"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "copy that only has a platform as its topic is flagged as claiming a channel (any mention is a claim)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "            if (_CLAIM_BEFORE.search(before[-60:]) or _CLAIM_AFTER.match(after)\n                    or (_OUR_BEFORE.search(before) and _OUR_AFTER.match(after))):",
+     "new": "            if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheCopyThatClaimsAChannel"
+   ],
+   "expect_failed": [
+    "test_a_platform_that_is_the_topic_claims_nothing",
+    "test_the_validation_flags_a_claim_and_lets_a_topic_through"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "copy that tells the reader to follow us on a platform is not recognised as a claim (the claim cues are removed)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "            if after.startswith('-'):           # \"Instagram-worthy\": a compound word, the platform is an adjective\n                continue\n",
+     "new": "            continue\n"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheCopyThatClaimsAChannel"
+   ],
+   "expect_failed": [
+    "test_copy_that_tells_the_reader_where_to_find_the_business_claims_it",
+    "test_the_validation_flags_a_claim_and_lets_a_topic_through"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a Google Maps link may be any subdomain of google.com with a path that starts with 'maps' (sites.google.com/maps...)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "            if host in (name, 'www.' + name) and (p == '/' + prefix or p.startswith('/' + prefix + '/')):",
+     "new": "            if host.endswith(name) and p.startswith('/' + prefix):"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheRegistryDetails"
+   ],
+   "expect_failed": [
+    "test_a_google_maps_link_is_google_com_maps_as_a_whole_path_segment"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a label may hide text in zero-width and bidi-override characters",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "'[\\\\x00-\\\\x1f\\\\x7f-\\\\x9f<>\"\\\\\\\\`{}|^\\\\u200b-\\\\u200f\\\\u2028\\\\u2029\\\\u202a-\\\\u202e\\\\u2060-\\\\u2064\\\\u2066-\\\\u2069\\\\ufeff]'",
+     "new": "r'[\\x00-\\x1f\\x7f<>\"\\\\`{}|^]'"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheRegistryDetails"
+   ],
+   "expect_failed": [
+    "test_a_label_may_not_hide_text_in_invisible_or_bidi_characters"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the X alias is dropped: 'X: @shop' is not a channel and 'follow us on X' claims nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "aliases=(r'twitter|טוויטר|(?-i:X)(?=\\s*[:：@])|(?<=\\bon )(?-i:X)',)",
+     "new": "aliases=(r'twitter|טוויטר|טוויטר',)"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheRegistryDetails"
+   ],
+   "expect_failed": [
+    "test_x_is_read_as_a_channel_where_it_is_one_and_nowhere_else"
    ]
   }
  ]
