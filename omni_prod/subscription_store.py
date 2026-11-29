@@ -75,6 +75,15 @@ class PostgresSubscriptionService:
     def __init__(self, *, pool: DatabasePool):
         self._pool = pool
 
+    def reserved_credits(self, *, build_id: str) -> int:
+        """The plan credits the reservation of `build_id` holds (what the customer is charged when it settles). A reservation
+        that does not exist raises: the worker never guesses 0."""
+        with self._pool.connection() as conn:
+            row = conn.execute('SELECT credits_reserved FROM credit_reservations WHERE build_id=%s', (build_id,)).fetchone()
+        if row is None:
+            raise KeyError(f'no reservation {build_id!r}')
+        return int(row[0])
+
     def apply_billing_entitlement(self, event) -> dict:
         """One transaction for durable deduplication, ordering and entitlement.
 

@@ -136,9 +136,34 @@ class AnApplyOfAStoredFixIsFreeToTheCustomerInMeasureMode(unittest.TestCase):
     def test_the_applied_fixs_evidence_has_the_fields_of_the_image_read_line(self):
         got = SF.apply_measured(Decimal('0.0123'), [], 'ledger', 'measure_only')
         self.assertEqual(got, {'billing': 'measure_only', 'cost_basis': 'ledger', 'cost_measured': True, 'provider_cost_usd': '0.0123',
-                               'customer_charged_usd': '0'})
-        self.assertEqual(set(got) - set(SF.measured(settled_reader('0.01'), 'measure_only')), set())
+                               'customer_charged_credits': 0, 'customer_charged_usd': '0'})
+        self.assertEqual(set(got) - set(SF.measured(settled_reader('0.01'), 'measure_only')), {'customer_charged_credits'})
 
     def test_a_cost_with_a_named_gap_is_not_marked_measured_and_never_zero_by_default(self):
         got = SF.apply_measured(Decimal('0'), [{'gap': 'price_missing'}], 'ledger', 'measure_only')
         self.assertFalse(got['cost_measured'])
+
+    def test_a_measured_cost_of_exactly_zero_is_recorded_as_zero_and_measured(self):
+        got = SF.apply_measured(Decimal('0'), [], 'ledger', 'measure_only')
+        self.assertEqual((got['provider_cost_usd'], got['cost_measured']), ('0', True))
+
+    def test_the_charge_is_the_reservations_credits_and_a_bad_value_raises(self):
+        got = SF.apply_measured(Decimal('0.2'), [], 'ledger', 'measure_only', 30)
+        self.assertEqual((got['billing'], got['customer_charged_credits'], got['customer_charged_usd']), ('settled', 30, None))
+        for bad in (-1, True, '0', None, 1.5):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                SF.apply_measured(Decimal('0'), [], 'ledger', 'measure_only', bad)
+
+    def test_the_route_admits_a_shot_fix_apply_with_no_credits_and_any_other_modification_with_its_price(self):
+        try:
+            from omni_prod import investor_app as IA
+        except ImportError as exc:                                           # a container without fastapi runs this in CI
+            self.skipTest(f'omni_prod.investor_app needs its web dependencies: {exc}')
+        from types import SimpleNamespace
+        with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX_BILLING': 'measure_only'}):
+            self.assertEqual(IA._apply_credits(SimpleNamespace(shot_fix=None)), IA._MODIFICATION_CREDITS)
+            self.assertEqual(IA._apply_credits(SimpleNamespace(shot_fix='a' * 64)), 0)
+        with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX_BILLING': 'per_credit'}):
+            self.assertEqual(IA._apply_credits(SimpleNamespace(shot_fix=None)), IA._MODIFICATION_CREDITS)   # never read
+            with self.assertRaises(ValueError):
+                IA._apply_credits(SimpleNamespace(shot_fix='a' * 64))

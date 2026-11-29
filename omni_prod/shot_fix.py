@@ -137,15 +137,21 @@ def apply_credits(credits: int, mode: str) -> int:
     return 0
 
 
-def apply_measured(spent, data_missing, basis: str, mode: str) -> dict:
+def apply_measured(spent, data_missing, basis: str, mode: str, credits_reserved: int = 0) -> dict:
     """The billing fields of an APPLIED fix's evidence, the same names as the image-read line (`measured`): what the customer was
-    charged (0) and what the apply build cost the provider, from the build's own spend ledger. `cost_measured` is True only when
-    the build named no gap in its cost data (worker_tasks.cost_data_missing); a gap is listed by the evidence's own
-    `cost_data_missing`, so a cost never read as $0 when it is not known."""
+    charged and what the apply build cost the provider, from the build's own spend ledger. What the customer was charged is the
+    reservation's own `credits_reserved`, never a literal: 0 credits is `customer_charged_usd` '0' and billing `measure_only`;
+    a reservation that holds credits (one made before the apply became free) is charged, so its billing word is 'settled', its
+    `customer_charged_usd` is None (the credits have no dollar value here) and the credits are named. `cost_measured` is True only
+    when the build named no gap in its cost data (worker_tasks.cost_data_missing)."""
     if mode != 'measure_only':
         raise ValueError(f'no billing mode {mode!r}; the modes are {BILLING_MODES}')
-    return {'billing': mode, 'cost_basis': basis, 'cost_measured': not data_missing, 'provider_cost_usd': str(spent),
-            'customer_charged_usd': '0'}
+    if isinstance(credits_reserved, bool) or not isinstance(credits_reserved, int) or credits_reserved < 0:
+        raise ValueError(f'credits_reserved must be a whole number of credits, not {credits_reserved!r}')
+    free = credits_reserved == 0
+    return {'billing': mode if free else 'settled', 'cost_basis': basis, 'cost_measured': not data_missing,
+            'provider_cost_usd': str(spent), 'customer_charged_credits': credits_reserved,
+            'customer_charged_usd': '0' if free else None}
 
 
 # ------------------------------------------------------------------------------------------- the image
@@ -434,6 +440,7 @@ TEXT = {
            'cap': 'הצילום נשמר, אבל הקריאות של צילומי מסך בפרויקט הזה נגמרו לעת עכשיו. כתבו לי כאן במילים איפה הבעיה, באיזה חלק של העמוד, ואטפל בזה.',
            'daily': 'הצילום נשמר, אבל הקריאה של צילומים הגיעה להיום לתקרה שלה אצלנו, וזה חולף מעצמו. נסו שוב מחר, או כתבו לי כאן במילים איפה הבעיה ואטפל בזה.',
            'fix_off': 'התיקון לפי צילום מסך לא זמין כרגע, ולכן לא שיניתי כלום. כתבו לי כאן במילים מה לשנות, ואטפל בזה.',
+           'fix_pending': 'התיקון הזה כבר ממתין או בעבודה. חכו שיסתיים, ואז אשרו אותו או דחו אותו, ורק אחר כך אפשר ללחוץ שוב.',
            'fix_not_found': 'התיקון הזה שייך לגרסה אחרת של האתר, או שלא נשמר אצלנו. צלמו שוב את הגרסה הנוכחית.',
            'no_version': 'לבנייה הזו עדיין אין גרסה שאפשר לצלם. חכו שהבנייה תסתיים ואז צלמו.',
            'version_not_found': 'לא מצאנו את הגרסה הזו של האתר. פתחו את הגרסה האחרונה וצלמו אותה.',
@@ -459,6 +466,7 @@ TEXT = {
            'cap': 'حُفظت اللقطة، لكن قراءات لقطات الشاشة في هذا المشروع انتهت في الوقت الحالي. اكتبوا لي هنا بكلماتكم أين المشكلة وفي أي جزء من الصفحة، وسأتولى الأمر.',
            'daily': 'حُفظت اللقطة، لكن قراءة اللقطات وصلت اليوم إلى حدها عندنا، وهذا يزول من تلقاء نفسه. حاولوا مرة أخرى غدا، أو اكتبوا لي هنا بكلماتكم أين المشكلة وسأتولى الأمر.',
            'fix_off': 'الإصلاح حسب لقطة الشاشة غير متاح الآن، ولذلك لم أغيّر شيئا. اكتبوا لي هنا بكلماتكم ما الذي تريدون تغييره وسأتولى الأمر.',
+           'fix_pending': 'هذا الإصلاح قيد الانتظار أو التنفيذ بالفعل. انتظروا حتى ينتهي، ثم اقبلوه أو ارفضوه، وبعدها يمكنكم الضغط مرة أخرى.',
            'fix_not_found': 'هذا الإصلاح يخص نسخة أخرى من الموقع، أو أنه لم يُحفظ عندنا. التقطوا لقطة جديدة للنسخة الحالية.',
            'no_version': 'ليس لهذا البناء نسخة يمكن تصويرها بعد. انتظروا حتى ينتهي البناء ثم التقطوا لقطة.',
            'version_not_found': 'لم نجد هذه النسخة من الموقع. افتحوا آخر نسخة والتقطوا لقطة لها.',
@@ -484,6 +492,7 @@ TEXT = {
            'cap': 'The screenshot is saved, but the screenshot reads of this project are used up for now. Write to me here in your own words where the problem is, in which part of the page, and I will take care of it.',
            'daily': 'The screenshot is saved, but reading screenshots has reached its limit for today on our side, and it clears by itself. Try again tomorrow, or write to me here in your own words where the problem is and I will take care of it.',
            'fix_off': 'Fixing from a screenshot is not available right now, so I changed nothing. Write to me here in your own words what to change and I will take care of it.',
+           'fix_pending': 'This fix is already waiting or being applied. Let it finish, then accept or reject it, and only then press again.',
            'fix_not_found': 'This fix belongs to another version of the site, or it was never saved here. Take a new screenshot of the current version.',
            'no_version': 'This build has no version to photograph yet. Wait for the build to finish, then take the screenshot.',
            'version_not_found': 'We could not find this version of the site. Open the latest version and take the screenshot of it.',

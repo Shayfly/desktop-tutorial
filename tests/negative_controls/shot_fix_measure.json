@@ -3,7 +3,9 @@
  "sha256": [
   "omni_prod/investor_app.py",
   "omni_prod/shot_fix.py",
+  "omni_prod/subscription_store.py",
   "omni_prod/worker_tasks.py",
+  "tests/test_m4_worker.py",
   "tests/test_shot_fix_measure.py",
   "tests/test_shot_fix_routes_pg.py"
  ],
@@ -77,8 +79,9 @@
     "tests/test_shot_fix_measure.py"
    ],
    "expect_failed": [
+    "test_an_unknown_billing_value_stops_the_round_before_anything_is_stored",
     "test_the_default_is_measure_only_and_any_other_value_raises",
-    "test_an_unknown_billing_value_stops_the_round_before_anything_is_stored"
+    "test_the_route_admits_a_shot_fix_apply_with_no_credits_and_any_other_modification_with_its_price"
    ]
   },
   {
@@ -166,8 +169,8 @@
     "tests/test_shot_fix_routes_pg.py"
    ],
    "expect_failed": [
-    "test_a_screenshot_fix_apply_takes_no_credits_in_measure_mode_and_its_cost_is_recorded",
-    "test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly"
+    "test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly",
+    "test_a_screenshot_fix_apply_takes_no_credits_in_measure_mode_and_its_cost_is_recorded"
    ]
   },
   {
@@ -199,7 +202,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        evidence.update(SF.apply_measured(spent, evidence['cost_data_missing'], SPEND_BASIS, SF.billing()))",
+     "old": "        evidence.update(SF.apply_measured(spent, evidence['cost_data_missing'], SPEND_BASIS, shot_billing, shot_credits))",
      "new": "        evidence['billing'] = 'settled'"
     }
    ],
@@ -207,8 +210,8 @@
     "tests/test_shot_fix_routes_pg.py"
    ],
    "expect_failed": [
-    "test_a_screenshot_fix_apply_takes_no_credits_in_measure_mode_and_its_cost_is_recorded",
-    "test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly"
+    "test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly",
+    "test_a_screenshot_fix_apply_takes_no_credits_in_measure_mode_and_its_cost_is_recorded"
    ]
   },
   {
@@ -245,7 +248,8 @@
     "tests/test_shot_fix_measure.py"
    ],
    "expect_failed": [
-    "test_the_apply_is_admitted_with_no_credits_whatever_the_modification_price"
+    "test_the_apply_is_admitted_with_no_credits_whatever_the_modification_price",
+    "test_the_route_admits_a_shot_fix_apply_with_no_credits_and_any_other_modification_with_its_price"
    ]
   },
   {
@@ -254,15 +258,197 @@
    "mutations": [
     {
      "file": "omni_prod/shot_fix.py",
-     "old": "            'customer_charged_usd': '0'}\n\n\n# -",
-     "new": "            'customer_charged_usd': str(spent)}\n\n\n# -"
+     "old": "'customer_charged_usd': '0' if free else None}",
+     "new": "'customer_charged_usd': str(spent)}"
     }
    ],
    "targets": [
     "tests/test_shot_fix_measure.py"
    ],
    "expect_failed": [
+    "test_the_applied_fixs_evidence_has_the_fields_of_the_image_read_line",
+    "test_the_charge_is_the_reservations_credits_and_a_bad_value_raises"
+   ]
+  },
+  {
+   "id": "M17",
+   "what": "the worker hardcodes 'measure_only' instead of reading the billing flag",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "shot_billing = SF.billing()",
+     "new": "shot_billing = 'measure_only'"
+    }
+   ],
+   "targets": [
+    "tests/test_m4_worker.py"
+   ],
+   "expect_failed": [
+    "test_a_billing_flag_the_host_does_not_know_ends_the_row_FAILED_and_releases_before_the_engine_runs"
+   ]
+  },
+  {
+   "id": "M18",
+   "what": "an unknown billing value falls back silently to measure_only in the worker, before the engine runs",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            shot_billing = SF.billing()\n",
+     "new": "            shot_billing = os.getenv('OMNI_SHOT_FIX_BILLING', 'measure_only')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_m4_worker.py"
+   ],
+   "expect_failed": [
+    "test_a_billing_flag_the_host_does_not_know_ends_the_row_FAILED_and_releases_before_the_engine_runs"
+   ]
+  },
+  {
+   "id": "M19",
+   "what": "the customer's charge is a literal 0 instead of the reservation's credits",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "'customer_charged_usd': '0' if free else None}",
+     "new": "'customer_charged_usd': '0'}"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py",
+    "tests/test_m4_worker.py"
+   ],
+   "expect_failed": [
+    "test_the_charge_is_the_reservations_credits_and_a_bad_value_raises",
+    "test_what_the_customer_was_charged_is_the_reservations_own_credits_not_a_literal"
+   ]
+  },
+  {
+   "id": "M20",
+   "what": "a measured cost of exactly 0 is recorded as unknown",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "'provider_cost_usd': str(spent), 'customer_charged_credits'",
+     "new": "'provider_cost_usd': str(spent) if spent else None, 'customer_charged_credits'"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_a_measured_cost_of_exactly_zero_is_recorded_as_zero_and_measured"
+   ]
+  },
+  {
+   "id": "M21",
+   "what": "the apply's provider cost is written as 0 instead of the build's spend",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "'provider_cost_usd': str(spent), 'customer_charged_credits'",
+     "new": "'provider_cost_usd': '0', 'customer_charged_credits'"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py",
+    "tests/test_m4_worker.py"
+   ],
+   "expect_failed": [
+    "test_a_real_cost_is_recorded_and_settled_while_the_customer_is_charged_nothing",
     "test_the_applied_fixs_evidence_has_the_fields_of_the_image_read_line"
+   ]
+  },
+  {
+   "id": "M22",
+   "what": "the worker ignores the reservation's credits",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "shot_credits = subscriptions.reserved_credits(build_id=modification_id)",
+     "new": "shot_credits = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_m4_worker.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_reservation_ends_the_row_FAILED_and_releases",
+    "test_what_the_customer_was_charged_is_the_reservations_own_credits_not_a_literal"
+   ]
+  },
+  {
+   "id": "M23",
+   "what": "the route charges a shot-fix apply the price again (the unit test of the route's decision)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return SF.apply_credits(_MODIFICATION_CREDITS, SF.billing())",
+     "new": "    return _MODIFICATION_CREDITS"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_the_route_admits_a_shot_fix_apply_with_no_credits_and_any_other_modification_with_its_price"
+   ]
+  },
+  {
+   "id": "M24",
+   "what": "the route makes every other modification free (the unit test of the route's decision)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if not req.shot_fix:\n        return _MODIFICATION_CREDITS",
+     "new": "    if not req.shot_fix:\n        return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_the_route_admits_a_shot_fix_apply_with_no_credits_and_any_other_modification_with_its_price"
+   ]
+  },
+  {
+   "id": "M25",
+   "what": "a second apply of the same fix is no longer refused while one is pending",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if cur.fetchone() is not None:\n        raise HTTPException(409, detail={'error': 'shot_fix_pending'",
+     "new": "    if False:\n        raise HTTPException(409, detail={'error': 'shot_fix_pending'"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_free_apply_is_bounded_one_pending_apply_per_fix_and_a_second_click_is_refused_in_words"
+   ]
+  },
+  {
+   "id": "M26",
+   "what": "an apply waiting for the customer's review no longer counts as pending",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "_SHOT_FIX_PENDING = ('QUEUED', 'RUNNING', 'READY_FOR_REVIEW')",
+     "new": "_SHOT_FIX_PENDING = ('QUEUED', 'RUNNING')"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_free_apply_is_bounded_one_pending_apply_per_fix_and_a_second_click_is_refused_in_words"
    ]
   }
  ]

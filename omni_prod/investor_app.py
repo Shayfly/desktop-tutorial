@@ -3497,6 +3497,23 @@ def _apply_credits(req) -> int:
     return SF.apply_credits(_MODIFICATION_CREDITS, SF.billing())
 
 
+_SHOT_FIX_PENDING = ('QUEUED', 'RUNNING', 'READY_FOR_REVIEW')
+
+
+def _refuse_pending_shot_fix(cur, key: str, followup: str, request) -> None:
+    """The apply of a screenshot fix is free in measure mode, so it is bounded another way: at most ONE apply per fix (its
+    fingerprint) per project that is queued, running or waiting for the customer's review. A second click while one is pending is
+    refused in the customer's words, before anything is reserved. Serialized per fix with a transaction advisory lock, so two
+    clicks at once cannot both pass the check."""
+    from . import shot_fix as SF
+    project_id, fingerprint = SF.ref_of(followup)
+    cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (f'shot-fix-apply:{key}:{fingerprint}',))
+    cur.execute('SELECT 1 FROM modification_requests WHERE project_id = %s AND starts_with(followup, %s) AND status = ANY(%s) LIMIT 1',
+                (key, f'{SF.REF_MARK}{project_id}:{fingerprint}', list(_SHOT_FIX_PENDING)))
+    if cur.fetchone() is not None:
+        raise HTTPException(409, detail={'error': 'shot_fix_pending', 'message': SF.sentence('fix_pending', _lang(request))})
+
+
 @app.post('/api/v28/projects/{project_id}/versions/{version_id}/modifications')
 def v28_propose_modification(project_id: str, version_id: str, req: V28ModificationRequest, request: Request) -> dict:
     _require_durable_backend('Natural-language product modification')
@@ -3538,6 +3555,8 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     with _v28_pool.connection() as conn:
         with conn.transaction():
             with conn.cursor() as cur:
+                if req.shot_fix:
+                    _refuse_pending_shot_fix(cur, key, followup, request)
                 try:
                     admission = admit_modification(
                         cur, subscriptions=_v28.subscriptions, modification_id=modification_id,

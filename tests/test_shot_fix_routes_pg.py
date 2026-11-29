@@ -518,6 +518,9 @@ def _a_stored_fix_applied(a, data):
     """A screenshot round with a fix and the click on it; returns the modification id."""
     with mock.patch.object(SF, 'reader_for', lambda *args, **kw: Reader(FIX_ANSWER)):
         fix = a.shot(data=data, width=390).json()['messages'][-1]['actions'][0]
+    # one pending apply per fix (the fingerprint is the edits on this build and version): the tests apply the same fix again and
+    # again, so the earlier ones are decided (rejected) first
+    _sql("UPDATE modification_requests SET status = 'REJECTED' WHERE project_id = %s AND status IN ('QUEUED', 'RUNNING', 'READY_FOR_REVIEW') RETURNING id", (a.key,))
     r = a.browser.post(f'/api/v28/projects/{a.project}/versions/{fix["version_id"]}/modifications?lang=en',
                        json={'followup': 'תיקון לפי הצילום', 'shot_fix': fix['fingerprint']})
     assert r.status_code == 202, r.text[:300]
@@ -705,3 +708,31 @@ def test_an_unknown_billing_value_still_raises_on_the_apply(world):
                 a.browser.post(f'/api/v28/projects/{a.project}/versions/{fix["version_id"]}/modifications',
                                json={'followup': 'תיקון לפי הצילום', 'shot_fix': fix['fingerprint']})
     assert _sql('SELECT count(*) FROM credit_reservations WHERE project_id = %s', (a.key,))[0][0] == 0   # nothing was reserved
+
+
+def test_a_free_apply_is_bounded_one_pending_apply_per_fix_and_a_second_click_is_refused_in_words(world):
+    """The apply costs the customer nothing in measure mode, so it is bounded another way: while one apply of a fix is queued,
+    running or waiting for review, a second click on the same fix is refused (409, the customer's words) and reserves nothing."""
+    a = Customer('hana')
+    with mock.patch.object(SF, 'reader_for', lambda *args, **kw: Reader(FIX_ANSWER)):
+        fix = a.shot(data=png(1760, 1000), width=390).json()['messages'][-1]['actions'][0]
+        other = a.shot(build=a.new_build(a.version), data=png(1770, 1000), width=390).json()['messages'][-1]['actions'][0]
+    assert other['fingerprint'] != fix['fingerprint']
+    url = f'/api/v28/projects/{a.project}/versions/{fix["version_id"]}/modifications'
+    body = {'followup': 'תיקון לפי הצילום', 'shot_fix': fix['fingerprint']}
+
+    def reserved():
+        return _sql('SELECT count(*) FROM credit_reservations WHERE project_id = %s', (a.key,))[0][0]
+    first = a.browser.post(url + '?lang=en', json=body)
+    assert first.status_code == 202, first.text[:300]
+    for lang in SF.LANGS:                                                  # queued: refused, in each language
+        again = a.browser.post(f'{url}?lang={lang}', json=body)
+        assert again.status_code == 409 and again.json()['detail'] == {'error': 'shot_fix_pending', 'message': SF.sentence('fix_pending', lang)}
+    assert reserved() == 1
+    assert _real_job(first.json()['modification_id']) == 'READY_FOR_REVIEW'   # waiting for the customer's review: still pending
+    assert a.browser.post(url + '?lang=en', json=body).status_code == 409 and reserved() == 1
+    # another fix of the same project is its own apply; it is not blocked
+    assert a.browser.post(url + '?lang=en', json={'followup': 'תיקון לפי הצילום', 'shot_fix': other['fingerprint']}).status_code == 202
+    # once the first apply is decided (rejected), the same fix may be applied again
+    _sql("UPDATE modification_requests SET status = 'REJECTED' WHERE id = %s RETURNING id", (first.json()['modification_id'],))
+    assert a.browser.post(url + '?lang=en', json=body).status_code == 202

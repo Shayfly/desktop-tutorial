@@ -2142,10 +2142,17 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     source_version_id = request['source_version_id']
     gateway = None
     change_binding = None
+    shot_billing = shot_credits = None
 
     try:
         if preflight is not None:
             preflight()
+        from . import shot_fix as SF
+        if SF.carries_mark(request['followup']):
+            # decided BEFORE the engine runs, inside this handler: a billing flag the host does not know (it raises) or a
+            # reservation that cannot be read ends the row FAILED with the reservation released, never RUNNING for ever
+            shot_billing = SF.billing()
+            shot_credits = subscriptions.reserved_credits(build_id=modification_id)
         source_version = workspace.get(project_id=project_id, version_id=source_version_id)
         repository = source_version.repository()
         try:
@@ -2268,8 +2275,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         # admitted with 0 credits (investor_app._apply_credits) and is still SETTLED, so the build's real provider cost is
         # written on it; the evidence carries the same fields as the image-read line. A reservation made before this change
         # (30 credits) is the one case the worker does not rewrite.
-        from . import shot_fix as SF
-        evidence.update(SF.apply_measured(spent, evidence['cost_data_missing'], SPEND_BASIS, SF.billing()))
+        evidence.update(SF.apply_measured(spent, evidence['cost_data_missing'], SPEND_BASIS, shot_billing, shot_credits))
     else:
         evidence['billing'] = 'released'
     try:
