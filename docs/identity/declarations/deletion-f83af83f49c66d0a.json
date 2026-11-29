@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/render.py",
+ "deleted_sha256": "c418b523fbe3dbe0afbe8c8348c790fb5df6cbd4533cd4e92e9ff3009477ebc2",
+ "reason": "route stage 1 review fixes (#583): the render_contract docstring said a brief with no Design line raises; it now says it takes the category palette. The docstring line is rewritten, nothing else.",
+ "pr": "583",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

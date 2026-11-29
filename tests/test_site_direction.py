@@ -81,8 +81,8 @@ class DecideIsUnchangedByTheExtraction(unittest.TestCase):
     def test_the_golden_cases_cover_both_the_route_and_its_legacy_reasons(self):
         reasons = {r['reason'].split(':')[0] for r in decide_all().values()}
         self.assertIn('all preconditions hold', reasons)
-        self.assertTrue({'outline_unmapped', 'name_not_declared', 'no_design_contract',
-                         'outline_without_basis'} <= reasons, reasons)
+        self.assertTrue({'outline_unmapped', 'name_not_declared', 'outline_without_basis'} <= reasons, reasons)
+        self.assertNotIn('phone_not_one', reasons)         # route stage 1: a second phone and a missing Design line take the route
 
 
 class DirectionAgreesWithTheRoute(unittest.TestCase):
@@ -136,10 +136,10 @@ class DirectionAgreesWithTheRoute(unittest.TestCase):
             SC.decide(PROMPT, OWNER, year='2026')
         self.assertEqual(seen, [False])
 
-    def test_two_phones_stay_a_problem_even_when_the_phone_is_optional(self):
-        two = _with_request('טלפון נוסף: 04-8123456.')
-        self.assertEqual(SC.direction(two, lang='he').reason, 'phone_not_one')
-        self.assertEqual(SC.direction(two, lang='he', phone_optional=True).reason, 'phone_not_one')
+    def test_two_phones_are_no_problem_and_no_phone_still_is_one_unless_it_is_optional(self):
+        two = _with_request('טלפון נוסף: 04-8123456.')          # route stage 1: a second phone is a phone entry
+        self.assertIsNone(SC.direction(two, lang='he').reason)
+        self.assertIsNone(SC.direction(two, lang='he', phone_optional=True).reason)
 
     def test_direction_reads_no_flag(self):
         with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'bogus'}):

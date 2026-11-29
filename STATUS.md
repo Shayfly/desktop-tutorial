@@ -1,3 +1,112 @@
+# 2026-11-28 — The customer's channels with icons, warehouse 155 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh155`, PR #582; flag `OMNI_SITE_CHANNELS` off)
+
+- **Owner decision (2026-11-28):** item 155 out of the warehouse, "סט אייקונים מורחב מאוד בבקשה". Before: only WhatsApp (button and
+  form) and a text link to Waze beside the address; the fact sheet had no field for channels and there were no icons.
+- **Implemented and verified locally (flag on):** `omni_prod/channels.py`, the one registry (76 channels: the 73 asked for and
+  PayPal, Flickr and the generic link), each with Hebrew and English names, allowed hosts, a normaliser (link,
+  `@handle`, phone, `tel:`/`sms:`/`mailto:`, navigation from an address) and an icon; `omni_prod/channel_icons.py` (60 brand marks (used by 61 channels)
+  vendored from `simple-icons` 16.38.1, CC0, by `tools/vendor_channel_icons.py`; inline SVG, no request). `FactSheet.channels`
+  (+ `channels_rejected`, `channels_unresolved`) filled by `channels.from_prompt` from the customer's words; the intake asks once
+  (a required field `channels` in `page_requirements`, answered into its own brief line; no new model call). Rendering: one component
+  (`channels.render`, `channels.CSS`) used by the content route's footer, contact section and navigation (Waze, Google Maps, Apple
+  Maps as channels with icons; a link the customer gave for one replaces the address-built one). The model's copy that names a
+  social channel the page lacks is `CHANNEL_NOT_GIVEN` only when it CLAIMS the channel ("follow us on...", "הפייסבוק שלנו");
+  a platform that is only the topic of the sentence ("ניהול קמפיינים בפייסבוק", "Telegram Café") is not judged.
+- **Evidence (2026-11-28):** `tests/test_channels.py` 57 passed, and the review fixes of 2026-11-28 are in them (real fact sheet, real render, real intake; multi-line lists, a fuzz that no text crashes the reader, claim versus topic); `tests/test_channels_browser.py`
+  4 passed in Chromium (every channel with an address form, 24 to a page, at 375 and 1280 px, right-to-left: icon of non-zero size,
+  right `href`, accessible name, 44 px target, focus ring, no request but the page's fonts); `tests/test_channels_in_ci.py` 4 passed
+  (the `channels` job in `browser-python.yml`, shaped like `game-kit`; `browser-python`'s cap is still 34). Controls
+  `tests/negative_controls/channel_links.json`: 24/24 PASS in v24-ci's mode (NC1-NC14, NC18-NC30; NC18 and NC19 are plain
+  tests of the registry and the reader, not browser tests) and 3/3 with `NC_ENV=browser` (NC15-NC17). Full non-browser suite: 3 failed, 6647 passed; `test_g8_runtime_load` x2 passed alone on the branch (load), and
+  `test_m4_acceptance::AcceptanceW` fails the same way on main (its 600 s subprocess limit). Browser tests run locally: the channels
+  file, `test_section_library`, `test_section_library_conformance`, `test_site_content_engine` (one failure under load, passed
+  alone), `test_library_cookie_banner`; the rest of the browser set is left to CI.
+- **Brands the package does not carry (a neutral glyph and the name beside it, no invented mark):** LinkedIn, Wolt, 10bis, PayBox,
+  Microsoft Teams, Skype, Amazon, Moovit, Google Business Profile (shown as the Google mark with its name); Bit has a glyph (the
+  package's `bit` is a developer tool). Apple Maps has a navigation glyph, not the Apple logo.
+- **Flag off:** page sha256 `14bf0d03...a143`, sheet and model view equal main's (pinned in `tests/test_channels.py::TheFlagOff`,
+  computed on main `9f1ea59`); `python3 -m omni_prod.pipeline_identity` = `fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084`
+  (the `BASELINE_DIGEST` of `tests/test_site_auth_v2.py`, which passes). `renderer` in `content/site.json` is a hash of the renderer's
+  source bytes and changes with any edit of those files, so it differs from main; the page does not.
+- **Not wired (said):** 2D games (`game_kit.assemble.build_html` has a seam, but nothing supplies channels to a game definition),
+  web apps/SaaS (code the model writes; no platform-written shell), the direction sketch, the legacy (non-library) site path, the
+  hero/mobile-bar WhatsApp and call buttons (they keep their own line icons), JSON-LD `sameAs`. Not verified live: no real
+  build on production, no owner build with channels. Not done: Viber, WeChat, Skype, Teams, Kakao, Spotify, Apple, Deezer,
+  Zoom, Discord, Reddit have no handle form (they need the customer's link); the Israeli payment hosts (Bit, PayBox, 10bis, Wolt)
+  are from public knowledge and unverified live: a link whose host does not match is shown as a generic link, never dropped;
+  Moovit has no address-built link (its parameter is not documented). **A known interplay, not changed (the fact canon is inside
+  the frozen digest):** an address holding a long digit run (a `wa.me/972...` link) is read by the canon as a phone. When it is the
+  SAME number as the customer's phone there is no issue; only a DIFFERENT number makes it a second phone, and the build then takes
+  the legacy route as `phone_not_one` and the channels are not drawn.
+# 2026-11-28 — Warehouse 131, publish to a real address, slice 1 (content sites): built and tested locally; OFF, NOT live (Claude Code; PR #577, branch `claude/practical-hopper-oi3qj2-wh131`)
+
+- **What exists now:** `omni_prod/site_publish/` (snapshot by hash, one live pointer, live check, unpublish, the customer's
+  sentences in Hebrew, English and Arabic, the takedown of a deleted customer's site), `omni_prod/sites_app.py` (the public app for
+  a separate sites project), three owner routes in the control plane (`GET .../site`, `POST .../site/publish`,
+  `POST .../site/unpublish`), migration `051_published_sites.sql` with its down file. Everything answers 503 with the NAMES of what
+  is missing unless `OMNI_SITE_PUBLISH`, `OMNI_SITES_DOMAIN` and the object store (`OMNI_S3_*`, the one the workspace already
+  uses) are set. No new provider, no spend, no payment code. The flag is off by default.
+- **Pre-merge review fixes (2026-11-28), each with a test on real PostgreSQL and a control:**
+  1. *A deleted customer's site stayed public and could not be taken down* (`_owner()` raised `ProjectLifecycleError` = 500; `serve`
+     read only the site's own row). Now two guards, neither alone: (a) deleting a project (`soft_delete`) or marking an account
+     `DELETION_PENDING`/`DELETED` (`set_account_status`) takes its live sites offline IN THE SAME TRANSACTION
+     (`site_publish/takedown.py`); (b) the public app serves a site only while its project row exists, is not deleted and belongs to the
+     account, and the account is `ACTIVE`/`PENDING_VERIFICATION`/`SUSPENDED` (`store.site_for_serving`: a missing row or an unknown status
+     is 410, never served). The routes answer 410 `project_gone` / 409 `project_archived` in the customer's words, never 500.
+     Lifecycle rule instead of a foreign key on `published_sites.owner_project_id` (the customer's `prj_...` id; `project_id` is the
+     workspace's hashed key): a project is soft-deleted, so a foreign key would not see it, and a hard purge must not be blocked by a
+     public page. The takedown keeps the name with the site (nobody else can take a deleted customer's address).
+  2. *The sites domain could share a site with the platform* (session fixation by a sibling subdomain). `config.load` refuses, loudly,
+     a domain that equals, is a parent or child of, or shares a registrable domain with any host of `OMNI_ALLOWED_ORIGINS`,
+     `OMNI_PUBLIC_BASE_URL`, `PREVIEW_DOMAIN_TEMPLATE`, `VERCEL_URL`, `VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_BRANCH_URL`, and a bare
+     public suffix. **`config.PUBLIC_SUFFIXES` is a small explicit list, NOT the Public Suffix List** (no network lookup, no vendored
+     copy): a suffix not on it is read as one label, which refuses more, never less. Every answer carries `X-Frame-Options: DENY` and a
+     `Content-Security-Policy` (`serve.PAGE_CSP`): the page's own inline CSS/JS run (`'unsafe-inline'`, the generated pages need it),
+     fonts/styles/scripts/images from https, `connect-src 'none'`, `object-src 'none'`, `base-uri 'self'`, forms only to https, and
+     `frame-ancestors 'none'`. A page whose script calls `fetch`/XHR is already refused by the snapshot
+     (`page_sends_data`), so `connect-src 'none'` costs no accepted page its function; a plain `http://` resource is not refused by the
+     snapshot (the browser blocks it as mixed content on https; not changed here).
+     **The guard does not depend on the environment:** `config.FIXED_PLATFORM_DOMAINS` (`148ai.com`, `148ailabs.com`,
+     `148aiv28.vercel.app`) are refused whatever is set, and with the flag on a sites domain is refused when NO platform host variable
+     is set (the sites project must be given `OMNI_ALLOWED_ORIGINS` too). **A SUSPENDED account's site stays public** (only
+     `DELETION_PENDING`/`DELETED` take a site down): out of scope here, said.
+  3. *"The public app has no account data" was false.* It connected with the full `OMNI_DATABASE_URL` and the workspace's read/write
+     `OMNI_S3_*` key. The claim is corrected (docstrings, the spec). Nothing in credentials or infrastructure changed: the app can now
+     take `OMNI_SITES_DATABASE_URL` and `OMNI_SITES_S3_ACCESS_KEY`/`OMNI_SITES_S3_SECRET_KEY` (optional; a half pair is an error),
+     falls back to the full ones and logs `SITES APP: ... FULL ... credentials` at startup. **Required before the flag goes on (the
+     owner creates them; not done here):** a database role with `SELECT` on `published_sites` and `site_releases` only (the two tables
+     the public app reads; `site_reserved_names` and `site_events` are not read by it) plus column `SELECT` on
+     `creator_projects(id, owner_id, deleted_at)` and `creator_accounts(id, account_status)`, and a read-only object-store key scoped to
+     `sites/`.
+  4. *Live check against a caching CDN:* `serve` sends `s-maxage=30`; the check fetched the same URL for every release, so a republish
+     inside the window could read the previous release's bytes, revert, and tell the customer it failed. Each URL of the check now
+     carries `?release=<id>`; `serve` ignores the query. Tested with a CDN double that caches by full URL. Not tested against a real CDN.
+  5. *Every refusal said "a site that keeps visitors' details".* Each `Ineligible` code has its own true sentence naming the file or
+     reference at fault, in Hebrew, English and Arabic (every code in `words.WORDS` has all three). A key over 200 characters is
+     `request_invalid`; a taken name with no free neighbour is `name_taken_none` (no "The closest free one:").
+  6. *Migration 051 (not applied anywhere, so corrected in place; new sha256 `8cd88ab084d8f1b6a1708ece709f4d384a9aa25e402ffb9d5ac74e50af45859b`):*
+     the foreign-key check looked the constraint up by name in the whole database (`AND conrelid = 'published_sites'::regclass` now),
+     proven by applying the file in a second schema; the down file is run as it is, its own `DELETE FROM schema_migrations` included;
+     `owner_project_id` and two lookup indexes; the look-alikes `l48ai`, `i48ai`, `one48ai` are reserved. Bootstrap regenerated.
+  7. *Nits:* a release a killed request left PENDING/READY expires after `store.STALE_AFTER_S` (600 s) as FAILED `abandoned` (if the
+     pointer was already on it, it goes back to the previous LIVE release, or the site is taken down); the sites app answers 503, not 500,
+     for a missing migration 051, an unknown flag value and a shared sites domain; `label_of` reads a trailing dot and a port; `serve`
+     logs a store failure (type and traceback) before its 502.
+- **Verified locally (real PostgreSQL 16, throw-away database on /dev/shm; real content-route repository from the law-firm production
+  row):** `tests/test_site_publish.py` 44 passed; `tests/test_site_publish_pg.py` 46 passed; `tests/test_site_publish_routes_pg.py` 12
+  passed (real app, real accounts, real approval row, project and account deletion through the real routes);
+  `tests/test_site_publish_migration_pg.py` 7 passed. Tenant matrix: the 15 cases of the three routes (another account in 2 modes,
+  anonymous, 2 forged tokens, per route) passed, not "15/15 owner cases". Controls: see the report of the head SHA (`site_publish`
+  29, `site_publish_pg` 50).
+- **Not live, said:** migration 051 is NOT applied to any shared database (CLAUDE.md section 5; the owner's approval first), and
+  `REQUIRED_MIGRATION` is now 51, so the deployment check reports MIGRATIONS_PENDING until it is. No sites project, no sites domain,
+  no certificate, no read-only role or key exists: acceptance 1 ("answers 200 from outside") is proven only through the real `serve()`
+  function and the live check, never over the internet; the real `fetch_https` is tested for its refusal of http only.
+- **Not in this slice (said, not built):** the customer's button in `app.js` and the three strings it must replace; the two-reads and
+  running-program checks of tier A (the content route's page is read from files); the truth, rights, contact, accessibility and privacy
+  gates of the spec's 4.1 (only the secrets gate runs); suspension routes; cache purge at a real CDN; **the protected-brands list**
+  (names such as other companies' brands; only the platform's own name and its look-alikes are reserved) and **the "report this site"
+  line** on a published page (abuse intake). Both are required before the flag goes on for customers.
 # 2026-11-28 — Click-through gate FLOW, warehouse 148 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh148`, pushed, PR #579; the gate WARNS, it does not block)
 
 - **Order executed:** the owner, 2026-11-28 (inbox/006 points 2 and 8): warehouse 148 from the competitor research.

@@ -11,6 +11,7 @@ import secrets
 from .account_tenant import Account, _EMAIL_RE, _hash_password
 from .auth import AuthError, issue_token, verify_token
 from .db import DatabasePool
+from .site_publish import takedown as site_takedown
 
 
 class IdentityError(RuntimeError):
@@ -302,6 +303,7 @@ class PostgresIdentityRepository:
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.execute("UPDATE creator_accounts SET account_status=%s WHERE id=%s", (status, user_id))
+                    site_takedown.for_account(cur, user_id, status)   # a deleted account's published sites go down with it
 
     def create_session(self, session: SessionRecord) -> None:
         with self._pool.connection() as conn:

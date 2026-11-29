@@ -565,6 +565,8 @@
 - הדגל כבוי והפלט משתנה;
 - ערוץ לא מוכר נעלם במקום להציג את האייקון הכללי.
 
+**נבנה (2026-11-28, ענף `claude/practical-hopper-oi3qj2-wh155`, דגל `OMNI_SITE_CHANNELS` כבוי):** מרשם ערוצים אחד (`omni_prod/channels.py`, 76 ערוצים) עם שמות בעברית ובאנגלית, מארחים מותרים, מנרמל (קישור, שם משתמש, מספר, `tel:`/`sms:`/`mailto:`, ניווט) ואייקון. אייקונים: SVG מוטמע בלבד; 60 סימני מותג מחבילת `simple-icons` 16.38.1 (CC0, `omni_prod/channel_icons.py`, `tools/vendor_channel_icons.py`), ולמותג שהחבילה לא נושאת (LinkedIn, Wolt, 10bis, Bit, PayBox, Teams, Skype, Amazon, Moovit) צורה ניטרלית עם שם הערוץ לידה, לא סימן מומצא. `FactSheet.channels` (+ `channels_rejected`, `channels_unresolved`), שאלה אחת בשיחה (שדה נדרש ב-`page_requirements`, בלי קריאת מודל), רכיב אחד (`channels.render`) בכותרת התחתונה, בסעיף יצירת הקשר ובקישורי הניווט של אתר התוכן; קישור ה-Waze הטקסטואלי הפך לערוץ עם אייקון. **לא מחובר:** משחקי 2D (`game_kit`), אפליקציות/SaaS (קוד שהמודל כותב), סקיצת הכיוון והנתיב הישן של אתרים; הרכיב חשוף לשימוש שם כשיהיה מקור לנתון. המוטציות ב-`tests/negative_controls/channel_links.json`.
+
 ### 156 — סוכן שגיאות בנייה
 
 **תנאי קבלה:**

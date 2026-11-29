@@ -7,6 +7,7 @@ import secrets
 
 from .account_tenant import ProjectRecord
 from .db import DatabasePool
+from .site_publish import takedown as site_takedown
 
 
 class ProjectLifecycleError(RuntimeError):
@@ -190,12 +191,16 @@ class PostgresProjectLifecycleRepository:
                 )
                 return self._state(cur.fetchone())
 
-    def _returning_update(self, sql: str, params: tuple) -> ProjectState | None:
+    def _returning_update(self, sql: str, params: tuple, *, also=None) -> ProjectState | None:
+        """`also(cur)` runs in the SAME transaction after the update when it matched a row (publishing's takedown)."""
         with self._pool.connection() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.execute(sql, params)
-                    return self._state(cur.fetchone())
+                    state = self._state(cur.fetchone())
+                    if state is not None and also is not None:
+                        also(cur)
+                    return state
 
     def update_title(self, owner_id: str, project_id: str, title: str, updated_at: str) -> ProjectState | None:
         return self._returning_update(
@@ -214,6 +219,7 @@ class PostgresProjectLifecycleRepository:
         return self._returning_update(
             "UPDATE creator_projects SET archived_at=NULL,deleted_at=COALESCE(deleted_at,%s),retention_until=COALESCE(retention_until,%s),tombstone_reason=COALESCE(tombstone_reason,%s),updated_at=CASE WHEN deleted_at IS NULL THEN %s ELSE updated_at END WHERE id=%s AND owner_id=%s RETURNING id,owner_id,title,created_at,updated_at,archived_at,deleted_at,retention_until,tombstone_reason",
             (deleted_at, retention_until, reason, updated_at, project_id, owner_id),
+            also=lambda cur: site_takedown.for_project(cur, project_id),   # a deleted project's published site goes down with it
         )
 
     def list_for_owner(self, owner_id: str, *, include_archived: bool = False) -> tuple[ProjectState, ...]:

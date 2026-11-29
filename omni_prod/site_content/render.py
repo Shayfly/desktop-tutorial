@@ -20,6 +20,7 @@ import json
 import re
 from pathlib import Path
 
+from .. import channels as CH
 from .. import section_library as L
 from .. import typography as T
 from ..g_apple import contract as C
@@ -29,6 +30,7 @@ from . import legal as LEGAL
 HERE = Path(__file__).resolve().parent
 _LIBRARY_FILES = ('__init__.py', 'library.css', 'directions.json')
 _TYPOGRAPHY_FILES = ('__init__.py', 'scripts.json', 'font_pairs.json')     # warehouse 126/129: the page's fonts
+_CHANNEL_FILES = ('channels.py', 'channel_icons.py')          # warehouse 155: the registry and icons the page draws
 _REF = re.compile(r'@price:\d{1,3}')
 _TIME = re.compile(r'\d{1,2}:\d{2}')
 PAGE = 'public/index.html'
@@ -48,6 +50,8 @@ def renderer_version() -> str:
         h.update((Path(L.__file__).resolve().parent / name).read_bytes())
     for name in _TYPOGRAPHY_FILES:
         h.update((Path(T.__file__).resolve().parent / name).read_bytes())
+    for name in _CHANNEL_FILES:
+        h.update((Path(CH.__file__).resolve().parent / name).read_bytes())
     h.update((HERE / 'render.py').read_bytes())
     h.update((HERE / 'legal.py').read_bytes())                   # warehouse 127: the legal page's text
     return h.hexdigest()[:16]
@@ -68,8 +72,8 @@ def render_contract(prompt: str, palette: dict, fonts: dict | None = None,
     from the business category's catalogue palette: a stated pair fills primary and accent (a near-black or near-white
     one is the page), a description word ("כהה", "dark", "בהיר", "light") picks the palette's dark or light variant, and
     a colour answer in which nothing is known leaves the category's palette (source 'brief-primary+category' when the
-    customer stated a colour, 'category+dark', 'category+light' or 'category' when only words). A Design line that is
-    not there at all raises ContractError. `fonts` is the route's font pair (warehouse 126, typography.contract_fonts),
+    customer stated a colour, 'category+dark', 'category+light' or 'category' when only words). A brief with no Design line at
+    all takes the category's catalogue palette (source 'category (no Design line)'); a palette without its four roles raises. `fonts` is the route's font pair (warehouse 126, typography.contract_fonts),
     locked into either contract. `variants` is the palette's declared dark and light variants (warehouse 125,
     vertical_palettes.variants_for); a description word without them raises."""
     try:
@@ -77,12 +81,19 @@ def render_contract(prompt: str, palette: dict, fonts: dict | None = None,
     except C.ContractError as first:
         block = (prompt or '').rsplit('--- Approved project brief', 1)
         m = _DESIGN_LINE.search(block[1] if len(block) == 2 else '')
-        if not m:
-            raise C.ContractError(f'{first}; and there is no Design line to complete') from first
-        r = colour_roles.roles(m['colours'], palette, variants)
-        line = (f"\n--- Approved project brief\nDesign: style {m['style']}; primary colour {r['primary']}; palette "
+        if m:
+            r = colour_roles.roles(m['colours'], palette, variants)
+            style, font = m['style'], m['font']
+        else:
+            # route stage 1 (2026-11-28): a brief with no Design line at all stated no colour and no style. The page takes
+            # the business category's own palette -- the one design_colours would have written -- and says so in the
+            # contract's source; a colour is never invented and the build no longer leaves the route (no_design_contract).
+            r = {k: palette[k] for k in ('primary', 'accent', 'background', 'ink')}
+            r.update(basis="no Design line: the business category's catalogue palette", source='category (no Design line)')
+            style, font = 'clean', "system-ui, sans-serif"
+        line = (f"\n--- Approved project brief\nDesign: style {style}; primary colour {r['primary']}; palette "
                 f"{r['primary']}, {r['accent']}, {r['background']}, {r['ink']} (primary, accent, background, text: "
-                f"{r['basis']}); font {m['font']} (load it from Google Fonts with a system fallback)")
+                f"{r['basis']}); font {font} (load it from Google Fonts with a system fallback)")
         return C.build(line, fonts), r['source']
 
 
@@ -129,6 +140,8 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     for key in ('whatsapp', 'email', 'address'):
         if getattr(sheet, key):
             c[key] = getattr(sheet, key)
+    if len(sheet.phones) > 1:                  # route stage 1: every phone, main first, with the customer's own words
+        c['phones'] = [dict(p) for p in sheet.phones]
     if sheet.hours:
         c['hours'] = ' · '.join(sheet.hours)
     if doc.get('layout'):
@@ -207,6 +220,11 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
             contact['topics'] = [_sub(t, sheet) for t in s['topics']]
         c['contact'] = contact
     keys = list(order) if order is not None else [k for k, _ in L.ORDER]       # the menu follows the page
+    if CH.enabled():       # warehouse 155: the customer's channels as icons (footer, contact section), navigation as icons
+        try:
+            c['channel_ui'] = {'items': [CH.check(dict(e)) for e in sheet.channels], 'lang': 'he'}
+        except CH.ChannelError as exc:
+            raise SiteRenderDefect(f'the fact sheet holds a channel the registry refuses: {exc}') from exc
     c['nav'] = [(k, outline_titles.get(k) or _sub(sec[k]['nav'], sheet)) for k in keys if k in sec and k in _NAV]
     return c
 
