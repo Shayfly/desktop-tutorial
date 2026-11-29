@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "WAREHOUSE.md",
+ "deleted_sha256": "57070747becd327f4086bda9574c549651a54a54a8b0dc108ccb55349ebff8de",
+ "reason": "Owner decision 2026-11-29 (point 8): items 116 and 64 removed permanently (replaced by 120 and 130); 109 merged into 108; table rows removed or rewritten",
+ "pr": "604",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by Claude Code on the owner's explicit instruction in chat, 2026-11-29 ~14:10Z: 'מאשר לפי ההמלצות שלך' approving the recommendation to remove 116 and 64 and merge 109 into 108 (CLAUDE.md section 8, signature by owner instruction)"
+}
