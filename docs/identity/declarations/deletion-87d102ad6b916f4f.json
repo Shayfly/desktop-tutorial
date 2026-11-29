@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/conversation_limit_followup.json",
+ "deleted_sha256": "ba9a75999bf2b196102e71c77962ee571db5940b714109e5891eda87bb529b13",
+ "reason": "wh132 review of #565: control NC7 mutates the closing turn's line that keeps the reply parts; that line now keeps a BlockedPart by its tag instead of the words T['blocked'], so the anchor text (old) and the mutated line are rewritten. The mutation (drop the 'Updated:' line) and the test it must fail are unchanged.",
+ "pr": "565",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
