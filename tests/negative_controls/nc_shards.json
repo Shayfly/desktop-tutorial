@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "scripts/run_negative_controls.py",
-     "old": "    for i in sorted(range(len(loaded)), key=lambda i: (-work(loaded[i][1]), loaded[i][0].name)):\n",
-     "new": "    for i in sorted(range(len(loaded) - 1), key=lambda i: (-work(loaded[i][1]), loaded[i][0].name)):  # NEGATIVE CONTROL\n"
+     "old": "    for i in sorted(range(len(loaded)), key=lambda i: (-weight[i], loaded[i][0].name)):\n",
+     "new": "    for i in sorted(range(len(loaded) - 1), key=lambda i: (-weight[i], loaded[i][0].name)):  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -173,7 +173,43 @@
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_every_spec_of_the_repository_is_in_exactly_one_shard"
+    "test_every_spec_of_the_repository_is_in_exactly_one_shard",
+    "test_the_four_shards_of_ci_take_the_same_time_within_ten_percent"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "shards are balanced by the number of controls again (the weights ignore the measured seconds): shard 2 of 4 takes 17.5 minutes",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    weight = [cost(p, spec, costs) for p, spec in loaded]\n",
+     "new": "    weight = [work(spec) for p, spec in loaded]  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_every_spec_of_the_repository_is_in_exactly_one_shard",
+    "test_the_four_shards_of_ci_take_the_same_time_within_ten_percent"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a cost that is zero, negative or not a number is accepted",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    if bad:\n        raise ValueError(f'{COSTS_FILE.name}",
+     "new": "    if False:  # NEGATIVE CONTROL\n        raise ValueError(f'{COSTS_FILE.name}"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_that_is_not_a_positive_number_raises"
    ]
   }
  ]

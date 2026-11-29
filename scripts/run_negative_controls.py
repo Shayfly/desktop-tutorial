@@ -87,16 +87,39 @@ def work(spec: dict) -> int:
     return sum(1 for c in spec['controls'] if runs_here(c))
 
 
+COSTS_FILE = ROOT / 'scripts' / 'nc_spec_costs.json'
+SECONDS_PER_CONTROL = 1.5          # a spec the table does not list: the table's mean (2,986 s over 1,972 controls)
+
+
+def spec_costs() -> dict:
+    """Measured seconds per spec file (2026-11-29). Raises when the table is unreadable: a shard is never balanced on a guess."""
+    costs = json.loads(COSTS_FILE.read_text(encoding='utf-8'))['costs']
+    bad = [k for k, v in costs.items() if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0]
+    if bad:
+        raise ValueError(f'{COSTS_FILE.name}: a cost must be a positive number: {bad[:3]}')
+    return costs
+
+
+def cost(path, spec: dict, costs: dict) -> float:
+    return float(costs.get(path.name, work(spec) * SECONDS_PER_CONTROL))
+
+
 def shards(loaded: list, n: int) -> list[list[int]]:
     """The spec indexes of each of n shards. Every spec is in exactly one shard, whole (its SPEC notice stays one
-    line): the specs with the most controls that run here (work) go first, each to the shard with the least work so
-    far, the lowest shard on a tie. The same specs always give the same shards."""
-    totals, out = [0] * n, [[] for _ in range(n)]
-    for i in sorted(range(len(loaded)), key=lambda i: (-work(loaded[i][1]), loaded[i][0].name)):
+    line): the costliest specs go first (measured seconds, scripts/nc_spec_costs.json), each to the shard with the least
+    cost so far, the lowest shard on a tie. The same specs always give the same shards. 2026-11-29: they were balanced by
+    the NUMBER of controls, but controls differ 100-fold in time (spec evidence-runs alone 434 s): on main 6e33832 the shards
+    took 6.8, 17.5, 17.5 and 10.1 minutes, and shard 2 of #577, #570, #583, #586, #558, #589 and #587 hit its 18-minute limit."""
+    costs = spec_costs()
+    weight = [cost(p, spec, costs) for p, spec in loaded]
+    totals, out = [0.0] * n, [[] for _ in range(n)]
+    for i in sorted(range(len(loaded)), key=lambda i: (-weight[i], loaded[i][0].name)):
         k = min(range(n), key=lambda s: (totals[s], s))
         out[k].append(i)
-        totals[k] += work(loaded[i][1])
+        totals[k] += weight[i]
     return [sorted(x) for x in out]
+
+
 _marked: dict = {}
 
 

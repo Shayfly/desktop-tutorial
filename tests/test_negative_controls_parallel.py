@@ -117,13 +117,37 @@ class Shards(unittest.TestCase):
                   for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
         work = [sum(1 for c in s['controls'] if not c.get('envs') or '' in c['envs']) for _p, s in loaded]
         self.assertEqual(work, [nc.work(s) for _p, s in loaded])        # v24-ci's controls: not the pg job's own
+        costs = nc.spec_costs()
+        weights = [nc.cost(p, s, costs) for p, s in loaded]
         for n in (1, 2, 3, 4):
             with self.subTest(shards=n):
                 parts = nc.shards(loaded, n)
                 self.assertEqual(sorted(i for part in parts for i in part), list(range(len(loaded))))
-                sizes = [sum(work[i] for i in part) for part in parts]
-                self.assertLessEqual(max(sizes) - min(sizes), max(work))
+                sizes = [sum(weights[i] for i in part) for part in parts]
+                self.assertLessEqual(max(sizes) - min(sizes), max(weights))      # balanced by measured seconds, not control count
         self.assertEqual(nc.shards(loaded, 3), nc.shards(list(loaded), 3))          # the same specs, the same shards
+
+    def test_the_four_shards_of_ci_take_the_same_time_within_ten_percent(self):
+        """2026-11-29: balanced by control count, main 6e33832 took 6.8, 17.5, 17.5 and 10.1 minutes and shard 2 hit its
+        18-minute limit on seven PRs. The weights are measured seconds (scripts/nc_spec_costs.json)."""
+        nc = self.load_with('')
+        loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
+                  for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
+        costs = nc.spec_costs()
+        sizes = [sum(nc.cost(loaded[i][0], loaded[i][1], costs) for i in part) for part in nc.shards(loaded, 4)]
+        self.assertLessEqual(max(sizes), 1.10 * sum(sizes) / 4, sizes)
+        self.assertLessEqual(max(sizes), 13.5 * 60, sizes)        # 4 workers: well inside the step's 18 minutes
+        listed = {p.name for p, s in loaded if nc.work(s)}
+        self.assertEqual(set(costs) - listed, set(), 'a cost for a spec that does not exist or runs nothing here')
+
+    def test_a_cost_that_is_not_a_positive_number_raises(self):
+        nc = self.load_with('')
+        for bad in (0, -1, 'x', True, None):
+            with self.subTest(cost=bad):
+                with mock.patch.object(nc, 'COSTS_FILE', pathlib.Path(tempfile.mkdtemp()) / 'c.json'):
+                    nc.COSTS_FILE.write_text(json.dumps({'costs': {'a.json': bad}}))
+                    with self.assertRaises(ValueError):
+                        nc.spec_costs()
 
     def test_a_shard_runs_only_its_specs_and_together_they_run_all(self):
         repo = pathlib.Path(tempfile.mkdtemp())
