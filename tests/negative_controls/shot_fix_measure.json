@@ -1,0 +1,79 @@
+{
+ "pr": "wh124-shot-fix-measure",
+ "sha256": [
+  "omni_prod/shot_fix.py",
+  "tests/test_shot_fix_measure.py"
+ ],
+ "controls": [
+  {
+   "id": "M3",
+   "what": "the measured cost is not read back from the settled reservation (the line says it was not measured)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "        self.actual_usd, self.quoted_usd = current.actual_usd, current.quoted_usd",
+     "new": "        self.actual_usd, self.quoted_usd = None, current.quoted_usd"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_the_actual_cost_is_recorded_and_the_customer_is_charged_nothing"
+   ]
+  },
+  {
+   "id": "M4",
+   "what": "the customer is charged the quote for the round (the line says so)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "'customer_charged_usd': '0',",
+     "new": "'customer_charged_usd': str(quoted),"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_the_actual_cost_is_recorded_and_the_customer_is_charged_nothing",
+    "test_a_cost_that_could_not_be_measured_is_said_so_and_never_zero"
+   ]
+  },
+  {
+   "id": "M5",
+   "what": "an unmeasured cost is written as 0 instead of as not measured",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "'provider_cost_usd': None if actual is None else str(actual)",
+     "new": "'provider_cost_usd': '0' if actual is None else str(actual)"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_that_could_not_be_measured_is_said_so_and_never_zero"
+   ]
+  },
+  {
+   "id": "M6",
+   "what": "an unknown billing value falls back silently to measure_only",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    if value not in BILLING_MODES:\n        raise ValueError(f'OMNI_SHOT_FIX_BILLING",
+     "new": "    if value not in BILLING_MODES:\n        return 'measure_only'\n        raise ValueError(f'OMNI_SHOT_FIX_BILLING"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_the_default_is_measure_only_and_any_other_value_raises",
+    "test_an_unknown_billing_value_stops_the_round_before_anything_is_stored"
+   ]
+  }
+ ]
+}
