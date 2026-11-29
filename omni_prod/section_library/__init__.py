@@ -750,6 +750,8 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             rendered.append(key)
         elif skeleton is not None and key not in order and c.get(key):
             skipped.append(f'{key}:not in the {page_type} skeleton')
+        elif key == 'catalog' and not c.get('catalog'):
+            continue                    # the catalog section exists only for a business that has a catalog: never "skipped"
         else:
             skipped.append(key)
     c = dict(c, _merged=('stats',) if merge else (), _layout=layout_for(c))
