@@ -276,6 +276,8 @@ _TXT = {
            'limit_still': 'השיחה עם הסוכן הסתיימה. מה שכתבתם נשמר.',
            'limit_still_alt': 'הסוכן כבר לא עונה בשיחה הזאת, אבל ההודעה נשמרה.',
            'model_unavailable': 'הסוכן לא הספיק לענות הפעם (העומס אצל ספק המודל). מה שכתבתם נשמר — שלחו שוב בעוד רגע, או כתבו עוד פרט על המוצר.',
+           'model_cut': 'הסוכן התחיל לענות, אבל התשובה שלו נקטעה לפני שהסתיימה (ההודעה שלכם ארוכה ומפורטת). זו תקלה אצלנו, לא אצל ספק המודל. מה שכתבתם נשמר — שלחו שוב, או חלקו את ההודעה לשני חלקים.',
+           'model_garbled': 'הסוכן ענה, אבל לא הצלחנו לקרוא את התשובה שלו. זו תקלה אצלנו, לא אצל ספק המודל, ולכן לא הצגנו אותה. מה שכתבתם נשמר — שלחו שוב בעוד רגע.',
            'model_refused': 'הסוכן לא זמין כרגע: ספק המודל סירב לבקשה בגלל החשבון שלנו אצלו, לא בגללכם. מה שכתבתם נשמר, ולא חויב דבר. אפשר להמשיך לפרט כאן, והסוכן יענה כשהחשבון יחודש.',
            'missing_none': 'לא חסר כלום — אפשר לעבור לסיכום ולאשר.', 'missing': 'חסר לי:', 'contra': 'יש סתירה שצריך להחליט עליה:',
            'conflict': 'רק לוודא לפני שאני משנה — {field}: {current}, או {proposed}?',
@@ -343,6 +345,8 @@ _TXT = {
            'limit_still': 'The conversation with the assistant has ended. What you wrote is saved.',
            'limit_still_alt': 'The assistant no longer answers in this conversation, but your message is saved.',
            'model_unavailable': 'The assistant could not answer in time (the model provider is busy). What you wrote is saved; send it again in a moment, or add another detail about the product.',
+           'model_cut': 'The assistant started to answer, but its answer was cut off before it finished (your message is long and detailed). This is a fault on our side, not the model provider\'s. What you wrote is saved; send it again, or split it in two.',
+           'model_garbled': 'The assistant answered, but we could not read its answer. This is a fault on our side, not the model provider\'s, so we did not show it. What you wrote is saved; send it again in a moment.',
            'model_refused': 'The assistant is not available right now: the model provider refused the request because of our account with it, not because of you. What you wrote is saved and nothing was charged. You can keep adding details here; the assistant answers again once the account is renewed.',
            'missing_none': 'Nothing is missing: you can review the summary and approve.', 'missing': 'Still missing:',
            'contra': 'There is a contradiction to decide:',
@@ -430,6 +434,24 @@ def _provider_refused(interp) -> str | None:
         if any(r in str(note) for r in _REFUSALS):
             return str(note)[:160]
     return None
+
+
+# 2026-11-29 (production, prj_YM5jpbT 18:07Z): the model answered (2,396 output tokens paid) and the customer was told it was
+# "the provider's load". The reply says what happened, from the notes the interpretation carries (the worker's error line).
+_CUT = ('VeniceOutputTruncated',)
+_GARBLED = ('VeniceOutputInvalid', 'model output malformed')
+
+
+def _model_failure(interp) -> tuple[str, str]:
+    """(kind, note) of this turn's model failure: 'refused' | 'cut' | 'garbled' | 'unavailable'. Only 'unavailable' means the
+    model gave no answer at all (a provider error, or no answer in time); the others mean it answered and we could not use it."""
+    notes = [str(n) for n in getattr(interp, 'dropped', None) or ()]
+    for kind, markers in (('refused', _REFUSALS), ('cut', _CUT), ('garbled', _GARBLED)):
+        for note in notes:
+            if any(m in note for m in markers):
+                return kind, note[:200]
+    return 'unavailable', next((n[:200] for n in notes if n.startswith(('model reply not available', 'model unavailable',
+                                                                       'model not used'))), '')
 
 
 def _short(field_: str, lang: str) -> str:
@@ -1719,9 +1741,14 @@ class ConversationSupervisor:
             # 2026-11-19: a provider that REFUSED the request (no credit, a revoked key) is not "busy" -- sending
             # again changes nothing. Say what happened, and log it loudly for the owner.
             refused = _provider_refused(interp)
-            turn.reply, turn.questions = T['model_refused' if refused else 'model_unavailable'], []
+            fail_kind, fail_note = _model_failure(interp)
+            turn.reply, turn.questions = T[{'refused': 'model_refused', 'cut': 'model_cut', 'garbled': 'model_garbled'}
+                                           .get(fail_kind, 'model_unavailable')], []
             if refused:
                 logging.getLogger(__name__).error('INTAKE_PROVIDER_REFUSED project=%s reason=%s', project_id, refused)
+            # one structured line for every fallback: the cause is in the log, never only in the customer's words (law 6)
+            logging.getLogger(__name__).error('INTAKE_MODEL_FALLBACK project=%s kind=%s reservation=%s note=%s',
+                                              project_id, fail_kind, getattr(interp, 'reservation_id', None), fail_note)
         if kept_said and kept_said not in turn.reply:      # review SF2: the name kept is said, never silently replaced
             turn.reply = (kept_said + ' ' + turn.reply).strip()
         self._card_limit(project_id, account_id, turn, lang, T, request_key)
@@ -1732,7 +1759,7 @@ class ConversationSupervisor:
             return turn
         # never over a model failure: "the model refused / is busy" is the truth of this turn (found by
         # tests/test_venice_refusal_is_not_spend.py on this change)
-        model_failed = turn.reply in (T['model_refused'], T['model_unavailable'])
+        model_failed = turn.reply in (T['model_refused'], T['model_unavailable'], T['model_cut'], T['model_garbled'])
         # warehouse 122: a required page field is a gap question that is not a card (it is not in d.BY_ID), so
         # `turn.questions` is empty while its text is in the reply; the name / colour question must not replace that reply
         # (not when the model failed: that reply is already the failure message, and model_failed below guards it)

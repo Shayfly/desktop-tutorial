@@ -188,7 +188,7 @@ class DeterministicInterpreter:
 # ------------------------------------------------------------------ model path
 _ALLOWED = {q.field: (q.kind, {o.value for o in q.options}) for q in d.QUESTIONS}
 
-PROMPT_VERSION = 'intake-prompt/7-required-fields'
+PROMPT_VERSION = 'intake-prompt/8-json-first'
 # The owner, 2026-11-26 (WAREHOUSE 136, option a): the model read only the first 4,000 characters of a message, and the
 # rest of the customer's words were cut silently. It now reads the whole message, up to the conversation's message
 # limit (investor_app.V28ConversationMessage, 8,000 characters, refused out loud above it; tests/test_silent_cuts.py
@@ -198,7 +198,12 @@ PROMPT_VERSION = 'intake-prompt/7-required-fields'
 # before), the same number in the route's field, the screen's box and the supervisor (tests/test_silent_cuts.py holds
 # them equal). The quote is the money bound: a 20,000-character Hebrew message is quoted on its 40,000 bytes.
 MAX_MESSAGE_CHARS = 20000
-MAX_OUTPUT_TOKENS = 2400          # 700 truncated (2026-11-07); 1400 truncated a reply to a long brief (2026-11-09)
+# 700 truncated (2026-11-07); 1400 truncated a reply to a long brief (2026-11-09); 2400 was filled by gemini-3-5-flash-lite
+# on the owner's 2,500-character brief (2026-11-29 18:07Z: output_tokens=2396, its checklist written ahead of the JSON) and
+# the JSON was cut (#608). 5000 is the largest value tests/test_build_reliability_20261108 still lets cost under $0.005 at the
+# $0.90/M output price. The agent now runs Sonnet first ($10/M output, conversation_agent.VENICE_MODELS); one worst-case turn
+# is quoted at 0.145 for a 20,000-character message against the $0.50 conversation cap (tests/test_conversation_turn_cap.py).
+MAX_OUTPUT_TOKENS = 5000
 
 
 def message_cut_note(message: str) -> str | None:
@@ -398,6 +403,10 @@ SYSTEM = ('You extract software-product requirements from a customer message. Mo
           'sentence (never a numbered list, never the words of a form). Never answer it for them, never assume it. '
           # Warehouse 132 (the owner, 2026-11-22): 15 blocking platform words in the conversation route; the agent
           # spoke the system's language. One dictionary, the same one the customer-text check reads.
+          # 2026-11-29 (production, prj_YM5jpbT): the model wrote a checklist and the word "JSON" before the object and ran out of
+          # its output budget inside it. The first character of the answer is the "{".
+          'Your answer starts with "{" and ends with "}". Write no checklist, no reasoning, no text and no code fence '
+          'before or after the object; the "reply" field holds only words for the customer. '
           + _customer_words_rule())
 
 
@@ -426,6 +435,71 @@ def _bound_applied(kind: str, note: str, lang: str, dropped: list, notices: list
     dropped.append(note)
     if not any(n['kind'] == kind for n in notices):
         notices.append({'kind': kind, 'message': _NOTICE[kind]['he' if lang == 'he' else 'en']})
+
+
+# ------------------------------------------------------------- the reply is for the customer (2026-11-29, 18:57Z)
+# Production, a barbershop brief of about 700 characters: the model's reply PARSED and passed every check, and it held its
+# own reasoning inside the Hebrew question ("5. * `product_family`: "website" (or "web_app" ... let's use `website` ...
+# Hair האם זה אתר תוכן בלבד ..."). A denylist of known leaks cannot see free reasoning, so a reply is accepted only when it
+# POSITIVELY reads as words to the customer. One function, used by validate_model_output, which every path that accepts a
+# model's reply goes through (the direct gateway, the reserved worker, a salvaged reply).
+_URL_OR_EMAIL = re.compile(r'(?:https?://|www\.)\S+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b', re.I)
+_BACKTICKED = re.compile(r'`[^`\n]*`')
+_SNAKE_ID = re.compile(r'\b[a-z]+(?:_[a-z0-9]+)+\b')                     # product_family, required_next, web_app
+_DOTTED_KEY = re.compile(r'\b(?:integration|media|target|ai|context)\.[a-z_][a-z_.]*\b')
+_INTERNAL_WORDS = re.compile(r'\b(?:proposals|semantic_decisions?|delegate_rest|still_open|expert_checklist|ask_next|'
+                             r'required_next|asked_with_buttons|json|envelope|evidence quote)\b', re.I)
+_LIST_OR_MARKUP = re.compile(r'(?m)^\s*(?:[*\u2022]|-|\d+[.)])\s+\S|\*\*|(?:^|\s)\d+\.\s+[*`\-]|\s\*\s+[`"A-Za-z]|^#{1,6}\s')
+_REASONING = re.compile(r"\blet'?s\b|\blet me (?:check|think|see|draft|write|re)|\bwait,|\?\s*(?:Yes|No)\b|(?m:^\s*(?:Yes|No)\.\s*$)|"
+                        r"generating json|\bconstraints?\b|\bchecklist\b|\bokay,|\bso (?:we|I)\b", re.I)
+_INLINE_NUMBERED = re.compile(r'(?:^|\s)\d{1,2}[.)]\s+\S')                  # "1. name 2. phone": a checklist in one line
+_LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z'\-]*")
+_ANY_WORD = re.compile(r"[A-Za-z\u05d0-\u05ea][A-Za-z\u05d0-\u05ea'\u05f3\u05f4\"\-]*")
+LATIN_RUN_MAX = 4          # five Latin words in a row is an English sentence, not a brand name ("Google Business Profile")
+LATIN_SHARE_MAX = 0.25     # of the words of a Hebrew reply (brand names, a URL and an email are not counted)
+LATIN_SHARE_FROM = 6       # ... judged only from this many Latin words
+
+
+_LATIN_TOKEN = re.compile(r'[A-Za-z0-9_]*[A-Za-z][A-Za-z0-9_]*')            # a token with a Latin letter: handle, file stem, brand
+_TOKEN = re.compile(r'\w+')
+
+
+def _customers_tokens(customer_text: str) -> set[str]:
+    return {t.lower() for t in _TOKEN.findall(customer_text or '')}
+
+
+def reply_problem(reply: str, lang: str, customer_text: str = '') -> str | None:
+    """None when `reply` reads as words to the customer; otherwise the first reason it does not: 'internal_key' (a
+    backticked identifier, a snake_case or dotted name, a field or registry name), 'list_or_reasoning_marker' (a markdown list,
+    a numbered item, "let's", "? Yes"), or 'wrong_language' (a Hebrew conversation whose reply is mostly Latin words, or holds
+    an English sentence). URLs and emails are allowed, and so is every Latin word, name, @handle, #hashtag, file name
+    (logo_final.png) and term that the customer wrote in `customer_text` themselves: what the customer typed is echoed back
+    freely, and only what the model made up is judged. Numbered lists are always rejected (the system prompt forbids them)."""
+    mine = _customers_tokens(customer_text)
+
+    def theirs(token: str) -> bool:
+        return token.lower() in mine
+
+    text = _URL_OR_EMAIL.sub(' ', reply or '')
+    # a backticked span the customer wrote is only a quotation; it keeps its words and loses its marks
+    text = _BACKTICKED.sub(lambda m: m.group(0).strip('`') if (lambda ts: ts and all(theirs(t) for t in ts))(
+        _LATIN_TOKEN.findall(m.group(0))) else m.group(0), text)
+    judged = _LATIN_TOKEN.sub(lambda m: ' ' if theirs(m.group(0)) else m.group(0), text)   # the customer's words are not judged
+    if _BACKTICKED.search(judged) or _SNAKE_ID.search(judged) or _DOTTED_KEY.search(judged) or _INTERNAL_WORDS.search(judged):
+        return 'internal_key'
+    if _LIST_OR_MARKUP.search(judged) or _REASONING.search(judged) or len(_INLINE_NUMBERED.findall(judged)) >= 2:
+        return 'list_or_reasoning_marker'
+    if lang == 'he':
+        words = _ANY_WORD.findall(text)
+        is_latin = [bool(_LATIN_WORD.fullmatch(w)) and not theirs(w) for w in words]
+        latin = sum(is_latin)
+        run = longest = 0
+        for flag in is_latin:
+            run = run + 1 if flag else 0
+            longest = max(longest, run)
+        if longest > LATIN_RUN_MAX or (latin >= LATIN_SHARE_FROM and latin / max(len(words), 1) > LATIN_SHARE_MAX):
+            return 'wrong_language'
+    return None
 
 
 def validate_model_output(raw, message: str) -> tuple[Interpretation | None, list[str]]:
@@ -508,6 +582,11 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
                        f'{MAX_REPLY_CHARS})', lang, dropped, notices)
         said = next(n['message'] for n in notices if n['kind'] == 'reply_cut')
         reply = reply.rstrip() + '\n' + said                           # said where it was cut, in the reply itself
+    problem = reply_problem(reply, lang, message) if reply.strip() else None
+    if problem:                  # the reply is the customer's: reasoning or a schema inside it rejects the whole answer
+        import logging
+        logging.getLogger(__name__).warning('INTAKE_REPLY_REJECTED reason=%s chars=%s lang=%s', problem, len(reply), lang)
+        return None, dropped + [f'reply rejected: {problem}']
     semantic, semantic_drops = validate_decisions(raw.get('semantic_decisions', []), customer_text=message)
     dropped.extend(semantic_drops)
     return Interpretation(lang, family, props, delegate, reqs, 'model', dropped,
@@ -574,9 +653,9 @@ class ModelInterpreter:
             base.cost_usd, base.cost_state = (None if cost is None else str(cost)), m['cost_state']
             base.interpreter = 'deterministic (model call failed)' if m['contacted'] else base.interpreter
             return base
-        model, _ = validate_model_output(raw, message)
+        model, why = validate_model_output(raw, message)
         if model is None:
-            base.dropped.append('model output malformed; deterministic result used')
+            base.dropped.append('model output malformed; deterministic result used' + (f' ({why[-1]})' if why else ''))
             base.cost_usd, base.cost_state = (None if cost is None else str(cost)), m['cost_state']
             return base
         merged = merge(base, model, interpreter='model+deterministic', cost_usd=cost, cost_state=m['cost_state'])
