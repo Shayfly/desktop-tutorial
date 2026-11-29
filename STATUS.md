@@ -1,3 +1,25 @@
+# 2026-11-29 — A profile per account: name, language and business (migration 053), Claude Code; branch `claude/user-profile`
+
+- **Owner request (2026-11-29):** "every user has a profile, so the system knows them by name and data". Before: `creator_accounts`
+  held only id, email, password hash, salt and created_at, so no screen could say a customer's name.
+- **Implemented, verified locally (no production database touched):** `infra/postgres/053_creator_profiles.sql` (additive; one row per
+  account; CHECK limits for name 1-80 trimmed, language he/en/ar or null, business 1-120 trimmed or null; `ON DELETE CASCADE`), its down
+  file `infra/postgres/rollback/053_creator_profiles.down.sql`, `omni_prod/schema_manifest.py` (053 required), the regenerated Neon bootstrap.
+  `omni_prod/creator_profiles.py` (validation, memory and PostgreSQL repositories). Routes: `GET` and `PUT /api/v28/me/profile` (the account
+  comes from the session, no identifier in the request; PUT replaces the whole profile and refuses a missing or unknown key with 422),
+  `POST /api/v28/auth/register` takes an optional `display_name` (refused before the account is made when bad; never renames an existing
+  account), `GET /api/v28/me` carries `display_name`, `preferred_lang`, `business_name` (each null until given; nothing is invented).
+  Web: the sign-up asks for the first name (required in the form), an account without a name is asked once by a small prompt that does not
+  block the workspace ("later" is remembered per account), and a profile form in Settings edits name, language and business.
+- **The field the welcome screen reads:** `S.me.display_name` (string or null); the first word is the first name. Put it on the page with
+  `textContent`, never as HTML.
+- **Not done / not verified:** migration 053 is NOT applied to production (CLAUDE.md section 5: the owner's approval, after the code merges
+  and before any release; until it is applied `GET /api/v28/me` on a build that includes this code would fail, so it must not be released
+  first). The preferred language is stored only; it does not switch the screen. The full `tests/` suite was not run here (the brief leaves it to
+  the main session).
+- **Open signature:** `docs/identity/declarations/weakening-6b78491e540a53fc.json` (the PG test skips without a database) is prepared with
+  reviewer `pending`; `scripts/weakening_declared.py` stays red until the owner signs it.
+
 # 2026-11-28 — The customer's channels with icons, warehouse 155 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh155`, PR #582; flag `OMNI_SITE_CHANNELS` off)
 
 - **Owner decision (2026-11-28):** item 155 out of the warehouse, "סט אייקונים מורחב מאוד בבקשה". Before: only WhatsApp (button and
