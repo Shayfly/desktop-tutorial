@@ -297,6 +297,34 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NC14",
+   "what": "a change that failed because its result could not be saved (result_not_saved) has no customer words in any language and reads as the generic line",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "      result_not_saved:'השינוי הוכן, אבל לא הצלחנו לשמור אותו.',\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "      result_not_saved:'The change was prepared, but we could not save it.',\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "\"result_not_saved\":\"جُهّز التغيير، لكننا لم نتمكن من حفظه.\",",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_words.py"
+   ],
+   "expect_failed": [
+    "test_every_change_code_reads_its_own_words_in_every_language_never_the_raw_text",
+    "test_the_build_only_list_names_real_codes_and_every_other_code_has_change_words_in_all_languages"
+   ]
   }
  ]
 }
