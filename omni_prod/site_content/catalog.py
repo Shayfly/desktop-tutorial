@@ -440,16 +440,18 @@ _CLOSED = ('סגור', 'סגורה', 'סגורים', 'סגורות', 'פתוח',
 
 
 def _hours_only(text: str) -> bool:
-    """The text holds only times, ranges of numbers, days and "סגור"/"closed" (no price): the value of an hours line."""
+    """The text holds only times, ranges of numbers, days and "סגור"/"closed" (no price): the value of an hours line.
+    A lone number is not hours (R1, 2026-11-29: "הפוך: 14" ended its block and dropped the items after it)."""
     if PRICE.search(text):
         return False
-    signal = False
+    signal, numbers = False, 0
     for tok in re.split(r'[\s,;/()]+', text.casefold()):
         tok = tok.strip('.:-–—"׳\'')
         if not tok:
             continue
         if re.fullmatch(r'\d{1,2}(?::\d{2})?(?:\s*[-–—]\s*\d{1,2}(?::\d{2})?)*|[-–—\d:]+', tok):
-            signal = signal or any(c.isdigit() for c in tok)
+            numbers += any(c.isdigit() for c in tok)        # one bare number is a price or a quantity ("הפוך: 14"), never hours
+            signal = signal or bool(re.search(r'\d:\d|\d\s*[-–—]\s*\d', tok))
         elif tok in _CLOSED or tok.lstrip('בלו') in _CLOSED:
             signal = True
         elif tok in _HOURS_WORDS or tok.lstrip('בלו') in _HOURS_WORDS or _DAYS.match(tok):
@@ -458,7 +460,7 @@ def _hours_only(text: str) -> bool:
             continue
         else:
             return False
-    return signal
+    return signal or numbers >= 2          # a clock time, a range, two numbers ("8 עד 22") or a closed/day word; not one number
 
 
 def _is_fact_line(ln: str) -> bool:

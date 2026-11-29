@@ -296,6 +296,7 @@
     "tests/test_site_catalog.py"
    ],
    "expect_failed": [
+    "test_a_bare_number_is_not_hours_so_an_item_with_a_number_does_not_end_its_block",
     "test_a_line_whose_value_is_only_times_or_closed_is_never_a_category",
     "test_hours_are_never_a_category_or_an_item"
    ]
@@ -502,14 +503,15 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/catalog.py",
-     "old": "    return signal\n",
-     "new": "    return False\n"
+     "old": "    return signal or numbers >= 2",
+     "new": "    return False"
     }
    ],
    "targets": [
     "tests/test_site_catalog.py"
    ],
    "expect_failed": [
+    "test_a_bare_number_is_not_hours_so_an_item_with_a_number_does_not_end_its_block",
     "test_a_line_whose_value_is_only_times_or_closed_is_never_a_category",
     "test_hours_are_never_a_category_or_an_item"
    ]
@@ -700,7 +702,25 @@
     "tests/test_site_catalog.py"
    ],
    "expect_failed": [
+    "test_a_bare_number_is_not_hours_so_an_item_with_a_number_does_not_end_its_block",
     "test_a_bullet_line_with_a_colon_is_a_name_and_its_words"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a lone number is read as an hours line: \"הפוך: 14\" ends its block and the items after it are dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    return signal or numbers >= 2 ",
+     "new": "    return signal or numbers >= 1 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_number_is_not_hours_so_an_item_with_a_number_does_not_end_its_block"
    ]
   }
  ]

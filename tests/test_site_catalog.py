@@ -616,6 +616,17 @@ class TheSecondReview(unittest.TestCase):
         self.assertEqual([(c.title, [i.name for i in c.items]) for c in r.catalog.categories],
                          [('ארוחות עסקיות (12:00-15:00)', ['מרק', 'סלט']), ('פסטות', ['אליו', 'רוזה'])])
 
+    def test_a_bare_number_is_not_hours_so_an_item_with_a_number_does_not_end_its_block(self):
+        for ln in ('הפוך: 14', '- הפוך: 14', 'אספרסו: 12', 'קפוצ\'ינו 16'):
+            self.assertFalse(CT._is_fact_line(ln), ln)
+        for ln in ('א-ה: 8-22', 'שעות: 8 עד 22', 'Opening hours: 9-5', 'ראשון: 09:00-18:00', 'בשבת: סגור', 'כל יום: 8-22'):
+            self.assertTrue(CT._is_fact_line(ln), ln)
+        r = parse('תפריט:\nקפה:\n- אספרסו 12 ₪\n- הפוך: 14\n- קפוצ\'ינו 16 ₪\nמאפים:\n- קרואסון 14 ₪\n- בורקס 16 ₪')
+        self.assertEqual([(c.title, [i.name for i in c.items]) for c in r.catalog.categories],
+                         [('קפה', ['אספרסו', 'הפוך', 'קפוצ\'ינו']), ('מאפים', ['קרואסון', 'בורקס'])])
+        self.assertEqual(category(r, 'קפה').items[1].desc, '14')          # the customer's number stays as written, not a price
+        self.assertEqual(r.problems, [])
+
     # nits
     def test_names_lose_a_trailing_comma_and_dollars_nis_and_shekel_words_are_prices(self):
         self.assertEqual(CT.read_item('קפה, 12 ₪').name, 'קפה')
