@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "57c70c126a1048cc3cacf6498f8bb18ed320c07d61bb838b317e21c3a1305c91",
+ "reason": "the T4 evidence pins the sha256 of omni_prod/browser_probe.py; the probe gained diagnostics, a local-only route and a server-exit hook, so its pinned hash line is replaced (the probe's cases and results are unchanged; tests/test_t4_verification_boundaries.py checks the hash and the cases).",
+ "pr": "587",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

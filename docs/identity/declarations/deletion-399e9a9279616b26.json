@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/browser_probe.py",
+ "deleted_sha256": "a47d6e6753f388540f6e734f232d4da7e2eede17351ad0531ad93329957c9b9a",
+ "reason": "The three BROWSER_UNVERIFIED returns of BrowserFlowExecutor.check (no result, malformed result, non-zero exit) were the bare `unverified(...)` calls that kept only the build's pytest log; they now build the same failure with the probe's own exit code, duration and redacted stdout/stderr tails (_unverified_with), and the raw tail key is redacted. Nothing is removed from what is refused: each branch still returns a failed BROWSER_UNVERIFIED report. | Review of #587, round 2. The probe's imports line gains urllib.error (an HTTP error answer ends the health wait); the out dict gains the blocked trace; page.goto is wrapped so a redirect off the product's origin is named (left_origin, exit 4) instead of a bare traceback; the raw tail is capped at 8192 characters before redaction; BrowserFlowExecutor's last_probe gains blocked. Each of these lines is replaced by a superset of itself; nothing that was refused is accepted, and no blocking kind was removed. | Review of #587, CI fix (validate, job 141189288207). BrowserFlowExecutor's last_probe line that wrote 'blocked' unconditionally (None when the probe did not report it, which broke the old record shape asserted by test_clean_probe_passes_and_is_recorded) is replaced by the same line without it plus a two-line addition that sets 'blocked' only when the probe reported it. Nothing that was refused is accepted; the old contract is restored for probes without the field.",
+ "pr": "587",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
