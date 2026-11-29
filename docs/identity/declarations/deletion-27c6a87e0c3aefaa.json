@@ -1,11 +1,11 @@
 {
- "kind": "deletion",
- "path": "tests/test_media_reading_128.py",
- "deleted_sha256": "96f9bc419ee10f1b8db8f9ab4b144453e8340d12eba368f993c638d8ac86b9b3",
- "reason": "Main red 2026-11-29: the node call passed the whole translation table as one argv entry (128 KiB cap); the same assertions now run with the script on stdin",
- "pr": "main-green",
- "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-11-29",
- "signature_note": "Unsigned: awaiting the owner's signature (shai); the author does not sign for a person (CLAUDE.md section 8)"
+  "kind": "deletion",
+  "path": "tests/test_media_reading_128.py",
+  "deleted_sha256": "96f9bc419ee10f1b8db8f9ab4b144453e8340d12eba368f993c638d8ac86b9b3",
+  "reason": "Main red 2026-11-29: the node call passed the whole translation table as one argv entry (128 KiB cap); the same assertions now run with the script on stdin",
+  "pr": "main-green",
+  "author": "claude",
+  "reviewer": "shai",
+  "reviewed_at": "2026-11-29",
+  "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
 }

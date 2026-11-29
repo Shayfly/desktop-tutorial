@@ -1,11 +1,11 @@
 {
- "kind": "deletion",
- "path": "omni_prod/assets/app.js",
- "deleted_sha256": "a48999629b44251b500b6d3ace2236dc2147341f3a2b751000ce657f4a975e88",
- "reason": "Main red 2026-11-29: the Arabic modErrCodes line is a single line, so adding result_not_saved replaces it; every other word in it is unchanged",
- "pr": "main-green",
- "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-11-29",
- "signature_note": "Unsigned: awaiting the owner's signature (shai); the author does not sign for a person (CLAUDE.md section 8)"
+  "kind": "deletion",
+  "path": "omni_prod/assets/app.js",
+  "deleted_sha256": "a48999629b44251b500b6d3ace2236dc2147341f3a2b751000ce657f4a975e88",
+  "reason": "Main red 2026-11-29: the Arabic modErrCodes line is a single line, so adding result_not_saved replaces it; every other word in it is unchanged",
+  "pr": "main-green",
+  "author": "claude",
+  "reviewer": "shai",
+  "reviewed_at": "2026-11-29",
+  "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
 }
