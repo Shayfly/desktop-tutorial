@@ -152,7 +152,17 @@ def _chromium():
         return None
 
 
-CHROMIUM = _chromium()
+def _has_playwright():
+    try:
+        import playwright  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+# a Chromium binary alone is not enough: the probe runs `from playwright.sync_api import ...` (the `validate` job has
+# /usr/bin/chromium and no playwright module, and failed these classes with ModuleNotFoundError)
+CHROMIUM = _chromium() if _has_playwright() else None
 
 
 class _BlackHole:

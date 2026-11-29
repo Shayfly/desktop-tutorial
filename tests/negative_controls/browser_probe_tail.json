@@ -1,7 +1,8 @@
 {
  "pr": "browser-probe-tail",
  "sha256": [
-  "tests/test_browser_probe_diagnostics.py"
+  "tests/test_browser_probe_diagnostics.py",
+  "tests/test_browser_probe_in_ci.py"
  ],
  "controls": [
   {
@@ -286,6 +287,40 @@
    ],
    "expect_failed": [
     "test_redaction_never_sees_more_than_the_cap"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the browser classes skip on the Chromium binary alone again: validate (no playwright module) fails them with ModuleNotFoundError",
+   "mutations": [
+    {
+     "file": "tests/test_browser_probe_diagnostics.py",
+     "old": "CHROMIUM = _chromium() if _has_playwright() else None",
+     "new": "CHROMIUM = _chromium()"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_in_ci.py::TheGuardChecksTheModuleToo"
+   ],
+   "expect_failed": [
+    "test_a_chromium_binary_without_the_playwright_module_skips_the_browser_classes"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the browser-only controls of this spec are no longer run by the job that has playwright",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "run_negative_controls.py browser_probe_tail",
+     "new": "run_negative_controls.py section_library"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_in_ci.py::TheJobThatHasPlaywrightRunsThem"
+   ],
+   "expect_failed": [
+    "test_the_browser_only_controls_run_there"
    ]
   }
  ]
