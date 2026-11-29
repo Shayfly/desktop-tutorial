@@ -45,6 +45,13 @@ CODE_WRITING_DENY = ('gpt-6-luna',)
 CODE_STATION = ('anthropic-claude-sonnet-5-5', 'gemini-3-8-flash')
 QA_STATION = ('openai-gpt-6-1-sol', 'gemini-3-8-flash')
 CONVERSATION_STATION = ('anthropic-claude-sonnet-5-5',)
+# The owner, 2026-11-29 (warehouse 124): "the most professional for this job; you choose". A vision station: the two models that have
+# production evidence of reading screenshots (vision_models.VISION_MODELS: gpt-6.1-sol 20 design reviews, gemini-3.8-flash 4).
+# Not the conversation station's model (shot_fix rule 6) and not Opus 5.5 (no vision evidence, not on that list).
+VISION_FIX_STATION = ('openai-gpt-6-1-sol', 'gemini-3-8-flash')
+# shot_fix rule 6, enforced and not left to preference (the owner, 2026-11-29): the conversation station's model is never called for
+# a screenshot fix. `eligible` compares the provider model id; the endpoint name is listed too, so a catalog that names it either way holds.
+VISION_FIX_DENY = ('claude-sonnet-5-5', 'anthropic-claude-sonnet-5-5')
 ARCHITECT_STATION = ('anthropic-claude-sonnet-5-5', 'openai-gpt-6-1-sol')
 
 TASK_CLASSES: dict[str, TaskClass] = {t.key: t for t in (
@@ -66,7 +73,8 @@ TASK_CLASSES: dict[str, TaskClass] = {t.key: t for t in (
     # warehouse 124 (the owner, 2026-11-21): the screenshot a customer takes of their build, read by a vision model that answers
     # with exact edit blocks. A focused candidate of its own: never the conversation agent's model (rule 6), and only a model
     # with evidence that it reads images is ever called (vision_models; the quote and the gateway both refuse the rest).
-    TaskClass('screenshot_fix', 'the exact component a customer\'s screenshot points at, as edit blocks', 85, 70),
+    TaskClass('screenshot_fix', 'the exact component a customer\'s screenshot points at, as edit blocks', 85, 70,
+              deny_models=VISION_FIX_DENY, prefer_models=VISION_FIX_STATION),
     TaskClass('intake_extraction', 'structured requirements from the dialogue', 70, 70, deterministic_first=True),
     TaskClass('architecture', 'architecture + plan for the build', 85, 70, prefer_models=ARCHITECT_STATION),
     # Founder 2026-10-20: gpt-6-luna out of code writing. Paid run 39377332673 (inspect 39378559811): every
