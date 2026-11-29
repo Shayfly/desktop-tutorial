@@ -221,8 +221,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/catalog.py",
-     "old": "_RSEP = r'(?:\\s*[–—\\-]\\s*|\\s+עד\\s+)'",
-     "new": "_RSEP = r'(?:\\s*QQ\\s*|\\s+עד\\s+)'"
+     "old": "(?:' + _RANGE + '|' + _ONE + ')'",
+     "new": "(?:' + _ONE + ')'"
     }
    ],
    "targets": [
@@ -231,6 +231,7 @@
    "expect_failed": [
     "test_a_price_is_read_as_written_never_guessed",
     "test_a_shop_with_variants_extra_costs_ranges_and_sold_out",
+    "test_a_spaced_dash_after_a_number_is_the_name_not_a_range",
     "test_extra_cost_range_from_price_and_sold_out_are_kept_as_written"
    ]
   },
@@ -267,12 +268,13 @@
    ],
    "expect_failed": [
     "test_a_lead_sentence_and_the_business_lines_are_never_a_category_or_an_item",
+    "test_a_line_whose_value_is_only_times_or_closed_is_never_a_category",
     "test_hours_are_never_a_category_or_an_item"
    ]
   },
   {
    "id": "NC14",
-   "what": "weekday and hour lines are read as categories and items",
+   "what": "weekday and hour lines are read as categories and items (no day, no hours value, no bare hours line)",
    "mutations": [
     {
      "file": "omni_prod/site_content/catalog.py",
@@ -281,19 +283,20 @@
     },
     {
      "file": "omni_prod/site_content/catalog.py",
-     "old": "    return bool(_TIME.search(body)) and not PRICE.search(body)",
-     "new": "    return False"
+     "old": " or (rest and _hours_only(rest)):",
+     "new": ":"
     },
     {
      "file": "omni_prod/site_content/catalog.py",
-     "old": "_is_day(t) or _TIME.search(t):",
-     "new": "False:"
+     "old": "        elif _hours_only(sentence):\n            return True",
+     "new": "        elif False:\n            return True"
     }
    ],
    "targets": [
     "tests/test_site_catalog.py"
    ],
    "expect_failed": [
+    "test_a_line_whose_value_is_only_times_or_closed_is_never_a_category",
     "test_hours_are_never_a_category_or_an_item"
    ]
   },
@@ -363,7 +366,8 @@
     "tests/test_site_catalog.py"
    ],
    "expect_failed": [
-    "test_only_a_request_the_catalog_pages_answer_leaves_the_separate_pages_kind"
+    "test_only_a_request_the_catalog_pages_answer_leaves_the_separate_pages_kind",
+    "test_separate_pages_are_covered_only_when_every_object_is_a_category_or_the_menu"
    ]
   },
   {
@@ -458,8 +462,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/catalog.py",
-     "old": "len(_inline_items(m['rest'].strip())) < 2:\n                # inside a block",
-     "new": "len(_inline_items(m['rest'].strip())) < 0:\n                # inside a block"
+     "old": "_single_item(m['rest'].strip()):\n                # inside a block",
+     "new": "False:\n                # inside a block"
     },
     {
      "file": "omni_prod/site_content/catalog.py",
@@ -471,6 +475,7 @@
     "tests/test_site_catalog.py"
    ],
    "expect_failed": [
+    "test_a_list_of_ingredients_then_one_price_in_a_block_is_one_item",
     "test_a_name_colon_description_line_in_a_block_is_one_item"
    ]
   },
@@ -489,6 +494,213 @@
    ],
    "expect_failed": [
     "test_a_second_price_with_a_plus_is_an_add_on"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a line whose value is only times or \"closed\" is read as a category",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    return signal\n",
+     "new": "    return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_line_whose_value_is_only_times_or_closed_is_never_a_category",
+    "test_hours_are_never_a_category_or_an_item"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a brief or business line with no prices is drawn as a category",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    if any(i.prices() for k, v in cats.items() if k not in weak for i in v):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_or_business_line_is_not_a_category_and_is_named",
+    "test_the_route_names_the_line_it_would_not_draw"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "separate pages are covered by a clause that names any other object (a blacklist again)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "        if not all(_cover_ok(w, _COVER_WORDS | _COVER_OBJECTS) for w in words):\n            return False\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_separate_pages_are_covered_only_when_every_object_is_a_category_or_the_menu"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a price starts or ends inside a clock time",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "(?!\\d|:\\d)",
+     "new": "(?!\\d)"
+    },
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "PRICE = re.compile(r'(?<![\\w:])",
+     "new": "PRICE = re.compile(r'(?<![\\w])"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_clock_time_is_never_part_of_a_price"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a row of ingredients before one price in a block is a category",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    return sum(priced) == 0 or (sum(priced) == 1 and priced[-1])",
+     "new": "    return sum(priced) == 0"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_list_of_ingredients_then_one_price_in_a_block_is_one_item",
+    "test_a_name_colon_description_line_in_a_block_is_one_item"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a line with a price is a fact line when its label is one",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    if PRICE.search(body):\n        return False\n    for sentence in",
+     "new": "    for sentence in"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_line_with_a_price_is_never_a_fact_line_and_a_title_may_hold_hours_in_brackets"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a customer label with prices (\"עיצוב: פן 50 ₪\") is not a category",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "(t.casefold() in _NOT_CATEGORY and not priced)",
+     "new": "t.casefold() in _NOT_CATEGORY"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_line_with_a_price_is_never_a_fact_line_and_a_title_may_hold_hours_in_brackets"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the colon of a clock ends a header",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "(?:(?<!\\d):|:(?!\\d))",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_block_item_with_words_and_a_time_stays_an_item",
+    "test_a_clock_time_is_never_part_of_a_price",
+    "test_a_line_with_a_price_is_never_a_fact_line_and_a_title_may_hold_hours_in_brackets"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a trailing comma stays in a name, and dollars and NIS are not prices",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "strip(' -–—:·/|,،;')",
+     "new": "strip(' -–—:·/|')"
+    },
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "_SYM = r'[₪$]'",
+     "new": "_SYM = r'[₪]'"
+    },
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "_CUR = r'(?:₪|\\$|",
+     "new": "_CUR = r'(?:₪|"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_names_lose_a_trailing_comma_and_dollars_nis_and_shekel_words_are_prices"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "a spaced dash after a number is a range (\"חבילה 1 – 250 ₪\")",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "_NUM + r'(?:[–—\\-]|\\s+עד\\s+)(?:'",
+     "new": "_NUM + r'(?:\\s*[–—\\-]\\s*|\\s+עד\\s+)(?:'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_spaced_dash_after_a_number_is_the_name_not_a_range"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "a bullet line \"name: words price\" keeps the colon in its name",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    text = re.sub(r'^([^:\\d()]{1,40}?)",
+     "new": "    text = text  # re.sub(r'^([^:\\d()]{1,40}?)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_bullet_line_with_a_colon_is_a_name_and_its_words"
    ]
   }
  ]

@@ -57,23 +57,25 @@ CHOOSERS = ('לבחירה', 'לבחירתכם', 'לבחירתך', 'to choose')
 _TAG_OF = {s.casefold(): canon for canon, spellings in TAGS.items() for s in spellings}
 SOLD_OUT = 'אזל מהמלאי'
 
-_NUM = r'\d[\d,.]*\d|\d'
-_CUR = r'(?:₪|ש["״]ח|שקלים|שקל|NIS)'
-_ONE = r'(?:₪\s*(?:' + _NUM + r')|(?:' + _NUM + r')\s*' + _CUR + r')'
-_RSEP = r'(?:\s*[–—\-]\s*|\s+עד\s+)'
-# a range is ONE price, shown as written: "120–180 ₪", "50 ₪ - 80 ₪", "50 עד 80 ₪", "מ-50 עד 80 ₪", "50-80₪"
-_RANGE = (r'(?:(?:' + _NUM + r')\s*' + _CUR + r'?' + _RSEP + r'(?:₪\s*)?(?:' + _NUM + r')\s*' + _CUR
-          + r'|₪\s*(?:' + _NUM + r')' + _RSEP + r'₪?\s*(?:' + _NUM + r'))')
-PRICE = re.compile(r'(?<![\w])(?:(?:החל\s+מ|מ)-?\s*|עד\s+)?(?:' + _RANGE + '|' + _ONE + ')', re.I)
+_NUM = r'(?:\d[\d,.]*\d|\d)(?!\d|:\d)'        # never the start or the end of a clock time ("09:00")
+_CUR = r'(?:₪|\$|ש["״]ח|שקלים|שקל|NIS)'
+_SYM = r'[₪$]'
+_ONE = r'(?:' + _SYM + r'\s*' + _NUM + r'|' + _NUM + r'\s*' + _CUR + r')'
+# a range is ONE price, shown as written: "120–180 ₪", "50 ₪ - 80 ₪", "50 עד 80 ₪", "מ-50 עד 80 ₪", "50-80₪". A spaced
+# dash joins two numbers only when the first has its currency too: "חבילה 1 – 250 ₪" is the item "חבילה 1" at 250 ₪.
+_RANGE = (r'(?:' + _NUM + r'\s*' + _CUR + r'(?:\s*[–—\-]\s*|\s+עד\s+)(?:' + _SYM + r'\s*)?' + _NUM + r'\s*' + _CUR
+          + r'|' + _NUM + r'(?:[–—\-]|\s+עד\s+)(?:' + _SYM + r'\s*)?' + _NUM + r'\s*' + _CUR
+          + r'|' + _SYM + r'\s*' + _NUM + r'(?:\s*[–—\-]\s*|\s+עד\s+)' + _SYM + r'?\s*' + _NUM + r')')
+PRICE = re.compile(r'(?<![\w:])(?:(?:החל\s+מ|מ)-?\s*|עד\s+)?(?:' + _RANGE + '|' + _ONE + ')', re.I)
 # one price token as the fact sheet reads it (facts._PRICE): a range holds two
-_TOKEN = re.compile(r'₪\s*(?:' + _NUM + r')|(?:' + _NUM + r')\s*' + _CUR, re.I)
+_TOKEN = re.compile(_SYM + r'\s*' + _NUM + r'|' + _NUM + r'\s*' + _CUR, re.I)
 _EXTRA = re.compile(r'^\s*\+\s*(' + PRICE.pattern + r')\s*', re.I)
 _DURATION = re.compile(r'^\d+(?:\s*[–\-]\s*\d+)?\s*(?:דקות|דק׳|דק\'|דקה|שעות|שעה|ימים|יום|שבועות|שבוע|חודשים|חודש)$')
 _BULLET = re.compile(r'^\s*(?:[-•*–—▪●]|\d{1,2}[.)])\s+')
 _SPLIT = re.compile(r'[,،;•|]')
 _DASH = re.compile(r'\s[–—-]\s')
 _OPT_SPLIT = re.compile(r'\s*(?:/|,|،|\||\sאו\s)\s*')
-_HEADER = re.compile(r'^(?P<title>[^:\n]{2,80}?)\s*:\s*(?P<rest>.*)$')
+_HEADER = re.compile(r'^(?P<title>(?:[^:\n]|(?<=\d):(?=\d)){2,80}?)\s*(?:(?<!\d):|:(?!\d))\s*(?P<rest>.*)$')      # a clock's colon is no header's
 _FACT_LABEL = re.compile(r'«[^»]+»')
 # a header whose title is one of these is the customer's contact or business line, never a category
 _NOT_CATEGORY = ('טלפון', 'נייד', 'כתובת', 'מייל', 'אימייל', 'דוא"ל', 'דוא״ל', 'וואטסאפ', 'ווטסאפ', 'whatsapp', 'שעות',
@@ -208,7 +210,7 @@ def _tag_of(part: str) -> str | None:
 
 
 def _strip(text: str) -> str:
-    return ' '.join(text.split()).strip(' -–—:·/|')
+    return ' '.join(text.split()).strip(' -–—:·/|,،;')
 
 
 def _group(content: str, tags: list, meta: list, notes: list, options: list, variants: list) -> None:
@@ -263,6 +265,7 @@ def read_item(seg: str, check: bool = True) -> Item | None:
     """One item from its text; None for a piece with no name. Raises CatalogProblem for a name longer than a heading."""
     text = ' '.join(seg.split())
     text = _BULLET.sub('', text)
+    text = re.sub(r'^([^:\d()]{1,40}?)\s*:\s+(?=\S)', r'\1 – ', text)       # "אליו: שום ושמן 58 ₪": the name, then its words
     tags, meta, notes, options, grouped = [], [], [], [], []
     for m in re.finditer(r'\(([^()]*)\)|\[([^\[\]]*)\]', text):
         _group(m.group(1) if m.group(1) is not None else m.group(2), tags, meta, notes, options, grouped)
@@ -326,6 +329,10 @@ def read_item(seg: str, check: bool = True) -> Item | None:
     while check and len(nm) > 1 and _tag_of(nm[-1]):
         tags.append(_tag_of(nm.pop()))
     name = ' '.join(nm)
+    clock = re.search(r'\s(\d{1,2}:\d{2}(?:\s*[–-]\s*\d{1,2}:\d{2})?)$', name)       # "ברנץ שבת 10:00-14:00 80 ₪"
+    if clock and len(name) > len(clock.group(0)):
+        desc_bits.insert(0, clock.group(1))
+        name = name[:clock.start()].strip()
     dur = re.search(r'\s(\d+(?:\s*[–-]\s*\d+)?\s*(?:דקות|דקה|שעות|שעה|ימים|יום))$', name)
     if dur and len(name) > len(dur.group(0)):
         meta.append(' '.join(dur.group(1).split()))
@@ -417,8 +424,6 @@ _DAYS_WORDS = ('ימי חול', 'סוף שבוע', 'סופ"ש', 'סופש', 'ע�
 _TIME = re.compile(r'(?<!\d)\d{1,2}:\d{2}(?!\d)')
 _PHONE = re.compile(r'(?<![\d-])(?:\+972[-\s]?|0)\d{1,2}[-\s]?\d{3}[-\s]?\d{4}(?!\d)')
 _SENTENCE = re.compile(r'(?<=[.!?…])\s+')
-CATEGORY_WORDS = ('קטגוריה', 'קטגוריות', 'תפריט', 'תפריטים', 'קטלוג', 'מחירון')
-OTHER_PAGE_WORDS = ('בלוג', 'יצירת קשר', 'צור קשר', 'אודות', 'עלינו', 'מאמר', 'מאמרים', 'גלריה', 'שאלות')
 _SECTION_KEYS = ('hero', 'about', 'process', 'faq', 'contact', 'testimonials')     # the page's own sections, never a category
 
 
@@ -427,31 +432,76 @@ def _is_day(t: str) -> bool:
     return bool(_DAYS.match(t)) or t in _DAYS_WORDS
 
 
+_HOURS_WORDS = {'ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת', 'יום', 'ימים', 'ימי', 'כל', 'עד', 'ו', 'חול', 'חגים',
+                'חג', 'ערב', 'ערבי', 'סוף', 'שבוע', 'מוצ"ש', 'מוצש', 'סופש', 'סופ"ש', 'mon', 'tue', 'tues', 'wed', 'thu', 'thur',
+                'thurs', 'fri', 'sat', 'sun', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+                'to', 'till', 'until', 'and', 'from', 'daily', 'every', 'day', 'days', 'all', 'weekdays', 'weekend', 'hours'}
+_CLOSED = ('סגור', 'סגורה', 'סגורים', 'סגורות', 'פתוח', 'פתוחה', 'פתוחים', 'closed', 'open', '24/7')
+
+
+def _hours_only(text: str) -> bool:
+    """The text holds only times, ranges of numbers, days and "סגור"/"closed" (no price): the value of an hours line."""
+    if PRICE.search(text):
+        return False
+    signal = False
+    for tok in re.split(r'[\s,;/()]+', text.casefold()):
+        tok = tok.strip('.:-–—"׳\'')
+        if not tok:
+            continue
+        if re.fullmatch(r'\d{1,2}(?::\d{2})?(?:\s*[-–—]\s*\d{1,2}(?::\d{2})?)*|[-–—\d:]+', tok):
+            signal = signal or any(c.isdigit() for c in tok)
+        elif tok in _CLOSED or tok.lstrip('בלו') in _CLOSED:
+            signal = True
+        elif tok in _HOURS_WORDS or tok.lstrip('בלו') in _HOURS_WORDS or _DAYS.match(tok):
+            continue
+        elif re.fullmatch(r"[א-ו][׳']?(?:\s*[-–—]\s*[א-ו][׳']?)*", tok) or re.fullmatch(r"[א-ו][׳']?[-–—][א-ו][׳']?", tok):
+            continue
+        else:
+            return False
+    return signal
+
+
 def _is_fact_line(ln: str) -> bool:
-    """The customer's contact, business or hours line ("שם העסק: ...", "טלפון: ...", "ראשון: 09:00–18:00", a line of
-    opening times): never a category and never an item."""
+    """The customer's contact, business or hours line ("שם העסק: ...", "טלפון: ...", "ראשון: 09:00–18:00", "א-ה: 8-22",
+    "יום ו: סגור"): never a category and never an item. A line whose value is only times, ranges or "closed" is hours
+    whatever its label; a line with a price is never a fact line (a phone number is)."""
     body = _BULLET.sub('', ln)
+    if _PHONE.search(body) or re.search(r'[\w.+-]+@[\w-]+\.\w', body):
+        return True
+    if PRICE.search(body):
+        return False
     for sentence in _SENTENCE.split(body):
         m = _HEADER.match(sentence)
         if m:
             t = ' '.join(m['title'].split()).casefold()
-            if t in _NOT_CATEGORY or _is_day(t):
+            rest = m['rest'].strip()
+            if t in _NOT_CATEGORY or _is_day(t) or (rest and _hours_only(rest)):
                 return True
-    if _PHONE.search(body) or re.search(r'[\w.+-]+@[\w-]+\.\w', body):
-        return True
-    return bool(_TIME.search(body)) and not PRICE.search(body)
+        elif _hours_only(sentence):
+            return True
+    return False
 
 
-def _is_category_title(title: str) -> bool:
+def _is_category_title(title: str, priced: bool = False) -> bool:
+    """A title is a few words with no sentence end, no day and no clock time outside brackets. The customer's own labels
+    ("שם", "טלפון", "עיצוב" ...) are not categories -- unless the line carries prices ("עיצוב: פן 50 ₪, החלקה 300 ₪")."""
     from . import OUTLINE_MAP
     t = ' '.join(title.split())
-    if re.search(r'[.!?…]\s+\S', t) or _is_day(t) or _TIME.search(t):     # a sentence, a day, an hour: not a title
+    bare = re.sub(r'\([^()]*\)', ' ', t)
+    if re.search(r'[.!?…]\s+\S', t) or _is_day(t) or _TIME.search(bare):     # a sentence, a day, an hour: not a title
         return False
     if any(t in OUTLINE_MAP[k] for k in _SECTION_KEYS):
         return False
-    if not t or t.casefold() in _NOT_CATEGORY or _FACT_LABEL.search(t) or PRICE.search(t) or len(t.split()) > 6:
+    if not t or (t.casefold() in _NOT_CATEGORY and not priced) or _FACT_LABEL.search(t) or PRICE.search(t) or len(t.split()) > 6:
         return False
     return not _BULLET.match(t)
+
+
+def _single_item(rest: str) -> bool:
+    """`ביצים ברוטב 48 ₪`, `עגבניה, מלפפון, זיתים, פטה 42 ₪`: no price, or one price and it is the last piece's -- one item
+    with a description, never a row of items."""
+    priced = [bool(PRICE.search(p)) for p in _split_top(rest)]
+    return sum(priced) == 0 or (sum(priced) == 1 and priced[-1])
 
 
 def _items_of_a_block(title: str, after: list[str]) -> bool:
@@ -467,24 +517,42 @@ def _items_of_a_block(title: str, after: list[str]) -> bool:
         group.append(x)
     heads = [m for m in (_HEADER.match(x) for x in group) if m and m['rest'].strip()]
     first = _HEADER.match(group[0]) if group else None
-    return bool(first and first['rest'].strip()) and all(len(_inline_items(m['rest'].strip())) < 2 for m in heads)
+    return bool(first and first['rest'].strip()) and all(_single_item(m['rest'].strip()) for m in heads)
+
+
+_COVER_WORDS = {'אני', 'אנחנו', 'רוצה', 'רוצים', 'אשמח', 'נרצה', 'גם', 'בבקשה', 'שיהיה', 'יהיה', 'יהיו', 'שיהיו', 'לי', 'לנו',
+                'עמוד', 'עמודים', 'דף', 'דפים', 'נפרד', 'נפרדים', 'נפרדת', 'נפרדות', 'משלו', 'משלה', 'משלהם', 'משלהן', 'חדש',
+                'חדשים', 'כל', 'את', 'של', 'אתר', 'ו', 'i', 'we', 'want', 'would', 'like', 'please', 'a', 'an', 'the', 'separate',
+                'page', 'pages', 'for', 'each', 'every', 'of', 'on', 'in', 'its', 'own', 'have', 'has', 'be', 'to', 'there',
+                'should', 'all', 'and'}
+_COVER_OBJECTS = {'קטגוריה', 'קטגוריות', 'תפריט', 'תפריטים', 'קטלוג', 'מחירון', 'category', 'categories', 'menu', 'catalog',
+                  'catalogue'}
+
+
+def _cover_ok(word: str, allowed) -> bool:
+    if word in allowed:
+        return True
+    return any(k < len(word) and set(word[:k]) <= set('ובשלמהכ') and word[k:] in allowed for k in (1, 2, 3))
 
 
 def separate_pages_covered(text: str) -> bool:
     """Every request of separate pages in the text is one the catalog's pages answer: "כל קטגוריה בעמוד נפרד", "עמוד
-    נפרד לתפריט". A page per item, a blog page, a contact page, "עמודים נפרדים" without a subject is not answered."""
-    from .one_page import _CLAUSE, _E, _P, ITEMS_HE, ONE_ITEM_HE, _separate_pages
-    item_words = [w for w in ONE_ITEM_HE + ITEMS_HE if w not in CATEGORY_WORDS]
-    own = re.compile(_P + '(?:' + '|'.join(map(re.escape, CATEGORY_WORDS)) + ')' + _E + r'|\b(?:catalog|catalogue|menu|categor(?:y|ies))\b', re.I)
-    other = re.compile(_P + '(?:' + '|'.join(map(re.escape, sorted(item_words, key=len, reverse=True))) + '|' + '|'.join(
-        map(re.escape, OTHER_PAGE_WORDS)) + ')' + _E + r'|\b(?:blog|contact|about|article|item|product|dish|service)s?\b', re.I)
+    נפרד לתפריט". A whitelist: the clause must name a category, a menu or a catalog and hold NO other word than the ones
+    of asking for a page; any other object ("לצוות", "לכל פיצה", "for events") makes it not covered, and the build stays
+    on the old path as on main."""
+    from .one_page import _CLAUSE, _separate_pages
     asked = 0
     for clause in _CLAUSE.split(text or ''):
         clause = ' '.join(clause.split())
-        if clause and _separate_pages(clause):
-            asked += 1
-            if not own.search(clause) or other.search(clause):
-                return False
+        if not clause or not _separate_pages(clause):
+            continue
+        asked += 1
+        words = [w.strip("'׳״\"") for w in re.findall(r'[\w\'׳״"]+', clause.casefold())]
+        words = [w for w in words if w]
+        if not any(_cover_ok(w, _COVER_OBJECTS) for w in words):
+            return False
+        if not all(_cover_ok(w, _COVER_WORDS | _COVER_OBJECTS) for w in words):
+            return False
     return asked > 0
 
 
@@ -510,10 +578,17 @@ def parse(text: str) -> Result:
     problems: list[str] = []
     lost: list[str] = []                   # priced pieces that no item holds
 
-    def take(title: str, items: list[Item]) -> None:
+    weak: dict[str, str] = {}              # inline categories of one or two items with no price on any -> the line
+
+    def take(title: str, items: list[Item], line: str | None = None) -> None:
         key = ' '.join(title.split()).casefold()
         titles.setdefault(key, ' '.join(title.split()))
         bucket = cats.setdefault(key, [])
+        if line is not None and not any(i.prices() for i in items) and len(items) < 3:
+            if key not in cats or not cats[key]:
+                weak.setdefault(key, line)
+        else:
+            weak.pop(key, None)
         for it in items:
             if it not in bucket:                 # the same item twice is one; a same name with another description is two
                 bucket.append(it)
@@ -529,11 +604,11 @@ def parse(text: str) -> Result:
             numbered = bool(re.match(r'^\d{1,2}[.)]\s+', ln))
             bullet = bool(_BULLET.match(ln)) and not numbered
             m = None if bullet else _HEADER.match(_BULLET.sub('', ln) if numbered else ln)
-            header = bool(m) and _is_category_title(m['title'])
+            header = bool(m) and _is_category_title(m['title'], bool(PRICE.search(m['rest'])))
             if header and block and current is not None and PRICE.search(m['title'] or ''):
                 header = False
             as_item = None
-            if header and block and current is not None and m['rest'].strip() and len(_inline_items(m['rest'].strip())) < 2:
+            if header and block and current is not None and m['rest'].strip() and _single_item(m['rest'].strip()):
                 # inside a block, "שקשוקה: ביצים ברוטב 48 ₪" is ONE item of the open category (name: description), not a
                 # category of one; only a line of two or more items opens a category
                 rest = m['rest'].strip()
@@ -547,7 +622,7 @@ def parse(text: str) -> Result:
                     if len(title) > TITLE_MAX:
                         problems.append(f'category_title_longer_than_a_heading: {title[:30]}')
                     elif items:
-                        take(title, items)
+                        take(title, items, ln)
                     current, block = None, False
                 else:
                     nxt = next((x for x in lines[n + 1:] if x), '')
@@ -570,6 +645,12 @@ def parse(text: str) -> Result:
     except CatalogProblem as exc:
         problems.append(str(exc))
     problems += [f'price_not_read: {piece}' for piece in lost]
+    if any(i.prices() for k, v in cats.items() if k not in weak for i in v):
+        # a catalog whose categories carry prices: "title: words" with no price on most of its pieces is the customer's
+        # brief or business line, not a category -- not drawn, named (the build leaves the route by this name)
+        for key, line in weak.items():
+            cats.pop(key, None)
+            problems.append(f'unread_line: {" ".join(line.split())[:60]}')
     categories = {k: v for k, v in cats.items() if v}                       # an empty category is never a page
     total = sum(len(v) for v in categories.values())
     if len(categories) < 2 or total < 3:

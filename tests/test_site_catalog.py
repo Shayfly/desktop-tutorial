@@ -534,6 +534,104 @@ class TheReviewFindings(unittest.TestCase):
         self.assertEqual(CT.read_item('פיתה 5 ₪ +2 ₪').desc, '+2 ₪')
 
 
+class TheSecondReview(unittest.TestCase):
+    """Round 2 of the review of #586: structural rules, not more words."""
+
+    BASE = 'תפריט:\nקפה: אספרסו 12 ₪, הפוך 14 ₪\nמאפים: קרואסון 14 ₪, בורקס 16 ₪\n'
+
+    def titles(self, extra: str, before: bool = False) -> tuple[list[str], list[str]]:
+        r = parse(extra + '\n' + self.BASE if before else self.BASE + extra + '\n')
+        return [c.title for c in (r.catalog.categories if r.catalog else [])], r.problems
+
+    # B1
+    def test_a_line_whose_value_is_only_times_or_closed_is_never_a_category(self):
+        for line in ('א-ה: 8-22', 'כל יום: 8-22', 'יום ו: סגור', 'בשבת: סגור', 'Monday to Friday: 9-5', 'Opening hours: 9-5',
+                     'פתוחים כל יום: 8-22', 'Sat: closed', 'שעות פתיחה: ראשון עד חמישי 8-22', 'חגים: סגור'):
+            for before in (False, True):
+                titles, problems = self.titles(line, before)
+                self.assertEqual((titles, problems), (['קפה', 'מאפים'], []), line)
+
+    def test_a_block_item_with_words_and_a_time_stays_an_item(self):
+        r = parse('תפריט שיעורים:\nיוגה:\nשיעור בוקר 09:00\nשיעור ערב 19:00\nשיעור לילה 21:00\nפילאטיס:\nמתחילים\nמתקדמים\nגמישות')
+        self.assertEqual([(i.name, i.desc) for i in category(r, 'יוגה').items],
+                         [('שיעור בוקר', '09:00'), ('שיעור ערב', '19:00'), ('שיעור לילה', '21:00')])
+
+    # B2
+    def test_a_brief_or_business_line_is_not_a_category_and_is_named(self):
+        for line in ('מטרה: להגדיל מכירות באינטרנט', 'תיאור: בית קפה שכונתי, אווירה חמה', 'מיקום: רחוב הרצל 5, תל אביב',
+                     'אינסטגרם: @cafenoa', 'Business name: Noa Cafe', 'Tone: warm', 'אווירה: חמה ומזמינה'):
+            for before in (False, True):
+                titles, problems = self.titles(line, before)
+                self.assertEqual(problems, [f'unread_line: {line}'], line)
+                self.assertNotIn(line.split(':')[0], titles)
+
+    def test_the_route_names_the_line_it_would_not_draw(self):
+        r = H.route_for(F.prompt('אני רוצה אתר. שם העסק: קפה נועה.\nמטרה: להגדיל מכירות\n' + self.BASE))
+        self.assertEqual(r.route, 'legacy')
+        self.assertIn('unread_line: מטרה: להגדיל מכירות', r.reason)
+
+    def test_a_category_of_names_without_prices_is_still_a_category(self):
+        r = parse('מחירון:\nתספורות: גבר 60 ₪, ילד 40 ₪\nטיפולים: החלקה, קרטין, מסכה')
+        self.assertEqual([i.price for i in category(r, 'טיפולים').items], [None, None, None])
+
+    # B3
+    def test_separate_pages_are_covered_only_when_every_object_is_a_category_or_the_menu(self):
+        yes = ('עמוד נפרד לכל קטגוריה.', 'כל קטגוריה בעמוד משלה.', 'לכל קטגוריה יהיה עמוד נפרד.', 'I want a separate page for each category.',
+               'אני רוצה גם עמוד נפרד לתפריט.')
+        no = ('עמוד נפרד לתפריט ועמוד נפרד לצוות.', 'עמוד נפרד לתפריט ולצוות שלנו.', 'עמוד נפרד לתפריט ועמוד נפרד לחנות המקוונת.',
+              'לכל קטגוריה עמוד נפרד וגם לכל פיצה', 'I want a separate page for the menu and a separate page for events.',
+              'a separate page for the menu and one for the team.', 'עמודים נפרדים לקטגוריות ולמשלוחים.', 'כמה עמודים נפרדים.')
+        for says in yes:
+            self.assertTrue(CT.separate_pages_covered(says), says)
+        for says in no:
+            self.assertFalse(CT.separate_pages_covered(says), says)
+            r = H.route_for(F.prompt(TheReviewFindings.HEAD + says + '\nתפריט:\n' + TheReviewFindings.TWO))
+            self.assertEqual(r.route, 'legacy', says)
+
+    # I1
+    def test_a_clock_time_is_never_part_of_a_price(self):
+        item = CT.read_item('בוקר 09:00 – 40 ₪')
+        self.assertEqual((item.name, item.price, item.desc), ('בוקר', '40 ₪', '09:00'))
+        item = CT.read_item('ברנץ שבת 10:00-14:00 80 ₪')
+        self.assertEqual((item.name, item.price, item.desc), ('ברנץ שבת', '80 ₪', '10:00-14:00'))
+        self.assertEqual([m.group(0) for m in CT.PRICE.finditer('פתוח 08:00-22:00 קפה 12 ₪')], ['12 ₪'])
+        self.assertEqual([m.group(0) for m in CT.PRICE.finditer('שיעור 09:00-10 ₪')], ['10 ₪'])      # never "00-10 ₪"
+        r = parse('תפריט שיעורים:\nיוגה:\nבוקר 09:00 – 40 ₪\nערב 19:00 – 40 ₪\nפילאטיס:\nבוקר 10:00 – 50 ₪\nערב 20:00 – 50 ₪')
+        self.assertEqual([[(i.name, i.price) for i in c.items] for c in r.catalog.categories],
+                         [[('בוקר', '40 ₪'), ('ערב', '40 ₪')], [('בוקר', '50 ₪'), ('ערב', '50 ₪')]])
+
+    # I2
+    def test_a_list_of_ingredients_then_one_price_in_a_block_is_one_item(self):
+        r = parse('תפריט:\nסלטים:\nסלט יווני: עגבניה, מלפפון, זיתים, פטה 42 ₪\nסלט קיסר: חסה, קרוטונים, פרמזן 45 ₪\nקינוחים:\nעוגה 20 ₪\nגלידה 15 ₪')
+        self.assertEqual([(i.name, i.desc, i.price) for i in category(r, 'סלטים').items],
+                         [('סלט יווני', 'עגבניה, מלפפון, זיתים, פטה', '42 ₪'), ('סלט קיסר', 'חסה, קרוטונים, פרמזן', '45 ₪')])
+
+    # I3
+    def test_a_line_with_a_price_is_never_a_fact_line_and_a_title_may_hold_hours_in_brackets(self):
+        self.assertFalse(CT._is_fact_line('עיצוב: פן 50 ₪, החלקה 300 ₪'))
+        self.assertTrue(CT._is_fact_line('טלפון: 050-1234567'))
+        r = parse(self.BASE + 'עיצוב: פן 50 ₪, החלקה 300 ₪\nצבעים: לבן 40 ₪, שחור 45 ₪')
+        self.assertEqual([c.title for c in r.catalog.categories], ['קפה', 'מאפים', 'עיצוב', 'צבעים'])
+        r = parse('תפריט:\nארוחות עסקיות (12:00-15:00):\nמרק 30 ₪\nסלט 35 ₪\nפסטות:\nאליו 58 ₪\nרוזה 58 ₪')
+        self.assertEqual([(c.title, [i.name for i in c.items]) for c in r.catalog.categories],
+                         [('ארוחות עסקיות (12:00-15:00)', ['מרק', 'סלט']), ('פסטות', ['אליו', 'רוזה'])])
+
+    # nits
+    def test_names_lose_a_trailing_comma_and_dollars_nis_and_shekel_words_are_prices(self):
+        self.assertEqual(CT.read_item('קפה, 12 ₪').name, 'קפה')
+        for seg, price in (('קפה $3', '$3'), ('קפה 3$', '3$'), ('קפה 12 NIS', '12 NIS'), ('קפה 12 ש"ח', '12 ש"ח'), ('קפה 12 שקל', '12 שקל')):
+            self.assertEqual(CT.read_item(seg).price, price, seg)
+
+    def test_a_spaced_dash_after_a_number_is_the_name_not_a_range(self):
+        item = CT.read_item('חבילה 1 – 250 ₪')
+        self.assertEqual((item.name, item.price), ('חבילה 1', '250 ₪'))
+        self.assertEqual(CT.read_item('גוונים 50 ₪ - 80 ₪').price, '50 ₪ - 80 ₪')
+
+    def test_a_bullet_line_with_a_colon_is_a_name_and_its_words(self):
+        r = parse('תפריט:\nפסטות:\n- אליו: שום ושמן 58 ₪\n- רוזה: רוטב עגבניות 58 ₪\nפיצות:\n- מרגריטה: עגבניות ומוצרלה 50 ₪')
+        self.assertEqual([(i.name, i.desc) for i in category(r, 'פסטות').items], [('אליו', 'שום ושמן'), ('רוזה', 'רוטב עגבניות')])
+
+
 class TheFixedTestsRunForReal(unittest.TestCase):
     """The repository's own tests (written by the platform, the same in every build) run against its own fixed server."""
 
