@@ -1,0 +1,61 @@
+{
+ "pr": "failed-then-ready-superseded",
+ "sha256": [
+  "tests/test_failed_then_ready_superseded.py",
+  "omni_prod/assets/app.js"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the superseded line is never shown: the customer reads a failure above a success with no explanation",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "    if (superseded) bubble.append(h('p', { class: 'hint superseded' }, t('buildSuperseded')));\n",
+     "new": ""
+    }
+   ],
+   "targets": ["tests/test_failed_then_ready_superseded.py"],
+   "expect_failed": ["test_each_old_failure_is_marked_not_only_the_last", "test_failed_then_ready_marks_the_old_failure_and_offers_no_retry"]
+  },
+  {
+   "id": "NC2",
+   "what": "the retry button stays on a failure a newer build has superseded",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "      if (!superseded) {  ",
+     "new": "      if (true) {  "
+    }
+   ],
+   "targets": ["tests/test_failed_then_ready_superseded.py"],
+   "expect_failed": ["test_failed_then_ready_marks_the_old_failure_and_offers_no_retry"]
+  },
+  {
+   "id": "NC3",
+   "what": "a build that is not ready (failed or running) supersedes the failure: the retry would vanish with no success behind it",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "String(build.status).toLowerCase() === 'ready' && build.id !== own.build_id",
+     "new": "build.id !== own.build_id"
+    }
+   ],
+   "targets": ["tests/test_failed_then_ready_superseded.py"],
+   "expect_failed": ["test_failed_only_keeps_the_retry_and_says_nothing_of_a_newer_build"]
+  },
+  {
+   "id": "NC4",
+   "what": "the failed build itself counts as newer: its own success would hide its failure",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": " && build.id !== own.build_id);",
+     "new": ");"
+    }
+   ],
+   "targets": ["tests/test_failed_then_ready_superseded.py"],
+   "expect_failed": ["test_a_ready_build_that_is_the_failed_one_does_not_supersede_it"]
+  }
+ ]
+}
