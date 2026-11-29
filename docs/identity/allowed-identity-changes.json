@@ -560,6 +560,64 @@
       "omni_prod/site_content/__init__.py": "e8151efec024895b35647149ac1246224b943feefde049639c527d0b48f50bc3",
       "omni_prod/worker_tasks.py": "12b9736fac2d66f45afefcf4044b4e168267b7b94d5ba39ad0deb47d91a41fe1"
     }
+  },
+  {
+    "id": "570-game2d-source-only-g",
+    "kind": "source_only",
+    "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "to_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "added": [
+      "omni_prod/game_kit/__init__.py",
+      "omni_prod/game_kit/art.py",
+      "omni_prod/game_kit/assemble.py",
+      "omni_prod/game_kit/builder.py",
+      "omni_prod/game_kit/probe.py",
+      "omni_prod/game_kit/schema.py"
+    ],
+    "removed": [],
+    "changed": [
+      "omni_prod/build_contract.py",
+      "omni_prod/conversation/supervisor.py",
+      "omni_prod/discovery.py",
+      "omni_prod/intake/artifact_fields.py",
+      "omni_prod/intake/families.py",
+      "omni_prod/investor_app.py",
+      "omni_prod/output_profile/__init__.py",
+      "omni_prod/planning/architect.py",
+      "omni_prod/planning/feasibility.py",
+      "omni_prod/product_architect.py",
+      "omni_prod/site_content/__init__.py",
+      "omni_prod/worker_tasks.py"
+    ],
+    "data_changed": [
+      "omni_prod/game_kit/runtime.js"
+    ],
+    "reason": "Warehouse 134 (2D games, #570), seventh content state: the same source-only change as 570-game2d-source-only, -b to -f (same digest fd3a45bf before and after, same added/changed/data_changed paths; flag-off behaviour unchanged). It differs from -f because main 3538368 (#585, which edited worker_tasks.py) was merged into the branch (anchor 3538368) and two reviewer nits were fixed behind the flag: game_engine_for raises when OMNI_GAME_ART=provider has no image provider (no silent fallback), and discovery.requirements_text writes the 'Output type v1:' line for a game prompt only while OMNI_OUTPUT_GAME is not off. Earlier entries bind earlier content states; this one is appended and none is edited.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-11-29",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds 2D game output behind a default-off flag (OMNI_OUTPUT_GAME); the flag-off behavioural digest is identical before and after (fd3a45bf), so nothing a current customer gets changes, and the entry only re-binds the new content of the exact same paths.",
+    "content": {
+      "omni_prod/build_contract.py": "dbff8d5313ccfe8d0b88d8bbb1e3297e6b70d18814aa50d7b73d9b4e02ab4aae",
+      "omni_prod/conversation/supervisor.py": "4a37b784d432532c917c05a7f655ce7c837446f2b379a8f32e827df14d98015d",
+      "omni_prod/discovery.py": "06b312031d5f117cb8635a6dea7f24ce8ad486d46e8e869909c44cfda6336593",
+      "omni_prod/game_kit/__init__.py": "3c719f9b4e670cad2f445ae088134ec39b01c8fd603ae522a3e74b9b6c26172c",
+      "omni_prod/game_kit/art.py": "d7cfcffdfc931d1635d89766f935cacaa43721bb3f8933610b32672c2f9fef7d",
+      "omni_prod/game_kit/assemble.py": "952cec4f980c14d5432879595c90800c58804d63e386df2872bde3bcd1078a4a",
+      "omni_prod/game_kit/builder.py": "f5d0e69a2a6114bce2a562af6d31aac9d69cc98e4765647c8437d8129265d6d6",
+      "omni_prod/game_kit/probe.py": "ea003abfde902a6e31bfba94e3449e4b95fb3fc963c6ad18f2a78fc8f9f1fb1f",
+      "omni_prod/game_kit/runtime.js": "01e336ab6a0d925f2b839642a272ba7375fff722678c56d5ea03d29b1e02592e",
+      "omni_prod/game_kit/schema.py": "d05ee68ebadf548421857b657af7bc0208d6138571a6f336ab70b4bf864334d8",
+      "omni_prod/intake/artifact_fields.py": "0c2968a6c9f5b84db05e7cbedb15a1dbe6480b3fd77aa44c02c1cb105166ff15",
+      "omni_prod/intake/families.py": "9c6918824f092eb6113630477c9fe8eef5d608973e8f10f9ac144c1f0b9ad9fc",
+      "omni_prod/investor_app.py": "8538295835a15708b00ecd681749892555304ec3f99079c9ec1fbc150cd6252f",
+      "omni_prod/output_profile/__init__.py": "fba5c109aa3ccf697162b274ecbf37f52f1eb4d02651308a5a30f24b9bb2aa11",
+      "omni_prod/planning/architect.py": "4b8e1b4657ca07ee6141ebd865d9397c7df046857312f5c36447234ef19426c5",
+      "omni_prod/planning/feasibility.py": "e016d4e76de06fe7f6c956e064e152357114943ea6be39519dd905ff8e88f2f2",
+      "omni_prod/product_architect.py": "07024272d9d744c5092d6a121b3b95c94b36a7e0a773e7e4ea39bd86ebc73366",
+      "omni_prod/site_content/__init__.py": "e8151efec024895b35647149ac1246224b943feefde049639c527d0b48f50bc3",
+      "omni_prod/worker_tasks.py": "0c4bb0bc674eab78a0bd66feddd7b043fd94e1c5e2bbdc2b89b1e8bf73ac58f0"
+    }
   }
  ]
 }
