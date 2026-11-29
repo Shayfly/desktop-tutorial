@@ -1120,6 +1120,13 @@ def requirements_text(brief: Brief) -> str:
     hence the approval, is bound to this exact revision."""
     v = brief.values()
     lines = ['', BRIEF_MARKER + ' (binding; fingerprint ' + brief.fingerprint()[:16] + ') ---']
+    from .intake.families import classify_family, output_type_line
+    family = classify_family(brief.prompt)
+    from .feature_flags import output_rollout_mode
+    # a game only, and only while OMNI_OUTPUT_GAME is not `off`: with the flag off the approved prompt is byte for byte main's
+    family_line = output_type_line(family) if family != 'game' or output_rollout_mode('game') != 'off' else None
+    if family_line:
+        lines.append(family_line)
     facts = list((brief.assets.get('facts') or {}).get('spans') or ())
     if facts:   # #335: the customer's own words for phone / e-mail / address / hours, from every message
         lines.append(CUSTOMER_FACTS_PREFIX + ' | '.join(facts))

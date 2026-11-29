@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/output_profile/__init__.py",
+ "deleted_sha256": "eb708cbcd0d33fb1f7a7be94ee9fe62d669709c440713ac33b5700dbf57f3473",
+ "reason": "answer 11: the game profile (builder canvas_game_v1, its asset kind and its check) and route(family, account_id); the UNSUPPORTED comprehension skips a family that has a profile. Lines of _profile, UNSUPPORTED and route are rewritten; check_truth is untouched. | F1 (pre-merge review of #570, 2026-11-28): the lines of the profile builder and route() that were already declared for the game profile are rewritten again as one declared change: route() reads rollout_open (the one read of the rollout, shared with executable_for). Nothing a site or an app does changes.",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

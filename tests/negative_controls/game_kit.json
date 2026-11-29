@@ -61,7 +61,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/assemble.py",
-     "old": ".replace('</', '<\\\\/')",
+     "old": ".replace('<', '\\\\u003c')",
      "new": ""
     }
    ],
@@ -69,6 +69,7 @@
     "tests/test_game_kit.py::TheAssembler"
    ],
    "expect_failed": [
+    "test_no_less_than_sign_survives_in_the_definition_block_and_it_reads_back_unchanged",
     "test_text_cannot_close_the_script"
    ]
   },
@@ -210,6 +211,43 @@
     "test_every_sample_passes_the_probe_on_the_computer_and_the_phone",
     "test_keys_that_do_nothing_are_caught",
     "test_a_runner_played_to_the_end_shows_the_win_screen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the definition block escapes only '</' (the earlier form): '<!--<script' in a text opens the double-escaped state and stays a raw '<' in the block",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": ".replace('<', '\\\\u003c')",
+     "new": ".replace('</', '<\\\\/')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheAssembler"
+   ],
+   "expect_failed": [
+    "test_no_less_than_sign_survives_in_the_definition_block_and_it_reads_back_unchanged"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the same weaker escape, seen by the browser: a game whose title and texts open a comment and a script is not played",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": ".replace('<', '\\\\u003c')",
+     "new": ".replace('</', '<\\\\/')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay"
+   ],
+   "expect_failed": [
+    "test_texts_that_open_a_comment_and_a_script_do_not_break_the_page"
    ],
    "envs": [
     "browser"

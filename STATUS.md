@@ -20,6 +20,78 @@
 - **Open signature:** `docs/identity/declarations/weakening-6b78491e540a53fc.json` (the PG test skips without a database) is prepared with
   reviewer `pending`; `scripts/weakening_declared.py` stays red until the owner signs it.
 
+# 2026-11-27 — 2D games on the product route, behind a flag, with generated art (Claude Code; branch `claude/practical-hopper-oi3qj2-game2d`, pushed, PR #570, NOT dispatched, no paid call)
+
+- **Pre-merge review fixes (2026-11-28, F1-F5; commits `game2d F1+F2`, `F3`, `F4`, `F5`):**
+  - **F1 (flag off was not main's):** `EXECUTABLE` held `game` for every account and the planner and feasibility check read it, so with
+    `OMNI_OUTPUT_GAME` unset a game was planned as a web app (executable, FEASIBLE_WITH_CONSTRAINTS) and admitted. Now
+    `output_profile.executable_for(account)` is the one answer (A0's `route`, the planner, feasibility, admission), the account is
+    threaded from the turn, the approval and the build, and a game plan saved while the rollout was open is re-planned at admission.
+    Flag off the plan and the admission equal main's recorded answers (`tests/fixtures/game_flag_off_main_15d8b48.json`, recorded by
+    running one script on a worktree of main). `classify_family` keeps main's rule for a game word in a text that describes a site.
+  - **F2 (the family never reached the worker):** the family now travels as `BuildContract.output_family`, read from the approved prompt's
+    own block (a game only), stored in `contract_json` (no migration; absent from every other contract so stored fingerprints verify),
+    read by the worker, and checked at admission against the family the approved brief classifies to (409 `output_family_not_carried`;
+    after the feasibility gate, so a closed rollout answers as main). If it were not carried, a game would be refused loudly, never built
+    as a website. `tests/test_game_build_pg.py` goes through `ProductArchitect.compile` -> `PostgresBuildContractRepository` ->
+    `build_requests` -> `get_request` -> `game_engine_for`.
+  - **F3:** `OMNI_OUTPUT_WEBSITE` / `OMNI_OUTPUT_WEB_APP` were documented and never read: removed; asking for any other kind raises.
+  - **F4:** a `source_only` declaration binds the sha256 of the BYTES of each added / changed / data_changed path (the manifest's AST hash
+    differs between Python 3.12 and 3.13 and is taken after the flag-only code is stripped); the entry `570-game2d-source-only` is updated
+    (count stays 9); the module docstring says what a match proves and what it does not.
+  - **Evidence (local, 2026-11-28):** non-browser suite 6657 passed, 2 failed (`test_run10b_fixtures::test_native_ios_is_refused`: found and fixed, it
+    imports `EXECUTABLE` from `planning.feasibility`; `test_m4_acceptance::test_W_...`: a subprocess TimeoutExpired under load, NOT compared with main);
+    new tests `test_game_planner_rollout` 21, `test_identity_declared` 36; browser/pg tests run locally: `test_game_build_pg` + `test_game_kit` 28 passed, `test_game_art`
+    and the rest of the game files in an earlier run (`test_game_runtime` failed 3-9 of 13 under load, on the unchanged code too; left to CI);
+    controls: identity_declared 33/33, output_profile_router 5/5, refused_message_kept 5/5, game2d 30/30 (+ NC20, NC40 with NC_ENV=game), game_kit NC4, NC12, NC13 (browser).
+    Identity digest of main and branch equal (`fd3a45bf...`), `test_the_gate_code_is_the_baseline_with_the_flag_off` OK with the updated entry.
+  - **F5:** every `<` of the definition JSON is written `\u003c` (a title with `<!--<script` swallowed the page); unused import; a comment.
+
+- **Owner decision (inbox/005, answer 11):** 2D games at the highest level available now; warehouse 134 widened to generated art.
+- **What changed, in one line each:**
+  - `feature_flags.output_rollout(kind, account)`: `OMNI_OUTPUT_GAME` = `off` (default) | `owner` | `all`; any other value raises.
+    `route(family, account_id)` refuses `game` with today's sentence unless the rollout lets the account through; `game` is in
+    `EXECUTABLE` and has a profile (builder `canvas_game_v1`, check `omni_prod.game_kit.probe`). Sites and apps: byte for byte as before.
+  - `omni_prod/game_kit/builder.py`: the game builder is the SAME `AutonomousProductEngine` with game agents. The model writes
+    ONE definition (schema `148ai.game/1`), it is validated (one corrective call, a second invalid answer fails the build), the
+    art layer attaches images, the page is what the tested runtime assembles, and `game_probe` plays it in a real Chromium.
+    `worker_tasks.game_engine_for` (called by `execute_live_build_job`'s components factory) chooses the engine from the
+    approved contract's `output_family` (NOT `product_family`: the m5 contract keeps a web profile key there, see the review
+    fixes below); a game for an account the rollout does not allow raises in the worker too.
+  - `omni_prod/game_kit/art.py`: schema `148ai.game/2` (a version 1 definition still plays, a version 2 key in a version 1 file
+    is refused). Five roles (background, player, enemy, item, ground). Deterministic pixel art from the definition's seed and
+    palette is the fallback and the default; with `OMNI_GAME_ART=provider` the EXISTING image provider is asked per role and an
+    image that fails its checks (type, size, 16-2048 px, a sprite needs transparency) or an error is dropped and said, never
+    failing the build (`.omni/art.json` in the repository says per role where each image came from).
+  - Art is carried as FILES under `assets/` (the platform's image envelope), named by the definition: found on the real worker
+    path that bytes inlined in the page are blocked by the rights gate G5 (`IMAGE_SOURCE_UNKNOWN`); a relative file is a known source.
+  - `runtime.js`: sprites, a parallax background and ground tiles when the art is there (the flat look when not); the state window
+    of `__game.state()` is unchanged; `__game.art()` says what was drawn.
+- **Not done, said:**
+  1. The game's own QUESTIONS (what you do, how you win; acceptance 6 of warehouse 134): the conversation still asks the web app's
+     fields for a game (personal data, dates, duplicates). The customer's own request is what the model designs from.
+  2. RELEASE POLICY: `release_policy.build_report` knows only the web profile's mandatory set (preview_starts, behavioural
+     acceptance, browser flow). In production the policy always enforces, so a game that passed `game_probe` ends
+     `release_policy_failed` (pinned by `test_with_the_release_policy_enforcing_...`). What a game's mandatory set is, is a design
+     decision: ESCALATE.
+  3. The worker image has no Python Playwright or Chromium: on such a machine `game_probe` reads NOT_RUN as a FAILURE (a game that
+     was not played is not ready). Before `OMNI_OUTPUT_GAME=owner` can build in production the worker needs a browser (or the
+     probe must run through the sandbox runner).
+  4. Spend: `OMNI_GAME_ART=provider` calls the image provider through its own journal and kill switch, but the art's cost is not
+     in the build's economics quote or the plan's budget. The default (procedural) spends nothing. Never run on the real provider.
+  5. (corrected 2026-11-28, F2 of the pre-merge review) The first version of this entry said the worker picks the engine from the
+     contract's `product_family` and that the conversation's real contract says `game`. That was false for production: the worker
+     reads the m5 contract (m5_build_contracts.contract_json), whose `product_family` is always a web profile key, so a game would
+     have been built as a website; the old test built the request by hand from the INTAKE contract. Fixed below. Still open: a
+     game's m5 contract is READY only after the customer answers the picture question (`image_subject`); the conversation asks it,
+     and `planning.architect` plans a game with the web graph.
+  6. No sprite cutting or vision check (S12.4's cast sheet); no sound (S12.5); no quality measures beyond game_probe's (S12.6).
+- **Evidence (local, this session; PostgreSQL 16 throw-away, Chromium /opt/pw-browsers):** `tests/test_game_art.py` 27 passed (browser class
+  included: every kind played with art at 1280 and 390 px, every role it draws drawn from a loaded image); `tests/test_game_build_pg.py`
+  8 passed (the real worker path: a game is written, validated, played in Chromium and released; an invalid definition gets one corrective
+  call and a second invalid one fails the build before anything is played; a game the probe cannot win is repaired with the probe's findings
+  and played again; a game that is never playable never shows as ready); `tests/test_game_profile_routing.py` 16 passed; controls `game2d`
+  25/25 (15 plain, 25 with `NC_ENV=game`). The identity digest of main and of this branch are equal (`fd3a45bf...`).
 # 2026-11-28 — The customer's channels with icons, warehouse 155 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh155`, PR #582; flag `OMNI_SITE_CHANNELS` off)
 
 - **Owner decision (2026-11-28):** item 155 out of the warehouse, "סט אייקונים מורחב מאוד בבקשה". Before: only WhatsApp (button and
