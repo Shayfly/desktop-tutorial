@@ -486,6 +486,8 @@ def _from_name(c: Channel, raw: str) -> str:
             return _canonical(c, 'https://' + c.phone.format(n=parsed.e164.lstrip('+')))
     if c.handle and c.build:
         name = raw[1:] if raw.startswith('@') else raw
+        if not c.phone and (name.isdigit() or parse_phone(name).ok):
+            raise ChannelError('handle_is_number', f'{raw!r} is a number, not a name on {c.id}')
         if re.fullmatch(c.handle, name):
             return _canonical(c, 'https://' + c.build.format(h=quote(name, safe='@.-_')))
         raise ChannelError('handle_invalid', f'{raw!r} is not a name on {c.id}')
@@ -663,6 +665,11 @@ def extract(text: str) -> Found:
                 label = _label_before(src, start)
                 named = _alias_of(label) if label else None
                 cid = 'link'
+                if named and named not in ('rss', 'website', 'mastodon', 'link'):
+                    # the label says "Facebook" and the host is not Facebook's (facebok.com, a look-alike): never drawn as a
+                    # generic link that wears the name of a channel it is not
+                    reject(raw, 'host_mismatch')
+                    continue
                 if named in ('rss', 'website', 'mastodon'):
                     try:                                 # the customer's label says what kind of address it is
                         normalize(named, raw)
@@ -769,8 +776,10 @@ def from_prompt(prompt: str, customer: str) -> Found:
 _CLAUSE_END = re.compile(r'[.!?;\n]')
 _CLAIM_BEFORE = re.compile(          # an invitation to the reader, "us" and the channel, in that order
     r'(?:עקבו|עקוב|עוקבים|בקרו|בקר|מצאו|הצטרפו|הצטרף|דברו|כתבו|שלחו|פנו|צרו|הוסיפו|היכנסו|הכירו|קראו|צפו|האזינו)'
-    r'(?:\s+\S+){0,3}?\s+(?:אחרינו|אחרי|אותנו|אלינו|לנו|איתנו|עמנו|אצלנו|קשר)(?:\s+\S+){0,3}?\s*$'
-    r'|\b(?:follow|find|message|dm|contact|reach|chat\s+with|talk\s+to|speak\s+to|join|visit|like|friend|add|check\s+us|'
+    r'(?:\s+\S+){0,3}?\s+(?:אחרינו|אחרי|אותנו|אלינו|לנו|שלנו|איתנו|עמנו|אצלנו|קשר)(?:\s+\S+){0,3}?\s*$'
+    r'|(?:קבלו|קבל|תקבלו)\s+עדכונים(?:\s+אצלנו)?\s*$'
+    r'|\bsubscribe\s+(?:to\s+us\s+)?on\s*$'
+    r'|\b(?:follow|find|message|dm|contact|reach|chat\s+with|talk\s+to|speak\s+to|join|visit|like|friend|add|hit|check\s+us|'
     r'check\s+out|catch|see|watch|listen\s+to)\b(?:\s+\S+){0,3}?\s+(?:us|me)\b(?:\s+\S+){0,3}?\s*$'
     r'|(?:find|follow|join|message|contact)\s+us\s*[:\-]?\s*$', re.I)
 _CLAIM_AFTER = re.compile(            # the name is the business's own: "הפייסבוק שלנו", "Instagram: @x", "our Instagram page"

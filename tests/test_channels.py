@@ -578,7 +578,9 @@ class TheCopyThatClaimsAChannel(unittest.TestCase):
     CLAIM = (('עקבו אחרינו באינסטגרם', 'instagram'), ('בקרו אותנו בפייסבוק', 'facebook'), ('מצאו אותנו ביוטיוב', 'youtube'),
              ('הצטרפו אלינו לטלגרם', 'telegram'), ('שלחו לנו הודעה בטלגרם', 'telegram'), ('הפייסבוק שלנו', 'facebook'),
              ('Follow us on Instagram', 'instagram'), ('Find us on Facebook', 'facebook'), ('Message us on Telegram', 'telegram'),
-             ('Check out our TikTok.', 'tiktok'), ('Our Facebook page is open', 'facebook'))
+             ('Check out our TikTok.', 'tiktok'), ('Our Facebook page is open', 'facebook'),
+             ('הצטרפו לקהילה שלנו בפייסבוק', 'facebook'), ('Subscribe on YouTube', 'youtube'),
+             ('Hit us up on Instagram', 'instagram'), ('קבלו עדכונים בטלגרם', 'telegram'))
 
     def test_a_platform_that_is_the_topic_claims_nothing(self):
         for text in self.TOPIC:
@@ -598,6 +600,44 @@ class TheCopyThatClaimsAChannel(unittest.TestCase):
             self.assertEqual(codes('עקבו אחרינו באינסטגרם', customer_prompt('אינסטגרם: @cohen_law_il')), [])
             no_whatsapp = PROMPT.replace('050-5551234', '03-5551234')
             self.assertEqual(set(codes('דברו איתנו בוואטסאפ', no_whatsapp)), {'CHANNEL_NOT_GIVEN'})   # WhatsApp: the sheet's own rule
+
+
+class TheLookalikeHostAndTheNumber(unittest.TestCase):
+    """Re-review of #582: a label that names a channel does not make a foreign host that channel's link, and a number is
+    not a name on a channel that has no number links."""
+
+    def test_a_label_naming_a_channel_on_a_look_alike_host_draws_nothing_and_is_recorded(self):
+        for text in ('Facebook: https://facebok.com/shop', 'פייסבוק: https://www.faceb00k.com/shop',
+                     'Instagram: https://instagram.com.evil.example/x', 'WhatsApp: https://wa.me.evil.com/x',
+                     'TikTok: https://tiktok-shop.example/@x'):
+            found = CH.extract(text)
+            self.assertEqual(found.entries, [], text)
+            self.assertEqual([r['code'] for r in found.rejected], ['host_mismatch'], text)
+        with with_env(**ON):
+            sheet = Fx.fact_sheet(customer_prompt('ערוצים: Facebook: https://facebok.com/shop'))
+        self.assertEqual(sheet.channels, [])
+        self.assertEqual([r['code'] for r in sheet.channels_rejected], ['host_mismatch'])
+
+    def test_a_label_that_is_not_a_channel_and_a_real_host_are_still_read(self):
+        self.assertEqual(CH.extract('הבלוג שלנו: https://blog.cohen-law.co.il/').entries,
+                         [{'id': 'website', 'url': 'https://blog.cohen-law.co.il/', 'label': 'הבלוג שלנו'}])
+        self.assertEqual(CH.extract('ויקיפדיה: https://he.wikipedia.org/wiki/x').entries[0]['id'], 'link')
+        self.assertEqual(CH.extract('Facebook: https://www.facebook.com/shop').entries,
+                         [{'id': 'facebook', 'url': 'https://www.facebook.com/shop'}])
+
+    def test_a_number_is_not_a_name_on_a_channel_without_number_links(self):
+        for text in ('Facebook: 05012345678', 'Facebook: 050-1234567', 'Instagram: @0501234567', 'TikTok: 972501234567',
+                     'Instagram: 12345'):
+            found = CH.extract(text)
+            self.assertEqual(found.entries, [], text)
+            self.assertEqual([r['code'] for r in found.rejected], ['handle_is_number'], text)
+        with self.assertRaises(CH.ChannelError) as caught:
+            CH.normalize('facebook', '05012345678')
+        self.assertEqual(caught.exception.code, 'handle_is_number')
+
+    def test_a_number_is_still_a_number_where_the_channel_has_number_links_and_names_with_digits_are_names(self):
+        self.assertEqual(CH.extract('Telegram: 0501234567').entries, [{'id': 'telegram', 'url': 'https://t.me/+972501234567'}])
+        self.assertEqual(CH.extract('Instagram: shop2024').entries[0]['url'], 'https://www.instagram.com/shop2024/')
 
 
 class TheRegistryDetails(unittest.TestCase):

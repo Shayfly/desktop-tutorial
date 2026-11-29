@@ -546,6 +546,58 @@
    "expect_failed": [
     "test_x_is_read_as_a_channel_where_it_is_one_and_nowhere_else"
    ]
+  },
+  {
+   "id": "NC31",
+   "what": "a label that names a channel makes any host that channel's link (facebok.com drawn as Facebook)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "                if named and named not in ('rss', 'website', 'mastodon', 'link'):",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheLookalikeHostAndTheNumber"
+   ],
+   "expect_failed": [
+    "test_a_label_naming_a_channel_on_a_look_alike_host_draws_nothing_and_is_recorded"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a number written after a channel's name is taken for its user name (facebook.com/05012345678)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "        if not c.phone and (name.isdigit() or parse_phone(name).ok):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheLookalikeHostAndTheNumber"
+   ],
+   "expect_failed": [
+    "test_a_number_is_not_a_name_on_a_channel_without_number_links"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the claim cues added in the re-review are removed (community, subscribe on, hit us up on, get updates on)",
+   "mutations": [
+    {
+     "file": "omni_prod/channels.py",
+     "old": "    r'|(?:קבלו|קבל|תקבלו)\\s+עדכונים(?:\\s+אצלנו)?\\s*$'\n    r'|\\bsubscribe\\s+(?:to\\s+us\\s+)?on\\s*$'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_channels.py::TheCopyThatClaimsAChannel"
+   ],
+   "expect_failed": [
+    "test_copy_that_tells_the_reader_where_to_find_the_business_claims_it",
+    "test_the_validation_flags_a_claim_and_lets_a_topic_through"
+   ]
   }
  ]
 }
