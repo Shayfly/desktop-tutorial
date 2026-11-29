@@ -350,6 +350,11 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,
               route.contract_fp)
     core.site_report, core.site_feedback, core.site_sheet = {}, [], None
+    core.site_legal_written = {}                 # path -> sha256 of the legal page this route wrote (read by the review)
+    from ..product_review import ProductReviewExecutor
+    review = find_in_chain(core.executor, ProductReviewExecutor)
+    if review is not None:
+        review.engine_written = lambda: dict(core.site_legal_written)
     core.architect, core.generator, core.repairer = architect, generator, repairer
     if preview is not None:
         # the owner, 2026-11-26: a page may now run past the 45,000 characters the preview smoke returns (raised item
