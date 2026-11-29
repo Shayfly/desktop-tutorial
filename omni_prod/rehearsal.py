@@ -196,6 +196,8 @@ def run(prompt: str) -> dict:
         install_all(engine)
         from .runtime_load import install as install_runtime_load
         install_runtime_load(engine)
+        from .rtl_verify import install as install_rtl_verify
+        install_rtl_verify(engine)                       # warehouse 150: the same right-to-left gate as a customer's build
         # warehouse 130: an app is judged for its three states, as in a customer's build (never a content-only site)
         from .app_states import carry_rule as carry_app_states_rule, install as install_app_states
         report['app_states_installed'] = install_app_states(engine, prompt=prompt)
@@ -283,6 +285,8 @@ def run(prompt: str) -> dict:
     report['g_apple'] = apple_gate_report(engine)
     from .runtime_load import report as runtime_load_report
     report['runtime_load'] = runtime_load_report(engine)
+    from .rtl_verify import report as rtl_verify_report
+    report['rtl_verify'] = rtl_verify_report(engine)
     from .game_runtime import report as game_runtime_report
     report['game_runtime'] = game_runtime_report(engine)
     from .app_states import report as app_states_report

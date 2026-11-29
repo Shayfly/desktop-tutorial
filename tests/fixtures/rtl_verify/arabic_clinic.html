@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عيادة الأمل</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;color:#1c1c1c;background:#fff;line-height:1.7}
+header{display:flex;align-items:center;justify-content:space-between;padding-inline:16px;border-block-end:1px solid #ddd}
+nav ul{display:flex;gap:16px;list-style:none;margin:0;padding:0}
+nav a{color:#1c1c1c;text-decoration:none;padding:8px 4px;display:inline-block}
+main{padding:16px;max-width:900px;margin-inline:auto}
+form{display:grid;gap:12px;max-width:420px}
+label{display:block;text-align:start}
+input,textarea{width:100%;padding:8px;font:inherit;border:1px solid #888}
+ul.items{padding-inline-start:24px}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px;border:1px solid #ccc;text-align:start}
+.btn{display:inline-block;padding:10px 16px;background:#175;color:#fff;text-decoration:none}
+</style>
+</head>
+<body>
+<header>
+  <strong>عيادة الأمل</strong>
+  <nav aria-label="القائمة"><ul>
+    <li><a href="#services">الخدمات</a></li>
+    <li><a href="#hours">ساعات العمل</a></li>
+    <li><a href="#book">حجز موعد</a></li>
+  </ul></nav>
+</header>
+<main>
+  <h1>رعاية صحية لكل العائلة</h1>
+  <section id="hours">
+    <h2>ساعات العمل</h2>
+    <p>من الأحد إلى الخميس <bdi dir="ltr">08:00–17:00</bdi>، والجمعة <bdi dir="ltr">08:00–12:00</bdi>.</p>
+    <p>للحجز اتصلوا على <bdi dir="ltr">04-6561234</bdi> أو عبر WhatsApp أو البريد الإلكتروني.</p>
+  </section>
+  <section id="services">
+    <h2>الخدمات</h2>
+    <ul class="items"><li>فحص عام</li><li>طب الأطفال</li><li>تحاليل مخبرية</li></ul>
+    <table>
+      <thead><tr><th>الخدمة</th><th>السعر</th></tr></thead>
+      <tbody><tr><td>فحص عام</td><td>250 ₪</td></tr><tr><td>تحاليل</td><td>120 ₪</td></tr></tbody>
+    </table>
+  </section>
+  <section id="book">
+    <h2>حجز موعد</h2>
+    <form action="#" method="post">
+      <div><label for="n">الاسم الكامل</label><input id="n" name="name" type="text" placeholder="اكتبوا اسمكم"></div>
+      <div><label for="p">الهاتف</label><input id="p" name="phone" type="tel" dir="ltr" placeholder="050-0000000"></div>
+      <div><label for="m">رسالة</label><textarea id="m" name="msg" rows="3"></textarea></div>
+      <div><button class="btn" type="submit">إرسال</button></div>
+    </form>
+  </section>
+</main>
+</body>
+</html>
