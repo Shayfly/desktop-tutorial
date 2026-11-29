@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "0fe9ca5850920193143af8e9722b90f0faccc8e9bd348e954db950279fc67b18",
+ "reason": "Owner order 2026-11-29 (measure every change): the two failure-path evidence dicts of a modification gain a measurement key; their last line is rewritten and re-added with the new key",
+ "pr": "measure-every-change",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it upgrades measurement: every customer change records its measured provider cost per account, so the customer's future cost can be estimated"
+}
