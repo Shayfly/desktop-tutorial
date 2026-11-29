@@ -39,7 +39,7 @@ from ..intake import approval_flow as AF      # the buttons' names, said in the 
 from ..intake import contract as C
 from ..intake.families import ROLLOUT_GATED
 from ..intake import media_reading as MR    # warehouse 128: a file's reading is a draft the customer approves first
-from ..intake.interpreter import DeterministicInterpreter, interpreter_from_env, language_of
+from ..intake.interpreter import MAX_MESSAGE_CHARS, DeterministicInterpreter, interpreter_from_env, language_of
 
 
 class _AtLimit(DeterministicInterpreter):
@@ -840,7 +840,7 @@ class ConversationSupervisor:
     def _turn(self, *, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
               request_key: str | None = None, lang: str | None = None, attachments: list | None = None,
               reading: dict | None = None) -> Turn:
-        message = (message or '').strip()[:8000]
+        message = (message or '').strip()[:MAX_MESSAGE_CHARS]
         lang = lang or language_of(message or 'שלום')
         T = _TXT['he' if lang == 'he' else 'en']
         ctx = self.context(project_id) or {}

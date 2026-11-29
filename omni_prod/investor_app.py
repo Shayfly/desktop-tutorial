@@ -2127,7 +2127,7 @@ def v28_discovery_answer(project_id: str, req: V28DiscoveryAnswers, request: Req
 # ---- Wave A: one continuous conversation (Unified Conversation OS) ---------
 
 class V28ConversationMessage(BaseModel):
-    message: str = Field(default='', max_length=8000)
+    message: str = Field(default='', max_length=20000)
     answers: dict[str, str] = Field(default_factory=dict)
     request_key: str | None = Field(default=None, max_length=80)
     attachment_ids: list[str] = Field(default_factory=list, max_length=20)   # = attachments.MAX_PER_MESSAGE

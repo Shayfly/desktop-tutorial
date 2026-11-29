@@ -1,0 +1,79 @@
+{
+ "pr": "big-spec-handoff",
+ "sha256": [
+  "tests/test_big_spec_handoff.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the store cuts a stored message to 8,000 characters again (the brief is then carried twice into the request)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/store.py",
+     "old": "MESSAGE_CONTENT_MAX = 20000",
+     "new": "MESSAGE_CONTENT_MAX = 8000  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_big_spec_handoff.py"
+   ],
+   "expect_failed": [
+    "test_every_section_reaches_the_model_the_brief_and_the_build_prompt_whole",
+    "test_the_store_keeps_a_message_as_long_as_the_conversation_accepts"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the model reads 8,000 characters of a message again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "MAX_MESSAGE_CHARS = 20000\n",
+     "new": "MAX_MESSAGE_CHARS = 8000  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_big_spec_handoff.py"
+   ],
+   "expect_failed": [
+    "test_the_fixtures_are_the_size_they_claim",
+    "test_the_store_keeps_a_message_as_long_as_the_conversation_accepts"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the supervisor cuts the turn's message to 8,000 characters, silently",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "message = (message or '').strip()[:MAX_MESSAGE_CHARS]",
+     "new": "message = (message or '').strip()[:8000]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_big_spec_handoff.py"
+   ],
+   "expect_failed": [
+    "test_every_section_reaches_the_model_the_brief_and_the_build_prompt_whole",
+    "test_the_end_of_a_message_at_the_limit_is_not_cut_anywhere"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a later turn's context carries only 600 characters of the brief again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "GOAL_CHARS = 2000",
+     "new": "GOAL_CHARS = 600  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_big_spec_handoff.py"
+   ],
+   "expect_failed": [
+    "test_a_later_turn_still_sees_the_rules_of_the_brief"
+   ]
+  }
+ ]
+}
