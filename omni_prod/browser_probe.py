@@ -436,8 +436,9 @@ class BrowserFlowExecutor:
             self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
             return unverified(BROWSER_FAILURE_ID, f'{type(exc).__name__}: {exc}', report.build_log)
         log = report.build_log + ''.join('\n' + n for n in notes)
+        stdout = str(result.get('stdout', ''))
         from .secret_redaction import redact
-        tail = redact((str(result.get('stdout', '')) + str(result.get('stderr', '')))[-TAIL_INPUT_CHARS:])[-600:]
+        tail = redact((stdout + str(result.get('stderr', '')))[-TAIL_INPUT_CHARS:])[-600:]
         diag = probe_diagnostics(result, seconds, getattr(getattr(self._inner, 'config', None), 'timeout_seconds', None))
         if probe is None:
             how = describe_exit(result.get('returncode'))
