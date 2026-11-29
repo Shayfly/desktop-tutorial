@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "357c971be73c21b4684518ca407f917f3b5fb31254038815afa643c6ee96b5c3",
+ "reason": "wh132 (the owner, 2026-11-22): findingLabel, capabilityBlockMessage, the requirements_invalid line and the plan tab's 'technical details' summary are rewritten. They printed the gate's own English item and reason ('product family mobile_app: ...') to Arabic and English customers, and Hebrew-only sentences for three items; they now show the words the server attached to each finding (what, why, the next action, in the customer's language), and the item and reason are the owner's alone. Added: five screen keys in the three languages and the dedupe of findings that say the same thing.",
+ "pr": "565",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
