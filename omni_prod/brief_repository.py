@@ -15,6 +15,7 @@ the user did not approve.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import uuid
 from dataclasses import dataclass
@@ -155,7 +156,9 @@ class PostgresBriefRepository:
             raise ApprovalError('approval_not_found', 'no such approval for this project and user')
         status, expires = r[7], r[8]
         if status == 'USED':
-            raise ApprovalError('approval_used', f'this approval already started build {r[9]}')
+            # the customer's screen says it in words (app.js conflictSaid); the build id is for the log, never the answer
+            logging.getLogger(__name__).info('approval %s already started build %s', approval_id, r[9])
+            raise ApprovalError('approval_used', 'this approval already started a build')
         if status != 'ACTIVE':
             raise ApprovalError('approval_stale', 'this approval is no longer valid; approve again')
         if expires <= datetime.now(timezone.utc):
