@@ -26,12 +26,37 @@ at the END of "changes", and the to_digest rule reads the file from the top -- a
 above it (a revert included) already declared is a repeat. Any other repeat -- without revert_of, revert_of naming no
 entry or a later one, other digests, other paths -- still refuses the whole file.
 
+Source only (the owner, 2026-11-28, #570, option 1): a change to the gate code that leaves the flag-off behavioural
+digest EQUAL (the code moved or gained flag-only branches; the flag-off pipeline is the same) has no new digest to
+declare, and to_digest is unique, so it could not be declared at all. An entry with "kind": "source_only" declares it:
+  * from_digest == to_digest: the one digest of before and after (the anchor's);
+  * added / removed / changed / data_changed are the exact path sets, as for any entry; at least one is not empty;
+  * "content": {path: sha256 of the file's BYTES at HEAD} for every added / changed / data_changed path, no more, no
+    fewer (content_hashes() below). The manifest's own per-file hash is NOT used: for a Python file it is the sha256 of
+    an AST dump (pipeline_identity.source_manifest), which the interpreter decides (3.12 in identity.yml, 3.13 on a
+    laptop: first CI run, all 205 files "differed"), and it is taken after the flag-only code is stripped, so it would not
+    bind the very code the flag guards. Bytes are the same everywhere. Without content the entry matched ANY content of
+    the same paths: removing the change and landing another one on the same paths matched the old signature again (the
+    pre-merge review of #570, F4). With it the entry matches ONE content state: a later edit of any listed file, or a
+    landing of other bytes on the same paths, is a different change and needs its own entry;
+  * it never carries revert_of, and it is exempt from the to_digest rule (its digest is an old one by definition);
+  * instead, (digest, the four path sets, the content) is unique among source_only entries: the same change is
+    declared once; a different path set or different content is a different change;
+  * a normal entry never carries "content" (it is bound by its two digests; a field that nothing reads would look bound).
+What a source_only match PROVES: the flag-off behavioural digest (which includes the prompts) is the same before and
+after; exactly these paths differ; each has exactly these bytes; and a named reviewer other than the author signed that.
+What it does NOT prove: that the code behind the flag behaves, or that the diff is harmless -- the AST is stripped of the
+flag-only code before it is hashed, so the flag-on behaviour is the reviewer's to read, and the tests' to show.
+"kind" has one known value; any other value refuses the entry.
+
 CLI (identity.yml): identity_declared.py BASE_DIGEST HEAD_DIGEST BASE_MANIFEST HEAD_MANIFEST
 prints one ::notice / ::error line and exits 0 only on an exact signed match.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -39,6 +64,30 @@ DECLARATIONS = Path(__file__).resolve().parent.parent / 'docs' / 'identity' / 'a
 _SETS = ('added', 'removed', 'changed', 'data_changed')
 _WILD = set('*?[]{}')
 _NOT_A_REVIEWER = {'', 'claude', 'author', 'pending'}
+SOURCE_ONLY = 'source_only'
+_SHA256 = re.compile(r'[0-9a-f]{64}')
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def source_only(entry: dict) -> bool:
+    return entry.get('kind') == SOURCE_ONLY
+
+
+def _key(entry: dict) -> tuple:
+    content = entry.get('content')
+    return (str(entry.get('to_digest') or ''),) + tuple(tuple(_paths(entry.get(k)) or ()) for k in _SETS) + \
+        (tuple(sorted(content.items())) if isinstance(content, dict) else (),)
+
+
+def bound_paths(change_or_entry: dict) -> list[str]:
+    """The paths whose content is bound: those that exist at HEAD (added, changed, data_changed); a removed one has none."""
+    return sorted({p for k in ('added', 'changed', 'data_changed') for p in (change_or_entry.get(k) or ())})
+
+
+def content_hashes(change: dict, root: Path | None = None) -> dict:
+    """{path: sha256 of the file's bytes} for every bound path of a change, read from the checked-out tree."""
+    base = root or ROOT
+    return {p: hashlib.sha256((base / p).read_bytes()).hexdigest() for p in bound_paths(change)}
 
 
 def diff(base: dict, head: dict) -> dict:
@@ -64,6 +113,25 @@ def problems(entry: dict) -> list[str]:
             out.append(f'{key} must be a list of paths')
         elif any(_WILD & set(p) for p in value):
             out.append(f'{key} has a wildcard')
+    if 'kind' in entry and entry.get('kind') != SOURCE_ONLY:
+        out.append(f'kind {entry.get("kind")!r} is not known (the one kind is {SOURCE_ONLY!r})')
+    if source_only(entry):
+        if entry.get('from_digest') != entry.get('to_digest'):
+            out.append('a source_only entry declares one digest: from_digest must equal to_digest')
+        if 'revert_of' in entry:
+            out.append('a source_only entry is never a revert')
+        if not any(isinstance(entry.get(k), list) and entry.get(k) for k in _SETS):
+            out.append('a source_only entry names at least one path')
+        content = entry.get('content')
+        if not isinstance(content, dict) or not all(isinstance(k, str) and isinstance(v, str) and _SHA256.fullmatch(v)
+                                                    for k, v in content.items()):
+            out.append('a source_only entry binds its content: "content" is {path: sha256 of the file bytes}')
+        elif all(isinstance(entry.get(k), list) and all(isinstance(p, str) for p in entry.get(k)) for k in _SETS) \
+                and sorted(content) != bound_paths(entry):
+            out.append(f'content must name exactly the added, changed and data_changed paths {bound_paths(entry)}, '
+                       f'not {sorted(content)}')
+    elif 'content' in entry:
+        out.append('content belongs to source_only entries (a normal entry is bound by its two digests)')
     return out
 
 
@@ -122,9 +190,15 @@ def duplicates(entries: list) -> list[str]:
     new digest is declared ONCE, so an entry that was consumed can never match a later change by accident. The one
     exception is an exact, signed revert (exact_revert()): it restores an earlier digest, so it may repeat it. Read
     from the top: a plain entry repeating any to_digest above it, a revert's included, is a repeat."""
-    seen, dup = set(), []
+    seen, dup, keys = set(), [], set()
     for entry in entries:
         to = str(entry.get('to_digest') or '')
+        if source_only(entry):   # exempt from the digest rule; the same source-only change is declared once
+            key = _key(entry)
+            if key in keys and f'{to} (source_only)' not in dup:
+                dup.append(f'{to} (source_only)')
+            keys.add(key)
+            continue
         if exact_revert(entry, entries):   # it may repeat; a plain entry below it may not repeat what it declares
             seen.add(to)
             continue
@@ -155,6 +229,13 @@ def match(entries: list, base_digest: str, head_digest: str, change: dict) -> tu
             continue
         diffs = [f'{k}: declared {sorted(entry[k])} != actual {change[k]}' for k in _SETS
                  if sorted(entry[k]) != change[k]]
+        if source_only(entry) and not diffs:
+            actual = change.get('content')
+            if actual is None:
+                diffs.append('no content hashes were given for this change (content_hashes()): not matched')
+            else:
+                diffs += [f'content of {p}: declared {str(entry["content"].get(p))[:12]} != actual {str(actual.get(p))[:12]}'
+                          for p in sorted(set(entry['content']) | set(actual)) if entry['content'].get(p) != actual.get(p)]
         if diffs:
             why.append(f'{name}: ' + '; '.join(diffs))
             continue
@@ -170,14 +251,16 @@ def main(argv: list[str]) -> int:
     base_digest, head_digest, base_manifest, head_manifest = argv
     change = diff(json.loads(Path(base_manifest).read_text(encoding='utf-8')),
                   json.loads(Path(head_manifest).read_text(encoding='utf-8')))
+    change['content'] = content_hashes(change)       # the bytes of the checked-out tree; only a source_only entry reads them
     entry, why = match(load(), base_digest, head_digest, change)
+    shown = {k: v for k, v in change.items() if k != 'content'}        # the hashes are not printed
     if entry is None:
         print(f'::error title=identity change not declared::{base_digest[:12]} -> {head_digest[:12]} '
-              f'{json.dumps(change)} | ' + ' | '.join(why)[:2500])
+              f'{json.dumps(shown)} | ' + ' | '.join(why)[:2500])
         return 1
     revert = f" (revert of {entry['revert_of']})" if 'revert_of' in entry else ''
     print(f"::notice title=identity change declared::{entry['id']}{revert}: {base_digest[:12]} -> {head_digest[:12]}, "
-          f"{json.dumps(change)} (author {entry['author']}, reviewer {entry['reviewer']} {entry['reviewed_at']}): "
+          f"{json.dumps(shown)} (author {entry['author']}, reviewer {entry['reviewer']} {entry['reviewed_at']}): "
           f"{entry['reason'][:1500]}")
     return 0
 

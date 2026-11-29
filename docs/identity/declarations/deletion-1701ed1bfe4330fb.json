@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/assemble.py",
+ "deleted_sha256": "211c66e6f6632975813e96ae07e630e976aacc04bdb02db7cb00a7bea18cef9f",
+ "reason": "F5 (pre-merge review of #570, 2026-11-28): the line that writes the definition JSON into the page escaped only '</' and now escapes every '<' as the JSON escape \\u003c ('<!--<script' in a title or text could swallow the page). The line is rewritten, not removed; the escape it had is contained in the new one (every '</' has a '<').",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

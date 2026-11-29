@@ -1,5 +1,6 @@
 """Michael 2026-11-13: an intended flag-off identity change passes only with ONE signed declaration matching it
 exactly; an undeclared change still blocks. Every rule of scripts/identity_declared.py has a case that must refuse."""
+import hashlib
 import json
 import subprocess
 import sys
@@ -245,3 +246,149 @@ class RevertEntries(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+SAME = FROM
+BOUND = ['omni_prod/fact_canon.py', 'omni_prod/opening_hours.py', 'omni_prod/skills_runtime.py']   # added + changed
+CONTENT = {p: hashlib.sha256(f'the bytes of {p}'.encode()).hexdigest() for p in BOUND}
+SRC = {'id': '570-source-only', 'kind': 'source_only', 'from_digest': SAME, 'to_digest': SAME,
+       'added': ['omni_prod/opening_hours.py'], 'removed': [],
+       'changed': ['omni_prod/fact_canon.py', 'omni_prod/skills_runtime.py'], 'data_changed': [],
+       'content': CONTENT,
+       'reason': 'flag-only branches; the flag-off pipeline is unchanged', 'author': 'claude', 'reviewer': 'shai',
+       'reviewed_at': '2026-11-28'}
+
+
+def src_ok(entry, base_digest=SAME, head_digest=SAME, head=HEAD, content=CONTENT):
+    """A source_only entry against a change that also carries the bytes' hashes (identity_declared.content_hashes)."""
+    change = {**D.diff(BASE, head), 'content': content}
+    return D.match([entry], base_digest, head_digest, change)[0] is not None
+
+
+class SourceOnly(unittest.TestCase):
+    """The owner, 2026-11-28 (#570, option 1): the gate code changed, the flag-off digest did not."""
+
+    def test_the_exact_signed_source_only_entry_passes_when_the_digest_is_unchanged(self):
+        self.assertTrue(src_ok(SRC))
+
+    def test_it_may_repeat_a_digest_another_entry_declared(self):
+        # the anchor's digest is the to_digest of the entry that introduced it: that is not a repeat here
+        change = {**D.diff(BASE, HEAD), 'content': CONTENT}
+        entry, _ = D.match([{**ENTRY, 'to_digest': SAME, 'from_digest': TO}, SRC], SAME, SAME, change)
+        self.assertEqual(entry['id'], SRC['id'])
+
+    def test_it_never_matches_a_change_of_behaviour(self):
+        self.assertFalse(src_ok(SRC, base_digest=SAME, head_digest=TO))
+        self.assertFalse(src_ok({**SRC, 'to_digest': TO}, base_digest=SAME, head_digest=TO))   # two digests: refused
+        self.assertTrue(D.problems({**SRC, 'to_digest': TO}))
+
+    def test_the_path_sets_are_exact(self):
+        self.assertFalse(src_ok({**SRC, 'changed': ['omni_prod/fact_canon.py']}))
+        more = {**HEAD, 'files': {**HEAD['files'], 'omni_prod/x.py': 'c2'}}
+        self.assertFalse(src_ok(SRC, head=more))
+
+    def test_it_is_signed_like_any_entry(self):
+        for reviewer in ('', 'claude', 'pending'):
+            self.assertFalse(src_ok({**SRC, 'reviewer': reviewer}), reviewer)
+
+    def test_the_same_source_only_change_is_declared_once(self):
+        again = {**SRC, 'id': 'copy'}
+        self.assertTrue(D.duplicates([SRC, again]))
+        self.assertIsNone(D.match([SRC, again], SAME, SAME, {**D.diff(BASE, HEAD), 'content': CONTENT})[0])
+
+    def test_a_different_path_set_or_different_content_is_a_different_change_not_a_repeat(self):
+        # the key of "declared once" is (digest, the four path sets, the content): a key that ignored the path sets
+        # (or the content) would read two different changes as one and refuse the whole file (review of #570, F4)
+        other_paths = {**SRC, 'id': 'other-paths', 'removed': ['omni_prod/x.py']}      # the same bytes, one more path
+        self.assertEqual(D.duplicates([SRC, other_paths]), [])
+        other_bytes = {**SRC, 'id': 'other-bytes', 'content': {**CONTENT, 'omni_prod/fact_canon.py': '0' * 64}}
+        self.assertEqual(D.duplicates([SRC, other_bytes]), [])
+        entry, _ = D.match([other_paths, SRC], SAME, SAME, {**D.diff(BASE, HEAD), 'content': CONTENT})
+        self.assertEqual(entry['id'], SRC['id'])
+
+    def test_an_unknown_kind_an_empty_change_or_a_revert_is_refused(self):
+        bare = {k: v for k, v in SRC.items() if k not in ('kind', 'content')}      # a normal entry that names a kind it is not
+        self.assertTrue(ok(bare, base_digest=SAME, head_digest=SAME))               # positive control: without the kind it matches
+        self.assertFalse(ok({**bare, 'kind': 'source-only'}, base_digest=SAME, head_digest=SAME))
+        self.assertFalse(src_ok({**SRC, 'kind': 'source-only'}))
+        self.assertFalse(src_ok({**SRC, 'revert_of': '335-part-1'}))
+        self.assertTrue(D.problems({**SRC, 'revert_of': '335-part-1'}))
+        empty = {**SRC, 'added': [], 'changed': [], 'content': {}}
+        self.assertTrue(D.problems(empty))
+
+    # ---- F4: the entry binds ONE content state
+    def test_other_bytes_on_the_same_paths_are_not_the_declared_change(self):
+        # remove the change, land another one on the same paths: the digests and the path sets are the same again
+        for path in BOUND:
+            with self.subTest(path):
+                self.assertFalse(src_ok(SRC, content={**CONTENT, path: hashlib.sha256(b'other').hexdigest()}))
+
+    def test_a_change_with_no_content_hashes_never_matches_a_source_only_entry(self):
+        self.assertIsNone(D.match([SRC], SAME, SAME, D.diff(BASE, HEAD))[0])
+
+    def test_a_source_only_entry_without_or_with_wrong_content_is_not_valid(self):
+        no_content = {k: v for k, v in SRC.items() if k != 'content'}
+        self.assertTrue(D.problems(no_content))
+        self.assertFalse(src_ok(no_content))
+        self.assertTrue(D.problems({**SRC, 'content': {**CONTENT, 'omni_prod/x.py': 'a' * 64}}))          # a path too many
+        self.assertTrue(D.problems({**SRC, 'content': {p: h for p, h in CONTENT.items() if p != BOUND[0]}}))   # one missing
+        self.assertTrue(D.problems({**SRC, 'content': {**CONTENT, BOUND[0]: 'not-a-hash'}}))
+        self.assertTrue(D.problems({**SRC, 'content': {**CONTENT, BOUND[0]: CONTENT[BOUND[0]].upper()}}))
+
+    def test_a_normal_entry_never_carries_content(self):
+        self.assertTrue(D.problems({**ENTRY, 'content': CONTENT}))
+        self.assertEqual(D.problems(ENTRY), [])
+
+    def test_content_hashes_are_the_sha256_of_the_bytes_of_the_files_that_exist_at_head(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'a').mkdir()
+            (root / 'a' / 'new.py').write_bytes(b'new\r\n')
+            (root / 'a' / 'old.py').write_bytes(b'old')
+            (root / 'a' / 'data.js').write_bytes(b'\x00\x01')
+            change = {'added': ['a/new.py'], 'removed': ['a/gone.py'], 'changed': ['a/old.py'], 'data_changed': ['a/data.js']}
+            got = D.content_hashes(change, root)
+            self.assertEqual(got, {'a/new.py': hashlib.sha256(b'new\r\n').hexdigest(),
+                                   'a/old.py': hashlib.sha256(b'old').hexdigest(),
+                                   'a/data.js': hashlib.sha256(b'\x00\x01').hexdigest()})
+            self.assertNotIn('a/gone.py', got)                          # a removed path has no bytes at HEAD
+
+    def test_the_cli_binds_the_bytes_of_the_checked_out_tree(self):
+        files = {'omni_prod/opening_hours.py': b'new', 'omni_prod/fact_canon.py': b'one', 'omni_prod/skills_runtime.py': b'two'}
+        change = {'added': ['omni_prod/opening_hours.py'], 'removed': [],
+                  'changed': ['omni_prod/fact_canon.py', 'omni_prod/skills_runtime.py'], 'data_changed': []}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path, data in files.items():
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_bytes(data)
+            entry = {**SRC, 'content': D.content_hashes(change, root)}
+            self.assertTrue(D.match([entry], SAME, SAME, {**D.diff(BASE, HEAD), 'content': D.content_hashes(change, root)})[0])
+            (root / 'omni_prod/fact_canon.py').write_bytes(b'one, edited')
+            self.assertIsNone(D.match([entry], SAME, SAME, {**D.diff(BASE, HEAD), 'content': D.content_hashes(change, root)})[0])
+
+    def test_the_cli_matches_a_source_only_entry_to_the_bytes_of_the_tree_it_runs_in_and_only_to_those(self):
+        files = {'omni_prod/opening_hours.py': b'new', 'omni_prod/fact_canon.py': b'one', 'omni_prod/skills_runtime.py': b'two'}
+        change = {'added': ['omni_prod/opening_hours.py'], 'removed': [],
+                  'changed': ['omni_prod/fact_canon.py', 'omni_prod/skills_runtime.py'], 'data_changed': []}
+        with tempfile.TemporaryDirectory() as tmp:
+            tree, b, h, decl = Path(tmp, 'tree'), Path(tmp, 'b.json'), Path(tmp, 'h.json'), Path(tmp, 'd.json')
+            for path, data in files.items():
+                (tree / path).parent.mkdir(parents=True, exist_ok=True)
+                (tree / path).write_bytes(data)
+            b.write_text(json.dumps(BASE)); h.write_text(json.dumps(HEAD))
+            decl.write_text(json.dumps({'changes': [{**SRC, 'content': D.content_hashes(change, tree)}]}))
+
+            def cli():
+                return subprocess.run([sys.executable, '-c', (
+                    'import sys; sys.path.insert(0, sys.argv[1]); import identity_declared as D; from pathlib import Path; '
+                    'D.DECLARATIONS = Path(sys.argv[2]); D.ROOT = Path(sys.argv[3]); sys.exit(D.main(sys.argv[4:]))'),
+                    str(ROOT / 'scripts'), str(decl), str(tree), SAME, SAME, str(b), str(h)], capture_output=True, text=True)
+            out = cli()
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+            self.assertIn('title=identity change declared', out.stdout)
+            (tree / 'omni_prod/skills_runtime.py').write_bytes(b'two, then something else landed on the same path')
+            out = cli()
+            self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
+            self.assertIn('content of omni_prod/skills_runtime.py', out.stdout)
+

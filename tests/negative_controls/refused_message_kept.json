@@ -29,7 +29,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "            if opening is None and family not in EXECUTABLE and _NAMES_A_SITE.search(t):\n                return 'website'",
+     "old": "            if opening is None and family not in _ALWAYS_EXECUTABLE and _NAMES_A_SITE.search(t):\n                return 'website'",
      "new": "            if False:\n                return 'website'"
     }
    ],
