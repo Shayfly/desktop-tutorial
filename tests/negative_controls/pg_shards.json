@@ -1,0 +1,82 @@
+{
+ "pr": "pg-shards",
+ "sha256": [
+  "tests/test_pg_shards.py",
+  "scripts/pg_shard.py",
+  "scripts/pg_unit_costs.json",
+  ".github/workflows/intake-budget-pg.yml"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the split silently loses its last unit: a PostgreSQL test file that no shard runs (the way tests/test_company_loss_failed_build_pg.py went unrun for #404), and the plan step does not stop",
+   "mutations": [
+    {
+     "file": "scripts/pg_shard.py",
+     "old": "    for unit in units:\n        out[shard_of[unit[0]]].append(unit)\n",
+     "new": "    for unit in units[:-1]:  # NEGATIVE CONTROL\n        out[shard_of[unit[0]]].append(unit)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_main_prints_this_shards_outputs",
+    "test_the_real_list_is_covered_by_every_shard_count"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the cover check is gone: a dropped or repeated test file passes the plan step",
+   "mutations": [
+    {
+     "file": "scripts/pg_shard.py",
+     "old": "    if ran != listed:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_a_dropped_test_file_is_caught",
+    "test_a_file_run_twice_is_caught"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the workflow loses shard 4 from its matrix: a quarter of the PostgreSQL test files and controls never run",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "        shard: [1, 2, 3, 4]\n    services:",
+     "new": "        shard: [1, 2, 3]\n    services:"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_four_shards_none_excluded_none_skipped",
+    "test_the_plan_and_the_controls_use_the_matrix_size"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the control costs are not scaled to the controls that run in the pg job: specs that run nothing there weigh their v24-ci seconds and the shards are unbalanced",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    return max(0.01, float(costs[path.name]) * min(1.0, work(spec) / measured_work(spec)))\n",
+     "new": "    return float(costs[path.name])  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_a_spec_that_runs_nothing_here_costs_next_to_nothing"
+   ]
+  }
+ ]
+}
