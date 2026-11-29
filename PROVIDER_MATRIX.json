@@ -636,7 +636,6 @@
     "conversation",
     "conversation_complex",
     "direction_sketch",
-    "screenshot_fix",
     "intake_extraction",
     "architecture",
     "codegen",
@@ -2297,7 +2296,10 @@
    "preferred_floor": 85,
    "mandatory_floor": 70,
    "allow_models": [],
-   "deny_models": [],
+   "deny_models": [
+    "claude-sonnet-5-5",
+    "anthropic-claude-sonnet-5-5"
+   ],
    "independent_of": [],
    "deterministic_first": false,
    "prefer_models": [

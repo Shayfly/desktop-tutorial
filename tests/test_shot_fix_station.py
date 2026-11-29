@@ -8,7 +8,7 @@ import unittest
 from omni_prod import shot_fix as SF
 from omni_prod import vision_models
 from omni_prod.intelligence import inventory
-from omni_prod.intelligence.task_policy import CONVERSATION_STATION, TASK_CLASSES, task_class
+from omni_prod.intelligence.task_policy import CONVERSATION_STATION, TASK_CLASSES, eligible, task_class
 
 
 class TheModelOfTheScreenshotFix(unittest.TestCase):
@@ -28,6 +28,14 @@ class TheModelOfTheScreenshotFix(unittest.TestCase):
     def test_the_conversation_agents_model_is_not_the_station(self):
         self.assertTrue(set(CONVERSATION_STATION).isdisjoint(task_class('screenshot_fix').prefer_models))
         self.assertEqual(TASK_CLASSES['screenshot_fix'].key, SF.TASK)
+
+    def test_the_conversation_agents_model_is_refused_for_this_task_by_code(self):
+        for model in ('claude-sonnet-5-5', 'anthropic-claude-sonnet-5-5'):
+            with self.subTest(model=model):
+                self.assertFalse(eligible(SF.TASK, model_id=model, quality=100))
+                self.assertTrue(eligible('conversation', model_id=model, quality=100))     # still the conversation's own model
+        for model in ('gpt-6.1-sol', 'gemini-3.8-flash'):
+            self.assertTrue(eligible(SF.TASK, model_id=model, quality=90))
 
 
 if __name__ == '__main__':

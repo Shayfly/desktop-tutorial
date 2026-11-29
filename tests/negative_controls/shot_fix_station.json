@@ -11,8 +11,8 @@
    "mutations": [
     {
      "file": "omni_prod/intelligence/task_policy.py",
-     "old": "              prefer_models=VISION_FIX_STATION),",
-     "new": "              ),  # NEGATIVE CONTROL"
+     "old": "deny_models=VISION_FIX_DENY, prefer_models=VISION_FIX_STATION),",
+     "new": "deny_models=VISION_FIX_DENY),  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -38,6 +38,23 @@
    "expect_failed": [
     "test_gpt_sol_is_first_gemini_flash_second_and_the_floors_are_unchanged",
     "test_the_conversation_agents_model_is_not_the_station"
+   ]
+  },
+  {
+   "id": "S3",
+   "what": "the conversation agent's model is no longer denied for the screenshot fix (preference only)",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "deny_models=VISION_FIX_DENY, prefer_models=VISION_FIX_STATION)",
+     "new": "prefer_models=VISION_FIX_STATION)"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_station.py"
+   ],
+   "expect_failed": [
+    "test_the_conversation_agents_model_is_refused_for_this_task_by_code"
    ]
   }
  ]
