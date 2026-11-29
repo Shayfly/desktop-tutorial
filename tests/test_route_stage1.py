@@ -353,11 +353,17 @@ class ReviewOfE8bdbe9(unittest.TestCase):
 
     def test_i3_a_role_is_a_short_label_next_to_the_number(self):
         def roles(head):
-            return [p['roles'] for p in Fx.fact_sheet(brief(head, ['050-5551234'])).phones]
-        self.assertEqual(roles('אנחנו נמצאים ברחוב הרצל 5 תל אביב וטלפון 03-5551234, ונייד 050-5551234.'), [[], ['נייד']])
-        self.assertEqual(roles('המשרד 03-5551234, ו050-5551234 us.'), [['המשרד'], []])
-        self.assertEqual(roles('הלקוחות שלנו מאוד אוהבים להזמין ממש מראש 03-5551234, נייד של משה 050-5551234.'),
-                         [[], ['נייד של משה']])
+            return {p['e164']: p['roles'] for p in Fx.fact_sheet(brief(head, ['050-5551234'])).phones}
+        office, mobile = '+97235551234', '+972505551234'
+        for head, expected in (
+                ('אנחנו נמצאים ברחוב הרצל 5 תל אביב וטלפון 03-5551234, ונייד 050-5551234.', {office: [], mobile: ['נייד']}),
+                ('המשרד 03-5551234, ו050-5551234 us.', {office: ['המשרד'], mobile: []}),
+                ('הרצל 5 03-5551234, נייד 050-5551234.', {office: [], mobile: ['נייד']}),            # an address is not a label
+                ('כתובת הרצל 03-5551234, נייד 050-5551234.', {office: [], mobile: ['נייד']}),
+                ('הלקוחות שלנו מאוד אוהבים להזמין ממש מראש 03-5551234, נייד של משה 050-5551234.',
+                 {office: [], mobile: ['נייד של משה']})):
+            with self.subTest(head=head):
+                self.assertEqual(roles(head), expected)
 
     def test_i4_a_whatsapp_link_only_number_is_shown_locally_and_dials_with_a_plus(self):
         prompt = brief('טלפון: 03-5551234. https://wa.me/972501234567', ['972501234567'])

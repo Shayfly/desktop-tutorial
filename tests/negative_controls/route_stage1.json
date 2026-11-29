@@ -41,6 +41,8 @@
     "test_each_phone_dials_and_only_the_whatsapp_numbers_have_a_whatsapp_action",
     "test_every_role_is_the_customers_own_words",
     "test_every_spelling_of_one_number_is_one_entry",
+    "test_i3_a_role_is_a_short_label_next_to_the_number",
+    "test_nit_a_fax_is_no_main_phone_candidate",
     "test_one_number_with_several_roles_is_one_entry_with_all_of_them",
     "test_the_answer_is_recorded_as_the_main_line_and_marks_it",
     "test_the_basis",
@@ -67,6 +69,7 @@
     "test_a_link_to_another_mobile_is_that_numbers_whatsapp_channel",
     "test_a_number_with_no_words_has_no_role_and_is_shown_plainly",
     "test_each_phone_dials_and_only_the_whatsapp_numbers_have_a_whatsapp_action",
+    "test_i4_a_whatsapp_link_only_number_is_shown_locally_and_dials_with_a_plus",
     "test_more_than_the_stated_cap_is_refused_by_name",
     "test_one_two_five_and_eight_phones_all_take_the_route",
     "test_the_colour_answers_that_sent_two_builds_to_the_legacy_path_take_the_route",
@@ -84,7 +87,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/phones.py",
-     "old": "    if _PROSE.search(clause) or len(words) > MAX_ROLE_WORDS or len(' '.join(words)) > MAX_ROLE_CHARS:",
+     "old": "    if re.search(r'\\d', clause) or _ADDRESS.search(clause) or _PROSE.search(clause) or len(words) > MAX_ROLE_WORDS or len(' '.join(words)) > MAX_ROLE_CHARS:",
      "new": "    if len(words) > 99:  # NEGATIVE CONTROL"
     }
    ],
@@ -92,7 +95,8 @@
     "tests/test_route_stage1.py"
    ],
    "expect_failed": [
-    "test_a_sentence_is_not_a_role"
+    "test_a_sentence_is_not_a_role",
+    "test_i3_a_role_is_a_short_label_next_to_the_number"
    ]
   },
   {
@@ -234,19 +238,20 @@
   },
   {
    "id": "NC13",
-   "what": "\"my business ...\" with a kind of business is taken as the name",
+   "what": "\"העסק שלי X\" unquoted records X as the name (review I2 asks instead)",
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "        if category_of(candidate):\n            return 'unclear', None            # a kind of business, not a name: asked, never guessed",
-     "new": "        if False:  # NEGATIVE CONTROL\n            return 'unclear', None"
+     "old": "    if weak:\n        return 'unclear', None",
+     "new": "    if weak and False:\n        return 'unclear', None"
     }
    ],
    "targets": [
     "tests/test_route_stage1.py"
    ],
    "expect_failed": [
-    "test_an_ambiguous_statement_records_nothing_so_the_agent_asks"
+    "test_an_ambiguous_statement_records_nothing_so_the_agent_asks",
+    "test_i2_my_business_unquoted_is_asked_never_recorded"
    ]
   },
   {
@@ -316,23 +321,6 @@
    ],
    "expect_failed": [
     "test_b1_a_request_opening_is_never_recorded_as_the_name"
-   ]
-  },
-  {
-   "id": "NC18",
-   "what": "\"העסק שלי X\" unquoted records X as the name when it is not a catalogue category",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/conversation_agent.py",
-     "old": "    if weak:\n        return 'unclear', None",
-     "new": "    if weak and False:\n        return 'unclear', None"
-    }
-   ],
-   "targets": [
-    "tests/test_route_stage1.py"
-   ],
-   "expect_failed": [
-    "test_i2_my_business_unquoted_is_asked_never_recorded"
    ]
   },
   {
