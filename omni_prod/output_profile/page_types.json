@@ -14,7 +14,7 @@
    "label_he": "עסק או שירות",
    "label_en": "business or service",
    "source": "seed",
-   "sections": ["hero", "stats", "services", "pricelist", "gallery", "about", "team", "process", "cta", "testimonials", "faq", "contact"],
+   "sections": ["hero", "stats", "services", "pricelist", "catalog", "gallery", "about", "team", "process", "cta", "testimonials", "faq", "contact"],
    "required_sections": ["hero", "services", "contact"],
    "not_in_library": ["map", "booking"],
    "image_text_target": 0.5,
