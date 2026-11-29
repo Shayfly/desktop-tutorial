@@ -102,8 +102,8 @@
    "mutations": [
     {
      "file": "omni_prod/browser_probe.py",
-     "old": "u.startswith(base + \"/\")",
-     "new": "u.startswith(base)"
+     "old": ".netloc == urllib.parse.urlsplit(base).netloc",
+     "new": ".netloc.startswith(urllib.parse.urlsplit(base).netloc)"
     }
    ],
    "targets": [
@@ -212,7 +212,8 @@
     "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
    ],
    "expect_failed": [
-    "test_blocked_requests_are_counted_and_a_blocked_call_is_a_named_finding"
+    "test_blocked_requests_are_counted_and_a_blocked_call_is_a_named_finding",
+    "test_a_submit_that_navigates_to_another_origin_after_load_is_a_named_call_not_exit_4"
    ],
    "envs": [
     "browser"
@@ -321,6 +322,66 @@
    ],
    "expect_failed": [
     "test_the_browser_only_controls_run_there"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a navigation after the load (a submit that hands off to another origin) is exit 4 again",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "and not state[\"loaded\"]:\n            left.append(u)",
+     "new": "and True:\n            left.append(u)"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_a_submit_that_navigates_to_another_origin_after_load_is_a_named_call_not_exit_4"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "any non-same-netloc URL counts as leaving again (about:, data:, mailto: variants)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "urllib.parse.urlsplit(u).scheme not in (\"http\", \"https\") or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_same_origin_variants_and_non_http_schemes_never_count_as_leaving"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a foreign iframe counts as a main-frame navigation again",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "rq.is_navigation_request() and rq.frame == page.main_frame and not state[\"loaded\"]",
+     "new": "rq.is_navigation_request() and not state[\"loaded\"]"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_a_foreign_iframe_is_not_a_main_frame_navigation"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

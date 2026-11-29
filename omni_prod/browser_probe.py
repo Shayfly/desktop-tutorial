@@ -45,7 +45,7 @@ BROWSER_PROFILE = 'browser'
 
 # Runs inside the sandbox. Kept free of omni_prod imports.
 PROBE = r'''
-import json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import json, os, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from datetime import date, timedelta
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
@@ -147,9 +147,14 @@ with sync_playwright() as p:
     # product's form may be talking to a host the sandbox cannot reach (kind foreign_call_blocked, named, not blocking).
     # A main-frame navigation that leaves the product's origin (a redirect from "/", a link followed) is not "blocked and
     # carried on": the page that would be judged is not the product, so the probe fails and names it (exit 4).
+    # Only the LOAD of "/" decides this: once the product's page is up, a click or a submit that navigates the main frame
+    # to another http(s) origin (an order button that opens wa.me, a mailto-style hand-off) is the product doing its job:
+    # the request is aborted (hermetic) and named as a blocked call (foreign_call_blocked, not blocking), never exit 4.
+    # Other schemes (about:, data:, blob:, mailto:, tel:) never leave the origin.
     left = []
+    state = {"loaded": False}
     def own(u):
-        return u == base or u.startswith(base + "/") or u.startswith(("data:", "blob:", "about:"))
+        return urllib.parse.urlsplit(u).scheme not in ("http", "https") or urllib.parse.urlsplit(u).netloc == urllib.parse.urlsplit(base).netloc
     calls = []
     def local_only(route):
         rq = route.request
@@ -157,17 +162,17 @@ with sync_playwright() as p:
         if own(u):
             route.continue_()
             return
-        if rq.is_navigation_request() and rq.frame == page.main_frame:
+        if rq.is_navigation_request() and rq.frame == page.main_frame and not state["loaded"]:
             left.append(u)
         else:
             out["blocked"]["count"] += 1
             if len(out["blocked"]["first"]) < 5:
                 out["blocked"]["first"].append(u[:200])
-            if (rq.resource_type in ("fetch", "xhr") or rq.method != "GET") and "%s %s" % (rq.method, u[:200]) not in calls:
+            if (rq.resource_type in ("fetch", "xhr") or rq.method != "GET" or rq.is_navigation_request() and rq.frame == page.main_frame) and "%s %s" % (rq.method, u[:200]) not in calls:
                 calls.append("%s %s" % (rq.method, u[:200]))
         route.abort()
     page.route("**/*", local_only)
-    page.on("framenavigated", lambda fr: left.append(fr.url) if fr == page.main_frame and not own(fr.url) else None)
+    page.on("framenavigated", lambda fr: left.append(fr.url) if fr == page.main_frame and not state["loaded"] and not own(fr.url) else None)
     def leave_if_left():
         if left:
             finding("left_origin", "the page left the product's own origin %s for %s" % (base, left[0][:200]))
@@ -181,6 +186,7 @@ with sync_playwright() as p:
         leave_if_left()      # an aborted foreign redirect target makes goto raise: say why, not a bare traceback
         raise
     leave_if_left()
+    state["loaded"] = True
     page.wait_for_timeout(1500)
     nforms = min(page.evaluate("() => document.forms.length"), 5)
     for i in range(nforms):

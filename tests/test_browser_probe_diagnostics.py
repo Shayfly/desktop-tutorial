@@ -339,6 +339,31 @@ class TheProbeJudgesTheProductItself(unittest.TestCase):
         self.assertIn(f'http://127.0.0.1:{p2}/', r.stderr)
         self.assertEqual([x['kind'] for x in out['findings']], ['left_origin'])
 
+    def test_a_submit_that_navigates_to_another_origin_after_load_is_a_named_call_not_exit_4(self):
+        """#587 CI (browser-python 141201328305): an order form that hands off to wa.me after the page loaded."""
+        r, out, port, p2 = self._go(
+            '    def do_GET(self): self._send(200, \'<html><body><form id="f" onsubmit="location.href=\\\'http://127.0.0.1:%d/x\\\'; return false">'
+            '<input name="n" value="a"><button>go</button></form></body></html>\' % P2)\n', second=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        kinds = [x['kind'] for x in out['findings']]
+        self.assertNotIn('left_origin', kinds)
+        self.assertIn('foreign_call_blocked', kinds)
+
+    def test_same_origin_variants_and_non_http_schemes_never_count_as_leaving(self):
+        page = ('<html><body><iframe src="about:blank"></iframe><iframe srcdoc="<b>x</b>"></iframe>'
+                '<iframe src="data:text/html,hi"></iframe><a href="mailto:a@b.c">m</a>'
+                '<script>history.replaceState(null,"","/?q=1#h"); location.hash="y"; location.replace("about:blank");</script></body></html>')
+        r, out, port, p2 = self._go('    def do_GET(self): self._send(200, %r)\n' % page)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertNotIn('left_origin', [x['kind'] for x in out['findings']])
+
+    def test_a_foreign_iframe_is_not_a_main_frame_navigation(self):
+        r, out, port, p2 = self._go(
+            '    def do_GET(self): self._send(200, \'<html><body><iframe src="http://127.0.0.1:%d/"></iframe></body></html>\' % P2)\n',
+            second=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertNotIn('left_origin', [x['kind'] for x in out['findings']])
+
     def test_the_executor_turns_that_exit_into_a_named_unverified_failure(self):
         r, out, port, p2 = self._go(
             '    def do_GET(self): self._send(302, "", [("Location", "http://127.0.0.1:%d/" % P2)])\n', second=True)
