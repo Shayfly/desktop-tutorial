@@ -328,6 +328,64 @@
       "omni_prod/site_content/__init__.py": "b17f6644350797096cbefeb5458f8f044d0094d1910ef96764243c3ef819d1ec",
       "omni_prod/worker_tasks.py": "3b1bf76cd13e1308e105256c3f8e608c8f0692cd27fd64a416cc171bf2149f11"
     }
+  },
+  {
+    "id": "570-game2d-source-only-c",
+    "kind": "source_only",
+    "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "to_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "added": [
+      "omni_prod/game_kit/__init__.py",
+      "omni_prod/game_kit/art.py",
+      "omni_prod/game_kit/assemble.py",
+      "omni_prod/game_kit/builder.py",
+      "omni_prod/game_kit/probe.py",
+      "omni_prod/game_kit/schema.py"
+    ],
+    "removed": [],
+    "changed": [
+      "omni_prod/build_contract.py",
+      "omni_prod/conversation/supervisor.py",
+      "omni_prod/discovery.py",
+      "omni_prod/intake/artifact_fields.py",
+      "omni_prod/intake/families.py",
+      "omni_prod/investor_app.py",
+      "omni_prod/output_profile/__init__.py",
+      "omni_prod/planning/architect.py",
+      "omni_prod/planning/feasibility.py",
+      "omni_prod/product_architect.py",
+      "omni_prod/site_content/__init__.py",
+      "omni_prod/worker_tasks.py"
+    ],
+    "data_changed": [
+      "omni_prod/game_kit/runtime.js"
+    ],
+    "reason": "Warehouse 134 (2D games, #570), third content state: the same source-only change as 570-game2d-source-only and -b (same digest fd3a45bf before and after, same added/changed/data_changed paths; flag-off behaviour unchanged). Only two bound files differ from -b: omni_prod/investor_app.py and omni_prod/worker_tasks.py, whose bytes changed when main 7fc44ed (#567 the build card and screenshot fix, #574 the failed-change words) was merged into the branch (investor_app 9afe491a -> 686d2004, worker_tasks 3b1bf76c -> 1647a8c6); the branch's own additions there are unchanged. The earlier entries bind earlier content states, so this entry binds the new one; it is appended, the earlier records are not edited.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-11-29",
+    "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25; identity grant 2026-11-28). The reviewer field was typed by the author (claude) on that instruction.",
+    "content": {
+      "omni_prod/build_contract.py": "dbff8d5313ccfe8d0b88d8bbb1e3297e6b70d18814aa50d7b73d9b4e02ab4aae",
+      "omni_prod/conversation/supervisor.py": "71b7b9e1758435cde95b8633595f24fd3ff46e2f8a91b98bd24f14590ac0c6e0",
+      "omni_prod/discovery.py": "12197a80ee19060cca027e24f022c04eec804b902dddcd6921d0f5bf5a57bff9",
+      "omni_prod/game_kit/__init__.py": "3c719f9b4e670cad2f445ae088134ec39b01c8fd603ae522a3e74b9b6c26172c",
+      "omni_prod/game_kit/art.py": "d7cfcffdfc931d1635d89766f935cacaa43721bb3f8933610b32672c2f9fef7d",
+      "omni_prod/game_kit/assemble.py": "952cec4f980c14d5432879595c90800c58804d63e386df2872bde3bcd1078a4a",
+      "omni_prod/game_kit/builder.py": "f5d0e69a2a6114bce2a562af6d31aac9d69cc98e4765647c8437d8129265d6d6",
+      "omni_prod/game_kit/probe.py": "ea003abfde902a6e31bfba94e3449e4b95fb3fc963c6ad18f2a78fc8f9f1fb1f",
+      "omni_prod/game_kit/runtime.js": "01e336ab6a0d925f2b839642a272ba7375fff722678c56d5ea03d29b1e02592e",
+      "omni_prod/game_kit/schema.py": "d05ee68ebadf548421857b657af7bc0208d6138571a6f336ab70b4bf864334d8",
+      "omni_prod/intake/artifact_fields.py": "0c2968a6c9f5b84db05e7cbedb15a1dbe6480b3fd77aa44c02c1cb105166ff15",
+      "omni_prod/intake/families.py": "9c6918824f092eb6113630477c9fe8eef5d608973e8f10f9ac144c1f0b9ad9fc",
+      "omni_prod/investor_app.py": "686d200481e189338c05bdf12966223e02af63f08102487b7c69f3d6906387fa",
+      "omni_prod/output_profile/__init__.py": "fba5c109aa3ccf697162b274ecbf37f52f1eb4d02651308a5a30f24b9bb2aa11",
+      "omni_prod/planning/architect.py": "4b8e1b4657ca07ee6141ebd865d9397c7df046857312f5c36447234ef19426c5",
+      "omni_prod/planning/feasibility.py": "e016d4e76de06fe7f6c956e064e152357114943ea6be39519dd905ff8e88f2f2",
+      "omni_prod/product_architect.py": "07024272d9d744c5092d6a121b3b95c94b36a7e0a773e7e4ea39bd86ebc73366",
+      "omni_prod/site_content/__init__.py": "b17f6644350797096cbefeb5458f8f044d0094d1910ef96764243c3ef819d1ec",
+      "omni_prod/worker_tasks.py": "1647a8c6fb14afa4fd53c340fc996e5c3526d9f14333a9a57c4ca54c685aaa7e"
+    }
   }
  ]
 }
