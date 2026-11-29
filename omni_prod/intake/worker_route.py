@@ -130,9 +130,9 @@ class ReservedWorkerInterpreter:
             base.dropped.append('model reply not available: ' + str(result.get('error') or current.failure_reason)[:200])
             base.cost_usd, base.cost_state = cost, current.cost_state
             return base
-        model, _ = validate_model_output(result.get('raw'), message)
+        model, why = validate_model_output(result.get('raw'), message)
         if model is None:
-            base.dropped.append('model output malformed; deterministic result used')
+            base.dropped.append('model output malformed; deterministic result used' + (f' ({why[-1]})' if why else ''))
             base.cost_usd, base.cost_state = cost, current.cost_state
             return base
         return merge(base, model, interpreter=f'model:{current.model or "?"}+deterministic', cost_usd=current.actual_usd,

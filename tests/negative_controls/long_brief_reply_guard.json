@@ -1,0 +1,154 @@
+{
+ "pr": "long-brief-real-answer-guard",
+ "controls": [
+  {
+   "id": "NC13",
+   "what": "rule (a) is off: internal keys and backticked identifiers in a reply are accepted (production 18:57Z)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if _BACKTICKED.search(judged) or _SNAKE_ID.search(judged) or _DOTTED_KEY.search(judged) or _INTERNAL_WORDS.search(judged):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_alone",
+    "test_rejected_when_the_model_made_it_up",
+    "test_the_text_of_18_57_is_rejected_and_so_is_the_checklist_of_18_08",
+    "test_the_two_leaks_stay_rejected_with_a_customer_message",
+    "test_the_validator_gets_the_message_on_the_normal_path_and_the_salvage_path",
+    "test_through_the_real_gateway_the_customer_reads_model_garbled_and_never_the_reasoning"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "rule (b) is off: markdown lists, numbered items and reasoning words in a reply are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if _LIST_OR_MARKUP.search(judged) or _REASONING.search(judged) or len(_INLINE_NUMBERED.findall(judged)) >= 2:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_salvaged_reply_goes_through_the_same_guard",
+    "test_each_rule_alone",
+    "test_numbered_lists_stay_rejected_even_when_the_customer_numbered"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "rule (c) is off: an English reply in a Hebrew conversation is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if lang == 'he':\n        words = _ANY_WORD",
+     "new": "    if False:\n        words = _ANY_WORD"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_alone",
+    "test_rejected_when_the_model_made_it_up"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "validate_model_output does not check the reply: the normal path accepts whatever parsed",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    problem = reply_problem(reply, lang, message) if reply.strip() else None",
+     "new": "    problem = None"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_parsed_reply_with_reasoning_inside_is_not_accepted_on_the_normal_path",
+    "test_the_validator_gets_the_message_on_the_normal_path_and_the_salvage_path",
+    "test_through_the_real_gateway_the_customer_reads_model_garbled_and_never_the_reasoning"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a salvaged reply skips the guard",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "if reply_problem(reply, 'he'",
+     "new": "if False and reply_problem(reply, 'he'"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_salvaged_reply_goes_through_the_same_guard",
+    "test_reasoning_inside_the_reply_field_is_not_a_reply",
+    "test_the_validator_gets_the_message_on_the_normal_path_and_the_salvage_path"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the customer-message exemption is dropped: a customer's own handle, file name, term or long name fails the reply",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    mine = _customers_tokens(customer_text)\n",
+     "new": "    mine = set()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_accepted_when_the_customer_wrote_it",
+    "test_the_validator_gets_the_message_on_the_normal_path_and_the_salvage_path"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the salvage path is not given the customer's message",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "salvaged = salvage_reply(prose, message)",
+     "new": "salvaged = salvage_reply(prose)"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_the_validator_gets_the_message_on_the_normal_path_and_the_salvage_path"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "validate_model_output does not pass the customer's message to the guard",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "problem = reply_problem(reply, lang, message) if",
+     "new": "problem = reply_problem(reply, lang) if"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_the_validator_gets_the_message_on_the_normal_path_and_the_salvage_path"
+   ]
+  }
+ ]
+}
