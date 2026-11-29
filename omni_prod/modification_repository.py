@@ -257,6 +257,13 @@ class PostgresModificationRepository:
 
     # ---- read ---------------------------------------------------------
 
+    def mark_billing(self, modification_id: str, billing: str) -> None:
+        """Says in the stored evidence what became of the reservation (used only when the settlement itself failed)."""
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                conn.execute("UPDATE modification_requests SET evidence_json = jsonb_set(evidence_json, '{billing}', to_jsonb(%s::text)) "
+                             "WHERE id = %s", (billing, modification_id))
+
     def get_details(self, modification_id: str, project_id: str) -> ModificationDetails:
         with self.pool.connection() as conn:
             with conn.cursor() as cur:

@@ -1,0 +1,645 @@
+{
+ "pr": "wh124-shot-fix",
+ "sha256": [
+  "omni_prod/modification_engine.py",
+  "omni_prod/rate_limits.py",
+  "omni_prod/repair_edits.py",
+  "omni_prod/shot_fix.py",
+  "omni_prod/worker_tasks.py",
+  "tests/test_rate_limits.py",
+  "tests/test_shot_fix.py",
+  "tests/test_shot_fix_review.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the image is not reduced before it is stored and read (the bound is skipped)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "            if max(w, h) > MAX_SIDE:\n                scale",
+     "new": "            if False:  # NEGATIVE CONTROL\n                scale"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py",
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_fix_reaches_the_model_reduced_with_the_width_and_the_build_id_and_both_images_are_kept",
+    "test_a_large_jpeg_is_reduced_through_the_decoders_own_scaling",
+    "test_a_large_screenshot_has_its_long_side_at_1400_and_keeps_its_shape",
+    "test_a_round_that_fails_keeps_both_images_and_all_five_lines",
+    "test_a_tall_phone_screenshot_is_reduced_on_its_height",
+    "test_each_stage_writes_one_line_in_order"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the window width is not told to the model (the message carries 0)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "'viewport_width': width, 'language': lang,",
+     "new": "'viewport_width': 0, 'language': lang,"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py"
+   ],
+   "expect_failed": [
+    "test_a_fix_reaches_the_model_reduced_with_the_width_and_the_build_id_and_both_images_are_kept"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the model rebuilds from the image: an answer that brings whole files is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    if any(key in raw for key in REBUILD_KEYS):               # rule 1: the picture is a pointer, never a brief\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py"
+   ],
+   "expect_failed": [
+    "test_a_round_that_fails_keeps_both_images_and_all_five_lines",
+    "test_an_answer_that_brings_whole_files_is_a_rebuild_and_is_refused"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the reduced image is not stored: only the original is kept",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    reduced = original if not shrunk.scaled else repo.create(",
+     "new": "    reduced = original if True else repo.create("
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py"
+   ],
+   "expect_failed": [
+    "test_a_fix_reaches_the_model_reduced_with_the_width_and_the_build_id_and_both_images_are_kept",
+    "test_a_round_that_fails_keeps_both_images_and_all_five_lines"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a round that fails loses its evidence lines",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "        record['evidence'] = ev.close(outcome)\n",
+     "new": "        record['evidence'] = ev.close(outcome) if outcome == 'fix_ready' else []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py",
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_reading_that_could_not_be_read_back_is_a_line_with_its_reservation_never_skipped",
+    "test_a_round_that_fails_keeps_both_images_and_all_five_lines",
+    "test_any_other_failure_of_the_reading_is_recorded_as_the_reading_line_and_told_in_words",
+    "test_the_stored_record_keeps_the_truth_and_the_customer_record_keeps_only_customer_fields"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a file nobody asked to touch changes, and the guard that finds it is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    new_work = {**work, **texts}\n",
+     "new": "    new_work = {**work, **texts, 'README.md': 'x'}\n"
+    },
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    if any(new_work[p] != work[p] for p in untouched) or set(new_work) != set(work):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py"
+   ],
+   "expect_failed": [
+    "test_an_exact_block_changes_that_component_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an edit block that replaces most of a file is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "        if len(work[path]) >= 1000 and replaced >= MAX_SHARE * len(work[path]):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py"
+   ],
+   "expect_failed": [
+    "test_an_edit_that_replaces_most_of_a_file_is_a_rebuild_in_disguise"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an edit block that occurs many times is applied (the exactly-once rule is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/repair_edits.py",
+     "old": "        if len(at) > 1:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py"
+   ],
+   "expect_failed": [
+    "test_a_block_that_does_not_apply_exactly_once_applies_nothing"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the engine takes the exact edits through no gate at all",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        gates = self._evaluate_gates(report=report, spec=spec, repository=candidate, followup=followup,\n                                     target_markets=target_markets, rights_evidence=rights_evidence)\n        diff = diff_modification(old_repository=repository, new_repository=candidate, old_spec=spec, new_spec=spec)\n",
+     "new": "        gates = GateResult(True, None, None, None, None, None)  # NEGATIVE CONTROL\n        diff = diff_modification(old_repository=repository, new_repository=candidate, old_spec=spec, new_spec=spec)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_the_engine_applies_exactly_the_stored_fix_through_its_own_gates"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the engine does not take the exact path: a followup with the mark goes to the model (or is applied as ordinary text) again",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        if SF.carries_mark(followup):                 # the mark is the server's: any text that holds it takes the exact path\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_edits_typed_into_a_followup_are_never_applied_and_no_model_is_asked",
+    "test_the_engine_applies_exactly_the_stored_fix_through_its_own_gates",
+    "test_a_reference_the_server_does_not_hold_for_this_account_and_version_applies_nothing",
+    "test_a_stored_record_is_checked_again_before_it_is_applied",
+    "test_with_the_flag_off_the_exact_path_does_not_exist_and_a_wrong_value_raises"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the customer reads English whatever their language",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    return TEXT[lang][key]\n",
+     "new": "    return TEXT['en'][key]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py",
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_each_refusal_of_the_routes_is_said_in_each_language_in_plain_words",
+    "test_every_result_is_said_in_each_language_with_the_next_action"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a wrong value of OMNI_SHOT_FIX is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    if value not in MODES:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py",
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_off_is_the_default_and_a_wrong_value_raises",
+    "test_with_the_flag_off_the_exact_path_does_not_exist_and_a_wrong_value_raises"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the model reads the original image, not the reduced one",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "            raw = reader.read(system=SYSTEM, user=user, image=shrunk.data)\n",
+     "new": "            raw = reader.read(system=SYSTEM, user=user, image=data)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py"
+   ],
+   "expect_failed": [
+    "test_a_fix_reaches_the_model_reduced_with_the_width_and_the_build_id_and_both_images_are_kept"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a width outside the range is stored (the check is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    width = check_width(width)\n",
+     "new": "    width = width\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py"
+   ],
+   "expect_failed": [
+    "test_a_request_refused_up_front_stores_nothing"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a stage is written twice (the once-only rule is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "        if stage not in STAGES or any(line['stage'] == stage for line in self.lines):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py"
+   ],
+   "expect_failed": [
+    "test_a_stage_is_written_once"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "B1: a stored fix is found for any account that names its fingerprint",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "m.get('account_id') != account_id or not isinstance",
+     "new": "False or not isinstance"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_reference_the_server_does_not_hold_for_this_account_and_version_applies_nothing",
+    "test_a_stored_fix_is_found_only_for_its_own_account_and_version"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "B1: the stored edits are re-checked against every file of the repository, not only the web sources shown to the model",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    result = answer_edits({'edits': fix.get('edits')}, source_files(repository),",
+     "new": "    result = answer_edits({'edits': fix.get('edits')}, repository,"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_stored_record_is_checked_again_before_it_is_applied"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "B1: the engine ignores OMNI_SHOT_FIX (the exact path exists with the flag off)",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        if SF.mode() == 'off':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_the_exact_path_does_not_exist_and_a_wrong_value_raises"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "B1: a stored record whose edits do not match the fingerprint it is filed under is applied",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    if result.fingerprint != fingerprint:\n        raise ShotReadFailed('invalid_answer', 'the stored edits do not match their fingerprint')",
+     "new": "    if False:\n        raise ShotReadFailed('invalid_answer', 'the stored edits do not match their fingerprint')"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_stored_record_is_checked_again_before_it_is_applied"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "I1: the customer is sent every field of the evidence lines (model, cost state, reservation, error text)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "for k in _CUSTOMER_LINE.get(line.get('stage'), ()) if k in line}",
+     "new": "for k in tuple(line) if k in line}"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_field_added_to_the_record_later_is_not_sent",
+    "test_the_stored_record_keeps_the_truth_and_the_customer_record_keeps_only_customer_fields"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "S1: the pixel cap is gone: an 8000 x 8000 image is decoded",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    if w * h > MAX_PIXELS:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_an_image_above_16_megapixels_is_refused_from_its_header_and_never_decoded"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "I3: a truncated image raises OSError out of the round (a 500) instead of a refusal in words",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:",
+     "new": "    except Image.DecompressionBombError as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_truncated_image_is_refused_in_words_and_stores_nothing",
+    "test_a_truncated_image_under_the_side_bound_is_refused_and_the_model_is_never_asked",
+    "test_an_image_above_16_megapixels_is_refused_from_its_header_and_never_decoded"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "S1: a JPEG is decoded at full size before it is reduced",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "                    img.draft('RGB', size)              # the JPEG decoder itself scales by 1/2, 1/4, 1/8: less work and memory\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_large_jpeg_is_reduced_through_the_decoders_own_scaling"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "S3: a used-up project cap is said as 'busy' (try again in a few minutes)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "            code = {'daily': 'daily', 'budget': 'cap'}.get(exc.kind, 'busy')",
+     "new": "            code = 'busy'"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_project_cap_a_daily_cap_and_calls_in_flight_are_three_different_answers"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a reservation that cannot be read back raises out of the reader and the line says nothing of it",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "        except Exception as exc:            # a reservation exists and settles on its own: the line says so, never \"skipped\"",
+     "new": "        except ZeroDivisionError as exc:            # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_reading_that_could_not_be_read_back_is_a_line_with_its_reservation_never_skipped"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "an unexpected failure of the reading is not recorded as the reading's line (it is marked skipped)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "        except Exception as exc:                  # whatever else: the line records it (with the reservation, if one exists)",
+     "new": "        except ZeroDivisionError as exc:                  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_any_other_failure_of_the_reading_is_recorded_as_the_reading_line_and_told_in_words"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the model is not given the dictionary of words the customer never hears",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "no edits.\\n' + CW.prompt_rule())",
+     "new": "no edits.\\n')"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_the_instruction_carries_the_dictionary_of_words_never_said"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a finding with a platform word reaches the customer as the model wrote it",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    if CW.machine_terms(finding.get('what', '')) or not finding.get('what'):",
+     "new": "    if not finding.get('what'):"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_with_a_platform_word_is_replaced_by_the_generic_sentence_before_the_customer_reads_it"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "S1: the screenshot upload is not counted per account",
+   "mutations": [
+    {
+     "file": "omni_prod/rate_limits.py",
+     "old": "    _route('POST', r'/api/v28/projects/[^/]+/builds/[^/]+/shots', SHOT_PER_IP, SHOT_PER_ACCOUNT),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rate_limits.py"
+   ],
+   "expect_failed": [
+    "test_an_account_is_stopped_after_30_screenshots_an_hour_and_another_account_is_not",
+    "test_only_the_routes_that_protect_an_account_are_limited"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "K1: a screenshot fix is classified 'visual_fix' again (the column refuses it)",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "ChangeAssessment('change_request', 'exact edit blocks",
+     "new": "ChangeAssessment('visual_fix', 'exact edit blocks"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_reference_the_server_does_not_hold_for_this_account_and_version_applies_nothing",
+    "test_a_stored_record_is_checked_again_before_it_is_applied",
+    "test_edits_typed_into_a_followup_are_never_applied_and_no_model_is_asked"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "I-a: a fix our own gates rejected is billed",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        if status != 'ready_for_review':\n            assessment = ChangeAssessment(",
+     "new": "        if False:\n            assessment = ChangeAssessment("
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_the_engine_applies_exactly_the_stored_fix_through_its_own_gates"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "N1: an image under the side bound is not decoded (a truncated one is read and paid for)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "                img.load()                              # verified by decoding: a truncated file stops here",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_truncated_image_under_the_side_bound_is_refused_and_the_model_is_never_asked"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "N4: the size Pillow reports is not compared with the header's",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "            if img.size != (w, h):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_the_size_pillow_reports_is_the_one_that_is_bounded"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "N7: build and server code is shown to the model (and so can be edited)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "and not any(part in NOT_FRONT_END for part in p.lower().split('/')[:-1])",
+     "new": "and not any(False for part in p.lower().split('/')[:-1])"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_build_and_server_code_is_never_shown_and_so_never_edited"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "N3: the refusal's internal text is the gate's detail (and reaches the customer)",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "GateResult(False, 'verification', f'shot_fix:{code}', None, None, None)",
+     "new": "GateResult(False, 'verification', f'shot_fix:{code} ({internal})', None, None, None)"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_review.py"
+   ],
+   "expect_failed": [
+    "test_a_reference_the_server_does_not_hold_for_this_account_and_version_applies_nothing",
+    "test_a_stored_record_is_checked_again_before_it_is_applied",
+    "test_edits_typed_into_a_followup_are_never_applied_and_no_model_is_asked",
+    "test_with_the_flag_off_the_exact_path_does_not_exist_and_a_wrong_value_raises"
+   ]
+  }
+ ]
+}
