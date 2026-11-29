@@ -96,9 +96,60 @@ jobs:
           # 2026-11-26: test_visual_qa now takes a free port per page (_free_port), so the spec runs on the step's 2 workers again
           # (NC_JOBS=1 made this step slower; #545's run timed out at the 13-minute step limit).
           NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen; d=$?
+          # 2026-11-27 (#558): NC1 of hero_overlay_stacking reads a rendered pixel, so it needs Chromium (envs browser).
+          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking; e=$?
+          d=$(( d | e ))
           c=$(( c | d ))
           b=$(( b | c ))
           exit $(( a | b ))
+
+  # visual-s0 / #558 (2026-11-29, run 46221008170, job 141201513539): the hero overlay's rendered-pixel tests
+  # (tests/test_hero_overlay_stacking.py) drive Chromium. A job of its own, as game-kit and legal-chain are: the "Browser
+  # tests" step above ran 211 s and 215 s of its 240 s on main (b0d3620, 5483c6a) and 221 s on run 46161200611, and this
+  # file adds about 45 s, so #558's run was cut at 4 minutes. Locally 4 tests in 45 s. A skip fails here too.
+  hero-overlay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the hero overlay tests cannot run"
+          exit 1
+      - name: Hero overlay tests
+        timeout-minutes: 4
+        run: python -m pytest -q -rs --junitxml=hero.xml tests/test_hero_overlay_stacking.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('hero.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=hero-overlay::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
 
   # Warehouse 134 (2026-11-23): the 2D games are played in real Chromium -- four samples at a computer's and a phone's
   # width, six planted faults (tests/test_game_kit.py) and the game kit's browser-only controls. A job of its own:
