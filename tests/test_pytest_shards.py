@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import yaml
@@ -90,19 +91,153 @@ class Merge(unittest.TestCase):
                 merge_junit.merge([a, str(Path(d) / 'missing.xml')], 2)
 
 
+def _publish_script():
+    step = next(s for s in JOBS['publish-report']['steps'] if s.get('name', '').startswith('Write the report'))
+    return step['run'].split("python - <<'PY'\n", 1)[1].rsplit('PY', 1)[0]
+
+
+def _publish(tmp, shards_result, test_result='failure', merged=None, shard_reports=()):
+    """Runs the real publish-report script on files in `tmp`; returns the summary text."""
+    import textwrap
+    tmp = Path(tmp)
+    (tmp / 'report').mkdir()
+    if merged is not None:
+        (tmp / 'report' / 'pytest-report.xml').write_text(merged, encoding='utf-8')
+    for n in shard_reports:
+        d = tmp / 'shard-reports' / f'pytest-report-shard-{n}'
+        d.mkdir(parents=True)
+        (d / 'pytest-report.xml').write_text('<testsuites/>', encoding='utf-8')
+    (tmp / 'summary.md').write_text('', encoding='utf-8')
+    env = {'PATH': '/usr/bin:/bin', 'TEST_RESULT': test_result, 'SHARDS_RESULT': shards_result, 'RUN_ID': '1', 'RUN_ATTEMPT': '1',
+           'COMMIT': 'abc', 'RUN_URL': 'http://x', 'GITHUB_STEP_SUMMARY': str(tmp / 'summary.md')}
+    p = subprocess.run([sys.executable, '-c', textwrap.dedent(_publish_script())], cwd=tmp, env=env, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return (tmp / 'summary.md').read_text(encoding='utf-8')
+
+
+def _report(tests, failures=0):
+    return ('<testsuites><testsuite name="pytest" tests="%d" failures="%d">' % (tests, failures)
+            + ''.join('<testcase classname="tests.test_x" name="t%d"/>' % i for i in range(tests - failures))
+            + ''.join('<testcase classname="tests.test_x" name="f%d"><failure message="m"/></testcase>' % i for i in range(failures))
+            + '</testsuite></testsuites>')
+
+
+def _gate():
+    return next(s for s in JOBS['test']['steps'] if s.get('name') == 'Every pytest shard must have succeeded')
+
+
+def _merge_step():
+    return next(s for s in JOBS['test']['steps'] if s.get('run', '').startswith('python scripts/merge_junit.py'))
+
+
+def _shard_pytest_step():
+    return next(s for s in JOBS['tests-shard']['steps'] if 'scripts.ci_shard_plugin' in s.get('run', ''))
+
+
+class PublishedReport(unittest.TestCase):
+    """The real publish-report script on real files (review of #581: it printed PASS beside tests-shard FAILURE, and
+    blamed a merge annotation that may not exist)."""
+
+    def test_a_report_of_a_run_whose_shards_did_not_all_succeed_is_never_printed_as_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            text = _publish(d, 'failure', merged=_report(5).replace('</testsuite>', '<testcase classname="tests.test_m4_acceptance.AcceptanceW" name="t"/></testsuite>'))      # an interrupted shard: tests ran, failures=0
+        self.assertNotIn('**PASS**', text)
+        self.assertIn('tests: **PARTIAL**', text)
+        self.assertIn('of the tests that ran', text)
+        self.assertIn('NOT PROVEN', text)
+
+    def test_a_failure_is_still_a_failure_and_a_full_success_is_still_a_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIn('tests: **FAIL**', _publish(d, 'failure', merged=_report(5, failures=1)))
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIn('tests: **PASS**', _publish(d, 'success', test_result='success', merged=_report(5)))
+
+    def test_with_no_merged_report_it_says_only_what_is_known(self):
+        with tempfile.TemporaryDirectory() as d:
+            text = _publish(d, 'failure', shard_reports=(1, 2, 3, 4))
+        self.assertIn('No merged pytest report was published', text)
+        self.assertIn('Shard reports found: 1, 2, 3, 4.', text)
+        self.assertNotIn('::error annotation', text)               # checkout, install or compileall may be what failed
+        self.assertNotIn('merge step failed', text)
+        with tempfile.TemporaryDirectory() as d:
+            text = _publish(d, 'failure', shard_reports=(1, 3))
+        self.assertIn('Shard(s) 2, 4 of 4 have no report artifact', text)
+        self.assertNotIn('collection or timeout', text)
+
+
+class PartialReportGates(unittest.TestCase):
+    def test_the_guardian_and_the_international_gate_do_not_pass_a_partial_report(self):
+        import os
+        from omni_prod.agent_os import meta
+        with tempfile.TemporaryDirectory() as d:
+            rep = Path(d) / 'r.xml'
+            rep.write_text(_report(3), encoding='utf-8')
+            old = os.environ.pop('OMNI_SHARDS_RESULT', None)
+            try:
+                with mock.patch.object(meta, 'regression_guardian', return_value=[]):    # no matrix problem: only the shard result differs
+                    os.environ['OMNI_SHARDS_RESULT'] = 'failure'
+                    self.assertEqual(meta.main(['regression', str(rep)]), 1)
+                    os.environ['OMNI_SHARDS_RESULT'] = 'success'
+                    self.assertEqual(meta.main(['regression', str(rep)]), 0)
+                    os.environ.pop('OMNI_SHARDS_RESULT')
+                    self.assertEqual(meta.main(['regression', str(rep)]), 0)     # a local run is told nothing: nothing is claimed
+                self.assertEqual(meta.partial_report_reason('success'), '')
+                self.assertEqual(meta.partial_report_reason(None), '')
+            finally:
+                os.environ.pop('OMNI_SHARDS_RESULT', None)
+                if old is not None:
+                    os.environ['OMNI_SHARDS_RESULT'] = old
+        for result in ('failure', 'cancelled', 'skipped'):
+            ok, detail = meta.apply_partial(True, 'x: 5 tests, 0 failures', result)
+            self.assertFalse(ok)
+            self.assertIn('PARTIAL report', detail)
+        self.assertEqual(meta.apply_partial(True, 'x', 'success'), (True, 'x'))
+
+    def test_the_workflow_hands_both_gates_the_shard_result(self):
+        steps = JOBS['test']['steps']
+        guardian = next(s for s in steps if 'meta regression' in s.get('run', ''))
+        gate = next(s for s in steps if s.get('run') == 'python scripts/run_international_gate.py')
+        for step in (guardian, gate):
+            self.assertEqual(step['env']['OMNI_SHARDS_RESULT'], '${{ needs.tests-shard.result }}')
+        self.assertIn('apply_partial', (ROOT / 'scripts' / 'run_international_gate.py').read_text(encoding='utf-8'))
+
+
 class WorkflowSplit(unittest.TestCase):
     def test_required_check_name_is_kept_and_it_waits_for_the_shards(self):
         test = JOBS['test']
         self.assertEqual(test['needs'], 'tests-shard')
         self.assertEqual(test['if'], 'always()')      # a skipped required check reads as passing
-        first = test['steps'][0]
-        self.assertIn('SHARDS_RESULT" = "success"', first['run'])
-        self.assertEqual(first['env']['SHARDS_RESULT'], '${{ needs.tests-shard.result }}')
+        gate = _gate()
+        # Pinned exactly (review of #581): the value comes from the needs context and the script may not assign it, so
+        # `SHARDS_RESULT=success` inside `run` cannot turn the gate into a no-op while every substring check passes.
+        self.assertEqual(gate['env'], {'SHARDS_RESULT': '${{ needs.tests-shard.result }}'})
+        self.assertEqual(gate['run'], 'echo "::notice title=tests-shard::result=$SHARDS_RESULT"\ntest "$SHARDS_RESULT" = "success"\n')
         self.assertNotIn('name', test)                # the check is named by the job key: `test`
+
+    def test_no_step_level_if_can_skip_the_gate_the_merge_or_the_shards_pytest(self):
+        # 2026-11-28, review of #576: a failed shard used to skip the merge, the report upload and the guardian, and the
+        # published report then claimed "pytest did not finish". The assertion is the last step, `if: always()`; the
+        # steps that make the report carry no `if` that could skip them. An `if` there is a way to read red as green.
+        self.assertEqual(_gate().get('if'), 'always()')
+        self.assertIs(JOBS['test']['steps'][-1], _gate())             # last: the steps before it run on a failed shard
+        for step in (_merge_step(), _shard_pytest_step()):
+            self.assertIn(step.get('if'), (None, 'always()'), step.get('name') or step.get('run'))
+        for step in JOBS['test']['steps']:                            # the report of a failed shard is kept and judged
+            if step.get('with', {}).get('name') == 'pytest-report' or 'meta regression' in step.get('run', ''):
+                self.assertEqual(step.get('if'), 'always()', step.get('name') or step.get('run'))
+
+    def test_the_published_report_names_the_missing_shards_instead_of_blaming_pytest(self):
+        pub = JOBS['publish-report']
+        self.assertEqual(pub['needs'], ['tests-shard', 'test'])
+        text = '\n'.join(s.get('run', '') for s in pub['steps'])
+        self.assertNotIn('before pytest finished', text)             # false when a shard failed its tests
+        self.assertIn('have no report artifact', text)
+        self.assertIn("shard-reports/pytest-report-shard-{n}/pytest-report.xml", text)
+        self.assertTrue(any(str(s.get('with', {}).get('pattern', '')) == 'pytest-report-shard-*' for s in pub['steps']))
 
     def test_the_shards_run_the_whole_suite_in_parallel_and_fail_loudly(self):
         shard = JOBS['tests-shard']
-        self.assertEqual(shard['strategy']['matrix']['shard'], [1, 2, 3, 4])
+        self.assertEqual(shard['strategy']['matrix'], {'shard': [1, 2, 3, 4]})   # no `exclude` / `include` that drops a shard
         self.assertFalse(shard['strategy']['fail-fast'])
         runs = [s.get('run', '') for s in shard['steps']]
         self.assertIn('python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml', runs)

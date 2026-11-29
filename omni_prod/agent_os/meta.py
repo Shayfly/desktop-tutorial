@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -86,6 +87,22 @@ def regression_guardian(junit_path: str, matrix: dict | None = None) -> list[str
             for name in got['failed']:
                 problems.append(f'{area}: {rel}::{name} failed')
     return problems
+
+
+def partial_report_reason(shards_result: str | None) -> str:
+    """'' when the merged junit report is of a run in which every pytest shard succeeded; otherwise why the report is
+    PARTIAL (2026-11-28, review of #581: a shard that failed or was interrupted still writes a report with the tests that
+    ran and failures=0, and the merge is `always()`, so a gate that read it would print PASS for a run that is red).
+    None/'' means the caller was not told the shard result (a local run): nothing is claimed either way."""
+    if not shards_result or shards_result == 'success':
+        return ''
+    return (f'PARTIAL report: the tests-shard result is {shards_result!r}, not \'success\', so some tests may not have run '
+            f'(the counts are of the tests that ran); this is not a pass')
+
+
+def apply_partial(ok: bool, detail: str, shards_result: str | None) -> tuple[bool, str]:
+    reason = partial_report_reason(shards_result)
+    return (False, f'{detail} -- {reason}') if reason else (ok, detail)
 
 
 LAYER_RULES = (
@@ -225,8 +242,11 @@ def main(argv=None) -> int:
         problems = regression_guardian(argv[1])
         for p in problems:
             print(f'::error title=regression guardian::{p}')
-        print(f'::notice title=regression guardian::{len(problems)} problem(s)')
-        return 1 if problems else 0
+        partial = partial_report_reason(os.environ.get('OMNI_SHARDS_RESULT'))
+        if partial:
+            print(f'::error title=regression guardian::{partial}')
+        print(f'::notice title=regression guardian::{len(problems)} problem(s){" and a partial report" if partial else ""}')
+        return 1 if problems or partial else 0
     if argv and argv[0] == 'layers':
         print(json.dumps(required_layers(argv[1:])))
         return 0
