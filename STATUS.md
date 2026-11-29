@@ -1,3 +1,10 @@
+# 2026-11-29 — CI cancels superseded PR runs (Claude Code; branch `claude/ci-cancel-superseded`, PR #612, not merged)
+
+- **Root cause:** 8 PR workflows had no concurrency block, so runs for old heads kept running; 7 cancelled unconditionally, so a push to main also cancelled the previous main run.
+- **Change:** every PR-triggered workflow has group `workflow-PRnumber|ref` and `cancel-in-progress` only for `pull_request` events. Non-PR workflows never cancel (deploy-worker and the rollback workflow are not edited).
+- **Evidence:** `pytest tests/test_ci_concurrency.py tests/test_ci_workflow_concurrency.py` 11 passed, 110 subtests; `scripts/run_negative_controls.py ci_cancel` 4/4 PASS; `deletions_declared.py origin/main` and `weakening_declared.py origin/main` exit 0 (7 deletions declared in files, signed under the 2026-11-28 standing approval).
+- **Not verified:** the effect on the runner queue (visible only after merge); CI on the head SHA not yet seen.
+
 # 2026-11-27 — 2D games on the product route, behind a flag, with generated art (Claude Code; branch `claude/practical-hopper-oi3qj2-game2d`, pushed, PR #570, NOT dispatched, no paid call)
 
 - **Pre-merge review fixes (2026-11-28, F1-F5; commits `game2d F1+F2`, `F3`, `F4`, `F5`):**
