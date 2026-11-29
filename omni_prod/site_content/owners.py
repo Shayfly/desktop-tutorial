@@ -77,6 +77,7 @@ OWNER = {
     'gate-APPLE': 'platform',
     'gate-G8-runtime-load': 'platform',
     'gate-GAME-runtime': 'platform',
+    'gate-RTL-verify': 'platform',
     'gate-SITE_CLAIMS': 'content',
     'gate-SITE_PARITY': 'platform',
     'gate-SITE_LEGAL': 'platform',
