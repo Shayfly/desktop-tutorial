@@ -1,0 +1,7 @@
+# Test files that skip without Chromium and are run by NO job that installs it, each with the reason (warehouse 140, 2026-11-29).
+# A file here is a known gap, said out loud; scripts/ci_test_coverage.py refuses an entry without a reason, an entry that a
+# browser job already runs, and a Chromium-gated file that is in neither place. Format: tests/<path>.py  # reason
+tests/test_browser_probe.py  # 9 gated tests, run by no workflow that installs Chromium for Python (found by the check of 2026-11-29); its own job is a separate item
+tests/test_g_apple_render.py  # 4 gated tests, run by no browser job (found by the check of 2026-11-29); its own job is a separate item
+tests/test_game_runtime.py  # 13 gated tests, run by no browser job (tests/test_game_kit.py is the one that runs); found by the check of 2026-11-29
+tests/test_window_approval.py  # 1 gated test, run by no browser job (found by the check of 2026-11-29)
