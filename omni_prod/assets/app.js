@@ -150,6 +150,7 @@ const T = {
     charsAtLimit:n=>`ההודעה הגיעה למקסימום של ${n} תווים, ולא ייכנס בה עוד טקסט. אפשר לשלוח את ההמשך בהודעה נוספת.`,
     loadEarlier:'טעינת הודעות קודמות', loadingEarlier:'טוענים הודעות קודמות…',
     tokensNotMeasured:'לא נמדד במלואו',
+    legalQuestions:'שאלות לעורך הדין שלך (לא נבדקו מול שום חוק)',
     chatPlaceholder:'כתבו מה תרצו לבנות או לשנות…', you:'אתם', assistant:'148AI', language:'שפה', docTitle:'148AI · סביבת יצירה',
     chatHelloTitle:'מה נבנה היום?', chatHello:'ספרו במילים שלכם מה אתם צריכים — אני אשאל רק מה שחשוב, אציע תוכנית ועלות, ושום דבר לא ייבנה בלי האישור שלכם.',
     tab_req:'דרישות', tab_plan:'תוכנית ועלות', tab_build:'בנייה', tab_change:'שינוי', tab_versions:'גרסאות', tab_details:'פרטים', tab_built:'המוצר',
@@ -303,6 +304,7 @@ const T = {
     charsAtLimit:n=>`This message is at its limit of ${n} characters, and no more text will fit. You can send the rest in another message.`,
     loadEarlier:'Load earlier messages', loadingEarlier:'Loading earlier messages…',
     tokensNotMeasured:'Not fully measured',
+    legalQuestions:'Questions for your lawyer (not checked against any law)',
     chatPlaceholder:'Describe what you want to build or change…', you:'You', assistant:'148AI', language:'Language', docTitle:'148AI · Creator workspace',
     aiFallback:'This reply was built from fixed rules, without an AI model.',
     chatHelloTitle:'What shall we build today?', chatHello:'Tell me in your own words what you need. I only ask what matters, propose a plan and a cost, and nothing is built without your approval.',
@@ -614,6 +616,7 @@ const T = {
     loadEarlier: "تحميل الرسائل السابقة",
     loadingEarlier: "جارٍ تحميل الرسائل السابقة…",
     tokensNotMeasured: "لم يُقَس بالكامل",
+    legalQuestions: "أسئلة لمحاميك (لم تُفحص مقابل أي قانون)",
     chatPlaceholder: "اكتبوا ما تريدون بناءه أو تغييره…",
     you: "أنتم",
     assistant: "148AI",
@@ -2347,6 +2350,19 @@ function contentUsageRows(ev) {
     ? `${u.input_tokens.toLocaleString('en-US')} / ${u.output_tokens.toLocaleString('en-US')}` : t('tokensNotMeasured');
   return [h('dt', {}, t('tokens')), h('dd', { id: 'contentUsage' }, text)];
 }
+// The questions for the business owner's lawyer (warehouse 127): stored in the build evidence (site_route.legal.owner_questions),
+// shown here to the account that owns the project, collapsed, with the domain file's own disclaimer. They are never on the
+// published site. Nothing in them was checked against any law.
+function legalQuestionsRows(ev) {
+  const q = ev && ev.site_route && ev.site_route.legal && ev.site_route.legal.owner_questions;
+  const groups = q && Array.isArray(q.groups) ? q.groups.filter(g => g && Array.isArray(g.items) && g.items.length) : [];
+  if (!groups.length) return [];
+  return [h('dt', {}, t('legalQuestions')), h('dd', { id: 'legalQuestions' }, h('details', {},
+    h('summary', {}, t('legalQuestions')),
+    h('p', { lang: 'en', dir: 'ltr' }, q.disclaimer || ''),
+    ...groups.flatMap(g => [h('h4', { lang: 'en', dir: 'ltr' }, g.heading || ''),
+      h('ul', { lang: 'en', dir: 'ltr' }, ...g.items.map(i => h('li', {}, i)))])))];
+}
 function renderEvidence() {
   const panel = $('evidencePanel'); const ev = S.build && S.build.evidence;
   if (!ev || !isTerminal(S.build.status)) { panel.hidden = true; return; }
@@ -2362,6 +2378,7 @@ function renderEvidence() {
       row(t('repairs')(S.build.repair_rounds ?? '—'), ''),
       row('billing', ev.billing || '—'),
       ...contentUsageRows(ev),
+      ...legalQuestionsRows(ev),
       row(t('warnings'), warnings.join(', ') || t('none'))),
     h('pre', {}, JSON.stringify({ build_contract: ev.build_contract, infrastructure: ev.infrastructure, capabilities: ev.capabilities }, null, 2)));
 }

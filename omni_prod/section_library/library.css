@@ -473,3 +473,12 @@ bdi, .hours-seg { white-space: nowrap; }
   background: color-mix(in srgb, var(--color-text) 12%, var(--color-bg)); }
 .skeleton i:nth-child(2) { width: 85%; }
 .skeleton i:nth-child(3) { width: 65%; }
+
+/* The legal page (warehouse 127, acceptance 6). Only legal_page() uses these classes; purge() removes the rules from every
+   other page. */
+.legal-doc { max-width: 48rem; }
+.legal-notice { padding: var(--space-16) var(--space-24); margin-block: var(--space-24); font-weight: var(--weight-bold);
+  border-inline-start: 4px solid var(--color-primary); background: color-mix(in srgb, var(--color-primary) 6%, var(--color-bg)); }
+.legal-doc h2 { font-size: var(--text-24); line-height: 1.25; margin-block: var(--space-48) var(--space-16); }
+.legal-doc p { margin-block-end: var(--space-16); }
+.legal-doc ul { display: grid; gap: var(--space-8); padding-inline-start: var(--space-24); margin-block-end: var(--space-16); }
