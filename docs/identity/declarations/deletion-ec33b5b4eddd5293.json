@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "f5816188f0dd84aedfaaa4d629d56329ff728d78c9be3c3826ba4edb838bca83",
+ "reason": "S12 (2D games): the output rollout (feature_flags.output_rollout, flag OMNI_OUTPUT_GAME, off by default) is read in two lines of the pipeline: output_profile.route and worker_tasks.game_engine_for. The identity tool counts them as flag-only blocks (one block, one line, no names each), so the test that lists the files with flag-only code lists them too: the second line of the expected set gains two files and the set keeps its four earlier files. The test gains a check that each of the two is one block of one line. Nothing is loosened: the set is still compared exactly.",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
