@@ -98,8 +98,9 @@ def run_js(expression: str, *, lang: str = 'he', me=None):
     parts = [tables, f'const S = {{lang: {json.dumps(lang)}, me: {json.dumps(me)}, signedIn: true}};', assigns,
              'function t(k) { return T[S.lang][k]; }',
              re.search(r'^class ApiError extends Error \{.*?\n\}', source, re.S | re.M).group(),
-             *(_const(source, c) for c in ('NOT_CHARGED_BILLING', 'NOT_CHARGED_CODES', 'CHARGE_UNKNOWN_CODES', 'FAIL_ACTION')),
-             *(_fn(source, f) for f in ('notRunLine', 'stopReasonLine', 'friendlyError', 'ownerView', 'failureView',
+             *(_const(source, c) for c in ('NOT_CHARGED_BILLING', 'NOT_CHARGED_CODES', 'CHARGE_UNKNOWN_CODES', 'FAIL_ACTION',
+                                           'LOGGED_NO_WORDS')),
+             *(_fn(source, f) for f in ('notRunLine', 'stopReasonLine', 'noWordsFor', 'friendlyError', 'ownerView', 'failureView',
                                         'ownerTech', 'requestEditLabel', 'explain')),
              f'console.log(JSON.stringify({expression}));']
     # the code goes in on stdin: with the Arabic dictionary app.js's tables passed 128 KB, the limit of one argv string

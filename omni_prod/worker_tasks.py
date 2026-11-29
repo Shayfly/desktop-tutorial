@@ -489,6 +489,20 @@ def _skills_applied() -> list:
         return []
 
 
+def _said_when_unexplained(fn):
+    """warehouse 70: the catch-all code is said, not silent -- an exception type with no code of its own is named in the
+    log (the customer reads "something went wrong on our side"; the owner sees which failure it was)."""
+    def wrapper(exc: BaseException) -> str:
+        code = fn(exc)
+        if code == 'worker_exception':
+            logging.getLogger(__name__).error('failure_code: %s has no code of its own; reported as worker_exception',
+                                              type(exc).__name__)
+        return code
+    wrapper.__name__, wrapper.__doc__ = fn.__name__, fn.__doc__
+    return wrapper
+
+
+@_said_when_unexplained
 def failure_code(exc: BaseException) -> str:
     """Customer-meaningful error code for an exception that ended a job.
 
@@ -2091,6 +2105,12 @@ def resolve_modification_billing(subscriptions, *, modification_id: str, billabl
     return 'released'
 
 
+# A change request (modification_requests) can end FAILED with a code of its own: every check passed but the repair left
+# the repository exactly as it was. Not a build code; app.js says it in modErrCodes.
+NO_CHANGE_PRODUCED = 'no_change_produced'
+NO_CHANGE_PRODUCED_MESSAGE = ('every check passed, but the repair left the repository unchanged (every repair was '
+                              'discarded); there is no candidate to review')
+
 _MODIFICATION_STATUS_MAP = {
     'needs_clarification': 'NEEDS_CLARIFICATION',
     'ready_for_review': 'READY_FOR_REVIEW',
@@ -2202,7 +2222,12 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['cost_data_missing'] = cost_data_missing(gateway)
 
     error_code = error_message = None
-    if status == 'FAILED' and outcome.gates is not None:
+    if status == 'FAILED' and outcome.gates is not None and outcome.gates.passed:
+        # Warehouse 70 (review of #574, S2): the engine fails a free repair whose candidate is the unchanged original even
+        # though every gate passed (modification_engine.propose). There is no blocking gate to name, and the row used to
+        # be written with no code and no message -- the customer read the generic line and the owner's block was empty.
+        error_code, error_message = NO_CHANGE_PRODUCED, NO_CHANGE_PRODUCED_MESSAGE
+    elif status == 'FAILED' and outcome.gates is not None:
         error_code, error_message = outcome.gates.blocking_gate, outcome.gates.detail
         if str(outcome.gates.detail or '').startswith('shot_fix:'):
             # a refused screenshot fix: the code is stored and the routes word it in the customer's language; no text of ours

@@ -102,7 +102,29 @@ const T = {
     current:'נוכחית', restore:'שחזור לגרסה הזו', restored:'שוחזר. נוצרה גרסה חדשה.', noVersions:'עדיין אין גרסאות.',
     modQueued:'השינוי נשלח. בונים גרסה מועמדת ובודקים אותה…', modReview:'הגרסה המועמדת עברה את הבדיקות. מה תרצו לעשות?',
     accept:'אישור השינוי', reject:'דחייה', modAccepted:'השינוי אושר ונשמר כגרסה חדשה.', modRejected:'השינוי נדחה.',
-    modFailed:'השינוי נכשל: ', classification:'סיווג',
+    modFailed:'השינוי נכשל: ', modFailNext:{ retry:l=>`אפשר לנסות שוב: כתבו את השינוי ולחצו על "${l}".`, edit:l=>`כדאי לנסח את הבקשה אחרת: שנו את הניסוח ולחצו על "${l}".` },
+    // Warehouse 70 (review of #574): a failed CHANGE has its own words. The site the customer has stays as it was and
+    // nothing of the change is saved (the candidate is stored only when it is ready for review), so no build sentence
+    // that says "the site was built / saved" is reused here.
+    modStayed:'האתר נשאר כמו שהיה, ושום דבר מהשינוי לא נשמר.', modFailUnknown:'השינוי לא הצליח בגלל תקלה אצלנו.',
+    modNeedsClarity:l=>`לא הבנו מה בדיוק לשנות, ולכן לא שינינו כלום. כתבו את השינוי שוב עם פרט נוסף (מה לשנות ואיפה) ולחצו על "${l}".`,
+    modConflict:l=>`האתר השתנה בזמן שהכנו את השינוי, ולכן לא החלנו אותו. כתבו את השינוי שוב ולחצו על "${l}".`,
+    modErrCodes:{verification_failed:'לא הצלחנו להכין את השינוי הזה: הגרסה החדשה לא עברה את הבדיקות שלנו.',
+      quality_gate_failed:'השינוי הוכן, אבל האתר לא יצא איתו מספיק טוב, אז לא מסרנו אותו.',
+      security_gate_failed:'מצאנו בגרסה החדשה בעיה שעלולה לסכן את המידע של המבקרים באתר, אז לא מסרנו אותה.',
+      rights_gate_not_clear:'לא הצלחנו לוודא שמותר להשתמש בכל מה שהשינוי מוסיף (למשל תמונה או שם), ולכן לא מסרנו אותו.',
+      no_change_produced:'התיקון רץ, אבל לא יצא ממנו שום הבדל באתר, ולכן אין מה לאשר.',
+      'worker_lost':'הטיפול בשינוי נתקע ועצרנו אותו.',
+      'provider_liability_unknown':'הטיפול בשינוי נעצר באמצע. עוד לא ידוע אם חויבתם על מה שכבר נעשה.',
+      'build_timeout':'הטיפול בשינוי לקח יותר מדי זמן ועצרנו אותו לפני שהסתיים.',
+      worker_exception:'משהו השתבש אצלנו בזמן הטיפול בשינוי. זה לא בגללכם.',
+      model_unavailable:'יש עומס גדול אצלנו כרגע, והשינוי לא הושלם. כדאי לחכות כמה דקות.',
+      model_bad_output:'קיבלנו תשובות, אבל אף אחת לא הייתה בפורמט שדרוש כדי להכין את השינוי, ולכן עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש.',
+      model_budget_exhausted:'השינוי גדול מדי בשביל פעם אחת, והטיפול בו נעצר לפני שהסתיים.',
+      attempt_ledger_unavailable:'לא הצלחנו לתעד את עלות הטיפול בשינוי, ולכן עצרנו לפני שהתחלנו. אפשר לנסות שוב בעוד כמה דקות.',
+      plan_violation:'הטיפול בשינוי נעצר: אחד מהשלבים יצא מהגבולות שנקבעו לו.',
+      checkpoint_unusable:'הטיפול בשינוי נקטע באמצע, ולא הצלחנו לוודא שמה שכבר נעשה נשמר כמו שצריך, ולכן עצרנו במקום להמשיך ממנו.'},
+    classification:'סיווג',
     gateNames:{verification:'אימות', quality:'איכות', security:'אבטחה', rights:'זכויות'},
     checksNotRun:'בדיקות שלא רצו', checksNoneRan:'אף בדיקה לא רצה: הבנייה נעצרה לפני הבדיקות.',
     checkNames:{preview_starts:'הפעלת ניסיון', behavioural_acceptance:'בדיקת התנהגות', browser_flow:'בדיקת דפדפן', visual_layout_desktop_mobile:'מראה הדף במחשב ובטלפון', rtl_verification:'כיוון הכתיבה בעברית ובערבית', qa_review:'סקירת איכות', qa_review_blocking_findings:'ממצאי סקירת האיכות', reviewer_independent_of_author:'סוקר שאינו הכותב', sandbox_build_and_tests:'בדיקות הקוד', cross_file_consistency:'עקביות בין הקבצים', dependency_allowlist:'ספריות מאושרות', approved_criteria_covered:'כיסוי הדרישות שאושרו', quality_score:'ציון איכות', static_security_scan:'סריקת אבטחה', rights_clear:'זכויות', acceptance_criteria_defined:'הגדרת דרישות קבלה'},
@@ -257,7 +279,26 @@ const T = {
     current:'Current', restore:'Restore this version', restored:'Restored as a new version.', noVersions:'No versions yet.',
     modQueued:'Change sent. Building and testing a candidate version…', modReview:'The candidate version passed its checks. What would you like to do?',
     accept:'Accept change', reject:'Reject', modAccepted:'Change accepted and saved as a new version.', modRejected:'Change rejected.',
-    modFailed:'Change failed: ', classification:'Classification',
+    modFailed:'Change failed: ', modFailNext:{ retry:l=>`You can try again: write the change and press "${l}".`, edit:l=>`Try wording the request differently: change it and press "${l}".` },
+    modStayed:'Your site stayed as it was, and nothing from this change was saved.', modFailUnknown:'The change did not succeed because of a problem on our side.',
+    modNeedsClarity:l=>`We did not understand exactly what to change, so we changed nothing. Write the change again with one more detail (what to change and where) and press "${l}".`,
+    modConflict:l=>`The site changed while we were preparing this change, so we did not apply it. Write the change again and press "${l}".`,
+    modErrCodes:{verification_failed:'We could not prepare this change: the new version did not pass our checks.',
+      quality_gate_failed:'The change was prepared, but the site did not come out good enough with it, so we did not hand it over.',
+      security_gate_failed:'We found a problem in the new version that could put the site\'s visitors\' information at risk, so we did not hand it over.',
+      rights_gate_not_clear:'We could not confirm that everything the change adds (a picture or a name, for example) may be used, so we did not hand it over.',
+      no_change_produced:'The repair ran, but it made no difference to the site, so there is nothing to approve.',
+      'worker_lost':'Working on the change got stuck and we stopped it.',
+      'provider_liability_unknown':'Working on the change stopped part-way. It is not known yet whether you were charged for what was already done.',
+      'build_timeout':'Working on the change took too long and we stopped it before it finished.',
+      worker_exception:'Something went wrong on our side while working on the change. It was not caused by you.',
+      model_unavailable:'We are very busy right now, and the change was not finished. It is worth waiting a few minutes.',
+      model_bad_output:'We received replies, but none was in the format needed to prepare the change. We stopped before the checks. This was not caused by high demand or a usage limit.',
+      model_budget_exhausted:'The change is too big to do in one go, and we stopped before it finished.',
+      attempt_ledger_unavailable:'We could not record the cost of working on the change, so we stopped before starting. Try again in a few minutes.',
+      plan_violation:'Working on the change stopped: one of its steps went outside the limits set for it.',
+      checkpoint_unusable:'Working on the change was cut off part-way, and we could not confirm that what was already done was saved intact, so we stopped instead of continuing from it.'},
+    classification:'Classification',
     gateNames:{verification:'Verification', quality:'Quality', security:'Security', rights:'Rights'},
     checksNotRun:'Checks that did not run', checksNoneRan:'No check ran: the build stopped before the checks.',
     checkNames:{preview_starts:'trial start-up', behavioural_acceptance:'behaviour check', browser_flow:'browser check', visual_layout_desktop_mobile:'how the page looks on desktop and phone', rtl_verification:'right-to-left layout of the page', qa_review:'quality review', qa_review_blocking_findings:'quality review findings', reviewer_independent_of_author:'a reviewer who is not the author', sandbox_build_and_tests:'code tests', cross_file_consistency:'consistency between files', dependency_allowlist:'approved libraries', approved_criteria_covered:'coverage of the approved requirements', quality_score:'quality score', static_security_scan:'security scan', rights_clear:'rights', acceptance_criteria_defined:'acceptance criteria defined'},
@@ -515,6 +556,12 @@ const T = {
     modAccepted: "تمت الموافقة على التغيير وحُفظ كنسخة جديدة.",
     modRejected: "تم رفض التغيير.",
     modFailed: "فشل التغيير: ",
+    modFailNext: { retry: l=>`يمكنكم المحاولة مرة أخرى: اكتبوا التغيير واضغطوا على "${l}".`, edit: l=>`جرّبوا صياغة الطلب بشكل مختلف: عدّلوه واضغطوا على "${l}".` },
+    modStayed: "بقي موقعكم كما كان، ولم يُحفظ أي شيء من هذا التغيير.",
+    modFailUnknown: "لم ينجح التغيير بسبب عطل لدينا.",
+    modNeedsClarity: l=>`لم نفهم بالضبط ما الذي يجب تغييره، لذلك لم نغيّر شيئًا. اكتبوا التغيير مرة أخرى مع تفصيل إضافي (ماذا نغيّر وأين) واضغطوا على "${l}".`,
+    modConflict: l=>`تغيّر الموقع أثناء تجهيزنا لهذا التغيير، لذلك لم نطبّقه. اكتبوا التغيير مرة أخرى واضغطوا على "${l}".`,
+    modErrCodes: {"verification_failed":"لم ننجح في تجهيز هذا التغيير: لم تجتز النسخة الجديدة فحوصاتنا.","quality_gate_failed":"جُهّز التغيير، لكن الموقع لم يخرج معه بجودة كافية، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في النسخة الجديدة مشكلة قد تعرّض معلومات زوّار الموقع للخطر، لذلك لم نسلّمها.","rights_gate_not_clear":"لم نتمكن من التأكد من أنه مسموح استخدام كل ما يضيفه التغيير (مثلًا صورة أو اسم)، لذلك لم نسلّمه.","no_change_produced":"جرى الإصلاح، لكنه لم يُحدث أي فرق في الموقع، فلا شيء للموافقة عليه.","worker_lost":"علِقت معالجة التغيير فأوقفناها.","provider_liability_unknown":"توقفت معالجة التغيير في منتصفها. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","build_timeout":"استغرقت معالجة التغيير وقتًا أطول من اللازم، فأوقفناها قبل أن تنتهي.","worker_exception":"حدث خلل لدينا أثناء معالجة التغيير. هذا ليس بسببكم.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل التغيير. يُستحسن الانتظار بضع دقائق.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم لتجهيز التغيير، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_budget_exhausted":"التغيير كبير جدًا على مرة واحدة، وتوقفت معالجته قبل أن تنتهي.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكلفة معالجة التغيير، لذلك توقفنا قبل أن نبدأ. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقفت معالجة التغيير: خرجت إحدى مراحلها عن الحدود المقررة لها.","checkpoint_unusable":"انقطعت معالجة التغيير في منتصفها، ولم نتمكن من التأكد من أن ما أُنجز حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه."},
     classification: "التصنيف",
     gateNames: {"verification":"التحقق","quality":"الجودة","security":"الأمان","rights":"الحقوق"},
     checksNotRun: "فحوصات لم تُجرَ",
@@ -2141,6 +2188,10 @@ function friendlyError(b) {
     return t('uiEmpty') + (parts.length ? ': ' + t('uiMissingLead') + ' ' + parts.join(', ') : '') + ', ' + t('uiEmptyTail');
   }
   // No words for this code: one default line. The raw message and the code are the owner's (ownerTech), never the customer's.
+  // Warehouse 70: and never silently -- the customer gets the default line, the console gets the code, so a failure that has
+  // no words of its own is named in the console (once per code). The console is the customer's browser: nothing reaches us
+  // from it yet (no client-error reporting), so this is a trace for whoever opens the console, not an alert.
+  if (!known) noWordsFor('friendlyError', b.error_code);
   return known || t('failUnknown');
 }
 // Who sees the technical blocks: only the owner's account. /api/v28/me says is_founder (pricing.m5_founder_account);
@@ -2166,6 +2217,49 @@ function failureView(b) {
   const label = action === 'retry' ? t('actRetryBuild') : t('editAll');
   const text = [what, notCharged ? t('failNotCharged') : '', t('failNext')[action](label)].filter(Boolean).join(' ');
   return { what, notCharged, action, label, text };
+}
+// Warehouse 70 (and the review of #574): a change request that failed (modification_requests) ends with the engine's gate
+// name -- verification, quality, security, rights -- or a build code, or no_change_produced, and its message is the
+// engine's own English ("quality score 61 below minimum 70 ..."). A change has its OWN words (modErrCodes): the build's
+// say "the site was built and saved", which is false here -- the candidate is stored only when it is ready for review, and
+// the site the customer has is untouched. The one next step is the one that exists on that screen (the change box).
+const MOD_GATE_CODES = { verification: 'verification_failed', quality: 'quality_gate_failed', security: 'security_gate_failed', rights: 'rights_gate_not_clear' };
+const MOD_WORDS_AS = { provider_quota_exhausted: 'model_unavailable', model_policy_blocked: 'worker_exception' };
+const MOD_FAIL_ACTION = { model_budget_exhausted: 'edit', rights_gate_not_clear: 'edit', no_change_produced: 'edit' };
+const LOGGED_NO_WORDS = new Set();
+// A code with no words is said once per code (not on every render or poll), in the console, never silently. That is all it
+// does: the console is the customer's own browser, so nothing reaches us from it (no client-error reporting exists yet).
+function noWordsFor(where, code) {
+  const key = where + ':' + String(code);
+  if (LOGGED_NO_WORDS.has(key)) return;
+  LOGGED_NO_WORDS.add(key);
+  console.error(`${where}: no customer words for failure code ${JSON.stringify(code)}`);
+}
+function notChargedFor(code, evidence) {
+  const billing = evidence && evidence.billing;
+  return !CHARGE_UNKNOWN_CODES.includes(code) && (NOT_CHARGED_BILLING.includes(billing) || (!billing && NOT_CHARGED_CODES.includes(code)));
+}
+function modFailureView(m) {
+  const own = Object.prototype.hasOwnProperty;
+  const code = own.call(MOD_GATE_CODES, m.error_code) ? MOD_GATE_CODES[m.error_code] : m.error_code;
+  const key = own.call(MOD_WORDS_AS, code) ? MOD_WORDS_AS[code] : code;
+  const words = t('modErrCodes') || {};
+  const known = own.call(words, key) ? words[key] : null;
+  if (!known) noWordsFor('modFailureView', m.error_code);
+  const action = own.call(MOD_FAIL_ACTION, code) ? MOD_FAIL_ACTION[code] : 'retry';
+  const text = [known || t('modFailUnknown'), notChargedFor(code, m.evidence) ? t('failNotCharged') : '', t('modStayed'),
+    t('modFailNext')[action](t('modifySend'))].filter(Boolean).join(' ');
+  return { text, raw: [m.error_code, m.error_message].filter(Boolean).join(': ') };
+}
+// What the customer reads for a change that did not end in a candidate (renderMod and the visual editor share it). The
+// classifier's reason (NEEDS_CLARIFICATION, CONFLICT) is a model's free text with no wording rule, so it is the owner's
+// (raw), and the customer reads a fixed sentence. ERROR is the screen's own message (explain), never a status keyword.
+function modOutcomeView(m) {
+  if (m.status === 'FAILED') return modFailureView(m);
+  if (m.status === 'NEEDS_CLARIFICATION' || m.status === 'CLARIFICATION_REQUIRED')
+    return { text: t('modNeedsClarity')(t('modifySend')), raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
+  if (m.status === 'CONFLICT') return { text: t('modConflict')(t('modifySend')), raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
+  return { text: m.error_message || t('modFailUnknown'), raw: '' };
 }
 function failureButton(fv) {
   const go = fv.action === 'retry'
@@ -2341,7 +2435,11 @@ function renderMod() {
         h('button', { class: 'secondary', onclick: () => decideMod(false) }, t('reject'))));
   } else if (m.status === 'ACCEPTED') kids.push(h('p', { class: 'msg ok' }, t('modAccepted')));
   else if (m.status === 'REJECTED') kids.push(h('p', { class: 'hint' }, t('modRejected')));
-  else if (['FAILED', 'ERROR', 'CLARIFICATION_REQUIRED', 'NEEDS_CLARIFICATION', 'CONFLICT'].includes(m.status)) kids.push(h('p', { class: 'msg' }, t('modFailed') + (m.error_message || m.classification_reason || m.status)));
+  else if (['FAILED', 'ERROR', 'CLARIFICATION_REQUIRED', 'NEEDS_CLARIFICATION', 'CONFLICT'].includes(m.status)) {
+    const mv = modOutcomeView(m);
+    kids.push(h('p', { class: 'msg' }, t('modFailed') + mv.text));
+    if (ownerView() && mv.raw) kids.push(h('p', { class: 'hint' }, `${t('ownerTech')}: ${mv.raw}`));
+  }
   else if (m.status === 'CANCELLED') kids.push(h('p', { class: 'hint' }, t('modCancelled')));
   else {
     kids.push(h('p', { class: 'hint' }, m.cancelRequested ? t('stopping') : t('modQueued')));

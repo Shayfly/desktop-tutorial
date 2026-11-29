@@ -155,6 +155,62 @@ jobs:
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_kit
 
+  # Warehouse 70, review of #574 (2026-11-28): the screen of a failed change request is executed in real Chromium, for a
+  # customer and for the owner's account (tests/test_modification_failure_screen.py), with the screen's browser-only
+  # controls. A job of its own, shaped like game-kit: browser-python's steps already fill its 34-minute cap and its cap is
+  # not raised. Locally the tests take about 20 s. A skip fails here too.
+  modification-screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the change screen tests cannot run"
+          exit 1
+      - name: Change screen tests
+        timeout-minutes: 4
+        run: python -m pytest -q -rs --junitxml=modscreen.xml tests/test_modification_failure_screen.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('modscreen.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=modification-screen::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      - name: Negative controls (browser)
+        if: always()
+        timeout-minutes: 5
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py wh70_modification_failure_words
+
   # Warehouse 127 (2026-11-28, #568, run 46162357695): the legal page's real chain (tests/test_domain_legal_chain_127.py)
   # drives Chromium through the fixed server of a real build, so it skips in v24-ci, whose shard 1 then reported its
   # two controls DID NOT RUN. A job of its own: browser-python's step limits already fill its 34-minute cap (browser
