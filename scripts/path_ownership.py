@@ -22,6 +22,7 @@ SITE_ENGINE = ('omni_prod/site_content/', 'omni_prod/section_library/', 'omni_pr
                'omni_prod/conversation/', 'omni_prod/intake/', 'omni_prod/discovery.py', 'omni_prod/fact_canon.py',
                'omni_prod/vertical_palettes.py', 'omni_prod/vertical_palettes.json', 'omni_prod/gate_words.py',
                'omni_prod/customer_words.py', 'omni_prod/build_announcement.py', 'omni_prod/app_states.py')
+SITE_ENGINE += ('omni_prod/click_flow.py',)          # warehouse 148: the click-through gate
 GUARDED = (('the platform UI shell (OWNERS.md: Claude Code, from the owner 2026-11-22)', UI_SHELL),
            ("the customers' sites and the engine that builds them (OWNERS.md: Claude Code)", SITE_ENGINE))
 RESTRICTED = ('codex/', 'design/')
