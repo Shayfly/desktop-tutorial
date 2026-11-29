@@ -287,7 +287,7 @@
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "        if not _items_label().search(label):\n",
+     "old": "        if not _items_label().search(label) and not _PICTURE_LABEL.search(label):\n",
      "new": "        if False:  # NEGATIVE CONTROL\n"
     }
    ],

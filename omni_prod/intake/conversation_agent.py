@@ -146,13 +146,16 @@ WORDS: dict[str, dict[str, str]] = {
               'simple': r'כניסה (?:פשוטה|עם סיסמה)|התחברות פשוטה|משתמש אחד|simple (?:login|sign-?in)',
               'roles': r'הרשאות|מנהל ועובד|תפקידים|roles'},
     'audience': {'internal': r'צוות|עובדים|פנימי|רק אני|internal|staff',
-                 'public': r'לקוחות|ציבור|כולם|מבקרים|גולשים|public|customers|visitors',
+                 'public': r'לקוחות|ציבור|כולם|כל אחד|כל מי ש|מבקרים|גולשים|public|customers|visitors|anyone|everyone',
                  'both': r'שניהם|גם וגם|both'},
     'storage_intent': {'business': r'רק פרטי העסק|פרטי העסק|הטלפון שלי|לא נשמר|business',
                        'visitors': r'פרטים של (?:מבקרים|לקוחות|גולשים)|טופס|לשמור פרטים|visitors|form'},
-    'access_scope': {'internal_link': r'כלי פנימי|רק אנחנו|פנימי|internal',
+    'access_scope': {'internal_link': r'כלי פנימי|רק אנחנו|רק אנו|פנימי|internal',
                      'add_login': r'(?:להוסיף )?התחברות למנהל|כניסה למנהל|add (?:a )?login',
                      'no_personal': r'לא לשמור פרטים|בלי פרטים אישיים|no personal'},
+    'logo': {'none': r'אין (?:לי )?לוגו|בלי לוגו|ללא לוגו|no logo|don\'?t have a logo',
+             'text': r'לוגו טקסטואלי|לוגו טקסט|text logo',
+             'later': r'יש לי לוגו|אעלה (?:אותו )?אחר כך|אעלה לוגו|have a logo'},
     'unavailable': {'build_without': r'בלי זה|לבנות בלי|לוותר|build without',
                     'wait': r'לחכות|נחכה|wait'},
 }
@@ -167,6 +170,22 @@ DECIDING: dict[str, tuple[tuple[str, str], ...]] = {
     # Production 2026-11-19 (the owner's law-firm site): "כן, 03-5551234 נכון. לא לשמור פרטים" and "כן, אתר תוכן
     # בלבד ... בלי לשמור כלום" were not read -- "כן" confirmed the phone, "לא/בלי לשמור" answered this question --
     # and the agent asked the same question a third time. A negated "store" decides on its own.
+    # The owner, 2026-11-30 (his real answer: "האתר פתוח לכולם לצפייה, בלי התחברות. הפניות מהטופס נשמרות במערכת ורק אני
+    # רואה אותן. זו תשובה סופית."): the question was asked four times because only three fixed phrases could answer it.
+    # Who may see what visitors leave is answered in the customer's own words: "only I see them" while the public only
+    # fills a form is "add_login" (the manager signs in, the visitors fill a form); "an internal tool / only us" is
+    # "internal_link"; "do not keep personal details" is "no_personal".
+    # "only I see them" with NO sign-in said in the same answer is what the platform can do (a private link, no sign-in),
+    # so it is "internal_link"; the customer who wants a password for themselves says so and gets "add_login"
+    'access_scope': (('add_login', r'(?s)^(?!.*(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות)(?:.*?)(?:'
+                                   r'ורק אני (?:רואה|רואים|יכול|יראה|אראה|אקבל)|רק אני (?:רואה|רואים|יכול לראות|יראה|אראה|אקבל)'
+                                   r'|רק (?:המנהל|בעל העסק|הבעלים|אני והצוות) (?:רואה|רואים|יכול|יראה|יראו|מקבל)'
+                                   r'|(?:ממלאים|ימלאו|מילוי) טופס|(?:הפניות|ההודעות|הלידים) (?:מהטופס|מגיעות|נשמרות))'),
+                     ('internal_link', r'כלי פנימי|רק אנחנו|רק אנו|רק (?:העובדים|הצוות)|(?:לשימוש|שימוש) פנימי'
+                                       ),
+                     ('internal_link', r'(?s)^(?=.*(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות)(?=.*(?:ורק אני|רק אני) (?:רואה|רואים|יכול|יראה|אראה|אקבל))'),
+                     ('no_personal', r'(?:לא|בלי|אל)\s+(?:ל|ת|י)?(?:שמור|שומר|שומרים|נשמר|נשמרים|ישמרו|יישמרו|נשמור|תשמרו)\s+(?:שום\s+)?(?:פרטים|מידע|כלום)'
+                                     r'|בלי פרטים אישיים|שלא (?:ישמרו|יישמרו|נשמר)')),
     'personal_data': (('no', r'רק (?:הטלפון|הכתובת|פרטי העסק)|(?:לא|בלי|אל)\s+(?:ל|ת|י)?(?:שמור|שומר|שומרים|נשמר|נשמרים|שמרו|ישמרו|תשמרו)'
                              r'|שלא (?:נשמר|נשמרים|ישמרו|יישמרו|נשמור)'),),
 }
@@ -180,8 +199,29 @@ LEADING_NO = r'^\s*(?:לא(?!\s+(?:יודע|יודעת|בטוח|בטוחה|הב�
 YES_NO_QUESTIONS = {'login': 'none'}
 
 
-def typed_choice(question, text: str) -> str | None:
-    """The option a typed message names for this question, or None (none named, or two different ones)."""
+# What a sentence is ABOUT. A bare "לא" in "לא צריך התחברות" answers the sign-in question, not the one about personal
+# details (the owner's real conversation, 2026-11-30: that "לא" was recorded on personal_data, and the check "personal
+# details: no, or yes?" then came back every turn). A yes or no that sits in a sentence about ANOTHER topic is that
+# topic's answer; it is never read as this question's bare yes or no.
+TOPICS = {'login': r'התחברות|להתחבר|סיסמה|סיסמא|(?:log-?in|sign-?in)',
+          'personal_data': r'פרטים אישיים|פרטי(?:ם)? (?:של )?(?:מבקרים|לקוחות|אנשים)|personal (?:data|details)',
+          'content_only': r'תוכן בלבד|אתר תוכן|content[- ]only'}
+OTHER_TOPICS = {'personal_data': ('login',), 'login': ('personal_data',), 'content_only': ('login', 'personal_data'),
+                'access_scope': ()}
+_BARE = re.compile(r'(?:^|(?<=\W))(?:כן|נכון|בטח|ודאי|כמובן|לא|yes|yep|sure|correct|no|nope)(?=\W|$)', re.I)
+
+
+def _about_another_topic(question_id: str, t: str) -> bool:
+    own = TOPICS.get(question_id)
+    if own and re.search(own, t, re.I):
+        return False
+    return any(re.search(TOPICS[o], t, re.I) for o in OTHER_TOPICS.get(question_id, ()))
+
+
+def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
+    """The option a typed message names for this question, or None (none named, or two different ones).
+    `bare` False: a plain "כן" / "לא" is not an answer to this question (it belongs to the first question asked, or to
+    nobody); only words that name an option are."""
     words = WORDS.get(getattr(question, 'id', ''))
     t = (text or '').strip().lower()
     if not words or not t:
@@ -189,12 +229,137 @@ def typed_choice(question, text: str) -> str | None:
     deciding = [value for value, rx in DECIDING.get(question.id, ()) if re.search(rx, t, re.I)]
     if len(set(deciding)) == 1:
         return deciding[0]
+    if not bare:
+        t = _BARE.sub(' ', t)
     hits = {value for value, rx in words.items() if re.search(rx, t, re.I)}
+    only_bare = hits <= {'yes', 'no'} and bool(hits) or (not hits and question.id in YES_NO_QUESTIONS)
+    if only_bare and _about_another_topic(question.id, t if bare else (text or '').lower()):
+        return None                                    # "לא צריך התחברות" is the sign-in answer, not this one's
     if len(hits) == 2 and {'yes', 'no'} <= hits:
         return None                                    # "כן... לא" -- not an answer
-    if not hits and question.id in YES_NO_QUESTIONS and re.search(LEADING_NO, t, re.I):
+    if bare and not hits and question.id in YES_NO_QUESTIONS and re.search(LEADING_NO, t, re.I):
         return YES_NO_QUESTIONS[question.id]
     return hits.pop() if len(hits) == 1 else None
+
+
+# ---- free answers to several questions at once (the owner, 2026-11-30)
+# One message lists what is missing, numbered. The customer answers in ANY form -- "1 כל אחד, 2 למייל, אין לוגו" -- and
+# each answer is mapped to the question it answers. A number marks an answer only inside a run 1, 2, 3 ... that starts
+# at 1 ("6 השירותים, 4 אנשי הצוות" is a count, not an answer).
+_MARK = re.compile(r'(?:(?<=\s)|^)(\d{1,2})\s*[).:\-–]?\s+(?=\S)')
+
+
+def numbered_segments(text: str, lines: int = 0) -> dict[int, str]:
+    """{1: 'first answer', 2: 'second'} when `text` numbers its answers 1, 2, ...; {} when it does not. A reply that
+    answers one line only ("2 שירותים, צוות") is read the same when `lines` (how many lines the list had) says that
+    number is one of them and the reply starts with it."""
+    marks = [(m.start(), m.end(), int(m.group(1))) for m in _MARK.finditer(text or '')]
+    chain, want = [], 1
+    for start, end, n in marks:
+        if n == want:
+            chain.append((start, end, n))
+            want += 1
+    if len(chain) < 2:
+        first = marks[0] if marks else None
+        if not chain and first and lines and first[0] == 0 and 1 <= first[2] <= lines:   # "2 שירותים, צוות"
+            return {first[2]: text[first[1]:].strip(' ,;\n')}
+        if len(chain) == 1 and lines and chain[0][0] == 0 and chain[0][2] <= lines:
+            return {chain[0][2]: text[chain[0][1]:].strip(' ,;\n')}
+        return {}
+    out = {}
+    for i, (start, end, n) in enumerate(chain):
+        stop = chain[i + 1][0] if i + 1 < len(chain) else len(text)
+        out[n] = text[end:stop].strip(' ,;\n')
+    return out
+
+
+def read_answers(questions, text: str) -> dict[str, str]:
+    """{question id: value} for the questions this message answers, read in the customer's own words.
+
+    * numbered ("1 ... 2 ..."): the n-th part answers the n-th question (a text question takes its words as they are);
+    * not numbered: each choice question is read against the whole message, and a bare "כן"/"לא" belongs to the FIRST
+      question only (it cannot answer two);
+    * words left over after a numbered part ("..., אין לוגו") are read against the questions still open.
+    A question whose answer the words do not name stays open: nothing is guessed."""
+    questions = list(questions or ())
+    out: dict[str, str] = {}
+    if len(questions) == 1 and getattr(questions[0], 'options', None):
+        n = re.fullmatch(r'\s*\(?([1-9])\)?\s*[.):]?\s*', text or '')      # "2": the option the question itself numbered
+        if n and int(n.group(1)) <= len(questions[0].options):
+            return {questions[0].id: questions[0].options[int(n.group(1)) - 1].value}
+    segs = numbered_segments(text, len(questions)) if len(questions) >= 2 else {}
+    for i, q in enumerate(questions, 1):
+        seg = segs.get(i)
+        if seg:
+            v = typed_choice(q, seg)
+            if v is None and getattr(q, 'kind', 'choice') == 'text':
+                # its own words, minus a clause that answers ANOTHER question of the list ("..., אין לוגו")
+                others = [o for o in questions if o is not q and getattr(o, 'kind', 'choice') == 'choice']
+                clauses = [c for c in re.split(r'\s*[,;]\s*', seg) if c.strip()]
+                v = ', '.join(c for c in clauses if not any(typed_choice(o, c, bare=False) for o in others))[:300] or None
+            if v is not None:
+                out[q.id] = v
+    # a plain "כן"/"לא" belongs to the first question that a yes or a no can answer -- one answer, one question
+    first_yes_no = next((q.id for q in questions if q.id in YES_NO_QUESTIONS
+                         or {'yes', 'no'} <= set(WORDS.get(q.id, {}))), None)
+    for q in questions:
+        if q.id in out or getattr(q, 'kind', 'choice') != 'choice':
+            continue
+        v = typed_choice(q, text, bare=(q.id == first_yes_no and not segs))
+        if v is not None:
+            out[q.id] = v
+    return out
+
+
+# The customer's own habit, in the owner's conversation: "גישה: ..." and "פרטים אישיים: כן" -- the topic, a colon, the answer.
+# It answers that question whether or not it was the one asked last (an answer the customer volunteers is an answer).
+LABELS = {'access_scope': 'גישה', 'personal_data': 'פרטים אישיים', 'login': 'התחברות', 'audience': 'קהל',
+          'content_only': 'אתר תוכן'}
+_LABEL_RX = '|'.join(f'(?:{v})' for v in LABELS.values())
+
+
+def labelled_answers(text: str) -> dict[str, str]:
+    """{question id: value} for each "<topic>: <answer>" in the message whose answer names one option of that question."""
+    from .. import discovery as d
+    out: dict[str, str] = {}
+    text = text or ''
+    for qid, label in LABELS.items():
+        m = re.search(r'(?:^|[.\n]\s*)' + label + r'\s*:\s*(.+?)(?=(?:[.\n]\s*(?:' + _LABEL_RX + r')\s*:)|$)', text, re.S)
+        if m and qid in d.BY_ID:
+            v = typed_choice(d.BY_ID[qid], m.group(1))
+            if v is not None:
+                out[qid] = v
+    return out
+
+
+# An answer to one question that already says the answer to another: the sentence "רק אני רואה אותן" that answers who sees
+# the details is not also a statement that the audience is internal.
+ANSWER_COVERS = {'access_scope': ('audience',)}
+
+
+LIST_LINES = {   # the question in a list: short, plain, and with its own reason in the same line
+    'access_scope': (
+        'מי יכול לראות את הפרטים שאנשים משאירים באתר: רק אתם, אתם עם סיסמה והמבקרים רק ממלאים טופס, או שלא נשמור פרטים בכלל? '
+        '(בלי סיסמה, כל מי שיש לו את הקישור יכול לראות אותם)',
+        'Who can see the details people leave on the site: only you, you with a password while visitors only fill a form, '
+        'or should we not keep details at all? (without a password anyone with the link can see them)'),
+}
+
+
+def list_line(question, lang: str) -> str:
+    """One question as one line of the numbered list: its own words, then why it matters."""
+    he = lang == 'he'
+    if question.id in LIST_LINES:
+        return LIST_LINES[question.id][0 if he else 1]
+    text = (question.he if he else question.en).strip()
+    why = ((question.why_he if he else question.why_en) or '').strip().rstrip('.')
+    return f'{text} ({why})' if why and why not in text else text
+
+
+def numbered_list(questions, lang: str, intro: str, help_: str = '') -> str:
+    """The one message that asks everything missing: "I only need a few things from you: 1... 2... 3...". """
+    lines = [f'{n}. {list_line(q, lang)}' for n, q in enumerate(questions, 1)]
+    return '\n'.join([intro, *lines] + ([help_] if help_ else []))
 
 
 def model_choice(question, interp) -> str | None:

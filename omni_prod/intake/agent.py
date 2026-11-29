@@ -149,13 +149,28 @@ def _merged(old, new) -> tuple[str, list[tuple[str, str]]]:
     return merged, changed
 
 
+def _quoted_in(evidence, message) -> bool:
+    ev = _norm(evidence)
+    return bool(ev) and ev.lower() in _norm(message).lower()
+
+
 def apply(brief: d.Brief, interp: Interpretation, *, infer_defaults: bool = True,
-          require_confirmation: bool = False) -> TurnResult:
+          require_confirmation: bool = False, message: str | None = None) -> TurnResult:
+    """`message`: the customer's words of THIS turn. When given, a MODEL proposal for a material field the customer
+    already answered (source 'answer') is a conflict only if it quotes something in these words; a model that restates
+    what the request said at the start is not a new fact, and asking again "personal details: no, or yes?" every turn is
+    the loop of the owner's conversation (2026-11-30). The answer closes the question."""
     new = _copy(brief)
     res = TurnResult(new)
     for p in interp.proposals:
         q = d.BY_ID.get(p.field)
         if q is None:
+            continue
+        _old = new.fields.get(p.field)
+        if (message is not None and getattr(p, 'origin', 'deterministic') == 'model' and _old
+                and _old.get('source') == 'answer' and _old['value'] != p.value and material(p.field, new.values())
+                and not _quoted_in(p.evidence, message)):
+            res.dropped.append(f'{p.field}: model restatement kept out; the customer\'s answer closed it')
             continue
         if p.field == 'logo' and p.value not in ('none', 'uploaded') and new.assets.get('logo'):
             # the owner, 2026-11-23: a logo was uploaded (assets['logo'], field 'uploaded'). Re-saying "I have a logo"

@@ -38,6 +38,13 @@ CLOTHES = ('אתר לחנות הבגדים שלי "בגדי נועה" עם תמ�
 ITEMS_QUESTION = 'לאילו פריטים לשים תמונה? כתבו את רשימת הפריטים, מופרדת בפסיקים.'
 
 
+def asked_alone(replies):
+    """The replies that ask the items question on its own. Since 2026-11-30 (the owner: everything the build waits for is in
+    ONE numbered message) the same line may also stand inside the numbered list while other questions are open; that is
+    not one of the (at most two) times it is asked alone."""
+    return [r for r in replies if ITEMS_QUESTION in r and 'כמה דברים' not in r]
+
+
 def compile_brief(brief):
     """The compile gate 2 runs on the saved brief (investor_app._brief_prompt)."""
     return ProductArchitect().compile((brief.prompt + '\n' + d.requirements_text(brief))[:12000],
@@ -109,9 +116,9 @@ class OnTheRealPath(unittest.TestCase):
         # review B1: two replies that are not an answer (a question, a dot) -- asked once more, then the default
         c = Conversation(RESTAURANT, ['מה אתם ממליצים?', '.'])
         self.assertEqual(c.picture_asks, 2, c.replies)
-        self.assertEqual(sum(ITEMS_QUESTION in r for r in c.replies), 2)
+        self.assertEqual(len(asked_alone(c.replies)), 2)
         # the second ask says it was not read, and what happens without an answer (never "nothing new")
-        second = [r for r in c.replies if ITEMS_QUESTION in r][1]
+        second = asked_alone(c.replies)[1]
         self.assertIn('לא הצלחתי לקרוא מההודעה רשימת פריטים', second)
         self.assertIsNotNone(c.summary, c.replies)
         self.assertIn('לא קיבלנו רשימת פריטים, ולכן לא תיווצר תמונה לכל פריט. הפריטים יוצגו כטקסט.', c.summary)
@@ -150,7 +157,7 @@ class AnUnrelatedReplyIsNotTheAnswer(unittest.TestCase):
                 self.assertEqual(c.picture_asks, 2, c.replies)
                 self.assertIsNone(c.brief.assets.get('pictures'))
                 self.assertEqual(item_subjects(compile_brief(c.brief)), [])
-                second = [r for r in c.replies if ITEMS_QUESTION in r][1]
+                second = asked_alone(c.replies)[1]
                 self.assertIn('לא הצלחתי לקרוא מההודעה רשימת פריטים', second)
 
     def test_i_dont_know_takes_the_stated_default_at_once(self):

@@ -1,0 +1,262 @@
+{
+ "pr": "friend-questions",
+ "sha256": [
+  "tests/test_friend_questions.py",
+  "tests/test_customer_words.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a no in a sentence about the sign-in is read again as the answer to the personal-details question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "if only_bare and _about_another_topic(question.id, t if bare else (text or '').lower()):",
+     "new": "if False and only_bare:"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_inside_a_sentence_counts"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "who may see what visitors leave can be answered only by three fixed phrases again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "deciding = [value for value, rx in DECIDING.get(question.id, ()) if re.search(rx, t, re.I)]",
+     "new": "deciding = [value for value, rx in DECIDING.get(question.id, ()) if question.id != 'access_scope' and re.search(rx, t, re.I)]"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_inside_a_sentence_counts",
+    "test_the_access_question_is_answered_once_and_never_returns",
+    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the model restating the request reopens an answered question as a check, every turn",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/agent.py",
+     "old": "and not _quoted_in(p.evidence, message)):",
+     "new": "and False):"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_restatement_never_reopens_an_answer",
+    "test_the_check_is_yes_or_no_and_a_yes_closes_it_for_good"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the check about a yes/no question is \"current, or proposed?\" again, so a plain yes means nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "T['conflict_yn' if yes_no else 'conflict']",
+     "new": "T['conflict']"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_yes_no_field_asks_its_own_question",
+    "test_the_check_is_yes_or_no_and_a_yes_closes_it_for_good"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the lead-in of one question is glued onto another question again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                if c['field'] in asked_fields:\n",
+     "new": "                if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_the_lead_in_is_said_only_over_its_own_question"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "everything missing is asked one question at a time again, not in one numbered message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if agent.enabled() and turn.questions and not res.conflicts and not card_limited:",
+     "new": "if False and agent.enabled() and turn.questions and not res.conflicts and not card_limited:"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_every_open_question_that_blocks_the_build_is_in_one_numbered_message",
+    "test_numbered_answers_close_both_lines_of_the_list"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a list of items introduced by \"a picture for each of these\" is not read, so the plan keeps asking",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "if not _items_label().search(label) and not _PICTURE_LABEL.search(label):",
+     "new": "if not _items_label().search(label):"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "\"גישה: ...\" volunteered by the customer is not an answer when that question was not the last one asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                got.setdefault(qid, value)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_restatement_never_reopens_an_answer",
+    "test_the_access_question_is_answered_once_and_never_returns",
+    "test_the_check_is_yes_or_no_and_a_yes_closes_it_for_good",
+    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the numbered parts of one reply are not mapped to the numbered questions",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "segs = numbered_segments(text, len(questions)) if len(questions) >= 2 else {}",
+     "new": "segs = {}"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_the_words_of_one_answer_are_mapped_to_the_right_questions"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the question the build waits for (the items of the pictures) is left out of the numbered message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "more = more + [_ContractAsk(q) for q in picture]",
+     "new": "more = more"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_every_open_question_that_blocks_the_build_is_in_one_numbered_message",
+    "test_numbered_answers_close_both_lines_of_the_list"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a question not answered is sent again word for word",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if {x.id for x in qs} & set(self._awaiting_ordered(project_id)):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_non_answer_is_asked_again_in_other_words_not_the_same_sentence",
+    "test_no_reply_repeats_and_no_internal_word_reaches_the_customer"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "an internal word is back in the text the customer reads",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "'confirm_sensitive': 'יש שאלה אחת שחייבים לענות עליה כדי להמשיך (לגבי {field}).',",
+     "new": "'confirm_sensitive': 'זה נושא רגיש ({field}), אז אני צריך אישור.',"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_words.py",
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_no_other_customer_text_gains_a_platform_word",
+    "test_no_text_the_customer_reads_holds_them_in_either_language",
+    "test_the_conversation_route_holds_no_platform_word",
+    "test_the_route_scan_still_holds_zero",
+    "test_the_texts_are_plain_words"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the internal words are out of the dictionary again",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_words.py",
+     "old": "    ('שדה', 'הפרט, בשמו (\"הטלפון\", \"הצבע\")'),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_customer_words.py"
+   ],
+   "expect_failed": [
+    "test_the_words_are_in_the_dictionary_with_their_prefixes"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the agent is not told the friend rule",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "'FRIEND RULE (the owner, 2026-11-30): talk",
+     "new": "'RULE (the owner, 2026-11-30): talk"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_the_agent_is_told_to_talk_like_a_friend_and_to_ask_in_one_list"
+   ]
+  }
+ ]
+}

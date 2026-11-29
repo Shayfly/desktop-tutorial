@@ -36,10 +36,11 @@
     }
    ],
    "targets": [
-    "tests/test_conversation_agent_no_cards.py"
+    "tests/test_conversation_agent_no_cards.py",
+    "tests/test_friend_questions.py"
    ],
    "expect_failed": [
-    "test_each_question_is_in_the_reply_in_words"
+    "test_the_one_question_left_is_put_in_words_not_only_recorded"
    ]
   },
   {
@@ -48,8 +49,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                if value is not None:\n                    answers = {q.id: value}\n                    break",
-     "new": "                if False:\n                    answers = {q.id: value}\n                    break"
+     "old": "            if got:\n                answers = got\n",
+     "new": "            if False:\n                answers = got\n"
     }
    ],
    "targets": [
