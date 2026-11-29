@@ -13,18 +13,17 @@ CHECK = (ROOT / 'tests' / 'profile_name_local.cjs').read_text(encoding='utf-8')
 
 
 class TheProfileChecksRun(unittest.TestCase):
-    def test_the_browser_job_runs_it_plain_and_per_mutation(self):
+    def test_the_browser_job_runs_it(self):
         self.assertIn('node --check tests/profile_name_local.cjs', CI)
         self.assertRegex(CI, r'\n\s+node tests/profile_name_local\.cjs\n')
-        self.assertIn('for m in $(PROFILE_LIST_MUTATIONS=1 node tests/profile_name_local.cjs)', CI)
-        self.assertIn('PROFILE_MUTATION=$m node tests/profile_name_local.cjs', CI)
 
-    def test_it_plants_the_five_faults_and_the_ci_loop_demands_an_assertion(self):
+    def test_it_plants_the_five_faults_and_runs_each_one_itself(self):
         for fault in ('name_not_sent', 'name_not_required', 'prompt_never_shown', 'later_forgotten', 'name_as_html'):
             self.assertRegex(CHECK, rf'\n  {fault}: \[')
         self.assertIn("'mutation anchor missing'", CHECK)
-        block = CI.split('PROFILE_MUTATION=$m')[1].split('done')[0]
-        self.assertIn('failed without an assertion, so it was not caught', block)
+        self.assertIn('if (!process.env.PROFILE_MUTATION) runMutations();', CHECK)
+        self.assertIn('failed without an assertion, so it was not caught', CHECK)
+        self.assertIn('was NOT caught', CHECK)
 
     def test_the_postgres_job_runs_the_migration_and_route_test(self):
         self.assertIn('tests/test_creator_profiles_pg.py', PG)

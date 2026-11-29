@@ -901,3 +901,6 @@ body.signed-out .topbar .brand b{background:none;color:var(--v-yellow);padding:0
 .profileForm{display:grid;gap:.5rem;margin-block-end:.75rem}
 .profileForm h4{margin:0;font-size:.95rem}
 .profileForm label{margin:0}
+/* the sign-up form gained a field (2026-11-29): on a phone the sticky top bar (up to 124px) must not sit over a field the page was
+   scrolled to, so the signed-out top bar scrolls away with the page */
+@media (max-width:560px){ body.signed-out .topbar{position:static} }

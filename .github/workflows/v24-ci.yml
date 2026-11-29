@@ -501,20 +501,9 @@ jobs:
           fi
           node tests/workspace_sidebar_local.cjs
           missed=0
-          # the customer's name (migration 053), on the same development server: the sign-up asks for it, /me returns it, an
-          # account without one is asked once; then once per mutation, each of which must fail with an assertion
+          # the customer's name (migration 053), on the same development server; the test also runs itself once per mutation
+          # and fails unless each one is caught by an assertion
           node tests/profile_name_local.cjs
-          for m in $(PROFILE_LIST_MUTATIONS=1 node tests/profile_name_local.cjs); do
-            if PROFILE_MUTATION=$m node tests/profile_name_local.cjs > mutation.log 2>&1; then
-              echo "::error title=profile mutation::$m was NOT caught"; missed=1
-            elif grep -q -e 'mutation anchor missing' -e 'unknown mutation' mutation.log; then
-              echo "::error title=profile mutation::$m has no anchor in the code"; cat mutation.log; missed=1
-            elif ! grep -q AssertionError mutation.log; then
-              echo "::error title=profile mutation::$m failed without an assertion, so it was not caught"; cat mutation.log; missed=1
-            else
-              echo "::notice title=profile mutation::$m caught: $(grep -m1 AssertionError mutation.log | cut -c1-160)"
-            fi
-          done
           for m in $(WORKSPACE_LIST_MUTATIONS=1 node tests/workspace_sidebar_local.cjs); do
             if WORKSPACE_MUTATION=$m node tests/workspace_sidebar_local.cjs > mutation.log 2>&1; then
               echo "::error title=sidebar mutation::$m was NOT caught"; missed=1

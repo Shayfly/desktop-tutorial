@@ -12,8 +12,7 @@
  *   4. the settings form changes name, language and business, and a reload shows them from the server;
  *   5. a name that looks like markup is put in as text and runs nothing.
  *
- * `PROFILE_LIST_MUTATIONS=1 node tests/profile_name_local.cjs` prints the mutations; CI runs the test once per mutation and
- * each must FAIL with an assertion.
+ * After a plain pass the test runs itself once per mutation (PROFILE_MUTATION=<name>); each must FAIL with an assertion.
  */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -69,6 +68,23 @@ async function nameless(browser) {
   await page.goto('/');
   await page.locator('#workspaceView').waitFor();
   return page;
+}
+
+// After a plain pass this test runs itself once per mutation (a child process each): every mutation must fail with an
+// assertion. A mutation whose anchor is gone from the code, or that dies without an assertion (a crash, a dead server), is
+// not a catch.
+function runMutations() {
+  const { spawnSync } = require('node:child_process');
+  let missed = 0;
+  for (const name of Object.keys(scriptMutations)) {
+    const r = spawnSync(process.execPath, [__filename], { env: { ...process.env, PROFILE_MUTATION: name }, encoding: 'utf8', timeout: 120000 });
+    const out = `${r.stdout || ''}${r.stderr || ''}`;
+    if (r.status === 0) { console.error(`${name} was NOT caught`); missed = 1; }
+    else if (/mutation anchor missing|unknown mutation/.test(out)) { console.error(`${name}: its anchor is gone from the code`); missed = 1; }
+    else if (!/AssertionError/.test(out)) { console.error(`${name}: failed without an assertion, so it was not caught\n${out.slice(-600)}`); missed = 1; }
+    else console.log(`CAUGHT ${name}: ${(out.match(/AssertionError[^\n]*\n?[^\n]*/) || [''])[0].slice(0, 160).replace(/\n/g, ' ')}`);
+  }
+  if (missed) process.exit(1);
 }
 
 (async () => {
@@ -187,4 +203,5 @@ async function nameless(browser) {
   } finally {
     await browser.close();
   }
+  if (!process.env.PROFILE_MUTATION) runMutations();
 })().catch(error => { console.error(error); process.exit(1); });
