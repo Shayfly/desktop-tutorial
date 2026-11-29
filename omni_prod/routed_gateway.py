@@ -77,7 +77,7 @@ class _ContinuationLedger:
         paid = ProviderRoute(route.endpoint, estimate)
         try:
             authorize_model_call(endpoint=route.endpoint, policy=router.policy, state=router.state,
-                                 estimated_cost_usd=estimate)
+                                 estimated_cost_usd=estimate, continuation=True)
         except ModelPolicyViolation as refusal:
             raise ContinuationRefused(str(refusal)) from refusal
         record = AttemptRecord(
@@ -96,6 +96,7 @@ class _ContinuationLedger:
             except Exception as exc:
                 if route.endpoint.external:
                     router.state.external_calls -= 1
+                    router.state.continuation_calls -= 1
                     router.state.external_spend_usd -= estimate
                 record.outcome = 'error'
                 record.metered_cost_usd = Decimal('0')
@@ -309,7 +310,7 @@ class RoutedModelGateway:
         seen = self.__dict__.setdefault('near_bounds', [])
         named = {item['bound'] for item in seen}
         for name, used, limit in (
-                ('external_calls', Decimal(self.state.external_calls), Decimal(self.policy.max_external_calls_per_build)),
+                ('external_calls', Decimal(self.state.external_calls - self.state.continuation_calls), Decimal(self.policy.max_external_calls_per_build)),
                 ('external_authorized_usd', Decimal(str(self.state.external_spend_usd)),
                  Decimal(str(self.policy.external_budget_usd)))):
             wanted = used + Decimal(str((refused or {}).get('requested') or 0)) \

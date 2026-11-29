@@ -20,7 +20,8 @@
     "test_the_bound_is_configurable_and_an_unknown_value_raises",
     "test_continuation_without_a_router_still_sums_the_usage",
     "test_the_dollar_cap_still_binds_and_is_named",
-    "test_a_json_document_left_open_is_continued_even_when_the_provider_says_stop"
+    "test_a_json_document_left_open_is_continued_even_when_the_provider_says_stop",
+    "test_continuations_do_not_count_toward_the_call_limit"
    ]
   },
   {
@@ -81,7 +82,7 @@
    "mutations": [
     {
      "file": "omni_prod/routed_gateway.py",
-     "old": "            authorize_model_call(endpoint=route.endpoint, policy=router.policy, state=router.state,\n                                 estimated_cost_usd=estimate)",
+     "old": "            authorize_model_call(endpoint=route.endpoint, policy=router.policy, state=router.state,\n                                 estimated_cost_usd=estimate, continuation=True)",
      "new": "            pass"
     }
    ],
@@ -90,7 +91,8 @@
    ],
    "expect_failed": [
     "test_a_long_answer_across_three_continuations_completes_and_is_metered",
-    "test_the_dollar_cap_still_binds_and_is_named"
+    "test_the_dollar_cap_still_binds_and_is_named",
+    "test_continuations_do_not_count_toward_the_call_limit"
    ]
   },
   {
@@ -125,6 +127,23 @@
    ],
    "expect_failed": [
     "test_continuation_without_a_router_still_sums_the_usage"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a continuation counts toward the build's call limit",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "estimated_cost_usd=estimate, continuation=True)",
+     "new": "estimated_cost_usd=estimate)"
+    }
+   ],
+   "targets": [
+    "tests/test_output_continuation.py"
+   ],
+   "expect_failed": [
+    "test_continuations_do_not_count_toward_the_call_limit"
    ]
   }
  ]

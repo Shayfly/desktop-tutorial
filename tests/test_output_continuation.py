@@ -140,3 +140,15 @@ def test_stitch_drops_a_repeated_beginning_and_json_detector():
     assert OC.stitch('abc', 'def') == 'abcdef'
     assert OC.json_is_unfinished('{"a": "b') and OC.json_is_unfinished('[1, {')
     assert not OC.json_is_unfinished('{"a": "}"}') and not OC.json_is_unfinished('plain prose')
+
+
+def test_continuations_do_not_count_toward_the_call_limit():
+    """Owner 2026-11-29: a build never stops because a model's answer was long. The call limit counts the ORIGINAL call;
+    the continuations are priced and recorded but are part of it."""
+    wire = Wire(PARTS + [('{"b": 1}', 'stop')])
+    gw = routed(wire, calls=2)
+    assert gw.complete_json(system='s', user='u', call_id='one')['tail'] == 'done'
+    assert (gw.state.external_calls, gw.state.continuation_calls) == (4, 3)      # accounted: four priced attempts
+    assert gw.complete_json(system='s', user='u', call_id='two') == {'b': 1}      # the second original call (limit 2)
+    with pytest.raises(Exception, match='call limit exceeded'):                   # a third original call is the limit
+        gw.complete_json(system='s', user='u', call_id='three')
