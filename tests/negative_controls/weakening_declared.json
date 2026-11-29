@@ -1070,7 +1070,7 @@
    "what": "law 5: records compared as a set (an exact copy of an old record is not new)",
    "mutations": [
     {
-     "file": "scripts/weakening_declared.py",
+     "file": "scripts/declarations.py",
      "old": "            if old[canon]:\n                old[canon] -= 1",
      "new": "            if old[canon]:\n                pass  # NEGATIVE CONTROL"
     }
@@ -1402,9 +1402,9 @@
    "what": "law 5: reviewer and author compared case-sensitively (Codex signs for codex)",
    "mutations": [
     {
-     "file": "scripts/weakening_declared.py",
-     "old": "    words = re.split(r'[\\s_-]+', str(name or '').strip().casefold())",
-     "new": "    words = re.split(r'[\\s_-]+', str(name or '').strip())"
+     "file": "scripts/declarations.py",
+     "old": "    words = [w for w in re.split(r'[\\s_\\-]+', text.strip().casefold()) if w]",
+     "new": "    words = [w for w in re.split(r'[\\s_\\-]+', text.strip()) if w]"
     }
    ],
    "targets": [
@@ -1421,7 +1421,7 @@
    "what": "law 5: the whole name is compared (the author signs as 'Codex Review')",
    "mutations": [
     {
-     "file": "scripts/weakening_declared.py",
+     "file": "scripts/declarations.py",
      "old": "    return words[0] if words else ''",
      "new": "    return ' '.join(words)  # NEGATIVE CONTROL"
     }
