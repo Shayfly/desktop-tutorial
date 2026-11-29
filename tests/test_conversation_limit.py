@@ -136,6 +136,9 @@ class TheConversationStopsGracefully(unittest.TestCase):
         self.assertEqual(source.calls, 2)                        # the paid interpreter was not asked again
         self.assertEqual(t.interpretation['limit'], {'kind': 'budget', 'source': 'closed'})
         self.assertNotIn(HE['model_unavailable'], t.reply)
+        # the closing is what the customer reads (route stage 1: the "busy" text of the limit turn made the next message's
+        # "busy" a repeat that was reworded to "rephrase", so the line above alone no longer told the closing from its absence)
+        self.assertTrue(any(t.reply.startswith(HE[k].split('.')[0]) for k in ('limit_budget', 'limit_still', 'limit_still_alt')), t.reply)
 
     def test_the_missing_items_are_named_and_one_is_asked_and_answered_by_words_for_free(self):
         # D10 review (confirmed): naming the gaps alone was a dead end -- the spec tab edits only answered fields and a

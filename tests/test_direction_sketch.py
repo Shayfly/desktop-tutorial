@@ -120,10 +120,10 @@ class EveryReasonNamesItself(unittest.TestCase):
             'no_name': reason('אני רוצה אתר למשרד רואי חשבון'),
             'no_subject': reason('אתר לחנות הקטנה שלי "אבי"'),
             'not_content_site': reason(stores),
-            'no_design_contract': reason(SALON, design_line=False),
         }
         want = {k: k.split(' ')[0] for k in got}
-        want['no_design_contract'] = 'no_design_contract'
+        # route stage 1: a brief with no Design line is no longer a reason -- the category's palette is the contract
+        self.assertIsNone(reason(SALON, design_line=False))
         for case, said in got.items():
             with self.subTest(case=case):
                 self.assertTrue(said == want[case] or (said or '').startswith(want[case] + ':'), said)
@@ -150,10 +150,10 @@ class EveryReasonNamesItself(unittest.TestCase):
             brief.fields['color'] = {'value': 'כחול', 'source': 'answer', 'question_id': 'color', 'confidence': 'stated'}
             self.assertTrue(ready(brief).ok, ready(brief).reason)
 
-    def test_a_second_phone_is_not_ready_but_no_phone_at_all_is(self):
+    def test_a_second_phone_is_ready_and_so_is_no_phone_at_all(self):
         with on():
             self.assertTrue(ready(SALON_NO_PHONE).ok)
-            self.assertEqual(ready(SALON + ' טלפון נוסף: 04-8123456').reason, 'phone_not_one')
+            self.assertTrue(ready(SALON + ' טלפון נוסף: 04-8123456').ok)       # route stage 1: a phone entry, not a reason
 
 
 class TheSketchIsTheBuildsDirection(unittest.TestCase):
