@@ -28,12 +28,18 @@ OUTPUT_ROLLOUTS = ('off', 'owner', 'all')
 _OUTPUT_DEFAULT = {'game': 'off'}
 
 
-def output_rollout(kind: str, account_id=None) -> bool:
+def output_rollout_mode(kind: str) -> str:
+    """The validated mode (off | owner | all) of one output type's rollout; any other value raises."""
     if kind not in _OUTPUT_DEFAULT:
         raise ValueError(f'no output rollout is defined for {kind!r}; defined: {sorted(_OUTPUT_DEFAULT)}')
     mode = (os.getenv(f'OMNI_OUTPUT_{kind.upper()}') or _OUTPUT_DEFAULT[kind]).strip().lower()
     if mode not in OUTPUT_ROLLOUTS:
         raise ValueError(f'OMNI_OUTPUT_{kind.upper()} must be one of {list(OUTPUT_ROLLOUTS)}, not {mode!r}')
+    return mode
+
+
+def output_rollout(kind: str, account_id=None) -> bool:
+    mode = output_rollout_mode(kind)
     if mode == 'all':
         return True
     if mode == 'owner':

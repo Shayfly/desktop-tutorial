@@ -1121,7 +1121,10 @@ def requirements_text(brief: Brief) -> str:
     v = brief.values()
     lines = ['', BRIEF_MARKER + ' (binding; fingerprint ' + brief.fingerprint()[:16] + ') ---']
     from .intake.families import classify_family, output_type_line
-    family_line = output_type_line(classify_family(brief.prompt))      # a game only; every other prompt is unchanged
+    family = classify_family(brief.prompt)
+    from .feature_flags import output_rollout_mode
+    # a game only, and only while OMNI_OUTPUT_GAME is not `off`: with the flag off the approved prompt is byte for byte main's
+    family_line = output_type_line(family) if family != 'game' or output_rollout_mode('game') != 'off' else None
     if family_line:
         lines.append(family_line)
     facts = list((brief.assets.get('facts') or {}).get('spans') or ())
