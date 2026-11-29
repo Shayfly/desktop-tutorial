@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m4_acceptance.py",
+ "deleted_sha256": "b080662411da1d2673a2087e2d739308dad2571b678aee980dcfbde2b083b6af",
+ "reason": "AcceptanceW narrowing, equal coverage: the line '_NON_FASTAPI_TEST_MODULES = [' is renamed to '_W_ALL_NON_FASTAPI_MODULES = [' and _NON_FASTAPI_TEST_MODULES is now that list minus the modules scripts/browser_job_modules.py proves a browser job of browser-python.yml runs whole with a skipped or failed test failing the job (15 modules; test_rtl_verify alone 288 s). W no longer re-runs them, they still run (and must pass, skips failing) in those jobs, so total coverage is unchanged. tests/test_w_browser_dedupe.py fails if W leaves out a module no browser job runs (negative control w_browser_dedupe NC1). scripts/declare.py found no weakening to declare, so this is the deletion record.",
+ "pr": "606",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it removes a flaky duplicate run (the browser modules W re-ran, which timed out on a loaded runner) without losing coverage."
+}
