@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "WAREHOUSE.md",
+ "deleted_sha256": "dfa68106340f325bf6a5a6d1570b68ccd4de6492292e32cee72895d0b2bfd2ae",
+ "reason": "Warehouse 142, 144 and 145 move out of the list table into their own sections with acceptance conditions and mutations (CLAUDE.md 7.4), on the owner's order of 2026-11-29 to release every warehouse item; the three table rows are the only deleted lines, and each is recorded in the 'יצאו מהמחסן' table",
+ "pr": "wave1-c-intake-words",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the three fixed defects (a technical id and English in a customer refusal, a required question swallowed by a model failure, a landline reported as an unreadable number) are removed, each with a test and a mutation that fails without the fix; nothing is weakened."
+}
