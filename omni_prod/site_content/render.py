@@ -20,6 +20,7 @@ import json
 import re
 from pathlib import Path
 
+from .. import channels as CH
 from .. import section_library as L
 from .. import typography as T
 from ..g_apple import contract as C
@@ -29,6 +30,7 @@ from . import legal as LEGAL
 HERE = Path(__file__).resolve().parent
 _LIBRARY_FILES = ('__init__.py', 'library.css', 'directions.json')
 _TYPOGRAPHY_FILES = ('__init__.py', 'scripts.json', 'font_pairs.json')     # warehouse 126/129: the page's fonts
+_CHANNEL_FILES = ('channels.py', 'channel_icons.py')          # warehouse 155: the registry and icons the page draws
 _REF = re.compile(r'@price:\d{1,3}')
 _TIME = re.compile(r'\d{1,2}:\d{2}')
 PAGE = 'public/index.html'
@@ -48,6 +50,8 @@ def renderer_version() -> str:
         h.update((Path(L.__file__).resolve().parent / name).read_bytes())
     for name in _TYPOGRAPHY_FILES:
         h.update((Path(T.__file__).resolve().parent / name).read_bytes())
+    for name in _CHANNEL_FILES:
+        h.update((Path(CH.__file__).resolve().parent / name).read_bytes())
     h.update((HERE / 'render.py').read_bytes())
     h.update((HERE / 'legal.py').read_bytes())                   # warehouse 127: the legal page's text
     return h.hexdigest()[:16]
@@ -216,6 +220,11 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
             contact['topics'] = [_sub(t, sheet) for t in s['topics']]
         c['contact'] = contact
     keys = list(order) if order is not None else [k for k, _ in L.ORDER]       # the menu follows the page
+    if CH.enabled():       # warehouse 155: the customer's channels as icons (footer, contact section), navigation as icons
+        try:
+            c['channel_ui'] = {'items': [CH.check(dict(e)) for e in sheet.channels], 'lang': 'he'}
+        except CH.ChannelError as exc:
+            raise SiteRenderDefect(f'the fact sheet holds a channel the registry refuses: {exc}') from exc
     c['nav'] = [(k, outline_titles.get(k) or _sub(sec[k]['nav'], sheet)) for k in keys if k in sec and k in _NAV]
     return c
 
