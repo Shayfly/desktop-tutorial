@@ -1,0 +1,80 @@
+{
+ "pr": "game-probe-sandbox",
+ "sha256": [
+  "tests/test_game_probe_sandbox.py"
+ ],
+ "controls": [
+  {
+   "id": "NC7",
+   "what": "the game probe ignores the sandbox runner and looks for a browser on the worker host",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if probe is None and self._sandbox is not None:",
+     "new": "        if False and probe is None and self._sandbox is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_probe_sandbox.py"
+   ],
+   "expect_failed": [
+    "test_a_result_that_says_it_failed_comes_back_as_the_probes_findings",
+    "test_a_result_line_does_not_override_a_failed_process",
+    "test_a_runner_that_cannot_be_reached_is_not_run",
+    "test_no_result_is_not_run_and_a_failure_never_a_pass",
+    "test_the_request_is_a_browser_profile_script_run_the_real_policy_accepts"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a sandbox result line overrides a failed process",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if int(result.get('returncode', 0) or 0) != 0:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_probe_sandbox.py"
+   ],
+   "expect_failed": [
+    "test_a_result_line_does_not_override_a_failed_process"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a sandbox that returned no result passes the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "            return failed('NOT_RUN: the browser sandbox returned no result for the game (' + '; '.join(notes)[-700:] + ')')",
+     "new": "            return ExecutionReport(True, (), '', 1)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_probe_sandbox.py"
+   ],
+   "expect_failed": [
+    "test_no_result_is_not_run_and_a_failure_never_a_pass"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the worker builds the game engine without the sandbox runner",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                       sandbox=remote_executor_from_env(),",
+     "new": "                       sandbox=None,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_probe_sandbox.py"
+   ],
+   "expect_failed": [
+    "test_with_a_runner_url_the_probe_runs_in_the_sandbox"
+   ]
+  }
+ ]
+}

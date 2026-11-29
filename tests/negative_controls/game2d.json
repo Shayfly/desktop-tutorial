@@ -283,8 +283,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/probe.py",
-     "old": "        if files:\n            server, url = serve_game(d)",
-     "new": "        if False:\n            server, url = serve_game(d)"
+     "old": "        return probe_dir(d, defn, launch=launch, serve=bool(files))",
+     "new": "        return probe_dir(d, defn, launch=launch, serve=False)"
     }
    ],
    "targets": [

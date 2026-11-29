@@ -239,36 +239,79 @@ def serve_game(directory: str):
     return server, f'http://127.0.0.1:{server.server_port}/index.html'
 
 
+def probe_dir(directory: str, defn: dict, *, launch=None, serve: bool = False) -> dict:
+    """Play the game that sits in `directory` (index.html and its files) at both widths. Returns {'ok', 'findings',
+    'measures'}; ok only with zero findings. A page with art (`serve`) is served over HTTP, as a deployment serves it: from
+    a file:// address its images are cross-origin and taint the canvas the probe reads. A page with none opens from the
+    file, as it always did. This function and everything it calls import nothing of omni_prod: sandbox_script() stages
+    this file's source into the browser sandbox and runs it there."""
+    server, url = None, (Path(directory) / 'index.html').resolve().as_uri()
+    if serve:
+        server, url = serve_game(directory)
+    try:
+        with _chromium()() as p:
+            browser = (launch or _launch)(p)
+            try:
+                findings, measures = [], {}
+                for phone in (False, True):
+                    f, m = _run(browser, url, phone=phone, texts=defn['texts'], time_limit=defn['time_limit_s'])
+                    findings += f
+                    measures['phone' if phone else 'computer'] = m
+            finally:
+                browser.close()
+    finally:
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+    return {'ok': not findings, 'findings': findings, 'measures': measures}
+
+
 def probe_html(html: str, defn: dict, *, launch=None, files: dict | None = None) -> dict:
-    """Play the page at both widths. Returns {'ok', 'findings', 'measures'}; ok only with zero findings. `files` are the
-    other files of the game ({'assets/148ai-player.png': bytes}), written next to the page so its art loads as it will."""
+    """Play the page at both widths. `files` are the other files of the game ({'assets/148ai-player.png': bytes}), written
+    next to the page so its art loads as it will."""
     with tempfile.TemporaryDirectory() as d:
-        path = Path(d) / 'index.html'
-        path.write_text(html, encoding='utf-8')
+        (Path(d) / 'index.html').write_text(html, encoding='utf-8')
         for name, data in (files or {}).items():
             target = (Path(d) / name).resolve()
             if Path(d).resolve() not in target.parents:
                 raise ValueError(f'game_probe: {name!r} is outside the game')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        # A page with art is served over HTTP, as a deployment serves it: from a file:// address its images are cross-origin
-        # and taint the canvas the probe reads. A page with none opens from the file, as it always did.
-        server, url = None, path.as_uri()
-        if files:
-            server, url = serve_game(d)
-        try:
-            with _chromium()() as p:
-                browser = (launch or _launch)(p)
-                try:
-                    findings, measures = [], {}
-                    for phone in (False, True):
-                        f, m = _run(browser, url, phone=phone, texts=defn['texts'], time_limit=defn['time_limit_s'])
-                        findings += f
-                        measures['phone' if phone else 'computer'] = m
-                finally:
-                    browser.close()
-        finally:
-            if server is not None:
-                server.shutdown()
-                server.server_close()
-    return {'ok': not findings, 'findings': findings, 'measures': measures}
+        return probe_dir(d, defn, launch=launch, serve=bool(files))
+
+
+# ---- the same probe inside the browser sandbox (the road the site's BrowserFlowExecutor takes) -------------------------
+RESULT_PREFIX = 'OMNI_GAME_PROBE '
+_FUTURE = 'from __future__ import annotations\n'
+_MAIN = '''
+
+if __name__ == '__main__':      # staged into the sandbox: the game is the working directory (the snapshot's files)
+    import json as _json
+    _defn = _json.load(open('game.json', encoding='utf-8'))
+    _res = probe_dir('.', _defn, serve=bool(_defn.get('art')))
+    print(%r + _json.dumps(_res, ensure_ascii=False))
+''' % RESULT_PREFIX
+
+
+def sandbox_script() -> str:
+    """This file's own source plus a main, as one script for omni_prod.sandbox_script.staged_script. Not a copy of the probe:
+    the sandbox runs the very code the tests run. The `from __future__` line is dropped because the stager puts its prelude
+    before the source; the image's Python (3.12) needs it for nothing here."""
+    src = Path(__file__).read_text(encoding='utf-8')
+    if _FUTURE not in src:
+        raise RuntimeError('game_probe: the source no longer starts with its __future__ import; sandbox_script must follow')
+    return src.replace(_FUTURE, '', 1) + _MAIN
+
+
+def parse_result(stdout: str) -> dict | None:
+    """The probe's result line from what the sandbox printed, or None when there is none or it is not a result."""
+    import json
+    for line in reversed((stdout or '').splitlines()):
+        if line.startswith(RESULT_PREFIX):
+            try:
+                out = json.loads(line[len(RESULT_PREFIX):])
+            except ValueError:
+                return None
+            return out if (isinstance(out, dict) and isinstance(out.get('ok'), bool) and isinstance(out.get('findings'), list)
+                           and isinstance(out.get('measures'), dict)) else None
+    return None
