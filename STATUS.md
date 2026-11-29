@@ -1,3 +1,15 @@
+# 2026-11-29 — Conversation agent: Sonnet first, Luna fallback; a big spec is not cut (Claude Code; branch `feat/conversation-sonnet-first`, PR #614, not merged, no paid call)
+
+- **Model:** `VENICE_MODELS = ('claude-sonnet-5-5', 'openai-gpt-6-luna')`, ceiling 2.00/10.00 (docs/venice_prices_snapshot.md). The owner's words are in
+  `omni_prod/intake/conversation_agent.py` and DECISIONS. No comparison run (owner: "לא צריך להשוות ... תשאיר את זה ככה"). Controls NC13-NC15: 15/15.
+- **Big spec:** message limit 20,000 (route, box, supervisor, interpreter); the store cut a stored message to 8,000 (it then carried a longer brief twice
+  into the request); later turns saw 600 characters of the brief. tests/test_big_spec_handoff.py: 10 passed; controls `big_spec_handoff` 4/4.
+- **Worst-case quote of one turn** (budget.quote, real code): short message 0.040 (2,400 output tokens) / 0.066 (5,000, #608); 20,000-character Hebrew message
+  0.119 / 0.145; the same with a 5,000-character context 0.137 / 0.163 > the 0.15 cap (that turn is refused loudly as `budget`).
+- **Open:** `intake_messages.content` CHECK (length <= 8000) in infra/postgres/036: a message of 8,001-20,000 characters fails at insert until a migration
+  (owner approval, backup first). The contract (`intake/contract.py:166,216`) cuts the goal to 2,000 characters; the full request travels in the build prompt
+  (discovery.build_prompt, bound 64,000) and is bound by the contract's fingerprint. Not run: the full suite (the main session runs it).
+
 # 2026-11-27 — 2D games on the product route, behind a flag, with generated art (Claude Code; branch `claude/practical-hopper-oi3qj2-game2d`, pushed, PR #570, NOT dispatched, no paid call)
 
 - **Pre-merge review fixes (2026-11-28, F1-F5; commits `game2d F1+F2`, `F3`, `F4`, `F5`):**

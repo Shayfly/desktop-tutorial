@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "2e558d0175579ef3767d6241ee55244c1b35e48dee9d57c18a19c6c6cf77ddfe",
+ "reason": "Owner 2026-11-29 (big spec): the turn's message cut [:8000] now reads the one constant MAX_MESSAGE_CHARS, and its import line gains it.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

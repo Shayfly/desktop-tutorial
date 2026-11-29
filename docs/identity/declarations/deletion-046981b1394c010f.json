@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/conversation_agent.py",
+ "deleted_sha256": "8fcf711908aa0eb4a67be0c155d1860c2e4f0adca2c5d622439f5829af906540",
+ "reason": "Owner decision 2026-11-29 on the conversation model: the two removed lines are the VENICE_MODELS and ceiling of 2026-11-24 (flash-lite, haiku; 0.38/3.13), replaced by Sonnet then Luna at 2.00/10.00; the new owner decision is recorded in the comment.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}
