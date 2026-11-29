@@ -75,6 +75,10 @@ _APP_STATES = _r(
     ('شاشات التطبيق لا تُظهر ما يحدث عندما يُحمَّل شيء أو يكون فارغا أو يفشل', 'من يستخدمه يبقى أمام شاشة لا تشرح شيئا'),
     ("The app's screens do not show what is happening when something is loading, empty or failing",
      'people using it are left with a screen that explains nothing'))
+_FLOW = _r(
+    ('חלק מהכפתורים והקישורים בעמוד לא עושים מה שהם אמורים לעשות', 'מי שילחץ עליהם יחשוב שהאתר תקול'),
+    ('بعض الأزرار والروابط في الصفحة لا تفعل ما يفترض أن تفعله', 'من سيضغط عليها سيظن أن الموقع معطل'),
+    ('Some of the buttons and links on the page do not do what they should', 'people who press them will think the site is broken'))
 _SECRET_WHY = ('כל מי שנכנס לאתר יכול למצוא את זה ולהשתמש בזה על חשבונכם',
                'أي شخص يدخل الموقع يمكنه أن يجد ذلك ويستخدمه على حسابكم',
                'anyone who opens the site could find it and use it at your expense')
@@ -421,6 +425,52 @@ WORDS: dict[str, Entry] = {
         ('عند حدوث خلل، يتلقى التطبيق صفحة خطأ بدل رسالة يعرف كيف يعرضها', 'لن تستطيع الشاشة أن تشرح للناس ما حدث'),
         ('When something breaks, the app gets a broken page instead of a message it can show',
          'the screen cannot tell people what happened')),
+    # ---- warehouse 148, FLOW (omni_prod/click_flow.py): every action of the page is clicked in a browser; the failure id
+    # is ACCEPTANCE_PREFIX + its code. The generated page is ours, so: retry.
+    'gate-FLOW-': _FLOW,
+    'gate-FLOW-FLOW_DEAD_BUTTON': _r(
+        ('לחצנו על כפתור בעמוד ושום דבר לא קרה', 'מי שילחץ עליו יחשוב שהאתר תקול ויעזוב'),
+        ('ضغطنا على زر في الصفحة ولم يحدث أي شيء', 'من سيضغط عليه سيظن أن الموقع معطل ويغادر'),
+        ('We pressed a button on the page and nothing happened', 'whoever presses it will think the site is broken and leave')),
+    'gate-FLOW-FLOW_DEAD_LINK': _r(
+        ('לחצנו על קישור בעמוד והוא לא לקח לשום מקום', 'מי שילחץ עליו יישאר באותו מקום בלי להבין למה'),
+        ('ضغطنا على رابط في الصفحة ولم يأخذنا إلى أي مكان', 'من سيضغط عليه سيبقى في مكانه دون أن يفهم السبب'),
+        ('We pressed a link on the page and it did not lead anywhere',
+         'whoever presses it will stay where they are without knowing why')),
+    'gate-FLOW-FLOW_ANCHOR_MISSING': _r(
+        ('קישור בעמוד אמור להוביל לחלק מסוים בעמוד, והחלק הזה לא קיים או מוסתר', 'מי שילחץ עליו לא יגיע למה שחיפש'),
+        ('رابط في الصفحة يجب أن يقود إلى جزء معين منها، وهذا الجزء غير موجود أو مخفي', 'من سيضغط عليه لن يصل إلى ما يبحث عنه'),
+        ('A link on the page should lead to a part of the page, and that part does not exist or is hidden',
+         'whoever presses it will not reach what they were looking for')),
+    'gate-FLOW-FLOW_LINK_BROKEN': _r(
+        ('קישור בעמוד פותח עמוד שלא קיים או שלא עובד', 'מי שילחץ עליו יראה הודעת שגיאה במקום האתר שלכם'),
+        ('رابط في الصفحة يفتح صفحة غير موجودة أو لا تعمل', 'من سيضغط عليه سيرى رسالة خطأ بدلا من موقعكم'),
+        ('A link on the page opens a page that does not exist or does not work',
+         'whoever presses it will see a message that something went wrong, instead of your site')),
+    'gate-FLOW-FLOW_FORM_NO_ACTION': _r(
+        ('מילאנו טופס בעמוד ושלחנו אותו, ושום דבר לא קרה', 'לקוח שישאיר פרטים לא ידע אם הם הגיעו אליכם, ואתם לא תקבלו אותם'),
+        ('ملأنا نموذجا في الصفحة وأرسلناه ولم يحدث أي شيء', 'الزبون الذي سيترك بياناته لن يعرف إن وصلت إليكم، ولن تتلقوها'),
+        ('We filled in a form on the page and sent it, and nothing happened',
+         'a customer who leaves details will not know they arrived, and you will not receive them')),
+    'gate-FLOW-FLOW_MENU_DEAD': _r(
+        ('כפתור התפריט בעמוד לא פותח שום תפריט', 'מי שנכנס מהטלפון לא יוכל להגיע לשאר חלקי האתר'),
+        ('زر القائمة في الصفحة لا يفتح أي قائمة', 'من يدخل من الهاتف لن يتمكن من الوصول إلى باقي أجزاء الموقع'),
+        ('The menu button on the page does not open any menu',
+         'someone visiting from a phone will not be able to reach the rest of the site')),
+    'gate-FLOW-FLOW_CONTACT_MISMATCH': _r(
+        ('קישור להתקשרות, לוואטסאפ או למייל מוביל למספר או לכתובת שלא נתתם לנו', 'לקוחות יפנו למי שלא צריך, ולא אליכם'),
+        ('رابط للاتصال أو للواتساب أو للبريد يقود إلى رقم أو عنوان لم تعطونا إياه', 'سيتواصل الزبائن مع شخص آخر وليس معكم'),
+        ('A link to call, to WhatsApp or to e-mail leads to a number or an address you did not give us',
+         'customers will reach someone else, not you')),
+    'gate-FLOW-FLOW_CONTACT_MISSING': _r(
+        ('נתתם מספר טלפון, וואטסאפ או כתובת מייל, ואין בעמוד קישור שמאפשר להשתמש בהם', 'לקוח שרוצה ליצור קשר יצטרך להעתיק את הפרטים בעצמו'),
+        ('أعطيتمونا رقم هاتف أو واتساب أو عنوان بريد، ولا يوجد في الصفحة رابط يتيح استخدامه', 'الزبون الذي يريد التواصل سيضطر إلى نسخ البيانات بنفسه'),
+        ('You gave us a phone number, WhatsApp or an e-mail address, and the page has no link that lets people use it',
+         'a customer who wants to get in touch will have to copy the details by hand')),
+    'gate-FLOW-FLOW_PAGE_ERROR': _r(
+        ('בעמוד יש תקלה שמופיעה ברגע שהוא נפתח', 'חלקים בעמוד עלולים לא לעבוד, ומי שנכנס עלול לראות עמוד שבור'),
+        ('في الصفحة خلل يظهر بمجرد فتحها', 'قد لا تعمل أجزاء من الصفحة، وقد يرى الزائر صفحة معطلة'),
+        ('The page has a fault that appears the moment it opens', 'parts of the page may not work, and a visitor may see a broken page')),
     'gate-SITE_CLAIMS': _r(
         ('בעמוד נכתבה טענה כמו "הכי טוב" או "מספר 1" בלי שום עובדה מאחוריה',
          'טענה כזו פוגעת באמון, ולפעמים אסור לכתוב אותה'),
