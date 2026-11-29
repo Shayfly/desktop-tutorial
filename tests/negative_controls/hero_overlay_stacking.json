@@ -1,0 +1,31 @@
+{
+ "pr": "hero-overlay-stacking",
+ "sha256": ["tests/test_hero_overlay_stacking.py", "omni_prod/section_library/library.css"],
+ "controls": [
+  {"id": "NC1", "what": "the overlay is back at z-index 0 under the photo: the panel's edge reads the photo's own colour", "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/section_library/library.css", "old": ".panel--photo::before { content: \"\"; position: absolute; inset: 0; z-index: 1;", "new": ".panel--photo::before { content: \"\"; position: absolute; inset: 0; z-index: 0;"},
+                 {"file": "omni_prod/section_library/library.css", "old": ".panel-photo { position: absolute; inset: 0; z-index: 0;", "new": ".panel-photo { position: absolute; inset: 0;"}],
+   "targets": ["tests/test_hero_overlay_stacking.py"],
+   "expect_failed": ["test_every_text_of_a_photo_panel_is_readable_in_every_direction_palette_and_viewport", "test_the_overlay_is_above_the_photo_in_every_direction_and_viewport", "test_the_stacking_is_photo_then_overlay_then_text"]},
+  {"id": "NC2", "what": "the text is under the overlay (z-index 1 beside the overlay's 1): the order photo, overlay, text is lost",
+   "mutations": [{"file": "omni_prod/section_library/library.css", "old": ".panel--photo > :not(img) { position: relative; z-index: 2; }", "new": ".panel--photo > :not(img) { position: relative; z-index: 1; }"}],
+   "targets": ["tests/test_hero_overlay_stacking.py"],
+   "expect_failed": ["test_the_stacking_is_photo_then_overlay_then_text"]},
+  {"id": "NC3", "what": "the photo panel's on-primary text rule is gone (the review's bug): warm and elegant text is dark ink on the dark overlay",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/section_library/library.css", "old": "[data-direction] .panel--photo :is(dt, dd, a) { color: var(--color-on-primary); }", "new": ""},
+                 {"file": "omni_prod/section_library/library.css", "old": "[data-direction] .panel--photo { color: var(--color-on-primary); }", "new": ""}],
+   "targets": ["tests/test_hero_overlay_stacking.py"],
+   "expect_failed": ["test_every_text_of_a_photo_panel_is_readable_in_every_direction_palette_and_viewport"]},
+  {"id": "NC4", "what": "the on-primary rule reaches every panel, not only the photo panel: a panel with no photo loses its direction's own colours",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/section_library/library.css", "old": "[data-direction] .panel--photo :is(dt, dd, a) { color: var(--color-on-primary); }", "new": "[data-direction] .panel :is(dt, dd, a) { color: var(--color-on-primary); }"}],
+   "targets": ["tests/test_hero_overlay_stacking.py"],
+   "expect_failed": ["test_a_panel_without_a_photo_keeps_its_directions_own_colours"]},
+  {"id": "NC5", "what": "the overlay fades out under the text again (the bottom-up fade of the first version): a bright photo shows through behind white text",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/section_library/library.css", "old": "linear-gradient(to bottom, transparent, color-mix(in srgb, var(--color-primary) 94%, transparent) var(--space-96))", "new": "linear-gradient(to top, color-mix(in srgb, var(--color-primary) 94%, transparent) 35%, transparent 85%)"}],
+   "targets": ["tests/test_hero_overlay_stacking.py"],
+   "expect_failed": ["test_every_text_of_a_photo_panel_is_readable_in_every_direction_palette_and_viewport"]}
+]
+}

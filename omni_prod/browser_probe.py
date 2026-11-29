@@ -27,6 +27,7 @@ knows the product: it is generic, so it never encodes a demo prompt.
 from __future__ import annotations
 
 import json
+import time
 
 from .autonomous_core import AcceptanceFailure, ExecutionReport
 from .sandbox_script import staged_script
@@ -50,7 +51,19 @@ c = json.load(open(".omni/project.json"))
 port = int(c["port"])
 scratch = (os.environ.get("OMNI_SCRATCH_DIR") or tempfile.gettempdir())
 env = dict(os.environ, PORT=str(port), HOME=scratch, DATA_DIR=scratch, PYTHONDONTWRITEBYTECODE="1")
-srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+srv_log = os.path.join(scratch, "omni_probe_server_%d.log" % port)
+srv = subprocess.Popen(c["start"], env=env, stdout=open(srv_log, "wb"), stderr=subprocess.STDOUT)
+phase = "start"
+def crash(exc):
+    """The probe died before it could report: say where, why and what the product's server said, on stderr, so the
+    caller's log tail is never empty (CI 2026-11-29: BROWSER_UNVERIFIED with an empty tail, three PRs)."""
+    try:
+        tail = open(srv_log, "rb").read()[-400:].decode("utf-8", "replace")
+    except Exception:
+        tail = ""
+    sys.stderr.write("OMNI_PROBE_CRASH phase=%s %s: %s | server_exit=%s | server_log_tail=%r\n"
+                     % (phase, type(exc).__name__, str(exc)[:400], srv.poll(), tail))
+    sys.stderr.flush()
 base = "http://127.0.0.1:%d" % port
 out = {"page_errors": [], "server_errors": [], "forms": [], "findings": []}
 def finding(kind, message):
@@ -116,7 +129,9 @@ FILL = """(args) => { const [formIndex, round] = args; const f = document.forms[
     else v = 'בדיקה ' + (round + 1);
     if (v !== null) { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); filled++; }
   } return filled; }"""
-with sync_playwright() as p:
+try:
+  phase = "launch"
+  with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("OMNI_CHROMIUM", "/usr/bin/chromium"),
                           args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
     page = b.new_page(viewport={"width": 1280, "height": 900}, locale="he-IL")
@@ -128,8 +143,10 @@ with sync_playwright() as p:
             if r.status >= 500:
                 out["server_errors"].append("%s %s -> %s" % (r.request.method, r.url[len(base):], r.status))
     page.on("response", on_resp)
+    phase = "load"
     page.goto(base + "/", wait_until="load", timeout=15000)
     page.wait_for_timeout(1500)
+    phase = "forms"
     nforms = min(page.evaluate("() => document.forms.length"), 5)
     for i in range(nforms):
         rounds = []
@@ -165,6 +182,12 @@ with sync_playwright() as p:
             finding("feedback_disappears", "form %r: the first submit showed %r, the second successful submit showed no message at all "
                     "(an element hidden after the first message is never shown again)" % (fid, first["revealed"][0]))
     b.close()
+except BaseException as exc:
+  import traceback
+  traceback.print_exc()                      # the full traceback first, the one-line summary LAST: the caller keeps the tail
+  crash(exc)
+  srv.terminate()
+  sys.exit(1)
 srv.terminate()
 for e in out["page_errors"][:3]:
     finding("page_error", "uncaught JavaScript error: " + e)
@@ -177,6 +200,43 @@ import inspect as _inspect  # noqa: E402
 PROBE = PROBE.replace('#FEEDBACK_MISSING#', _inspect.getsource(feedback_missing))   # one rule, run in both places
 
 BLOCKING = ('page_error', 'dead_form', 'feedback_disappears', 'server_error')
+
+# A probe that dies before it prints its result (Chromium failed to launch, the page load timed out on a slow runner, the
+# process was killed) is run again, at most this many times in all. A probe that DID report (findings, forms) is never run
+# again: a real product failure is a result, and it fails on the first run. After the last attempt the check is UNVERIFIED
+# as before: a retry can only turn "no result" into a result, never a failure into a pass.
+PROBE_ATTEMPTS = 3
+RETRY_PAUSE_SECONDS = 1.0          # attempt n waits n * this before attempt n + 1
+
+
+def describe_exit(returncode) -> str:
+    """How a probe process ended, in words: 'exit 1', 'killed by SIGKILL', 'exit 137 (SIGKILL, 128+9)', 'timed out'."""
+    import signal
+    try:
+        rc = int(returncode)
+    except (TypeError, ValueError):
+        return f'exit {returncode!r}'
+    if rc < 0:
+        try:
+            return f'killed by {signal.Signals(-rc).name}'
+        except ValueError:
+            return f'killed by signal {-rc}'
+    if rc == 124:
+        return 'exit 124 (timed out)'
+    if 128 < rc < 160:
+        try:
+            return f'exit {rc} ({signal.Signals(rc - 128).name}, 128+{rc - 128})'
+        except ValueError:
+            pass
+    return f'exit {rc}'
+
+
+def probe_tail(result, limit: int = 1500) -> str:
+    """The end of what the probe printed: stderr first (the traceback, OMNI_PROBE_CRASH), then stdout."""
+    stderr = str(result.get('stderr', '') or '').strip()
+    stdout = str(result.get('stdout', '') or '').strip()
+    return ('stderr: ' + stderr[-limit:] if stderr else 'stderr: (empty)') + \
+           ('\nstdout: ' + stdout[-400:] if stdout else '\nstdout: (empty)')
 
 
 def parse_probe_output(stdout: str) -> dict | None:
@@ -196,9 +256,10 @@ class BrowserFlowExecutor:
     sandbox is not available the build is not failed for that reason: the
     report records `browser_check: unavailable` so nobody reads it as passed."""
 
-    def __init__(self, inner, *, enabled: bool = True):
+    def __init__(self, inner, *, enabled: bool = True, sleep=None):
         self._inner = inner
         self._enabled = enabled
+        self._sleep = sleep
         self.last_probe: dict | None = None
 
     def __getattr__(self, item):
@@ -220,9 +281,24 @@ class BrowserFlowExecutor:
         if not callable(run):
             self.last_probe = {'status': 'unavailable', 'reason': 'no sandbox runner'}
             return unverified(BROWSER_FAILURE_ID, 'no sandbox runner', report.build_log)       # T4: never a pass
+        notes: list[str] = []                  # one line per attempt that produced no result: goes to the build log
+        result: dict = {}
+        probe = None
+        tail = ''
         try:
             staged, argv = staged_script(repository, 'browser_probe', PROBE)
-            result = run(staged, argv, 'browser-probe', profile=BROWSER_PROFILE)
+            for attempt in range(1, PROBE_ATTEMPTS + 1):
+                result = run(staged, argv, 'browser-probe', profile=BROWSER_PROFILE)
+                stdout = str(result.get('stdout', ''))
+                probe = parse_probe_output(stdout)
+                tail = probe_tail(result)
+                if probe is not None:
+                    break
+                notes.append(f'browser probe attempt {attempt}/{PROBE_ATTEMPTS} produced no result '
+                             f"({describe_exit(result.get('returncode'))}); {probe_tail(result, 600)}")
+                if attempt < PROBE_ATTEMPTS:
+                    notes[-1] += f'; retrying in {attempt * RETRY_PAUSE_SECONDS:g}s'
+                    (self._sleep or time.sleep)(attempt * RETRY_PAUSE_SECONDS)
         except TypeError:
             self.last_probe = {'status': 'unavailable', 'reason': 'sandbox runner has no browser profile'}
             return unverified(BROWSER_FAILURE_ID, 'sandbox runner has no browser profile', report.build_log)
@@ -230,37 +306,41 @@ class BrowserFlowExecutor:
             reraise_control(exc)                       # T4: cancel / ledger / budget stop the build
             self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
             return unverified(BROWSER_FAILURE_ID, f'{type(exc).__name__}: {exc}', report.build_log)
-        stdout = str(result.get('stdout', ''))
-        probe = parse_probe_output(stdout)
-        tail = (stdout + str(result.get('stderr', '')))[-600:]
+        log = report.build_log + ''.join('\n' + n for n in notes)
         if probe is None:
-            self.last_probe = {'status': 'unavailable', 'reason': 'probe produced no result', 'tail': tail}
-            return unverified(BROWSER_FAILURE_ID, 'the probe produced no result', report.build_log)
+            how = describe_exit(result.get('returncode'))
+            self.last_probe = {'status': 'unavailable', 'reason': 'probe produced no result', 'exit': how,
+                               'attempts': PROBE_ATTEMPTS, 'tail': tail}
+            # the message is part of the failure signature (autonomous_core.failure_signature), so it carries the stable
+            # part (the way the process ended); the volatile tail is in the build log and in last_probe
+            return unverified(BROWSER_FAILURE_ID, f'the probe produced no result ({how}, {PROBE_ATTEMPTS} attempts)', log)
         if (not isinstance(probe, dict) or not isinstance(probe.get('forms'), list)
                 or not isinstance(probe.get('findings'), list)):
             self.last_probe = {'status': 'unavailable', 'reason': 'malformed probe result', 'tail': tail}
             return unverified(BROWSER_FAILURE_ID, 'malformed probe result (expected an object with forms and '
-                              'findings lists)', report.build_log)
+                              'findings lists)', log)
         if int(result.get('returncode', 0) or 0) != 0:
             self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}", 'tail': tail}
             return unverified(BROWSER_FAILURE_ID, f"the probe exited {result.get('returncode')} (a PASS payload "
-                              'does not override a failed process)', report.build_log)
+                              'does not override a failed process)', log)
         # T4 + Matt 2026-10-21: the page itself is a real check. The probe prints only after "/" loaded and was observed
         # for JavaScript and server errors (page_errors / server_errors), so a product without forms (a content site)
         # is judged on that, not refused. NO_CHECKS only when the evidence shows neither a page observation nor a form.
         page_observed = isinstance(probe.get('page_errors'), list) and isinstance(probe.get('server_errors'), list)
         if not probe['forms'] and not probe['findings'] and not page_observed:
             self.last_probe = {'status': 'no_checks', 'forms': 0, 'findings': []}
-            return no_checks(BROWSER_FAILURE_ID, 'neither the page nor any form was observed on "/"', report.build_log)
+            return no_checks(BROWSER_FAILURE_ID, 'neither the page nor any form was observed on "/"', log)
         blocking = [f for f in probe.get('findings', []) if f.get('kind') in BLOCKING]
         self.last_probe = {'status': 'failed' if blocking else 'passed', 'forms': len(probe.get('forms', [])),
                            'findings': probe.get('findings', [])}
+        if notes:
+            self.last_probe['retried'] = len(notes)          # the probe reported only after this many attempts that did not
         if not blocking:
-            return report
+            return ExecutionReport(report.passed, report.failures, log) if notes else report
         message = 'the product misbehaves in a real browser: ' + '; '.join(f['message'] for f in blocking[:4])
         detail = ('A headless browser opened "/", filled every form with plausible values and submitted it twice. '
                   'Fix the page so every action gives visible feedback every time (do not leave a message element '
                   'permanently hidden after its first use), and so no JavaScript error is thrown.\n'
                   + json.dumps(probe.get('forms', [])[:4], ensure_ascii=False)[:1500])
         return ExecutionReport(False, (AcceptanceFailure(BROWSER_FAILURE_ID, message, detail),),
-                               report.build_log + '\n' + message)
+                               log + '\n' + message)

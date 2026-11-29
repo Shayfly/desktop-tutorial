@@ -189,6 +189,9 @@ class CandidateModificationEngine:
         fails the checks of the model's own answer, nothing is applied and the candidate says which: never a guess."""
         # K1 (review of 51591f5): the column modification_requests.classification allows only the four categories of the change
         # policy, so a screenshot fix IS a change_request; that it came from a screenshot is the reason's words and `kind`.
+        # billable stays True: it is what settles the reservation, and the settlement is where the build's real provider cost is
+        # recorded. What the customer pays is the credits the apply was admitted with, and in measure mode that is 0
+        # (investor_app._apply_credits, the owner's decision of 2026-11-29).
         assessment = ChangeAssessment('change_request', 'exact edit blocks from the customer\'s screenshot (warehouse 124)', (), True)
         if SF.mode() == 'off':                                  # OMNI_SHOT_FIX off: the exact path does not exist (unknown value raises)
             return self._refused(assessment, spec, repository, 'not_connected: OMNI_SHOT_FIX is off on this host')

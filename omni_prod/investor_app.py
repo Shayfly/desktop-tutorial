@@ -2459,6 +2459,85 @@ def v28_sketch_page(project_id: str, sketch_id: str, request: Request):
     return Response(content=SK.page(store, row), media_type='text/html; charset=utf-8', headers=_SKETCH_PAGE_HEADERS)
 
 
+# ---- publish to a real address (warehouse 131; spec docs/spec/publish-to-a-real-address.md, slice 1, tier A). Three routes,
+# each starting with _owner(). OFF unless OMNI_SITE_PUBLISH is on AND the sites domain and the object store are set: then every
+# route answers 503 with the names of what is missing (omni_prod/site_publish/config.py), never a pretend success. A failed
+# publish is never a 2xx: the body carries the customer's sentence and the status says it failed.
+class V28SitePublish(BaseModel):
+    version_id: str = Field(min_length=1, max_length=200)
+    name: str | None = Field(default=None, max_length=80)
+
+
+def _site_wiring(project_id: str, request: Request):
+    """(account, key, config, objects, store) for an owner's call, or the loud refusal."""
+    from .site_publish import config as SC
+    from .site_publish.store import SiteStore
+    from .project_lifecycle import ProjectLifecycleError
+    from .site_publish.words import both
+    try:
+        account, key = _owner(project_id, request)
+    except ProjectLifecycleError as exc:        # a deleted or archived project: a clean answer in the customer's words, never a 500
+        gone = 'deleted' in str(exc)
+        raise HTTPException(410 if gone else 409, detail={'error': 'project_gone' if gone else 'project_archived',
+                                                          **both('project_gone' if gone else 'project_archived')}) from exc
+    try:
+        conf = SC.load()
+        objects = SC.object_store()
+    except SC.SitesNotConfigured as exc:
+        raise HTTPException(503, detail={'error': 'publishing_not_configured', 'missing': exc.missing, **both('not_configured')}) from exc
+    except ValueError as exc:
+        raise HTTPException(503, detail={'error': 'publishing_misconfigured', 'message': str(exc)}) from exc
+    _require_durable_backend('Publishing')
+    return account, key, conf, objects, SiteStore(_v28_pool)
+
+
+def _site_missing() -> HTTPException:
+    return HTTPException(503, detail={'error': 'sites_not_ready', 'missing_migration': '051_published_sites',
+                                      'message': 'Publishing is not installed on this server yet.'})
+
+
+def _site_approved(key: str, version_id: str) -> bool:
+    acceptance = PostgresPreviewRepository(_v28_pool).get_acceptance(key, version_id)
+    return bool(acceptance and acceptance.get('status') == 'PASS' and acceptance.get('release_eligible') is True)
+
+
+@app.get('/api/v28/projects/{project_id}/site')
+def v28_site_get(project_id: str, request: Request) -> dict:
+    from .site_publish import service as SP
+    from .site_publish.store import SiteStoreMissing
+    account, key, conf, _objects, store = _site_wiring(project_id, request)
+    try:
+        return SP.state(store=store, config=conf, account_id=account.id, project_id=key)
+    except SiteStoreMissing as exc:
+        raise _site_missing() from exc
+
+
+@app.post('/api/v28/projects/{project_id}/site/publish')
+def v28_site_publish(project_id: str, req: V28SitePublish, request: Request):
+    from .site_publish import service as SP
+    from .site_publish.store import SiteStoreMissing
+    account, key, conf, objects, store = _site_wiring(project_id, request)
+    try:
+        outcome = SP.publish(store=store, objects=objects, config=conf, workspace=_v28.engine.workspace,
+                             approved=_site_approved, account_id=account.id, project_id=key, owner_project_id=project_id, version_id=req.version_id,
+                             name=req.name, idempotency_key=request.headers.get('idempotency-key'))
+    except SiteStoreMissing as exc:
+        raise _site_missing() from exc
+    return JSONResponse(status_code=outcome.status, content=outcome.body())
+
+
+@app.post('/api/v28/projects/{project_id}/site/unpublish')
+def v28_site_unpublish(project_id: str, request: Request):
+    from .site_publish import service as SP
+    from .site_publish.store import SiteStoreMissing
+    account, key, conf, _objects, store = _site_wiring(project_id, request)
+    try:
+        outcome = SP.unpublish(store=store, config=conf, account_id=account.id, project_id=key)
+    except SiteStoreMissing as exc:
+        raise _site_missing() from exc
+    return JSONResponse(status_code=outcome.status, content=outcome.body())
+
+
 @app.post('/api/v28/projects/{project_id}/spec-approval')
 def v28_spec_approval(project_id: str, req: V28SpecApproval, request: Request) -> dict:
     """Gate 1: approve THIS spec by its fingerprint (its own route, never a chat message). A stale or incomplete spec
@@ -3536,6 +3615,32 @@ def _modification_key(project_id: str, request: Request) -> str:
         raise HTTPException(403, str(exc)) from exc
     return key
 
+def _apply_credits(req) -> int:
+    """The credits a modification is admitted with. A screenshot-fix apply is free to the customer while OMNI_SHOT_FIX_BILLING is
+    measure_only (the owner, 2026-11-29): 0. Any other modification keeps its price, and never reads the billing flag."""
+    if not req.shot_fix:
+        return _MODIFICATION_CREDITS
+    from . import shot_fix as SF
+    return SF.apply_credits(_MODIFICATION_CREDITS, SF.billing())
+
+
+_SHOT_FIX_PENDING = ('QUEUED', 'RUNNING', 'READY_FOR_REVIEW')
+
+
+def _refuse_pending_shot_fix(cur, key: str, followup: str, request) -> None:
+    """The apply of a screenshot fix is free in measure mode, so it is bounded another way: at most ONE apply per fix (its
+    fingerprint) per project that is queued, running or waiting for the customer's review. A second click while one is pending is
+    refused in the customer's words, before anything is reserved. Serialized per fix with a transaction advisory lock, so two
+    clicks at once cannot both pass the check."""
+    from . import shot_fix as SF
+    project_id, fingerprint = SF.ref_of(followup)
+    cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (f'shot-fix-apply:{key}:{fingerprint}',))
+    cur.execute('SELECT 1 FROM modification_requests WHERE project_id = %s AND starts_with(followup, %s) AND status = ANY(%s) LIMIT 1',
+                (key, f'{SF.REF_MARK}{project_id}:{fingerprint}', list(_SHOT_FIX_PENDING)))
+    if cur.fetchone() is not None:
+        raise HTTPException(409, detail={'error': 'shot_fix_pending', 'message': SF.sentence('fix_pending', _lang(request))})
+
+
 @app.post('/api/v28/projects/{project_id}/versions/{version_id}/modifications')
 def v28_propose_modification(project_id: str, version_id: str, req: V28ModificationRequest, request: Request) -> dict:
     _require_durable_backend('Natural-language product modification')
@@ -3577,11 +3682,13 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     with _v28_pool.connection() as conn:
         with conn.transaction():
             with conn.cursor() as cur:
+                if req.shot_fix:
+                    _refuse_pending_shot_fix(cur, key, followup, request)
                 try:
                     admission = admit_modification(
                         cur, subscriptions=_v28.subscriptions, modification_id=modification_id,
                         account_id=account.id, project_id=key, cost_class=CostClass.STANDARD.value,
-                        credits=_MODIFICATION_CREDITS, internal_qa=internal_qa, qa_policy=qa_policy)
+                        credits=_apply_credits(req), internal_qa=internal_qa, qa_policy=qa_policy)
                 except QABudgetDenied as exc:
                     logging.getLogger(__name__).warning('internal QA modification refused: %s', exc)
                     raise HTTPException(402, detail={'error': 'qa_budget_denied'}) from exc

@@ -743,6 +743,20 @@ class ConversationSupervisor:
         intro = _ASK_ONE_AR if re.search(r'[؀-ۿ]', open_qs[0].question) else T['ask_one']
         return again + [intro, open_qs[0].question]
 
+    @staticmethod
+    def _main_phone_note(row, lang) -> list[str]:
+        """Review I5: when several phones were written and none was chosen as the main one, the call button takes the
+        first one written -- said in the spec the customer approves, never only in the build."""
+        from .. import discovery as d
+        from .. import site_content as SC
+        from ..intake import conversation_agent as agent
+        if not (agent.enabled() and SC.library_on(agent.current_account()) and d.is_website(row.brief)):
+            return []
+        first = (agent.phone_main_unclear(d.customer_text(row.brief)) or [None])[0]
+        if not first:
+            return []
+        return [agent.PHONE_MAIN_NOTE[lang if lang in agent.PHONE_MAIN_NOTE else 'en'].format(phone=first['span'])]
+
     def _gate1(self, turn, row, lang, project_id=None):
         """Step 1 of 2: the spec + the cost range, and the approve-spec control. No plan exists here."""
         held = self._open_question_instead_of_gate1(turn, row, lang, project_id)
@@ -795,7 +809,7 @@ class ConversationSupervisor:
             turn.interpretation = {**(turn.interpretation or {}),
                                    'notices': notices + [{'kind': 'outline_cut', 'message': m} for m in outline_said]}
         return [t['stage1'] + ' —', t['spec'].format(summary=summary or '—'), *excluded, *outline_said,
-                *canon['lines'], AF.range_line(lang, lo, hi), t['gate1']]
+                *canon['lines'], *self._main_phone_note(row, lang), AF.range_line(lang, lo, hi), t['gate1']]
 
     def _plan(self, project_id, row):
         try:
@@ -1422,6 +1436,12 @@ class ConversationSupervisor:
                                         answering=row is not None and agent.NAME_ID in self._awaiting(project_id))
             if line:                       # S4: one "שם העסק:" line -- a stated name replaces one read earlier
                 new_brief.prompt = agent.with_name_line(new_brief.prompt, line)
+        if (agent.enabled() and row is not None and message and not answers and d.is_website(new_brief)
+                and agent.PHONE_MAIN_ID in self._awaiting(project_id)):
+            # route stage 1: the answer to "which phone is the main one?" is the customer's own line in the request
+            line = agent.main_phone_line(d.customer_text(new_brief), message)
+            if line:
+                new_brief.prompt = (new_brief.prompt.rstrip() + '\n' + line).strip()
         if row is not None and message and not answers:
             # S1: the answer to the contract's picture question is recorded where the planner reads it; after
             # ASK_PICTURE_AT_MOST questions with no answer it can read, the stated default is recorded instead
@@ -1601,6 +1621,13 @@ class ConversationSupervisor:
         no_colour = (agent.enabled() and not no_subject and not no_name and d.is_website(row.brief)
                      and agent.colour_unknown_business(row.brief)
                      and self._times_asked(project_id, agent.COLOUR_ID) < agent.ASK_COLOUR_AT_MOST)
+        # route stage 1: a website with several phones is not offered for approval before the customer said which is the
+        # main one (once). The question holds the approval like the colour question; its own reply block comes first.
+        from .. import site_content as SC
+        no_phone = (agent.enabled() and SC.library_on(account_id) and not no_subject and not no_name and d.is_website(row.brief)
+                    and bool(agent.phone_main_unclear(d.customer_text(row.brief)))
+                    and self._times_asked(project_id, agent.PHONE_MAIN_ID) < agent.ASK_PHONE_MAIN_AT_MOST)
+        no_colour = no_colour or no_phone
         if row.complete and gap_q is None and not no_subject and not no_name and not no_colour:
             feas = self._feasibility(row)
             if feas.get('buildable'):
@@ -1710,7 +1737,12 @@ class ConversationSupervisor:
             turn.reply = ((said or '') + ' ' + question).strip()
             turn.asked_in_words = [agent.NAME_ID]
             return turn
-        if no_colour and not page_gap and not model_failed and not res.conflicts and not turn.blocked and not turn.questions:
+        if no_phone and not page_gap and not model_failed and not res.conflicts and not turn.blocked and not turn.questions:
+            words = _no_question(interp.reply.strip()) if model_reply else ''   # the model's words, never a card list
+            turn.reply = ((words or '') + ' ' + agent.phone_main_question(d.customer_text(row.brief), lang)).strip()
+            turn.asked_in_words = [agent.PHONE_MAIN_ID]
+            return turn
+        if no_colour and not page_gap and not model_failed and not no_phone and not res.conflicts and not turn.blocked and not turn.questions:
             words = _no_question(interp.reply.strip()) if model_reply else ''   # the model's words, never a card list
             turn.reply = ((words or '') + ' ' + agent.COLOUR_QUESTION['he' if lang == 'he' else 'en']).strip()
             turn.asked_in_words = [agent.COLOUR_ID]
