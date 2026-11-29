@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/reservation_worker.py",
+ "deleted_sha256": "648807250d37f467ebe0d7e59195cfaaff3c50c5f8154347a80d97ab54211f89",
+ "reason": "The worker's failure path (the 2026-11-08 CEO rule that text without JSON IS the customer's reply, and the salvage branch) is replaced by raw_from_failed_output: unparsed model text is never shown (production 18:08Z, the checklist in the chat bubble), a salvaged reply must pass the one guard of a customer's reply (interpreter.reply_problem, given the customer's own message), and the true cause is logged. The local `import re` moves to the module top.",
+ "pr": "long-brief-real-answer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes production failures in which the owner's own briefs got a false 'provider load' answer, the model's checklist, or its reasoning mixed into the question (law 6, law 8); every removed line is the cause or is replaced by its fix, and 28 negative controls prove the tests catch each."
+}
