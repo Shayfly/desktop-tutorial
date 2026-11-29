@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/timed_unittest.py",
+ "deleted_sha256": "5366d21151bd96a4aee0f03901fc777776317577d93ffd90f0d3e6befd8930f7",
+ "reason": "One docstring line removed: the usage line is rewritten to show the new --workers option. No code line is deleted; the single-process path is unchanged and still tested (tests/test_acceptance_w_slow_module.py).",
+ "pr": "606",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it removes a flaky duplicate run and makes the regression run finish inside its deadline on CI without losing coverage."
+}
