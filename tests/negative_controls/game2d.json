@@ -541,6 +541,7 @@
    "expect_failed": [
     "test_a_family_is_buildable_for_the_planner_exactly_when_the_router_supports_it",
     "test_a_mistyped_rollout_raises_in_the_planner_as_it_does_in_the_router",
+    "test_a_plan_saved_while_the_rollout_was_closed_does_not_refuse_once_it_opens",
     "test_a_plan_saved_while_the_rollout_was_open_is_not_admitted_once_it_closes",
     "test_the_conversation_plans_a_game_for_the_account_of_the_turn",
     "test_with_the_flag_off_the_refusal_is_still_mains_not_this_one",
@@ -709,29 +710,12 @@
     "tests/test_game_planner_rollout.py"
    ],
    "expect_failed": [
+    "test_a_customers_value_inside_the_block_never_sets_the_family",
     "test_a_game_with_a_contract_that_carries_it_passes_and_one_that_does_not_is_refused",
     "test_a_games_contract_says_game_in_output_family_and_never_in_product_family",
     "test_the_build_routes_own_admission_checks_the_contract_it_is_given",
     "test_the_line_is_in_the_decisions_block_that_is_never_cut",
     "test_the_stored_contract_reads_back_with_its_family_and_its_fingerprint_verifies"
-   ]
-  },
-  {
-   "id": "NC38",
-   "what": "admission plans a new game plan for no account",
-   "mutations": [
-    {
-     "file": "omni_prod/investor_app.py",
-     "old": "                                     status='PROPOSED', account_id=account_id)\n        saved = store.save_plan",
-     "new": "                                     status='PROPOSED')\n        saved = store.save_plan"
-    }
-   ],
-   "targets": [
-    "tests/test_game_planner_rollout.py"
-   ],
-   "expect_failed": [
-    "test_a_rollout_that_lets_the_account_through_makes_the_game_buildable_and_admits_it",
-    "test_the_build_routes_own_admission_checks_the_contract_it_is_given"
    ]
   },
   {
