@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "65c07a12171c2eee973af18c77eb27b2528fb56f00480286a2c517fec7fed978",
+ "reason": "Owner order 2026-11-29 (measure every change): the last line of the cancelled and failed evidence dicts of a modification and of the result_not_saved evidence dict are rewritten and re-added with a measurement key (three lines, one digest; it replaces the earlier two-line declaration)",
+ "pr": "measure-every-change",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it upgrades measurement: a change whose result could not be saved still records its measured provider cost"
+}
