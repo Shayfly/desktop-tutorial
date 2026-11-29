@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "4a2dc9f841af0a67179de47a2b53bb7a0e484494e0d8ee99f1986e4546d38643",
+ "reason": "The skip check's one line that read browser.xml now reads browser.xml and browser-probe.xml (the real-probe crash tests run in their own step); it checks more files than before and still fails closed on a missing report.",
+ "pr": "592",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the T4 evidence hash is recomputed from the file so the committed evidence matches the code, and the real-probe tests get their own step so no CI time limit is loosened"
+}
