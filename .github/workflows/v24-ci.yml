@@ -211,7 +211,10 @@ jobs:
   negative-controls:
     # 2026-11-26: four shards run in parallel (NC_SHARD; every spec in exactly one shard). Three were not enough: on #537
     # (run 45829940347) shard 2 of 3 took 14 min 45 s of the step's 18 (13:31:32 to 13:46:17), and controls keep being added.
-    # The shards balance by the number of controls that run here (the runner has no time weights): 1,372 controls, 343 per shard. Counted as the controls
+    # 2026-11-29: the shards balance by MEASURED SECONDS per spec (scripts/nc_spec_costs.json), not by control count. By count
+    # (493 controls each) main 6e33832 took 6.8, 17.5, 17.5 and 10.1 minutes (run 46238870336), and shard 2 timed out at 18
+    # minutes on #577, #570, #583, #586, #558, #589 and #587 (job 141277486988) whenever several PRs shared the runners. Now
+    # each shard is about 12.9 minutes by the same measure. Counted as the controls
     # that run here (not the pg job's own): in one job, all 1,200 of main 4690d01 took 9.6 minutes (run 45711355778);
     # of the 1,217 of main 18dba53, 1,186 had run and 31 had not when the step's 18-minute limit stopped it (run
     # 45713038574), on a runner about 1.9 times slower: the specs both runs share took 71.5 worker-minutes instead of
