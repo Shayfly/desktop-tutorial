@@ -78,6 +78,13 @@ def mode() -> str:
     return value
 
 
+def library_on(account_id: str | None) -> bool:
+    """Whether the content route is on for this account (the flag's own reading, decide()): the conversation asks the
+    questions of the route (the main phone) only then, so flag-off behaviour is unchanged (review I7)."""
+    m = mode()
+    return m == 'on' or (m == 'accounts' and bool(account_id) and str(account_id) in accounts())
+
+
 def accounts() -> set[str]:
     listed = {a.strip() for a in os.environ.get(ACCOUNTS, '').split(',') if a.strip()}
     if not listed:

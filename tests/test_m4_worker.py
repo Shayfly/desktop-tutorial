@@ -308,5 +308,83 @@ class RunModificationJobTests(unittest.TestCase):
         self.assertEqual(h.jobs.completions, [])
 
 
+class ShotFixApplyWorkerTests(unittest.TestCase):
+    """The owner, 2026-11-29: a screenshot-fix apply is free in measure mode and its real cost is recorded. The worker's own
+    decisions, through the real _run_modification_job and the real CandidateModificationEngine's exact path; only the stored fix's
+    check (SF.verified_fix, proved in tests/test_shot_fix*.py) is replaced by an applicable fix."""
+    FP = 'a' * 64
+
+    def harness(self, **kw):
+        from omni_prod import shot_fix as SF
+        request = {'project_id': 'tenant_abc', 'user_id': 'u1', 'source_version_id': 'v10', 'target_markets': ('US',),
+                   'rights_evidence': [], 'followup': f'{SF.REF_MARK}prj_1:{self.FP}\nthe button is cut off'}
+        return ModHarness(request=request, **kw)
+
+    def run_apply(self, h, *, billing='measure_only', credits=0):
+        import os
+        from unittest import mock
+        from omni_prod import shot_fix as SF
+        h.subs.reserved_credits.return_value = credits
+        env = {'OMNI_SHOT_FIX': 'on', **({} if billing is None else {'OMNI_SHOT_FIX_BILLING': billing})}
+        fix = SimpleNamespace(paths=('app.py',), new_work={'app.py': 'WORKING'})
+        with mock.patch.dict(os.environ, env), mock.patch.object(SF, 'verified_fix', return_value=fix):
+            return worker_tasks._run_modification_job(
+                'mod_1', jobs=h.jobs, spec_repo=h.spec_repo, workspace=h.workspace, subscriptions=h.subs,
+                components_factory=h.factory, quality_fn=lambda **kw: h.quality, security_fn=lambda repo: h.security,
+                rights_engine=h.rights, shot_records=lambda request, *ref: {'fix': {}})
+
+    def test_a_real_cost_is_recorded_and_settled_while_the_customer_is_charged_nothing(self):
+        h = self.harness(spend='0.50', calls=2)
+        self.assertEqual(self.run_apply(h), 'READY_FOR_REVIEW')
+        ev = h.jobs.final['evidence_json']
+        self.assertEqual((ev['billing'], ev['customer_charged_usd'], ev['customer_charged_credits']), ('measure_only', '0', 0))
+        self.assertEqual((ev['provider_cost_usd'], ev['cost_measured']), ('0.50', True))
+        self.assertEqual(ev['provider_cost_usd'], ev['provider_spend_usd'])
+        h.subs.settle.assert_called_once_with(build_id='mod_1', actual_provider_cost_usd=Decimal('0.50'))
+        h.subs.release.assert_not_called()
+
+    def test_what_the_customer_was_charged_is_the_reservations_own_credits_not_a_literal(self):
+        h = self.harness(spend='0.10', calls=1)
+        self.assertEqual(self.run_apply(h, credits=30), 'READY_FOR_REVIEW')      # a reservation made before the apply was free
+        ev = h.jobs.final['evidence_json']
+        self.assertEqual((ev['billing'], ev['customer_charged_credits'], ev['customer_charged_usd']), ('settled', 30, None))
+
+    def test_a_billing_flag_the_host_does_not_know_ends_the_row_FAILED_and_releases_before_the_engine_runs(self):
+        for bad in ('per_credit', ''):
+            with self.subTest(billing=bad):
+                h = self.harness(spend='0', calls=0)
+                with self.assertRaises(ValueError):
+                    self.run_apply(h, billing=bad)
+                self.assertEqual(len(h.jobs.completions), 1)
+                self.assertEqual(h.jobs.final['status'], 'FAILED')
+                self.assertEqual(h.jobs.final['evidence_json']['billing'], 'released')
+                h.subs.release.assert_called_once_with(build_id='mod_1')
+                h.subs.settle.assert_not_called()
+                h.workspace.commit.assert_not_called()
+
+    def test_an_unreadable_reservation_ends_the_row_FAILED_and_releases(self):
+        h = self.harness()
+        h.subs.reserved_credits.side_effect = KeyError('no reservation')
+        from unittest import mock
+        import os
+        with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'on'}), self.assertRaises(KeyError):
+            worker_tasks._run_modification_job(
+                'mod_1', jobs=h.jobs, spec_repo=h.spec_repo, workspace=h.workspace, subscriptions=h.subs,
+                components_factory=h.factory, quality_fn=lambda **kw: h.quality, security_fn=lambda repo: h.security,
+                rights_engine=h.rights, shot_records=lambda request, *ref: {'fix': {}})
+        self.assertEqual(h.jobs.final['status'], 'FAILED')
+        h.subs.release.assert_called_once_with(build_id='mod_1')
+
+    def test_an_ordinary_modification_never_reads_the_billing_flag_or_the_reservation(self):
+        from unittest import mock
+        import os
+        h = ModHarness(category='change_request', spend='0.50', calls=2)
+        with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX_BILLING': 'per_credit'}):
+            self.assertEqual(h.run(), 'READY_FOR_REVIEW')
+        h.subs.reserved_credits.assert_not_called()
+        self.assertEqual(h.jobs.final['evidence_json']['billing'], 'settled')
+        h.subs.settle.assert_called_once_with(build_id='mod_1', actual_provider_cost_usd=Decimal('0.50'))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,0 +1,548 @@
+{
+ "pr": "site-publish-131",
+ "sha256": [
+  "tests/test_site_publish.py",
+  "tests/site_publish_fixture.py"
+ ],
+ "controls": [
+  {
+   "id": "SP1",
+   "what": "the served bytes of a file differ from the approved version's file (a newline is added on the way in)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/snapshot.py",
+     "old": "files['/' + rel] = content.encode('utf-8')",
+     "new": "files['/' + rel] = (content + '\\n').encode('utf-8')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_the_served_bytes_are_the_approved_files_bytes"
+   ]
+  },
+  {
+   "id": "SP2",
+   "what": "a page with a form that posts to its own address is eligible",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/snapshot.py",
+     "old": "        raise Ineligible('form_to_own_address', page_path, page_path)",
+     "new": "        continue"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_sends_data_to_its_own_address_is_refused",
+    "test_every_code_the_snapshot_can_raise_has_its_own_sentence",
+    "test_every_refusal_names_the_file_or_reference_at_fault"
+   ]
+  },
+  {
+   "id": "SP3",
+   "what": "a page that sends data from its script is eligible",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/snapshot.py",
+     "old": "        if _PROGRAM.search(chunk):\n            raise Ineligible('page_sends_data', page_path, page_path)",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_sends_data_to_its_own_address_is_refused"
+   ]
+  },
+  {
+   "id": "SP4",
+   "what": "a reference to a file the snapshot lacks is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/snapshot.py",
+     "old": "if target is not None and target not in served:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_reference_to_a_file_the_snapshot_lacks_is_refused",
+    "test_every_refusal_names_the_file_or_reference_at_fault"
+   ]
+  },
+  {
+   "id": "SP5",
+   "what": "the content route's marker is no longer required (any repository with an index is a document)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/snapshot.py",
+     "old": "    if MARKER not in repository:\n        raise Ineligible('not_a_content_site', f'{MARKER} is missing')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_site_that_is_not_a_content_site_is_refused",
+    "test_every_code_the_snapshot_can_raise_has_its_own_sentence"
+   ]
+  },
+  {
+   "id": "SP6",
+   "what": "reserved names are compared before the name is lower-cased",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/names.py",
+     "old": "name = str(raw or '').strip().lower()",
+     "new": "name = str(raw or '').strip()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_reserved_names_are_refused_in_every_spelling"
+   ]
+  },
+  {
+   "id": "SP7",
+   "what": "a trailing dot is not removed from the name",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/names.py",
+     "old": "return name[:-1] if name.endswith('.') else name",
+     "new": "return name"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_reserved_names_are_refused_in_every_spelling"
+   ]
+  },
+  {
+   "id": "SP8",
+   "what": "the reserved list is not consulted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/names.py",
+     "old": "    if is_reserved(name, reserved_rows):\n        raise NameRefused('reserved')",
+     "new": "    if False:\n        raise NameRefused('reserved')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_reserved_names_are_refused_in_every_spelling"
+   ]
+  },
+  {
+   "id": "SP9",
+   "what": "the live check ignores a different byte",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/live.py",
+     "old": "        if got != want:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_different_byte_a_refusal_and_a_dead_network_are_all_failures"
+   ]
+  },
+  {
+   "id": "SP10",
+   "what": "the live check ignores the status",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/live.py",
+     "old": "        if status != 200:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_different_byte_a_refusal_and_a_dead_network_are_all_failures"
+   ]
+  },
+  {
+   "id": "SP11",
+   "what": "the live check has no deadline",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/live.py",
+     "old": "        if clock() - started > deadline_s:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_the_check_has_a_deadline"
+   ]
+  },
+  {
+   "id": "SP12",
+   "what": "an unknown value of the flag is read as off, silently",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/config.py",
+     "old": "    raise ValueError(f\"OMNI_SITE_PUBLISH must be one of 1/on/true or 0/off/false/empty (got {raw!r})\")",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_off_by_default_and_a_value_nobody_knows_raises"
+   ]
+  },
+  {
+   "id": "SP13",
+   "what": "a flag that is off no longer refuses",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/config.py",
+     "old": "    if not flag(env):\n        raise SitesNotConfigured(['OMNI_SITE_PUBLISH'])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_value_is_a_503_naming_it_not_a_500",
+    "test_unconfigured_names_what_is_missing_and_never_a_value"
+   ]
+  },
+  {
+   "id": "SP14",
+   "what": "a technical word reaches the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/words.py",
+     "old": "'Your site is live. This is its address:'",
+     "new": "'Your site is live on our server. This is its link:'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_no_technical_term_reaches_the_customer_in_any_language"
+   ]
+  },
+  {
+   "id": "SP15",
+   "what": "the failure sentence loses its action",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/words.py",
+     "old": "ושום דבר לא עלה לאוויר. אפשר לנסות שוב.'",
+     "new": "ושום דבר לא עלה לאוויר.'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_every_failure_says_what_to_do"
+   ]
+  },
+  {
+   "id": "SP16",
+   "what": "a state nobody knows is read as published",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "    if site.state != 'published' or not site.live_release_id:",
+     "new": "    if site.state in ('unpublished', 'suspended', 'draft', 'failed') or not site.live_release_id:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_state_nobody_knows_is_not_read_as_published"
+   ]
+  },
+  {
+   "id": "SP42",
+   "what": "a sites domain that shares its registrable domain with the platform is accepted (a sibling subdomain)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/config.py",
+     "old": "\n                or registrable(domain) == registrable(host)):",
+     "new": "):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_sites_domain_shared_with_the_platform_is_a_503_not_a_500",
+    "test_a_sites_domain_that_shares_a_site_with_the_platform_is_refused_at_load",
+    "test_the_refusal_names_the_variable_and_prints_no_secret"
+   ]
+  },
+  {
+   "id": "SP43",
+   "what": "a bare public suffix is accepted as the sites domain",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/config.py",
+     "old": "    if domain in PUBLIC_SUFFIXES:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_sites_domain_that_shares_a_site_with_the_platform_is_refused_at_load"
+   ]
+  },
+  {
+   "id": "SP44",
+   "what": "a port or a trailing dot on the Host header makes the site unknown",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "    h = _PORT.sub('', (host or '').strip().lower()).rstrip('.')",
+     "new": "    h = (host or '').strip().lower().rstrip('.')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_the_host_is_read_with_a_trailing_dot_a_port_and_upper_case"
+   ]
+  },
+  {
+   "id": "SP45",
+   "what": "the live check reads the address without a per-release query string (a cache in front can answer for the old release)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/live.py",
+     "old": "        url = f\"{address.rstrip('/')}{path}?release={quote(release_id, safe='')}\"",
+     "new": "        url = address.rstrip('/') + path"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_the_address_is_read_back_by_hash"
+   ]
+  },
+  {
+   "id": "SP46",
+   "what": "a sentence has no Arabic (English in its place)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/words.py",
+     "old": "'تمت إزالة هذا الموقع ولم يعد متاحاً.'",
+     "new": "'This site was removed.'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_every_code_has_arabic_and_it_is_arabic"
+   ]
+  },
+  {
+   "id": "SP47",
+   "what": "a refusal no longer names the file or reference at fault",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/snapshot.py",
+     "old": "        self.code, self.detail, self.what = code, detail, what",
+     "new": "        self.code, self.detail, self.what = code, detail, ''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_every_refusal_names_the_file_or_reference_at_fault"
+   ]
+  },
+  {
+   "id": "SP48",
+   "what": "the sites app does not say that it runs with the full database credentials",
+   "mutations": [
+    {
+     "file": "omni_prod/sites_app.py",
+     "old": "    if not (env.get(cfg.SITES_DATABASE_VAR) or '').strip():",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_startup_logs_the_credential_warning_before_any_visitor",
+    "test_the_app_says_loudly_that_it_runs_with_full_credentials_until_it_is_given_narrow_ones",
+    "test_without_the_narrow_ones_the_full_ones_are_used_and_that_is_logged"
+   ]
+  },
+  {
+   "id": "SP49",
+   "what": "a database without migration 051 is a 500 in the sites app instead of the documented 503",
+   "mutations": [
+    {
+     "file": "omni_prod/sites_app.py",
+     "old": "    except SiteStoreMissing as exc:\n        return _refuse(503, 'sites are not installed on this database: ' + str(exc))\n",
+     "new": "    except KeyError as exc:\n        return _refuse(503, 'sites are not installed on this database: ' + str(exc))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_database_without_migration_051_answers_503_naming_it"
+   ]
+  },
+  {
+   "id": "SP50",
+   "what": "an unknown flag value or a shared sites domain is a 500 in the sites app instead of a 503",
+   "mutations": [
+    {
+     "file": "omni_prod/sites_app.py",
+     "old": "    except ValueError as exc:                                            # an unknown flag value, a domain shared with the platform\n        return _refuse(503, 'sites are misconfigured: ' + str(exc))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_sites_domain_shared_with_the_platform_is_a_503_not_a_500",
+    "test_an_unknown_flag_value_is_a_503_naming_it_not_a_500"
+   ]
+  },
+  {
+   "id": "SP51",
+   "what": "the narrow object-store key of the public app is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/config.py",
+     "old": "        if all(got):\n            return got[0], got[1], True",
+     "new": "        if False:\n            return got[0], got[1], True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_the_narrow_database_and_key_are_the_ones_used_when_given",
+    "test_the_public_app_may_use_its_own_read_only_keys_and_a_half_pair_is_an_error"
+   ]
+  },
+  {
+   "id": "SP52",
+   "what": "a site whose project or account is deleted is served",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "    if gone:   ",
+     "new": "    if False:   "
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_site_of_a_deleted_project_or_account_is_gone_whatever_its_own_state_says"
+   ]
+  },
+  {
+   "id": "SP53",
+   "what": "a store failure behind the public address leaves no log line",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "        log.error('site lookup failed (%s)', type(exc).__name__, exc_info=True)",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_store_failure_is_logged_and_answered_502_but_a_missing_migration_is_not_hidden"
+   ]
+  },
+  {
+   "id": "SP54",
+   "what": "a database without migration 051 is hidden behind a 502 by serve",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "        site, gone = store.site_for_serving(label)\n    except SiteStoreMissing:\n        raise\n",
+     "new": "        site, gone = store.site_for_serving(label)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_a_database_without_migration_051_answers_503_naming_it",
+    "test_a_store_failure_is_logged_and_answered_502_but_a_missing_migration_is_not_hidden"
+   ]
+  },
+  {
+   "id": "SP83",
+   "what": "the platform's own domains are not refused when no platform host variable is set (the guard fails open)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/config.py",
+     "old": "    for fixed in FIXED_PLATFORM_DOMAINS:\n",
+     "new": "    for fixed in ():\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_the_guard_does_not_fail_open_when_no_platform_host_is_set"
+   ]
+  },
+  {
+   "id": "SP84",
+   "what": "'no platform host known' is read as 'nothing shared'",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/config.py",
+     "old": "    if not hosts:                                   # never read",
+     "new": "    if False:                                   # never read"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish.py"
+   ],
+   "expect_failed": [
+    "test_the_guard_does_not_fail_open_when_no_platform_host_is_set"
+   ]
+  }
+ ]
+}

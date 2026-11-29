@@ -121,7 +121,7 @@ Which tier a version belongs to is decided by one authority that already exists:
 
 ### 3.1 Tier A — the key idea: publish the bytes, not the program
 
-At publish time the approved version is started **once** in the existing isolated runtime, with no data mount (the same "scratch copy" the acceptance probes use: `omni_prod/preview_runtime.py:446-461` with `persistent=False`; `omni_prod/worker_tasks.py:1880-1885`). A bounded reader fetches `/` and every same-site page and file it links to, and stores each response body with its content type. That set of bytes is the **snapshot**. The container is removed. Visitors are served the snapshot; generated code never runs for a visitor.
+At publish time the approved version is started **once** in the existing isolated runtime, with no data mount (the same "scratch copy" the acceptance probes use: `omni_prod/preview_runtime.py:446-461` with `persistent=False`; `omni_prod/worker_tasks.py:1880-1885`). A bounded reader fetches `/` and every same-site page and file it links to, and stores each response body with its content type. That set of bytes is the **snapshot**. The container is removed. Visitors are served the snapshot; generated code never runs on our server (in the visitor's own browser the page's own scripts run, as on any site).
 
 Bounds (every loop has a limit; a breach fails the publish loudly): at most 200 addresses and 25 MB per snapshot, 10 s per response — **estimates to be calibrated on real builds**; the largest page seen so far carried a 1.7 MB inline image (`WAREHOUSE.md`, row 114).
 
@@ -154,7 +154,7 @@ Platform facts used:
 
 **Recommendation for tier A: A1.** A separate Vercel project that only serves snapshots, on a separate domain, pinned to Frankfurt, with the snapshot in object storage and the pointer in Postgres. Reason: it is the only option where "stays up" does not depend on one machine, it keeps the mandate (web on Vercel, no generated code in a public function, state outside the function), it adds no new provider, and rollback is one row. A2 is the fallback if the owner does not want a second Vercel project; it must then be described to customers as best-effort, which contradicts section 2.1 item 2.
 
-A separate project, not a route in the control plane, because a bug in the public sites path must not be able to reach account data, and a flood of visitors to customer sites must not slow the workspace.
+A separate project, not a route in the control plane, because a bug in the public sites path must not be able to reach account data (true only once the sites project runs with its own read-only database role and read-only object key: the code takes `OMNI_SITES_DATABASE_URL` and `OMNI_SITES_S3_ACCESS_KEY`/`OMNI_SITES_S3_SECRET_KEY`, and without them it runs with the workspace's full credentials and logs that at startup), and a flood of visitors to customer sites must not slow the workspace.
 
 ### 3.2 Tier B — apps with data
 
@@ -282,7 +282,7 @@ The existing `deployments` table (`infra/postgres/001_control_plane.sql:17-29`) 
 | `POST /api/v28/projects/{project_id}/site/rollback` | `{release_id}` → an earlier `READY` release becomes live (same switch as publish; no new snapshot) |
 | `POST /internal/sites/{site_id}/suspend`, `/restore` | operator only; reason required |
 
-Sites project (public, no authentication, no account data): `GET` and `HEAD` on any path of `<name>.<sites-domain>`. Any other method answers `405`.
+Sites project (public, no authentication; with its read-only role it can read the two site tables it uses (`published_sites`, `site_releases`) and two columns of the project and account tables, `creator_projects(id, owner_id, deleted_at)` and `creator_accounts(id, account_status)`, to refuse a deleted customer's site, and no other account data): `GET` and `HEAD` on any path of `<name>.<sites-domain>`. Any other method answers `405`.
 
 ### 5.3 States
 
@@ -334,7 +334,7 @@ Each is an observable test on the real path: the real endpoints, the real worker
 12. **A site with visitor data cannot take this path.** A version with a form that posts to its own address, or whose two reads differ, is refused with the tier B sentence; nothing is served.
 13. **Idempotent.** The same request sent three times produces one release, one snapshot, one `published` event.
 14. **Suspension.** An operator suspends: the address stops within the same bound as 4; the customer's publish is refused with a plain sentence; the event carries actor and reason.
-15. **No generated code runs for a visitor.** During 100 fetches of a published site, no container is started on any host (observed from the Docker event stream), and the sites project holds no credential for the control-plane database beyond read access to the two sites tables.
+15. **No generated code runs on our server for a visitor.** During 100 fetches of a published site, no container is started on any host (observed from the Docker event stream), and the sites project holds no credential for the control-plane database beyond a read-only role limited to `published_sites` and `site_releases` plus the two columns above (not yet true: it needs the owner to create that role and key; STATUS.md).
 16. **Zero technical terms.** The strings of 2.2, in Hebrew and English, contain none of the banned words; checked against the shipped UI text.
 17. **Evidence is complete.** For the release of criterion 1, every item of 5.6 is present and the hashes agree with each other.
 

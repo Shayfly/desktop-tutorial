@@ -54,8 +54,10 @@ class TheFailureCarriesTheProbesOwnOutput(unittest.TestCase):
         self.assertEqual(f.acceptance_id, 'BROWSER_UNVERIFIED')
         self.assertIn('the probe produced no result', f.message)
         self.assertIn('exit 1', f.message)
-        self.assertIn('of 150s', f.message)
-        self.assertIn('Page.goto: Timeout 15000ms exceeded', f.message)
+        self.assertIn('limit 150s', f.message)
+        # the last stderr line is in the evidence, not in the message: the message is part of the failure signature and must
+        # be equal across runs of the same failure (tests/test_browser_probe_no_result.py, main's rule; merge of 2026-11-29)
+        self.assertIn('Page.goto: Timeout 15000ms exceeded', f.evidence)
         self.assertNotIn('PYTEST-LOG-OF-THE-BUILD', f.message)          # the message is about the probe, not the build
 
     def test_the_evidence_keeps_the_last_40_lines_of_stderr_and_of_stdout(self):
