@@ -1,0 +1,188 @@
+{
+  "pr": "nightly-selftest",
+  "sha256": [
+    "omni_prod/nightly_selftest.py",
+    "omni_prod/selftest_briefs.json",
+    ".github/workflows/golden-rehearsal.yml",
+    "tests/test_nightly_selftest.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "the daily cap is never checked: a night keeps spending past $12",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "    if spent + per_build > cap:",
+          "new": "    if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_the_cap_stops_the_build_that_may_not_fit",
+        "test_the_gate_stops_at_the_cap_loudly_and_finish_fails",
+        "test_this_runs_own_builds_count_toward_the_cap"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "a build whose cost was not captured counts as $0 against the cap",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "    return per_build if cost is None else cost",
+          "new": "    return Decimal('0') if cost is None else cost  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_an_unknown_cost_counts_as_the_whole_per_build_cap",
+        "test_this_runs_own_builds_count_toward_the_cap"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "the run exits 0 although a build failed (the failure exit removed)",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "        return 1 if summary.failed else 0",
+          "new": "        return 0  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_failed_build_fails_the_run",
+        "test_the_gate_stops_at_the_cap_loudly_and_finish_fails"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "a failed build does not make the summary failed",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "or any(b['status'] != READY for b in self.builds)",
+          "new": "or False  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_failed_build_fails_the_run"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "the kinds are a hand list of families, not derived from the page types of the registry",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "        out.extend(f'{family}:{t}' for t in types) if types else out.append(family)",
+          "new": "        out.append(family)  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_every_brief_makes_a_complete_approved_brief_on_the_real_path",
+        "test_every_kind_has_a_brief_and_every_brief_is_a_kind",
+        "test_kinds_are_derived_from_the_output_profile_registry"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "a ready report with a nonzero container exit counts as ready",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "    ok = report is not None and rc == 0 and ready(report)",
+          "new": "    ok = report is not None and ready(report)  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_ready_report_with_a_nonzero_exit_is_a_failure"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "a kind with no brief, or a brief for no kind, is tolerated",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "    if missing or extra:",
+          "new": "    if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_brief_for_no_kind_raises",
+        "test_a_kind_without_a_brief_raises"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "the workflow loop does not call the cap gate before a build",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "            st gate --state \"$STATE\"; grc=$?",
+          "new": "            grc=0  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_the_loop_checks_the_cap_before_each_build_and_fails_the_job"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "the workflow step exits 0 whatever happened",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "          exit $overall\n",
+          "new": "          exit 0  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_the_loop_checks_the_cap_before_each_build_and_fails_the_job"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the unsupported output types are no longer named",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "for fam, why in summary.unsupported.items()]",
+          "new": "for fam, why in []]  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_failed_build_fails_the_run"
+      ]
+    }
+  ]
+}
