@@ -2300,7 +2300,10 @@
    "deny_models": [],
    "independent_of": [],
    "deterministic_first": false,
-   "prefer_models": []
+   "prefer_models": [
+    "openai-gpt-6-1-sol",
+    "gemini-3-8-flash"
+   ]
   },
   {
    "task": "intake_extraction",

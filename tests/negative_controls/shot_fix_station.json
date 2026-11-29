@@ -1,0 +1,44 @@
+{
+ "pr": "wh124-shot-fix-station",
+ "sha256": [
+  "omni_prod/intelligence/task_policy.py",
+  "tests/test_shot_fix_station.py"
+ ],
+ "controls": [
+  {
+   "id": "S1",
+   "what": "the screenshot fix has no station: the preferred models are dropped (the cheapest model wins again)",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "              prefer_models=VISION_FIX_STATION),",
+     "new": "              ),  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_station.py"
+   ],
+   "expect_failed": [
+    "test_gpt_sol_is_first_gemini_flash_second_and_the_floors_are_unchanged"
+   ]
+  },
+  {
+   "id": "S2",
+   "what": "the station is the conversation agent's model instead of the vision models",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "VISION_FIX_STATION = ('openai-gpt-6-1-sol', 'gemini-3-8-flash')",
+     "new": "VISION_FIX_STATION = ('anthropic-claude-sonnet-5-5', 'gemini-3-8-flash')"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_station.py"
+   ],
+   "expect_failed": [
+    "test_gpt_sol_is_first_gemini_flash_second_and_the_floors_are_unchanged",
+    "test_the_conversation_agents_model_is_not_the_station"
+   ]
+  }
+ ]
+}
