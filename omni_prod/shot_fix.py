@@ -114,11 +114,16 @@ def billing() -> str:
 
 def measured(reader, mode: str) -> dict:
     """The billing fields of a round's model_call line: what the customer was charged (0, in measure_only) and what the provider
-    actually cost, from the settled reservation. An unmeasured cost is None with `cost_measured` False, never 0."""
+    cost, from the settled reservation. `cost_measured` is True only for a cost the provider reported (CONFIRMED, or CONFIRMED_ZERO);
+    an ESTIMATED amount is still written, as `provider_cost_usd`, with `cost_measured` False and its basis in `cost_basis`. A cost
+    that is unknown is None, never 0."""
     if mode != 'measure_only':
         raise ValueError(f'no billing mode {mode!r}; the modes are {BILLING_MODES}')
+    from .intake import budget as B
     actual, quoted = getattr(reader, 'actual_usd', None), getattr(reader, 'quoted_usd', None)
-    return {'billing': mode, 'customer_charged_usd': '0', 'cost_measured': actual is not None,
+    basis = getattr(reader, 'cost_state', None)
+    return {'billing': mode, 'customer_charged_usd': '0', 'cost_basis': basis,
+            'cost_measured': actual is not None and basis in (B.CONFIRMED, B.CONFIRMED_ZERO),
             'provider_cost_usd': None if actual is None else str(actual), 'quoted_usd': None if quoted is None else str(quoted)}
 
 
@@ -544,6 +549,7 @@ class ReservedShotReader:
         except Exception as exc:                       # BudgetError, ValueError, a database that is not there: fail closed
             raise ShotReadFailed('not_connected', f'{type(exc).__name__}: {str(exc)[:200]}') from exc
         self.reservation_id = r.id
+        self.quoted_usd = getattr(quote, 'amount_usd', None)       # kept from the reserve, so a round that never settles in time has it
         if r.state == B.RESERVED:
             try:
                 self.enqueue(r.id)

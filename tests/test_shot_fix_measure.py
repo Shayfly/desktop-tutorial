@@ -14,9 +14,9 @@ from tests.shot_fix_support import FIX_ANSWER, Reader
 from tests.test_shot_fix import run_round
 
 
-def settled_reader(actual, quoted='0.09', state=None):
+def settled_reader(actual, quoted='0.09', state=None, cost_state='CONFIRMED'):
     """The real ReservedShotReader over a service that returns a settled reservation (the shape ReservationService.get returns)."""
-    res = B.Reservation('irs_9', 'k', 'usr_1', 'prj_1', 'intake', None, Decimal(quoted), state or B.SETTLED, 'CONFIRMED',
+    res = B.Reservation('irs_9', 'k', 'usr_1', 'prj_1', 'intake', None, Decimal(quoted), state or B.SETTLED, cost_state,
                         None if actual is None else Decimal(actual), None, None, 'openai', 'gpt-6.1-sol',
                         {'ok': True, 'raw': FIX_ANSWER}, {})
 
@@ -53,6 +53,41 @@ class AnImageRoundIsMeasuredAndNotBilled(unittest.TestCase):
         self.assertFalse(line['ok'])
         self.assertEqual((line['billing'], line['customer_charged_usd'], line['cost_measured'], line['provider_cost_usd']),
                          ('measure_only', '0', False, None))
+
+    def test_an_estimated_cost_is_recorded_as_an_estimate_and_not_as_measured(self):
+        for cost_state, measured in (('CONFIRMED', True), ('CONFIRMED_ZERO', True), ('ESTIMATED', False)):
+            with self.subTest(cost_state=cost_state), mock.patch.object(B, 'quote', return_value=object()):
+                actual = '0' if cost_state == 'CONFIRMED_ZERO' else '0.0421'
+                line = model_call(run_round(settled_reader(actual, cost_state=cost_state))[0])
+                self.assertEqual((line['cost_measured'], line['cost_basis'], line['provider_cost_usd']), (measured, cost_state, actual))
+
+    def test_the_failed_unexpected_line_carries_the_billing_and_the_cost_too(self):
+        class Odd(Reader):
+            reservation_id, actual_usd, quoted_usd = 'irs_88', Decimal('0.0123'), Decimal('0.09')
+
+            def read(self, **k):
+                raise KeyError('internal detail')
+        line = model_call(run_round(Odd())[0])
+        self.assertEqual((line['code'], line['billing'], line['customer_charged_usd'], line['provider_cost_usd'], line['quoted_usd']),
+                         ('unexpected', 'measure_only', '0', '0.0123', '0.09'))
+
+    def test_the_quote_is_kept_from_the_reserve_when_the_round_does_not_settle_in_time(self):
+        class Svc:
+            def reserve(self, **k):
+                return mock.Mock(id='irs_77', state=B.RESERVED)
+
+            def mark_enqueued(self, rid):
+                pass
+
+            def get(self, *a, **k):
+                return mock.Mock(state=B.EXECUTING)
+        reader = SF.ReservedShotReader(Svc(), lambda i: None, account_id='usr_1', project_id='prj_1', request_key='k', caps=None,
+                                       wait_seconds=0, sleep=lambda s: None)
+        with mock.patch.object(B, 'quote', return_value=B.Quote(Decimal('0.09'), {})):
+            record, _, _ = run_round(reader)
+        line = model_call(record)
+        self.assertEqual((line['code'], line['reservation_id'], line['quoted_usd'], line['cost_measured'], line['provider_cost_usd']),
+                         ('late', 'irs_77', '0.09', False, None))
 
     def test_the_cost_is_on_the_servers_record_and_never_in_what_the_customer_is_sent(self):
         with mock.patch.object(B, 'quote', return_value=object()):

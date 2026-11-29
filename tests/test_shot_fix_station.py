@@ -3,7 +3,9 @@ second (both have production evidence of reading screenshots in vision_models), 
 conversation station's model (shot_fix rule 6)."""
 from __future__ import annotations
 
+import os
 import unittest
+from unittest import mock
 
 from omni_prod import shot_fix as SF
 from omni_prod import vision_models
@@ -36,6 +38,34 @@ class TheModelOfTheScreenshotFix(unittest.TestCase):
                 self.assertTrue(eligible('conversation', model_id=model, quality=100))     # still the conversation's own model
         for model in ('gpt-6.1-sol', 'gemini-3.8-flash'):
             self.assertTrue(eligible(SF.TASK, model_id=model, quality=90))
+
+
+class WhatAScreenshotQuotePrices(unittest.TestCase):
+    """The quote prices only the models OMNI_INTAKE_ALLOWED_MODELS lists. With the default list (the two flash-lite models) the
+    station is inert: to turn the feature on the list must include gpt-6.1-sol and gemini-3.8-flash."""
+
+    def priced(self, allowed):
+        from omni_prod.intake import budget as B
+        env = {k: v for k, v in os.environ.items() if k not in ('OMNI_INTAKE_ALLOWED_MODELS', 'OMNI_INTAKE_PROVIDER',
+                                                                'OMNI_MODEL_CATALOG_JSON')}
+        if allowed is not None:
+            env['OMNI_INTAKE_ALLOWED_MODELS'] = allowed
+        with mock.patch.dict(os.environ, env, clear=True):
+            quote = B.quote(system='s', user='u', max_tokens=2500, task=SF.TASK, images=1, routed_only=True)
+        return sorted(m['model'] for m in quote.envelope['models'])
+
+    def test_with_the_default_list_the_station_models_are_not_priced(self):
+        priced = self.priced(None)
+        self.assertEqual(priced, ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
+        self.assertTrue({'gpt-6.1-sol', 'gemini-3.8-flash'}.isdisjoint(priced))
+
+    def test_with_the_station_models_listed_they_are_priced(self):
+        self.assertEqual(self.priced('gpt-6.1-sol,gemini-3.8-flash'), ['gemini-3.8-flash', 'gpt-6.1-sol'])
+
+    def test_the_conversation_agents_model_is_never_priced_even_when_listed(self):
+        priced = self.priced('gpt-6.1-sol,gemini-3.8-flash,claude-sonnet-5-5')
+        self.assertNotIn('claude-sonnet-5-5', priced)
+        self.assertEqual(priced, ['gemini-3.8-flash', 'gpt-6.1-sol'])
 
 
 if __name__ == '__main__':

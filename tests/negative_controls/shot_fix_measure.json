@@ -19,6 +19,7 @@
     "tests/test_shot_fix_measure.py"
    ],
    "expect_failed": [
+    "test_an_estimated_cost_is_recorded_as_an_estimate_and_not_as_measured",
     "test_the_actual_cost_is_recorded_and_the_customer_is_charged_nothing"
    ]
   },
@@ -36,8 +37,9 @@
     "tests/test_shot_fix_measure.py"
    ],
    "expect_failed": [
+    "test_a_cost_that_could_not_be_measured_is_said_so_and_never_zero",
     "test_the_actual_cost_is_recorded_and_the_customer_is_charged_nothing",
-    "test_a_cost_that_could_not_be_measured_is_said_so_and_never_zero"
+    "test_the_failed_unexpected_line_carries_the_billing_and_the_cost_too"
    ]
   },
   {
@@ -54,7 +56,8 @@
     "tests/test_shot_fix_measure.py"
    ],
    "expect_failed": [
-    "test_a_cost_that_could_not_be_measured_is_said_so_and_never_zero"
+    "test_a_cost_that_could_not_be_measured_is_said_so_and_never_zero",
+    "test_the_quote_is_kept_from_the_reserve_when_the_round_does_not_settle_in_time"
    ]
   },
   {
@@ -73,6 +76,74 @@
    "expect_failed": [
     "test_the_default_is_measure_only_and_any_other_value_raises",
     "test_an_unknown_billing_value_stops_the_round_before_anything_is_stored"
+   ]
+  },
+  {
+   "id": "M7",
+   "what": "the failed 'unexpected' model_call line drops the billing and cost fields",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "code='unexpected', detail=type(exc).__name__,\n                   reservation_id=getattr(reader, 'reservation_id', None), **measured(reader, bill))",
+     "new": "code='unexpected', detail=type(exc).__name__,\n                   reservation_id=getattr(reader, 'reservation_id', None))"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_the_failed_unexpected_line_carries_the_billing_and_the_cost_too"
+   ]
+  },
+  {
+   "id": "M8",
+   "what": "the model_call allowlist of the customer's record names the billing and cost fields",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    'model_call': ('code',),",
+     "new": "    'model_call': ('code', 'billing', 'cost_measured', 'provider_cost_usd'),"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_the_cost_is_on_the_servers_record_and_never_in_what_the_customer_is_sent"
+   ]
+  },
+  {
+   "id": "M9",
+   "what": "an ESTIMATED cost is counted as measured",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "'cost_measured': actual is not None and basis in (B.CONFIRMED, B.CONFIRMED_ZERO),",
+     "new": "'cost_measured': actual is not None,"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_an_estimated_cost_is_recorded_as_an_estimate_and_not_as_measured"
+   ]
+  },
+  {
+   "id": "M10",
+   "what": "the quote is not kept at reserve time (a round that does not settle in time loses it)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "        self.quoted_usd = getattr(quote, 'amount_usd', None)",
+     "new": "        self.quoted_usd = None"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_the_quote_is_kept_from_the_reserve_when_the_round_does_not_settle_in_time"
    ]
   }
  ]

@@ -54,7 +54,8 @@
     "tests/test_shot_fix_station.py"
    ],
    "expect_failed": [
-    "test_the_conversation_agents_model_is_refused_for_this_task_by_code"
+    "test_the_conversation_agents_model_is_refused_for_this_task_by_code",
+    "test_the_conversation_agents_model_is_never_priced_even_when_listed"
    ]
   }
  ]
