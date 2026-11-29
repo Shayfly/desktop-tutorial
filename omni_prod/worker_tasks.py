@@ -2335,7 +2335,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                 error_message=f'{type(exc).__name__}'[:500],
                 evidence_json={'billing': 'released', 'provider_spend_usd': str(spent), 'external_model_calls': calls,
                                'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': change_binding,
-                               'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__},
+                               'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__,
+                               'measurement': change_measurement(gateway, action_type=_measurement_action(outcome),
+                                                                 account_id=request['user_id'], project_id=project_id)},
             )
         raise
     try:

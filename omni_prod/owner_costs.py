@@ -403,6 +403,8 @@ def render_html(report: dict) -> str:
 # --------------------------------------------------------------------------------------------------------------------
 USAGE_SCHEMA = 'owner-usage/1'
 ACTION_TYPES = ('new_build', 'modification', 'repair', 'screenshot_fix', 'conversation_turn', 'direction_sketch')
+# an intake reservation whose quote names one of these tasks is that action; every other one is a conversation turn
+INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix')
 _MEASURED_BUILD_BASIS = ('ACTUAL', 'COMPUTED_FROM_USAGE')
 
 
@@ -445,7 +447,7 @@ def _intake_action(row) -> dict:
     rid, account, project, state, cost_state, actual, task, reserved_at = row
     measured = state == 'SETTLED' and cost_state in ('CONFIRMED', 'CONFIRMED_ZERO') and actual is not None
     return {'id': rid, 'account': account, 'project': project,
-            'action': 'direction_sketch' if task == 'direction_sketch' else 'conversation_turn', 'status': state,
+            'action': task if task in INTAKE_TASK_ACTIONS else 'conversation_turn', 'status': state,
             'cost': _d(actual) if measured else None,
             'basis': 'measured' if measured else ('estimated' if state == 'SETTLED' and actual is not None
                                                   else 'unmeasured'),
@@ -481,7 +483,7 @@ def summarize_usage(actions, *, days: int, now: datetime) -> dict:
     rows = []
     for key in sorted(table, key=lambda k: (str(k[0]), str(k[1]))):
         r = table[key]
-        rows.append({**r, 'measured_cost_usd': _s(r['measured_cost_usd']), 'projects': len(r['projects']),
+        rows.append({**r, 'measured_cost_usd': _s(r['measured_cost_usd']) if r['measured_actions'] else None, 'projects': len(r['projects']),
                      'estimated_cost_usd': None if r['estimated_cost_usd'] is None else _s(r['estimated_cost_usd']),
                      'average_measured_cost_usd': (_s(r['measured_cost_usd'] / r['measured_actions'])
                                                    if r['measured_actions'] else None)})

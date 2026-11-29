@@ -2,7 +2,8 @@
  "pr": "measure-every-change",
  "sha256": [
   "tests/test_change_measurement.py",
-  "tests/test_owner_usage_pg.py"
+  "tests/test_owner_usage_pg.py",
+  "tests/test_owner_usage_routes.py"
  ],
  "controls": [
   {
@@ -41,6 +42,7 @@
     "test_a_cost_that_was_not_measured_is_none_never_zero",
     "test_a_free_repair_that_spent_real_money_records_it_though_release_does_not",
     "test_a_provider_reported_cost_is_recorded_non_zero_with_the_account_and_project",
+    "test_a_screenshot_fix_whose_result_cannot_be_saved_still_carries_the_measurement",
     "test_metered_tokens_times_price_is_a_measurement_too",
     "test_the_failure_path_carries_the_measurement_too"
    ]
@@ -77,16 +79,14 @@
     "tests/test_change_measurement.py"
    ],
    "expect_failed": [
-    "test_measured_costs_are_added_and_an_unmeasured_one_is_counted_not_added_as_zero",
-    "test_an_account_with_only_unmeasured_actions_has_no_average_and_a_zero_is_not_invented"
+    "test_an_account_with_nothing_measured_has_no_measured_cost_not_a_zero",
+    "test_an_account_with_only_unmeasured_actions_has_no_average_and_a_zero_is_not_invented",
+    "test_measured_costs_are_added_and_an_unmeasured_one_is_counted_not_added_as_zero"
    ]
   },
   {
    "id": "NC5",
    "what": "the customer's view of a change carries the measurement",
-   "envs": [
-    "pg"
-   ],
    "mutations": [
     {
      "file": "omni_prod/customer_views.py",
@@ -95,18 +95,15 @@
     }
    ],
    "targets": [
-    "tests/test_owner_usage_pg.py"
+    "tests/test_owner_usage_routes.py"
    ],
    "expect_failed": [
-    "test_the_customer_view_of_a_change_carries_no_measurement_or_cost"
+    "test_the_customer_view_of_a_change_drops_the_measurement_block"
    ]
   },
   {
    "id": "NC6",
    "what": "any account reads the owner's usage route",
-   "envs": [
-    "pg"
-   ],
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
@@ -115,10 +112,10 @@
     }
    ],
    "targets": [
-    "tests/test_owner_usage_pg.py"
+    "tests/test_owner_usage_routes.py"
    ],
    "expect_failed": [
-    "test_the_route_serves_the_owner_and_refuses_every_other_account"
+    "test_another_account_gets_403_and_no_session_401_before_anything_is_read"
    ]
   },
   {
@@ -144,6 +141,57 @@
    ],
    "expect_failed": [
     "test_a_new_build_is_read_with_its_own_measured_cost_and_the_credits_it_was_charged"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an account with nothing measured reports a measured cost of 0.000000",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_costs.py",
+     "old": "_s(r['measured_cost_usd']) if r['measured_actions'] else None,",
+     "new": "_s(r['measured_cost_usd']),"
+    }
+   ],
+   "targets": [
+    "tests/test_change_measurement.py"
+   ],
+   "expect_failed": [
+    "test_an_account_with_nothing_measured_has_no_measured_cost_not_a_zero"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a screenshot-fix intake reservation is counted as a conversation turn",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_costs.py",
+     "old": "INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix')",
+     "new": "INTAKE_TASK_ACTIONS = ('direction_sketch',)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_change_measurement.py"
+   ],
+   "expect_failed": [
+    "test_an_intake_reservation_is_mapped_to_its_action_by_its_task"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the result_not_saved evidence carries no measurement",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__,\n                               'measurement': change_measurement(",
+     "new": "'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__,\n                               'measurement_dropped': change_measurement("
+    }
+   ],
+   "targets": [
+    "tests/test_change_measurement.py"
+   ],
+   "expect_failed": [
+    "test_a_screenshot_fix_whose_result_cannot_be_saved_still_carries_the_measurement"
    ]
   }
  ]

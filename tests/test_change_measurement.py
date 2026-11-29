@@ -21,9 +21,10 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from omni_prod import worker_tasks
-from omni_prod.owner_costs import summarize_usage
+from omni_prod.owner_costs import _intake_action, summarize_usage
+from omni_prod.product_spec import ProductSpec
 from omni_prod.provider_usage import ProviderUsage, ProviderUsageLedger
-from tests.test_m4_worker import ModHarness, RaisingRepairer
+from tests.test_m4_worker import EVOLVED_SPEC, ModHarness, RaisingRepairer
 
 
 def _usage(request_id, cost):
@@ -115,6 +116,36 @@ class ChangeMeasurementOnTheWorkerPath(unittest.TestCase):
         self.assertEqual((Decimal(m['provider_cost_usd']), m['account_id'], m['project_id']),
                          (Decimal('0.0040'), 'u1', 'tenant_abc'))
 
+    def test_a_screenshot_fix_whose_result_cannot_be_saved_still_carries_the_measurement(self):
+        # K1 path (result_not_saved): the completion the database refused ends the row FAILED with the reservation released;
+        # the cost the change really incurred stays on record, as on every other exit
+        from unittest import mock
+        h = _harness(category='change_request', spend='0.20', calls=1,
+                     ledger=ProviderUsageLedger([_usage('r1', Decimal('0.0090'))]))
+        outcome = SimpleNamespace(
+            kind='shot_fix', status='ready_for_review', billable=True, repair_rounds=0, gates=None,
+            assessment=SimpleNamespace(category='change_request', reason='screenshot fix'),
+            candidate_repository={'app.py': 'WORKING'}, candidate_spec=ProductSpec.from_dict(EVOLVED_SPEC),
+            to_evidence_dict=lambda: {'kind': 'shot_fix'})
+        calls = []
+        real_complete = h.jobs.complete
+
+        def complete(modification_id, **kw):
+            calls.append(kw)
+            if len(calls) == 1:
+                raise RuntimeError('the database refused the completion')
+            return real_complete(modification_id, **kw)
+        h.jobs.complete = complete
+        with mock.patch.object(worker_tasks, 'CandidateModificationEngine',
+                               lambda **kw: SimpleNamespace(propose=lambda **k: outcome)):
+            with self.assertRaises(RuntimeError):
+                h.run()
+        final = h.jobs.final
+        self.assertEqual(final['error_code'], 'result_not_saved')
+        m = final['evidence_json']['measurement']
+        self.assertEqual((m['action_type'], Decimal(m['provider_cost_usd']), m['account_id'], m['project_id']),
+                         ('screenshot_fix', Decimal('0.0090'), 'u1', 'tenant_abc'))
+
     def test_a_screenshot_fix_is_its_own_action_type(self):
         outcome = SimpleNamespace(kind='shot_fix', assessment=SimpleNamespace(category='change_request'))
         self.assertEqual(worker_tasks._measurement_action(outcome), 'screenshot_fix')
@@ -152,6 +183,20 @@ class UsageSummary(unittest.TestCase):
         (row,) = summarize_usage([self.act('a1', 'screenshot_fix', None)], days=30, now=self.NOW)['per_account_action']
         self.assertEqual((row['measured_actions'], row['unmeasured_actions']), (0, 1))
         self.assertIsNone(row['average_measured_cost_usd'])
+
+    def test_an_account_with_nothing_measured_has_no_measured_cost_not_a_zero(self):
+        (row,) = summarize_usage([self.act('a1', 'screenshot_fix', None)], days=30, now=self.NOW)['per_account_action']
+        self.assertIsNone(row['measured_cost_usd'])
+        (row,) = summarize_usage([self.act('a1', 'repair', Decimal('0'))], days=30, now=self.NOW)['per_account_action']
+        self.assertEqual(Decimal(row['measured_cost_usd']), 0)      # a measured true zero is still a number
+
+    def test_an_intake_reservation_is_mapped_to_its_action_by_its_task(self):
+        def row(task):
+            return ('ir_1', 'a1', 'p1', 'SETTLED', 'CONFIRMED', Decimal('0.002'), task, self.NOW)
+        self.assertEqual(_intake_action(row('screenshot_fix'))['action'], 'screenshot_fix')
+        self.assertEqual(_intake_action(row('direction_sketch'))['action'], 'direction_sketch')
+        self.assertEqual(_intake_action(row('conversation'))['action'], 'conversation_turn')
+        self.assertEqual(_intake_action(row(''))['action'], 'conversation_turn')
 
     def test_a_measured_true_zero_stays_a_measured_action(self):
         (row,) = summarize_usage([self.act('a1', 'repair', Decimal('0'))], days=30, now=self.NOW)['per_account_action']
