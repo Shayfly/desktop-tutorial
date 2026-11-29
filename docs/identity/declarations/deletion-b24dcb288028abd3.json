@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/facts.py",
+ "deleted_sha256": "cf8152546b7da4ec9bbe0d16a5b2866399c9f01507128b97794476b35b09a6a5",
+ "reason": "wh155: for_model's list of the facts the platform shows gains 'channels' (present only when the sheet holds channels, i.e. never with the flag off), and the FactSheet constructor call gains the three channel fields (empty with the flag off). The sheet, its to_dict and what the model sees equal main's with the flag off (tests/test_channels.py TheFlagOff pins their fingerprints); NC6.",
+ "pr": "582",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
