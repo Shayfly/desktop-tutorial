@@ -8,6 +8,11 @@ removes it. This tool:
                        where T is the time the latest migration landed in main (Michael 2026-11-11). "Data taken"
                        = the later of the branch's creation and its last reset -- a testable condition, never "looks
                        old". Only preview/* branches; their data is disposable test data.
+  * --check-schema-only  warehouse 110 (the owner 2026-11-29): a preview branch must hold no customer rows. The Neon
+                       integration creates them with init_source=parent-data (a copy of Production). Such a branch is
+                       reported red; with --apply it is deleted (its data is disposable)
+  * --create-schema-only REF   creates `preview/REF` from main as init_source=schema-only, empties public and applies the
+                       bootstrap (schema + migration records + reference rows, no customer rows)
   * always             alerts (::error, exit 1) when more than --alert-over preview branches remain
 
 Dry run unless --apply. Never touches a non-preview branch (main, backups), a protected or default branch, or the
@@ -50,6 +55,65 @@ def _call_json(base: str, method: str, path: str, token: str, body: dict):
             return r.status, (json.loads(raw) if raw else None)
     except urllib.error.HTTPError as e:
         return e.code, None
+
+
+SCHEMA_ONLY = 'schema-only'
+
+
+def holds_customer_data(branch: dict) -> bool:
+    """A preview branch is clean only when Neon says it was created schema-only. A missing or unknown init_source counts
+    as holding data (fail closed): the tool never guesses that a branch is empty."""
+    return branch.get('name', '').startswith(PREFIX) and branch.get('init_source') != SCHEMA_ONLY
+
+
+def creation_body(parent_id: str, name: str) -> dict:
+    return {'branch': {'name': name, 'parent_id': parent_id, 'init_source': SCHEMA_ONLY},
+            'endpoints': [{'type': 'read_write'}]}
+
+
+def create_schema_only(project: str, ref: str, branches: list[dict], token: str, bootstrap_sql: str,
+                       *, call_json=None, run_sql=None) -> tuple[str, str]:
+    """(result, branch name). result: 'exists' | 'created'. Raises RuntimeError, loudly, on anything unexpected.
+    The branch is emptied and bootstrapped ONLY if this call created it, Neon says it is schema-only, and
+    schema_migrations is empty in it -- so a branch that holds data is never wiped by mistake."""
+    call_json = call_json or _call_json
+    run_sql = run_sql or _psql
+    name = PREFIX + ref
+    if not ref or ref.startswith('/') or '..' in ref:
+        raise RuntimeError(f'refusing the branch ref {ref!r}')
+    if any(b.get('name') == name for b in branches):
+        return 'exists', name
+    mains = [b for b in branches if b.get('default') or b.get('primary')]
+    if len(mains) != 1:
+        raise RuntimeError(f'expected exactly one default branch, found {len(mains)}')
+    st, data = call_json(NEON, 'POST', f'/projects/{project}/branches', token, creation_body(mains[0]['id'], name))
+    if st not in (200, 201) or not data:
+        raise RuntimeError(f'creating {name} failed: HTTP {st}')
+    made = data.get('branch') or {}
+    if made.get('name') != name or made.get('init_source') != SCHEMA_ONLY or made.get('default') or made.get('primary'):
+        raise RuntimeError(f'{name}: Neon did not create a non-default schema-only branch '
+                           f'(init_source={made.get("init_source")!r}); not touching it')
+    uris = data.get('connection_uris') or []
+    if not uris:
+        raise RuntimeError(f'{name}: no connection uri in the creation response')
+    uri = uris[0]['connection_uri']
+    print(f'::add-mask::{uri}')
+    count = run_sql(uri, 'SELECT count(*) FROM schema_migrations').strip()
+    if count != '0':
+        raise RuntimeError(f'{name}: schema_migrations holds {count!r} rows, so this is not an empty schema-only branch; '
+                           'nothing was wiped')
+    run_sql(uri, 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;')
+    run_sql(uri, bootstrap_sql)
+    return 'created', name
+
+
+def _psql(uri: str, sql: str) -> str:
+    """Runs `sql` (stdin) with ON_ERROR_STOP; the connection uri is never printed."""
+    import subprocess
+    r = subprocess.run(['psql', uri, '-v', 'ON_ERROR_STOP=1', '-tA'], input=sql, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError('psql failed: ' + (r.stderr.strip().splitlines() or ['?'])[-1][:200].replace(uri, '***'))
+    return r.stdout
 
 
 def neon_branches(project: str, token: str) -> list[dict]:
@@ -122,6 +186,8 @@ def needs_reset(branches: list[dict], migration_at: dt.datetime, now: dt.datetim
     for b in branches:
         if not b.get('name', '').startswith(PREFIX) or b.get('protected') or b.get('default') or b.get('primary'):
             continue
+        if b.get('init_source') == SCHEMA_ONLY:
+            continue        # a reset restores the PARENT's rows: it would put Production's data back (warehouse 110)
         if not b.get('parent_id') or data_taken_at(b) >= migration_at:
             continue
         last = _ts(b.get('last_reset_at'))
@@ -157,6 +223,9 @@ def main(argv=None) -> int:
     ap.add_argument('--min-age-hours', type=float, default=1.0)
     ap.add_argument('--alert-over', type=int, default=50)
     ap.add_argument('--reset-before', help='ISO time the latest migration landed in main')
+    ap.add_argument('--check-schema-only', action='store_true',
+                    help='report (red) every preview branch that holds a copy of Production data; --apply deletes it')
+    ap.add_argument('--create-schema-only', metavar='REF', help='create preview/REF as a schema-only branch (if missing)')
     ap.add_argument('--reset-only', action='store_true', help='apply the reset rule and stop (no pruning, no alert)')
     a = ap.parse_args(argv)
     neon_key, gh_token = os.environ.get('NEON_API_KEY', ''), os.environ.get('GH_TOKEN', '')
@@ -164,6 +233,31 @@ def main(argv=None) -> int:
         print('::error title=neon::NEON_API_KEY is not set (repository secret)')
         return 2
     branches = neon_branches(a.project, neon_key)
+    if a.create_schema_only:
+        import pathlib
+        boot = pathlib.Path(__file__).resolve().parents[1] / 'infra/staging/bootstrap_neon_empty.sql'
+        try:
+            result, name = create_schema_only(a.project, a.create_schema_only, branches, neon_key,
+                                              boot.read_text(encoding='utf-8'))
+        except RuntimeError as exc:
+            print(f'::error title=schema-only branch::{exc}')
+            return 1
+        print(f'::notice title=schema-only branch::{name} {result}')
+        return 0
+    if a.check_schema_only:
+        failed = 0
+        dirty = [b for b in branches if holds_customer_data(b) and not (b.get('protected') or b.get('default') or b.get('primary'))]
+        for b in dirty:
+            if a.apply:
+                st, _ = _call(NEON, 'DELETE', f'/projects/{a.project}/branches/{b["id"]}', neon_key)
+                level, word = ('notice', 'deleted') if st in (200, 202) else ('error', 'not deleted')
+                failed += st not in (200, 202)
+                print(f'::{level} title=customer data in preview::{word} {b["name"]} (init_source={b.get("init_source")!r}) HTTP {st}')
+            else:
+                print(f'::error title=customer data in preview::{b["name"]} holds a copy of Production '
+                      f'(init_source={b.get("init_source")!r})')
+        print(f'::notice title=schema-only summary::{len(dirty)} preview branches hold production data')
+        return 1 if (dirty and not a.apply) or failed else 0
     if a.reset_before:
         if a.reset_before == 'latest':           # read from git, never written down
             import pathlib
