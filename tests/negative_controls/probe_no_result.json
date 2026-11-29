@@ -109,6 +109,23 @@
     "test_a_chromium_that_cannot_launch_leaves_a_crash_line_on_stderr",
     "test_the_first_launch_fails_the_second_works_through_the_real_probe"
    ]
+  },
+  {
+   "id": "NC7",
+   "what": "the real-probe crash tests drop out of the CI job that runs them (a job that runs another file, and so cannot fail on a crash line that is not said)",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "--junitxml=probe-crash.xml tests/test_browser_probe_crash_real.py",
+     "new": "--junitxml=probe-crash.xml tests/test_browser_probe.py"
+    }
+   ],
+   "targets": [
+    "tests/test_probe_crash_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_job_runs_the_real_process_tests_and_a_skip_fails_it"
+   ]
   }
  ]
 }

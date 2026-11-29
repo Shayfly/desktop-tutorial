@@ -53,19 +53,12 @@ jobs:
           python -m pytest -q -rs --junitxml=browser.xml tests/test_section_library.py
           tests/test_section_library_conformance.py tests/test_site_content_engine.py tests/test_library_cookie_banner.py
           tests/test_font_pairs_load.py tests/test_font_pair_on_the_real_chain.py
-      - name: Browser probe crash tests (real process)
-        timeout-minutes: 3
-        # 2026-11-29 (#592): these two tests run the real probe process (about 16 s). They were first added to the step above, which
-        # already takes 199-211 s of its 240 s limit; that run was cut at the limit (253 s). The retry itself costs nothing here
-        # (the test stubs its pause). The step above keeps its 4 minutes and its file list; this one has its own limit and report.
-        if: always()
-        run: python -m pytest -q -rs --junitxml=browser-probe.xml tests/test_browser_probe_crash_real.py
       - name: No test may be skipped
         if: always()
         run: |
           python - <<'PY'
           import sys, xml.etree.ElementTree as ET
-          cases = [c for f in ('browser.xml', 'browser-probe.xml') for c in ET.parse(f).getroot().iter('testcase')]
+          cases = list(ET.parse('browser.xml').getroot().iter('testcase'))
           skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
           failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
                     if c.find('failure') is not None or c.find('error') is not None]
@@ -103,9 +96,7 @@ jobs:
           # 2026-11-26: test_visual_qa now takes a free port per page (_free_port), so the spec runs on the step's 2 workers again
           # (NC_JOBS=1 made this step slower; #545's run timed out at the 13-minute step limit).
           NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen; d=$?
-          # 2026-11-29: the probe's crash line and its retry run the real PROBE with a Chromium that cannot launch (NC6 only)
-          NC_SCOPE=declared python scripts/run_negative_controls.py probe_no_result; e=$?
-          c=$(( c | d | e ))
+          c=$(( c | d ))
           b=$(( b | c ))
           exit $(( a | b ))
 
@@ -481,3 +472,60 @@ jobs:
           NC_ENV: browser
           NC_JOBS: "2"
         run: NC_SCOPE=declared python scripts/run_negative_controls.py rtl_verify
+
+  # The real browser probe process (#592, 2026-11-29): tests/test_browser_probe_crash_real.py runs the real PROBE with a
+  # Chromium that cannot launch, and with one that works after a failed first launch (about 16 s locally), and the probe's
+  # browser-only control NC6 kills its crash line. A job of its own: the 'Browser tests' step of browser-python took 199 s and
+  # 211 s of its 240 s on two runs without this change, and with the file added it was cut at its limit (253 s, job
+  # 141319100870); browser-python's step limits already fill its 34-minute cap (tests/test_ci_browser_python.py).
+  probe-crash:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the probe crash tests cannot run"
+          exit 1
+      - name: Probe crash tests
+        timeout-minutes: 4
+        run: python -m pytest -q -rs --junitxml=probe-crash.xml tests/test_browser_probe_crash_real.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('probe-crash.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=probe-crash::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      - name: Negative controls (browser)
+        if: always()
+        timeout-minutes: 5
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "1"
+        run: python scripts/run_negative_controls.py probe_no_result
