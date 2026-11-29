@@ -20,10 +20,20 @@ _GENERIC_KEY = re.compile(r'\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b')               
 _GOOGLE_KEY = re.compile(r'AIza[0-9A-Za-z_-]{20,}')                                       # Gemini / Google API keys
 _PROVIDER_TOKEN = re.compile(r'\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b'
                              r'|\br8_[A-Za-z0-9]{20,}\b')                                 # GitHub, Replicate
+_PEM = re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----|.*\Z)', re.DOTALL)  # cut text: to the end
+_JWT = re.compile(r'\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*')
+_AWS_KEY = re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b')
+_COOKIE = re.compile(r'(?i)\b((?:set-)?cookie:\s*)[^\r\n]+')
+_AUTH_OTHER = re.compile(r'(?i)(authorization:\s*(?:basic|digest|token|negotiate)\s+)[^\s]+')
 
 
 def redact(text: str) -> str:
     out = text or ''
+    out = _PEM.sub('[REDACTED]', out)
+    out = _COOKIE.sub(lambda m: m.group(1) + '[REDACTED]', out)
+    out = _AUTH_OTHER.sub(lambda m: m.group(1) + '[REDACTED]', out)
+    out = _JWT.sub('[REDACTED]', out)
+    out = _AWS_KEY.sub('[REDACTED]', out)
     out = _BEARER.sub(lambda m: m.group(1) + '[REDACTED]', out)
     out = _NAMED.sub(lambda m: m.group(1) + '[REDACTED]', out)
     out = _PGURL.sub(lambda m: m.group(1) + '[REDACTED]' + m.group(3), out)

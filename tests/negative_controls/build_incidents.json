@@ -1,0 +1,664 @@
+{
+ "pr": "build-incidents-156",
+ "sha256": [
+  "tests/test_build_incidents.py",
+  "tests/test_build_incidents_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an unknown OMNI_BUILD_INCIDENTS value is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    if mode not in MODES:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_unset_is_off_and_unknown_value_raises",
+    "test_the_worker_refuses_to_start_on_a_wrong_flag"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a secret planted in the error text reaches the record and the issue",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    out = redact(str(text or ''))\n",
+     "new": "    out = str(text or '')  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_planted_secrets_and_personal_data_never_reach_the_record_or_the_issue",
+    "test_a_key_block_over_many_lines_jwt_aws_cookie_and_auth_headers_never_reach_the_lines"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an e-mail address in the error text reaches the record",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    out = _EMAIL.sub('[email]', out)\n",
+     "new": "    out = out  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_planted_secrets_and_personal_data_never_reach_the_record_or_the_issue"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an account id inside an error line reaches the record",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    out = _ACCOUNT.sub('[account]', out)\n",
+     "new": "    out = out  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_planted_secrets_and_personal_data_never_reach_the_record_or_the_issue"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the account id is written in the clear",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    return 'acct_' + hashlib.sha256(f'{salt}:{user_id}'.encode('utf-8')).hexdigest()[:16]\n",
+     "new": "    return user_id  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_record_has_the_fields_and_is_stored_in_the_build",
+    "test_planted_secrets_and_personal_data_never_reach_the_record_or_the_issue",
+    "test_same_account_same_hash_and_another_account_another"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a repeat failure opens a second issue instead of a comment",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "send_issue(record, store.known_issue(record['signature']), config, transport)",
+     "new": "send_issue(record, None, config, transport)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_repeat_failure_comments_on_the_first_issue_and_a_new_one_opens_a_second",
+    "test_a_closed_issue_is_not_commented_on",
+    "test_at_most_n_new_issues_per_hour_then_record_only_and_logged"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "numbers in the error text make every occurrence a new signature",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    text = _NUMBER.sub('#', text)\n",
+     "new": "    text = text  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_repeat_failure_comments_on_the_first_issue_and_a_new_one_opens_a_second"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the layer is not part of the signature",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "hashlib.sha256(f'{code}|{gate}|{normalize(lines)}'",
+     "new": "hashlib.sha256(f'{code}||{normalize(lines)}'"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_the_code_and_the_layer_are_part_of_the_signature"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "customer text can close the code fence and speak as the issue",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    return '`' * max(3, longest + 1)\n",
+     "new": "    return '`' * 3  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_it_is_quoted_inside_a_fence_it_cannot_close_and_the_title_carries_none_of_it"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the title carries the customer text",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    return f\"[{LABEL}] {record['error_code']} {record['gate'] or '-'} {record['signature'][:8]}\"",
+     "new": "    return f\"[{LABEL}] {record['error_lines'][0]}\""
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_it_is_quoted_inside_a_fence_it_cannot_close_and_the_title_carries_none_of_it"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the flag off still reads the database",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    if config.mode == 'off':\n        return None\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n        return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_off_touches_nothing"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the customer's own gap opens an issue",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "        if config.mode == 'issue' and record['defect']:\n",
+     "new": "        if config.mode == 'issue':  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_gap_is_recorded_and_never_an_issue"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a GitHub failure is swallowed without a trace in the record",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "                record['issue'] = {'state': 'not_opened', 'reason': scrub(f'{type(exc).__name__}: {exc}')[:200]}\n",
+     "new": "                raise  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_github_failing_is_logged_stored_and_does_not_raise"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the worker never reports a failed build",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                report_failed_build(build_id, PostgresIncidentStore(_v28_pool))\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_run_reports_its_build_and_still_raises",
+    "test_a_run_that_ends_without_error_is_also_checked_for_a_failed_row",
+    "test_a_broken_hook_never_replaces_the_builds_own_error"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a stale worker reports the build another worker owns",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if not stale:\n            try:        # warehouse 156",
+     "new": "        if True:  # NEGATIVE CONTROL\n            try:        # warehouse 156"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_stale_worker_reports_nothing"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a broken incident hook replaces the build's own error",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            except Exception:\n                logging.getLogger(__name__).error('BUILD_INCIDENT_FAILED",
+     "new": "            except ZeroDivisionError:  # NEGATIVE CONTROL\n                logging.getLogger(__name__).error('BUILD_INCIDENT_FAILED"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_broken_hook_never_replaces_the_builds_own_error"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the worker starts with a wrong flag value",
+   "mutations": [
+    {
+     "file": "omni_prod/worker.py",
+     "old": "    build_incidents_config()                      # warehouse 156: a wrong OMNI_BUILD_INCIDENTS stops the worker, loudly\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_refuses_to_start_on_a_wrong_flag"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "two workers failing the same way at once both open an issue",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "conn.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', ('build-incident:' + sig,))",
+     "new": "conn.execute('SELECT hashtext(%s)', ('build-incident:' + sig,))"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents_pg.py"
+   ],
+   "expect_failed": [
+    "test_two_workers_failing_the_same_way_at_once_open_one_issue"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the incident overwrites the evidence the build already holds",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "\"UPDATE build_jobs SET evidence_json = COALESCE(evidence_json, '{}'::jsonb) || \"",
+     "new": "\"UPDATE build_jobs SET evidence_json = '{}'::jsonb || \""
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents_pg.py"
+   ],
+   "expect_failed": [
+    "test_record_is_merged_into_the_evidence_and_a_repeat_comments_on_the_first_issue"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a repeat failure is not found through the database",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "\"WHERE evidence_json -> 'build_incident' ->> 'signature' = %s \"",
+     "new": "\"WHERE evidence_json -> 'build_incident' ->> 'signature' = %s AND false \""
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents_pg.py"
+   ],
+   "expect_failed": [
+    "test_record_is_merged_into_the_evidence_and_a_repeat_comments_on_the_first_issue",
+    "test_two_workers_failing_the_same_way_at_once_open_one_issue"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the customer API returns the incident (repo, issue number, commit, error lines)",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_views.py",
+     "old": "    'build_incident',     # warehouse 156",
+     "new": "    # warehouse 156"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_the_customer_api_evidence_drops_the_incident"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a public repository is posted to",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    if not repository_is_private(config, transport):\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_public_or_unknown_repository_is_never_posted_to",
+    "test_the_visibility_is_read_once_per_process"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "an unknown visibility counts as private",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "        return body['private']\n    return False\n",
+     "new": "        return body['private']\n    return True  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_public_or_unknown_repository_is_never_posted_to"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the visibility is read on every failure",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    if config.repo in _VISIBILITY:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_the_visibility_is_read_once_per_process"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the hourly cap never reached",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": ">= config.max_per_hour:",
+     "new": ">= 10 ** 9:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_at_most_n_new_issues_per_hour_then_record_only_and_logged"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a closed issue is commented on",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "        if body.get('state') != 'open':\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_closed_issue_is_not_commented_on"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a duplicate save still sends",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "        if not store.save(build_id, record):",
+     "new": "        store.save(build_id, record)\n        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_save_that_finds_the_build_already_recorded_sends_nothing"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the message is cut into lines before it is scrubbed (a key block leaks)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "line.strip() for line in scrub(message).splitlines()]",
+     "new": "scrub(line).strip() for line in str(message or '').splitlines()]"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_key_block_over_many_lines_jwt_aws_cookie_and_auth_headers_never_reach_the_lines"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "issue mode runs on the salt in the source",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    if not str(env.get('OMNI_BUILD_INCIDENTS_SALT', '') or '').strip():\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_issue_needs_a_salt_of_its_own_and_a_sane_cap"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the cap value is not validated",
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "    if not raw.isdigit() or int(raw) < 1:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_issue_needs_a_salt_of_its_own_and_a_sane_cap"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a private key block is not redacted",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    out = _PEM.sub('[REDACTED]', out)\n",
+     "new": "    out = out  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_key_block_over_many_lines_jwt_aws_cookie_and_auth_headers_never_reach_the_lines"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a JWT is not redacted",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    out = _JWT.sub('[REDACTED]', out)\n",
+     "new": "    out = out  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_key_block_over_many_lines_jwt_aws_cookie_and_auth_headers_never_reach_the_lines"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "an AWS key id is not redacted",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    out = _AWS_KEY.sub('[REDACTED]', out)\n",
+     "new": "    out = out  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_key_block_over_many_lines_jwt_aws_cookie_and_auth_headers_never_reach_the_lines"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a cookie header is not redacted",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    out = _COOKIE.sub(lambda m: m.group(1) + '[REDACTED]', out)\n",
+     "new": "    out = out  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_key_block_over_many_lines_jwt_aws_cookie_and_auth_headers_never_reach_the_lines"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "a Basic authorization header is not redacted",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    out = _AUTH_OTHER.sub(lambda m: m.group(1) + '[REDACTED]', out)\n",
+     "new": "    out = out  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_a_key_block_over_many_lines_jwt_aws_cookie_and_auth_headers_never_reach_the_lines"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the hourly count is always zero",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "\"SELECT count(*) FROM build_jobs WHERE evidence_json",
+     "new": "\"SELECT 0 * count(*) FROM build_jobs WHERE evidence_json"
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_hourly_cap_counts_new_issues_in_the_database"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "the issue is not written back to the record",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/build_incidents.py",
+     "old": "WHERE id = %s AND evidence_json ? 'build_incident'\"",
+     "new": "WHERE id = %s AND false\""
+    }
+   ],
+   "targets": [
+    "tests/test_build_incidents_pg.py"
+   ],
+   "expect_failed": [
+    "test_record_is_merged_into_the_evidence_and_a_repeat_comments_on_the_first_issue",
+    "test_the_hourly_cap_counts_new_issues_in_the_database"
+   ]
+  }
+ ]
+}
