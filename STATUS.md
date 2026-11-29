@@ -15,6 +15,54 @@
   Not verified live: no failed change from production was read. "Deep provider" (the owner's phrase, S6) is not in the code or its
   history; it was not traced. Browser-only controls NCB1-NCB3 and the screen tests run in the new `modification-screen` job of
   `browser-python.yml` (browser-python's cap is unchanged).
+# 2026-11-28 — Warehouse 127, acceptance 6: every business with a domain gets a legal page, and the build fails without it (Claude Code; PR #568, branch `claude/practical-hopper-oi3qj2-wh127`; pre-merge review fixes of both reviews applied; CI on the exact head SHA not yet seen)
+
+- **What remained of 127:** slices 1-4 (#500) and acceptance 5 were built. Acceptance 6 was the one left: "a legal page per domain,
+  derived from its legal section" (DECISIONS 13, 2026-11-22: only what the platform knows, "this is not legal advice" in plain
+  language, nothing invented). The owner's release of the whole warehouse on 2026-11-27 (inbox/004) is the authority.
+- **Root cause of the gap:** a site had no legal page at all, and nothing noticed. A domain's section 7 was prose for people.
+- **Decision on the review (the owner's, 2026-11-28):** the domain files' "questions for your lawyer" are for the BUSINESS OWNER, not
+  for site visitors. They are not on `public/legal.html`. They live in `content/legal.json` (`owner_questions`, which the fixed
+  server does not serve: `tests/test_domain_legal_127.py::TheFixedServerServesIt` runs the real `APP_PY` against it) and in the
+  build evidence (`legal.owner_questions`, `legal.questions_on_public_page: false`), always with the disclaimer of the domain files:
+  the author is not a lawyer and read no statute, nothing was checked against any law.
+- **Implemented:** `omni_prod/domain_registry.py` parses section 7 into groups of questions (a file without `Applies almost
+  everywhere` or `Israel`, or with an empty group, fails naming the domain and the group). `omni_prod/site_content/legal.py` writes
+  `public/legal.html` (what the site collects, read off the rendered home page: the form's fields, the cookie window, the fonts
+  loaded from Google; who is responsible; what gate G3 checked, or that it did not run; "זה לא ייעוץ משפטי" first) and
+  `content/legal.json`. `section_library.legal_page` renders it. The footer links to it only when the content names one. The fixed
+  server serves `/legal.html` only; the fixed test checks page and link go together; `SiteParityExecutor` fails the build
+  (`gate-SITE_LEGAL`, every mode) on a missing page, a missing line, a public page that shows an owner's question, a data file
+  without them or their disclaimer, a missing link, or data of another domain. `gate-SITE_LEGAL` has an owner (`platform`,
+  `site_content/owners.py`) and customer words in three languages (`gate_words.py`). The part ledger claims the files, the renderer
+  version covers the legal text.
+- **Review fixes (what changed), first review:** B1 the questions left the public page and carry the disclaimer; I1 owner and
+  words for `gate-SITE_LEGAL`; I2 the "no company number" sentence is gone; I3 Google Fonts and the form's fields are read from the
+  page; I6 the false "can be changed" claim and `editable` are gone; N1 `route.script` is passed on; N6 no English headings.
+- **Review fixes, second review (2026-11-28):**
+  K1 root cause: `SiteParityExecutor.execute` returned the inner chain's failure before it looked at the legal page, so any failed
+  earlier stage (here `BROWSER_UNVERIFIED` on a CI runner, run 46195507785) hid `gate-SITE_LEGAL` and the chain test that proves the
+  gate depended on the browser probe. The legal check reads the repository only; it is now reported beside the earlier failure.
+  I-A the public notice no longer advises the owner ("draft, worth a lawyer's reading" is `owner_questions.note`, owner side); the
+  page speaks of "this site", not "we checked". I-B the page says that pressing send hands name, phone, topic and message to WhatsApp
+  (Meta) in the link, with or without JavaScript. I-C the accessibility claim is made only when G3 is in block mode (the build is not
+  delivered otherwise); warn and off claim nothing. I-D the business owner sees the questions in the build's evidence panel
+  (`omni_prod/assets/app.js`, `legalQuestionsRows`): collapsed, with the disclaimer, he/en/ar title; never on the published site.
+  I-E the review spares `public/legal.html` only if the repository's text has the sha256 the build's own library route recorded
+  (`core.site_legal_written` -> `context['engine_written']`); nothing is read from the repository's files, so a forged data file
+  hides nothing. N-a the committed empty `font-range-notices.txt` is deleted. N-b the form fields are named by the labels the visitor
+  sees. N-c the customer words of `gate-SITE_LEGAL` say it is ours to fix, not "try again". N-d the counts in the self-record are
+  corrected. Third round: the `legal-chain` controls step runs with `NC_JOBS: "1"` (two parallel browser builds on a small runner were the likely cause of the probe flake); chain controls NC3 and NC4 now target a generator-only test that needs no browser, NC1 and NC2 one chain test each; `findings()` also flags `public/legal.html` when its sha differs from the route's record (`core.site_legal_written`). I-F the weakening record of `tests/test_domain_legal_chain_127.py` (this PR's own) names the `legal-chain` job.
+- **Not covered (I4), precisely:** a brief that goes to the LEGACY route (the content-route flag off, an account not listed, not
+  content-only, not Hebrew, plan-governed, an uploaded logo, an approved window the library does not render, or a category with no
+  domain file) gets NO legal page and NO `gate-SITE_LEGAL`. The legal page and its gate exist on the content route only
+  (`site_content.Route.domain is not None`). For the legacy route the evidence says nothing about a legal page.
+- **Not done, said:** (1) a Hebrew version of the owner's questions: they stay in English as the domain files wrote them, now in the
+  owner's file only. (2) "The owner can edit the page" (DECISIONS 13): no editing path exists; the claim was removed from the data
+  file. (3) The page is written for a Hebrew page (Israel); another script raises `LegalNotBuilt`. (4) A business whose category has
+  no domain file (alcohol, catering, digital marketing, furniture and interior, jewelry, moving, vets) gets no legal page, and the
+  evidence says so. (5) Acceptance 5's "replace a dead reference" stays a person's act. (6) The work order's "a sample page for each
+  of the 30 domains" is not built (a paid model call each). (7) Not run in production. (8) N3 (record order) left as is.
 # 2026-11-28 — RTL verification gate: the pre-merge review of #580 fixed (Claude Code; branch `claude/practical-hopper-oi3qj2-wh150`, warehouse item 150)
 
 - **Root cause (B1):** the gate loaded the page as a string (`set_content`) with every request blocked, so a linked stylesheet or
