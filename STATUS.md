@@ -1,3 +1,20 @@
+# 2026-11-28 — Failed change requests in the customer's words, review fixes of #574 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh70`)
+
+- **Root cause of the review findings:** the first fix reused the BUILD's sentences for a failed CHANGE ("The site was built and
+  saved ...", "try again"), false for a change (the candidate is stored only at READY_FOR_REVIEW, `worker_tasks.py`; the live
+  site is untouched); the unchanged free repair was written with no code and no message; the screen was guarded by a source regex.
+- **Implemented, verified locally:** S1 own words for changes (`modErrCodes`, he/en/ar, plus "the site stayed as it was";
+  a rights failure says edit the request); S2 `no_change_produced` written by the worker (billing untouched); S3
+  `tests/test_modification_failure_screen.py` executes `renderMod` in Chromium for a customer and for `is_founder === true`;
+  S4 the unknown-code console line is logged once per code and the comment says what it is; S5 `NEEDS_CLARIFICATION` /
+  `CONFLICT` show fixed words, the classifier's free-text reason (autonomous_agents `_CHANGE_SYSTEM` puts no wording rule on it)
+  is the owner's block; the visual editor (`visual-edit.js`) used the same raw text and now shares `modOutcomeView`.
+- **Correction of the earlier claim:** the customer is NOT told in the console or anywhere that a code lacks words; the console is
+  the customer's own browser. Nothing reaches us from it.
+- **Not implemented:** client-error reporting (no endpoint; a code without words is seen only if someone opens the console).
+  Not verified live: no failed change from production was read. "Deep provider" (the owner's phrase, S6) is not in the code or its
+  history; it was not traced. Browser-only controls NCB1-NCB3 and the screen tests run in the new `modification-screen` job of
+  `browser-python.yml` (browser-python's cap is unchanged).
 # 2026-11-28 — Warehouse 127, acceptance 6: every business with a domain gets a legal page, and the build fails without it (Claude Code; PR #568, branch `claude/practical-hopper-oi3qj2-wh127`; pre-merge review fixes of both reviews applied; CI on the exact head SHA not yet seen)
 
 - **What remained of 127:** slices 1-4 (#500) and acceptance 5 were built. Acceptance 6 was the one left: "a legal page per domain,
@@ -5125,3 +5142,32 @@ The owner's decisions (inbox/003, PR #550): the first sketch of a project is on 
 - **Slice 5, a further sketch.** `price_ack`, one credit held with the claim in one transaction, settled with the call's real cost or given back, a reconciler in the janitor. `tests/test_direction_sketch_funding_pg.py` 19 passed; controls `direction_sketch_funding` 12 of 12.
 
 **Not verified / not done:** the 60 seconds on a live server (the browser test's server is a mock; the latency of the words' own model call is an estimate from the conversation's calls, 5 to 8 s); migration 049 is NOT applied to production (the owner's approval is asked first); CI on the new heads; the full suite (run by the main session); a rehearsal on the worker; the dark and light variants of every palette (slice 6, warehouse 125).
+
+
+## 2026-11-28 -- WH-124 shot fix: fixes for the pre-merge review of ebd09fd (Claude Code, branch claude/practical-hopper-oi3qj2-wh124, PR #567)
+
+**Implemented and verified locally (PostgreSQL 16 started here, throw-away database; the paid vision call is NOT run, OMNI_SHOT_FIX stays off):**
+- **B1 (security, live with the flag off).** A customer could post a followup holding `[shot-fix edits v1]` and their own JSON edits: the engine applied them with no model and none of the checks of `answer_edits`. Now the followup of a stored fix is a REFERENCE (`[shot-fix ref v1]<project id>:<fingerprint>`), never the edits. The worker looks the record up (`worker_tasks.shot_record_lookup`) by owner, project key (recomputed from owner and project id) and source version, and the engine re-runs `answer_edits` on the stored edits (`shot_fix.verified_fix`) and checks the fingerprint. The routes refuse the mark anywhere in customer text (422 `foreign_mark`, words in three languages), the old inline form is never applied, and the engine honours OMNI_SHOT_FIX (off: no exact path; an unknown value raises). **The worker host needs OMNI_SHOT_FIX=on too**, or an apply is a failed candidate that says so.
+- **I1.** Both screenshot routes send `shot_fix.customer_record` (an allowlist): no model, cost state, reservation id, reader, edits or error text. The stored record keeps the truth; details go through `secret_redaction.redact`.
+- **I2.** The screen sends the version its preview shows (`version_id`); the route refuses (409 `version_not_current`, 404 for another project's version) before anything is stored or paid for. No id sent: the build's own version, which must still be the latest. `tests/tenant_isolation_routes.json` declares the new id.
+- **I3, S1.** A truncated file is a refusal in words (422 `image_unreadable`), not a 500. A pixel cap of 16,000,000 (phone 3.6 MP, 4K window 8.3 MP, 5K display 14.7 MP) is checked from the header before decoding (the 8000x8000 PNG of 264 KB took 1.8 s and +294 MB; now refused, 413); JPEG uses `draft`. The upload route is in `rate_limits.ROUTES` (30 an hour per account, 120 per address): config only, no migration, but the route now depends on migration 047 being applied in production like sign-in (the limiter fails closed with 503 without it).
+- **S3.** A project whose reads are used up says so (`cap`, no price, no "in a few minutes"); the daily cap has its own words; released-by-policy is `not_connected`.
+- **Nits.** `prompt_rule()` is in the model's instruction; a finding with a platform word is replaced by a generic sentence; a failure to read a reservation back, or any other failure of the reading, is recorded on the model-call line with its reservation id, never as skipped.
+
+**Evidence:** tests/test_shot_fix.py, tests/test_shot_fix_pg.py, tests/test_shot_fix_routes_pg.py (12 on real PostgreSQL), tests/test_rate_limits.py, tenant isolation (registry 1041, pg 799). Controls: shot_fix_124 29/29, shot_fix_pg_124 15/15 (real PostgreSQL), rate_limits and the 60 other specs touching changed files pass; tenant_isolation 12/12. pipeline_identity unchanged (fd3a45bf...).
+
+**Not built (plain):** S2, the edit scope bound to the marked component (region marking). Today the scope of a fix is bounded by FILE (web sources shown to the model), SIZE (at most 6 blocks, old 1,500 / new 3,000 characters) and SHARE (an edit replacing 60% of a file is refused), NOT by component: a fix can change any part of a file it names. Not run here: the browser tests other than tests/shot_fix_browser.cjs (left to CI); the paid vision model.
+
+
+## 2026-11-28 -- WH-124 shot fix: fixes for the second review of 51591f5 (Claude Code, PR #567)
+
+**Implemented and verified locally (PostgreSQL 16, throw-away database; the paid vision call is NOT run):**
+- **K1 (blocking).** A screenshot fix was classified `visual_fix`; `modification_requests.classification` allows only the four categories of the change policy, so `jobs.complete` raised after the reservation was settled and the row stayed RUNNING. Now `change_request` (kind `shot_fix` in the evidence); the worker writes the result before settling or releasing, and a refused completion ends the row FAILED (`result_not_saved`) with the reservation released. Tested on the REAL `_run_modification_job` with real PostgreSQL (applied, rejected by our gates, flag off, a refused completion).
+- **I-a.** A fix our own gates rejected is not billed; an applied one is billed as a change request. No pricing code touched.
+- **I-b.** The apply route refuses with the flag off before admission (409 `shot_fix_off`, words in he/en/ar); the reservation worker releases a screenshot read when its own host has the flag off. The worker host needs OMNI_SHOT_FIX=on.
+- **I-c.** The tenant matrix probe now names a version of a finished build and probes the caller's own project with another account's version.
+- **N1-N7.** Every image is decoded before anything is stored or paid for; Pillow's size is checked against the header's; the composed-followup mark check has a test; a refused fix reaches the customer as words (the stored value is a code); the model edits the page's own front-end files only (no api/, server/, scripts/, functions/, *.config.*, dotfiles).
+
+**CI of 51591f5:** `negative-controls (2)` (run 46196420888) was cancelled at its 18-minute step limit, not on a stale expectation. The new unit tests are in `tests/test_shot_fix_review.py` (3 s against 8 s) so that their controls are cheap; the number of controls of this PR is 35 + 23.
+
+**Not built:** S2 (edit scope bound to the marked component): the scope is bounded by file, size and share, not by component. Browser tests: only `tests/shot_fix_browser.cjs` ran locally.
