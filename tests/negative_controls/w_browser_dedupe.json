@@ -1,0 +1,130 @@
+{
+  "pr": "w-browser-dedupe",
+  "sha256": [
+    "tests/test_w_browser_dedupe.py",
+    "scripts/browser_job_modules.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "W also leaves out test_a2_collect, a module no browser job runs: its coverage is lost",
+      "mutations": [
+        {
+          "file": "tests/test_m4_acceptance.py",
+          "old": "_W_LEFT_TO_BROWSER_JOBS = set(browser_job_modules.proven_modules())",
+          "new": "_W_LEFT_TO_BROWSER_JOBS = set(browser_job_modules.proven_modules()) | {'tests.test_a2_collect'}  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_w_browser_dedupe.py"
+      ],
+      "expect_failed": [
+        "test_W_leaves_out_only_modules_a_browser_job_proves",
+        "test_every_other_module_still_runs_in_W",
+        "test_a_module_that_uses_playwright_but_no_browser_job_runs_stays_in_W"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "a job whose skip guard does not run always() still proves its modules",
+      "mutations": [
+        {
+          "file": "scripts/browser_job_modules.py",
+          "old": "step.get('if') == 'always()' and not step.get('continue-on-error')",
+          "new": "not step.get('continue-on-error')"
+        }
+      ],
+      "targets": [
+        "tests/test_w_browser_dedupe.py"
+      ],
+      "expect_failed": [
+        "test_a_guard_that_does_not_run_always_proves_nothing"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "a guard that does not fail on a skipped test still proves its modules",
+      "mutations": [
+        {
+          "file": "scripts/browser_job_modules.py",
+          "old": "sys\\.exit\\(1 if skipped or failed or [^)]*not cases",
+          "new": "sys\\.exit\\(1 if [^)]*not cases"
+        }
+      ],
+      "targets": [
+        "tests/test_w_browser_dedupe.py"
+      ],
+      "expect_failed": [
+        "test_a_guard_that_does_not_fail_on_a_skip_proves_nothing"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "a pytest step that names one test of a file (::) proves the whole file",
+      "mutations": [
+        {
+          "file": "scripts/browser_job_modules.py",
+          "old": "\\.py$')\n",
+          "new": "\\.py')\n"
+        }
+      ],
+      "targets": [
+        "tests/test_w_browser_dedupe.py"
+      ],
+      "expect_failed": [
+        "test_a_pytest_step_that_selects_part_of_the_file_proves_nothing"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "a pytest step that may fail (continue-on-error) proves its modules",
+      "mutations": [
+        {
+          "file": "scripts/browser_job_modules.py",
+          "old": "return 'if' not in step and not step.get('continue-on-error')",
+          "new": "return 'if' not in step"
+        }
+      ],
+      "targets": [
+        "tests/test_w_browser_dedupe.py"
+      ],
+      "expect_failed": [
+        "test_a_pytest_step_that_may_fail_or_is_conditional_proves_nothing"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "a job that installs no Chromium proves its modules",
+      "mutations": [
+        {
+          "file": "scripts/browser_job_modules.py",
+          "old": "if 'if' in job or not any('playwright install' in str(s.get('run', '')) for s in steps):",
+          "new": "if 'if' in job:"
+        }
+      ],
+      "targets": [
+        "tests/test_w_browser_dedupe.py"
+      ],
+      "expect_failed": [
+        "test_a_job_without_chromium_or_that_is_conditional_proves_nothing"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "a workflow that does not run on every pull request still proves its modules",
+      "mutations": [
+        {
+          "file": "scripts/browser_job_modules.py",
+          "old": "def _runs_on_every_pull_request(wf: dict) -> bool:\n",
+          "new": "def _runs_on_every_pull_request(wf: dict) -> bool:\n    return True\n"
+        }
+      ],
+      "targets": [
+        "tests/test_w_browser_dedupe.py"
+      ],
+      "expect_failed": [
+        "test_a_workflow_that_does_not_run_on_every_pull_request_proves_nothing"
+      ]
+    }
+  ]
+}
