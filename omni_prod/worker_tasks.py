@@ -1533,6 +1533,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # G8 (stage F): the product keeps answering under load; warns until it is calibrated
         from .runtime_load import install as install_runtime_load
         install_runtime_load(engine)
+        # warehouse 150: a Hebrew or Arabic page is measured in Chromium (direction, forms, numbers, arrows); warns until calibrated
+        from .rtl_verify import install as install_rtl_verify
+        install_rtl_verify(engine)
         # Warehouse 130 (first slice): an APP's data screens show loading, empty and error, and a server error reaches
         # the customer as a sentence with an action. Decided from the approved request with the route's own test (never
         # on a content-only site); the decision and its reason are in the evidence of every build. Warns until calibrated.
@@ -1871,6 +1874,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     evidence['g_apple'] = apple_gate_report(engine)           # the design contract and the gate's findings
     from .runtime_load import report as runtime_load_report
     evidence['runtime_load'] = runtime_load_report(engine)    # G8: the measurement of the last check
+    from .rtl_verify import report as rtl_verify_report
+    evidence['rtl_verify'] = rtl_verify_report(engine)        # warehouse 150: the right-to-left measurement (or NOT_RUN, and why)
     from .app_states import report as app_states_report
     evidence['app_states'] = app_states_report(engine)        # warehouse 130: app or not (and why), the three states
     from .a4 import report as asset_plan_report
