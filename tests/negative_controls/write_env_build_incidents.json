@@ -1,0 +1,43 @@
+{
+ "pr": "build-incidents-record-default",
+ "sha256": [
+  "tests/test_write_env_build_incidents.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "write-env.sh no longer defaults OMNI_BUILD_INCIDENTS to record",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_BUILD_INCIDENTS=.' .env || echo \"OMNI_BUILD_INCIDENTS=record\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_absent_value_becomes_record"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "write-env.sh overwrites an explicit OMNI_BUILD_INCIDENTS value with record",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_BUILD_INCIDENTS=.' .env || echo \"OMNI_BUILD_INCIDENTS=record\" >> .env\n",
+     "new": "sed -i '/^OMNI_BUILD_INCIDENTS=/d' .env; echo \"OMNI_BUILD_INCIDENTS=record\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_build_incidents.py"
+   ],
+   "expect_failed": [
+    "test_explicit_value_is_kept",
+    "test_override_value_is_kept"
+   ]
+  }
+ ]
+}
