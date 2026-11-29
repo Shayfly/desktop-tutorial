@@ -1,0 +1,111 @@
+{
+ "admission": {
+  "detail": {
+   "error": "capability_not_feasible",
+   "findings": [
+    {
+     "outcome": "UNSUPPORTED",
+     "words": {
+      "ar": {
+       "next": "\u0627\u0643\u062a\u0628\u0648\u0627 \u0644\u064a \u0647\u0646\u0627 \u0625\u0646 \u0623\u0631\u062f\u062a\u0645 \u0646\u0633\u062e\u0629 \u062a\u064f\u0641\u062a\u062d \u0641\u064a \u0627\u0644\u0645\u062a\u0635\u0641\u062d \u0639\u0644\u0649 \u0627\u0644\u062d\u0627\u0633\u0648\u0628 \u0648\u0627\u0644\u0647\u0627\u062a\u0641 \u0648\u0633\u0646\u0628\u0646\u064a\u0647\u0627",
+       "what": "\u0646\u0648\u0639 \u0627\u0644\u0645\u0646\u062a\u062c \u0627\u0644\u0630\u064a \u0637\u0644\u0628\u062a\u0645\u0648\u0647 \u0644\u0627 \u0646\u0628\u0646\u064a\u0647 \u0628\u0639\u062f",
+       "why": "\u0641\u064a \u0647\u0630\u0647 \u0627\u0644\u0645\u0631\u062d\u0644\u0629 \u0646\u0628\u0646\u064a \u0645\u0648\u0627\u0642\u0639 \u0648\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u062a\u064f\u0641\u062a\u062d \u0641\u064a \u0627\u0644\u0645\u062a\u0635\u0641\u062d"
+      },
+      "en": {
+       "next": "Write to me here if you want a version that opens in a browser on a computer and a phone, and we will build it",
+       "what": "The kind of product you asked for is not something we build yet",
+       "why": "for now we build sites and apps that open in a browser"
+      },
+      "he": {
+       "next": "\u05db\u05ea\u05d1\u05d5 \u05dc\u05d9 \u05db\u05d0\u05df \u05d0\u05dd \u05ea\u05e8\u05e6\u05d5 \u05d2\u05e8\u05e1\u05d4 \u05e9\u05e0\u05e4\u05ea\u05d7\u05ea \u05d1\u05d3\u05e4\u05d3\u05e4\u05df, \u05d1\u05de\u05d7\u05e9\u05d1 \u05d5\u05d1\u05e0\u05d9\u05d9\u05d3, \u05d5\u05e0\u05d1\u05e0\u05d4 \u05d0\u05d5\u05ea\u05d4",
+       "what": "\u05e1\u05d5\u05d2 \u05d4\u05de\u05d5\u05e6\u05e8 \u05e9\u05d1\u05d9\u05e7\u05e9\u05ea\u05dd \u05e2\u05d3\u05d9\u05d9\u05df \u05dc\u05d0 \u05e0\u05d1\u05e0\u05d4 \u05d0\u05e6\u05dc\u05e0\u05d5",
+       "why": "\u05d1\u05e9\u05dc\u05d1 \u05d4\u05d6\u05d4 \u05d0\u05e0\u05d7\u05e0\u05d5 \u05d1\u05d5\u05e0\u05d9\u05dd \u05d0\u05ea\u05e8\u05d9\u05dd \u05d5\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d5\u05ea \u05e9\u05e0\u05e4\u05ea\u05d7\u05d9\u05dd \u05d1\u05d3\u05e4\u05d3\u05e4\u05df"
+      }
+     }
+    }
+   ],
+   "message": "Something you asked for cannot be built right now. The kind of product you asked for is not something we build yet: for now we build sites and apps that open in a browser. Write to me here if you want a version that opens in a browser on a computer and a phone, and we will build it.",
+   "messages": {
+    "ar": "\u0647\u0646\u0627\u0643 \u0637\u0644\u0628 \u0644\u0627 \u064a\u0645\u0643\u0646 \u0628\u0646\u0627\u0624\u0647 \u062d\u0627\u0644\u064a\u0627. \u0646\u0648\u0639 \u0627\u0644\u0645\u0646\u062a\u062c \u0627\u0644\u0630\u064a \u0637\u0644\u0628\u062a\u0645\u0648\u0647 \u0644\u0627 \u0646\u0628\u0646\u064a\u0647 \u0628\u0639\u062f: \u0641\u064a \u0647\u0630\u0647 \u0627\u0644\u0645\u0631\u062d\u0644\u0629 \u0646\u0628\u0646\u064a \u0645\u0648\u0627\u0642\u0639 \u0648\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u062a\u064f\u0641\u062a\u062d \u0641\u064a \u0627\u0644\u0645\u062a\u0635\u0641\u062d. \u0627\u0643\u062a\u0628\u0648\u0627 \u0644\u064a \u0647\u0646\u0627 \u0625\u0646 \u0623\u0631\u062f\u062a\u0645 \u0646\u0633\u062e\u0629 \u062a\u064f\u0641\u062a\u062d \u0641\u064a \u0627\u0644\u0645\u062a\u0635\u0641\u062d \u0639\u0644\u0649 \u0627\u0644\u062d\u0627\u0633\u0648\u0628 \u0648\u0627\u0644\u0647\u0627\u062a\u0641 \u0648\u0633\u0646\u0628\u0646\u064a\u0647\u0627.",
+    "en": "Something you asked for cannot be built right now. The kind of product you asked for is not something we build yet: for now we build sites and apps that open in a browser. Write to me here if you want a version that opens in a browser on a computer and a phone, and we will build it.",
+    "he": "\u05d9\u05e9 \u05d3\u05e8\u05d9\u05e9\u05d4 \u05e9\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e0\u05d5\u05ea \u05db\u05e8\u05d2\u05e2. \u05e1\u05d5\u05d2 \u05d4\u05de\u05d5\u05e6\u05e8 \u05e9\u05d1\u05d9\u05e7\u05e9\u05ea\u05dd \u05e2\u05d3\u05d9\u05d9\u05df \u05dc\u05d0 \u05e0\u05d1\u05e0\u05d4 \u05d0\u05e6\u05dc\u05e0\u05d5: \u05d1\u05e9\u05dc\u05d1 \u05d4\u05d6\u05d4 \u05d0\u05e0\u05d7\u05e0\u05d5 \u05d1\u05d5\u05e0\u05d9\u05dd \u05d0\u05ea\u05e8\u05d9\u05dd \u05d5\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d5\u05ea \u05e9\u05e0\u05e4\u05ea\u05d7\u05d9\u05dd \u05d1\u05d3\u05e4\u05d3\u05e4\u05df. \u05db\u05ea\u05d1\u05d5 \u05dc\u05d9 \u05db\u05d0\u05df \u05d0\u05dd \u05ea\u05e8\u05e6\u05d5 \u05d2\u05e8\u05e1\u05d4 \u05e9\u05e0\u05e4\u05ea\u05d7\u05ea \u05d1\u05d3\u05e4\u05d3\u05e4\u05df, \u05d1\u05de\u05d7\u05e9\u05d1 \u05d5\u05d1\u05e0\u05d9\u05d9\u05d3, \u05d5\u05e0\u05d1\u05e0\u05d4 \u05d0\u05d5\u05ea\u05d4."
+   },
+   "outcome": "UNSUPPORTED"
+  },
+  "status": 409
+ },
+ "family": "game",
+ "plan": {
+  "architecture": "game: not executable in this release",
+  "executable": false,
+  "feasibility": {
+   "buildable": false,
+   "findings": [
+    {
+     "alternative": "a web version of the product (runs in the browser on desktop and mobile)",
+     "item": "product family game",
+     "outcome": "UNSUPPORTED",
+     "reason": "no verified execution engine for this product family yet (only web apps and websites)"
+    },
+    {
+     "alternative": "",
+     "item": "code generation",
+     "outcome": "FEASIBLE_WITH_CONSTRAINTS",
+     "reason": "verification step status IMPLEMENTED"
+    },
+    {
+     "alternative": "",
+     "item": "sandbox verification",
+     "outcome": "FEASIBLE_WITH_CONSTRAINTS",
+     "reason": "verification step status UNIT_TESTED"
+    },
+    {
+     "alternative": "",
+     "item": "preview smoke",
+     "outcome": "FEASIBLE_WITH_CONSTRAINTS",
+     "reason": "verification step status UNIT_TESTED"
+    },
+    {
+     "alternative": "",
+     "item": "behavioural acceptance",
+     "outcome": "FEASIBLE_WITH_CONSTRAINTS",
+     "reason": "verification step status IMPLEMENTED"
+    },
+    {
+     "alternative": "",
+     "item": "browser check",
+     "outcome": "FEASIBLE_WITH_CONSTRAINTS",
+     "reason": "verification step status IMPLEMENTED"
+    },
+    {
+     "alternative": "",
+     "item": "visual QA",
+     "outcome": "FEASIBLE_WITH_CONSTRAINTS",
+     "reason": "verification step status INTEGRATION_TESTED"
+    },
+    {
+     "alternative": "",
+     "item": "release policy",
+     "outcome": "FEASIBLE_WITH_CONSTRAINTS",
+     "reason": "verification step status UNIT_TESTED"
+    },
+    {
+     "alternative": "",
+     "item": "independent model review",
+     "outcome": "FEASIBLE_WITH_CONSTRAINTS",
+     "reason": "the reviewing model may be the same provider as the author; deterministic checks still gate release"
+    },
+    {
+     "alternative": "private preview and downloadable source code",
+     "item": "publishing",
+     "outcome": "FEASIBLE_WITH_CONSTRAINTS",
+     "reason": "publishing to a permanent address is NOT_IMPLEMENTED"
+    }
+   ],
+   "outcome": "UNSUPPORTED"
+  },
+  "graph_problems": [],
+  "product_family": "game",
+  "technical_stack": {}
+ }
+}
