@@ -37,6 +37,7 @@ from omni_prod.product_spec import ProductSpec
 from omni_prod.repository_patch import parse_patch
 from omni_prod.spec_repository import PostgresSpecRepository, SpecNotFound
 from omni_prod.workspace import MemoryProjectWorkspace
+from scripts import browser_job_modules
 
 SPEC = {
     'title': 'Todo', 'summary': 'Todo app', 'stack': ['python'],
@@ -643,7 +644,7 @@ class AcceptanceV(unittest.TestCase):
 # W -- all existing regression tests remain green
 # ===========================================================================
 
-_NON_FASTAPI_TEST_MODULES = [
+_W_ALL_NON_FASTAPI_MODULES = [
     f'tests.{p.stem}' for p in __import__('pathlib').Path(__file__).parent.glob('test_*.py')
     if p.stem not in {
         'test_v23_investor_grade', 'test_v24_auth', 'test_v24_international', 'test_v24_native_remote',
@@ -651,6 +652,14 @@ _NON_FASTAPI_TEST_MODULES = [
         'test_v28_148ai_launch',  # these 8 need fastapi (ModuleNotFoundError at import), unrelated to M4
     }
 ]
+
+# 2026-11-29 (AGENTS.md law 9: no duplicate work). The browser modules (test_rtl_verify alone 281-296 s) already run in
+# .github/workflows/browser-python.yml, whole and with a skipped test failing the job, so W ran them twice and timed out on a
+# loaded runner (main f9a47d5, shard 1). W leaves out exactly the modules scripts/browser_job_modules.py PROVES a browser job
+# runs from that workflow (never a hand list); total coverage is unchanged. tests/test_w_browser_dedupe.py fails if W leaves out
+# a module that no browser job runs, and a derivation that cannot be read raises here instead of silently running less.
+_W_LEFT_TO_BROWSER_JOBS = set(browser_job_modules.proven_modules())
+_NON_FASTAPI_TEST_MODULES = [m for m in _W_ALL_NON_FASTAPI_MODULES if m not in _W_LEFT_TO_BROWSER_JOBS]
 
 
 _W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its module; the subprocess backstop stays at the owner's 600
