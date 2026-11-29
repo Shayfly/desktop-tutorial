@@ -431,6 +431,14 @@ WORDS: dict[str, Entry] = {
         ('העמוד שמוצג לאנשים שונה מהעמוד שהכנו', 'אנשים יראו משהו אחר ממה שאישרתם'),
         ('الصفحة التي تظهر للناس تختلف عن الصفحة التي أعددناها', 'سيرى الناس شيئا غير الذي وافقتم عليه'),
         ('The page people see is different from the page we prepared', 'people would see something other than what you approved')),
+    'gate-SITE_LEGAL': _r(
+        ('לאתר חסר עמוד המידע המשפטי והפרטיות, או שהוא לא כתוב כמו שצריך', 'אנשים לא יוכלו לדעת מה האתר אוסף עליהם ומי אחראי עליו'),
+        ('تنقص الموقع صفحة المعلومات القانونية والخصوصية، أو أنها غير مكتوبة كما يجب', 'لن يستطيع الناس معرفة ما يجمعه الموقع عنهم ومن المسؤول عنه'),
+        ('The site is missing its legal and privacy page, or the page is not written the way it should be',
+         'people could not tell what the site collects about them or who is responsible for it'),
+        next={'he': 'זו תקלה אצלנו והיא חוזרת בכל ניסיון. אנחנו מתקנים אותה בצד שלנו ואין צורך לשנות דבר בבקשה. כשהתיקון שלנו יעלה, "' + RETRY_BUTTON['he'] + '" יבנה את האתר.',
+              'ar': 'هذا خلل من جهتنا ويتكرر في كل محاولة. نحن نصلحه من جانبنا ولا حاجة إلى تغيير أي شيء في الطلب. عندما يصل إصلاحنا، سيبني "' + RETRY_BUTTON['ar'] + '" الموقع.',
+              'en': 'This is a fault on our side and it repeats on every try. We are fixing it on our side and nothing in your request needs to change. Once our fix is in, "' + RETRY_BUTTON['en'] + '" will build the site.'}),
     'window-': _r(
         ('חלון באתר לא עובד כמו שאישרתם', 'אנשים ייתקעו בו או יפספסו אותו'),
         ('نافذة في الموقع لا تعمل كما وافقتم', 'سيتعثر الناس فيها أو تفوتهم'),

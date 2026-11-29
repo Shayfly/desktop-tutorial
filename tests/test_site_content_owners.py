@@ -62,6 +62,7 @@ def produced_ids() -> dict[str, str]:
     out['window-legal_cookies'] = 'window_catalog (a window id after the prefix)'
     out['accept-site-content'] = 'product_architect._content_only_spec'
     out['gate-SITE_CLAIMS'] = out['gate-SITE_PARITY'] = 'site_content'
+    out['gate-SITE_LEGAL'] = 'site_content'                # raised by SiteParityExecutor (warehouse 127)
     return out
 
 

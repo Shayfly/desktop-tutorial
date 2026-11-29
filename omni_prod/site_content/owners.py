@@ -80,6 +80,7 @@ OWNER = {
     'gate-RTL-verify': 'platform',
     'gate-SITE_CLAIMS': 'content',
     'gate-SITE_PARITY': 'platform',
+    'gate-SITE_LEGAL': 'platform',
     # app builds only (omni_prod/app_states, warehouse 130): never installed on this route; listed so no id is unowned
     'gate-APP_STATES-': 'platform',
     'APP-STATES': 'platform',
