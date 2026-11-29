@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_publish.py",
+ "line_sha256": "fa924f0f75606369e61f1788cf6ad3ce5f27ba1f434ed1f69586d7fe85e64ff2",
+ "count": 1,
+ "reason": "Warehouse 131 pre-merge review: the tests of the public sites app (tests/test_site_publish.py, class TheSitesApp) import fastapi, which the image that runs the rest of this file (names, snapshot, words, config, live check; no web framework) may not have. They skip, reported, only where fastapi is absent; the required `test` job installs it, and the controls SP48-SP54 (tests/negative_controls/site_publish.json) run them and expect their failure.",
+ "pr": "577",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

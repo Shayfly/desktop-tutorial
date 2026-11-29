@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/project_lifecycle.py",
+ "deleted_sha256": "c0bd61aa4521b8cc423ae4f80e4fc3e5b4faecf429e22fd1e55ab5b4144ddf02",
+ "reason": "Warehouse 131 pre-merge review, finding 1: a deleted project's published site stayed public. PostgresProjectLifecycleRepository._returning_update gains a keyword-only `also` (run on the same cursor, in the same transaction, after the update matched a row) so soft_delete can take the site offline with the deletion; three lines of the method are rewritten to carry it (its signature, the return of the state), and no caller changes: every existing call passes the same positional arguments.",
+ "pr": "577",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
