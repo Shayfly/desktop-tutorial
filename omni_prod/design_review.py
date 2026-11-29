@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import json
 
+from .output_continuation import CUSTOMER_TEXT_CHARS
+
 DESIGN_FAILURE_ID = 'DESIGN'
 
 _SYSTEM = (
@@ -43,7 +45,7 @@ _SYSTEM = (
 class DesignCritic:
     def __init__(self, gateway, *, request_text: str = ''):
         self.gateway = gateway
-        self.request_text = (request_text or '')[:6000]
+        self.request_text = (request_text or '')[:CUSTOMER_TEXT_CHARS]
         self.reviews: list[dict] = []
         self.polish_rounds_used = 0
 

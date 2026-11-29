@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import json
 
+from ..output_continuation import CUSTOMER_TEXT_CHARS
+
 SEVERITIES = ('P0', 'P1', 'P2')
 MAX_FINDINGS = 8
 _SHAPE = ('Answer ONE JSON object: {"findings": [{"selector": "<the CSS selector or plain name of the element, e.g. '
@@ -63,7 +65,7 @@ def review(gateway, name: str, shots: dict, *, business: str = '') -> dict:
         return {**base, 'status': 'NOT_RUN', 'reason': 'no vision gateway'}
     user = {'screenshots': [v for v in ('desktop', 'mobile') if shots.get(v)]}
     if name == 'brand_category':
-        user['business'] = (business or '')[:1500]
+        user['business'] = (business or '')[:CUSTOMER_TEXT_CHARS]
     kwargs = dict(system=SYSTEM[name], user=json.dumps(user, ensure_ascii=False), max_tokens=1800, images=images)
     try:
         data = gateway.complete_json(task='review', **kwargs) if getattr(gateway, 'accepts_task_tag', False) \

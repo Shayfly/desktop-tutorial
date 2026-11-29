@@ -51,8 +51,9 @@ def authorize_model_call(*, endpoint: ModelEndpoint, policy: ModelUsePolicy,
     if policy.zero_cost_mode or not policy.allow_external_fallback:
         raise ModelPolicyViolation('external model call blocked by policy')
     if state.external_calls + 1 > policy.max_external_calls_per_build:
-        raise ModelPolicyViolation('external call limit exceeded')
+        raise ModelPolicyViolation(f'external call limit exceeded (cap: OMNI_EXTERNAL_CALLS_PER_BUILD={policy.max_external_calls_per_build}, calls so far {state.external_calls})')
     if state.external_spend_usd + estimated_cost_usd > policy.external_budget_usd:
-        raise ModelPolicyViolation('external model budget exceeded')
+        raise ModelPolicyViolation(f'external model budget exceeded (cap: the build budget ${policy.external_budget_usd}, '
+                                   f'spent or reserved so far ${state.external_spend_usd}, this call needs up to ${estimated_cost_usd})')
     state.external_calls += 1
     state.external_spend_usd += estimated_cost_usd

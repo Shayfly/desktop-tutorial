@@ -1,0 +1,131 @@
+{
+ "pr": "no-token-limit-continuation",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a cut answer is not continued (finish_reason length ignored)",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            cut = _OC.is_truncated_reason(reason) or (self._expect_json and _OC.json_is_unfinished(text))",
+     "new": "            cut = False"
+    }
+   ],
+   "targets": [
+    "tests/test_output_continuation.py"
+   ],
+   "expect_failed": [
+    "test_a_long_answer_across_three_continuations_completes_and_is_metered",
+    "test_the_loop_guard_stops_and_says_so",
+    "test_the_bound_is_configurable_and_an_unknown_value_raises",
+    "test_continuation_without_a_router_still_sums_the_usage",
+    "test_the_dollar_cap_still_binds_and_is_named",
+    "test_a_json_document_left_open_is_continued_even_when_the_provider_says_stop"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the loop has no bound",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            if n > bound:",
+     "new": "            if n > 10 ** 6:"
+    }
+   ],
+   "targets": [
+    "tests/test_output_continuation.py"
+   ],
+   "expect_failed": [
+    "test_the_loop_guard_stops_and_says_so",
+    "test_the_bound_is_configurable_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a continuation is not metered in the attempt ledger (usage never priced)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        router._fill(record, gateway, usage, self.option, elapsed)\n        router._settle(paid, record)",
+     "new": "        router._settle(paid, record)"
+    }
+   ],
+   "targets": [
+    "tests/test_output_continuation.py"
+   ],
+   "expect_failed": [
+    "test_a_long_answer_across_three_continuations_completes_and_is_metered"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the call asks for the request size, not the model's own output maximum",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            out_tokens = int(model.max_output_tokens)",
+     "new": "            out_tokens = min(requested, int(model.max_output_tokens))"
+    }
+   ],
+   "targets": [
+    "tests/test_output_continuation.py"
+   ],
+   "expect_failed": [
+    "test_a_long_answer_across_three_continuations_completes_and_is_metered"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a continuation skips the dollar budget (the cap is bypassed)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            authorize_model_call(endpoint=route.endpoint, policy=router.policy, state=router.state,\n                                 estimated_cost_usd=estimate)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_output_continuation.py"
+   ],
+   "expect_failed": [
+    "test_a_long_answer_across_three_continuations_completes_and_is_metered",
+    "test_the_dollar_cap_still_binds_and_is_named"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the cap message does not name the cap and the amounts",
+   "mutations": [
+    {
+     "file": "omni_prod/model_policy.py",
+     "old": "external model budget exceeded (cap: the build budget ${policy.external_budget_usd}, '",
+     "new": "external model budget exceeded (cap: x, '"
+    }
+   ],
+   "targets": [
+    "tests/test_output_continuation.py"
+   ],
+   "expect_failed": [
+    "test_the_dollar_cap_still_binds_and_is_named"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the continuations' usage is lost when no router meters them",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "                total_usage = _sum_usage(total_usage, self.last_usage)",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_output_continuation.py"
+   ],
+   "expect_failed": [
+    "test_continuation_without_a_router_still_sums_the_usage"
+   ]
+  }
+ ]
+}
