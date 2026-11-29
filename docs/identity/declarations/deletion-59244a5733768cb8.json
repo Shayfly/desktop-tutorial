@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/brief_repository.py",
+ "deleted_sha256": "91f9e95f04073a086faf4a3b8dfb8f6bb5a1b7736167165846a85f5cbbd0c70b",
+ "reason": "Warehouse 142: the line that put the build id into the approval_used message sent to the client is replaced by a message without the id; the id goes to the log (the replacement line and the log line are added in the same change; test_conflict_409_in_words.py and control NC7)",
+ "pr": "wave1-c-intake-words",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the customer no longer receives a technical id inside a refusal."
+}
