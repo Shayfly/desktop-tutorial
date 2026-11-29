@@ -18,7 +18,7 @@
     }
    ],
    "targets": [
-    "tests/test_domain_legal_chain_127.py"
+    "tests/test_domain_legal_chain_127.py::TheLegalPageThroughTheRealChain::test_a_repository_that_loses_the_legal_page_fails_the_chain"
    ],
    "expect_failed": [
     "test_a_repository_that_loses_the_legal_page_fails_the_chain"
@@ -38,16 +38,15 @@
     }
    ],
    "targets": [
-    "tests/test_domain_legal_chain_127.py"
+    "tests/test_domain_legal_chain_127.py::TheLegalPageThroughTheRealChain::test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from"
    ],
    "expect_failed": [
-    "test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from",
-    "test_a_repository_that_loses_the_legal_page_fails_the_chain"
+    "test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from"
    ]
   },
   {
    "id": "NC3",
-   "what": "the generator does not pass the route's script to the legal page (a page of no script)",
+   "what": "the generator does not pass the route's script to the legal page (no browser needed to see it)",
    "envs": [
     "browser"
    ],
@@ -59,16 +58,15 @@
     }
    ],
    "targets": [
-    "tests/test_domain_legal_chain_127.py"
+    "tests/test_domain_legal_chain_127.py::TheGeneratorAloneWritesTheLegalFiles::test_it_writes_the_page_for_the_routes_script_with_the_questions_only_in_the_owners_file"
    ],
    "expect_failed": [
-    "test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from",
-    "test_a_repository_that_loses_the_legal_page_fails_the_chain"
+    "test_it_writes_the_page_for_the_routes_script_with_the_questions_only_in_the_owners_file"
    ]
   },
   {
    "id": "NC4",
-   "what": "the public legal page shows the owner's questions for a lawyer again",
+   "what": "the public legal page shows the owner's questions for a lawyer again (no browser needed to see it)",
    "envs": [
     "browser"
    ],
@@ -80,11 +78,10 @@
     }
    ],
    "targets": [
-    "tests/test_domain_legal_chain_127.py"
+    "tests/test_domain_legal_chain_127.py::TheGeneratorAloneWritesTheLegalFiles::test_it_writes_the_page_for_the_routes_script_with_the_questions_only_in_the_owners_file"
    ],
    "expect_failed": [
-    "test_a_repository_that_loses_the_legal_page_fails_the_chain",
-    "test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from"
+    "test_it_writes_the_page_for_the_routes_script_with_the_questions_only_in_the_owners_file"
    ]
   }
  ]

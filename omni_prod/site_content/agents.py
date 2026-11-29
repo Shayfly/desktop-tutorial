@@ -911,7 +911,8 @@ class SiteParityExecutor:
 
     def execute(self, *, repository, spec):
         report = self._inner.execute(repository=repository, spec=spec)
-        legal = LG.findings(repository, domain_by_slug(getattr(getattr(self._core, 'site_route', None), 'domain', None)))
+        legal = LG.findings(repository, domain_by_slug(getattr(getattr(self._core, 'site_route', None), 'domain', None)),
+                            written=getattr(self._core, 'site_legal_written', None))
         if not report.passed and legal:             # the legal check reads the repository only: no earlier stage hides it
             self._core.site_report['legal_findings'] = legal
             return replace(report, failures=tuple(report.failures) + tuple(AcceptanceFailure('gate-SITE_LEGAL', f) for f in legal))

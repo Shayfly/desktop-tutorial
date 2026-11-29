@@ -25,6 +25,7 @@ this route).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Mapping
@@ -193,11 +194,14 @@ def summary(domain: dict | None, produced: Mapping[str, str]) -> dict:
             'accessibility_checks': sorted(ACCESSIBILITY_CHECKS) if data['accessibility_checked'] else []}
 
 
-def findings(repository: Mapping[str, str], domain: dict | None, script: str = 'hebrew') -> list[str]:
+def findings(repository: Mapping[str, str], domain: dict | None, script: str = 'hebrew',
+             written: Mapping[str, str] | None = None) -> list[str]:
     """What is wrong with the legal page of a repository, as sentences: a business with a domain and no page, a page
     without the 'not legal advice' line, a page that shows the owner's questions for a lawyer (they are not for visitors),
     a data file without them or without their disclaimer, a home page that does not link to it, a data file that names
-    another domain. A business without a domain must have no legal page."""
+    another domain. `written`: the route's own record ({path: sha256}, core.site_legal_written); when it names the page, a page
+    with other text is a finding (a model or a repair edited what the platform wrote). A business without a domain must have
+    no legal page."""
     page, data = repository.get(LEGAL_PAGE), repository.get(LEGAL_JSON)
     if domain is None:
         return [f'{p} exists but the business has no domain file' for p in (LEGAL_PAGE, LEGAL_JSON) if p in repository]
@@ -211,6 +215,9 @@ def findings(repository: Mapping[str, str], domain: dict | None, script: str = '
         out.append(f'the home page does not link to {HREF}')
     from ..section_library import e
     if isinstance(page, str):
+        sha = (written or {}).get(LEGAL_PAGE)
+        if sha and hashlib.sha256(page.encode('utf-8')).hexdigest() != sha:
+            out.append(f'{LEGAL_PAGE} is not the text the platform wrote for this build: it was changed after it was written')
         if NOT_ADVICE not in page:
             out.append(f'{LEGAL_PAGE} does not say {NOT_ADVICE!r}')
         for g in _groups(domain, script):

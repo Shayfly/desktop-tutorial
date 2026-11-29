@@ -23,10 +23,12 @@
    "expect_failed": [
     "test_a_failed_earlier_stage_with_a_whole_legal_page_adds_nothing",
     "test_a_page_for_every_domain_right_to_left_with_one_h1_and_the_notice_in_the_visible_text",
+    "test_a_page_that_differs_from_the_text_the_route_wrote_is_found",
     "test_a_whole_repository_passes",
     "test_an_owners_file_missing_one_question_is_found",
     "test_no_text_on_the_owners_side_says_or_implies_a_check_against_the_law",
     "test_the_evidence_carries_them_with_the_disclaimer_and_says_they_are_not_on_the_public_page",
+    "test_the_executor_hands_the_routes_record_to_the_check_and_fails_a_page_it_did_not_write",
     "test_the_owners_file_carries_the_disclaimer_and_says_it_is_not_for_visitors",
     "test_the_parity_executor_fails_the_build_on_it_in_every_mode"
    ]
@@ -417,6 +419,43 @@
    ],
    "expect_failed": [
     "test_the_failure_is_deterministic_so_no_language_says_to_try_again"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a legal page changed after the route wrote it is not flagged by the legal check",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "        if sha and hashlib.sha256(page.encode('utf-8')).hexdigest() != sha:",
+     "new": "        if False and sha:"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_differs_from_the_text_the_route_wrote_is_found",
+    "test_the_executor_hands_the_routes_record_to_the_check_and_fails_a_page_it_did_not_write"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the parity executor does not hand the route's record to the legal check",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "                            written=getattr(self._core, 'site_legal_written', None))",
+     "new": "                            written=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_127.py",
+    "tests/test_domain_legal_review_127.py"
+   ],
+   "expect_failed": [
+    "test_the_executor_hands_the_routes_record_to_the_check_and_fails_a_page_it_did_not_write"
    ]
   }
  ]

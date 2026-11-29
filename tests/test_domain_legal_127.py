@@ -266,6 +266,14 @@ class TheGateFailsWhenThePageIsMissingOrWrong(unittest.TestCase):
         self.repo[LG.LEGAL_PAGE] = self.repo[LG.LEGAL_PAGE].replace('</main>', f'<p>{L.e(item)}</p></main>')
         self.assertTrue(any('for the business owner, not for visitors' in f for f in LG.findings(self.repo, self.d)))
 
+    def test_a_page_that_differs_from_the_text_the_route_wrote_is_found(self):
+        import hashlib
+        written = {LG.LEGAL_PAGE: hashlib.sha256(self.repo[LG.LEGAL_PAGE].encode()).hexdigest()}
+        self.assertEqual(LG.findings(self.repo, self.d, written=written), [])
+        self.repo[LG.LEGAL_PAGE] += '<!-- edited -->'
+        self.assertTrue(any('changed after it was written' in f for f in LG.findings(self.repo, self.d, written=written)))
+        self.assertEqual([f for f in LG.findings(self.repo, self.d) if 'changed after' in f], [])    # no record: nothing to compare
+
     def test_data_of_another_domain_is_found(self):
         self.repo[LG.LEGAL_JSON] = json.dumps({'domain': 'clinic'})
         self.assertTrue(any("names the domain 'clinic'" in f for f in LG.findings(self.repo, self.d)))
@@ -327,6 +335,26 @@ class TheLegalCheckIsNotHiddenByAnEarlierStage(unittest.TestCase):
         ids = [f.acceptance_id for f in report.failures]
         self.assertEqual(ids[0], 'BROWSER_UNVERIFIED')                      # the earlier failure is kept, first
         self.assertIn('gate-SITE_LEGAL', ids)
+
+    def test_the_executor_hands_the_routes_record_to_the_check_and_fails_a_page_it_did_not_write(self):
+        import hashlib
+        from omni_prod.autonomous_core import ExecutionReport
+        from omni_prod.site_content import Route
+        from omni_prod.site_content import agents as A
+        repo = self.repo()
+
+        class Inner:
+            def execute(self, *, repository, spec):
+                return ExecutionReport(True, (), '')
+
+        class Core:
+            site_route = Route('section_library', 'x', domain='restaurant')
+            site_report = {}
+            site_legal_written = {LG.LEGAL_PAGE: hashlib.sha256(repo[LG.LEGAL_PAGE].encode()).hexdigest()}
+        self.assertTrue(A.SiteParityExecutor(Inner(), Core, 'warn').execute(repository=repo, spec=None).passed)
+        repo[LG.LEGAL_PAGE] += '<!-- edited -->'
+        report = A.SiteParityExecutor(Inner(), Core, 'warn').execute(repository=repo, spec=None)
+        self.assertEqual([f.acceptance_id for f in report.failures], ['gate-SITE_LEGAL'])
 
     def test_a_failed_earlier_stage_with_a_whole_legal_page_adds_nothing(self):
         from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport

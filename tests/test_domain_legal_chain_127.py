@@ -89,5 +89,35 @@ class TheLegalPageThroughTheRealChain(unittest.TestCase):
         self.assertIn('gate-SITE_LEGAL', [f.acceptance_id for f in report.failures])
 
 
+class TheGeneratorAloneWritesTheLegalFiles(unittest.TestCase):
+    """No sandbox, no browser: the real generator of the content route on the same scripted gateway. The chain controls whose
+    mutation changes what the generator writes pin it here, so a browser probe that yields no result cannot make them pass or
+    fail (CI run 46203649045, NC1: 'the probe produced no result')."""
+
+    def test_it_writes_the_page_for_the_routes_script_with_the_questions_only_in_the_owners_file(self):
+        import hashlib
+        with mock.patch.dict(os.environ, ENV):
+            for key in ('OMNI_GATE_HE', 'OMNI_VISUAL_QA_ENFORCE', 'OMNI_GATE_SITE_PARITY'):
+                os.environ.pop(key, None)
+            from omni_prod.section_library import e
+            from omni_prod.site_content import legal as LG
+            engine, prompt = build_engine(ScriptedGateway())
+            core = getattr(engine, 'core', engine)
+            files = {p.path: p.content for p in engine.generator.generate(engine.architect.create_spec(prompt))}
+        self.assertIn(LG.LEGAL_PAGE, files)
+        data = json.loads(files[LG.LEGAL_JSON])
+        self.assertEqual(data['script'], core.site_route.script)              # the route's script, not a default
+        self.assertEqual(data['domain'], core.site_route.domain)
+        owner = data['owner_questions']
+        self.assertIn('read no statute', owner['disclaimer'])
+        for item in (i for g in owner['groups'] for i in g['items']):
+            self.assertNotIn(e(item), files[LG.LEGAL_PAGE])                   # not on the public page
+        self.assertEqual(core.site_legal_written,                              # the route's own record of the page
+                         {LG.LEGAL_PAGE: hashlib.sha256(files[LG.LEGAL_PAGE].encode('utf-8')).hexdigest()})
+        self.assertEqual(LG.findings({**files, 'public/index.html': files['public/index.html']},
+                                     __import__('omni_prod.domain_registry', fromlist=['x']).domain_by_slug(core.site_route.domain),
+                                     written=core.site_legal_written), [])
+
+
 if __name__ == '__main__':
     unittest.main()

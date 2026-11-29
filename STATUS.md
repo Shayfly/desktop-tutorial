@@ -35,7 +35,7 @@
   (`core.site_legal_written` -> `context['engine_written']`); nothing is read from the repository's files, so a forged data file
   hides nothing. N-a the committed empty `font-range-notices.txt` is deleted. N-b the form fields are named by the labels the visitor
   sees. N-c the customer words of `gate-SITE_LEGAL` say it is ours to fix, not "try again". N-d the counts in the self-record are
-  corrected. I-F the weakening record of `tests/test_domain_legal_chain_127.py` (this PR's own) names the `legal-chain` job.
+  corrected. Third round: the `legal-chain` controls step runs with `NC_JOBS: "1"` (two parallel browser builds on a small runner were the likely cause of the probe flake); chain controls NC3 and NC4 now target a generator-only test that needs no browser, NC1 and NC2 one chain test each; `findings()` also flags `public/legal.html` when its sha differs from the route's record (`core.site_legal_written`). I-F the weakening record of `tests/test_domain_legal_chain_127.py` (this PR's own) names the `legal-chain` job.
 - **Not covered (I4), precisely:** a brief that goes to the LEGACY route (the content-route flag off, an account not listed, not
   content-only, not Hebrew, plan-governed, an uploaded logo, an approved window the library does not render, or a category with no
   domain file) gets NO legal page and NO `gate-SITE_LEGAL`. The legal page and its gate exist on the content route only
