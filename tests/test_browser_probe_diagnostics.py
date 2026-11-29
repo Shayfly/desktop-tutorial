@@ -102,6 +102,43 @@ class TheFailureCarriesTheProbesOwnOutput(unittest.TestCase):
             self.assertEqual(f.acceptance_id, 'BROWSER_UNVERIFIED')
 
 
+class TheTailIsCappedBeforeRedaction(unittest.TestCase):
+    """Review of #587: the redaction patterns are regexes; a megabyte of probe output is a ReDoS input."""
+
+    def test_redaction_never_sees_more_than_the_cap(self):
+        from unittest import mock
+        import omni_prod.secret_redaction as sr
+        seen = []
+        real = sr.redact
+        with mock.patch.object(sr, 'redact', lambda t, *a, **k: (seen.append(len(t)), real(t, *a, **k))[1]):
+            ex, report, f = _run({'returncode': 1, 'stdout': 'x' * 1_000_000, 'stderr': 'e' * 1_000_000 + '\nlast line\n'})
+        self.assertTrue(seen, 'redact was not called')
+        self.assertLessEqual(max(seen), 8192)
+        self.assertIn('last line', f.evidence)              # the end, which is what the tail is for, survives the cap
+
+
+class TheEvidenceSurfacesWhatWasBlocked(unittest.TestCase):
+    def _probe(self, **extra):
+        payload = {'findings': [], 'forms': [], 'page_errors': [], 'server_errors': [], **extra}
+        return _run({'returncode': 0, 'stdout': 'OMNI_BROWSER_PROBE ' + json.dumps(payload), 'stderr': ''})
+
+    def test_blocked_requests_reach_last_probe_on_a_pass(self):
+        blocked = {'count': 7, 'first': ['http://fonts.example/a.css']}
+        ex = BrowserFlowExecutor(_Inner({'returncode': 0, 'stderr': '', 'stdout': 'OMNI_BROWSER_PROBE ' + json.dumps(
+            {'findings': [], 'forms': [], 'page_errors': [], 'server_errors': [], 'blocked': blocked})}))
+        report = ex.execute(repository={}, spec=None)
+        self.assertTrue(report.passed)
+        self.assertEqual(ex.last_probe['status'], 'passed')
+        self.assertEqual(ex.last_probe['blocked'], blocked)
+
+    def test_a_blocked_call_is_named_but_does_not_by_itself_fail(self):
+        finding = {'kind': 'foreign_call_blocked', 'message': 'POST http://x/y'}
+        ex = BrowserFlowExecutor(_Inner({'returncode': 0, 'stderr': '', 'stdout': 'OMNI_BROWSER_PROBE ' + json.dumps(
+            {'findings': [finding], 'forms': [], 'page_errors': [], 'server_errors': []})}))
+        self.assertTrue(ex.execute(repository={}, spec=None).passed)
+        self.assertEqual(ex.last_probe['findings'], [finding])
+
+
 def _chromium():
     for path in (os.environ.get('OMNI_CHROMIUM', ''), '/opt/pw-browsers/chromium', '/usr/bin/chromium'):
         if path and Path(path).exists():
@@ -245,6 +282,84 @@ class TheProbeDoesNotWaitForAThirdParty(unittest.TestCase):
         while time.monotonic() < deadline and _listening(port):
             time.sleep(0.2)
         self.assertFalse(_listening(port), f'the product still listens on {port} after the probe died: {r.stderr[-400:]}')
+
+
+def _own_app(body: str, p2: int = 0) -> str:
+    """A whole product, for the cases the fixture cannot make: PORT is the product, P2 a second origin."""
+    return ('import os, threading\nfrom http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer\n'
+            f'P2 = {p2}\n' + body)
+
+
+@unittest.skipUnless(CHROMIUM, 'needs Chromium and Playwright')
+class TheProbeJudgesTheProductItself(unittest.TestCase):
+    """Review of #587, findings 1-3, against the real PROBE in a real Chromium."""
+    _run_probe = TheProbeDoesNotWaitForAThirdParty._run_probe
+
+    SECOND = (
+        'class H2(BaseHTTPRequestHandler):\n'
+        '    def log_message(self, *a): pass\n'
+        '    def do_GET(self):\n'
+        '        b = b"<html><body>other origin<script>undefinedThing()</script></body></html>"\n'
+        '        self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(b)))\n'
+        '        self.end_headers(); self.wfile.write(b)\n'
+        'threading.Thread(target=lambda: HTTPServer(("127.0.0.1", P2), H2).serve_forever(), daemon=True).start()\n')
+    HANDLER = (
+        'class H(BaseHTTPRequestHandler):\n'
+        '    def log_message(self, *a): pass\n'
+        '    def _send(self, code, body, extra=()):\n'
+        '        b = body.encode(); self.send_response(code); self.send_header("Content-Type", "text/html")\n'
+        '        self.send_header("Content-Length", str(len(b)))\n'
+        '        for k, v in extra: self.send_header(k, v)\n'
+        '        self.end_headers(); self.wfile.write(b)\n'
+        '    def do_POST(self): self._send(201, "{}")\n'
+        '    def do_OPTIONS(self): self._send(204, "", [("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "*"), ("Access-Control-Allow-Methods", "*")])\n')
+    SERVE = 'ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()\n'
+
+    def _go(self, get_body, *, second=False, probe=PROBE):
+        port, p2 = _free_port(), _free_port()
+        src = _own_app((self.SECOND if second else '') + self.HANDLER + get_body + self.SERVE, p2)
+        r = self._run_probe(probe, lambda app: src, port)
+        return r, parse_probe_output(r.stdout), port, p2
+
+    def test_a_redirect_from_root_to_another_origin_fails_and_is_named(self):
+        r, out, port, p2 = self._go(
+            '    def do_GET(self): self._send(302, "", [("Location", "http://127.0.0.1:%d/" % P2)])\n', second=True)
+        self.assertEqual(r.returncode, 4, r.stderr[-800:])
+        self.assertIn("left the product's origin", r.stderr)
+        self.assertIn(f'http://127.0.0.1:{p2}/', r.stderr)
+        self.assertEqual([x['kind'] for x in out['findings']], ['left_origin'])
+
+    def test_the_executor_turns_that_exit_into_a_named_unverified_failure(self):
+        r, out, port, p2 = self._go(
+            '    def do_GET(self): self._send(302, "", [("Location", "http://127.0.0.1:%d/" % P2)])\n', second=True)
+        ex, report, f = _run({'returncode': r.returncode, 'stdout': r.stdout, 'stderr': r.stderr})
+        self.assertFalse(report.passed)
+        self.assertIn("left the product's origin", f.message + f.evidence)
+
+    def test_blocked_requests_are_counted_and_a_blocked_call_is_a_named_finding(self):
+        page = ('<html><body>' + ''.join(f'<img src="http://127.0.0.1:{{p2}}/i{n}.png">' for n in range(7)) +
+                '<script>fetch("http://127.0.0.1:{p2}/track", {method: "POST", body: "x"}).catch(() => {});</script></body></html>')
+        r, out, port, p2 = self._go(
+            '    def do_GET(self): self._send(200, %r.replace("{p2}", str(P2)))\n' % page)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertGreaterEqual(out['blocked']['count'], 8)
+        self.assertEqual(len(out['blocked']['first']), 5)
+        self.assertEqual([x['kind'] for x in out['findings']], ['foreign_call_blocked'])
+        self.assertIn(f'POST http://127.0.0.1:{p2}/track', out['findings'][0]['message'])
+
+    def test_blocked_images_alone_leave_a_count_and_no_finding(self):
+        r, out, port, p2 = self._go(
+            '    def do_GET(self): self._send(200, "<html><body><img src=\\"http://127.0.0.1:%d/a.png\\"></body></html>" % P2)\n')
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertEqual(out['blocked']['count'], 1)
+        self.assertEqual(out['findings'], [])
+
+    def test_a_root_that_answers_500_is_reported_as_a_server_error_not_as_silence(self):
+        quick = PROBE.replace('range(60)', 'range(2)')       # a 500 must end the wait at once, not after 30 s
+        r, out, port, p2 = self._go('    def do_GET(self): self._send(500, "<html><body>boom</body></html>")\n', probe=quick)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertNotIn('did not answer', r.stderr)
+        self.assertIn('server_error', [x['kind'] for x in out['findings']])
 
 
 if __name__ == '__main__':

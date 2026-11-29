@@ -46,8 +46,8 @@
    "mutations": [
     {
      "file": "omni_prod/browser_probe.py",
-     "old": "kept = [ln[:TAIL_LINE_CHARS] for ln in redact(str(text or '')).splitlines()",
-     "new": "kept = [ln[:TAIL_LINE_CHARS] for ln in str(text or '').splitlines()"
+     "old": "kept = [ln[:TAIL_LINE_CHARS] for ln in redact(str(text or '')[-TAIL_INPUT_CHARS:]).splitlines()",
+     "new": "kept = [ln[:TAIL_LINE_CHARS] for ln in str(text or '')[-TAIL_INPUT_CHARS:].splitlines()"
     }
    ],
    "targets": [
@@ -63,8 +63,8 @@
    "mutations": [
     {
      "file": "omni_prod/browser_probe.py",
-     "old": "tail = redact(stdout + str(result.get('stderr', '')))[-600:]",
-     "new": "tail = (stdout + str(result.get('stderr', '')))[-600:]"
+     "old": "tail = redact((stdout + str(result.get('stderr', '')))[-TAIL_INPUT_CHARS:])[-600:]",
+     "new": "tail = ((stdout + str(result.get('stderr', '')))[-TAIL_INPUT_CHARS:])[-600:]"
     }
    ],
    "targets": [
@@ -153,6 +153,139 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a main-frame navigation to another origin no longer fails the probe (a redirect from \"/\" is judged as the product)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "    def leave_if_left():\n        if left:",
+     "new": "    def leave_if_left():\n        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_a_redirect_from_root_to_another_origin_fails_and_is_named",
+    "test_the_executor_turns_that_exit_into_a_named_unverified_failure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "blocked foreign requests are not counted: a clean result says nothing about what it never loaded",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "            out[\"blocked\"][\"count\"] += 1\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_blocked_images_alone_leave_a_count_and_no_finding",
+    "test_blocked_requests_are_counted_and_a_blocked_call_is_a_named_finding"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a blocked fetch/POST is no longer a named finding",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "for u in calls[:3]:",
+     "new": "for u in []:"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_blocked_requests_are_counted_and_a_blocked_call_is_a_named_finding"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the executor drops the blocked trace from the evidence (last_probe)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": ", 'blocked': probe.get('blocked')}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheEvidenceSurfacesWhatWasBlocked"
+   ],
+   "expect_failed": [
+    "test_blocked_requests_reach_last_probe_on_a_pass"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a 4xx/5xx from the product counts as silence again: the probe waits 30 s and exits 3 \"did not answer\" for a server that answered",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "    except urllib.error.HTTPError:",
+     "new": "    except ZeroDivisionError:"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_a_root_that_answers_500_is_reported_as_a_server_error_not_as_silence"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the probe tail is redacted without a cap: a megabyte of output goes through the redaction regexes",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "redact(str(text or '')[-TAIL_INPUT_CHARS:])",
+     "new": "redact(str(text or ''))"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheTailIsCappedBeforeRedaction"
+   ],
+   "expect_failed": [
+    "test_redaction_never_sees_more_than_the_cap"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the legacy tail key is redacted without a cap",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "redact((stdout + str(result.get('stderr', '')))[-TAIL_INPUT_CHARS:])",
+     "new": "redact((stdout + str(result.get('stderr', ''))))"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheTailIsCappedBeforeRedaction"
+   ],
+   "expect_failed": [
+    "test_redaction_never_sees_more_than_the_cap"
    ]
   }
  ]

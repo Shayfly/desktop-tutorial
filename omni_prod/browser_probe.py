@@ -45,7 +45,7 @@ BROWSER_PROFILE = 'browser'
 
 # Runs inside the sandbox. Kept free of omni_prod imports.
 PROBE = r'''
-import json, os, subprocess, sys, tempfile, time, urllib.request
+import json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from datetime import date, timedelta
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
@@ -54,12 +54,14 @@ env = dict(os.environ, PORT=str(port), HOME=scratch, DATA_DIR=scratch, PYTHONDON
 srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 import atexit; atexit.register(srv.terminate)   # a probe that dies on an exception must not leave the product listening
 base = "http://127.0.0.1:%d" % port
-out = {"page_errors": [], "server_errors": [], "forms": [], "findings": []}
+out = {"page_errors": [], "server_errors": [], "forms": [], "findings": [], "blocked": {"count": 0, "first": []}}
 def finding(kind, message):
     out["findings"].append({"kind": kind, "message": message[:400]})
 for _ in range(60):
     try:
         urllib.request.urlopen(base + c.get("health_path", "/"), timeout=2); break
+    except urllib.error.HTTPError:
+        break          # a 4xx/5xx is an answer: the server is up. The probe goes on and reports it (server_error), as before.
     except Exception:
         time.sleep(0.5)
 else:
@@ -140,14 +142,45 @@ with sync_playwright() as p:
     # that host: a slow or black-holed one times goto out at 15 s, the probe dies on a traceback and prints no result
     # (reproduced 2026-11-28: "the probe produced no result", exit 1, Page.goto: Timeout 15000ms exceeded).
     # An aborted request is not a 5xx and not a page error, so nothing is hidden: what the product itself does is judged.
+    # Two traces, so a clean result is never silent about it: out["blocked"] (count and the first 5 URLs) in the evidence,
+    # and a finding when a blocked request was a call (fetch/XHR/a non-GET) rather than a stylesheet, font or image: that
+    # product's form may be talking to a host the sandbox cannot reach (kind foreign_call_blocked, named, not blocking).
+    # A main-frame navigation that leaves the product's origin (a redirect from "/", a link followed) is not "blocked and
+    # carried on": the page that would be judged is not the product, so the probe fails and names it (exit 4).
+    left = []
+    def own(u):
+        return u == base or u.startswith(base + "/") or u.startswith(("data:", "blob:", "about:"))
+    calls = []
     def local_only(route):
-        u = route.request.url
-        if u.startswith(base + "/") or u.startswith(("data:", "blob:", "about:")):
+        rq = route.request
+        u = rq.url
+        if own(u):
             route.continue_()
+            return
+        if rq.is_navigation_request() and rq.frame == page.main_frame:
+            left.append(u)
         else:
-            route.abort()
+            out["blocked"]["count"] += 1
+            if len(out["blocked"]["first"]) < 5:
+                out["blocked"]["first"].append(u[:200])
+            if (rq.resource_type in ("fetch", "xhr") or rq.method != "GET") and "%s %s" % (rq.method, u[:200]) not in calls:
+                calls.append("%s %s" % (rq.method, u[:200]))
+        route.abort()
     page.route("**/*", local_only)
-    page.goto(base + "/", wait_until="load", timeout=15000)
+    page.on("framenavigated", lambda fr: left.append(fr.url) if fr == page.main_frame and not own(fr.url) else None)
+    def leave_if_left():
+        if left:
+            finding("left_origin", "the page left the product's own origin %s for %s" % (base, left[0][:200]))
+            sys.stderr.write("PROBE: the main frame left the product's origin %s for %s\n" % (base, left[0][:200]))
+            srv.terminate()
+            print("OMNI_BROWSER_PROBE " + json.dumps(out, ensure_ascii=False))
+            sys.exit(4)
+    try:
+        page.goto(base + "/", wait_until="load", timeout=15000)
+    except Exception:
+        leave_if_left()      # an aborted foreign redirect target makes goto raise: say why, not a bare traceback
+        raise
+    leave_if_left()
     page.wait_for_timeout(1500)
     nforms = min(page.evaluate("() => document.forms.length"), 5)
     for i in range(nforms):
@@ -183,8 +216,11 @@ with sync_playwright() as p:
         elif feedback_missing(first, second):
             finding("feedback_disappears", "form %r: the first submit showed %r, the second successful submit showed no message at all "
                     "(an element hidden after the first message is never shown again)" % (fid, first["revealed"][0]))
+    leave_if_left()
     b.close()
 srv.terminate()
+for u in calls[:3]:
+    finding("foreign_call_blocked", "the page called a host outside the product (blocked in the sandbox): " + u)
 for e in out["page_errors"][:3]:
     finding("page_error", "uncaught JavaScript error: " + e)
 for e in out["server_errors"][:3]:
@@ -199,13 +235,14 @@ BLOCKING = ('page_error', 'dead_form', 'feedback_disappears', 'server_error')
 
 TAIL_LINES = 40           # the probe's own last lines kept in the evidence (stdout and stderr each)
 TAIL_LINE_CHARS = 300
+TAIL_INPUT_CHARS = 8192   # cut BEFORE redaction: its patterns are regexes, and a megabyte of output is a ReDoS input
 MESSAGE_TAIL_CHARS = 260  # what fits in the failure message (the layer cuts messages at 600 characters)
 
 
 def _tail(text: str, lines: int = TAIL_LINES) -> str:
     """The last `lines` lines of the probe's own output, redacted with the platform's one redaction layer."""
     from .secret_redaction import redact
-    kept = [ln[:TAIL_LINE_CHARS] for ln in redact(str(text or '')).splitlines() if ln.strip()][-lines:]
+    kept = [ln[:TAIL_LINE_CHARS] for ln in redact(str(text or '')[-TAIL_INPUT_CHARS:]).splitlines() if ln.strip()][-lines:]
     return '\n'.join(kept)
 
 
@@ -293,7 +330,7 @@ class BrowserFlowExecutor:
         stdout = str(result.get('stdout', ''))
         probe = parse_probe_output(stdout)
         from .secret_redaction import redact
-        tail = redact(stdout + str(result.get('stderr', '')))[-600:]
+        tail = redact((stdout + str(result.get('stderr', '')))[-TAIL_INPUT_CHARS:])[-600:]
         diag = probe_diagnostics(result, seconds, getattr(getattr(self._inner, 'config', None), 'timeout_seconds', None))
         if probe is None:
             why = _why('the probe produced no result', diag)
@@ -317,7 +354,7 @@ class BrowserFlowExecutor:
             return no_checks(BROWSER_FAILURE_ID, 'neither the page nor any form was observed on "/"', report.build_log)
         blocking = [f for f in probe.get('findings', []) if f.get('kind') in BLOCKING]
         self.last_probe = {'status': 'failed' if blocking else 'passed', 'forms': len(probe.get('forms', [])),
-                           'findings': probe.get('findings', [])}
+                           'findings': probe.get('findings', []), 'blocked': probe.get('blocked')}
         if not blocking:
             return report
         message = 'the product misbehaves in a real browser: ' + '; '.join(f['message'] for f in blocking[:4])
