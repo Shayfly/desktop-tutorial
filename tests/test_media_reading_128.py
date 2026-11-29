@@ -511,7 +511,9 @@ class TheCustomerCanAnswerTheDraftInTheApp(unittest.TestCase):
             f" {{ type: 'discard_reading', draft_fingerprint: '{fp}' }}]);",
             'const buttons = node.kids[0]; buttons.forEach(b => b.attrs.onclick());',
             'console.log(JSON.stringify({ labels: buttons.map(b => b.kids[0]), calls }));'])
-        out = json.loads(subprocess.run(['node', '-e', code], capture_output=True, text=True, check=True).stdout)
+        # the script goes in on stdin: it holds the whole translation table, and one argv entry is capped at 128 KiB on Linux
+        # (`node -e` failed with 'Argument list too long' as soon as app.js grew past that)
+        out = json.loads(subprocess.run(['node', '-'], input=code, capture_output=True, text=True, check=True).stdout)
         self.assertEqual(out['labels'], ['נכון, להשתמש בזה', 'לא נכון, לבטל'])
         self.assertEqual([c['path'] for c in out['calls']],
                          [f'/api/v28/projects/prj_x/readings/{fp}/approve', f'/api/v28/projects/prj_x/readings/{fp}/discard'])
