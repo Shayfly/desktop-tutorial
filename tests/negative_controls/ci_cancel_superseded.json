@@ -1,0 +1,63 @@
+{
+ "pr": "ci-cancel-superseded",
+ "sha256": [
+  "tests/test_ci_concurrency.py",
+  ".github/workflows/v24-ci.yml",
+  ".github/workflows/pr-report.yml",
+  ".github/workflows/backup-restore.yml"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the full CI cancels every run in its group, including a push to main (a merge would cancel the previous merge's CI)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+     "new": "cancel-in-progress: true"
+    }
+   ],
+   "targets": ["tests/test_ci_concurrency.py"],
+   "expect_failed": ["test_pr_workflows_cancel_only_superseded_pr_runs"]
+  },
+  {
+   "id": "NC2",
+   "what": "a PR workflow keeps superseded runs alive (the observed queue of old heads)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+     "new": "cancel-in-progress: false"
+    }
+   ],
+   "targets": ["tests/test_ci_concurrency.py"],
+   "expect_failed": ["test_every_pr_workflow_without_a_stateful_reason_cancels"]
+  },
+  {
+   "id": "NC3",
+   "what": "a stateful workflow with no PR trigger (backups) becomes cancellable",
+   "mutations": [
+    {
+     "file": ".github/workflows/backup-restore.yml",
+     "old": "cancel-in-progress: false",
+     "new": "cancel-in-progress: true"
+    }
+   ],
+   "targets": ["tests/test_ci_concurrency.py"],
+   "expect_failed": ["test_workflows_without_a_pr_trigger_never_cancel", "test_deploy_and_stateful_workflows_are_untouched_by_the_rule"]
+  },
+  {
+   "id": "NC4",
+   "what": "a PR workflow has no concurrency block at all",
+   "mutations": [
+    {
+     "file": ".github/workflows/pr-report.yml",
+     "old": "concurrency:\n  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n\n",
+     "new": ""
+    }
+   ],
+   "targets": ["tests/test_ci_concurrency.py"],
+   "expect_failed": ["test_every_pr_workflow_without_a_stateful_reason_cancels", "test_pr_workflows_cancel_only_superseded_pr_runs"]
+  }
+ ]
+}

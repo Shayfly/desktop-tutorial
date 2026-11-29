@@ -27,6 +27,10 @@ env:
     omni_prod/feature_flags.py omni_prod/web_saas_auth_hardening.py omni_prod/auth_form_check.py
     tests/test_site_auth_v2.py docs/site-auth-v2.md
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   identity:
     runs-on: ubuntu-latest
