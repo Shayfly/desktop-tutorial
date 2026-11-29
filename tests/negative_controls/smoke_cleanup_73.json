@@ -1,7 +1,8 @@
 {
  "pr": "smoke-cleanup-73",
  "sha256": [
-  "tests/test_smoke_cleanup_73.py"
+  "tests/test_smoke_cleanup_73.py",
+  "tests/test_smoke_cleanup_73_fk.py"
  ],
  "controls": [
   {
@@ -14,8 +15,12 @@
      "new": "status, body = 202, ''\n"
     }
    ],
-   "targets": ["tests/test_smoke_cleanup_73.py"],
-   "expect_failed": ["test_register_is_followed_by_an_account_deletion_request"]
+   "targets": [
+    "tests/test_smoke_cleanup_73.py"
+   ],
+   "expect_failed": [
+    "test_register_is_followed_by_an_account_deletion_request"
+   ]
   },
   {
    "id": "NC2",
@@ -27,8 +32,12 @@
      "new": "len(rows) != 5"
     }
    ],
-   "targets": ["tests/test_smoke_cleanup_73.py"],
-   "expect_failed": ["test_the_deletion_is_one_of_the_counted_checks"]
+   "targets": [
+    "tests/test_smoke_cleanup_73.py"
+   ],
+   "expect_failed": [
+    "test_the_deletion_is_one_of_the_counted_checks"
+   ]
   },
   {
    "id": "NC3",
@@ -40,8 +49,13 @@
      "new": "WHERE email ~ '@example\\.com$'\n     AND id"
     }
    ],
-   "targets": ["tests/test_smoke_cleanup_73.py"],
-   "expect_failed": ["test_never_matches_the_owner_a_customer_or_the_qa_account", "test_dry_and_delete_use_the_same_predicate"]
+   "targets": [
+    "tests/test_smoke_cleanup_73.py"
+   ],
+   "expect_failed": [
+    "test_never_matches_the_owner_a_customer_or_the_qa_account",
+    "test_dry_and_delete_use_the_same_predicate"
+   ]
   },
   {
    "id": "NC4",
@@ -53,8 +67,12 @@
      "new": ";\nCREATE TEMP TABLE smoke_projects"
     }
    ],
-   "targets": ["tests/test_smoke_cleanup_73.py"],
-   "expect_failed": ["test_owner_is_excluded_by_id_as_well"]
+   "targets": [
+    "tests/test_smoke_cleanup_73.py"
+   ],
+   "expect_failed": [
+    "test_owner_is_excluded_by_id_as_well"
+   ]
   },
   {
    "id": "NC5",
@@ -71,8 +89,73 @@
      "new": ""
     }
    ],
-   "targets": ["tests/test_smoke_cleanup_73.py"],
-   "expect_failed": ["test_is_one_transaction_that_raises_on_a_mismatch"]
+   "targets": [
+    "tests/test_smoke_cleanup_73.py"
+   ],
+   "expect_failed": [
+    "test_is_one_transaction_that_raises_on_a_mismatch"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the intake_outbox child DELETE is removed: DELETE FROM intake_reservations would hit a non-cascading FK in production",
+   "mutations": [
+    {
+     "file": "docs/ops/smoke-cleanup-73.sql",
+     "old": "DELETE FROM intake_outbox\n WHERE reservation_id IN (SELECT id FROM intake_reservations\n                           WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects));\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_smoke_cleanup_73_fk.py"
+   ],
+   "expect_failed": [
+    "test_every_non_cascading_child_of_a_deleted_table_is_handled",
+    "test_the_check_catches_a_missing_child_delete",
+    "test_the_three_reservation_children_are_deleted_before_the_reservations",
+    "test_transaction_compares_old_counts_to_the_approved_dry_run"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the intake_reservation_events DELETE moves after the DELETE of its parent intake_reservations (wrong order)",
+   "mutations": [
+    {
+     "file": "docs/ops/smoke-cleanup-73.sql",
+     "old": "DELETE FROM intake_reservation_events\n WHERE reservation_id IN (SELECT id FROM intake_reservations\n                           WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects));\n",
+     "new": ""
+    },
+    {
+     "file": "docs/ops/smoke-cleanup-73.sql",
+     "old": "DELETE FROM project_briefs\n WHERE",
+     "new": "DELETE FROM intake_reservation_events\n WHERE reservation_id IN (SELECT id FROM intake_reservations\n                           WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects));\nDELETE FROM project_briefs\n WHERE"
+    }
+   ],
+   "targets": [
+    "tests/test_smoke_cleanup_73_fk.py"
+   ],
+   "expect_failed": [
+    "test_every_non_cascading_child_of_a_deleted_table_is_handled",
+    "test_the_check_catches_a_missing_child_delete",
+    "test_the_three_reservation_children_are_deleted_before_the_reservations"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the old-count comparison against the approved dry run is removed (a different set would be deleted silently)",
+   "mutations": [
+    {
+     "file": "docs/ops/smoke-cleanup-73.sql",
+     "old": "  IF mismatch IS NOT NULL THEN RAISE EXCEPTION 'old counts differ from the approved dry run: %', mismatch; END IF;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_smoke_cleanup_73_fk.py"
+   ],
+   "expect_failed": [
+    "test_transaction_compares_old_counts_to_the_approved_dry_run"
+   ]
   }
  ]
 }

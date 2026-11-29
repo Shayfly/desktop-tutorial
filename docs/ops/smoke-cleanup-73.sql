@@ -18,11 +18,15 @@ CREATE TEMP TABLE smoke_accounts ON COMMIT DROP AS
      AND id <> 'usr_GCWlMxENgr9vpwph';
 CREATE TEMP TABLE smoke_projects ON COMMIT DROP AS
   SELECT id FROM creator_projects WHERE owner_id IN (SELECT id FROM smoke_accounts);
+CREATE TEMP TABLE smoke_reservations ON COMMIT DROP AS
+  SELECT id FROM intake_reservations
+   WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects);
 CREATE TEMP TABLE smoke_old_counts (tbl text PRIMARY KEY, n bigint NOT NULL) ON COMMIT DROP;
 
 DO $$
 DECLARE
   bad bigint;
+  mismatch text;
 BEGIN
   -- Invariants: only example.com, nothing with money on it, nothing the owner or a customer could own.
   SELECT count(*) INTO bad FROM creator_accounts a JOIN smoke_accounts s USING (id) WHERE a.email !~ '@example\.com$';
@@ -49,6 +53,7 @@ BEGIN
        + (SELECT count(*) FROM build_approvals WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects))
        + (SELECT count(*) FROM execution_plans WHERE project_id IN (SELECT id FROM smoke_projects))
        + (SELECT count(*) FROM m5_build_contracts WHERE project_id IN (SELECT id FROM smoke_projects))
+       + (SELECT count(*) FROM build_approvals WHERE brief_id IN (SELECT id FROM project_briefs WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects)))
     INTO bad;
   IF bad <> 0 THEN RAISE EXCEPTION 'smoke set owns % rows in build/billing tables; stop, do not delete', bad; END IF;
 
@@ -62,13 +67,36 @@ BEGIN
     ('creator_privacy_requests',(SELECT count(*) FROM creator_privacy_requests WHERE user_id IN (SELECT id FROM smoke_accounts))),
     ('intake_messages',      (SELECT count(*) FROM intake_messages WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects))),
     ('intake_reservations',  (SELECT count(*) FROM intake_reservations WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects))),
+    ('intake_reservation_scopes',(SELECT count(*) FROM intake_reservation_scopes WHERE reservation_id IN (SELECT id FROM smoke_reservations))),
+    ('intake_outbox',        (SELECT count(*) FROM intake_outbox WHERE reservation_id IN (SELECT id FROM smoke_reservations))),
+    ('intake_reservation_events',(SELECT count(*) FROM intake_reservation_events WHERE reservation_id IN (SELECT id FROM smoke_reservations))),
     ('project_briefs',       (SELECT count(*) FROM project_briefs WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects)));
+  -- The numbers observed read-only on 2026-11-29 (docs/ops/smoke-cleanup-73-dry.sql). Any difference means the set
+  -- is not the one the owner approved: RAISE, nothing is deleted.
+  SELECT string_agg(o.tbl || ' expected ' || o.n || ' found ' || coalesce(c.n::text, 'none'), '; ' ORDER BY o.tbl) INTO mismatch
+    FROM (VALUES ('creator_accounts',290), ('creator_projects',22), ('creator_sessions',541), ('creator_subscriptions',290),
+                 ('creator_identity_tokens',0), ('creator_consents',0), ('creator_privacy_requests',0),
+                 ('intake_messages',61), ('intake_reservations',17), ('intake_reservation_scopes',34),
+                 ('intake_outbox',17), ('intake_reservation_events',34), ('project_briefs',22)) AS o(tbl, n)
+    LEFT JOIN smoke_old_counts c ON c.tbl = o.tbl
+   WHERE c.n IS DISTINCT FROM o.n;
+  IF mismatch IS NOT NULL THEN RAISE EXCEPTION 'old counts differ from the approved dry run: %', mismatch; END IF;
   RAISE NOTICE 'old counts: %', (SELECT string_agg(tbl || '=' || n, ', ' ORDER BY tbl) FROM smoke_old_counts);
 END $$;
 
--- Children first (project_briefs and the intake tables have no cascade from the account).
+-- Children first: the three intake_reservation_* children have non-cascading FKs to intake_reservations.reservation_id
+-- (pg_constraint, 2026-11-29), and project_briefs / intake tables have no cascade from the account.
 DELETE FROM intake_messages
  WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects);
+DELETE FROM intake_reservation_scopes
+ WHERE reservation_id IN (SELECT id FROM intake_reservations
+                           WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects));
+DELETE FROM intake_outbox
+ WHERE reservation_id IN (SELECT id FROM intake_reservations
+                           WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects));
+DELETE FROM intake_reservation_events
+ WHERE reservation_id IN (SELECT id FROM intake_reservations
+                           WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects));
 DELETE FROM intake_reservations
  WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects);
 DELETE FROM project_briefs
@@ -93,6 +121,9 @@ BEGIN
     UNION ALL SELECT 'creator_privacy_requests', count(*) FROM creator_privacy_requests WHERE user_id IN (SELECT id FROM smoke_accounts)
     UNION ALL SELECT 'intake_messages', count(*) FROM intake_messages WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects)
     UNION ALL SELECT 'intake_reservations', count(*) FROM intake_reservations WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects)
+    UNION ALL SELECT 'intake_reservation_scopes', count(*) FROM intake_reservation_scopes WHERE reservation_id IN (SELECT id FROM smoke_reservations)
+    UNION ALL SELECT 'intake_outbox', count(*) FROM intake_outbox WHERE reservation_id IN (SELECT id FROM smoke_reservations)
+    UNION ALL SELECT 'intake_reservation_events', count(*) FROM intake_reservation_events WHERE reservation_id IN (SELECT id FROM smoke_reservations)
     UNION ALL SELECT 'project_briefs', count(*) FROM project_briefs WHERE account_id IN (SELECT id FROM smoke_accounts) OR project_id IN (SELECT id FROM smoke_projects)
   ) t WHERE t.n <> 0;
   IF bad IS NOT NULL THEN RAISE EXCEPTION 'rows remain: %', bad; END IF;

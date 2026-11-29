@@ -11,6 +11,9 @@ UNION ALL SELECT 'creator_consents', count(*) FROM creator_consents WHERE user_i
 UNION ALL SELECT 'creator_privacy_requests', count(*) FROM creator_privacy_requests WHERE user_id IN (SELECT id FROM a)
 UNION ALL SELECT 'intake_messages', count(*) FROM intake_messages WHERE account_id IN (SELECT id FROM a) OR project_id IN (SELECT id FROM p)
 UNION ALL SELECT 'intake_reservations', count(*) FROM intake_reservations WHERE account_id IN (SELECT id FROM a) OR project_id IN (SELECT id FROM p)
+UNION ALL SELECT 'intake_reservation_scopes', count(*) FROM intake_reservation_scopes WHERE reservation_id IN (SELECT id FROM intake_reservations WHERE account_id IN (SELECT id FROM a) OR project_id IN (SELECT id FROM p))
+UNION ALL SELECT 'intake_outbox', count(*) FROM intake_outbox WHERE reservation_id IN (SELECT id FROM intake_reservations WHERE account_id IN (SELECT id FROM a) OR project_id IN (SELECT id FROM p))
+UNION ALL SELECT 'intake_reservation_events', count(*) FROM intake_reservation_events WHERE reservation_id IN (SELECT id FROM intake_reservations WHERE account_id IN (SELECT id FROM a) OR project_id IN (SELECT id FROM p))
 UNION ALL SELECT 'project_briefs', count(*) FROM project_briefs WHERE account_id IN (SELECT id FROM a) OR project_id IN (SELECT id FROM p)
 UNION ALL SELECT 'EXCLUDED qa-postdeploy accounts', count(*) FROM creator_accounts WHERE email ~ '^qa-postdeploy-[0-9a-f]{10}@example\.com$'
 UNION ALL SELECT 'NOT matched, any other example.* email', count(*) FROM creator_accounts
