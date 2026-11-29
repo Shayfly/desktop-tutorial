@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/__init__.py",
+ "deleted_sha256": "f8e1348d60f46e2b18ec207037918634ced9920212fa0341ecdaff413a2fa11d",
+ "reason": "catalog (#586): the one line of ORDER is rewritten to add ('catalog', catalog) after the price list (the catalog section of a customer's menu, products or services); no section is removed.",
+ "pr": "586",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

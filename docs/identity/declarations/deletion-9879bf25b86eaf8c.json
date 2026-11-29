@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_domain_legal_127.py",
+ "deleted_sha256": "cb7a93bedd1483e5d7857ed24bf7e25a6a1e68f92d7d9fa0ea870563e098ed11",
+ "reason": "NC12 (#586): the one assertNotEqual line (a comment moved off it) is rewritten with catalog.py added to the hash the test rebuilds, plus an assertEqual that the same hash with legal.py is the renderer's version; the check is stricter, nothing is dropped.",
+ "pr": "586",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by Claude on the owner's standing grant (CLAUDE.md section 8, owner order of 2026-11-16, precedent #371)."
+}

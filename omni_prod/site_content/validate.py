@@ -434,7 +434,9 @@ def validate(doc, sheet, offered: dict, outline_titles: dict | None = None, *, l
                 out.append(Problem(path, 'PRICE_CONTEXT', f'{value} is the customer\'s price for '
                                    f'"{sheet.price(value)["label"]}", not for "{name}"'))
     used = {m.group(0) for _, text in leaves(doc) for m in _REF.finditer(text)} | {v for _, v in _refs(sections)}
-    missing = [p for p in sheet.prices if p['id'] not in used]
+    from .render import catalog_priced
+    on_pages = catalog_priced(sheet)             # a price the catalog's own pages show is shown
+    missing = [p for p in sheet.prices if p['id'] not in used and p['span'] not in on_pages]
     if missing:
         out.append(Problem('sections', 'PRICE_NOT_SHOWN', 'prices the customer gave are on no section: '
                            + ', '.join(f"{p['id']} ({p['label']} {p['span']})" for p in missing)))

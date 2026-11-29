@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/output_profile/page_types.json",
+ "deleted_sha256": "87b2f08bb1779a024ab22e5fa7463cc816d4bc8d4141fa4be7cf38d992936bd1",
+ "reason": "catalog (#586): the business skeleton's one line of sections gains 'catalog' after 'pricelist' so that the library's own order and the skeleton agree (tests/test_page_types_in_library.py); no section is removed and no page without a catalog changes.",
+ "pr": "586",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

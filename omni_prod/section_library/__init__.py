@@ -439,6 +439,12 @@ def pricelist(c: dict, tone: str) -> str:
     return _section('pricelist', tone, f'{_head(p, "pricelist")}<div class="price-groups">{groups}</div>')
 
 
+def catalog(c: dict, tone: str) -> str:
+    """The category cards of a catalog (a menu, products, services) linking to its own pages (catalog_pages.py)."""
+    from .catalog_pages import home_section
+    return home_section(c, tone)
+
+
 def gallery(c: dict, tone: str) -> str:
     """The customer's own photos of their work; captions only when given."""
     g = c['gallery']
@@ -634,7 +640,7 @@ def outline_block(key: str, tone: str, d: dict) -> str:
 
 # order on the page; a section whose key is missing from the content is skipped, never filled with invention. The
 # call-to-action band sits in the middle, after the process, so the action is offered again before the long tail.
-ORDER = (('hero', hero), ('stats', stats), ('services', services), ('pricelist', pricelist), ('gallery', gallery),
+ORDER = (('hero', hero), ('stats', stats), ('services', services), ('pricelist', pricelist), ('catalog', catalog), ('gallery', gallery),
          ('about', about), ('team', team), ('process', process), ('cta', cta), ('testimonials', testimonials),
          ('faq', faq), ('contact', contact))
 REQUIRED = ('title', 'description', 'name', 'phone', 'direction', 'hero')
@@ -753,6 +759,8 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             rendered.append(key)
         elif skeleton is not None and key not in order and c.get(key):
             skipped.append(f'{key}:not in the {page_type} skeleton')
+        elif key == 'catalog' and not c.get('catalog'):
+            continue                    # the catalog section exists only for a business that has a catalog: never "skipped"
         else:
             skipped.append(key)
     c = dict(c, _merged=('stats',) if merge else (), _layout=layout_for(c))

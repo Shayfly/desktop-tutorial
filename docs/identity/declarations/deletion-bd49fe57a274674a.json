@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/validate.py",
+ "deleted_sha256": "1ccccd6deaf03575448811871c5f345d4f863a96ad2f884caaae6fd99615ad98",
+ "reason": "catalog (#586): PRICE_NOT_SHOWN no longer asks the copy to show a price that a catalog page shows; with no catalog the set is empty and the line means what it meant.",
+ "pr": "586",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

@@ -27,7 +27,7 @@ from . import colour_roles
 from . import legal as LEGAL
 
 HERE = Path(__file__).resolve().parent
-_LIBRARY_FILES = ('__init__.py', 'library.css', 'directions.json')
+_LIBRARY_FILES = ('__init__.py', 'library.css', 'directions.json', 'catalog_pages.py')
 _TYPOGRAPHY_FILES = ('__init__.py', 'scripts.json', 'font_pairs.json')     # warehouse 126/129: the page's fonts
 _REF = re.compile(r'@price:\d{1,3}')
 _TIME = re.compile(r'\d{1,2}:\d{2}')
@@ -49,6 +49,7 @@ def renderer_version() -> str:
     for name in _TYPOGRAPHY_FILES:
         h.update((Path(T.__file__).resolve().parent / name).read_bytes())
     h.update((HERE / 'render.py').read_bytes())
+    h.update((HERE / 'catalog.py').read_bytes())          # what the catalog pages hold is read by it
     h.update((HERE / 'legal.py').read_bytes())                   # warehouse 127: the legal page's text
     return h.hexdigest()[:16]
 
@@ -113,6 +114,43 @@ def _head(s: dict, key: str, sheet, outline_titles: dict) -> dict:
     if s.get('lead'):
         out['lead'] = _sub(s['lead'], sheet)
     return out
+
+
+# ---- a catalog (menu, products, services ...): the customer's categories as pages of their own (catalog.py) ------------------
+def catalog_of(sheet):
+    """The Catalog the customer's text holds, or None (site_content.catalog.parse)."""
+    from . import catalog as CT
+    got = CT.parse(sheet.customer)
+    return got.catalog if not got.problems else None
+
+
+def catalog_priced(sheet) -> set[str]:
+    """The sheet's price spans that a catalog page shows (a catalog price may be written "מ-60 ₪": the sheet's span is
+    the part "60 ₪"). Empty without a catalog."""
+    cat = catalog_of(sheet)
+    if cat is None:
+        return set()
+    shown = cat.tokens()                       # whole price tokens: "2 ₪" is not shown by "12 ₪"
+    return {p['span'] for p in sheet.prices if ' '.join(p['span'].split()) in shown}
+
+
+def library_order(order: list[str] | None, cat) -> list[str] | None:
+    """The library's order of a page that has a catalog: the catalog takes the price list's place (the prices are on its
+    pages); an outline without either gets it right after the hero. Without a catalog, the order as it was."""
+    if cat is None or order is None:
+        return order
+    keys = ['catalog' if k == 'pricelist' else k for k in order]
+    if 'catalog' not in keys:
+        keys.insert(1 if keys[:1] == ['hero'] else 0, 'catalog')
+    return keys
+
+
+def catalog_content(cat, outline_titles: dict) -> dict:
+    d = cat.to_dict()
+    d['title'] = f'ה{cat.label} שלנו'
+    if outline_titles.get('pricelist'):
+        d['eyebrow'] = outline_titles['pricelist']
+    return d
 
 
 def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: dict,
@@ -207,7 +245,14 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
             contact['topics'] = [_sub(t, sheet) for t in s['topics']]
         c['contact'] = contact
     keys = list(order) if order is not None else [k for k, _ in L.ORDER]       # the menu follows the page
-    c['nav'] = [(k, outline_titles.get(k) or _sub(sec[k]['nav'], sheet)) for k in keys if k in sec and k in _NAV]
+    cat = catalog_of(sheet)
+    if cat is not None:
+        c['catalog'] = catalog_content(cat, outline_titles)
+        if order is not None:
+            keys = library_order(keys, cat)
+    c['nav'] = [(k, (outline_titles.get('pricelist') or cat.label) if k == 'catalog'
+                 else outline_titles.get(k) or _sub(sec[k]['nav'], sheet))
+                for k in keys if (k in sec and k in _NAV) or (k == 'catalog' and cat is not None)]
     return c
 
 
@@ -229,9 +274,24 @@ def render(doc: dict, sheet, contract: dict, *, expect_fp: str, direction: str, 
     content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles, order=order,
                          legal=legal)
     try:
-        return L.page(content, contract, order=order, windows=windows)
+        return L.page(content, contract, order=library_order(order, catalog_of(sheet)), windows=windows)
     except (KeyError, ValueError, TypeError) as exc:
         raise SiteRenderDefect(f'the section library refused the content: {type(exc).__name__}: {exc}') from exc
+
+
+def catalog_files(doc: dict, sheet, contract: dict, *, direction: str, year: str, outline_titles: dict) -> dict:
+    """{repository path: html} of the catalog's pages (public/<dir>/index.html and every category page); {} without a
+    catalog. The platform's own render: a failure is a SiteRenderDefect, never repaired by the model."""
+    cat = catalog_of(sheet)
+    if cat is None:
+        return {}
+    from .. import section_library as SL
+    from ..section_library import catalog_pages as CP
+    content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles)
+    try:
+        return {f'public/{path}': html for path, html in CP.pages(content, contract).items()}
+    except (KeyError, ValueError, TypeError, SL.T.HeadingTooLong) as exc:
+        raise SiteRenderDefect(f'the section library refused the catalog: {type(exc).__name__}: {exc}') from exc
 
 
 def legal_files(doc: dict, sheet, contract: dict, html: str, *, domain: dict | None, direction: str, year: str,
@@ -308,6 +368,94 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s %s\\n" % (self.address_string(), fmt % args))
+
+
+def make_server(port):
+    return ThreadingHTTPServer(("0.0.0.0", port), Handler)
+
+
+if __name__ == "__main__":
+    make_server(int(os.environ.get("PORT", "8000"))).serve_forever()
+'''
+
+CATALOG_APP_PY = r'''"""The site's server (written by 148AI, the same in every catalog build): the standard library only. GET and HEAD
+serve public/index.html at / and the catalog's static pages under public/ (a directory as its index.html, a directory
+without its slash redirects to it); a path outside [a-z0-9-] segments, a file that is not .html and every other path is
+404; every method that would send data is 405. Nothing a visitor sends is read or stored; the server writes nothing."""
+import os
+import re
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+PUBLIC = os.path.realpath(os.path.join(ROOT, "public"))
+SAFE = re.compile(r"^/(?:[a-z0-9][a-z0-9-]*/)*(?:[a-z0-9][a-z0-9-]*\.html)?$")
+
+
+def resolve(path):
+    """(file, redirect): the file a path serves, or where it redirects, or neither."""
+    path = path.split("?", 1)[0].split("#", 1)[0]
+    if path == "/index.html":
+        path = "/"
+    if SAFE.match(path + "/") and not path.endswith("/") and not path.endswith(".html") and "." not in path:
+        if os.path.isfile(os.path.join(PUBLIC, path.lstrip("/"), "index.html")):
+            return None, path + "/"
+    if not SAFE.match(path):
+        return None, None
+    rel = path.lstrip("/")
+    if rel == "" or rel.endswith("/"):
+        rel += "index.html"
+    full = os.path.realpath(os.path.join(PUBLIC, rel))
+    if not full.startswith(PUBLIC + os.sep) or not os.path.isfile(full):
+        return None, None
+    return full, None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "148ai-site/1"
+
+    def _page(self, body):
+        full, redirect = resolve(self.path)
+        if redirect:
+            self.send_response(301)
+            self.send_header("Location", redirect)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if full is None:
+            self.send_response(404)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", "9")
+            self.end_headers()
+            if body:
+                self.wfile.write(b"not found")
+            return
+        with open(full, "rb") as fh:
+            data = fh.read()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        if body:
+            self.wfile.write(data)
+
+    def do_GET(self):
+        self._page(True)
+
+    def do_HEAD(self):
+        self._page(False)
+
+    def _refuse(self):
+        self.send_response(405)
+        self.send_header("Allow", "GET, HEAD")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_POST = do_PUT = do_PATCH = do_DELETE = _refuse
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
 
 
 def make_server(port):
@@ -409,6 +557,51 @@ if __name__ == "__main__":
     unittest.main()
 '''
 
+CATALOG_TESTS = r'''
+
+    def fetch(self, path):
+        with urllib.request.urlopen(self.base + path, timeout=10) as r:
+            return r.status, r.read().decode("utf-8")
+
+    def test_every_category_page_is_served_and_shows_its_prices_as_written(self):
+        cat = FACTS["catalog"]
+        for url, page in cat["pages"].items():
+            status, text = self.fetch("/" + url)
+            self.assertEqual(status, 200, url)
+            self.assertIn('<html lang="he" dir="rtl">', text)
+            self.assertEqual(text.count("<h1"), 1, url)
+            shown = visible(text.split("</head>", 1)[-1])
+            self.assertIn(page["title"], shown, url)
+            self.assertEqual([p for p in page["prices"] if " ".join(p.split()) not in shown], [], url)
+            self.assertIn('href="../"', text, url)
+
+    def test_every_category_is_linked_from_the_home_page_and_from_the_catalog_index(self):
+        cat = FACTS["catalog"]
+        _, home = self.fetch("/")
+        status, index = self.fetch("/" + cat["index"])
+        self.assertEqual(status, 200)
+        for url in cat["first_pages"]:
+            self.assertIn('href="%s"' % url, home)
+            self.assertIn('href="%s"' % url.rsplit("/", 1)[1], index)
+
+    def test_no_price_is_shown_that_the_customer_did_not_write(self):
+        cat = FACTS["catalog"]
+        known = {" ".join(p.split()) for p in cat["all_prices"]}
+        for url in cat["pages"]:
+            _, text = self.fetch("/" + url)
+            for m in re.finditer(r'(?s)<[^>]*class="[^"]*\bprice\b[^"]*"[^>]*>(.*?)</', text):
+                self.assertIn(" ".join(html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).split()), known, url)
+
+    def test_a_directory_without_its_slash_redirects_and_a_traversal_is_refused(self):
+        cat = FACTS["catalog"]
+        status, _ = self.fetch("/" + cat["index"].rstrip("/"))
+        self.assertEqual(status, 200)
+        for bad in ("/../app.py", "/public/../app.py", "/%2e%2e/app.py", "/content/facts.json", "/" + cat["index"] + "x.txt"):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(self.base + bad, timeout=10)
+            self.assertEqual(caught.exception.code, 404, bad)
+'''
+
 README = '''# {name}
 
 אתר תדמית שנבנה ב-148AI מתוך מסמך תוכן מאומת (`content/site.json`) וספריית הסקשנים של הפלטפורמה.
@@ -419,10 +612,34 @@ README = '''# {name}
 '''
 
 
+def catalog_facts(cat) -> dict:
+    """What the fixed tests assert about a catalog's pages: per page its title and the prices written on it."""
+    pages, first = {}, []
+    for c in cat.categories:
+        for n, (file, items) in enumerate(c.pages()):
+            url = f'{cat.dir}/{file}'
+            pages[url] = {'title': c.title, 'prices': [p for i in items for p in i.prices()]}
+            if n == 0:
+                first.append(url)
+    return {'index': f'{cat.dir}/', 'pages': pages, 'first_pages': first, 'all_prices': sorted(cat.prices())}
+
+
+def home_spans(sheet, cat) -> list[str]:
+    """The facts the HOME page must show: with a catalog, the prices that are on its pages are not."""
+    if cat is None:
+        return sheet.spans()
+    on_pages = catalog_priced(sheet)
+    prices = {p['span'] for p in sheet.prices}
+    return [s for s in sheet.spans() if not (s in prices and s in on_pages)]
+
+
 def facts_json(sheet, spec_ids: list[str], contract: dict, order_names: list[str]) -> str:
     token = f"--color-primary: {contract['tokens']['--color-primary']}"
-    return json.dumps({'spans': sheet.spans(), 'order': order_names, 'contract_token': token,
-                       'acceptance_ids': spec_ids}, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
+    cat = catalog_of(sheet)
+    data = {'spans': home_spans(sheet, cat), 'order': order_names, 'contract_token': token, 'acceptance_ids': spec_ids}
+    if cat is not None:
+        data['catalog'] = catalog_facts(cat)
+    return json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
 
 
 def project_json(sheet, spec_ids: list[str], contract: dict) -> str:
@@ -430,7 +647,8 @@ def project_json(sheet, spec_ids: list[str], contract: dict) -> str:
     behaviour plan of the three kinds a content-only site has (data_read, responsive, api_smoke)."""
     # each fact as the library writes it in a text node (L.e: "250 ₪" keeps its shekel sign with a no-break space);
     # a time range is wrapped in <bdi> on the page, so it is asserted by the fixed tests on the visible text instead
-    literal = [L.e(s) for s in sheet.spans() if not _TIME.search(s)]
+    cat = catalog_of(sheet)
+    literal = [L.e(s) for s in home_spans(sheet, cat) if not _TIME.search(s)]
     token = f"--color-primary: {contract['tokens']['--color-primary']}"
     steps = [
         {'id': 'S1', 'kind': 'data_read', 'acceptance_ids': spec_ids, 'method': 'GET', 'path': '/',
@@ -440,6 +658,11 @@ def project_json(sheet, spec_ids: list[str], contract: dict) -> str:
         {'id': 'S3', 'kind': 'api_smoke', 'acceptance_ids': spec_ids, 'method': 'GET', 'path': '/',
          'expect_status': 200},
     ]
+    if cat is not None:
+        for n, (url, page) in enumerate(catalog_facts(cat)['pages'].items(), start=4):
+            steps.append({'id': f'S{n}', 'kind': 'data_read', 'acceptance_ids': spec_ids, 'method': 'GET',
+                          'path': '/' + url, 'expect_status': 200,
+                          'expect_text_contains': [L.e(page['title'])] + [L.e(p) for p in page['prices']]})
     data = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000,
             'health_path': '/', 'build': [['python', '-m', 'compileall', '-q', '.']],
             'verify': [{'name': 'site tests', 'argv': ['python', '-m', 'pytest', '-q', 'tests'],
@@ -456,11 +679,20 @@ def site_json(doc: dict, bound: dict) -> str:
 
 
 def repository(doc: dict, sheet, html: str, *, spec, contract: dict, bound: dict, order_names: list[str],
-               legal: dict[str, str] | None = None) -> dict:
-    """The build's files. `legal`: the legal page and its data (legal_files), written beside the home page."""
+               pages: dict | None = None, legal: dict[str, str] | None = None) -> dict:
+    """The build's files. `pages`: the catalog's own pages (catalog_files). `legal`: the legal page and its data
+    (legal_files), written beside the home page."""
     ids = [a.id for a in spec.acceptance]
     name = sheet.name or doc['name']
-    return {'app.py': APP_PY, PAGE: html, SITE_JSON: site_json(doc, bound),
-            FACTS_JSON: facts_json(sheet, ids, contract, order_names), 'tests/test_site.py': TEST_SITE,
-            '.omni/project.json': project_json(sheet, ids, contract), 'README.md': README.format(name=name),
-            **(legal or {})}
+    files = {'app.py': APP_PY, PAGE: html, SITE_JSON: site_json(doc, bound),
+             FACTS_JSON: facts_json(sheet, ids, contract, order_names), 'tests/test_site.py': TEST_SITE,
+             '.omni/project.json': project_json(sheet, ids, contract), 'README.md': README.format(name=name)}
+    if catalog_of(sheet) is not None:
+        if not pages:
+            raise SiteRenderDefect('the customer\'s text holds a catalog and the repository got none of its pages')
+        files['app.py'] = CATALOG_APP_PY
+        files['tests/test_site.py'] = TEST_SITE.replace('\n\nif __name__ == "__main__":', CATALOG_TESTS
+                                                         + '\n\nif __name__ == "__main__":')
+        files.update(pages)
+    files.update(legal or {})
+    return files
