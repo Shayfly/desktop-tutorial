@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "47981f3ea70f794ae3a048d5db34b1d0ac1782247d38534358756f33b85f9794",
+ "reason": "One line: the sha256 of omni_prod/browser_probe.py, recomputed from the file after merging main 42ed306 into #587 (same method as #587 and #592); the case results are untouched and tests/test_t4_verification_boundaries.py checks them.",
+ "pr": "587",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the T4 evidence hash of omni_prod/browser_probe.py is recomputed from the merged file so the committed evidence matches the code (same method as #587 and #592)"
+}
