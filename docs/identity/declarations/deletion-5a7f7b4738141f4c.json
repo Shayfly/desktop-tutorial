@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "f87c8be144da8b2239f1d69517c24f7d19aec9cdd588c9762e21312545d08f5d",
+ "reason": "wh70 review fixes (#574): the line if status == 'FAILED' and outcome.gates is not None: becomes elif after a new first branch that writes no_change_produced for a free repair that changed nothing; the blocking-gate branch is unchanged. Billing is untouched.",
+ "pr": "574",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

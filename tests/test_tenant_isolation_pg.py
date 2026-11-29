@@ -174,7 +174,11 @@ class Customer:
 
     def ids_for(self, gen: str) -> dict[str, str]:
         """The identifiers of this customer's rows in one generation (legacy routes take v28 ids)."""
-        return {**self.ids, **self.gen_ids.get(gen, {})} if gen in ('v26', 'v27', 'live') else dict(self.ids)
+        if gen in ('v26', 'v27', 'live'):
+            return {**self.ids, **self.gen_ids.get(gen, {})}
+        # head_version_id: the project's latest version NOW. Earlier owner calls of the matrix (restore, rollback) add versions, so
+        # a fixed id would name a version that is no longer the latest, and the screenshot route refuses those (409).
+        return {**self.ids, 'head_version_id': IA._v28.engine.workspace.current(self.ids['internal_key']).id}
 
     def traces(self) -> list[str]:
         """Strings that only this customer's own data contains (never an identifier a caller sends)."""
@@ -256,6 +260,14 @@ def _seed_v28(client, customer: Customer) -> None:
     PostgresSpecRepository(pool).save(version_id=v2.id, project_id=key, spec=spec)
     customer.ids.update(version_id=v2.id, first_version_id=v1.id)
 
+    # a finished build first (the screenshot route reads the version it made), then the queued one the cancel test and the
+    # "a project with a queued build answers with that build" shortcut of POST .../builds rely on (one queued build per project)
+    finished_id = f'bld_{uuid.uuid4().hex}'
+    PostgresBuildRepository(pool).create(build_id=finished_id, project_id=key, version_id=v2.id)
+    with pool.connection() as conn:
+        with conn.transaction():
+            conn.execute("UPDATE build_jobs SET status = 'READY', phase = 'DONE', result_version_id = %s WHERE id = %s", (v2.id, finished_id))
+    customer.ids['finished_build_id'] = finished_id
     build_id = f'bld_{uuid.uuid4().hex}'
     PostgresBuildRepository(pool).create(build_id=build_id, project_id=key, version_id=v2.id)
     customer.ids['build_id'] = build_id
@@ -354,6 +366,8 @@ _SHAPES = {
     'version_id': lambda gen: str(uuid.uuid4()) if gen == 'live' else f'v_{uuid.uuid4().hex[:16]}',
     'first_version_id': lambda gen: f'v_{uuid.uuid4().hex[:16]}',
     'build_id': lambda gen: str(uuid.uuid4()) if gen == 'live' else f'bld_{uuid.uuid4().hex}',
+    'finished_build_id': lambda gen: f'bld_{uuid.uuid4().hex}',
+    'head_version_id': lambda gen: f'v_{uuid.uuid4().hex[:16]}',
     'preview_id': lambda gen: f'prv_{uuid.uuid4().hex}', 'modification_id': lambda gen: f'mod_{uuid.uuid4().hex}',
     'attachment_id': lambda gen: f'att_{uuid.uuid4().hex}', 'sketch_id': lambda gen: 'skt_' + uuid.uuid4().hex[:24],
     'build_contract_id': lambda gen: 'bc_' + uuid.uuid4().hex[:24],
@@ -374,7 +388,7 @@ def _fresh(name: str, gen: str = 'v28') -> str:
 # repositories/<sha256>.zip; 28/28 attachments lie under attachments/<account>/<project>/; the md5 of the column list of
 # the ten tables the routes read was 962bd37ea6d59c17f7a029345ac71868, the same as this migrated database's.
 PRODUCTION_SHAPES = {'project_id': ('prj_', 18), 'session_id': ('ses_', 28), 'version_id': ('v_', 18),
-                     'internal_key': ('tenant_', 31), 'build_id': ('bld_', 36), 'preview_id': ('prv_', 36),
+                     'internal_key': ('tenant_', 31), 'build_id': ('bld_', 36), 'finished_build_id': ('bld_', 36), 'preview_id': ('prv_', 36),
                      'modification_id': ('mod_', 36), 'build_contract_id': ('bc_', 27), 'attachment_id': ('att_', 36)}
 PRODUCTION_COLUMNS_MD5 = '962bd37ea6d59c17f7a029345ac71868'
 _COLUMNS_SQL = ("SELECT md5(string_agg(t, ',' ORDER BY t)) FROM (SELECT table_name || '.' || column_name t FROM "
