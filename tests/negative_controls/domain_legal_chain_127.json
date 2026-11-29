@@ -1,0 +1,88 @@
+{
+ "pr": "domain-legal-chain-127",
+ "sha256": [
+  "tests/test_domain_legal_chain_127.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the chain does not fail a business with a domain and no legal page",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        if legal:                                   # the legal page is not a mode: a business with a domain has one\n",
+     "new": "        if False and legal:   # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_chain_127.py::TheLegalPageThroughTheRealChain::test_a_repository_that_loses_the_legal_page_fails_the_chain"
+   ],
+   "expect_failed": [
+    "test_a_repository_that_loses_the_legal_page_fails_the_chain"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the fixed server of a real build does not serve the legal page",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": ", \"/legal.html\": \"legal.html\"}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_chain_127.py::TheLegalPageThroughTheRealChain::test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from"
+   ],
+   "expect_failed": [
+    "test_the_build_writes_the_legal_page_links_it_and_says_where_it_came_from"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the generator does not pass the route's script to the legal page (no browser needed to see it)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "order=route.order, script=route.script)\n        report['legal']",
+     "new": "order=route.order, script=None)\n        report['legal']"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_chain_127.py::TheGeneratorAloneWritesTheLegalFiles::test_it_writes_the_page_for_the_routes_script_with_the_questions_only_in_the_owners_file"
+   ],
+   "expect_failed": [
+    "test_it_writes_the_page_for_the_routes_script_with_the_questions_only_in_the_owners_file"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the public legal page shows the owner's questions for a lawyer again (no browser needed to see it)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/legal.py",
+     "old": "    page = L.legal_page({k: v for k, v in c.items() if k != 'legal_href'}, contract, doc)\n",
+     "new": "    page = L.legal_page({k: v for k, v in c.items() if k != 'legal_href'}, contract, {**doc, 'sections': doc['sections'] + [{'id': 'q', 'title': 'Q', 'items': [i for g in owner_questions(domain, script)['groups'] for i in g['items']]}]})\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_legal_chain_127.py::TheGeneratorAloneWritesTheLegalFiles::test_it_writes_the_page_for_the_routes_script_with_the_questions_only_in_the_owners_file"
+   ],
+   "expect_failed": [
+    "test_it_writes_the_page_for_the_routes_script_with_the_questions_only_in_the_owners_file"
+   ]
+  }
+ ]
+}
