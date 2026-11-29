@@ -6,6 +6,10 @@
   into the request); later turns saw 600 characters of the brief. tests/test_big_spec_handoff.py: 10 passed; controls `big_spec_handoff` 4/4.
 - **Worst-case quote of one turn** (budget.quote, real code): short message 0.040 (2,400 output tokens) / 0.066 (5,000, #608); 20,000-character Hebrew message
   0.119 / 0.145; the same with a 5,000-character context 0.137 / 0.163 > the 0.15 cap (that turn is refused loudly as `budget`).
+- **Cap (owner, ~19:22Z, "Raise to $0.50"):** `MAX_COST_USD = 0.50`, so a 20,000-character turn with context (0.163$) is no longer refused. The agent's cap is
+  min(global, 0.50): the global `OMNI_INTAKE_MODEL_BUDGET_USD` must be >= 0.50 for the agent to get all of it.
+- **Until the migration is approved:** the PostgreSQL store takes 8,000 characters (`store.DB_CONTENT_MAX`); a longer customer message is refused in words, before any
+  store or model call (`supervisor._turn`, `tests/test_big_spec_handoff.py`, controls NC5-NC6). The migration is NOT included and NOT approved.
 - **Open:** `intake_messages.content` CHECK (length <= 8000) in infra/postgres/036: a message of 8,001-20,000 characters fails at insert until a migration
   (owner approval, backup first). The contract (`intake/contract.py:166,216`) cuts the goal to 2,000 characters; the full request travels in the build prompt
   (discovery.build_prompt, bound 64,000) and is bound by the contract's fingerprint. Not run: the full suite (the main session runs it).

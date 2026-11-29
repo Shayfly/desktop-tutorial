@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "omni_prod/conversation/supervisor.py",
- "deleted_sha256": "2e558d0175579ef3767d6241ee55244c1b35e48dee9d57c18a19c6c6cf77ddfe",
- "reason": "Owner 2026-11-29 (big spec): the turn's message cut [:8000] now reads the one constant MAX_MESSAGE_CHARS, and its import line gains it.",
+ "deleted_sha256": "ac01c5fbea3df7ca14d263b1a6c0801a2b13a7336a5f8ca096531279edff8929",
+ "reason": "Owner 2026-11-29 (big spec): the turn's message cut [:8000] is replaced by a refusal in words above the store's limit and a cut at the one constant MAX_MESSAGE_CHARS; the import line gains it. (Replaces the earlier record of this PR, whose digest changed with the refusal.)",
  "pr": "614",
  "author": "claude",
  "reviewer": "shai",
