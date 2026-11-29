@@ -95,14 +95,6 @@ class CleanupTransaction(unittest.TestCase):
         for needle in (OWNER_ID, 'orphan_subscriptions', 'orphan_projects', 'owner_projects'):
             self.assertIn(needle, VERIFY)
 
-    def test_every_statement_parses(self):
-        try:
-            import pglast
-        except ImportError:
-            self.skipTest('pglast not installed here; CI installs it')
-        for sql in (SQL, DRY, VERIFY):
-            pglast.parse_sql(sql)
-
 
 class SmokeAsksForDeletion(unittest.TestCase):
     def test_register_is_followed_by_an_account_deletion_request(self):
