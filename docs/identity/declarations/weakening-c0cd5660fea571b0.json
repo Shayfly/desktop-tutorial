@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_feasibility_words.py",
+ "line_sha256": "c207c036f5e12eee3899b4fd2e92deeb087836bf672798bfdd383dbe212668a6",
+ "count": 1,
+ "reason": "The real-admission test runs tests/customer_flow_409_fixture.py, which imports omni_prod.investor_app and so needs fastapi, as tests/test_discovery_endpoints.py does (it skips the same way). CI installs fastapi in the test job, where the test runs; in a container without it the module-level fastapi import fails the fixture, so the test skips instead of failing on a missing package.",
+ "pr": "565",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
