@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import HTMLResponse, StreamingResponse, Response, JSONResponse
 from pydantic import BaseModel, Field
 
+from . import preview_build_queue
 from .agent_team import plan_team
 from .auth import verify_token, AuthError
 from .metrics import MetricsRegistry
@@ -3179,11 +3180,22 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                             estimated_provider_cost_usd=economics_quote.total_authorized_variable_usd,
                         )
                         jobs.create_outbox(cur, build_id=build_id)
+                        if preview_build_queue.uses_table_queue():       # warehouse 82: a Preview's queue is a table
+                            preview_build_queue.enqueue(cur, build_id)
         except _DuplicateApproval:
             return JSONResponse(status_code=200, content={
                 "status": existing[1], "build_id": existing[0], "duplicate": True,
                 "build_contract_id": build_contract.id,
                 "build_contract_fingerprint": build_contract.contract_fingerprint,
+            })
+
+        if preview_build_queue.uses_table_queue():
+            # Warehouse 82 (the owner 2026-11-29): the row is committed with the build; omni_prod.preview_queue_worker runs it.
+            return JSONResponse(status_code=202, content={
+                "status": "queued", "build_id": build_id, "dispatch": "table", "environment": "preview",
+                "build_contract_id": build_contract.id,
+                "build_contract_fingerprint": build_contract.contract_fingerprint,
+                "credits": decision.credits,
             })
 
         if _preview_without_build_queue():

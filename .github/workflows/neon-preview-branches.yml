@@ -6,6 +6,10 @@ name: neon preview branches
 #   * workflow_dispatch    -> prune every preview branch without an open PR; dry run unless apply=true
 #   * migration on main / daily -> RESET from main every preview branch whose data was taken before the latest
 #                            migration landed in main (Michael 2026-11-11; the condition is in the tool, testable)
+#   * PR opened/updated    -> create `preview/<git branch>` as a SCHEMA-ONLY branch (warehouse 110, the owner 2026-11-29:
+#                            a preview holds no customer rows), emptied and bootstrapped from main's migrations
+#   * daily / dispatch     -> any preview branch with init_source other than schema-only (a copy of Production) is a red
+#                            run; dispatch with apply=true deletes it
 # Never touches main, backups, protected branches or the branch of an open PR. Needs the repository secret
 # NEON_API_KEY. Each result line is its own annotation.
 on:
@@ -13,7 +17,7 @@ on:
     branches: [main]
     paths: ['infra/postgres/**']
   pull_request_target:
-    types: [closed]
+    types: [opened, reopened, synchronize, closed]
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
@@ -49,8 +53,13 @@ jobs:
         run: |
           if [ "$RESET_APPLY" = "true" ]; then flag=--apply; else flag=; fi
           python3 tools/neon_preview_branches.py --project "$NEON_PROJECT" --repo "$GITHUB_REPOSITORY" --reset-before latest --reset-only $flag
+      - name: PR opened or updated -- create its preview database schema-only (no customer rows)
+        if: github.event_name == 'pull_request_target' && github.event.action != 'closed'
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: python3 tools/neon_preview_branches.py --project "$NEON_PROJECT" --repo "$GITHUB_REPOSITORY" --create-schema-only "$HEAD_REF"
       - name: PR closed -- delete its preview database
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request_target' && github.event.action == 'closed'
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: python3 tools/neon_preview_branches.py --project "$NEON_PROJECT" --repo "$GITHUB_REPOSITORY" --only "$HEAD_REF" --apply --alert-over 100000
@@ -61,3 +70,10 @@ jobs:
         run: |
           if [ "$APPLY" = "true" ]; then flag=--apply; else flag=; fi
           python3 tools/neon_preview_branches.py --project "$NEON_PROJECT" --repo "$GITHUB_REPOSITORY" $flag
+      - name: no preview branch may hold customer data (warehouse 110)
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        env:
+          APPLY: ${{ inputs.apply }}
+        run: |
+          if [ "$APPLY" = "true" ]; then flag=--apply; else flag=; fi
+          python3 tools/neon_preview_branches.py --project "$NEON_PROJECT" --repo "$GITHUB_REPOSITORY" --check-schema-only $flag

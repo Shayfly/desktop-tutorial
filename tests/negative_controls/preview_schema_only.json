@@ -1,0 +1,111 @@
+{
+ "pr": "preview-schema-only",
+ "sha256": [
+  "tests/test_preview_schema_only.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a schema-only branch is reset from its parent (restores production rows)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if b.get('init_source') == SCHEMA_ONLY:\n            continue",
+     "new": "        if False:\n            continue"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_schema_only.py"
+   ],
+   "expect_failed": [
+    "test_a_reset_never_touches_a_schema_only_branch"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a branch with an unknown init_source counts as clean",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "branch.get('init_source') != SCHEMA_ONLY",
+     "new": "branch.get('init_source') == 'parent-data'"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_schema_only.py"
+   ],
+   "expect_failed": [
+    "test_parent_data_missing_and_unknown_hold_data_schema_only_does_not"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a branch that already holds rows is wiped",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    if count != '0':",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_schema_only.py"
+   ],
+   "expect_failed": [
+    "test_a_branch_with_rows_is_never_wiped"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the branch is created from parent data instead of schema-only",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "'init_source': SCHEMA_ONLY}",
+     "new": "'init_source': 'parent-data'}"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_schema_only.py"
+   ],
+   "expect_failed": [
+    "test_the_body_asks_for_schema_only_from_main",
+    "test_created_emptied_and_bootstrapped_in_order"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a branch Neon made with data is wiped and used anyway",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "made.get('init_source') != SCHEMA_ONLY or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_preview_schema_only.py"
+   ],
+   "expect_failed": [
+    "test_a_branch_neon_did_not_make_schema_only_is_not_touched"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the workflow stops creating the preview schema-only",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "--create-schema-only \"$HEAD_REF\"",
+     "new": "--prune-nothing \"$HEAD_REF\""
+    }
+   ],
+   "targets": [
+    "tests/test_preview_schema_only.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_creates_schema_only_and_checks_daily"
+   ]
+  }
+ ]
+}
