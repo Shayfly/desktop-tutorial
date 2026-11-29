@@ -3,7 +3,7 @@
  "path": "WAREHOUSE.md",
  "deleted_sha256": "d52bc0d1ba2fc77f8e68c655fb5d09a785d6f0b706f20d3f066d13f6b6f3f310",
  "reason": "warehouse rows 152 and 160 moved out of the warehouse (owner order 2026-11-29)",
- "pr": "0",
+ "pr": "601",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-11-29",

@@ -3,7 +3,7 @@
  "path": "infra/worker-host/provider_probe.py",
  "deleted_sha256": "02e83d4387f8c647ac0ea2e1db59c669c006616ea0b5d71fe2ff3d2e04b2bc62",
  "reason": "WH-160: probe notice lines now carry route= (same lines, extended)",
- "pr": "0",
+ "pr": "601",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-11-29",

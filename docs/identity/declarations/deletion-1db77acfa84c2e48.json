@@ -3,7 +3,7 @@
  "path": "tests/test_provider_probe.py",
  "deleted_sha256": "05d2217e01e9a8fd555d53dac8a2dc8ff2927215c65bb5da511e8716ddc85d78",
  "reason": "WH-160: expected probe lines updated to carry route= (same assertions, extended; no assertion removed)",
- "pr": "0",
+ "pr": "601",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-11-29",

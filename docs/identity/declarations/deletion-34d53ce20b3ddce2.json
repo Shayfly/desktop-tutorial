@@ -3,7 +3,7 @@
  "path": "omni_prod/job_repository.py",
  "deleted_sha256": "9f74c0f849a361c7994b8e1d4a791225e1373db5f0d9b117248ce3b1c6606aa8",
  "reason": "WH-152: the evidence_json assignment in transition() becomes a variable so a terminal state also records approve_to_preview_s",
- "pr": "0",
+ "pr": "601",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-11-29",
