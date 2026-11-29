@@ -1069,6 +1069,113 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NC58",
+   "what": "a page passes on the promises read from its links alone, with nothing clicked and judged (I2)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    judged = acted_pass > 0",
+     "new": "    judged = acted_pass > 0 or any(p[\"status\"] == \"pass\" for p in promises)"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheReviewOfRound2"
+   ],
+   "expect_failed": [
+    "test_a_promise_read_from_the_links_alone_is_not_a_page_that_passed"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "the probe prints every not_run entry, so a big page overflows the kept tail (I3)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if len(o[\"not_run\"]) > LIM[\"max_not_run\"]:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheReviewOfRound2"
+   ],
+   "expect_failed": [
+    "test_the_probe_output_stays_under_the_tail_the_sandbox_keeps_and_says_what_it_cut"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "the probe has no size guard: an oversized line is printed and its prefix lost (I3)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if len(line) > LIM[\"max_output\"]:                   # said, never a silently lost prefix",
+     "new": "    if False:"
+    },
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if len(line) > LIM[\"max_output\"]:\n        line = \"CLICK-FLOW-TOO-LARGE",
+     "new": "    if False:\n        line = \"CLICK-FLOW-TOO-LARGE"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheReviewOfRound2"
+   ],
+   "expect_failed": [
+    "test_an_output_that_still_does_not_fit_is_a_size_line_never_a_cut_prefix"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "the gate starts with less than 300 s before the hard stop (I4)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        if callable(time_left) and time_left() < MIN_SECONDS_LEFT:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheReviewOfRound2"
+   ],
+   "expect_failed": [
+    "test_it_is_not_started_with_less_than_300_s_before_the_hard_stop"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "the build control does not give the engine the seconds left (I4)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "    getattr(engine, 'core', engine).time_left = control.time_left\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheReviewOfRound2"
+   ],
+   "expect_failed": [
+    "test_the_build_control_gives_the_engine_the_seconds_left_before_its_hard_stop"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "a click the probe could not make is judged as the page's fault (I5)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if r.get('unclickable') and not r.get('covered') and not _did_something(r):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::TheReviewOfRound2"
+   ],
+   "expect_failed": [
+    "test_a_click_the_probe_could_not_make_is_not_run_unless_something_covers_it"
+   ]
   }
  ]
 }

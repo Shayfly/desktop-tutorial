@@ -578,7 +578,7 @@ class WithoutABrowser(unittest.TestCase):
     def test_buttons_and_menus(self):
         self.assertEqual(self.code(tag='button'), 'FLOW_DEAD_BUTTON')
         self.assertEqual(self.code(tag='button', effects=['mutation']), 'pass')
-        self.assertEqual(self.code(tag='button', unclickable='a banner covers it'), 'FLOW_DEAD_BUTTON')
+        self.assertEqual(self.code(tag='button', unclickable='a banner covers it', covered=True), 'FLOW_DEAD_BUTTON')
         self.assertEqual(self.code(tag='button', toggle=True), 'FLOW_MENU_DEAD')
         self.assertEqual(self.code(tag='button', toggle=True, ctl_exists=False, effects=['mutation']), 'FLOW_MENU_DEAD')
         self.assertEqual(self.code(tag='button', toggle=True, ctl_exists=True, effects=['toggle']), 'pass')
@@ -891,6 +891,94 @@ class TheJudgmentKeepsItsRule(unittest.TestCase):
         out = CF.judge({'phone': self.measurement([self.act(effects=['mutation']), gone])}, CF.Facts('x'))
         self.assertEqual(out['status'], 'partial')
         self.assertIn('boom', out['not_run'][0]['why'])
+
+
+class TheReviewOfRound2(unittest.TestCase):
+    """I2 to I5 of the review of 228fe89."""
+    FACTS = CF.Facts(BRIEF)
+
+    def measurement(self, actions, **over):
+        return {'viewport': 'phone', 'started': True, 'errors': [], 'links': [], 'not_run': [], 'text': '', 'actions': actions, **over}
+
+    def test_a_promise_read_from_the_links_alone_is_not_a_page_that_passed(self):          # I2
+        noisy = {'tag': 'button', 'text': 'x', 'effects': [], 'noisy': True}
+        m = self.measurement([noisy], links=['tel:0501234567', 'https://wa.me/972501234567'], text='')
+        out = CF.judge({'phone': m}, self.FACTS)
+        self.assertEqual({p['status'] for p in out['promises'] if p['promise'].startswith(('call:', 'whatsapp'))}, {'pass'})
+        self.assertEqual((out['status'], out['findings']), ('NOT_RUN', []))
+        self.assertIn('nothing was clicked and judged', out['reason'])
+        works = {'tag': 'button', 'text': 'y', 'effects': ['mutation']}
+        self.assertEqual(CF.judge({'phone': self.measurement([noisy, works], links=m['links'])}, self.FACTS)['status'], 'partial')
+
+    def test_a_click_the_probe_could_not_make_is_not_run_unless_something_covers_it(self):   # I5
+        base = {'tag': 'button', 'text': 'x', 'effects': [], 'unclickable': 'Timeout 2500ms exceeded waiting for element to be stable'}
+        out = CF.judge_action(base, self.FACTS, 'phone')
+        self.assertEqual(out['status'], 'not_run')
+        self.assertIn('nothing covers it', out['why'])
+        covered = CF.judge_action({**base, 'covered': True, 'unclickable': '<div> intercepts pointer events'}, self.FACTS, 'phone')
+        self.assertEqual((covered['status'], covered['finding']['code']), ('fail', 'FLOW_DEAD_BUTTON'))
+        for r in ({'tag': 'a', 'href': '#'}, {'tag': 'form'}, {'tag': 'a', 'href': 'tel:0501234567'}):
+            self.assertEqual(CF.judge_action({**base, **r}, self.FACTS, 'phone')['status'], 'not_run', r)
+
+    def _emit(self, measurement):
+        import contextlib
+        import io
+        src = CF._probe_source()
+        ns = {'json': json, 'LIM': dict(CF.LIMITS)}
+        exec(src[src.index('def emit(o):'):src.index('emit(out)\n', src.index('def emit(o):'))], ns)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ns['emit'](measurement)
+        return buf.getvalue()
+
+    def _big(self, **over):
+        base = {'viewport': 'phone', 'started': True, 'errors': [], 'page_errors': [], 'links': ['/a' * 150] * 600, 'text': 'ט' * 80000,
+                'actions': [], 'not_run': [{'key': 'k%d' % i, 'page': '/', 'why': 'the action limit'} for i in range(300)],
+                'not_clicked': [], 'left_out': [], 'pages': [], 'blocked_on_load': [], 'enumerated': 300}
+        return {**base, **over}
+
+    def test_the_probe_output_stays_under_the_tail_the_sandbox_keeps_and_says_what_it_cut(self):   # I3
+        line = self._emit(self._big())
+        self.assertLess(len(line), CF.MAX_OUTPUT)
+        data = CF.parse(line)
+        self.assertEqual((len(data['not_run']), data['not_run_total']), (CF.MAX_NOT_RUN, 300))
+        out = CF.judge({'phone': {**data, 'actions': [{'tag': 'button', 'text': 'y', 'effects': ['mutation']}]}}, CF.Facts('x'))
+        self.assertIn('260 more actions', ' '.join(n['why'] for n in out['not_run']))
+
+    def test_an_output_that_still_does_not_fit_is_a_size_line_never_a_cut_prefix(self):            # I3
+        huge = self._big(actions=[{'tag': 'button', 'text': 'x' * 400, 'effects': [], 'label': 'y' * 90000}] * 5)
+        line = self._emit(huge)
+        self.assertTrue(line.startswith('CLICK-FLOW-TOO-LARGE'))
+        self.assertIsNone(CF.parse(line))
+        sandbox = CannedSandbox(DEAD)
+        sandbox._run = lambda *a, **k: {'returncode': 0, 'stderr': '', 'stdout': line}
+        gate = CF.ClickFlowExecutor(sandbox, 'block', CF.Facts(BRIEF))
+        with self.assertLogs(CF.__name__, level='WARNING'):
+            report = gate.execute(repository=GOOD, spec=None)
+        self.assertTrue(report.passed)
+        self.assertIn('too large', gate.last_check['reason'])
+
+    def test_it_is_not_started_with_less_than_300_s_before_the_hard_stop(self):                 # I4
+        sandbox = CannedSandbox(DEAD)
+        for left, started in ((299.0, False), (300.0, True), (1000.0, True)):
+            sandbox.runs.clear()
+            gate = CF.ClickFlowExecutor(sandbox, 'warn', CF.Facts(BRIEF), SimpleNamespace(time_left=lambda left=left: left))
+            with self.assertLogs(CF.__name__, level='INFO'):
+                gate.execute(repository=GOOD, spec=SimpleNamespace(acceptance=()))
+            self.assertEqual(bool(sandbox.runs), started, left)
+            if not started:
+                self.assertIn('hard stop', gate.last_check['reason'])
+
+    def test_the_build_control_gives_the_engine_the_seconds_left_before_its_hard_stop(self):     # I4
+        from omni_prod.build_control import BuildControl, install
+        now = [0.0]
+        control = BuildControl(SimpleNamespace(), 'b', repair_until_seconds=780, stop_at_seconds=1020, clock=lambda: now[0])
+        core = SimpleNamespace(executor=None)
+        install(SimpleNamespace(core=core, executor=None), SimpleNamespace(), control)
+        self.assertEqual(core.time_left(), 1020)
+        now[0] = 800.0
+        self.assertEqual(core.time_left(), 220)
+        self.assertTrue(core.out_of_time())
 
 
 class TheOriginIsDecidedByTheOriginRule(unittest.TestCase):

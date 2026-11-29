@@ -91,12 +91,16 @@ SETTLE_MAX_MS = 4000            # a page's first load: to stop changing and to s
 SETTLE_FRESH_MS = 1000          # a fresh load before a click
 QUIET_MS = 400                  # no DOM change for this long = the page has settled
 LEARN_MS = 1500                 # a settled page is watched this long for changes it makes by itself
+MIN_SECONDS_LEFT = 300           # the walk (two browser runs, up to 150 s each) needs this much before the build's hard stop
 MAX_FINDINGS = 40
+MAX_NOT_RUN = 40                # not_run entries the probe prints; the rest are counted
+MAX_OUTPUT = 90000              # the probe's one line stays under this (the sandbox keeps the last 100k characters)
 MAX_TEXT = 20000
 CLICK_TIMEOUT_MS = 2500
 LIMITS = {'max_actions': MAX_ACTIONS, 'max_enum': MAX_ENUM, 'max_pages': MAX_PAGES, 'wall_s': WALL_SECONDS,
           'settle_ms': SETTLE_MS, 'slow_ms': SLOW_MS, 'settle_max_ms': SETTLE_MAX_MS, 'settle_fresh_ms': SETTLE_FRESH_MS,
-          'quiet_ms': QUIET_MS, 'learn_ms': LEARN_MS, 'click_ms': CLICK_TIMEOUT_MS, 'max_text': MAX_TEXT}
+          'quiet_ms': QUIET_MS, 'learn_ms': LEARN_MS, 'click_ms': CLICK_TIMEOUT_MS, 'max_text': MAX_TEXT,
+          'max_not_run': MAX_NOT_RUN, 'max_output': MAX_OUTPUT}
 _LOG = logging.getLogger(__name__)
 
 
@@ -431,6 +435,7 @@ if out["started"]:
                 click(d)
             except Exception as e:
                 rec["unclickable"] = str(e).split("\n")[0][:160]
+                rec["covered"] = "intercepts pointer events" in str(e)       # only an overlay is the page's fault
             page.wait_for_timeout(LIM["settle_ms"])
             gather(d, rec, before, mk, url0, text0)
             while not rec["effects"] and not rec.get("unclickable") and (time.time() - t_click) * 1000 < LIM["slow_ms"]:
@@ -474,7 +479,7 @@ if out["started"]:
             for h in links:
                 if h not in out["links"] and len(out["links"]) < 600: out["links"].append(h)
             if len(out["text"]) < LIM["max_text"]:
-                out["text"] = (out["text"] + " " + page.evaluate(TEXT, LIM["max_text"]))[:LIM["max_text"] * 2].strip()
+                out["text"] = (out["text"] + " " + page.evaluate(TEXT, LIM["max_text"]))[:LIM["max_text"]].strip()
             for d in items:
                 queue_all.append({"path": path, "key": d["key"], "via": None, "label": "%s \"%s\"" % (d["tag"], d["text"][:60])})
             return links
@@ -540,7 +545,22 @@ if out["started"]:
         except Exception: pass
 if srv.poll() is None:
     srv.terminate()
-print("CLICK-FLOW " + json.dumps(out, ensure_ascii=False))
+def emit(o):
+    if len(o["not_run"]) > LIM["max_not_run"]:
+        o["not_run_total"] = len(o["not_run"]); o["not_run"] = o["not_run"][:LIM["max_not_run"]]
+    o["links"] = [h[:200] for h in o["links"]][:300]
+    o["text"] = o["text"][:LIM["max_text"]]
+    line = "CLICK-FLOW " + json.dumps(o, ensure_ascii=False)
+    if len(line) > LIM["max_output"]:                   # said, never a silently lost prefix
+        o["truncated"] = "the measurement was %d characters; text, links and listed items were cut" % len(line)
+        o["text"] = o["text"][:2000]; o["links"] = o["links"][:60]; o["not_run"] = o["not_run"][:10]
+        o["blocked_on_load"] = o["blocked_on_load"][:5]; o["not_clicked"] = o["not_clicked"][:10]; o["left_out"] = o["left_out"][:10]
+        o["actions"] = [{k: (v[:3] if isinstance(v, list) else v) for k, v in a.items() if k not in ("anchor_state",)} for a in o["actions"]]
+        line = "CLICK-FLOW " + json.dumps(o, ensure_ascii=False)
+    if len(line) > LIM["max_output"]:
+        line = "CLICK-FLOW-TOO-LARGE %d" % len(line)
+    print(line)
+emit(out)
 '''
 
 
@@ -716,7 +736,9 @@ def _judge_action(r: dict, facts: Facts, viewport: str) -> dict:
         return {'status': 'not_run', 'why': str(r['unobserved'])}
     if r.get('noisy') and not _did_something(r):
         return {'status': 'not_run', 'why': 'the page changes by itself while watched; the click could not be told apart'}
-    covered = r.get('unclickable')
+    if r.get('unclickable') and not r.get('covered') and not _did_something(r):
+        return {'status': 'not_run', 'why': 'the probe could not press it, and nothing covers it: ' + str(r['unclickable'])[:120]}
+    covered = r.get('unclickable') if r.get('covered') else None
     note = _failed_request_note(r)
     if tag == 'form':
         return _judge_form(r, facts, fail, dead)
@@ -878,6 +900,7 @@ def judge(measurements: dict[str, dict], facts: Facts) -> dict:
     nothing was clicked, the gate is NOT_RUN with its reason: a page where nothing was observed is never a pass."""
     promises, findings, not_run, seen = [], [], [], set()
     external, not_clicked = [], []
+    acted_pass = 0                       # clicked actions that passed: a promise read from the links alone is not one of them
     ran = {v: m for v, m in measurements.items() if m.get('started')}
     for v, m in measurements.items():
         if not m.get('started'):
@@ -904,6 +927,7 @@ def judge(measurements: dict[str, dict], facts: Facts) -> dict:
             result = judge_action(r, facts, v)
             pid = _action_id(v, r)
             if result['status'] == 'pass':
+                acted_pass += 1
                 promises.append({'promise': pid, 'status': 'pass', 'effects': r.get('effects', [])[:6]})
             elif result['status'] == 'external':
                 promises.append({'promise': pid, 'status': 'external'})
@@ -920,6 +944,11 @@ def judge(measurements: dict[str, dict], facts: Facts) -> dict:
                     findings.append(f)
         for n in m['not_run']:
             not_run.append({'viewport': v, 'promise': (str(n.get('page') or '/') + ' ' + str(n.get('key')))[:80], 'why': n.get('why')})
+        if int(m.get('not_run_total') or 0) > len(m['not_run']):
+            not_run.append({'viewport': v, 'promise': '*', 'why': f"{int(m['not_run_total']) - len(m['not_run'])} more actions were not "
+                            f"run and are not listed (the probe lists {len(m['not_run'])})"})
+        if m.get('truncated'):
+            not_run.append({'viewport': v, 'promise': '*', 'why': str(m['truncated'])[:160]})
         for n in m.get('left_out') or []:
             not_run.append({'viewport': v, 'promise': 'page ' + str(n.get('page')), 'why': n.get('why')})
         not_clicked.extend({'viewport': v, **n} for n in (m.get('not_clicked') or [])[:20])
@@ -932,7 +961,7 @@ def judge(measurements: dict[str, dict], facts: Facts) -> dict:
                 findings.append(p['finding'])
             elif p['status'] == 'not_run':
                 not_run.append({'viewport': 'page', 'promise': p['promise'], 'why': p['why']})
-    judged = any(p['status'] == 'pass' for p in promises)
+    judged = acted_pass > 0
     reason = None
     if not ran:
         status = 'NOT_RUN'
@@ -990,6 +1019,10 @@ class ClickFlowExecutor:
         out_of_time = getattr(self._core, 'out_of_time', None)
         if callable(out_of_time) and out_of_time():           # two browser runs of up to 150 s each: not on a spent budget
             return self._not_run("the build's time budget is used up: the click-through was not started", report)
+        time_left = getattr(self._core, 'time_left', None)    # the hard stop (1020 s) ends a build whatever it is doing
+        if callable(time_left) and time_left() < MIN_SECONDS_LEFT:
+            return self._not_run(f'less than {MIN_SECONDS_LEFT} s remain before the build\'s hard stop: the click-through '
+                                 'was not started', report)
         try:
             contract = parse_preview_contract(repository)
         except NotPreviewable as exc:
@@ -1006,6 +1039,8 @@ class ClickFlowExecutor:
                 reraise_control(exc)
                 return self._not_run(f'the click-through could not start ({name}): {type(exc).__name__}: {exc}', report)
             data = parse(result.get('stdout', ''))
+            if data is None and 'CLICK-FLOW-TOO-LARGE' in str(result.get('stdout', '')):
+                return self._not_run(f'the click-through measurement was too large to return ({name})', report)
             if data is None:
                 return self._not_run(f'the click-through printed no measurement ({name})', report)
             measured[name] = data

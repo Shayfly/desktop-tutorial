@@ -39,6 +39,12 @@
   (56 browser tests, 5 widths per page), so `rtl.xml` was never written and the guard step failed; the 31 browser controls passed (31/31).
   The caps are re-split inside the job's 20 minutes: install 6 (100 s per attempt; the install took 18 s), tests 8, controls 5.
 
+- **Correction (review of 228fe89, round 2):** the control counts above are wrong. `click_flow.json` held 57 controls (35 without a browser, 22 with
+  `"envs": ["browser"]`; "22 + 35 new" counted them twice) and now holds 63 (41 without a browser, 22 with). Last runs: 41/41 PASS without a browser
+  (`NC_JOBS=2`); with `NC_ENV=browser NC_SCOPE=declared` each browser control failed exactly its named test. Browser tests of this file: 30 passed.
+  Round 2 added: a page passes only if a clicked action passed (I2); the probe's output is capped and a size line replaces a cut prefix (I3);
+  the gate is skipped with less than 300 s before the hard stop (I4); an unclickable element is `NOT_RUN` unless an overlay intercepted the click (I5).
+
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
 
 - **Owner decision (inbox/005, answer 6):** warehouse 137 is released for the INFRASTRUCTURE only: large-asset storage, tenant
