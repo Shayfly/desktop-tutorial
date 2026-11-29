@@ -503,7 +503,8 @@
     "tests/test_identity_declared.py"
    ],
    "expect_failed": [
-    "test_a_different_path_set_or_different_content_is_a_different_change_not_a_repeat"
+    "test_a_different_path_set_or_different_content_is_a_different_change_not_a_repeat",
+    "test_the_repository_file_is_well_formed"
    ]
   },
   {
