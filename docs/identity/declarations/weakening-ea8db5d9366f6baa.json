@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_hero_overlay_stacking.py",
+ "line_sha256": "576156764ab2e7518714fd35fdb6e11955c33d5be40eb74b67fe0f6b7d6a2ae9",
+ "count": 1,
+ "reason": "visual-s0 (a): the browser check of the hero overlay skips when playwright or pillow is not installed, exactly as the other section_library browser tests do (tests/test_section_library.py); requirements-test.txt carries neither playwright, and the browser job installs it. Where it runs, it renders four directions on two viewports and fails on the photo pixel.",
+ "pr": "558",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
