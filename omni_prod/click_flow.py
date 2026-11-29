@@ -53,8 +53,8 @@ Limits, said and listed in the evidence, never hidden:
     blocked_on_load. An action that did nothing on such a page is NOT_RUN ("may depend on the blocked script"), not dead.
   - An address outside the product is never contacted, so what is behind it is not checked.
   - Cost: the walk is two sandbox browser runs (phone, desktop), each capped by the sandbox at 150 s, per execute() whose
-    inner chain passed. The gate is installed outermost (worker_tasks), so in warn mode that is once per build, on the round
-    everything else passed; in block mode once per such round (at most 1 + max repair rounds, and each repair candidate).
+    inner chain passed. The gate is installed after every gate that can fail a build (worker_tasks; G-APPLE, which only warns and
+    must stay last, is outside it), so in warn mode that is once per build, on the round everything else passed; in block mode once per such round (at most 1 + max repair rounds, and each repair candidate).
     Its time is part of the build's time budget; it is not started when the budget is already used (NOT_RUN, said).
 
 Per-criterion attribution (warehouse 106): a finding is attributed only to the approved acceptance criteria whose own

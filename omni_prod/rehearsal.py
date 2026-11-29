@@ -211,6 +211,13 @@ def run(prompt: str) -> dict:
     except Exception as exc:
         report['skill_gates_error'] = f'{type(exc).__name__}: {exc}'[:300]
     request_prompt = prompt              # the approved request, before G-APPLE adds its design contract to the prompt
+    # warehouse 148: the promised actions are clicked; installed after every gate that can fail a build, before G-APPLE (as in the worker: it
+    # costs two browser runs, so it runs only on a round all of them passed)
+    try:
+        from .click_flow import install as install_click_flow
+        report['click_flow_installed'] = install_click_flow(engine, prompt=request_prompt)
+    except Exception as exc:
+        report['click_flow_error'] = f'{type(exc).__name__}: {exc}'[:300]
     # G-APPLE, last, right before the build: the design contract goes into the prompt, as in a customer's build.
     try:
         from .attempt_ledger import TaskTaggedGateway
@@ -219,13 +226,6 @@ def run(prompt: str) -> dict:
                                     gateway=TaskTaggedGateway(getattr(gateway, '_inner', gateway), 'review'))
     except Exception as exc:
         report['g_apple_error'] = f'{type(exc).__name__}: {exc}'[:300]
-    # warehouse 148: the promised actions are clicked; installed after every other gate (as in the worker: it costs two
-    # browser runs, so it runs only on a round all the others passed)
-    try:
-        from .click_flow import install as install_click_flow
-        report['click_flow_installed'] = install_click_flow(engine, prompt=request_prompt)
-    except Exception as exc:
-        report['click_flow_error'] = f'{type(exc).__name__}: {exc}'[:300]
     # Warehouse 117 / 118: the customer's photo, on the customer's path (uploaded_assets.install_main_image). The build is
     # not run when it cannot be installed: no spend on a build that would not carry the photo.
     photo_error = None

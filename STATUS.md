@@ -9,8 +9,8 @@
   result is that is `NOT_RUN`, the same at every width; I2 same-label elements are distinct actions, caps / disabled / pages not walked are listed, pages linked from `/`
   are walked (`MAX_PAGES` = 4); I3 external = "not followed" (its own outcome), own origin decided by origin, popups' answers seen, failed requests are not effects, an unreadable
   result is `NOT_RUN`; I4 page errors are findings (`FLOW_PAGE_ERROR`), the probe's failures are "the probe stopped", blocked external scripts are listed and make a dead action `NOT_RUN`;
-  I5 wiring tests and controls; I6 hash routes; I7 installed outermost, not started when the build has no time left; nits (WhatsApp negation, `tel:` with no phone is a mismatch, GET search forms, slow handlers, words).
-- **Cost, real:** two sandbox browser runs (phone, desktop), each capped by the sandbox at 150 s, per `execute()` whose inner chain passed. Installed after every other gate, so in warn mode
+  I5 wiring tests and controls; I6 hash routes; I7 installed after every gate that can fail a build (G-APPLE warns and its own test keeps it last), not started when the build has no time left; nits (WhatsApp negation, `tel:` with no phone is a mismatch, GET search forms, slow handlers, words).
+- **Cost, real:** two sandbox browser runs (phone, desktop), each capped by the sandbox at 150 s, per `execute()` whose inner chain passed. Installed after every gate that can fail a build, so in warn mode
   it is once per build; in block mode once per such round (at most 1 + repair rounds, and each repair candidate). Its time is part of the build's time budget.
 - **Evidence:** non-browser part of `tests/test_click_flow.py` 56 passed; the browser classes ran under the shared lock with no failure. Controls `click_flow`: 57 (22 + 35 new);
   non-browser all PASS, browser (`NC_ENV=browser NC_SCOPE=declared`) 22 PASS, each new control fails exactly the test it names. `OMNI_SITE_AUTH_V2=0 python -m omni_prod.pipeline_identity` = `fd3a45bf...` = main's.

@@ -938,13 +938,14 @@ class TheInstallGivesTheGateItsBuild(unittest.TestCase):
 class TheWiringIsTested(unittest.TestCase):
     """The gate does nothing if the worker or the rehearsal never installs it, or never records it (as test_app_states)."""
 
-    def test_the_worker_installs_it_after_every_other_gate_and_before_the_build(self):
+    def test_the_worker_installs_it_after_every_gate_that_can_fail_a_build_and_before_the_build(self):
         from omni_prod import worker_tasks
         src = inspect.getsource(worker_tasks._run_live_build_job)
         at = src.index('install_click_flow(engine, prompt=prompt)')
-        for other in ('install_apple_gate(engine, prompt=build_prompt', 'install_asset_marker_gate(engine)',
-                      'install_app_states(engine, prompt=prompt)', "install_skill_gate(engine, 'G11')"):
-            self.assertGreater(at, src.index(other), other)           # outermost: two browser runs only when the rest passed
+        for other in ('install_asset_marker_gate(engine)', 'install_app_states(engine, prompt=prompt)',
+                      "install_skill_gate(engine, 'G11')"):
+            self.assertGreater(at, src.index(other), other)           # after every gate that can fail a build
+        self.assertLess(at, src.index('install_apple_gate(engine, prompt=build_prompt'))   # G-APPLE warns and stays last
         self.assertLess(at, src.index('engine.build(build_prompt)'))
 
     def test_the_worker_puts_what_the_gate_saw_into_the_evidence(self):
@@ -955,7 +956,7 @@ class TheWiringIsTested(unittest.TestCase):
         from omni_prod import rehearsal
         rsrc = inspect.getsource(rehearsal.run)
         self.assertLess(rsrc.index('install_click_flow(engine, prompt=request_prompt)'), rsrc.index('result = engine.build(prompt)'))
-        self.assertGreater(rsrc.index('install_click_flow(engine, prompt=request_prompt)'), rsrc.index('install_apple_gate(engine'))
+        self.assertLess(rsrc.index('install_click_flow(engine, prompt=request_prompt)'), rsrc.index('install_apple_gate(engine'))
         self.assertIn("report['click_flow'] = click_flow_report(engine)", rsrc)
 
     def test_a_production_worker_build_carries_the_gate_in_its_chain_and_its_mode_in_the_evidence(self):

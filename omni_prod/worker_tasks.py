@@ -1541,18 +1541,18 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # production 2026-11-16 ("148 דלתות"): no raw 148ai-asset:// address reaches the browser (a broken image)
         from .asset_markers import install as install_asset_marker_gate
         install_asset_marker_gate(engine)
+        # Warehouse 148: the actions of the built page (links, anchors, buttons, the menu, the forms, the phone, WhatsApp and
+        # e-mail addresses) are clicked in Chromium and must do something; warns until calibrated. Installed after every
+        # gate that can fail a build (G-APPLE warns and its own rule keeps it last) on purpose: it costs two sandbox browser runs, so it runs only on a round that all of them passed
+        # (in warn mode: once per build). The cost is said in omni_prod/click_flow.py.
+        from .click_flow import install as install_click_flow
+        install_click_flow(engine, prompt=prompt)
         # G-APPLE (the owner 2026-11-17): the design contract is locked and the gate installed LAST, right before the
         # build; it warns until it is calibrated. Its two reviewers use the build's own routed, budgeted gateway.
         from .g_apple import install as install_apple_gate
         from .attempt_ledger import TaskTaggedGateway as _ReviewGateway
         build_prompt = install_apple_gate(engine, prompt=build_prompt,
                                           gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))
-        # Warehouse 148: the actions of the built page (links, anchors, buttons, the menu, the forms, the phone, WhatsApp and
-        # e-mail addresses) are clicked in Chromium and must do something; warns until calibrated. Installed AFTER every
-        # other gate on purpose: it costs two sandbox browser runs, so it runs only on a round that all of them passed
-        # (in warn mode: once per build). The cost is said in omni_prod/click_flow.py.
-        from .click_flow import install as install_click_flow
-        install_click_flow(engine, prompt=prompt)
         _report_phase(jobs, build_id, 'GENERATING', 'generating code, building, testing and repairing')
         from .fact_canon import needs_customer_input
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)
