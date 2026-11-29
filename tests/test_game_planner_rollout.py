@@ -260,7 +260,13 @@ class ThePlannerAndTheRouterAskTheSameQuestion(unittest.TestCase):
 
 class TheFamilyTravelsWithTheContract(unittest.TestCase):
     """F2, on the real contract objects: the approved prompt -> the compiled m5 contract -> its stored JSON -> what the
-    worker reads (is_game_build)."""
+    worker reads (is_game_build). The rollout is open here: with OMNI_OUTPUT_GAME off the line is not written at all
+    (tests/test_game_loud_failures.py)."""
+
+    def setUp(self):
+        patcher = flag('all')
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def compiled(self, message, **kw):
         from omni_prod.product_architect import ProductArchitect
@@ -326,6 +332,11 @@ class TheFamilyTravelsWithTheContract(unittest.TestCase):
 @unittest.skipUnless(HAS_FASTAPI, 'fastapi is required to import the app')
 class AdmissionRefusesAGameThatTheContractDoesNotCarry(unittest.TestCase):
     """F2, the honest state when the family does not travel: refused out loud, never built as a website."""
+
+    def setUp(self):
+        patcher = flag('all')       # the rollout is open: with it off the line is not written (tests/test_game_loud_failures.py)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def compiled(self, message):
         from omni_prod.product_architect import ProductArchitect

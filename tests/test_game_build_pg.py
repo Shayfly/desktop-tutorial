@@ -63,8 +63,11 @@ def with_real_contract(pool, build_id, message=None):
     from tests.test_output_profile_router import GAME
     request = PostgresBuildRepository(pool).get_request(build_id)
     project, owner = request['public_project_id'], request['user_id']      # a contract is the PUBLIC project's (migration 020)
-    prompt, _ = discovery.build_prompt(brief_of(message or GAME))
-    contract = ProductArchitect().compile(prompt, project_id=project, contract_version=1)
+    import os
+    from unittest import mock
+    with mock.patch.dict(os.environ, {'OMNI_OUTPUT_GAME': 'all'}):    # the rollout is open: with it off the prompt carries no Output type line
+        prompt, _ = discovery.build_prompt(brief_of(message or GAME))
+        contract = ProductArchitect().compile(prompt, project_id=project, contract_version=1)
     with pool.connection() as conn, conn.transaction():
         conn.execute("INSERT INTO creator_projects (id, owner_id, title) VALUES (%s, %s, 'game')", (project, owner))
     PostgresBuildContractRepository(pool).save(contract)

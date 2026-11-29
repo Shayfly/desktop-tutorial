@@ -182,7 +182,8 @@ class TheConversation(unittest.TestCase):
             t, _ = self.turn(_FOUNDER_DEFAULT)
         c = contract.from_brief(t.brief_row.brief)
         self.assertEqual(c.product_family, 'game')
-        m5 = ProductArchitect().compile(discovery.build_prompt(t.brief_row.brief)[0], project_id='prj_x', contract_version=1)
+        with flag('owner'):       # the rollout is open: with it off the approved prompt carries no Output type line
+            m5 = ProductArchitect().compile(discovery.build_prompt(t.brief_row.brief)[0], project_id='prj_x', contract_version=1)
         self.assertNotEqual(m5.product_family, 'game')
         self.assertTrue(is_game_build({'build_contract': m5.to_dict()}))
         self.assertFalse(is_game_build({'build_contract': {'product_family': c.product_family}}))   # the hand-made request
