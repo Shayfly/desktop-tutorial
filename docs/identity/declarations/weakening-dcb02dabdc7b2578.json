@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_build_incidents_pg.py",
+ "line_sha256": "44c482c10f5bfbc2a6c90dcb91843efbe261c92e27320c3d454dcf82c83b833c",
+ "count": 1,
+ "reason": "Warehouse 156 (the owner, inbox/006 point 9): the PostgreSQL class of tests/test_build_incidents_pg.py skips where M4D2_DATABASE_URL is not set, as every *_pg.py file does (tests/test_media_infra_pg.py, tests/test_company_loss_failed_build_pg.py): the general job has no database. The file is run by the one job that has one, intake-budget-pg.yml (its list of files, which fails on any non-passing file and is kept there by scripts/ci_test_coverage.py), and by controls build_incidents with NC_ENV=pg (21 of 21). No check that ran before is skipped by this: the file is new.",
+ "pr": "build-incidents-156",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
