@@ -726,7 +726,7 @@ const locale = () => (LANGS[S.lang] || LANGS.he).locale;
 const S = {
   lang: (l => (l in LANGS ? l : 'he'))(localStorage.getItem('148ai_lang') || 'he'),
   signedIn: false,
-  me: null, projects: [], projectId: localStorage.getItem('148ai_project') || '',
+  me: null, projects: [], projectId: '',
   durable: false, plan: null, build: null, versions: [], previewId: null, preview: null,
   mod: null, timers: {},
 };
@@ -868,7 +868,8 @@ Object.assign(T.he, {
   publishNotConfigured: 'העלאה לאוויר עוד לא זמינה. בינתיים אפשר לראות איך זה נראה ולהוריד את הקבצים.',
   workspaceTemplates: 'רעיונות להתחלה', workspaceDomains: 'כתובת לאתר',
   workspaceDomainsNote: 'בינתיים אפשר לראות את האתר ולהוריד אותו. כתובת משלכם, כמו www.העסק-שלי.co.il, תופיע כאן כשהאפשרות תהיה זמינה.',
-  chatHelloTitle: 'מה תרצו ליצור?',
+  chatHelloTitle: 'מה תרצה לבנות היום?', welcomeHi: 'ברוך הבא', welcomeBuildRunning: 'בנייה בתהליך',
+  welcomeBuildOpen: title => `חזרה לבנייה של ״${title}״`,
   chatHello: 'כתבו במילים שלכם, כמו שהייתם מספרים לחבר, או לחצו על אחת הדוגמאות. שום דבר לא נבנה ושום חיוב לא קורה בלי האישור שלכם.',
   workspaceExamples: [
     ['אתר לעסק שלי', 'אני רוצה אתר לעסק שלי, עם מה שאני מציע, איפה אני נמצא ואיך יוצרים איתי קשר.'],
@@ -911,7 +912,8 @@ Object.assign(T.en, {
   publishNotConfigured: 'Putting it online is not available yet. Meanwhile you can see how it looks and download the files.',
   workspaceTemplates: 'Ideas to start', workspaceDomains: 'Web address',
   workspaceDomainsNote: 'Meanwhile you can see your site and download it. An address of your own, like www.my-business.com, will appear here when it becomes available.',
-  chatHelloTitle: 'What would you like to make?',
+  chatHelloTitle: 'What would you like to build today?', welcomeHi: 'Welcome', welcomeBuildRunning: 'A build in progress',
+  welcomeBuildOpen: title => `Back to the build of "${title}"`,
   chatHello: 'Write it in your own words, as you would tell a friend, or tap one of the examples. Nothing is built and nothing is charged without your approval.',
   workspaceExamples: [
     ['My business website', 'I want a website for my business with what I offer, where I am and how to reach me.'],
@@ -955,7 +957,8 @@ Object.assign(T.ar, {
   publishNotConfigured: 'النشر على الإنترنت غير متاح بعد. في هذه الأثناء يمكنكم رؤية كيف يبدو وتنزيل الملفات.',
   workspaceTemplates: 'أفكار للبدء', workspaceDomains: 'عنوان للموقع',
   workspaceDomainsNote: 'في هذه الأثناء يمكنكم رؤية موقعكم وتنزيله. عنوان خاص بكم، مثل www.my-business.com، سيظهر هنا عندما يصبح متاحًا.',
-  chatHelloTitle: 'ماذا تريدون أن تصنعوا؟',
+  chatHelloTitle: 'ماذا تريد أن تبني اليوم؟', welcomeHi: 'أهلًا بك', welcomeBuildRunning: 'عملية بناء جارية',
+  welcomeBuildOpen: title => `العودة إلى بناء «${title}»`,
   chatHello: 'اكتبوا بكلماتكم، كما لو كنتم تحكون لصديق، أو اضغطوا على أحد الأمثلة. لا يُبنى شيء ولا يُخصم شيء من دون موافقتكم.',
   workspaceExamples: [
     ['موقع لعملي', 'أريد موقعًا لعملي، فيه ما أقدّمه، وأين أنا، وكيف يتواصلون معي.'],
@@ -1114,7 +1117,7 @@ function applyLang() {
 
 /* ---------- auth ---------- */
 function signOutLocal() {
-  S.signedIn = false; S.me = null;
+  S.signedIn = false; S.me = null; S.projectId = ''; writeProjectLink('');
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
   S.lastShownProject = null;
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
@@ -1183,14 +1186,27 @@ async function enterWorkspace() {
   S.signedIn = true;
   await loadStatus();
   showView();
-  await loadProjects();
+  await loadProjects({ entering: true });
 }
 
 /* ---------- projects ---------- */
-async function loadProjects() {
+/* The owner, 2026-11-29: signing in lands on the welcome ("ברוך הבא, <name>", "מה תרצה לבנות היום?"), not on the last
+   project's chat. Only an explicit link opens a project on entry: the address `#project=<id>` that selectProject writes
+   while a project is open, so a reload (a build running, directive 2026-10-09 section 12) returns to it, and a link
+   the customer keeps. A new tab, a new sign-in or a sign-out starts without it. The "last project" is no longer
+   remembered anywhere: the projects stay in the sidebar, and a build still running is offered on the welcome. */
+function linkedProject() {
+  const m = /^#project=([\w.-]{1,128})$/.exec(location.hash || '');
+  return m ? m[1] : '';
+}
+function writeProjectLink(id) {
+  try { history.replaceState(null, '', id ? `#project=${encodeURIComponent(id)}` : location.pathname + location.search); } catch { /* no history API: no deep link */ }
+}
+async function loadProjects({ entering = false } = {}) {
   const d = await api('/api/v28/projects');
   S.projects = (d.projects || []).filter(p => !p.archived_at && p.status !== 'ARCHIVED');
-  if (!S.projects.find(p => p.id === S.projectId)) S.projectId = S.projects[0] ? S.projects[0].id : '';
+  if (entering) S.projectId = linkedProject();
+  if (!S.projects.find(p => p.id === S.projectId)) S.projectId = entering ? '' : (S.projects[0] ? S.projects[0].id : '');
   renderProjects();
   await selectProject(S.projectId);
 }
@@ -1249,6 +1265,7 @@ async function loadProjectStates(projects) {
   await Promise.all([worker(), worker(), worker()]);
   if (!changed) return;
   renderSidebarProjects();
+  if (!S.projectId) renderChat();                           // the welcome offers a build that is still running
   if ($('workspaceDialog').open && $('workspaceProjectList')) renderProjectCatalogue();
 }
 function rememberBuildState(status) {
@@ -1359,7 +1376,7 @@ async function selectProject(id) {
     if (draft && !sending) projectDrafts.set(S.lastShownProject, draft);
     else projectDrafts.delete(S.lastShownProject);
   }
-  S.projectId = id || ''; localStorage.setItem('148ai_project', S.projectId);
+  S.projectId = id || ''; writeProjectLink(S.projectId);
   S.buildCard = null; S.buildCardKey = '';
   S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
   S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
@@ -2984,6 +3001,26 @@ function buildCard() {
   setTimeout(() => updateBuildCardDom(st), 0);          // the width is read once the frame has its place
   return card;
 }
+/* The owner, 2026-11-29: "ברוך הבא, <first name>". The name is the account's own display name (S.me.display_name, first word
+   only); an account without one is greeted without a name -- none is guessed from the e-mail address. */
+function firstName() {
+  const full = typeof S.me?.display_name === 'string' ? S.me.display_name.trim() : '';
+  return full ? full.split(/\s+/)[0] : '';
+}
+function welcomeGreeting() {
+  if (S.projectId || !S.me) return null;                     // the greeting belongs to the new conversation, not to a project
+  const name = firstName();
+  return h('p', { class: 'welcomeHi', dir: 'auto' }, name ? `${t('welcomeHi')}, ${name}` : t('welcomeHi'));
+}
+// Landing on the welcome no longer opens the last project, so a build still running is offered here, as a link.
+function welcomeRunningBuild() {
+  if (S.projectId) return null;
+  const running = S.projects.filter(p => projectStatus(p) === 'building')
+    .sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))[0];
+  if (!running) return null;
+  return h('p', { class: 'welcomeBuild', role: 'status' }, h('span', {}, `${t('welcomeBuildRunning')} · `),
+    h('button', { type: 'button', class: 'linkBtn', 'data-project': running.id, onclick: () => selectProject(running.id) }, t('welcomeBuildOpen')(running.title || t('untitled'))));
+}
 function renderChat() {
   const box = $('thread'); if (!box) return;
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
@@ -2993,13 +3030,15 @@ function renderChat() {
       olderBusy ? t('loadingEarlier') : t('loadEarlier')));
   if(S.chat && S.chat.interpreter) kids.push(h('p',{class:'chatMode hint'},
     S.chat.interpreter==='model-via-worker'?t('aiMode'):t('guidedMode')));
-  if (!msgs.length) kids.push(h('div', { class: 'welcomeChat' }, h('h2', {}, t('chatHelloTitle')), h('p', {}, t('chatHello')),
+  if (!msgs.length) kids.push(h('div', { class: 'welcomeChat' }, welcomeGreeting(), h('h2', {}, t('chatHelloTitle')), h('p', {}, t('chatHello')),
+    welcomeRunningBuild(),
     S.chat && S.chat.unavailable ? h('p', { class: 'msg' }, S.chat.unavailable) : null,
     S.chat && S.chat.retry ? h('button', { type: 'button', class: 'secondary', onclick: restoreConversation }, t('tryAgain')) : null,
     h('div', { class:'workspaceExamples' }, t('workspaceExamples').map(([label, prompt]) =>
       h('button', { type:'button', class:'secondary', onclick:() => {
         $('chatInput').value = prompt; autoGrow(); $('chatInput').focus();
-      } }, label)))));
+      } }, label))),
+    h('p', { class: 'hint welcomeScope', dir: 'auto' }, t('scope'))));
   else if (S.chat && S.chat.unavailable) kids.push(h('p', { class: 'msg' }, S.chat.unavailable));
   const lastAssistant = msgs.map(m => m.role).lastIndexOf('assistant');
   // the actions a message carries; the last assistant message also carries the turn's own, as its buttons do
@@ -3415,6 +3454,7 @@ function wire() {
 async function boot() {
   wire(); applyLang();
   localStorage.removeItem('148ai_token'); // tokens from older versions are never kept in page storage
+  try { localStorage.removeItem('148ai_project'); } catch { /* the last project is no longer remembered (2026-11-29) */ }
   try { await enterWorkspace(); return; } catch { /* no valid session cookie */ }
   showView();
 }
