@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_modification_failure_screen.py",
+ "line_sha256": "7a294f1f3b74b45244eabe4c5e57f9f93b656fd779f5e8de4a177f30414182ee",
+ "count": 1,
+ "reason": "Warehouse 70 review of #574 (S3): tests/test_modification_failure_screen.py executes the change screen in real Chromium and skips where Python playwright is absent, as tests/test_game_kit.py does: v24-ci installs none. The file is run by browser-python's own job modification-screen, whose step 'No test may be skipped' fails on any skip, kept there by tests/test_modification_failure_screen_in_ci.py. The file is new; no check that ran before is skipped.",
+ "pr": "574",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_plain_words_failure_and_approval.py",
+ "deleted_sha256": "7e9ce3ab7936cdc2c2da51e4c15857f14727ca479772ee3ea53b52ee8c3f117e",
+ "reason": "wh70 review fixes (#574): friendlyError now logs an unknown code through noWordsFor, so this harness loads noWordsFor and LOGGED_NO_WORDS: the const-list line and the function-list line each gain a name. No assertion is changed or removed.",
+ "pr": "574",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
