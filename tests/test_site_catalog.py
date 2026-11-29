@@ -660,7 +660,7 @@ class TheFixedTestsRunForReal(unittest.TestCase):
         for name in ('cafe', 'shop', 'salon'):
             done = self.run_repository(name)
             self.assertEqual(done.returncode, 0, (name, done.stdout[-1800:], done.stderr[-600:]))
-            self.assertRegex(done.stdout, r'\b9 passed\b', name)
+            self.assertRegex(done.stdout, r'\b10 passed\b', name)
 
     def test_the_server_serves_the_pages_redirects_a_directory_and_refuses_traversal(self):
         files = H.build(F.CAFE)[5]
