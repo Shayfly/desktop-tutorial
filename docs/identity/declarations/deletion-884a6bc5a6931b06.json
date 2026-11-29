@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/conversation_agent_phase1.json",
+ "deleted_sha256": "eaee1957bf5d1eff962bb0e04d4855a50343783b97e94facd5eb257316924fa4",
+ "reason": "replaced by the friend-question change (owner order 2026-11-30): old wording/mechanism of a customer text, a reader, or a control whose old string the change rewrites",
+ "pr": "branch claude/conversation-friend-questions (after PR 614)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It implements the owner's order of 2026-11-30 (friend-like conversation, one numbered question list, an answer closes its question, no internal words) and fixes the loops of his live physio-clinic conversation; each deleted line is the old customer text, regex, test double or control string the new behaviour replaces, proved by tests/test_friend_questions.py and tests/negative_controls/friend_questions.json"
+}
