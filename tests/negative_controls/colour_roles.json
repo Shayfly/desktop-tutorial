@@ -81,8 +81,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/render.py",
-     "old": "        r = colour_roles.roles(m['colours'], palette, variants)\n",
-     "new": "        if not colour_roles.stated_hexes(m['colours']):\n            raise C.ContractError(f'{first}; and the Design line names no primary colour to complete') from first\n        r = colour_roles.roles(m['colours'], palette, variants)\n        r = {**r, 'background': palette['background'], 'ink': palette['ink']}\n"
+     "old": "            r = colour_roles.roles(m['colours'], palette, variants)\n",
+     "new": "            if not colour_roles.stated_hexes(m['colours']):\n                raise C.ContractError(f'{first}; and the Design line names no primary colour to complete') from first\n            r = colour_roles.roles(m['colours'], palette, variants)\n            r = {**r, 'background': palette['background'], 'ink': palette['ink']}\n"
     }
    ],
    "targets": [

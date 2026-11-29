@@ -14,6 +14,12 @@ number. Each of these is a route problem (the build takes the legacy path and sa
   whatsapp_landline        the number labelled WhatsApp is a landline: a landline is never sent to wa.me
   whatsapp_number_unknown  WhatsApp is named and no mobile number is labelled, or there are several
 A label never crosses a sentence or another fact's label ("וואטסאפ. טלפון: 050-..." labels nothing).
+A WhatsApp LINK (wa.me/..., api.whatsapp.com/send?phone=...) is a WhatsApp mention with its own number: the label itself.
+
+Phones (route stage 1, 2026-11-28): the sheet holds every phone of the brief as an entry with the customer's own words
+for it (phones.py); several phones are not a route problem. `phone` is the main one (the marked one, the one left
+when the WhatsApp-only numbers are set aside, else the first written, and the conversation asks which); a brief with
+no phone says phone_not_one, one with more than phones.PHONES_MAX says phones_over_cap.
 """
 from __future__ import annotations
 
@@ -23,6 +29,7 @@ import re
 from dataclasses import dataclass, field
 
 from .. import fact_canon as F
+from . import phones as P
 
 BRIEF_MARKER = '--- Approved project brief'
 # The brief lines that carry the customer's own words (discovery.requirements_text); every other brief line is 148AI's
@@ -103,6 +110,8 @@ class FactSheet:
     counts: dict = field(default_factory=dict)          # typed counts the customer gave (fact_canon.count_facts)
     withheld_prices: list = field(default_factory=list)  # prices of the build itself (a budget): never on the page
     name_candidates: list = field(default_factory=list)  # with no declared name: the customer's quoted names
+    phones: list = field(default_factory=list)          # every phone, main first (phones.Entry.to_dict), roles verbatim
+    phone_basis: str = 'none'       # none | only | marked | left_over | first_stated (several equal: the conversation asks)
     page: object = None             # warehouse 122: page_requirements.PageFacts (required fields and marked defaults)
     # warehouse 155 (flag OMNI_SITE_CHANNELS, default off: all three stay empty and nothing below changes):
     channels: list = field(default_factory=list)              # [{id, url, label?}] the customer's own addresses, valid
@@ -162,14 +171,16 @@ class FactSheet:
                 'email': self.email, 'address': self.address, 'hours': list(self.hours), 'reviews': self.reviews,
                 'prices': self.prices, 'withheld_prices': self.withheld_prices, 'numbers': self.numbers,
                 'outline': [list(x) for x in self.outline],
+                **({'phones': self.phones, 'phone_basis': self.phone_basis} if len(self.phones) > 1 else {}),
                 'exclusions': self.exclusions, 'images': self.images, 'problems': self.problems, 'counts': self.counts,
                 'name_candidates': self.name_candidates}
 
     def spans(self) -> list[str]:
         """Every fact the served page must show, as the customer wrote it (content/facts.json; the fixed test asserts
         each one appears in GET /): the contact facts, the hours and every price the customer gave for the page."""
-        return [s for s in (self.phone, self.whatsapp, self.email, self.address, *self.hours,
-                            *(p['span'] for p in self.prices)) if s]
+        head = [s for s in (self.phone, self.whatsapp) if s]
+        more = [p['span'] for p in self.phones if p['span'] not in head]       # the other phones, as written
+        return head + more + [s for s in (self.email, self.address, *self.hours, *(p['span'] for p in self.prices)) if s]
 
 
 def _context(text: str, start: int, end: int) -> str:
@@ -257,6 +268,14 @@ def name_candidates(customer: str, outline_items) -> list[str]:
         span = ' '.join(m.group(1).split())
         if span not in inside and span not in out:
             out.append(span)
+    if not out:
+        # route stage 1: a name the customer STATED outright in common phrasing ("קוראים לנו קפה נועה", "my business is
+        # called X", "اسم العمل X"), unquoted -- the same reading the conversation records (conversation_agent
+        # .explicit_name). Only a sentence that is nothing but the statement counts; the model still never picks it.
+        from ..intake.conversation_agent import explicit_name
+        said = {n for s in re.split(r'(?<=[.!?])\s+|\n', customer or '') if s.strip()
+                for n in [explicit_name(s)] if n}
+        out = sorted(said) if len(said) == 1 else []
     return out
 
 
@@ -292,11 +311,14 @@ def _whatsapp(prompt: str, canon, customer: str) -> tuple[str | None, str | None
     every = [f.source_ref for f in phones]
     said = [F.decode_entities(customer), F.decode_entities(request_text(prompt))]
     mentions = [(text, m.start()) for text in said for m in _WHATSAPP.finditer(text)]
+    full = F.decode_entities(prompt)
+    links = [(m.start(1), F.parse_phone(m.group(1))) for m in P.WA_LINK.finditer(full)]
+    mentions += [(full, at) for at, _ in links]            # a WhatsApp link says WhatsApp, with its own number
     if not mentions:
         return None, None, every
     if any(negated(text, at) for text, at in mentions):
         return None, 'negated', every
-    text = F.decode_entities(prompt)
+    text = full
     labelled = []
     for m in _WA_LABEL.finditer(text):
         if _OTHER_LABEL.search(m.group(1)):
@@ -305,12 +327,17 @@ def _whatsapp(prompt: str, canon, customer: str) -> tuple[str | None, str | None
         parsed = F.parse_phone(span.group(0)) if span else None
         if parsed is not None and parsed.ok and parsed.e164 not in labelled:
             labelled.append(parsed.e164)
+    for _, parsed in links:
+        if parsed is not None and parsed.ok and parsed.e164 not in labelled:
+            labelled.append(parsed.e164)
     by_value = {f.value: f.source_ref for f in phones}
-    if len(labelled) == 1 and labelled[0] in by_value:
-        if F.parse_phone(by_value[labelled[0]]).kind != 'mobile':
+    known = [e for e in labelled if e in by_value]
+    if known:
+        mobile = [e for e in known if F.parse_phone(by_value[e]).kind == 'mobile']
+        if not mobile:
             return None, 'landline', every
-        rest = [f.source_ref for f in phones if f.value != labelled[0]] or [by_value[labelled[0]]]
-        return by_value[labelled[0]], 'labelled', rest
+        rest = [f.source_ref for f in phones if f.value != mobile[0]] or [by_value[mobile[0]]]
+        return by_value[mobile[0]], 'labelled', rest
     mobiles = [f for f in phones if F.parse_phone(f.source_ref).kind == 'mobile']
     if not labelled and len(mobiles) == 1:
         rest = [f.source_ref for f in phones if f.value != mobiles[0].value] or [mobiles[0].source_ref]
@@ -359,8 +386,18 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
     problems = []
     if basis in _WHATSAPP_PROBLEM:
         problems.append(_WHATSAPP_PROBLEM[basis])
-    if len(mains) != 1:
-        problems.append('phone_not_one')
+    items = P.entries(request_text(prompt), canon, whatsapp)
+    if basis is not None and basis not in ('labelled', 'only_mobile'):
+        for item in items:
+            item.whatsapp = False                          # negated, unknown or a landline: no WhatsApp channel
+    main, phone_basis = P.choose_main(items)
+    if not items:
+        problems.append('phone_not_one')                   # no phone at all (an optional phone is dropped by decide)
+    elif len(items) > P.PHONES_MAX:
+        problems.append('phones_over_cap')                 # a stated cap, refused by name
+    if whatsapp:
+        shown = next((i for i in items if i.e164 == F.parse_phone(whatsapp).e164), None)
+        whatsapp = shown.span if shown else whatsapp       # the page shows the number as the customer typed it
     emails = [f.source_ref for f in canon.facts if f.key == 'email']
     addresses = [f.source_ref for f in canon.facts if f.key == 'address']
     if len(emails) > 1:
@@ -375,11 +412,11 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
     sections = outline(prompt)
     hours = [v for k, v in F.facts_to_show(prompt) if k == 'hours']
     from ..page_requirements import page_facts
-    page = page_facts(prompt, customer, phone=mains[0] if len(mains) == 1 else None, has_prices=bool(prices))
+    page = page_facts(prompt, customer, phone=main.span if main else None, has_prices=bool(prices))
     channels, rejected, unresolved = _channels(prompt, customer, whatsapp)
     return FactSheet(
         prompt_sha256=hashlib.sha256((prompt or '').encode('utf-8')).hexdigest(), canon_hash=canon.hash,
-        name=names[0] if len(names) == 1 else None, phone=mains[0] if len(mains) == 1 else None,
+        name=names[0] if len(names) == 1 else None, phone=main.span if main else None,
         whatsapp=whatsapp, whatsapp_basis=basis, email=emails[0] if len(emails) == 1 else None,
         address=addresses[0] if len(addresses) == 1 else None, hours=hours, reviews=_reviews(canon),
         prices=prices, withheld_prices=withheld, numbers=_numbers(customer), customer=customer, outline=sections,
@@ -387,7 +424,8 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
         exclusions=[x['key'] for x in read_customer_exclusions(prompt)], images=placed,
         problems=problems + image_problems,
         counts={k: sorted(canon.values(k)) for k in ('reviewCount', 'rating', 'customerCount', 'count')
-                if canon.values(k)}, page=page, channels=channels, channels_rejected=rejected,
+                if canon.values(k)}, page=page, phones=[i.to_dict() for i in P.ordered(items, main)],
+        phone_basis=phone_basis, channels=channels, channels_rejected=rejected,
         channels_unresolved=unresolved)
 
 

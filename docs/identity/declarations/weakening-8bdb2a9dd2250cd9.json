@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_shot_fix_measure.py",
+ "line_sha256": "27031dfc688b846fee2d8e76374fbfa4743b9a0146734c8793b348f4a119925d",
+ "count": 1,
+ "reason": "Owner decision 2026-11-29 (measure mode, the screenshot-fix apply is free): the route's credit decision is unit-tested where fastapi exists; a container without it skips that one test with its reason instead of failing on an import, and CI (which has fastapi) runs it",
+ "pr": "589",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it upgrades measurement, the apply being free in measure mode by the owner's decision of 2026-11-29"
+}

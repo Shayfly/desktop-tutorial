@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/__init__.py",
+ "deleted_sha256": "2b0760f5bf13c6e3b2408086a937338ffb48034d59aede8cfc0a26336adeac8a",
+ "reason": "visual-s0: LIBRARY_VERSION goes from 2 to 3 because the hero overlay stacking changes the page bytes. One line.",
+ "pr": "558",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

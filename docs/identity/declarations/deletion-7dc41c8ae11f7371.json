@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/spec/publish-to-a-real-address.md",
+ "deleted_sha256": "d7cb92f4b017beeebef8df6bb39a27c0a3d59c083b3754fd4fbca05ac02ddd1f",
+ "reason": "Warehouse 131 pre-merge review, finding 3: the spec said the public sites project holds no account data and that generated code never runs for a visitor. Neither is what the code does (it runs with the workspace's full database and object-store credentials until the owner creates a read-only role and key, and the page's own scripts run in the visitor's browser). Five lines are corrected to say what is true and what is still required; no requirement and no acceptance condition is removed.",
+ "pr": "577",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

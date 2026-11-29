@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_content.json",
+ "deleted_sha256": "d90aee6ee9ba526b1a57be8b32496beafcf89d0cab652e0c796dd55ba916e0bb",
+ "reason": "route stage 1: NC9 and NC22 are re-anchored on the lines that now hold the same logic (the labelled WhatsApp branch keeps a list of mobile numbers; spans() lists every phone); the mutations and the tests that must fail are unchanged.",
+ "pr": "583",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

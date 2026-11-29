@@ -1,0 +1,1083 @@
+{
+ "pr": "site-publish-131-pg",
+ "sha256": [
+  "tests/test_site_publish_pg.py",
+  "tests/test_site_publish_routes_pg.py",
+  "tests/test_site_publish_migration_pg.py",
+  "infra/postgres/051_published_sites.sql",
+  "tests/site_publish_fixture.py"
+ ],
+ "controls": [
+  {
+   "id": "SP20",
+   "what": "the approved version is not the one published: the newest version is",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "version = workspace.get(project_id=project_id, version_id=version_id)",
+     "new": "version = workspace.current(project_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_first_publish_leaves_nothing_on_air_and_says_so",
+    "test_a_failed_republish_is_not_a_success_says_what_to_do_and_the_previous_address_keeps_answering",
+    "test_a_file_that_changed_in_the_store_is_never_served",
+    "test_a_manifest_that_changed_in_the_store_is_never_served",
+    "test_a_new_publish_does_not_overwrite_the_files_of_the_one_before",
+    "test_a_publish_whose_storage_write_fails_changes_nothing_that_was_live",
+    "test_another_account_cannot_publish_or_take_down_this_site",
+    "test_every_served_file_hashes_to_the_approved_versions_file",
+    "test_the_address_answers_200_with_the_approved_files_bytes_and_the_live_check_read_it_back",
+    "test_the_approved_version_is_served_even_when_a_newer_one_exists_and_a_later_publish_serves_the_later_one",
+    "test_the_sites_app_answers_200_with_the_hash_404_after_unpublish_and_405_for_a_write",
+    "test_two_first_publishes_for_one_free_name_exactly_one_wins",
+    "test_unpublish_takes_the_page_down_keeps_the_address_and_publishing_again_brings_it_back"
+   ]
+  },
+  {
+   "id": "SP21",
+   "what": "a file whose bytes differ from its hash is served",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "        if sha256(data) != entry['sha256']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_file_that_changed_in_the_store_is_never_served"
+   ]
+  },
+  {
+   "id": "SP22",
+   "what": "a manifest that differs from its release is trusted",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "        if sha256(raw) != release.manifest_sha256:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_manifest_that_changed_in_the_store_is_never_served"
+   ]
+  },
+  {
+   "id": "SP23",
+   "what": "a failed publish is reported as a success",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "    return Outcome(False, status, \"failed_site_kept\" if site_was_live else \"failed_nothing_live\", release_id=release_id)",
+     "new": "    return Outcome(True, 200, 'published', release_id=release_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_first_publish_leaves_nothing_on_air_and_says_so",
+    "test_a_failed_republish_is_not_a_success_says_what_to_do_and_the_previous_address_keeps_answering",
+    "test_a_failed_request_replayed_with_its_key_is_the_same_failure_and_no_second_release",
+    "test_a_publish_whose_storage_write_fails_changes_nothing_that_was_live",
+    "test_the_live_check_that_cannot_reach_the_address_is_a_failure_not_a_success"
+   ]
+  },
+  {
+   "id": "SP24",
+   "what": "a live check that failed is ignored",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "    if not result.get('ok'):\n        store.revert_live(",
+     "new": "    if False:\n        store.revert_live("
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_first_publish_leaves_nothing_on_air_and_says_so",
+    "test_a_failed_republish_is_not_a_success_says_what_to_do_and_the_previous_address_keeps_answering",
+    "test_a_failed_request_replayed_with_its_key_is_the_same_failure_and_no_second_release",
+    "test_a_new_publish_does_not_overwrite_the_files_of_the_one_before",
+    "test_the_live_check_that_cannot_reach_the_address_is_a_failure_not_a_success"
+   ]
+  },
+  {
+   "id": "SP25",
+   "what": "a failed republish does not put the previous release back",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/store.py",
+     "old": "                        if previous is not None:\n                            cur.execute('UPDATE site_releases SET retired_at = NULL",
+     "new": "                        if False:\n                            cur.execute('UPDATE site_releases SET retired_at = NULL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_republish_is_not_a_success_says_what_to_do_and_the_previous_address_keeps_answering",
+    "test_a_new_publish_does_not_overwrite_the_files_of_the_one_before"
+   ]
+  },
+  {
+   "id": "SP26",
+   "what": "a file is stored under a name that is not its hash, so a new publish overwrites the one before",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/snapshot.py",
+     "old": "    return f'sites/files/{digest}'",
+     "new": "    return 'sites/files/page'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_first_publish_leaves_nothing_on_air_and_says_so",
+    "test_a_failed_republish_is_not_a_success_says_what_to_do_and_the_previous_address_keeps_answering",
+    "test_a_failed_request_replayed_with_its_key_is_the_same_failure_and_no_second_release",
+    "test_a_file_that_changed_in_the_store_is_never_served",
+    "test_a_manifest_that_changed_in_the_store_is_never_served",
+    "test_a_new_publish_does_not_overwrite_the_files_of_the_one_before",
+    "test_a_publish_whose_storage_write_fails_changes_nothing_that_was_live",
+    "test_a_switch_that_read_an_old_pointer_is_refused_and_changes_nothing",
+    "test_another_account_cannot_publish_or_take_down_this_site",
+    "test_every_served_file_hashes_to_the_approved_versions_file",
+    "test_publishing_the_version_that_is_already_live_does_no_second_release",
+    "test_the_address_answers_200_with_the_approved_files_bytes_and_the_live_check_read_it_back",
+    "test_the_approved_version_is_served_even_when_a_newer_one_exists_and_a_later_publish_serves_the_later_one",
+    "test_the_cache_lifetime_of_a_page_is_short_and_a_refusal_is_never_cached",
+    "test_the_public_address_answers_only_for_a_site_under_the_sites_domain",
+    "test_the_same_request_three_times_is_one_release_one_snapshot_one_event",
+    "test_the_sites_app_answers_200_with_the_hash_404_after_unpublish_and_405_for_a_write",
+    "test_two_first_publishes_for_one_free_name_exactly_one_wins",
+    "test_unpublish_is_the_same_answer_twice_and_for_a_site_that_never_went_live",
+    "test_unpublish_takes_the_page_down_keeps_the_address_and_publishing_again_brings_it_back"
+   ]
+  },
+  {
+   "id": "SP27",
+   "what": "the switch of the live pointer does not assert the pointer it read",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/store.py",
+     "old": "                    if current != expected_previous:\n                        return CONFLICT",
+     "new": "                    if False:\n                        return CONFLICT"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_switch_that_read_an_old_pointer_is_refused_and_changes_nothing"
+   ]
+  },
+  {
+   "id": "SP28",
+   "what": "unpublish leaves the page live (the service reports it and changes nothing)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "    result = store.unpublish(site.id, actor=actor or account_id)",
+     "new": "    result = OK"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_cache_lifetime_of_a_page_is_short_and_a_refusal_is_never_cached",
+    "test_the_sites_app_answers_200_with_the_hash_404_after_unpublish_and_405_for_a_write",
+    "test_unpublish_is_the_same_answer_twice_and_for_a_site_that_never_went_live",
+    "test_unpublish_takes_the_page_down_keeps_the_address_and_publishing_again_brings_it_back"
+   ]
+  },
+  {
+   "id": "SP29",
+   "what": "the name claim is an upsert: a second account replaces the first",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/store.py",
+     "old": "\"VALUES (%s, %s, %s, %s, %s, 'draft') ON CONFLICT DO NOTHING RETURNING \" + _SITE,",
+     "new": "\"VALUES (%s, %s, %s, %s, %s, 'draft') ON CONFLICT (name) DO UPDATE SET project_id = EXCLUDED.project_id, account_id = EXCLUDED.account_id RETURNING \" + _SITE,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_taken_name_is_never_overwritten_and_the_first_owner_is_untouched",
+    "test_an_unpublished_name_is_not_given_to_anyone_else",
+    "test_two_first_publishes_for_one_free_name_exactly_one_wins"
+   ]
+  },
+  {
+   "id": "SP30",
+   "what": "the caller's idempotency key is ignored",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "    key = (idempotency_key or '').strip() or f'auto-{uuid.uuid4().hex}'",
+     "new": "    key = f'auto-{uuid.uuid4().hex}'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_request_replayed_with_its_key_is_the_same_failure_and_no_second_release"
+   ]
+  },
+  {
+   "id": "SP31",
+   "what": "a page with a secret passes the checks",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "    return [gate], ([say('secrets')] if findings else [])",
+     "new": "    return [gate], []"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_page_with_a_secret_is_rejected_the_release_says_why_and_the_secret_is_not_in_the_evidence"
+   ]
+  },
+  {
+   "id": "SP32",
+   "what": "a page lives for a day in the cache, so a take-down is not seen",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "CACHE = 'public, max-age=0, s-maxage=30, must-revalidate'",
+     "new": "CACHE = 'public, max-age=86400'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_cache_lifetime_of_a_page_is_short_and_a_refusal_is_never_cached"
+   ]
+  },
+  {
+   "id": "SP33",
+   "what": "the sites app answers 200 when it is not configured",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/sites_app.py",
+     "old": "_refuse(503, 'sites are not configured: ' + ', '.join(exc.missing))",
+     "new": "_refuse(200, 'sites are not configured: ' + ', '.join(exc.missing))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_sites_app_unconfigured_answers_503_naming_what_is_missing"
+   ]
+  },
+  {
+   "id": "SP34",
+   "what": "the live check is skipped: a publish is live without anyone reading the address",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "        result = live_check.check(snap.manifest, address, fetch, release_id=release.id)",
+     "new": "        result = {'ok': True, 'checked': 0, 'address': address}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_first_publish_leaves_nothing_on_air_and_says_so",
+    "test_a_failed_republish_is_not_a_success_says_what_to_do_and_the_previous_address_keeps_answering",
+    "test_a_failed_request_replayed_with_its_key_is_the_same_failure_and_no_second_release",
+    "test_a_new_publish_does_not_overwrite_the_files_of_the_one_before",
+    "test_the_address_answers_200_with_the_approved_files_bytes_and_the_live_check_read_it_back",
+    "test_the_live_check_that_cannot_reach_the_address_is_a_failure_not_a_success"
+   ]
+  },
+  {
+   "id": "SP35",
+   "what": "the route answers 200 whatever the outcome",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        raise _site_missing() from exc\n    return JSONResponse(status_code=outcome.status, content=outcome.body())\n\n\n@app.post('/api/v28/projects/{project_id}/site/unpublish')",
+     "new": "        raise _site_missing() from exc\n    return JSONResponse(status_code=200, content=outcome.body())\n\n\n@app.post('/api/v28/projects/{project_id}/site/unpublish')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_publish_is_never_a_2xx_and_the_body_says_what_to_do",
+    "test_a_version_of_another_project_is_not_publishable_and_another_account_gets_the_unknown_project_answer",
+    "test_a_version_that_did_not_pass_acceptance_is_refused_with_a_sentence"
+   ]
+  },
+  {
+   "id": "SP36",
+   "what": "a version that did not pass its acceptance can be published",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return bool(acceptance and acceptance.get('status') == 'PASS' and acceptance.get('release_eligible') is True)\n\n\n@app.get('/api/v28/projects/{project_id}/site')",
+     "new": "    return True\n\n\n@app.get('/api/v28/projects/{project_id}/site')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_version_that_did_not_pass_acceptance_is_refused_with_a_sentence"
+   ]
+  },
+  {
+   "id": "SP37",
+   "what": "an unconfigured server answers a site route as if it worked",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    except SC.SitesNotConfigured as exc:\n        raise HTTPException(503, detail={'error': 'publishing_not_configured', 'missing': exc.missing, **both('not_configured')}) from exc",
+     "new": "    except SC.SitesNotConfigured as exc:\n        raise HTTPException(200, detail={'ok': True}) from exc"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_flag_on_without_the_domain_or_the_store_names_what_is_missing",
+    "test_unconfigured_every_site_route_refuses_loudly_and_names_what_is_missing"
+   ]
+  },
+  {
+   "id": "SP38",
+   "what": "the database no longer ties a published site to a live release",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/051_published_sites.sql",
+     "old": "    CONSTRAINT published_sites_live_iff_published CHECK ((state = 'published') = (live_release_id IS NOT NULL)),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_migration_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_database_refuses_a_published_site_without_a_release_and_a_release_on_a_site_that_is_not_published"
+   ]
+  },
+  {
+   "id": "SP39",
+   "what": "the name of a site is no longer unique in the database",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/051_published_sites.sql",
+     "old": "CREATE UNIQUE INDEX IF NOT EXISTS published_sites_name_unique ON published_sites (name);",
+     "new": "CREATE INDEX IF NOT EXISTS published_sites_name_unique ON published_sites (name);"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_migration_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_database_holds_the_name_one_site_per_project_and_the_name_rules"
+   ]
+  },
+  {
+   "id": "SP40",
+   "what": "a release can be live without the proof that its address was read back",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/051_published_sites.sql",
+     "old": "    CONSTRAINT site_releases_live_was_checked CHECK (status <> 'LIVE' OR (live_check IS NOT NULL AND went_live_at IS NOT NULL)),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_migration_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_database_refuses_a_release_that_is_live_or_ready_without_its_proof"
+   ]
+  },
+  {
+   "id": "SP41",
+   "what": "the down file leaves a table behind",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/rollback/051_published_sites.down.sql",
+     "old": "DROP TABLE IF EXISTS site_events;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_migration_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_reserved_names_are_in_the_database_and_the_down_file_undoes_what_the_up_file_made"
+   ]
+  },
+  {
+   "id": "SP55",
+   "what": "the account check of publish is gone: another account publishes over this site",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "    if site is not None and site.account_id != account_id:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_another_account_cannot_publish_or_take_down_this_site"
+   ]
+  },
+  {
+   "id": "SP56",
+   "what": "the account check of unpublish is gone: another account takes this site down",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "    if site is None or site.account_id != account_id:\n        return Outcome(True, 200, 'not_live')\n    address = config.address(site.name)\n    result = store.unpublish",
+     "new": "    if site is None:\n        return Outcome(True, 200, 'not_live')\n    address = config.address(site.name)\n    result = store.unpublish"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_another_account_cannot_publish_or_take_down_this_site"
+   ]
+  },
+  {
+   "id": "SP57",
+   "what": "a host that is not one valid label is looked up as it is",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "    return label if names.allowed(label) else None",
+     "new": "    return label"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_host_that_is_not_a_single_valid_label_is_refused_even_by_a_store_that_would_answer"
+   ]
+  },
+  {
+   "id": "SP58",
+   "what": "the switch of a site accepts another site's READY release",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/store.py",
+     "old": "\"SELECT status FROM site_releases WHERE id = %s AND site_id = %s\", (release_id, site_id))",
+     "new": "\"SELECT status FROM site_releases WHERE id = %s\", (release_id,))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_switch_of_one_site_cannot_point_at_a_release_of_another_site"
+   ]
+  },
+  {
+   "id": "SP59",
+   "what": "the site routes do not require a durable backend",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    _require_durable_backend('Publishing')\n    return account, key, conf, objects, SiteStore(_v28_pool)",
+     "new": "    return account, key, conf, objects, SiteStore(_v28_pool)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_on_a_server_without_durable_storage_every_site_route_refuses_and_writes_nothing"
+   ]
+  },
+  {
+   "id": "SP60",
+   "what": "deleting a project does not take its site offline",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/project_lifecycle.py",
+     "old": "            also=lambda cur: site_takedown.for_project(cur, project_id),   # a deleted project's published site goes down with it\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py",
+    "tests/test_site_publish_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_deletion_transaction_leaves_the_site_up",
+    "test_deleting_a_project_takes_its_site_offline_in_the_same_transaction",
+    "test_deleting_the_project_takes_the_site_down_and_unpublish_after_it_is_a_clean_4xx"
+   ]
+  },
+  {
+   "id": "SP61",
+   "what": "marking an account for deletion does not take its sites offline",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/identity_lifecycle.py",
+     "old": "                    site_takedown.for_account(cur, user_id, status)   # a deleted account's published sites go down with it\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py",
+    "tests/test_site_publish_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_deleting_the_account_takes_the_site_down_and_the_old_session_cannot_publish",
+    "test_marking_an_account_for_deletion_takes_all_its_sites_offline_and_other_statuses_do_not"
+   ]
+  },
+  {
+   "id": "SP62",
+   "what": "the takedown failing is swallowed: the project is deleted and the site stays up",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/project_lifecycle.py",
+     "old": "                    if state is not None and also is not None:\n                        also(cur)\n",
+     "new": "                    if state is not None and also is not None:\n                        try:\n                            also(cur)\n                        except Exception:\n                            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_deletion_transaction_leaves_the_site_up"
+   ]
+  },
+  {
+   "id": "SP63",
+   "what": "the public address serves a site whose project or account is deleted",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "    if gone:   ",
+     "new": "    if False:   "
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py",
+    "tests/test_site_publish_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_serving_refuses_a_site_whose_account_is_marked_for_deletion_or_whose_rows_are_missing",
+    "test_serving_refuses_a_site_whose_project_is_deleted_without_any_help_from_the_takedown",
+    "test_the_public_app_answers_410_for_a_deleted_customer_over_http"
+   ]
+  },
+  {
+   "id": "SP64",
+   "what": "the public address does not look at the project row being deleted",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/store.py",
+     "old": "p.id IS NOT NULL AND p.deleted_at IS NULL AND",
+     "new": "p.id IS NOT NULL AND"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py",
+    "tests/test_site_publish_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_serving_refuses_a_site_whose_project_is_deleted_without_any_help_from_the_takedown",
+    "test_the_public_app_answers_410_for_a_deleted_customer_over_http"
+   ]
+  },
+  {
+   "id": "SP65",
+   "what": "the public address does not look at the account being marked for deletion",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/store.py",
+     "old": "a.account_status IN ('ACTIVE', 'PENDING_VERIFICATION', 'SUSPENDED')",
+     "new": "a.account_status IS NOT NULL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_serving_refuses_a_site_whose_account_is_marked_for_deletion_or_whose_rows_are_missing"
+   ]
+  },
+  {
+   "id": "SP66",
+   "what": "a project row of another account keeps a site up",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/store.py",
+     "old": " AND p.owner_id = s.account_id",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_serving_refuses_a_site_whose_account_is_marked_for_deletion_or_whose_rows_are_missing"
+   ]
+  },
+  {
+   "id": "SP67",
+   "what": "the lifecycle takedown assumes migration 051 is applied",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/takedown.py",
+     "old": "    return bool(cur.fetchone()[0])",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_without_migration_051_the_lifecycle_code_still_works"
+   ]
+  },
+  {
+   "id": "SP68",
+   "what": "the site routes answer 500 for a deleted project",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    except ProjectLifecycleError as exc:        # a deleted or archived project",
+     "new": "    except ZeroDivisionError as exc:        # a deleted or archived project"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_archived_project_gets_a_clean_409_in_the_customers_words",
+    "test_deleting_the_project_takes_the_site_down_and_unpublish_after_it_is_a_clean_4xx"
+   ]
+  },
+  {
+   "id": "SP69",
+   "what": "a page is sent without X-Frame-Options",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "'Referrer-Policy': 'strict-origin-when-cross-origin',\n         'X-Frame-Options': 'DENY'}",
+     "new": "'Referrer-Policy': 'strict-origin-when-cross-origin'}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py",
+    "tests/test_site_publish_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_address_ignores_the_query_string_and_a_page_has_a_frame_and_content_policy",
+    "test_the_public_app_answers_410_for_a_deleted_customer_over_http"
+   ]
+  },
+  {
+   "id": "SP70",
+   "what": "a page is sent without frame-ancestors",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "form-action https:; frame-ancestors 'none'\")",
+     "new": "form-action https:\")"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_address_ignores_the_query_string_and_a_page_has_a_frame_and_content_policy"
+   ]
+  },
+  {
+   "id": "SP71",
+   "what": "the live check ignores the cache: no per-release query string (a republish inside the cache window is reverted)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/live.py",
+     "old": "        url = f\"{address.rstrip('/')}{path}?release={quote(release_id, safe='')}\"",
+     "new": "        url = address.rstrip('/') + path"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_republish_within_the_cache_window_is_read_back_fresh_not_reverted",
+    "test_the_address_answers_200_with_the_approved_files_bytes_and_the_live_check_read_it_back"
+   ]
+  },
+  {
+   "id": "SP72",
+   "what": "every refusal is told as a site that keeps visitors' details",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "    return Outcome(False, 422, why.code, release_id=release_id, what=why.what, evidence={'ineligible': why.code})",
+     "new": "    return Outcome(False, 422, 'not_a_content_site', release_id=release_id, evidence={'ineligible': why.code})"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_cannot_be_a_document_is_refused_with_a_sentence_and_claims_no_name",
+    "test_each_refusal_says_its_own_true_thing_not_the_one_about_visitors_details"
+   ]
+  },
+  {
+   "id": "SP73",
+   "what": "a replay of a refused request loses the file at fault",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "what=gate.get('what', ''),",
+     "new": "what='x',"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_each_refusal_says_its_own_true_thing_not_the_one_about_visitors_details"
+   ]
+  },
+  {
+   "id": "SP74",
+   "what": "a key over 200 characters is told the site has to pass its checks",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "        return Outcome(False, 422, 'request_invalid')",
+     "new": "        return Outcome(False, 422, 'not_approved')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_key_over_200_characters_is_not_told_the_site_has_to_pass_its_checks"
+   ]
+  },
+  {
+   "id": "SP75",
+   "what": "a taken name with no free neighbour still says \"the closest free one:\"",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/service.py",
+     "old": "'name_taken' if free else 'name_taken_none'",
+     "new": "'name_taken'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_taken_name_with_no_free_neighbour_does_not_end_in_a_colon"
+   ]
+  },
+  {
+   "id": "SP76",
+   "what": "a release left PENDING or READY by a killed request answers busy forever",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/store.py",
+     "old": "AND requested_at < now() - make_interval(secs => %s) RETURNING id",
+     "new": "AND false AND %s IS NOT NULL RETURNING id"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_release_a_killed_request_left_pending_stops_answering_busy_after_its_expiry",
+    "test_a_release_killed_between_the_switch_and_the_live_check_is_taken_off_the_air_after_its_expiry"
+   ]
+  },
+  {
+   "id": "SP77",
+   "what": "a young release is closed as abandoned",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/store.py",
+     "old": "AND requested_at < now() - make_interval(secs => %s) RETURNING id",
+     "new": "AND requested_at < now() + make_interval(secs => %s) RETURNING id"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_release_a_killed_request_left_pending_stops_answering_busy_after_its_expiry",
+    "test_a_release_killed_between_the_switch_and_the_live_check_is_taken_off_the_air_after_its_expiry"
+   ]
+  },
+  {
+   "id": "SP78",
+   "what": "an abandoned release that already holds the live pointer leaves it there",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/store.py",
+     "old": "        if current == release.id:\n            cur.execute(\"SELECT id FROM site_releases WHERE site_id",
+     "new": "        if False:\n            cur.execute(\"SELECT id FROM site_releases WHERE site_id"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_release_killed_between_the_switch_and_the_live_check_is_taken_off_the_air_after_its_expiry"
+   ]
+  },
+  {
+   "id": "SP79",
+   "what": "the foreign key of the live release is not created when another schema has one of the same name",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/051_published_sites.sql",
+     "old": "\n                   AND conrelid = 'published_sites'::regclass) THEN",
+     "new": ") THEN"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_migration_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_live_release_foreign_key_exists_in_this_schema_and_a_second_copy_gets_its_own"
+   ]
+  },
+  {
+   "id": "SP80",
+   "what": "the down file leaves the migration recorded as applied",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/rollback/051_published_sites.down.sql",
+     "old": "DELETE FROM schema_migrations WHERE version = 51;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_migration_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_reserved_names_are_in_the_database_and_the_down_file_undoes_what_the_up_file_made"
+   ]
+  },
+  {
+   "id": "SP81",
+   "what": "a site need not name the customer project it belongs to",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/051_published_sites.sql",
+     "old": "    owner_project_id  TEXT        NOT NULL,",
+     "new": "    owner_project_id  TEXT,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_migration_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_site_must_name_the_customers_project_and_the_lifecycle_lookups_are_indexed"
+   ]
+  },
+  {
+   "id": "SP82",
+   "what": "the look-alikes of the platform name are free",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/051_published_sites.sql",
+     "old": "('148-ai', 'contains'),\n    -- look-alikes of the platform's own name (review 2026-11-28)\n    ('l48ai', 'contains'), ('i48ai', 'contains'), ('one48ai', 'contains')",
+     "new": "('148-ai', 'contains')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_publish_migration_pg.py",
+    "tests/test_site_publish_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_look_alikes_of_the_platforms_name_are_reserved_in_the_database"
+   ]
+  }
+ ]
+}

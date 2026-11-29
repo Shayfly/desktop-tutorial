@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_direction.py",
+ "deleted_sha256": "dba57429d4ba0cbb992c9c98e0f4b2ed15854995b331e2d4f1e547203cf94fea",
+ "reason": "route stage 1: no_design_contract is no longer a reason of the golden cases (a brief with no Design line takes the category's palette) and a second phone is not a problem; the two assertions that named them are replaced by the new truth, with a check that phone_not_one is gone.",
+ "pr": "583",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

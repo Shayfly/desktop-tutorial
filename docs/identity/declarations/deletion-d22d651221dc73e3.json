@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_shot_fix_routes_pg.py",
+ "deleted_sha256": "21951e8be1f6af90db241d84dc47a4792cb9b62fcc6f4212ea64d1111727ae30",
+ "reason": "Owner decision 2026-11-29 (measure mode, the screenshot-fix apply is free): the assertion that the applied fix is SETTLED with evidence billing 'settled' is replaced by the measure-only expectation (billing measure_only, customer_charged_usd 0, 0 credits reserved, the reservation still SETTLED); the same line is re-added with the new expectation",
+ "pr": "589",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it upgrades measurement, so the cost of a screenshot-fix apply is recorded while the customer is charged nothing"
+}

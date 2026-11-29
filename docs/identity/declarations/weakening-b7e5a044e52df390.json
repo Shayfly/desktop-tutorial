@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_publish_pg.py",
+ "line_sha256": "5a7ba4b62556e37b39071b3dc7dca06aced3800c0f217da2d9c0c0ea351a7ba9",
+ "count": 1,
+ "reason": "Warehouse 131: the acceptance tests of publishing (the address answers 200 with the approved bytes, a failed publish keeps the previous address, unpublish) run on a real, migrated PostgreSQL (M4D2_DATABASE_URL) and skip, never fake, without one. intake-budget-pg runs the file in its warehouse-112 loop, which fails on any skipped test case in the junit report, and its control spec site_publish_pg (envs: pg) runs against the database.",
+ "pr": "577",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

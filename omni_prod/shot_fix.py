@@ -66,6 +66,10 @@ _REF = re.compile(r'([A-Za-z0-9_-]{1,160}):([0-9a-f]{64})')
 REBUILD_KEYS = ('files', 'repository', 'page', 'html', 'rebuild', 'site', 'project')
 SOURCE_EXT = ('.html', '.htm', '.css', '.js', '.mjs', '.jsx', '.tsx', '.ts', '.vue', '.svelte')
 MODES = ('off', 'on')
+# The owner, 2026-11-29 (warehouse 124): "for now only measurement". An image round is not charged to the customer: the reservation
+# stays as the company's cost guard, the customer is billed 0 and the provider's actual cost is recorded on the round's evidence.
+# The only value there is today; a price is a later decision, and any other value of the flag raises.
+BILLING_MODES = ('measure_only',)
 # N7 (review of 51591f5): the model edits the page's own front-end files only. Build-time and server code that happens to end in
 # .js / .ts is not one: a directory of that kind, a *.config.* file or a dotfile is never shown to the model, so it can never be edited.
 NOT_FRONT_END = ('node_modules', 'vendor', '.omni', 'dist', 'api', 'server', 'scripts', 'functions', 'netlify', 'lib-server', 'bin')
@@ -97,6 +101,57 @@ def mode() -> str:
     if value not in MODES:
         raise ValueError(f'OMNI_SHOT_FIX must be one of {MODES}, not {value!r}')
     return value
+
+
+def billing() -> str:
+    """OMNI_SHOT_FIX_BILLING: 'measure_only' (the owner's decision of 2026-11-29, so also the value when it is unset). Any other
+    value raises: there is no mode that charges a customer for an image round."""
+    value = os.environ.get('OMNI_SHOT_FIX_BILLING', 'measure_only').strip().lower()
+    if value not in BILLING_MODES:
+        raise ValueError(f'OMNI_SHOT_FIX_BILLING must be one of {BILLING_MODES}, not {value!r}')
+    return value
+
+
+def measured(reader, mode: str) -> dict:
+    """The billing fields of a round's model_call line: what the customer was charged (0, in measure_only) and what the provider
+    cost, from the settled reservation. `cost_measured` is True only for a cost the provider reported (CONFIRMED, or CONFIRMED_ZERO);
+    an ESTIMATED amount is still written, as `provider_cost_usd`, with `cost_measured` False and its basis in `cost_basis`. A cost
+    that is unknown is None, never 0."""
+    if mode != 'measure_only':
+        raise ValueError(f'no billing mode {mode!r}; the modes are {BILLING_MODES}')
+    from .intake import budget as B
+    actual, quoted = getattr(reader, 'actual_usd', None), getattr(reader, 'quoted_usd', None)
+    basis = getattr(reader, 'cost_state', None)
+    return {'billing': mode, 'customer_charged_usd': '0', 'cost_basis': basis,
+            'cost_measured': actual is not None and basis in (B.CONFIRMED, B.CONFIRMED_ZERO),
+            'provider_cost_usd': None if actual is None else str(actual), 'quoted_usd': None if quoted is None else str(quoted)}
+
+
+def apply_credits(credits: int, mode: str) -> int:
+    """The plan credits an APPLY of a stored screenshot fix is admitted with. The owner, 2026-11-29: in measure mode the whole
+    screenshot-fix flow is free to the customer, the "apply fix" click included; only what it costs us is measured. So 0, whatever
+    the modification price is (`credits`, kept as the argument so a later priced mode has one place to change). Every other
+    modification never calls this and keeps its price. An unknown mode raises."""
+    if mode != 'measure_only':
+        raise ValueError(f'no billing mode {mode!r}; the modes are {BILLING_MODES}')
+    return 0
+
+
+def apply_measured(spent, data_missing, basis: str, mode: str, credits_reserved: int = 0) -> dict:
+    """The billing fields of an APPLIED fix's evidence, the same names as the image-read line (`measured`): what the customer was
+    charged and what the apply build cost the provider, from the build's own spend ledger. What the customer was charged is the
+    reservation's own `credits_reserved`, never a literal: 0 credits is `customer_charged_usd` '0' and billing `measure_only`;
+    a reservation that holds credits (one made before the apply became free) is charged, so its billing word is 'settled', its
+    `customer_charged_usd` is None (the credits have no dollar value here) and the credits are named. `cost_measured` is True only
+    when the build named no gap in its cost data (worker_tasks.cost_data_missing)."""
+    if mode != 'measure_only':
+        raise ValueError(f'no billing mode {mode!r}; the modes are {BILLING_MODES}')
+    if isinstance(credits_reserved, bool) or not isinstance(credits_reserved, int) or credits_reserved < 0:
+        raise ValueError(f'credits_reserved must be a whole number of credits, not {credits_reserved!r}')
+    free = credits_reserved == 0
+    return {'billing': mode if free else 'settled', 'cost_basis': basis, 'cost_measured': not data_missing,
+            'provider_cost_usd': str(spent), 'customer_charged_credits': credits_reserved,
+            'customer_charged_usd': '0' if free else None}
 
 
 # ------------------------------------------------------------------------------------------- the image
@@ -385,6 +440,7 @@ TEXT = {
            'cap': 'הצילום נשמר, אבל הקריאות של צילומי מסך בפרויקט הזה נגמרו לעת עכשיו. כתבו לי כאן במילים איפה הבעיה, באיזה חלק של העמוד, ואטפל בזה.',
            'daily': 'הצילום נשמר, אבל הקריאה של צילומים הגיעה להיום לתקרה שלה אצלנו, וזה חולף מעצמו. נסו שוב מחר, או כתבו לי כאן במילים איפה הבעיה ואטפל בזה.',
            'fix_off': 'התיקון לפי צילום מסך לא זמין כרגע, ולכן לא שיניתי כלום. כתבו לי כאן במילים מה לשנות, ואטפל בזה.',
+           'fix_pending': 'התיקון הזה כבר ממתין או בעבודה. חכו שיסתיים, ואז אשרו אותו או דחו אותו, ורק אחר כך אפשר ללחוץ שוב.',
            'fix_not_found': 'התיקון הזה שייך לגרסה אחרת של האתר, או שלא נשמר אצלנו. צלמו שוב את הגרסה הנוכחית.',
            'no_version': 'לבנייה הזו עדיין אין גרסה שאפשר לצלם. חכו שהבנייה תסתיים ואז צלמו.',
            'version_not_found': 'לא מצאנו את הגרסה הזו של האתר. פתחו את הגרסה האחרונה וצלמו אותה.',
@@ -410,6 +466,7 @@ TEXT = {
            'cap': 'حُفظت اللقطة، لكن قراءات لقطات الشاشة في هذا المشروع انتهت في الوقت الحالي. اكتبوا لي هنا بكلماتكم أين المشكلة وفي أي جزء من الصفحة، وسأتولى الأمر.',
            'daily': 'حُفظت اللقطة، لكن قراءة اللقطات وصلت اليوم إلى حدها عندنا، وهذا يزول من تلقاء نفسه. حاولوا مرة أخرى غدا، أو اكتبوا لي هنا بكلماتكم أين المشكلة وسأتولى الأمر.',
            'fix_off': 'الإصلاح حسب لقطة الشاشة غير متاح الآن، ولذلك لم أغيّر شيئا. اكتبوا لي هنا بكلماتكم ما الذي تريدون تغييره وسأتولى الأمر.',
+           'fix_pending': 'هذا الإصلاح قيد الانتظار أو التنفيذ بالفعل. انتظروا حتى ينتهي، ثم اقبلوه أو ارفضوه، وبعدها يمكنكم الضغط مرة أخرى.',
            'fix_not_found': 'هذا الإصلاح يخص نسخة أخرى من الموقع، أو أنه لم يُحفظ عندنا. التقطوا لقطة جديدة للنسخة الحالية.',
            'no_version': 'ليس لهذا البناء نسخة يمكن تصويرها بعد. انتظروا حتى ينتهي البناء ثم التقطوا لقطة.',
            'version_not_found': 'لم نجد هذه النسخة من الموقع. افتحوا آخر نسخة والتقطوا لقطة لها.',
@@ -435,6 +492,7 @@ TEXT = {
            'cap': 'The screenshot is saved, but the screenshot reads of this project are used up for now. Write to me here in your own words where the problem is, in which part of the page, and I will take care of it.',
            'daily': 'The screenshot is saved, but reading screenshots has reached its limit for today on our side, and it clears by itself. Try again tomorrow, or write to me here in your own words where the problem is and I will take care of it.',
            'fix_off': 'Fixing from a screenshot is not available right now, so I changed nothing. Write to me here in your own words what to change and I will take care of it.',
+           'fix_pending': 'This fix is already waiting or being applied. Let it finish, then accept or reject it, and only then press again.',
            'fix_not_found': 'This fix belongs to another version of the site, or it was never saved here. Take a new screenshot of the current version.',
            'no_version': 'This build has no version to photograph yet. Wait for the build to finish, then take the screenshot.',
            'version_not_found': 'We could not find this version of the site. Open the latest version and take the screenshot of it.',
@@ -499,7 +557,7 @@ class ReservedShotReader:
         self.account_id, self.project_id, self.request_key, self.caps = account_id, project_id, request_key, caps
         self.wait = float(os.getenv('OMNI_SHOT_FIX_WAIT_SECONDS', '25')) if wait_seconds is None else wait_seconds
         self.sleep, self.clock = sleep, clock
-        self.reservation_id = self.model = self.cost_state = None
+        self.reservation_id = self.model = self.cost_state = self.actual_usd = self.quoted_usd = None
 
     def read(self, *, system: str, user: str, image: bytes, max_tokens: int = 2500) -> dict:
         import base64
@@ -521,6 +579,7 @@ class ReservedShotReader:
         except Exception as exc:                       # BudgetError, ValueError, a database that is not there: fail closed
             raise ShotReadFailed('not_connected', f'{type(exc).__name__}: {str(exc)[:200]}') from exc
         self.reservation_id = r.id
+        self.quoted_usd = getattr(quote, 'amount_usd', None)       # kept from the reserve, so a round that never settles in time has it
         if r.state == B.RESERVED:
             try:
                 self.enqueue(r.id)
@@ -539,6 +598,7 @@ class ReservedShotReader:
         if current is None or current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED):
             raise ShotReadFailed('late', f'reservation {r.id} had not settled in {self.wait} s; it settles on its own')
         self.model, self.cost_state = current.model, current.cost_state
+        self.actual_usd, self.quoted_usd = current.actual_usd, current.quoted_usd      # measured, and the customer is billed 0
         result = current.result or {}
         if current.state == B.RELEASED:
             reason = str(current.failure_reason)
@@ -578,6 +638,7 @@ def round_of(*, project_id: str, account_id: str, build_id: str, version_id: str
     if lang not in LANGS:
         raise ValueError(f'no shot-fix words in {lang!r}; the languages are {LANGS}')
     width = check_width(width)
+    bill = billing()                                                      # an unknown billing value raises before anything is stored
     note = ' '.join(str(note or '').split())[:MAX_NOTE]
     ev = Evidence(build_id)
     mime, w, h = A.validate_image(data)                                  # an unreadable file is refused here, before any storage
@@ -616,15 +677,15 @@ def round_of(*, project_id: str, account_id: str, build_id: str, version_id: str
             raw = reader.read(system=SYSTEM, user=user, image=shrunk.data)
             ev.add('model_call', True, reader=getattr(reader, 'name', '?'), model=getattr(reader, 'model', None),
                    cost_state=getattr(reader, 'cost_state', None), reservation_id=getattr(reader, 'reservation_id', None),
-                   viewport_width=width, build_id=build_id, image_long_side=max(shrunk.width, shrunk.height), files_shown=sorted(shown))
+                   **measured(reader, bill), viewport_width=width, build_id=build_id, image_long_side=max(shrunk.width, shrunk.height), files_shown=sorted(shown))
         except ShotReadFailed as exc:
             ev.add('model_call', False, reader=getattr(reader, 'name', '?'), code=exc.code, detail=redact(exc.detail)[:300],
-                   reservation_id=getattr(reader, 'reservation_id', None))
+                   reservation_id=getattr(reader, 'reservation_id', None), **measured(reader, bill))
             raise
         except Exception as exc:                  # whatever else: the line records it (with the reservation, if one exists)
             _LOG.exception('SHOT_FIX_UNEXPECTED build=%s %s', build_id, type(exc).__name__)
             ev.add('model_call', False, reader=getattr(reader, 'name', '?'), code='unexpected', detail=type(exc).__name__,
-                   reservation_id=getattr(reader, 'reservation_id', None))
+                   reservation_id=getattr(reader, 'reservation_id', None), **measured(reader, bill))
             raise ShotReadFailed('unreadable', type(exc).__name__) from exc
         try:
             fix = in_words(answer_edits(raw, shown, build_id=build_id, version_id=version_id), lang)
