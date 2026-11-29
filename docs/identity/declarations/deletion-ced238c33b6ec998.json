@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/agents.py",
+ "deleted_sha256": "fea403ccfa0c7653cf41fac697765530846d88fb61667b901f9f44e6533d6c7c",
+ "reason": "catalog (#586): lines rewritten to (a) offer no price list beside a catalog (offered_for), (b) tell the model the platform renders the catalog and hide its prices, (c) pass the catalog's pages, with the legal page, to the repository and to a repair round, (d) let the parity check allow the catalog's own pages and the legal page, and the library's silent 'catalog' skip; no behaviour of a site without a catalog changes.",
+ "pr": "586",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

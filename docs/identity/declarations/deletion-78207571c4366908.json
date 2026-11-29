@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/render.py",
+ "deleted_sha256": "886599cfc50dbc929ada0cf224d323ce65a24a6248ca0984687463ad61b2f5d2",
+ "reason": "catalog (#586): lines rewritten to bind the catalog files into the renderer version (beside legal.py), take the library order with the catalog in the price list's place, add the catalog to the nav, facts.json, project.json and the repository (new server and fixed tests only for a catalog; the legal page is written as before); every output for a site without a catalog is unchanged.",
+ "pr": "586",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
