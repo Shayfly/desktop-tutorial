@@ -83,7 +83,8 @@
    ],
    "expect_failed": [
     "test_every_pair_of_the_library_loads_its_faces_for_its_script",
-    "test_the_routes_page_for_the_owners_brief_loads_its_pair"
+    "test_the_routes_page_for_the_owners_brief_loads_its_pair",
+    "test_a_face_whose_text_is_laid_out_late_is_still_loaded_when_read"
    ],
    "envs": [
     "browser"
@@ -104,7 +105,8 @@
    ],
    "expect_failed": [
     "test_every_pair_of_the_library_loads_its_faces_for_its_script",
-    "test_the_routes_page_for_the_owners_brief_loads_its_pair"
+    "test_the_routes_page_for_the_owners_brief_loads_its_pair",
+    "test_a_face_whose_text_is_laid_out_late_is_still_loaded_when_read"
    ],
    "envs": [
     "browser"

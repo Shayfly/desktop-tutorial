@@ -155,7 +155,12 @@ class LayoutArrivesLate(unittest.TestCase):
     arrives late, as it does on a loaded machine, made deterministic. A read after a short wait sees 'unloaded'."""
 
     def test_a_face_whose_text_is_laid_out_late_is_still_loaded_when_read(self):
-        from playwright.sync_api import sync_playwright   # no skip: a missing browser is an error here, not a pass
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:  # pragma: no cover
+            # The repo's convention for browser tests: the non-browser shards have no Chromium and skip; the browser-python
+            # job runs this file and FAILS on any skip ("No test may be skipped"), so a missing browser cannot pass there.
+            self.skipTest('playwright is required to load the fonts')
         p = T.pairs('hebrew')[0]
         doc, wanted, sample = sample_page(p)
         doc = doc.replace('<body>', '<body><div id="late" style="display:none">', 1).replace(

@@ -19,7 +19,8 @@
       ],
       "expect_failed": [
         "test_a_face_whose_text_is_laid_out_late_is_still_loaded_when_read"
-      ]
+      ],
+      "envs": ["browser"]
     }
   ]
 }
