@@ -260,7 +260,7 @@ _TXT = {
            'content_saved': 'שמרתי את התוכן שכתבתם בסיכום הפרויקט, בדיוק כפי שנכתב. האישור הקודם בוטל — צריך לאשר את הגרסה המעודכנת.',
            'ready_again': 'התוכנית מעודכנת ומוכנה. כדי להתחיל לבנות לחצו על "' + AF.APPROVE_BUTTON['he'] + '" — שום חיוב לא מתחיל לפני האישור.',
            'ready': 'יש לי תמונה מלאה. הכנתי תוכנית עבודה — אפשר לעבור עליה ולאשר. שום בנייה ושום חיוב לא מתחילים לפני אישור.',
-           'blocked': 'יש דרישה שאי אפשר לבנות כרגע', 'too_long': 'ההודעה ארוכה מדי: {n:,} תווים, והמקסימום כרגע הוא {limit:,}. ההודעה לא נשמרה ולא נשלחה לשום מודל. אפשר לשלוח את המפרט בכמה הודעות, כל אחת עד {limit:,} תווים, ואני אחבר אותן לבקשה אחת.',
+           'blocked': 'יש דרישה שאי אפשר לבנות כרגע', 'too_long': 'ההודעה ארוכה מדי: {n:,} תווים, והמקסימום כרגע הוא {limit:,}. ההודעה לא נשמרה ולא נשלחה לשום מודל. אפשר לשלוח את הבקשה בכמה הודעות, כל אחת עד {limit:,} תווים, ואני אחבר אותן לבקשה אחת.',
            'nothing': 'לא זיהיתי פרטים חדשים. ספרו לי עוד על מה שתרצו, או שאלו "מה חסר?".',
            # owner 2026-11-18: an overrun stops the conversation and does not crash it -- said as it is, with the way on
            'limit_budget': 'הגענו לתקרת העלות של השיחה עם הסוכן, ולכן הוא לא ממשיך בשיחה החופשית. מה שכתבתם נשמר.',
@@ -844,14 +844,13 @@ class ConversationSupervisor:
               reading: dict | None = None) -> Turn:
         message = (message or '').strip()
         # a message the store cannot keep whole is refused in words, never cut and never left to a database error: the
-        # PostgreSQL column takes 8,000 characters until its migration is approved (store.DB_CONTENT_MAX)
-        limit = min(MAX_MESSAGE_CHARS, getattr(self.store, 'max_message_chars', MAX_MESSAGE_CHARS))
+        # PostgreSQL column takes (store.DB_CONTENT_MAX, migration 053)
+        limit = min(MAX_MESSAGE_CHARS, self.store.max_message_chars)
         if len(message) > limit:
             lang = lang or language_of(message[:2000])
             import logging
             logging.getLogger(__name__).warning('MESSAGE_TOO_LONG project=%s chars=%s limit=%s', project_id, len(message), limit)
             return Turn('too_long', lang, _TXT['he' if lang == 'he' else 'en']['too_long'].format(n=len(message), limit=limit))
-        message = message[:MAX_MESSAGE_CHARS]
         lang = lang or language_of(message or 'שלום')
         T = _TXT['he' if lang == 'he' else 'en']
         ctx = self.context(project_id) or {}

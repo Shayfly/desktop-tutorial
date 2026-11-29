@@ -150,17 +150,21 @@ class ABigSpecSurvivesTheHandoff(unittest.TestCase):
         import re
         from pathlib import Path
         from omni_prod.conversation import store as S
-        sql = (Path(__file__).resolve().parent.parent / 'infra' / 'postgres' / '036_intelligence_plane.sql').read_text(encoding='utf-8')
-        check = re.search(r'content\s+TEXT NOT NULL CHECK \(length\(content\) <= (\d+)\)', sql)
-        self.assertIsNotNone(check)
-        self.assertEqual(S.PostgresConversationStore.max_message_chars, int(check.group(1)))   # until the migration is approved
-        self.assertEqual(S.DB_CONTENT_MAX, 8000)
+        pg = Path(__file__).resolve().parent.parent / 'infra' / 'postgres'
+        pat = re.compile(r'(?:content\s+TEXT NOT NULL|ADD CONSTRAINT intake_messages_content_check)\s+CHECK \(length\(content\) <= (\d+)\)')
+        found = [(f.name, int(m.group(1))) for f in sorted(pg.glob('*.sql')) for m in [pat.search(f.read_text(encoding='utf-8'))] if m]
+        self.assertGreaterEqual(len(found), 2, found)                  # 036 defines it, a later migration replaces it
+        self.assertEqual(found[0][0], '036_intelligence_plane.sql')
+        self.assertEqual(found[-1], ('053_intake_message_20000.sql', 20000))      # the NEWEST migration decides
+        self.assertEqual(S.PostgresConversationStore.max_message_chars, found[-1][1])
+        self.assertEqual(S.DB_CONTENT_MAX, found[-1][1])
+        self.assertEqual(S.DB_CONTENT_MAX, MAX_MESSAGE_CHARS)
 
     def test_a_message_the_store_cannot_keep_is_refused_in_words_before_any_store_or_model(self):
         from omni_prod.conversation import store as S
 
-        class EightThousand(S.MemoryConversationStore):
-            max_message_chars = S.DB_CONTENT_MAX            # what the PostgreSQL column takes today
+        class AtTheColumn(S.MemoryConversationStore):
+            max_message_chars = S.DB_CONTENT_MAX            # what the PostgreSQL column takes
         venice = Said(models('claude-sonnet-5-5', 'openai-gpt-6-luna'))
         q = R.agent_quote(TheRehearsalMeasuresTheAgent.PROD)
         real = V.VeniceIntakeGateway
@@ -168,17 +172,30 @@ class ABigSpecSurvivesTheHandoff(unittest.TestCase):
                 mock.patch.object(V, 'VeniceIntakeGateway', lambda qq, **kw: real(qq, env=KEY, transport=venice, **kw)):
             gateway = W.build_gateway(Decimal('0.15'), tuple(q['allowed_models']), quote=q)
             sup = R._Supervisor(ModelInterpreter(gateway))
-            sup.store = EightThousand()
-            long = sup.turn(project_id='y', account_id='a', message=('א' * 8001), lang='he')
+            sup.store = AtTheColumn()
+            long = sup.turn(project_id='y', account_id='a', message=('א' * 20001), lang='he')
             self.assertEqual(long.intent, 'too_long')
             self.assertIn('ההודעה ארוכה מדי', long.reply)
-            self.assertIn('8,001', long.reply)
-            self.assertIn('8,000', long.reply)
+            self.assertIn('20,001', long.reply)
+            self.assertIn('20,000', long.reply)
+            self.assertNotIn('מפרט', long.reply)                         # the platform word (tests/test_customer_words.py)
             self.assertEqual(sup.store.messages_for('y'), [])           # nothing stored
             self.assertEqual(venice.calls, [])                          # no model, no spend
             self.assertIsNone(sup.briefs.latest('y'))
             ok = sup.turn(project_id='y2', account_id='a', message=BRIEF[:2500], lang='he')   # under the limit: answered
             self.assertNotEqual(ok.intent, 'too_long')
+
+    def test_a_store_never_cuts_a_message_it_is_given(self):
+        # the Postgres store cut content to max_message_chars on insert, silently; a longer message now raises
+        from omni_prod.conversation import store as S
+        mem = S.MemoryConversationStore()
+        with self.assertRaises(S.MessageTooLong):
+            mem.add_message(project_id='p', account_id='a', role='assistant', content='א' * (S.MESSAGE_CONTENT_MAX + 1))
+        self.assertEqual(mem.messages_for('p'), [])
+        self.assertEqual(S._whole('א' * S.DB_CONTENT_MAX, S.DB_CONTENT_MAX), 'א' * S.DB_CONTENT_MAX)
+        with self.assertRaises(S.MessageTooLong):
+            S.PostgresConversationStore(pool=None).add_message(project_id='p', account_id='a', role='assistant',
+                                                               content='א' * (S.DB_CONTENT_MAX + 1))
 
     def test_the_model_is_sonnet_and_the_quote_names_the_limit_message(self):
         _, venice = converse(DOUBLE)
