@@ -250,6 +250,17 @@ def build_report(*, build_id: str, artifact_sha256: str, result, evidence: dict,
     add(Check('visual', 'visual_layout_desktop_mobile', vstat, enforced_visual_failure, 'platform:visual_qa', True, 'medium',
               ', '.join(f'{k} {n}' for k, n in sorted(counts.items()))[:300] or str(vis.get('reason') or '')))
 
+    # Warehouse 150: the right-to-left measurement of a Hebrew or Arabic page (omni_prod/rtl_verify). It is a check of
+    # the build only when the gate ran in this build's mode (evidence 'rtl_verify'); calibrating it warns (not
+    # required), block makes it required, and a run that could not judge is NOT_RUN -- never PASS, said in not_run.
+    rtl = ev.get('rtl_verify')
+    if isinstance(rtl, dict) and rtl.get('mode') in ('warn', 'block'):
+        last = rtl.get('last') or {}
+        rstat = {'pass': PASS, 'fail': FAIL, 'NOT_APPLICABLE': NA}.get(last.get('status'), NOT_RUN)
+        found = [f"{f.get('kind')}" for f in (last.get('findings') or [])]
+        add(Check('visual', 'rtl_verification', rstat, rtl['mode'] == 'block', 'platform:rtl_verify', True, 'medium',
+                  (', '.join(sorted(set(found))) or str(last.get('reason') or last.get('status') or 'did not run'))[:300]))
+
     add(Check('quality', 'quality_score', PASS if quality.passed else FAIL, True, 'platform:quality_gate', True,
               'medium', f'score {getattr(quality, "score", "?")}/{getattr(quality, "minimum_score", "?")}'))
     add(Check('security', 'static_security_scan', PASS if security.passed else FAIL, True,

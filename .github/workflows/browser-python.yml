@@ -301,3 +301,63 @@ jobs:
           NC_ENV: browser
           NC_JOBS: "2"
         run: NC_SCOPE=declared python scripts/run_negative_controls.py font_range
+
+  # Warehouse 150 (2026-11-28): a Hebrew or Arabic page is measured in real Chromium -- the document's direction and
+  # language, every text block, the fields, labels, tables, menus and lists, the order numbers and time ranges are drawn
+  # in, mixed Hebrew and Latin runs, arrows, sideways scroll, physical left/right in the CSS -- on the section library's
+  # 40 pages (0 findings) and on every planted fault (tests/test_rtl_verify.py), with the browser-only controls of the
+  # `rtl_verify` spec. A job of its own: browser-python's steps already fill its 34-minute cap. A skip fails here too.
+  rtl-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 6
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          for attempt in 1 2 3; do
+            if timeout 100 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (100s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the right-to-left tests cannot run"
+          exit 1
+      - name: Right-to-left tests
+        timeout-minutes: 8
+        run: python -m pytest -q -rs --durations=8 --junitxml=rtl.xml tests/test_rtl_verify.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('rtl.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          need = {'test_every_page_of_the_section_library_in_hebrew_has_none', 'test_the_numbers', 'test_the_forms'}
+          missing = sorted(need - {c.get('name') for c in cases})     # a renamed or deleted browser test fails here too
+          print(f'::notice title=rtl-verify::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped, {len(missing)} browser test(s) not run')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for m in missing:
+              print(f'::error title=not run::{m}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or missing or not cases else 0)
+          PY
+      - name: Negative controls (browser)
+        if: always()
+        timeout-minutes: 5
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py rtl_verify

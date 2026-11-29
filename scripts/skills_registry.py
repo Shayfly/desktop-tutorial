@@ -32,6 +32,7 @@ def built_rows() -> list[tuple[str, str, str]]:
     from omni_prod import game_runtime, runtime_load
     from omni_prod import app_states
     from omni_prod import click_flow
+    from omni_prod import rtl_verify
     from omni_prod.g_apple import render
     static = (ROOT / 'omni_prod' / 'g_apple' / 'static.py').read_text(encoding='utf-8')
     static_codes = sorted(set(re.findall(r"add\('([A-Z0-9_]+)'", static)) - {'UNREADABLE'})
@@ -43,6 +44,7 @@ def built_rows() -> list[tuple[str, str, str]]:
     rows += [('game_runtime', 'GAME', c) for c in sorted(game_runtime.CODES)]
     rows += [('app_states', 'APP_STATES', c) for c in sorted(app_states.CODES)]
     rows += [('click_flow', 'FLOW', c) for c in sorted(click_flow.CODES)]
+    rows += [('rtl_verify', 'RTL', c) for c in sorted(rtl_verify.CODES)]
     rows += [('a4.placement', 'A4', 'not_first'), ('a4.placement', 'A4', 'no_section'), ('a4.placement', 'A4', 'wrong_section')]
     return rows
 
