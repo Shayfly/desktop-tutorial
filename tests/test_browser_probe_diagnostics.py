@@ -339,6 +339,36 @@ class TheProbeJudgesTheProductItself(unittest.TestCase):
         self.assertIn(f'http://127.0.0.1:{p2}/', r.stderr)
         self.assertEqual([x['kind'] for x in out['findings']], ['left_origin'])
 
+    ROOT_PAGE = '<html><body><p>home</p></body></html>'
+
+    def _redirect(self, location, second=False):
+        body = ('    def do_GET(self):\n'
+                '        if self.path == "/": self._send(302, "", [("Location", %s)])\n'
+                '        else: self._send(200, %r)\n') % (location, self.ROOT_PAGE)
+        return self._go(body, second=second)
+
+    def test_a_redirect_to_the_same_host_with_a_path_and_a_trailing_slash(self):
+        r, out, port, p2 = self._redirect('"http://127.0.0.1:%d/home/?a=1" % int(os.environ["PORT"])')
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertNotIn('left_origin', [x['kind'] for x in out['findings']])
+
+    def test_a_redirect_to_localhost_on_the_products_port(self):
+        r, out, port, p2 = self._redirect('"http://localhost:%d/home" % int(os.environ["PORT"])')
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertNotIn('left_origin', [x['kind'] for x in out['findings']])
+
+    def test_a_redirect_to_localhost_on_another_port_is_a_real_leave(self):
+        r, out, port, p2 = self._redirect('"http://localhost:%d/" % P2', second=True)
+        self.assertEqual(r.returncode, 4, r.stderr[-800:])
+        self.assertEqual([x['kind'] for x in out['findings']], ['left_origin'])
+
+    def test_a_redirect_to_about_blank_or_data_is_not_leaving(self):
+        for target in ('"about:blank"', '"data:text/html,hi"'):
+            r, out, port, p2 = self._redirect(target)
+            self.assertNotEqual(r.returncode, 4, (target, r.stderr[-800:]))
+            if out:
+                self.assertNotIn('left_origin', [x['kind'] for x in out['findings']], target)
+
     def test_a_submit_that_navigates_to_another_origin_after_load_is_a_named_call_not_exit_4(self):
         """#587 CI (browser-python 141201328305): an order form that hands off to wa.me after the page loaded."""
         r, out, port, p2 = self._go(
@@ -395,6 +425,35 @@ class TheProbeJudgesTheProductItself(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         self.assertNotIn('did not answer', r.stderr)
         self.assertIn('server_error', [x['kind'] for x in out['findings']])
+
+
+from omni_prod.browser_probe import same_origin  # noqa: E402
+
+
+class SameOriginRule(unittest.TestCase):
+    """#587: the new `left_origin` check made real builds exit 4. Only a navigation to a different http(s) origin leaves."""
+    BASE = 'http://127.0.0.1:5001'
+
+    def test_what_is_the_product_itself_never_leaves(self):
+        for u in ('http://127.0.0.1:5001', 'http://127.0.0.1:5001/', 'http://127.0.0.1:5001/a/b/?q=1#h',
+                  'HTTP://127.0.0.1:5001/x', 'http://user:pw@127.0.0.1:5001/', 'http://localhost:5001/',
+                  'http://LOCALHOST:5001/index.html', 'http://[::1]:5001/', 'http://localhost.:5001/',
+                  'about:blank', 'data:text/html,hi', 'blob:http://evil.example/uuid', 'mailto:a@b.c', 'tel:+972501234567',
+                  'chrome-error://chromewebdata/', 'javascript:void(0)'):
+            self.assertTrue(same_origin(self.BASE, u), u)
+
+    def test_a_default_port_base_equals_its_explicit_form(self):
+        self.assertTrue(same_origin('http://127.0.0.1', 'http://127.0.0.1:80/'))
+        self.assertTrue(same_origin('http://127.0.0.1:80', 'http://127.0.0.1/x'))
+
+    def test_a_different_origin_leaves(self):
+        for u in ('http://127.0.0.1:5002/', 'http://127.0.0.1:50010/', 'http://127.0.0.1/', 'https://127.0.0.1:5001/',
+                  'http://localhost:5002/', 'https://wa.me/972501234567', 'http://example.com:5001/',
+                  'http://127.0.0.1.example.com:5001/', 'http://127.0.0.1:5001@evil.example/'):
+            self.assertFalse(same_origin(self.BASE, u), u)
+
+    def test_an_unparsable_url_is_not_the_products(self):
+        self.assertFalse(same_origin(self.BASE, 'http://[::1/'))
 
 
 if __name__ == '__main__':

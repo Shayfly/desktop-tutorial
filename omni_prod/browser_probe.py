@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import time
+import urllib.parse
 
 from .autonomous_core import AcceptanceFailure, ExecutionReport
 from .sandbox_script import staged_script
@@ -38,6 +39,28 @@ def feedback_missing(first, second):
     its success line and rewrote it per save was failed by the old rule, which only counted a revealed element).
     Pure and browser-free: PROBE runs this same source in the sandbox, and the unit tests run it here."""
     return bool(first["revealed"]) and bool(second["ok_write"]) and not second["revealed"] and not second.get("updated")
+
+
+def same_origin(base, u):
+    """True when navigating to `u` does not leave the product at `base` (a http://127.0.0.1:PORT URL). Only a different
+    http(s) origin leaves: scheme, host and port are compared parsed, not as text, so a trailing slash, a path, a query, a
+    fragment, an upper-case host, user-info, an explicit default port and the loopback names of the same machine
+    (localhost, 127.0.0.1, [::1]) are all the product itself; about:, data:, blob:, mailto:, tel: never leave. A URL that
+    cannot be parsed is not the product's. (#587: the old test compared raw `netloc` text.)
+    Pure and browser-free: PROBE runs this same source in the sandbox, and the unit tests run it here."""
+    try:
+        a, b = urllib.parse.urlsplit(u), urllib.parse.urlsplit(base)
+        if a.scheme.lower() not in ("http", "https"):
+            return True
+
+        def key(s):
+            host = (s.hostname or "").lower().rstrip(".")
+            if host in ("localhost", "127.0.0.1", "::1"):
+                host = "loopback"
+            return (s.scheme.lower(), host, s.port or (443 if s.scheme.lower() == "https" else 80))
+        return key(a) == key(b)
+    except ValueError:
+        return False
 
 
 BROWSER_FAILURE_ID = 'BROWSER'
@@ -71,6 +94,7 @@ else:
     sys.exit(3)
 from playwright.sync_api import sync_playwright
 #FEEDBACK_MISSING#
+#SAME_ORIGIN#
 VISIBLE = """() => { let n = 0; for (const el of document.querySelectorAll('body *')) {
   el.dataset.omniSeen = String(n++); } }"""
 REVEALED = """(before) => { const out = [];
@@ -154,7 +178,7 @@ with sync_playwright() as p:
     left = []
     state = {"loaded": False}
     def own(u):
-        return urllib.parse.urlsplit(u).scheme not in ("http", "https") or urllib.parse.urlsplit(u).netloc == urllib.parse.urlsplit(base).netloc
+        return same_origin(base, u)
     calls = []
     def local_only(route):
         rq = route.request
@@ -236,6 +260,7 @@ print("OMNI_BROWSER_PROBE " + json.dumps(out, ensure_ascii=False))
 
 import inspect as _inspect  # noqa: E402
 PROBE = PROBE.replace('#FEEDBACK_MISSING#', _inspect.getsource(feedback_missing))   # one rule, run in both places
+PROBE = PROBE.replace('#SAME_ORIGIN#', _inspect.getsource(same_origin))
 
 BLOCKING = ('page_error', 'dead_form', 'feedback_disappears', 'server_error')
 
