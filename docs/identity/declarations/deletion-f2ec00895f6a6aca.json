@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "7c679a221b28a6797535203f1343dcd2bc35ba5f68155f419eed3aebefa5c1af",
+ "reason": "long-brief-real-answer (production prj_YM5jpbT 2026-11-29): lines replaced in place by the fix: the parser scans every object in the text, a failed output is never shown as a reply, finish_reason is returned, MAX_OUTPUT_TOKENS 2400 -> 5000, PROMPT_VERSION 7 -> 8-json-first, the model-failure reply is chosen by its true cause. Only replaced lines are deleted; the removed behaviour is the bug.",
+ "pr": "long-brief-real-answer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes a production failure in which the owner's own long brief got a false 'provider load' answer and, on retry, the model's internal checklist was shown to the customer (law 6, law 8); every removed line is the cause of that, and 7 negative controls prove the tests catch each."
+}
