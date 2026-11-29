@@ -1,0 +1,209 @@
+{
+ "pr": "nc-tooling-139-140-161-162",
+ "sha256": [
+  "tests/test_negative_controls_tooling.py",
+  "scripts/run_negative_controls.py",
+  "scripts/ci_test_coverage.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "139: the browser-marking check finds nothing (a control on a gated test passes unmarked)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "                hit = sorted(expected & (gated if gated is not None else expected)) if gated != set() else []",
+     "new": "                hit = []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_tooling.py"
+   ],
+   "expect_failed": [
+    "test_a_module_that_collects_nothing_without_a_browser_is_gated_as_a_whole",
+    "test_a_skip_inside_the_test_counts",
+    "test_an_unmarked_control_on_a_gated_test_is_reported"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "139: a control that names an environment is not exempt (envs / expect_failed_<env> ignored)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "            if c.get('envs') or any(k.startswith('expect_failed_') for k in c):",
+     "new": "            if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_tooling.py"
+   ],
+   "expect_failed": [
+    "test_a_control_that_names_its_environment_is_not_reported",
+    "test_every_real_spec_is_marked"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "139: a skipTest inside a test is not derived as a browser gate",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "            elif gated(node):",
+     "new": "            elif False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_tooling.py"
+   ],
+   "expect_failed": [
+    "test_a_skip_inside_the_test_counts",
+    "test_the_gated_tests_are_derived_from_the_code"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "139: hero_overlay_stacking NC2 loses its envs: browser again (the real case the check found)",
+   "mutations": [
+    {
+     "file": "tests/negative_controls/hero_overlay_stacking.json",
+     "old": "\"id\": \"NC2\", \"envs\": [\"browser\"]",
+     "new": "\"id\": \"NC2\""
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_tooling.py"
+   ],
+   "expect_failed": [
+    "test_every_real_spec_is_marked"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "161: the sweep removes nothing (a killed run's copy stays in /tmp)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        if stale:\n            shutil.rmtree(d, ignore_errors=True)",
+     "new": "        if False:  # NEGATIVE CONTROL\n            shutil.rmtree(d, ignore_errors=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_tooling.py"
+   ],
+   "expect_failed": [
+    "test_a_copy_of_a_dead_runner_is_removed_and_a_live_one_kept",
+    "test_a_copy_without_a_pid_is_removed_only_when_old"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "161: the sweep removes a copy whose runner is alive",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "                stale = not _alive(int(marker.read_text().strip()))",
+     "new": "                stale = True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_tooling.py"
+   ],
+   "expect_failed": [
+    "test_a_copy_of_a_dead_runner_is_removed_and_a_live_one_kept"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "161: SIGTERM is not trapped, so the run dies without removing its copy",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        signal.signal(sig, _on_signal)",
+     "new": "        pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_tooling.py"
+   ],
+   "expect_failed": [
+    "test_a_run_ended_by_sigterm_removes_its_own_copy"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "162: a test that fails without the mutation is accepted as a catch",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        if already:\n            out(",
+     "new": "        if False:  # NEGATIVE CONTROL\n            out("
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_tooling.py"
+   ],
+   "expect_failed": [
+    "test_a_test_that_fails_without_the_mutation_is_a_loud_fail"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "140: a Chromium-gated test file that no browser job runs passes the coverage check",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "        if f not in run_text and f not in bwaived:",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_chromium_gated_file_no_browser_job_runs_fails",
+    "test_naming_it_only_in_a_comment_does_not_run_it"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "140: a comment that names a test file counts as running it (how test_visual_qa went unrun)",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "        out += [re.sub(r'\\s#.*$', '', ln) for ln in text.splitlines() if not ln.lstrip().startswith('#')]",
+     "new": "        out += text.splitlines()  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_naming_it_only_in_a_comment_does_not_run_it"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "140: the visual-qa job no longer runs tests/test_visual_qa.py",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "--junitxml=visualqa.xml tests/test_visual_qa.py",
+     "new": "--junitxml=visualqa.xml tests/test_hero_overlay_stacking.py"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_chromium_gated_file_no_browser_job_runs_fails",
+    "test_a_named_gap_with_a_reason_is_accepted",
+    "test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises",
+    "test_a_new_postgres_file_no_job_runs_fails",
+    "test_a_pytest_line_of_a_browser_job_runs_it",
+    "test_the_repository_is_covered",
+    "test_the_visual_qa_tests_are_run_by_a_browser_job_on_the_real_repository"
+   ]
+  }
+ ]
+}
