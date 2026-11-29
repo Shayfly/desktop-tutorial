@@ -19,6 +19,11 @@
     "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
    ],
    "expect_failed": [
+    "test_a_default_port_base_equals_its_explicit_form",
+    "test_a_different_origin_leaves",
+    "test_what_is_the_product_itself_never_leaves"
+   ],
+   "expect_failed_browser": [
     "test_what_is_the_product_itself_never_leaves",
     "test_a_default_port_base_equals_its_explicit_form",
     "test_a_different_origin_leaves",
@@ -40,6 +45,9 @@
     "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
    ],
    "expect_failed": [
+    "test_a_different_origin_leaves"
+   ],
+   "expect_failed_browser": [
     "test_a_different_origin_leaves",
     "test_a_redirect_from_root_to_another_origin_fails_and_is_named",
     "test_a_redirect_to_localhost_on_another_port_is_a_real_leave",

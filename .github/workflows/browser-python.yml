@@ -208,7 +208,12 @@ jobs:
         env:
           NC_ENV: browser
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py browser_probe_tail
+        # browser_probe_same_origin (#587): its pure same_origin() controls run in v24-ci too; its browser controls
+        # (expect_failed_browser) need this job's Chromium, so a v24-ci shard that has none never sees them.
+        run: |
+          python scripts/run_negative_controls.py browser_probe_tail; a=$?
+          python scripts/run_negative_controls.py browser_probe_same_origin; b=$?
+          exit $(( a | b ))
 
   # Warehouse 70, review of #574 (2026-11-28): the screen of a failed change request is executed in real Chromium, for a
   # customer and for the owner's account (tests/test_modification_failure_screen.py), with the screen's browser-only

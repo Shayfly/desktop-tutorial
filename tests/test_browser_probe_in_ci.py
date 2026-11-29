@@ -43,6 +43,12 @@ class TheJobThatHasPlaywrightRunsThem(unittest.TestCase):
         self.assertEqual(step['env']['NC_ENV'], 'browser')
         self.assertIn('run_negative_controls.py browser_probe_tail', step['run'])
 
+    def test_the_same_origin_controls_run_there_too(self):
+        step = self._steps()['Negative controls (browser)']
+        self.assertEqual(step['env']['NC_ENV'], 'browser')
+        self.assertIn('run_negative_controls.py browser_probe_same_origin', step['run'])
+        self.assertIn('exit $(( a | b ))', step['run'])      # both specs decide the step, neither hides the other
+
 
 if __name__ == '__main__':
     unittest.main()

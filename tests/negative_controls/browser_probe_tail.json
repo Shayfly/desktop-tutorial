@@ -98,12 +98,12 @@
   },
   {
    "id": "NC6",
-   "what": "\"own origin\" is a text prefix again: a third party on 50010 passes as the product on 5001",
+   "what": "\"own origin\" is a text prefix again: the port is compared as text, so a third party on 50010 passes as the product on 5001",
    "mutations": [
     {
      "file": "omni_prod/browser_probe.py",
-     "old": ".netloc == urllib.parse.urlsplit(base).netloc",
-     "new": ".netloc.startswith(urllib.parse.urlsplit(base).netloc)"
+     "old": "        return key(a) == key(b)\n",
+     "new": "        return key(a)[:2] == key(b)[:2] and str(key(a)[2]).startswith(str(key(b)[2]))\n"
     }
    ],
    "targets": [
@@ -171,6 +171,7 @@
    ],
    "expect_failed": [
     "test_a_redirect_from_root_to_another_origin_fails_and_is_named",
+    "test_a_redirect_to_localhost_on_another_port_is_a_real_leave",
     "test_the_executor_turns_that_exit_into_a_named_unverified_failure"
    ],
    "envs": [
@@ -346,11 +347,11 @@
   },
   {
    "id": "NC19",
-   "what": "any non-same-netloc URL counts as leaving again (about:, data:, mailto: variants)",
+   "what": "a URL of another scheme counts as leaving again (about:, data:, mailto: have no host, so they differ from the product)",
    "mutations": [
     {
      "file": "omni_prod/browser_probe.py",
-     "old": "urllib.parse.urlsplit(u).scheme not in (\"http\", \"https\") or ",
+     "old": "        if a.scheme.lower() not in (\"http\", \"https\"):\n            return True\n",
      "new": ""
     }
    ],
@@ -382,6 +383,23 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the browser controls of the same_origin spec are no longer run by the job that has playwright: they would be DID NOT RUN in v24-ci and run nowhere",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "run_negative_controls.py browser_probe_same_origin",
+     "new": "run_negative_controls.py section_library"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_in_ci.py::TheJobThatHasPlaywrightRunsThem"
+   ],
+   "expect_failed": [
+    "test_the_same_origin_controls_run_there_too"
    ]
   }
  ]
