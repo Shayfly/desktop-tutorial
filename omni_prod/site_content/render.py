@@ -66,8 +66,8 @@ def render_contract(prompt: str, palette: dict, fonts: dict | None = None,
     from the business category's catalogue palette: a stated pair fills primary and accent (a near-black or near-white
     one is the page), a description word ("כהה", "dark", "בהיר", "light") picks the palette's dark or light variant, and
     a colour answer in which nothing is known leaves the category's palette (source 'brief-primary+category' when the
-    customer stated a colour, 'category+dark', 'category+light' or 'category' when only words). A Design line that is
-    not there at all raises ContractError. `fonts` is the route's font pair (warehouse 126, typography.contract_fonts),
+    customer stated a colour, 'category+dark', 'category+light' or 'category' when only words). A brief with no Design line at
+    all takes the category's catalogue palette (source 'category (no Design line)'); a palette without its four roles raises. `fonts` is the route's font pair (warehouse 126, typography.contract_fonts),
     locked into either contract. `variants` is the palette's declared dark and light variants (warehouse 125,
     vertical_palettes.variants_for); a description word without them raises."""
     try:

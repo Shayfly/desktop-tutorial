@@ -358,9 +358,7 @@ def name_statement(message: str) -> tuple[str, object] | None:
     if not line or not _plausible_name(candidate, after):
         return 'unclear', None
     if weak:
-        from ..vertical_palettes import category_of
-        if category_of(candidate):
-            return 'unclear', None            # a kind of business, not a name: asked, never guessed
+        return 'unclear', None                # "העסק שלי X" unquoted: X is a kind of business as often as a name (review I2): asked, never guessed
     return 'name', line[len('שם העסק: '):-1]
 
 
@@ -381,6 +379,22 @@ _PRODUCT_WORD = re.compile(r'^(?:אתר|דף|אפליקציה|אפליקציית
                            r'^(?:מחירים|שעות|תפריט|אודות|צור\s+קשר|גלריה|שירותים|prices|hours|menu|about|contact|gallery)(?:\s|$)', re.I)
 
 
+# Words of a REQUEST or of a product, in any inflection ("בניית", "לבנות", "רוצים", "הזמנת", "עיצוב", "אשמח", "דרוש"): a
+# lead part holding one is a sentence start, never a name (review B1: "בניית אתר – מסעדה" named the business "בניית אתר").
+_REQUEST_STEMS = ('אתר', 'אפליק', 'מערכת', 'משחק', 'פרויקט', 'דף', 'נחיתה', 'תדמית', 'לוגו', 'חנות', 'קטלוג', 'בני', 'פיתוח', 'עיצוב',
+                  'הזמנ', 'רוצ', 'צריכ', 'צריך', 'אשמח', 'דרוש', 'מחפש', 'מעוניינ', 'מבקש', 'בקש', 'עזר', 'שרת', 'ייעוץ', 'תכנו', 'שדרוג',
+                  'שיפוץ', 'קידום', 'שיווק', 'להקים', 'הקמ', 'לבנות', 'ליצור', 'יצירת', 'עריכ', 'צילו', 'שולחן',
+                  'site', 'website', 'web', 'app', 'page', 'landing', 'build', 'make', 'want', 'need', 'looking', 'order', 'book',
+                  'design', 'develop', 'create', 'logo', 'shop', 'store', 'please')
+_PREFIX_LETTERS = 'והלבכמש'
+
+
+def _is_request_word(word: str) -> bool:
+    w = re.sub(r'[^\w]', '', word.lower())
+    forms = {w} | {w[i:] for i in range(1, min(3, len(w) - 1) + 1) if all(c in _PREFIX_LETTERS for c in w[:i])}
+    return any(f.startswith(st) if len(st) > 2 else f == st for f in forms for st in _REQUEST_STEMS)
+
+
 def lead_name(message: str) -> str | None:
     text = ' '.join((message or '').split())
     m = _LEAD_NAME.match(text) if '\n' not in (message or '').strip() else None
@@ -388,7 +402,7 @@ def lead_name(message: str) -> str | None:
         return None
     name, kind = m.group(1).strip(), m.group(2).strip()
     from ..vertical_palettes import category_of
-    if (len(name.split()) > 4 or _PRODUCT_WORD.search(name) or _NOT_A_NAME_START.search(name)
+    if (any(_is_request_word(w) for w in name.split()) or len(name.split()) > 4 or _PRODUCT_WORD.search(name) or _NOT_A_NAME_START.search(name)
             or _NAME_REFUSED.search(name) or _NOT_A_NAME.search(name) or not category_of(kind)):
         return None
     return name
@@ -549,6 +563,11 @@ PHONE_MAIN_QUESTION = {'he': 'כתבתם כמה מספרי טלפון: {list}. �
                              'ستظهر كل الأرقام في الموقع.',
                        'en': 'You wrote several phone numbers: {list}. Which one is the main one, the one the call button '
                              'on the site dials? Every number will appear on the site.'}
+
+
+PHONE_MAIN_NOTE = {'he': 'טלפון ראשי: {phone} (לא נבחר — הראשון שנכתב). כפתור ההתקשרות באתר יחייג אליו, וכל המספרים יופיעו באתר.',
+                   'ar': 'الهاتف الرئيسي: {phone} (لم يُختَر — أول رقم كُتب). سيتصل به زر الاتصال، وستظهر كل الأرقام في الموقع.',
+                   'en': 'Main phone: {phone} (not chosen — the first one written). The call button dials it, and every number appears on the site.'}
 
 
 def phone_main_unclear(customer_text: str) -> list[dict]:

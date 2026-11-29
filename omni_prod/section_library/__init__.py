@@ -484,7 +484,7 @@ def _phone_label(p: dict) -> str:
 
 def _phone_cell(p: dict) -> str:
     number = f'<bdi dir="ltr">{e(p["span"])}</bdi>'
-    cell = f'<a href="{tel(p["span"])}">{number}</a>'      # G11 links_tel: every number the page shows can be tapped
+    cell = f'<a href="{tel(p.get("tel") or p["span"])}">{number}</a>'      # G11 links_tel: every number the page shows can be tapped
     if p.get('whatsapp') and not p.get('fax'):
         cell += f' · <a href="{ea(wa(p["span"]))}">שליחת הודעה בוואטסאפ</a>'
     return cell

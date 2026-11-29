@@ -300,6 +300,125 @@
     "test_a_brief_with_no_design_line_takes_the_categorys_palette_and_says_so",
     "test_the_default_is_the_declared_palette_not_an_invented_colour"
    ]
+  },
+  {
+   "id": "NC17",
+   "what": "a lead part holding a request word is recorded as the name",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if (any(_is_request_word(w) for w in name.split()) or len(name.split()) > 4",
+     "new": "    if (len(name.split()) > 4"
+    }
+   ],
+   "targets": [
+    "tests/test_route_stage1.py"
+   ],
+   "expect_failed": [
+    "test_b1_a_request_opening_is_never_recorded_as_the_name"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "\"העסק שלי X\" unquoted records X as the name when it is not a catalogue category",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if weak:\n        return 'unclear', None",
+     "new": "    if weak and False:\n        return 'unclear', None"
+    }
+   ],
+   "targets": [
+    "tests/test_route_stage1.py"
+   ],
+   "expect_failed": [
+    "test_i2_my_business_unquoted_is_asked_never_recorded"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a clause with digits or an address is a role again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/phones.py",
+     "old": "    if re.search(r'\\d', clause) or _ADDRESS.search(clause) or _PROSE.search(clause) or",
+     "new": "    if _PROSE.search(clause) or"
+    }
+   ],
+   "targets": [
+    "tests/test_route_stage1.py"
+   ],
+   "expect_failed": [
+    "test_i3_a_role_is_a_short_label_next_to_the_number"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a link-only number is rendered raw and dialled without +",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/phones.py",
+     "old": "            entry.span, entry.derived = _local(entry.e164), True",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_route_stage1.py"
+   ],
+   "expect_failed": [
+    "test_i4_a_whatsapp_link_only_number_is_shown_locally_and_dials_with_a_plus"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the approval summary does not say that the first number was used",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not (agent.enabled() and SC.library_on(account_id) and d.is_website(row.brief)):\n            return []",
+     "new": "        return []\n        if not (agent.enabled() and SC.library_on(account_id) and d.is_website(row.brief)):\n            return []"
+    }
+   ],
+   "targets": [
+    "tests/test_route_stage1.py"
+   ],
+   "expect_failed": [
+    "test_i5_an_unanswered_main_phone_is_said_in_the_approval_summary"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the main-phone question is asked with the section library off",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "no_phone = (agent.enabled() and SC.library_on(account_id) and not no_subject",
+     "new": "no_phone = (agent.enabled() and not no_subject"
+    }
+   ],
+   "targets": [
+    "tests/test_route_stage1.py"
+   ],
+   "expect_failed": [
+    "test_i7_flag_off_the_conversation_never_asks_the_main_phone"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a fax is offered as a main-phone candidate",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/phones.py",
+     "old": "for e in items if not e.fax] if basis == 'first_stated'",
+     "new": "for e in items] if basis == 'first_stated'"
+    }
+   ],
+   "targets": [
+    "tests/test_route_stage1.py"
+   ],
+   "expect_failed": [
+    "test_nit_a_fax_is_no_main_phone_candidate"
+   ]
   }
  ]
 }

@@ -333,3 +333,75 @@ class TheFlag(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ReviewOfE8bdbe9(unittest.TestCase):
+    """The reviewer's findings on #583 (B1, I2, I3, I4, I5, I7 and two nits), each on the real path."""
+
+    def test_b1_a_request_opening_is_never_recorded_as_the_name(self):
+        for message in ('בניית אתר – מסעדה', 'רוצים אתר – מסעדה', 'הזמנת שולחן – מסעדה', 'עיצוב אתר – מסעדה',
+                        'פיתוח אתר – מסעדה', 'אשמח לאתר – מסעדה', 'דרוש אתר – מסעדה', 'לבנות אתר - מסעדה',
+                        'Build a website - a restaurant in Haifa'):
+            with self.subTest(message=message):
+                self.assertIsNone(agent.name_to_record('', message, answering=False))
+
+    def test_i2_my_business_unquoted_is_asked_never_recorded(self):
+        for message in ('העסק שלי חנות פרחים', 'העסק שלי ייעוץ משכנתאות', 'העסק שלי זית', 'my business is Noa'):
+            with self.subTest(message=message):
+                self.assertIsNone(agent.name_to_record('', message, answering=False))
+        self.assertEqual(agent.name_to_record('', 'העסק שלי "זית ולימון"', answering=False), 'שם העסק: זית ולימון.')
+
+    def test_i3_a_role_is_a_short_label_next_to_the_number(self):
+        def roles(head):
+            return [p['roles'] for p in Fx.fact_sheet(brief(head, ['050-5551234'])).phones]
+        self.assertEqual(roles('אנחנו נמצאים ברחוב הרצל 5 תל אביב וטלפון 03-5551234, ונייד 050-5551234.'), [[], ['נייד']])
+        self.assertEqual(roles('המשרד 03-5551234, ו050-5551234 us.'), [['המשרד'], []])
+        self.assertEqual(roles('הלקוחות שלנו מאוד אוהבים להזמין ממש מראש 03-5551234, נייד של משה 050-5551234.'),
+                         [[], ['נייד של משה']])
+
+    def test_i4_a_whatsapp_link_only_number_is_shown_locally_and_dials_with_a_plus(self):
+        prompt = brief('טלפון: 03-5551234. https://wa.me/972501234567', ['972501234567'])
+        sheet, html, _ = page(prompt)
+        rows = contact_rows(html)
+        cell = next(v for k, v in rows.items() if '050-1234567' in v)
+        self.assertNotIn('>972501234567<', cell)
+        self.assertNotIn('+972501234567<', cell)
+        self.assertIn('href="tel:+972501234567"', cell)
+        self.assertIn('050-1234567', cell)
+
+    def test_i5_an_unanswered_main_phone_is_said_in_the_approval_summary(self):
+        text = ('אתר תדמית למורה פרטית למתמטיקה ברחובות, שם העסק: נועה ברק. המשרד 03-5551234, נייד 054-1112222, '
+                'מנהל 052-3334444. שיעורים ברחוב הרצל 30, רחובות.')
+        answers = {'personal_data': 'לא', 'content_only': 'כן, אתר תוכן בלבד, לא שומרים כלום'}
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1', 'OMNI_SITE_LIBRARY': 'on'}):
+            sup = CR._Supervisor(Scripted())
+            t = sup.turn(project_id='p', account_id='a', message=text, lang='he')
+            for _ in range(12):
+                if any(a['type'] == 'approve_spec' for a in t.actions):
+                    break
+                asked = list(getattr(t, 'asked_in_words', None) or [q.id for q in t.questions])
+                t = sup.turn(project_id='p', account_id='a', lang='he',
+                             message=answers.get(asked[0] if asked else None, 'תחליטו אתם על השאר'))
+        self.assertTrue(any(a['type'] == 'approve_spec' for a in t.actions))
+        self.assertIn('טלפון ראשי: 03-5551234 (לא נבחר — הראשון שנכתב)', t.reply)
+
+    def test_i7_flag_off_the_conversation_never_asks_the_main_phone(self):
+        text = ('אתר תדמית למורה פרטית למתמטיקה ברחובות, שם העסק: נועה ברק. המשרד 03-5551234, נייד 054-1112222, '
+                'מנהל 052-3334444. שיעורים ברחוב הרצל 30, רחובות.')
+        answers = {'personal_data': 'לא', 'content_only': 'כן, אתר תוכן בלבד, לא שומרים כלום'}
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1', 'OMNI_SITE_LIBRARY': 'off'}):
+            sup = CR._Supervisor(Scripted())
+            t = sup.turn(project_id='p', account_id='a', message=text, lang='he')
+            asked_all = []
+            for _ in range(12):
+                asked_all += list(getattr(t, 'asked_in_words', None) or [q.id for q in t.questions])
+                if any(a['type'] == 'approve_spec' for a in t.actions):
+                    break
+                t = sup.turn(project_id='p', account_id='a', lang='he',
+                             message=answers.get((asked_all or [None])[-1], 'תחליטו אתם על השאר'))
+        self.assertNotIn(agent.PHONE_MAIN_ID, asked_all)
+        self.assertNotIn('לא נבחר', t.reply)
+
+    def test_nit_a_fax_is_no_main_phone_candidate(self):
+        text = 'המשרד 03-5551234, נייד 054-1112222, פקס 03-5559999'
+        self.assertEqual([p['span'] for p in agent.phone_main_unclear(text)], ['03-5551234', '054-1112222'])

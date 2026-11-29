@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from .. import fact_canon as F
 
 PHONES_MAX = 10               # a stated cap; a brief with more numbers is refused by name (phones_over_cap)
-MAX_ROLE_WORDS = 5
+MAX_ROLE_WORDS = 3            # a label ("נייד של משה"), never a sentence (review I3)
 MAX_ROLE_CHARS = 40
 
 WA_WORD = re.compile(r'וואטסאפ|ווטסאפ|וואצאפ|ווצאפ|וואטס\s*אפ|whats\s*app|واتساب|واتس\s*اب|وتساب', re.I)
@@ -38,7 +38,9 @@ WA_LINK = re.compile(r'(?:https?://)?(?:wa\.me/|(?:api|web)\.whatsapp\.com/send/
 _MAIN = re.compile(r'(?<![\w֐-׿])(?:ראשי|ראשית|עיקרי|עיקרית|main|primary|رئيسي|أساسي)(?![\w֐-׿])', re.I)
 _FAX = re.compile(r'(?<![\w֐-׿])(?:פקס|fax|فاكس)(?![\w֐-׿])', re.I)
 _FILLER = {'או', 'or', 'أو', 'טלפון', 'טל', "טל'", 'טל׳', 'טלפונים', 'מספר', 'מס', "מס'", 'מס׳', 'phone', 'tel', 'telephone', 'number', 'no',
-           'هاتف', 'رقم', 'ו', 'וגם', 'גם', 'and', 'و'}
+           'هاتف', 'رقم', 'ו', 'וגם', 'גם', 'and', 'و', 'us', 'לנו', 'אלינו', 'אצלנו', 'at', 'on', 'the', 'our', 'ב', 'ל'}
+# an address or a street in the clause: the words are the address's, not the number's label
+_ADDRESS = re.compile(r'רחוב|רח\'|רח׳|שדרות|שד\'|כתובת|נמצאים|נמצא|ממוקמ|street|\bst\b|avenue|address|located|عنوان|شارع', re.I)
 _PROSE = re.compile(r'להתקשר|תתקשרו|התקשרו|חייגו|אפשר|ניתן|פנו|צרו|תוכלו|call\s+us|contact|reach|dial|اتصل|تواصل', re.I)
 _SPLIT = re.compile(r'[,.;!?\n|•·،؛()\[\]]+')
 _MASK = re.compile(r'https?://\S+|www\.\S+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\bwa\.me/\S+', re.I)
@@ -54,11 +56,19 @@ class Entry:
     fax: bool = False
     main: bool = False
     as_phone: bool = False
+    derived: bool = False                       # the number was written only inside a WhatsApp link: no typed span
 
     def to_dict(self) -> dict:
-        return {'span': self.span, 'e164': self.e164, 'kind': self.kind, 'roles': list(self.roles),
+        return {**({'tel': self.e164} if self.derived else {}), **{'span': self.span, 'e164': self.e164, 'kind': self.kind, 'roles': list(self.roles),
                 'whatsapp': self.whatsapp, 'fax': self.fax, 'main': self.main,
-                'as_phone': self.as_phone}
+                'as_phone': self.as_phone}}
+
+
+def _local(e164: str) -> str:
+    """+972501234567 -> 050-1234567, +97235551234 -> 03-5551234: the form an Israeli number is written in."""
+    national = '0' + e164[len('+972'):]
+    cut = 3 if national.startswith('05') or national.startswith('07') else 2
+    return f'{national[:cut]}-{national[cut:]}'
 
 
 def _clause_before(masked: str, start: int, floor: int) -> str:
@@ -71,8 +81,10 @@ def _words(clause: str) -> tuple[list[str], bool, bool, bool]:
     wa, fax, main = bool(WA_WORD.search(clause)), bool(_FAX.search(clause)), bool(_MAIN.search(clause))
     rest = _MAIN.sub(' ', _FAX.sub(' ', WA_WORD.sub(' ', clause)))
     words = [w.strip('-–—־:"״“”\'׳') for w in rest.split()]
+    if words and len(words[0]) >= 4 and words[0][0] == 'ו':
+        words[0] = words[0][1:]                 # "ונייד" -> "נייד": the connector is not part of the label
     words = [w for w in words if w and w.lower() not in _FILLER and not re.fullmatch(r'[\W\d_]+', w)]
-    if _PROSE.search(clause) or len(words) > MAX_ROLE_WORDS or len(' '.join(words)) > MAX_ROLE_CHARS:
+    if re.search(r'\d', clause) or _ADDRESS.search(clause) or _PROSE.search(clause) or len(words) > MAX_ROLE_WORDS or len(' '.join(words)) > MAX_ROLE_CHARS:
         words = []                              # a sentence is not a role: the number is shown plainly
     return words, wa, fax, main
 
@@ -100,6 +112,7 @@ def entries(prompt_head: str, canon, whatsapp_span: str | None = None) -> list[E
             parsed = F.parse_phone(f.source_ref)
             by_e164[f.value] = Entry(span=' '.join(f.source_ref.split()), e164=f.value, kind=parsed.kind or 'landline')
     found = _mentions(text)
+    linked = {parsed.e164 for m, parsed, in_link in found if in_link}
     spanned: set = set()
     for i, (m, parsed, in_link) in enumerate(found):
         entry = by_e164.get(parsed.e164)
@@ -123,6 +136,9 @@ def entries(prompt_head: str, canon, whatsapp_span: str | None = None) -> list[E
         entry.fax = entry.fax or fax
         entry.main = entry.main or main
         entry.as_phone = entry.as_phone or not (wa or in_link)
+    for entry in by_e164.values():
+        if entry.e164 not in spanned and entry.e164 in linked:   # only a link carried it (review I4): shown in local form, dialled as +972
+            entry.span, entry.derived = _local(entry.e164), True
     chosen = F.parse_phone(whatsapp_span).e164 if whatsapp_span else None
     if chosen in by_e164:
         by_e164[chosen].whatsapp = True
@@ -161,4 +177,4 @@ def unclear(prompt: str) -> list[dict]:
     canon = F.build_canon(prompt)
     items = entries(request_text(prompt), canon)
     main, basis = choose_main(items)
-    return [{'span': e.span, 'roles': list(e.roles)} for e in items] if basis == 'first_stated' else []
+    return [{'span': e.span, 'roles': list(e.roles)} for e in items if not e.fax] if basis == 'first_stated' else []   # a fax is no candidate
