@@ -45,6 +45,9 @@ PHASE_LABELS = {
 # the model cost of a build with an unpriced call is unknown, never 0.
 UNKNOWN_COST = 'unknown'
 
+# Warehouse 152: the evidence key that carries the seconds from approval to a preview (null when no preview was made).
+APPROVE_TO_PREVIEW_KEY = 'approve_to_preview_s'
+
 
 class PostgresBuildRepository:
     def __init__(self, database):
@@ -129,6 +132,16 @@ class PostgresBuildRepository:
             finished_sql += (" build_seconds = CASE WHEN started_at IS NULL THEN NULL"
                              " ELSE GREATEST(0, EXTRACT(EPOCH FROM (NOW() - started_at)))::integer END,")
         phase = target.value.upper()
+        # Warehouse 152 (the owner 2026-11-29): the time from approval to a preview, on every finished build, in the
+        # existing evidence JSON (no new column). Approval admits the build, so build_jobs.created_at is the start;
+        # the READY transition is the moment the preview exists. A build that ends without a preview records JSON
+        # null, never a number and never a missing key.
+        evidence_sql = "evidence_json = COALESCE(%s::jsonb, evidence_json),"
+        if target in {BuildStatus.READY, BuildStatus.FAILED, BuildStatus.CANCELLED}:
+            seconds = ("to_jsonb(GREATEST(0, EXTRACT(EPOCH FROM (NOW() - created_at)))::integer)"
+                       if target == BuildStatus.READY else "'null'::jsonb")
+            evidence_sql = ("evidence_json = jsonb_set(COALESCE(%s::jsonb, evidence_json, '{}'::jsonb), "
+                            f"'{{{APPROVE_TO_PREVIEW_KEY}}}', {seconds}, true),")
 
         sql = f"""
             UPDATE build_jobs
@@ -140,7 +153,7 @@ class PostgresBuildRepository:
                 error_message = %s,
                 result_version_id = COALESCE(%s, result_version_id),
                 repair_rounds = COALESCE(%s, repair_rounds),
-                evidence_json = COALESCE(%s::jsonb, evidence_json),
+                {evidence_sql}
                 estimated_provider_cost_usd = COALESCE(%s, estimated_provider_cost_usd),
                 actual_provider_cost_usd = COALESCE(%s, actual_provider_cost_usd),
                 ai_cost = CASE WHEN %s THEN NULL ELSE COALESCE(%s, ai_cost) END
