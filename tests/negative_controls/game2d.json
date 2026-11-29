@@ -795,6 +795,23 @@
    "expect_failed": [
     "test_a_plan_saved_while_the_rollout_was_closed_does_not_refuse_once_it_opens"
    ]
+  },
+  {
+   "id": "NC43",
+   "what": "on the two-gate flow a plan verified before the rollout opened is replaced by an unverified one instead of asking for the spec again",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            if two_gate and fresh.get('executable'):",
+     "new": "            if False and fresh.get('executable'):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_planner_rollout.py"
+   ],
+   "expect_failed": [
+    "test_on_the_two_gate_flow_a_plan_verified_before_the_rollout_opened_asks_for_the_spec_again"
+   ]
   }
  ]
 }

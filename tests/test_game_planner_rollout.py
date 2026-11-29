@@ -138,6 +138,31 @@ class TheFlagOffAnswerIsMains(unittest.TestCase):
             binding = IA._bind_execution_plan('p', row.fingerprint, _FOUNDER_DEFAULT)
         self.assertEqual(binding['status'], 'APPROVED')
 
+    def test_on_the_two_gate_flow_a_plan_verified_before_the_rollout_opened_asks_for_the_spec_again(self):
+        """The verifier checked the old (gap) graph; the new one is not verified, so the stored refusal is not simply replaced."""
+        from omni_prod import investor_app as IA
+        from omni_prod.intake import approval_flow as AF
+        briefs, store = MemoryBriefs(), MemoryConversationStore()
+        sup = ConversationSupervisor(briefs=briefs, store=store)
+        with flag('owner'):
+            sup.turn(project_id='p', account_id=_FOUNDER_DEFAULT, message=GAME, lang='en')
+            for _ in range(14):
+                if briefs.latest('p').complete:
+                    break
+                sup.turn(project_id='p', account_id=_FOUNDER_DEFAULT, message='you decide', lang='en')
+            sup.turn(project_id='p', account_id=_FOUNDER_DEFAULT, message='a small hero jumping over platforms', lang='en')
+            row = briefs.latest('p')
+            sup.approve_spec(project_id='p', account_id=_FOUNDER_DEFAULT, brief_fingerprint=row.fingerprint, lang='en')
+            saved = store.plan_for('p', row.fingerprint)
+            self.assertTrue(saved['plan'][AF.GATE_KEY]['verification']['accepted'])
+            saved['plan']['executable'] = False                    # as if it had been made while the rollout was closed
+            with mock.patch('omni_prod.conversation.store.schema_ready', return_value=True), \
+                    mock.patch.object(IA, '_conversation_store', return_value=store), \
+                    mock.patch.object(IA, '_brief_repo', return_value=briefs):
+                with self.assertRaises(IA.HTTPException) as caught:
+                    IA._bind_execution_plan('p', row.fingerprint, _FOUNDER_DEFAULT)
+        self.assertEqual((caught.exception.status_code, caught.exception.detail['error']), (409, 'plan_stale'))
+
     def test_a_site_and_an_app_are_planned_the_same_whatever_the_flag(self):
         from omni_prod.planning.architect import ChiefArchitect
         row, _, _ = stores_with(SITE)
