@@ -77,10 +77,12 @@ class BoundToTheChange(unittest.TestCase):
         self.assertIn('no digest', out)
 
     def test_one_of_several_declarations_for_the_path_may_match(self):
+        older = {'reason': 'older', 'deleted_sha256': DD.digest(['zzz']), **SIGNED}
+        (Path(self.repo.dir) / 'decl.json').write_text(json.dumps({'allowed': {'t.py': older}}))
+        self.anchor = self.repo.commit({})                                  # the older record is already on "main"
         self.repo.commit({'t.py': 'b = 2\nc = 3\n'})
         rc, out = run(self.repo, self.anchor, {'t.py': [
-            {'reason': 'older', 'deleted_sha256': DD.digest(['zzz']), **SIGNED},
-            {'reason': 'a removed', 'deleted_sha256': self.digest_of('t.py'), **SIGNED}]})
+            older, {'reason': 'a removed', 'deleted_sha256': self.digest_of('t.py'), **SIGNED}]})
         self.assertEqual(rc, 0, out)
         self.assertIn('a removed', out)
 
