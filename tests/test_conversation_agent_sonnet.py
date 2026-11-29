@@ -2,8 +2,9 @@
 
 On Venice the cheapest listed model always won, so listing Sonnet beside Haiku never ran Sonnet, and listing it alone
 moved every account onto it. Now the agent's turns are quoted with the agent's own profile (conversation_agent:
-claude-sonnet-5-5 then claude-haiku-5-5, ceiling 2,10 = Sonnet's live list price) and the worker picks the FIRST listed
-model Venice offers within the ceiling -- Sonnet, and Haiku only when Venice does not offer Sonnet (decision 10). The
+claude-sonnet-5-5 then openai-gpt-6-luna, ceiling 2,10 = Sonnet's live list price; the owner, 2026-11-29: Sonnet first,
+Luna when Sonnet is not offered, after Flash-Lite leaked English reasoning into Hebrew replies) and the worker picks the
+FIRST listed model Venice offers within the ceiling -- Sonnet, and Luna only when Venice does not offer Sonnet. The
 choice is made before any request, so it is not a second paid call. Every other account is quoted exactly as before.
 Real budget.quote, real build_gateway, real VeniceIntakeGateway and select_model; only Venice's HTTP is a fake.
 """
@@ -72,24 +73,33 @@ class TheAgentRunsOnSonnet(unittest.TestCase):
     def test_the_agent_quote_carries_its_own_profile(self):
         e = agent_quote().envelope
         self.assertEqual((e['mode'], e['venice_select']), ('agent', 'order'))
-        self.assertEqual(e['venice_allowed_models'], ['gemini-3-5-flash-lite', 'claude-haiku-5-5'])
-        self.assertEqual(e['venice_ceiling_usd_per_m'], ['0.38', '3.13'])
+        self.assertEqual(e['venice_allowed_models'], ['claude-sonnet-5-5', 'openai-gpt-6-luna'])
+        self.assertEqual(e['venice_ceiling_usd_per_m'], ['2.00', '10.00'])
 
-    def test_gemini_answers_even_when_haiku_is_cheaper(self):
-        self.assertEqual(run(agent_quote(), Venice(models('claude-haiku-5-5', 'gemini-3-5-flash-lite'))),
-                         ['gemini-3-5-flash-lite'])
+    def test_sonnet_answers_even_when_luna_is_cheaper(self):
+        self.assertEqual(run(agent_quote(), Venice(models('openai-gpt-6-luna', 'claude-sonnet-5-5'))),
+                         ['claude-sonnet-5-5'])
 
-    def test_haiku_answers_when_gemini_is_not_offered(self):
+    def test_luna_answers_when_sonnet_is_not_offered(self):
         self.assertEqual(run(agent_quote(), Venice(models('openai-gpt-6-luna', 'claude-haiku-5-5'))),
-                         ['claude-haiku-5-5'])
+                         ['openai-gpt-6-luna'])
 
-    def test_gemini_above_quoted_ceiling_uses_haiku_before_contact(self):
-        listed = models('gemini-3-5-flash-lite', 'claude-haiku-5-5')
-        listed['data'][0]['model_spec']['pricing']['output']['usd'] = 3.14
-        self.assertEqual(run(agent_quote(), Venice(listed)), ['claude-haiku-5-5'])
+    def test_sonnet_above_quoted_ceiling_uses_luna_before_contact(self):
+        listed = models('claude-sonnet-5-5', 'openai-gpt-6-luna')
+        listed['data'][0]['model_spec']['pricing']['output']['usd'] = 10.01
+        self.assertEqual(run(agent_quote(), Venice(listed)), ['openai-gpt-6-luna'])
+
+    def test_flash_lite_is_never_the_agents_model_again(self):
+        # the owner, 2026-11-29: flash-lite leaked English reasoning into Hebrew replies. It and haiku are offered here,
+        # neither is on the list, so the turn is refused before any paid call, never answered by them
+        venice = Venice(models('gemini-3-5-flash-lite', 'claude-haiku-5-5'))
+        with self.assertRaises(V.NoAllowedModel):
+            run(agent_quote(), venice)
+        self.assertEqual(venice.sent_model, [])
+        self.assertEqual(agent.VENICE_MODELS, ('claude-sonnet-5-5', 'openai-gpt-6-luna'))
 
     def test_no_eligible_model_fails_without_a_paid_post(self):
-        venice = Venice(models('openai-gpt-6-luna', 'claude-sonnet-5-5'))
+        venice = Venice(models('gemini-3-5-flash-lite', 'claude-haiku-5-5'))
         with self.assertRaises(V.NoAllowedModel):
             run(agent_quote(), venice)
         self.assertEqual(venice.sent_model, [])
@@ -141,7 +151,7 @@ class OnlyTheAgent(unittest.TestCase):
                 agent.release(token)
 
     def test_the_agent_account_gets_the_sonnet_profile_and_no_one_else(self):
-        self.assertEqual(self.profile_for('owner')['models'], ('gemini-3-5-flash-lite', 'claude-haiku-5-5'))
+        self.assertEqual(self.profile_for('owner')['models'], ('claude-sonnet-5-5', 'openai-gpt-6-luna'))
         self.assertIsNone(self.profile_for('someone-else'))
 
     def test_off_venice_the_agent_gets_no_venice_profile(self):
@@ -157,7 +167,7 @@ class TheRehearsalMeasuresTheAgent(unittest.TestCase):
     def test_the_agent_quote_is_production_s_with_the_profile_from_the_code(self):
         q = R.agent_quote(self.PROD)
         self.assertEqual((q['mode'], q['venice_select'], q['venice_allowed_models'][0]),
-                         ('agent', 'order', 'gemini-3-5-flash-lite'))
+                         ('agent', 'order', 'claude-sonnet-5-5'))
         self.assertEqual(R.project_cap(self.PROD['quote']), Decimal('0.15'))
 
     def test_the_production_path_never_measures_an_agent_quote_by_chance(self):
@@ -170,13 +180,13 @@ class TheRehearsalMeasuresTheAgent(unittest.TestCase):
 
     def test_each_conversation_is_held_to_its_turns_and_its_cap_as_typed_limits(self):
         g = R.ProductionPathGateway(R.agent_quote(self.PROD), cap_usd=Decimal('0.15'), max_turns=2)
-        venice = Venice(models('gemini-3-5-flash-lite', 'claude-haiku-5-5'))
+        venice = Venice(models('claude-sonnet-5-5', 'openai-gpt-6-luna'))
         real = V.VeniceIntakeGateway
         with mock.patch.dict(os.environ, KEY), \
                 mock.patch.object(V, 'VeniceIntakeGateway', lambda q, **kw: real(q, env=KEY, transport=venice, **kw)):
             interp = ModelInterpreter(g)
             first, second, third = (interp.interpret('אתר לחנות פרחים בחיפה') for _ in range(3))
-        self.assertEqual(venice.sent_model, ['gemini-3-5-flash-lite', 'gemini-3-5-flash-lite'])
+        self.assertEqual(venice.sent_model, ['claude-sonnet-5-5', 'claude-sonnet-5-5'])
         self.assertEqual((first.limit, second.limit), (None, None))
         self.assertEqual(third.limit, {'kind': 'turns', 'source': 'reserve'})
         g.reset()

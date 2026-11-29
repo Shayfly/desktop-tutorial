@@ -85,12 +85,12 @@ def gateway(venice):
     real = V.VeniceIntakeGateway
     with mock.patch.dict(os.environ, KEY), \
             mock.patch.object(V, 'VeniceIntakeGateway', lambda qq, **kw: real(qq, env=KEY, transport=venice, **kw)):
-        from decimal import Decimal
-        return W.build_gateway(Decimal('0.05'), tuple(q['allowed_models']), quote=q)
+        from omni_prod.intake import conversation_agent as agent
+        return W.build_gateway(agent.MAX_COST_USD, tuple(q['allowed_models']), quote=q)
 
 
 def interpret(text, finish='stop'):
-    venice = Said(models('gemini-3-5-flash-lite', 'claude-haiku-5-5'), text, finish)
+    venice = Said(models('claude-sonnet-5-5', 'openai-gpt-6-luna'), text, finish)
     return ModelInterpreter(gateway(venice)).interpret(BRIEF), venice
 
 
@@ -109,7 +109,7 @@ class ALongBriefGetsTheModelsAnswer(unittest.TestCase):
         for name, brief in (('owner', BRIEF), ('double', BRIEF_DOUBLE)):
             with self.subTest(brief=name):
                 for text in (json.dumps(ENVELOPE, ensure_ascii=False), CHECKLIST + json.dumps(ENVELOPE, ensure_ascii=False)):
-                    venice = Said(models('gemini-3-5-flash-lite', 'claude-haiku-5-5'), text)
+                    venice = Said(models('claude-sonnet-5-5', 'openai-gpt-6-luna'), text)
                     out = ModelInterpreter(gateway(venice)).interpret(brief)
                     self.assertTrue(out.interpreter.startswith('model'), out.interpreter)
                     self.assertEqual(out.reply, SAID)
@@ -119,7 +119,7 @@ class ALongBriefGetsTheModelsAnswer(unittest.TestCase):
                 with mock.patch.dict(os.environ, {'OMNI_INTAKE_PROVIDER': 'venice'}):
                     q = B.quote(system=SYSTEM, user=contextual_user(brief), max_tokens=MAX_OUTPUT_TOKENS,
                                 venice_profile=agent.venice_profile())
-                self.assertLess(q.amount_usd, agent.MAX_COST_USD / 4)   # one turn holds under a quarter of the conversation's $0.15
+                self.assertLess(q.amount_usd, agent.MAX_COST_USD / 4)   # one turn holds under a quarter of the conversation's cap (MAX_COST_USD, $0.50)
 
     def test_a_checklist_before_the_json_is_not_the_answer(self):
         # the production failure: the text began with the number 1, which was read as the whole answer
@@ -192,7 +192,7 @@ class AnAnswerThatCannotBeUsedIsToldAsWhatItWas(unittest.TestCase):
 
 class RawModelTextNeverReachesTheCustomer(unittest.TestCase):
     def exc(self, text, finish='stop'):
-        venice = Said(models('gemini-3-5-flash-lite', 'claude-haiku-5-5'), text, finish)
+        venice = Said(models('claude-sonnet-5-5', 'openai-gpt-6-luna'), text, finish)
         with self.assertRaises(V.VeniceOutputInvalid) as caught:
             gateway(venice).complete_json(system='S', user='U', max_tokens=50, call_id='c1')
         return caught.exception
@@ -277,7 +277,7 @@ class TheWorkerCallSiteOnTheFailurePath(unittest.TestCase):
             def settle(self, r, **kw):
                 settled.update(kw)
                 return mock.Mock(state='SETTLED', cost_state=kw['cost_state'], actual_usd=kw['actual_usd'], model=kw.get('model'))
-        gw = gateway(Said(models('gemini-3-5-flash-lite', 'claude-haiku-5-5'), text, finish))
+        gw = gateway(Said(models('claude-sonnet-5-5', 'openai-gpt-6-luna'), text, finish))
         with mock.patch.object(B, 'ReservationService', Svc), mock.patch.dict(os.environ, {}), \
                 self.assertLogs('omni_prod.intake.reservation_worker', 'ERROR') as logs:
             W.execute_reservation(None, 'irs_t', worker_id='w', gateway_factory=lambda quoted, models: gw)
@@ -376,7 +376,7 @@ class TheReplyMustReadAsWordsToTheCustomer(unittest.TestCase):
             self.assertIn('INTAKE_REPLY_REJECTED', logs.output[0])
 
     def test_through_the_real_gateway_the_customer_reads_model_garbled_and_never_the_reasoning(self):
-        venice = Said(models('gemini-3-5-flash-lite', 'claude-haiku-5-5'), json.dumps(self.envelope(LEAKED_IN_REPLY), ensure_ascii=False))
+        venice = Said(models('claude-sonnet-5-5', 'openai-gpt-6-luna'), json.dumps(self.envelope(LEAKED_IN_REPLY), ensure_ascii=False))
         out = ModelInterpreter(gateway(venice)).interpret(BRIEF)
         self.assertFalse(out.interpreter.startswith('model'), out.interpreter)
         self.assertTrue(any(n.startswith('model output malformed') and 'internal_key' in n for n in out.dropped), out.dropped)

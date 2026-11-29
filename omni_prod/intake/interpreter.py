@@ -194,11 +194,15 @@ PROMPT_VERSION = 'intake-prompt/8-json-first'
 # limit (investor_app.V28ConversationMessage, 8,000 characters, refused out loud above it; tests/test_silent_cuts.py
 # holds the two equal). The money bound is unchanged: every paid call is quoted on its real size and reserved against
 # the conversation's budgets (intake.budget.quote).
-MAX_MESSAGE_CHARS = 8000
+# The owner, 2026-11-29 ("אני צריך מודל שיודע לקחת גם מפרט גדול ... ואפילו פרוייקטים יותר גדולים"): 20,000 characters (8,000
+# before), the same number in the route's field, the screen's box and the supervisor (tests/test_silent_cuts.py holds
+# them equal). The quote is the money bound: a 20,000-character Hebrew message is quoted on its 40,000 bytes.
+MAX_MESSAGE_CHARS = 20000
 # 700 truncated (2026-11-07); 1400 truncated a reply to a long brief (2026-11-09); 2400 was filled by gemini-3-5-flash-lite
 # on the owner's 2,500-character brief (2026-11-29 18:07Z: output_tokens=2396, its checklist written ahead of the JSON) and
-# the JSON was cut. 5000 is the largest value tests/test_build_reliability_20261108 still lets cost under $0.005 at the
-# $0.90/M output price; at the agent's Flash-Lite ceiling ($3.13/M) one turn is quoted at about $0.02 against $0.15 a conversation.
+# the JSON was cut (#608). 5000 is the largest value tests/test_build_reliability_20261108 still lets cost under $0.005 at the
+# $0.90/M output price. The agent now runs Sonnet first ($10/M output, conversation_agent.VENICE_MODELS); one worst-case turn
+# is quoted at 0.145 for a 20,000-character message against the $0.50 conversation cap (tests/test_conversation_turn_cap.py).
 MAX_OUTPUT_TOKENS = 5000
 
 
@@ -279,7 +283,7 @@ def contextual_user(message: str, brief=None, history=()) -> str:
         except Exception:   # the checklist is advisory context; never fail the turn because of it
             still_open = []
     context = {**({'ask_next': _ask_next(brief, still_open)} if _agent_on() and brief is not None else {}),
-               'goal': (brief.prompt[:600] if brief else ''),
+               'goal': (brief.prompt[:GOAL_CHARS] if brief else ''),
                'still_open': still_open,
                'expert_checklist': expert,
                # Michael 2026-11-13: the reply restates only what the customer confirmed (their own words or button);
@@ -293,7 +297,7 @@ def contextual_user(message: str, brief=None, history=()) -> str:
                'asked_with_buttons': [] if _agent_on() else [
                    q.field for q in d.QUESTIONS
                    if brief is not None and q.field in still_open and d.needs_customer(q, brief)],
-               'recent_messages': [{'role': m.get('role'), 'content': str(m.get('content', ''))[:180]}
+               'recent_messages': [{'role': m.get('role'), 'content': str(m.get('content', ''))[:RECENT_MESSAGE_CHARS]}
                                    for m in list(history)[-4:]]}
     if name:
         context['confirmed']['business_name'] = name
@@ -304,7 +308,12 @@ def contextual_user(message: str, brief=None, history=()) -> str:
             fit_context(context) + '\nCurrent customer message:\n' + current)
 
 
-CONTEXT_CHARS = 2400
+# The owner, 2026-11-29: later turns saw only 600 characters of the customer's brief and 180 of each earlier message. The
+# context is data about what was said, so it carries more of it: the goal 2,000 (600), a recent message 500 (180), the
+# whole context 5,000 characters (2,400). fit_context drops the least important parts first and says so in the log.
+GOAL_CHARS = 2000
+RECENT_MESSAGE_CHARS = 500
+CONTEXT_CHARS = 5000
 
 
 def fit_context(context: dict, limit: int = CONTEXT_CHARS) -> str:

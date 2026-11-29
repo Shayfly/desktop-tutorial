@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/silent_cuts.json",
+ "deleted_sha256": "4438fc659c59b3a5730678b42bb621a37c4589296c482b6e79130f355e56100b",
+ "reason": "Owner 2026-11-29 (big spec): the control mutates the number the code now carries (message limit 20000, box maxlength 20000); the mutated value still differs from the real one, so it still fails the same tests.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

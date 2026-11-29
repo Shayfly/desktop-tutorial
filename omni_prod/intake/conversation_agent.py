@@ -28,10 +28,14 @@ MAX_QUESTION_CHARS = 400
 # conversation (about 390 messages at that conversation's measured cost) and the daily budget, which pauses until the
 # next day and closes nothing. None = no cap (budget.Caps.project_turns).
 MAX_TURNS = None
-# ... and at most $0.15 per conversation: the agent's own cap, never above the global OMNI_INTAKE_MODEL_BUDGET_USD (it is
-# the smaller of the two), so raising the global cap for other accounts never raises the agent's (D10 review).
+# ... and at most $0.50 per conversation (was $0.15): the agent's own cap, never above the global OMNI_INTAKE_MODEL_BUDGET_USD
+# (it is the smaller of the two, so the global value must be at least this one for the agent to get all of it), and
+# raising the global cap for other accounts never raises the agent's (D10 review).
+# The owner, 2026-11-29 ~19:22Z, asked whether to raise it from $0.15 to $0.50 so that late turns on a huge spec are not
+# refused (a 20,000-character Hebrew message is quoted at $0.145 on its own turn, $0.163 with the context), verbatim:
+# "Raise to $0.50".
 from decimal import Decimal as _D
-MAX_COST_USD = _D('0.15')
+MAX_COST_USD = _D('0.50')
 # The owner, 2026-11-18: Sonnet for the conversation agent in production only; decision 10 (2026-11-17): when it is not
 # available, the regular model, never below 70. On Venice that is an ordered list -- the first model Venice offers
 # within the ceiling wins, chosen before any request (a reservation is one call, so this is not a second call). Both are
@@ -50,8 +54,16 @@ MAX_COST_USD = _D('0.15')
 # the 16 turns (turns 1 and 4 of that conversation). Haiku 3/3 passed in 15 turns, $0.0059, no failed call
 # (run 45702519795). The owner chose this order after the numbers ("א נבדוק אותו", 21:31 UTC).
 # Recorded Venice prices, not direct Google prices; the ceiling is Flash-Lite's, above Haiku's ('0.10', '0.50').
-VENICE_MODELS = ('gemini-3-5-flash-lite', 'claude-haiku-5-5')
-VENICE_CEILING_USD_PER_M = ('0.38', '3.13')
+# Owner 2026-11-29 (~19:02Z), after the production incidents of that day (18:07Z, 18:08Z, 18:57Z: English reasoning in a
+# Hebrew reply, a failed answer to a long brief), verbatim: "אם לונה עושה את העבודה ויודע לפרט אין לי בעיה איתו גם סונט
+# מעולה והיקו אתה מחליט אני חושב שלפי עלויות לונה טוב אבל אם סונט נותן תפוקה לעניין כמו שצריך בהרבה יותר מלונה אז סונט
+# אם אין הבדל אז לונה". Claude Code's reading (the owner left the choice to it): reliability first, then cost -- Sonnet
+# first, Luna when Venice does not offer Sonnet. The owner, 2026-11-29 ~19:08Z, on whether to measure Luna against
+# Sonnet first, verbatim: "לא צריך להשוות בין לונה לסונט תשאיר את זה ככה" -- no comparison; the order stays as it is.
+# Prices are the recorded Venice list prices (docs/venice_prices_snapshot.md, claude-sonnet-5-5 $2.00 / $10.00; the
+# comment of 2026-11-18 above). The ceiling is Sonnet's, above Luna's ('0.10', '0.50'), so neither is refused.
+VENICE_MODELS = ('claude-sonnet-5-5', 'openai-gpt-6-luna')
+VENICE_CEILING_USD_PER_M = ('2.00', '10.00')
 
 
 def venice_profile() -> dict:
@@ -80,6 +92,7 @@ CANDIDATES = {
     'qwen3-235b-a22b-instruct-2507': ('0.15', '0.75'),
     'openai-gpt-6-luna': ('0.10', '0.50'),
     'claude-haiku-5-5': ('0.10', '0.50'),
+    'claude-sonnet-5-5': ('2.00', '10.00'),     # docs/venice_prices_snapshot.md; the agent's primary since 2026-11-29
 }
 
 
