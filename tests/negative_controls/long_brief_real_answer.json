@@ -1,0 +1,131 @@
+{
+ "pr": "long-brief-real-answer",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the parser reads only a JSON value at the start of the text: a checklist before the JSON is not an answer again (production 18:07Z)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/venice_gateway.py",
+     "old": "    start = s.find('{')\n    while start != -1:\n        try:\n            obj, end = decoder.raw_decode(s[start:])",
+     "new": "    start = s.find('{') if s.startswith('{') else -1\n    while start != -1:\n        try:\n            obj, end = decoder.raw_decode(s[start:])"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_checklist_before_the_json_is_not_the_answer",
+    "test_acceptance_both_briefs_get_a_parsed_hebrew_model_answer_inside_the_cost_cap",
+    "test_the_parser_alone"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a cut answer is not named cut: finish_reason length is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/venice_gateway.py",
+     "old": "if out.get('finish_reason') == 'length' and not isinstance(exc, VeniceOutputTruncated):",
+     "new": "if False and not isinstance(exc, VeniceOutputTruncated):"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_truncated_call_through_the_real_gateway_is_named_cut",
+    "test_the_checklist_of_18_08_is_not_a_reply"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "unparsed model text is the customer's reply again (production 18:08Z: the checklist in the bubble)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "    if prose.startswith('{'):\n        salvaged = salvage_reply(prose)",
+     "new": "    if prose and not prose.startswith('{'):\n        return {'reply': prose[:1200], 'proposals': [], 'requirements': []}\n    if prose.startswith('{'):\n        salvaged = salvage_reply(prose)"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_the_checklist_of_18_08_is_not_a_reply",
+    "test_plain_text_without_json_is_not_a_reply"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the model's reasoning inside a cut reply field is shown as the reply",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "    if looks_leaked(reply):\n        return None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_reasoning_inside_the_reply_field_is_not_a_reply"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a cut or unreadable answer is told as the provider's load again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "{'refused': 'model_refused', 'cut': 'model_cut', 'garbled': 'model_garbled'}",
+     "new": "{'refused': 'model_refused'}"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_cut_answer_says_cut_and_is_not_provider_load",
+    "test_an_unreadable_answer_says_unreadable_and_is_not_provider_load"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the real reason of a fallback is not logged",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "'INTAKE_MODEL_FALLBACK project=",
+     "new": "'INTAKE_NOTHING project="
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_cut_answer_says_cut_and_is_not_provider_load",
+    "test_an_unreadable_answer_says_unreadable_and_is_not_provider_load",
+    "test_only_no_answer_at_all_is_called_busy"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the output budget is back at 2400 tokens, which the owner's brief filled",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "MAX_OUTPUT_TOKENS = 5000",
+     "new": "MAX_OUTPUT_TOKENS = 2400"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_the_output_budget_is_larger_than_the_one_that_was_filled"
+   ]
+  }
+ ]
+}

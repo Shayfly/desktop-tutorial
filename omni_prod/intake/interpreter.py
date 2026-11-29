@@ -188,14 +188,18 @@ class DeterministicInterpreter:
 # ------------------------------------------------------------------ model path
 _ALLOWED = {q.field: (q.kind, {o.value for o in q.options}) for q in d.QUESTIONS}
 
-PROMPT_VERSION = 'intake-prompt/7-required-fields'
+PROMPT_VERSION = 'intake-prompt/8-json-first'
 # The owner, 2026-11-26 (WAREHOUSE 136, option a): the model read only the first 4,000 characters of a message, and the
 # rest of the customer's words were cut silently. It now reads the whole message, up to the conversation's message
 # limit (investor_app.V28ConversationMessage, 8,000 characters, refused out loud above it; tests/test_silent_cuts.py
 # holds the two equal). The money bound is unchanged: every paid call is quoted on its real size and reserved against
 # the conversation's budgets (intake.budget.quote).
 MAX_MESSAGE_CHARS = 8000
-MAX_OUTPUT_TOKENS = 2400          # 700 truncated (2026-11-07); 1400 truncated a reply to a long brief (2026-11-09)
+# 700 truncated (2026-11-07); 1400 truncated a reply to a long brief (2026-11-09); 2400 was filled by gemini-3-5-flash-lite
+# on the owner's 2,500-character brief (2026-11-29 18:07Z: output_tokens=2396, its checklist written ahead of the JSON) and
+# the JSON was cut. 5000 is the largest value tests/test_build_reliability_20261108 still lets cost under $0.005 at the
+# $0.90/M output price; at the agent's Flash-Lite ceiling ($3.13/M) one turn is quoted at about $0.02 against $0.15 a conversation.
+MAX_OUTPUT_TOKENS = 5000
 
 
 def message_cut_note(message: str) -> str | None:
@@ -390,6 +394,10 @@ SYSTEM = ('You extract software-product requirements from a customer message. Mo
           'sentence (never a numbered list, never the words of a form). Never answer it for them, never assume it. '
           # Warehouse 132 (the owner, 2026-11-22): 15 blocking platform words in the conversation route; the agent
           # spoke the system's language. One dictionary, the same one the customer-text check reads.
+          # 2026-11-29 (production, prj_YM5jpbT): the model wrote a checklist and the word "JSON" before the object and ran out of
+          # its output budget inside it. The first character of the answer is the "{".
+          'Your answer starts with "{" and ends with "}". Write no checklist, no reasoning, no text and no code fence '
+          'before or after the object; the "reply" field holds only words for the customer. '
           + _customer_words_rule())
 
 

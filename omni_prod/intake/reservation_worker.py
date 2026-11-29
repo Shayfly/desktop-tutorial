@@ -16,7 +16,9 @@
 """
 from __future__ import annotations
 
+import logging
 import os
+import re
 import socket
 from decimal import Decimal
 
@@ -217,17 +219,12 @@ def execute_reservation(pool, reservation_id: str, *, worker_id: str | None = No
                                     task=task, call_id=r.id)   # the reservation IS the call
     except Exception as exc:
         error = f'{type(exc).__name__}: {str(exc)[:300]}'
-        # CEO 2026-11-08: the model always answers. If it wrote plain text instead of the JSON envelope, its text
-        # IS the reply (no structured requirements are taken from it; the brief stays as it was).
-        prose = (getattr(exc, 'text', '') or '').strip()
-        if prose and not prose.lstrip().startswith(('{', '[')):
-            raw, error = {'reply': prose[:1200], 'proposals': [], 'requirements': []}, None
-        elif prose:
-            # 2026-11-09: a long brief made Haiku fill the whole output budget; the JSON was cut after a complete
-            # "reply". The reply is still the model's answer -- show it; structured fields are not trusted.
-            salvaged = salvage_reply(prose)
-            if salvaged:
-                raw, error = {'reply': salvaged, 'proposals': [], 'requirements': []}, None
+        # 2026-11-29 (production, prj_YM5jpbT, 18:08Z): the rule of 2026-11-08 "plain text IS the reply" put gemini-3-5-flash-lite's
+        # own checklist ("ONLY JSON? Yes. * No markdown outside JSON? Yes ... Generating JSON.{") in the customer's chat bubble.
+        # Text that is not a parsed reply is never shown: a failed turn carries its true cause (error) and nothing else.
+        raw = raw_from_failed_output(exc, r.id)
+        if raw is not None:
+            error = None
     try:
         m = meter(gateway, r.quote, call_id=r.id, before=mark)
     except MeterError as exc:   # unattributable cost: held at the quote as UNKNOWN, never settled as $0
@@ -321,10 +318,26 @@ if __name__ == '__main__':
     raise SystemExit(relay_main())
 
 
+def raw_from_failed_output(exc, reservation_id: str = '?') -> dict | None:
+    """What a failed model output still gives: the reply of a JSON envelope that was cut after a complete "reply" (2026-11-09:
+    a long brief filled the output budget), else None. The text of an answer that is not such an envelope is never a
+    reply (2026-11-29, production prj_YM5jpbT 18:08Z: the model's checklist, "ONLY JSON? Yes. ... Generating JSON.{", was
+    shown to the customer under the rule "plain text IS the reply"). A failure with no reply is logged with its true cause."""
+    prose = (getattr(exc, 'text', '') or '').strip()
+    if prose.startswith('{'):
+        salvaged = salvage_reply(prose)
+        if salvaged:
+            return {'reply': salvaged, 'proposals': [], 'requirements': []}
+    logging.getLogger(__name__).error(
+        'INTAKE_MODEL_OUTPUT_FAILED reservation=%s kind=%s error=%s output_chars=%s starts_with=%s',
+        reservation_id, failure_kind(exc), f'{type(exc).__name__}: {str(exc)[:160]}', len(prose),
+        'json' if prose.startswith('{') else 'text')
+    return None
+
+
 def salvage_reply(text: str) -> str | None:
     """The "reply" string of a JSON object that was cut off later in the answer, or None."""
     import json
-    import re
     m = re.search(r'"reply"\s*:\s*"((?:[^"\\]|\\.)*)("?)', text or '', re.S)
     if not m:
         return None
@@ -338,5 +351,30 @@ def salvage_reply(text: str) -> str | None:
     except ValueError:
         return None
     reply = reply.strip()
+    if looks_leaked(reply):
+        return None
     return reply[:1200] if len(reply) >= 20 else None
+
+
+# what the model wrote to itself, not to the customer: its own envelope keys, its self-check, its "now I write the JSON"
+_LEAK = re.compile(r'"(?:language|product_family|proposals|requirements|semantic_decisions|delegate_rest)"\s*:'
+                   r'|generating json|\bjson\?\s*yes|markdown outside|registered keys|required_next|context\.(?:still_open|confirmed)'
+                   r'|^\s*[*\-]\s.*\?\s*(?:yes|no)\b', re.I | re.M)
+
+
+def looks_leaked(text: str) -> bool:
+    """True when `text` reads as the model's own reasoning or self-check (found in production, 2026-11-29) and not as an
+    answer to the customer. Such text is never a reply."""
+    return bool(_LEAK.search(text or ''))
+
+
+def failure_kind(exc) -> str:
+    """The true cause of a failed model output, as one word for the log and for the customer's message."""
+    name = type(exc).__name__
+    if name == 'VeniceOutputTruncated':
+        return 'cut_at_max_tokens'
+    if name == 'VeniceOutputInvalid':
+        return 'not_parseable'
+    return 'provider_error'
+
 

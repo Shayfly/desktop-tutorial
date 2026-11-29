@@ -51,7 +51,11 @@ def price_ceiling(env=None) -> tuple[Decimal, Decimal]:
 class VeniceOutputInvalid(VeniceError):
     def __init__(self, message: str, text: str = ''):
         super().__init__(message)
-        self.text = text           # what the model wrote (the worker may still use it as the reply)
+        self.text = text           # what the model wrote. For diagnosis only: it is never shown to a customer (2026-11-29)
+
+
+class VeniceOutputTruncated(VeniceOutputInvalid):
+    """The provider stopped at max_tokens (finish_reason 'length') and the cut answer holds no complete JSON object."""
 
 
 @dataclass
@@ -81,31 +85,46 @@ _FENCE = re.compile(r'\A```(?:json)?\s*\n(?P<body>.*?)\n?```\Z', re.S)
 _THINK = re.compile(r'\A\s*<think>.*?</think>\s*', re.S)
 
 
+# the keys of the conversation envelope: when a leaked preamble holds several objects, the one carrying these is the answer
+ENVELOPE_KEYS = ('language', 'product_family', 'proposals', 'requirements', 'reply', 'semantic_decisions')
+
+
 def parse_json_object(text: str) -> dict:
     # 2026-11-08: reasoning models (DeepSeek V4 on Venice) may prefix their visible thinking; it is never the answer
     s = _THINK.sub('', (text or '')).strip()
     m = _FENCE.match(s)
     if m:
         s = m.group('body').strip()
-    try:
-        obj, end = json.JSONDecoder().raw_decode(s)
-    except ValueError as exc:
-        # 2026-11-08: Claude Haiku via Venice answered with text before the JSON ('Expecting value' at 0).
-        # Take the first JSON object in the answer; if there is none, the text itself is kept for the caller.
-        start = s.find('{')
-        found = None
-        while start != -1 and found is None:
-            try:
-                found, _ = json.JSONDecoder().raw_decode(s[start:])
-            except ValueError:
-                start = s.find('{', start + 1)
-        if not isinstance(found, dict):
+    # 2026-11-29 (production, prj_YM5jpbT 18:07Z, "Venice answer is JSON but not an object"): gemini-3-5-flash-lite wrote
+    # its checklist before the JSON ("1. ...", "* ...", a quoted word). The text BEGAN with a JSON value that is not an
+    # object (the number 1), and that one value was taken as the whole answer. Every "{" is a candidate, not only the
+    # first position; of the objects found, the one with the envelope's keys is the answer, else the first.
+    found: list[tuple[int, dict]] = []
+    decoder = json.JSONDecoder()
+    start = s.find('{')
+    while start != -1:
+        try:
+            obj, end = decoder.raw_decode(s[start:])
+        except ValueError:
+            start = s.find('{', start + 1)
+            continue
+        if isinstance(obj, dict):
+            found.append((start, obj))
+        start = s.find('{', start + max(end, 1))
+    if not found:
+        try:
+            decoder.raw_decode(s)
+        except ValueError as exc:
             raise VeniceOutputInvalid(f'Venice answer is not JSON: {exc.msg}', text=s) from None
-        obj = found
+        raise VeniceOutputInvalid('Venice answer is JSON but not an object', text=s)
     # text after the object (a closing remark) is ignored: the object is the answer
-    if not isinstance(obj, dict):
-        raise VeniceOutputInvalid('Venice answer is JSON but not an object')
-    return obj
+    for _, obj in reversed(found):
+        if any(k in obj for k in ENVELOPE_KEYS):
+            return obj
+    if found[0][0] == 0:                 # the whole answer is one object: the caller validates its keys
+        return found[0][1]
+    # only fragments inside leaked text (a decision, a proposal cut out of a half-written envelope): not an answer
+    raise VeniceOutputInvalid('Venice answer holds no complete JSON envelope', text=s)
 
 
 class VeniceIntakeGateway:
@@ -189,7 +208,14 @@ class VeniceIntakeGateway:
             'venice', out.get('model'), None if cost is None else Decimal(str(cost)),
             usage.get('prompt_tokens'), usage.get('completion_tokens'), None, 'ok', None, request_id,
             call_id=call_id))
-        return parse_json_object(out['text'])
+        try:
+            return parse_json_object(out['text'])
+        except VeniceOutputInvalid as exc:
+            if out.get('finish_reason') == 'length' and not isinstance(exc, VeniceOutputTruncated):
+                raise VeniceOutputTruncated(f'Venice answer was cut at max_tokens={int(max_tokens)} '
+                                            f'(completion_tokens={usage.get("completion_tokens")}): {exc}',
+                                            text=exc.text) from None
+            raise
 
 
 def selected(env=None) -> bool:
