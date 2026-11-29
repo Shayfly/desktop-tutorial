@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "omni_prod/model_policy.py",
- "deleted_sha256": "02c40b695a37559e5dd23c81e8ea5a7f5d8daa424fe90f0e56ab16367a3faaea",
- "reason": "owner order 2026-11-29: no token limits. Lines replaced: the request-size clamp / customer-text cut / cap message become the model maximum / a 60,000 ceiling / a message naming the cap; tests updated to the new authorization",
+ "deleted_sha256": "18d4ee2bc52285ab8efa10badfc0809fedca760a5f82a276ca5dfa3878f7bde8",
+ "reason": "owner order 2026-11-29: no token limits; continuations are part of their original call for the call limit; authorization at the model maximum; the cap message names cap and amounts",
  "pr": "609",
  "author": "claude",
  "reviewer": "shai",

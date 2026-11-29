@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "omni_prod/routed_gateway.py",
- "deleted_sha256": "89b912c6a0756ca0d3bd9914751fb4ac3f020805b205ef5930b50c30655ba2ce",
- "reason": "owner order 2026-11-29: no token limits. Lines replaced: the request-size clamp / customer-text cut / cap message become the model maximum / a 60,000 ceiling / a message naming the cap; tests updated to the new authorization",
+ "deleted_sha256": "1e13c0666848d5f4f23f4b69c55bb4fe3a012d6511cdf54ecaec495819d60612",
+ "reason": "owner order 2026-11-29: no token limits; continuations are part of their original call for the call limit; authorization at the model maximum; the cap message names cap and amounts",
  "pr": "609",
  "author": "claude",
  "reviewer": "shai",
