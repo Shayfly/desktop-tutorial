@@ -1,8 +1,11 @@
 {
  "pr": "wh124-shot-fix-measure",
  "sha256": [
+  "omni_prod/investor_app.py",
   "omni_prod/shot_fix.py",
-  "tests/test_shot_fix_measure.py"
+  "omni_prod/worker_tasks.py",
+  "tests/test_shot_fix_measure.py",
+  "tests/test_shot_fix_routes_pg.py"
  ],
  "controls": [
   {
@@ -144,6 +147,122 @@
    ],
    "expect_failed": [
     "test_the_quote_is_kept_from_the_reserve_when_the_round_does_not_settle_in_time"
+   ]
+  },
+  {
+   "id": "M11",
+   "what": "a screenshot-fix apply is charged again (admitted with the modification price, 30 credits)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "credits=_apply_credits(req), internal_qa",
+     "new": "credits=_MODIFICATION_CREDITS, internal_qa"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_screenshot_fix_apply_takes_no_credits_in_measure_mode_and_its_cost_is_recorded",
+    "test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly"
+   ]
+  },
+  {
+   "id": "M12",
+   "what": "every other modification is made free (admitted with 0 credits)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if not req.shot_fix:\n        return _MODIFICATION_CREDITS",
+     "new": "    if not req.shot_fix:\n        return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_every_other_modification_keeps_its_credits_and_still_settles"
+   ]
+  },
+  {
+   "id": "M13",
+   "what": "the settled apply no longer records the measured fields (the old 'settled' word comes back)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        evidence.update(SF.apply_measured(spent, evidence['cost_data_missing'], SPEND_BASIS, SF.billing()))",
+     "new": "        evidence['billing'] = 'settled'"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_screenshot_fix_apply_takes_no_credits_in_measure_mode_and_its_cost_is_recorded",
+    "test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly"
+   ]
+  },
+  {
+   "id": "M14",
+   "what": "the apply route ignores the billing flag (an unknown value no longer raises on the apply)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return SF.apply_credits(_MODIFICATION_CREDITS, SF.billing())",
+     "new": "    return SF.apply_credits(_MODIFICATION_CREDITS, 'measure_only')"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_routes_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_billing_value_still_raises_on_the_apply"
+   ]
+  },
+  {
+   "id": "M15",
+   "what": "the apply decision returns the price instead of 0 (a shot-fix apply charged again, at the decision itself)",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "    return 0\n\n\ndef apply_measured",
+     "new": "    return credits\n\n\ndef apply_measured"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_the_apply_is_admitted_with_no_credits_whatever_the_modification_price"
+   ]
+  },
+  {
+   "id": "M16",
+   "what": "the applied fix's evidence says the customer was charged the cost",
+   "mutations": [
+    {
+     "file": "omni_prod/shot_fix.py",
+     "old": "            'customer_charged_usd': '0'}\n\n\n# -",
+     "new": "            'customer_charged_usd': str(spent)}\n\n\n# -"
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix_measure.py"
+   ],
+   "expect_failed": [
+    "test_the_applied_fixs_evidence_has_the_fields_of_the_image_read_line"
    ]
   }
  ]

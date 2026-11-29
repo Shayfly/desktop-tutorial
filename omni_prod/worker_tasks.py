@@ -2255,7 +2255,15 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     # already settled and no result. Now the result is written FIRST (its billing word is decided by `billable` alone), the
     # reservation follows it, and a completion that fails ends the row FAILED with the reservation released, logged loudly.
     log = logging.getLogger(__name__)
-    evidence['billing'] = 'settled' if outcome.billable else 'released'
+    if outcome.billable:
+        # the owner, 2026-11-29: the apply is free to the customer while the billing flag is measure_only. The reservation was
+        # admitted with 0 credits (investor_app._apply_credits) and is still SETTLED, so the build's real provider cost is
+        # written on it; the evidence carries the same fields as the image-read line. A reservation made before this change
+        # (30 credits) is the one case the worker does not rewrite.
+        from . import shot_fix as SF
+        evidence.update(SF.apply_measured(spent, evidence['cost_data_missing'], SPEND_BASIS, SF.billing()))
+    else:
+        evidence['billing'] = 'released'
     try:
         jobs.complete(
             modification_id, project_id=project_id, status=status,

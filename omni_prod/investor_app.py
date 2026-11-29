@@ -3488,6 +3488,15 @@ def _modification_key(project_id: str, request: Request) -> str:
         raise HTTPException(403, str(exc)) from exc
     return key
 
+def _apply_credits(req) -> int:
+    """The credits a modification is admitted with. A screenshot-fix apply is free to the customer while OMNI_SHOT_FIX_BILLING is
+    measure_only (the owner, 2026-11-29): 0. Any other modification keeps its price, and never reads the billing flag."""
+    if not req.shot_fix:
+        return _MODIFICATION_CREDITS
+    from . import shot_fix as SF
+    return SF.apply_credits(_MODIFICATION_CREDITS, SF.billing())
+
+
 @app.post('/api/v28/projects/{project_id}/versions/{version_id}/modifications')
 def v28_propose_modification(project_id: str, version_id: str, req: V28ModificationRequest, request: Request) -> dict:
     _require_durable_backend('Natural-language product modification')
@@ -3533,7 +3542,7 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
                     admission = admit_modification(
                         cur, subscriptions=_v28.subscriptions, modification_id=modification_id,
                         account_id=account.id, project_id=key, cost_class=CostClass.STANDARD.value,
-                        credits=_MODIFICATION_CREDITS, internal_qa=internal_qa, qa_policy=qa_policy)
+                        credits=_apply_credits(req), internal_qa=internal_qa, qa_policy=qa_policy)
                 except QABudgetDenied as exc:
                     logging.getLogger(__name__).warning('internal QA modification refused: %s', exc)
                     raise HTTPException(402, detail={'error': 'qa_budget_denied'}) from exc

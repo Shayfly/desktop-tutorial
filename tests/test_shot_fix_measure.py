@@ -117,3 +117,28 @@ class AnImageRoundIsMeasuredAndNotBilled(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AnApplyOfAStoredFixIsFreeToTheCustomerInMeasureMode(unittest.TestCase):
+    """The owner, 2026-11-29: the "apply fix" click is free in measure mode too; only its cost is recorded. The real route and
+    worker are proved in tests/test_shot_fix_routes_pg.py; these are the two decisions they call."""
+
+    def test_the_apply_is_admitted_with_no_credits_whatever_the_modification_price(self):
+        for price in (30, 1, 500):
+            self.assertEqual(SF.apply_credits(price, 'measure_only'), 0)
+
+    def test_an_unknown_billing_mode_raises_in_both_decisions(self):
+        with self.assertRaises(ValueError):
+            SF.apply_credits(30, 'per_credit')
+        with self.assertRaises(ValueError):
+            SF.apply_measured('0.01', [], 'basis', 'per_credit')
+
+    def test_the_applied_fixs_evidence_has_the_fields_of_the_image_read_line(self):
+        got = SF.apply_measured(Decimal('0.0123'), [], 'ledger', 'measure_only')
+        self.assertEqual(got, {'billing': 'measure_only', 'cost_basis': 'ledger', 'cost_measured': True, 'provider_cost_usd': '0.0123',
+                               'customer_charged_usd': '0'})
+        self.assertEqual(set(got) - set(SF.measured(settled_reader('0.01'), 'measure_only')), set())
+
+    def test_a_cost_with_a_named_gap_is_not_marked_measured_and_never_zero_by_default(self):
+        got = SF.apply_measured(Decimal('0'), [{'gap': 'price_missing'}], 'ledger', 'measure_only')
+        self.assertFalse(got['cost_measured'])

@@ -127,6 +127,27 @@ def measured(reader, mode: str) -> dict:
             'provider_cost_usd': None if actual is None else str(actual), 'quoted_usd': None if quoted is None else str(quoted)}
 
 
+def apply_credits(credits: int, mode: str) -> int:
+    """The plan credits an APPLY of a stored screenshot fix is admitted with. The owner, 2026-11-29: in measure mode the whole
+    screenshot-fix flow is free to the customer, the "apply fix" click included; only what it costs us is measured. So 0, whatever
+    the modification price is (`credits`, kept as the argument so a later priced mode has one place to change). Every other
+    modification never calls this and keeps its price. An unknown mode raises."""
+    if mode != 'measure_only':
+        raise ValueError(f'no billing mode {mode!r}; the modes are {BILLING_MODES}')
+    return 0
+
+
+def apply_measured(spent, data_missing, basis: str, mode: str) -> dict:
+    """The billing fields of an APPLIED fix's evidence, the same names as the image-read line (`measured`): what the customer was
+    charged (0) and what the apply build cost the provider, from the build's own spend ledger. `cost_measured` is True only when
+    the build named no gap in its cost data (worker_tasks.cost_data_missing); a gap is listed by the evidence's own
+    `cost_data_missing`, so a cost never read as $0 when it is not known."""
+    if mode != 'measure_only':
+        raise ValueError(f'no billing mode {mode!r}; the modes are {BILLING_MODES}')
+    return {'billing': mode, 'cost_basis': basis, 'cost_measured': not data_missing, 'provider_cost_usd': str(spent),
+            'customer_charged_usd': '0'}
+
+
 # ------------------------------------------------------------------------------------------- the image
 
 @dataclass(frozen=True)

@@ -207,6 +207,14 @@ def _row(modification_id):
             'evidence': row[5], 'reservation': reservation[0][0] if reservation else None}
 
 
+def _reserved_credits(modification_id):
+    return _sql('SELECT credits_reserved FROM credit_reservations WHERE build_id = %s', (modification_id,))[0][0]
+
+
+def _credits_used(account_id):
+    return _sql('SELECT credits_used FROM creator_subscriptions WHERE user_id = %s', (account_id,))[0][0]
+
+
 @pytest.fixture(autouse=True)
 def _flag_on():
     """The apply route refuses with the flag off (I-b of the review of 51591f5): these tests run it on; the ones that prove the off
@@ -519,13 +527,19 @@ def _a_stored_fix_applied(a, data):
 def test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reservation_end_properly(world):
     """The reviewer's probe: the fix was classified `visual_fix`, the column refuses that, the row stayed RUNNING and the reservation
     was settled with no result. Now: classified as a change request, saved, then billed; refused or rejected: FAILED and released."""
+    from omni_prod import worker_tasks as WT
     a = world['A']
     with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'on'}):
         applied = _a_stored_fix_applied(a, png(1710, 1000))
         assert _real_job(applied) == 'READY_FOR_REVIEW'
         row = _row(applied)
         assert (row['status'], row['classification'], row['billable'], row['reservation']) == ('READY_FOR_REVIEW', 'change_request', True, 'SETTLED')
-        assert row['evidence']['kind'] == 'shot_fix' and row['evidence']['billing'] == 'settled'
+        # the owner, 2026-11-29: in measure mode the apply is free to the customer; the reservation still settles so the build's
+        # real provider cost is on record (billing 'measure_only', charged 0, the cost and whether it was measured)
+        ev = row['evidence']
+        assert ev['kind'] == 'shot_fix' and (ev['billing'], ev['customer_charged_usd']) == ('measure_only', '0')
+        assert ev['provider_cost_usd'] == ev['provider_spend_usd'] and ev['cost_measured'] is True and ev['cost_basis'] == WT.SPEND_BASIS
+        assert _reserved_credits(applied) == 0
         # rejected by our own gates: not billed, the reservation given back, the customer reads words (no text of ours)
         rejected = _a_stored_fix_applied(a, png(1720, 1000))
         assert _real_job(rejected, passed=False) == 'FAILED'
@@ -642,3 +656,52 @@ def test_the_refusals_of_the_screenshot_routes_are_worded_for_the_customer_in_ea
         assert stale.status_code == 409 and stale.json()['detail'] == {'error': 'shot_fix_not_found', 'message': SF.sentence('fix_not_found', lang)}
     gone = a.shot(version_id=b.version)
     assert gone.status_code == 404 and gone.json()['detail'] == {'error': 'version_not_found', 'message': SF.sentence('version_not_found', 'he')}
+
+
+# ------------------------------------------------------------------- the owner, 2026-11-29: measure mode, the apply is free
+
+def test_a_screenshot_fix_apply_takes_no_credits_in_measure_mode_and_its_cost_is_recorded(world):
+    """The click on 'apply fix' is admitted with 0 credits and the customer's credit counter does not move, through the real route
+    and the real worker; the reservation still settles with the build's real cost, written on the reservation and on the evidence."""
+    a = Customer('erin')
+    before = _credits_used(a.account_id)
+    with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'on', 'OMNI_SHOT_FIX_BILLING': 'measure_only'}):
+        applied = _a_stored_fix_applied(a, png(1740, 1000))
+        assert _reserved_credits(applied) == 0 and _credits_used(a.account_id) == before
+        assert _real_job(applied) == 'READY_FOR_REVIEW'
+    row = _row(applied)
+    assert (row['reservation'], row['evidence']['billing'], row['evidence']['customer_charged_usd']) == ('SETTLED', 'measure_only', '0')
+    assert _credits_used(a.account_id) == before                              # settled, and the customer was never charged
+    (cost,) = _sql('SELECT actual_provider_cost_usd FROM credit_reservations WHERE build_id = %s', (applied,))
+    from decimal import Decimal
+    assert cost[0] is not None and Decimal(cost[0]) == Decimal(row['evidence']['provider_cost_usd'])   # the same cost, on both records
+
+
+def test_every_other_modification_keeps_its_credits_and_still_settles(world):
+    """Not a screenshot fix: the price is reserved as before (the route default, 30), and a billable one settles as before. The
+    billing flag is never read for it: an unknown value does not touch an ordinary modification."""
+    from decimal import Decimal
+    from omni_prod import worker_tasks as WT
+    a = Customer('finn')
+    before = _credits_used(a.account_id)
+    with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'on', 'OMNI_SHOT_FIX_BILLING': 'not-a-mode'}):
+        r = a.browser.post(f'/api/v28/projects/{a.project}/versions/{a.version}/modifications', json={'followup': 'make the title bigger'})
+    assert r.status_code == 202, r.text[:300]
+    mod = r.json()['modification_id']
+    assert _reserved_credits(mod) == IA._MODIFICATION_CREDITS == 30
+    assert _credits_used(a.account_id) == before + 30
+    assert WT.resolve_modification_billing(IA._v28.subscriptions, modification_id=mod, billable=True, spent=Decimal('0.01'),
+                                           external_calls=1) == 'settled'
+    assert _row(mod)['reservation'] == 'SETTLED' and _credits_used(a.account_id) == before + 30
+
+
+def test_an_unknown_billing_value_still_raises_on_the_apply(world):
+    a = Customer('gina')
+    with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX': 'on'}):
+        with mock.patch.object(SF, 'reader_for', lambda *args, **kw: Reader(FIX_ANSWER)):
+            fix = a.shot(data=png(1750, 1000), width=390).json()['messages'][-1]['actions'][0]
+        with mock.patch.dict(os.environ, {'OMNI_SHOT_FIX_BILLING': 'per_credit'}):
+            with pytest.raises(ValueError, match='OMNI_SHOT_FIX_BILLING'):
+                a.browser.post(f'/api/v28/projects/{a.project}/versions/{fix["version_id"]}/modifications',
+                               json={'followup': 'תיקון לפי הצילום', 'shot_fix': fix['fingerprint']})
+    assert _sql('SELECT count(*) FROM credit_reservations WHERE project_id = %s', (a.key,))[0][0] == 0   # nothing was reserved
