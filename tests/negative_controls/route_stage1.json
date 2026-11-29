@@ -363,8 +363,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if not (agent.enabled() and SC.library_on(account_id) and d.is_website(row.brief)):\n            return []",
-     "new": "        return []\n        if not (agent.enabled() and SC.library_on(account_id) and d.is_website(row.brief)):\n            return []"
+     "old": "        if not (agent.enabled() and SC.library_on(agent.current_account()) and d.is_website(row.brief)):\n            return []",
+     "new": "        return []\n        if not (agent.enabled() and SC.library_on(agent.current_account()) and d.is_website(row.brief)):\n            return []"
     }
    ],
    "targets": [

@@ -720,20 +720,20 @@ class ConversationSupervisor:
         return again + [intro, open_qs[0].question]
 
     @staticmethod
-    def _main_phone_note(row, lang, account_id=None) -> list[str]:
+    def _main_phone_note(row, lang) -> list[str]:
         """Review I5: when several phones were written and none was chosen as the main one, the call button takes the
         first one written -- said in the spec the customer approves, never only in the build."""
         from .. import discovery as d
         from .. import site_content as SC
         from ..intake import conversation_agent as agent
-        if not (agent.enabled() and SC.library_on(account_id) and d.is_website(row.brief)):
+        if not (agent.enabled() and SC.library_on(agent.current_account()) and d.is_website(row.brief)):
             return []
         first = (agent.phone_main_unclear(d.customer_text(row.brief)) or [None])[0]
         if not first:
             return []
         return [agent.PHONE_MAIN_NOTE[lang if lang in agent.PHONE_MAIN_NOTE else 'en'].format(phone=first['span'])]
 
-    def _gate1(self, turn, row, lang, project_id=None, account_id=None):
+    def _gate1(self, turn, row, lang, project_id=None):
         """Step 1 of 2: the spec + the cost range, and the approve-spec control. No plan exists here."""
         held = self._open_question_instead_of_gate1(turn, row, lang, project_id)
         if held is not None:
@@ -785,7 +785,7 @@ class ConversationSupervisor:
             turn.interpretation = {**(turn.interpretation or {}),
                                    'notices': notices + [{'kind': 'outline_cut', 'message': m} for m in outline_said]}
         return [t['stage1'] + ' —', t['spec'].format(summary=summary or '—'), *excluded, *outline_said,
-                *canon['lines'], *self._main_phone_note(row, lang, account_id), AF.range_line(lang, lo, hi), t['gate1']]
+                *canon['lines'], *self._main_phone_note(row, lang), AF.range_line(lang, lo, hi), t['gate1']]
 
     def _plan(self, project_id, row):
         try:
@@ -885,7 +885,7 @@ class ConversationSupervisor:
             elif intent == 'approve' and row is not None and row.complete and not self._spec_ok(project_id, row) \
                     and self._feasibility(row).get('buildable'):
                 from ..intake import approval_flow as AF
-                turn.reply = ' '.join([AF.text(lang)['gate1_needed']] + self._gate1(turn, row, lang, None, account_id))
+                turn.reply = ' '.join([AF.text(lang)['gate1_needed']] + self._gate1(turn, row, lang))
             if intent == 'modify':
                 turn.actions.append({'type': 'confirm_modification', 'version_id': ctx.get('latest_version_id'),
                                      'request': message,
@@ -985,7 +985,7 @@ class ConversationSupervisor:
         # with no phone and no address) is approved only when the customer ticked the box that says so.
         if feasible and not canon_ack:
             if d.gate_canon(row.brief, lang)['status'] == 'CANON_INCOMPLETE':                # #335 (c)
-                turn.reply = ' '.join([T['canon_ack']] + self._gate1(turn, row, lang, None, account_id))
+                turn.reply = ' '.join([T['canon_ack']] + self._gate1(turn, row, lang))
                 return self._finish(project_id, account_id, turn, request_key)
         if feasible and canon_ack and d.missing_facts(row.brief)[0]:
             # Michael 2026-11-13: the tick is recorded -- exactly which facts the customer gave up. Only a recorded
@@ -1038,7 +1038,7 @@ class ConversationSupervisor:
                 turn.reply = T['blocked'] + ': ' + '; '.join(self._finding_message(f, lang, T) for f in blocked[:3])
             else:
                 held = self._open_question_instead_of_gate1(turn, row, lang) if current else None
-                turn.reply = ' '.join(held if held is not None else [t['stale']] + self._gate1(turn, row, lang, None, account_id))
+                turn.reply = ' '.join(held if held is not None else [t['stale']] + self._gate1(turn, row, lang))
             return self._finish(project_id, account_id, turn, request_key)
 
         contract = C.build(row.brief)
@@ -1175,7 +1175,7 @@ class ConversationSupervisor:
         if row is None:
             parts.append(T['describe'])
         elif row.complete and self._feasibility(row).get('buildable'):
-            parts += self._gate1(turn, row, lang, None, account_id)
+            parts += self._gate1(turn, row, lang)
         else:
             parts.append(T['continue'])
         turn.reply = ' '.join(parts)
@@ -1200,7 +1200,7 @@ class ConversationSupervisor:
         parts = [T['discarded']]
         if row is not None and row.complete and self._feasibility(row).get('buildable') \
                 and not MR.pending_drafts(self._messages(project_id)):
-            parts += self._gate1(turn, row, lang, None, account_id)
+            parts += self._gate1(turn, row, lang)
         turn.reply = ' '.join(parts)
         return self._finish(project_id, account_id, turn, request_key)
 
@@ -1611,7 +1611,7 @@ class ConversationSupervisor:
                     turn.actions.append({'type': 'show_plan', 'brief_revision': row.revision})
                 else:                                      # gate 1: the spec and the range; no plan yet
                     unpriced = self._unpriced_gate(project_id, account_id, row, lang, turn)   # 77
-                    parts.extend(unpriced if unpriced else self._gate1(turn, row, lang, project_id, account_id))
+                    parts.extend(unpriced if unpriced else self._gate1(turn, row, lang, project_id))
             else:
                 blocked = [f for f in feas.get('findings', []) if f['outcome'] in (F.BLOCKED, F.UNSUPPORTED, F.UNKNOWN)]
                 turn.blocked = [f['item'] for f in blocked]

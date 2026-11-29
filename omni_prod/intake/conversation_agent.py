@@ -99,6 +99,11 @@ def for_account(account_id):
     return _ACCOUNT.set(str(account_id) if account_id else None)
 
 
+def current_account() -> str | None:
+    """The account of the turn being answered (for_account), or None outside a turn."""
+    return _ACCOUNT.get()
+
+
 def release(token) -> None:
     _ACCOUNT.reset(token)
 
