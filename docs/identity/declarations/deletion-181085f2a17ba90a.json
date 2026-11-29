@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/shot_fix_pg_124.json",
+ "deleted_sha256": "74ef1de10689fbb48daceb48faa3af2b7014c612277146f01bb6b8c0788da1d3",
+ "reason": "NC8's search text and its mutation copy the retried-upload line of the shot upload route; that line now passes founder=_founder(account.id) (#565 requires it). The old text no longer exists in investor_app.py, so the two lines of the spec are re-pointed. The mutation is the same: the guard becomes 'if False'. Nothing else of the spec changes.",
+ "pr": "565",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
