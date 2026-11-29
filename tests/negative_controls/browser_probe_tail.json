@@ -224,8 +224,8 @@
    "mutations": [
     {
      "file": "omni_prod/browser_probe.py",
-     "old": ", 'blocked': probe.get('blocked')}",
-     "new": "}"
+     "old": "        if probe.get('blocked') is not None:                  # only when the probe reported it: the old record shape stands\n            self.last_probe['blocked'] = probe['blocked']\n",
+     "new": ""
     }
    ],
    "targets": [

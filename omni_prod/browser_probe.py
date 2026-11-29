@@ -354,7 +354,9 @@ class BrowserFlowExecutor:
             return no_checks(BROWSER_FAILURE_ID, 'neither the page nor any form was observed on "/"', report.build_log)
         blocking = [f for f in probe.get('findings', []) if f.get('kind') in BLOCKING]
         self.last_probe = {'status': 'failed' if blocking else 'passed', 'forms': len(probe.get('forms', [])),
-                           'findings': probe.get('findings', []), 'blocked': probe.get('blocked')}
+                           'findings': probe.get('findings', [])}
+        if probe.get('blocked') is not None:                  # only when the probe reported it: the old record shape stands
+            self.last_probe['blocked'] = probe['blocked']
         if not blocking:
             return report
         message = 'the product misbehaves in a real browser: ' + '; '.join(f['message'] for f in blocking[:4])
