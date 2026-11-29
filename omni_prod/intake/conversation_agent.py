@@ -28,10 +28,14 @@ MAX_QUESTION_CHARS = 400
 # conversation (about 390 messages at that conversation's measured cost) and the daily budget, which pauses until the
 # next day and closes nothing. None = no cap (budget.Caps.project_turns).
 MAX_TURNS = None
-# ... and at most $0.15 per conversation: the agent's own cap, never above the global OMNI_INTAKE_MODEL_BUDGET_USD (it is
-# the smaller of the two), so raising the global cap for other accounts never raises the agent's (D10 review).
+# ... and at most $0.50 per conversation (was $0.15): the agent's own cap, never above the global OMNI_INTAKE_MODEL_BUDGET_USD
+# (it is the smaller of the two, so the global value must be at least this one for the agent to get all of it), and
+# raising the global cap for other accounts never raises the agent's (D10 review).
+# The owner, 2026-11-29 ~19:22Z, asked whether to raise it from $0.15 to $0.50 so that late turns on a huge spec are not
+# refused (a 20,000-character Hebrew message is quoted at $0.145 on its own turn, $0.163 with the context), verbatim:
+# "Raise to $0.50".
 from decimal import Decimal as _D
-MAX_COST_USD = _D('0.15')
+MAX_COST_USD = _D('0.50')
 # The owner, 2026-11-18: Sonnet for the conversation agent in production only; decision 10 (2026-11-17): when it is not
 # available, the regular model, never below 70. On Venice that is an ordered list -- the first model Venice offers
 # within the ceiling wins, chosen before any request (a reservation is one call, so this is not a second call). Both are

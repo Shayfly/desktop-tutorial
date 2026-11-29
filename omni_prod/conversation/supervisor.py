@@ -260,7 +260,8 @@ _TXT = {
            'content_saved': 'שמרתי את התוכן שכתבתם בסיכום הפרויקט, בדיוק כפי שנכתב. האישור הקודם בוטל — צריך לאשר את הגרסה המעודכנת.',
            'ready_again': 'התוכנית מעודכנת ומוכנה. כדי להתחיל לבנות לחצו על "' + AF.APPROVE_BUTTON['he'] + '" — שום חיוב לא מתחיל לפני האישור.',
            'ready': 'יש לי תמונה מלאה. הכנתי תוכנית עבודה — אפשר לעבור עליה ולאשר. שום בנייה ושום חיוב לא מתחילים לפני אישור.',
-           'blocked': 'יש דרישה שאי אפשר לבנות כרגע', 'nothing': 'לא זיהיתי פרטים חדשים. ספרו לי עוד על מה שתרצו, או שאלו "מה חסר?".',
+           'blocked': 'יש דרישה שאי אפשר לבנות כרגע', 'too_long': 'ההודעה ארוכה מדי: {n:,} תווים, והמקסימום כרגע הוא {limit:,}. ההודעה לא נשמרה ולא נשלחה לשום מודל. אפשר לשלוח את המפרט בכמה הודעות, כל אחת עד {limit:,} תווים, ואני אחבר אותן לבקשה אחת.',
+           'nothing': 'לא זיהיתי פרטים חדשים. ספרו לי עוד על מה שתרצו, או שאלו "מה חסר?".',
            # owner 2026-11-18: an overrun stops the conversation and does not crash it -- said as it is, with the way on
            'limit_budget': 'הגענו לתקרת העלות של השיחה עם הסוכן, ולכן הוא לא ממשיך בשיחה החופשית. מה שכתבתם נשמר.',
            'limit_turns': 'הגענו למספר התורות המרבי של השיחה עם הסוכן, ולכן הוא לא ממשיך בשיחה החופשית. מה שכתבתם נשמר.',
@@ -327,7 +328,8 @@ _TXT = {
            'content_saved': 'I saved the content you wrote in the project summary, exactly as written. Any earlier approval is cancelled; please approve the updated version.',
            'ready_again': 'The plan is up to date. To start, press "' + AF.APPROVE_BUTTON['en'] + '"; nothing is charged before you approve.',
            'ready': 'I have the full picture and prepared a work plan you can review and approve. Nothing is built or charged before you approve.',
-           'blocked': 'Something you asked for cannot be built right now', 'nothing': 'I did not spot new details. Tell me more, or ask "what is missing?".',
+           'blocked': 'Something you asked for cannot be built right now', 'too_long': 'The message is too long: {n:,} characters, and the limit for now is {limit:,}. It was not saved and not sent to any model. Send the spec in several messages of up to {limit:,} characters each; I will join them into one request.',
+           'nothing': 'I did not spot new details. Tell me more, or ask "what is missing?".',
            'limit_budget': 'This conversation reached its cost limit, so the assistant stops the open conversation here. What you wrote is saved.',
            'limit_turns': 'This conversation reached its maximum number of turns, so the assistant stops the open conversation here. What you wrote is saved.',
            'limit_daily': 'The assistant reached its daily usage limit and will answer again later. What you wrote is saved.',
@@ -840,7 +842,16 @@ class ConversationSupervisor:
     def _turn(self, *, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
               request_key: str | None = None, lang: str | None = None, attachments: list | None = None,
               reading: dict | None = None) -> Turn:
-        message = (message or '').strip()[:MAX_MESSAGE_CHARS]
+        message = (message or '').strip()
+        # a message the store cannot keep whole is refused in words, never cut and never left to a database error: the
+        # PostgreSQL column takes 8,000 characters until its migration is approved (store.DB_CONTENT_MAX)
+        limit = min(MAX_MESSAGE_CHARS, getattr(self.store, 'max_message_chars', MAX_MESSAGE_CHARS))
+        if len(message) > limit:
+            lang = lang or language_of(message[:2000])
+            import logging
+            logging.getLogger(__name__).warning('MESSAGE_TOO_LONG project=%s chars=%s limit=%s', project_id, len(message), limit)
+            return Turn('too_long', lang, _TXT['he' if lang == 'he' else 'en']['too_long'].format(n=len(message), limit=limit))
+        message = message[:MAX_MESSAGE_CHARS]
         lang = lang or language_of(message or 'שלום')
         T = _TXT['he' if lang == 'he' else 'en']
         ctx = self.context(project_id) or {}

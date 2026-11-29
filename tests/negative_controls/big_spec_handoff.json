@@ -19,6 +19,7 @@
    ],
    "expect_failed": [
     "test_every_section_reaches_the_model_the_brief_and_the_build_prompt_whole",
+    "test_the_end_of_a_message_at_the_limit_is_not_cut_anywhere",
     "test_the_store_keeps_a_message_as_long_as_the_conversation_accepts"
    ]
   },
@@ -46,8 +47,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "message = (message or '').strip()[:MAX_MESSAGE_CHARS]",
-     "new": "message = (message or '').strip()[:8000]  # NEGATIVE CONTROL"
+     "old": "        message = message[:MAX_MESSAGE_CHARS]\n",
+     "new": "        message = message[:8000]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -73,6 +74,40 @@
    ],
    "expect_failed": [
     "test_a_later_turn_still_sees_the_rules_of_the_brief"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a message longer than the store keeps is no longer refused in words (a database error, or a silent cut)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if len(message) > limit:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_big_spec_handoff.py"
+   ],
+   "expect_failed": [
+    "test_a_message_the_store_cannot_keep_is_refused_in_words_before_any_store_or_model"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the PostgreSQL store claims 20,000 characters while its column takes 8,000",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/store.py",
+     "old": "class PostgresConversationStore:\n    max_message_chars = DB_CONTENT_MAX\n",
+     "new": "class PostgresConversationStore:\n    max_message_chars = MESSAGE_CONTENT_MAX  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_big_spec_handoff.py"
+   ],
+   "expect_failed": [
+    "test_the_postgres_store_takes_what_its_column_takes_and_no_more"
    ]
   }
  ]

@@ -146,6 +146,40 @@ class ABigSpecSurvivesTheHandoff(unittest.TestCase):
         self.assertIn(KEYS['cancel 4 hours'], user)
         self.assertIn(KEYS['no doctor approval, no booking'].split(',')[0], user)
 
+    def test_the_postgres_store_takes_what_its_column_takes_and_no_more(self):
+        import re
+        from pathlib import Path
+        from omni_prod.conversation import store as S
+        sql = (Path(__file__).resolve().parent.parent / 'infra' / 'postgres' / '036_intelligence_plane.sql').read_text(encoding='utf-8')
+        check = re.search(r'content\s+TEXT NOT NULL CHECK \(length\(content\) <= (\d+)\)', sql)
+        self.assertIsNotNone(check)
+        self.assertEqual(S.PostgresConversationStore.max_message_chars, int(check.group(1)))   # until the migration is approved
+        self.assertEqual(S.DB_CONTENT_MAX, 8000)
+
+    def test_a_message_the_store_cannot_keep_is_refused_in_words_before_any_store_or_model(self):
+        from omni_prod.conversation import store as S
+
+        class EightThousand(S.MemoryConversationStore):
+            max_message_chars = S.DB_CONTENT_MAX            # what the PostgreSQL column takes today
+        venice = Said(models('claude-sonnet-5-5', 'openai-gpt-6-luna'))
+        q = R.agent_quote(TheRehearsalMeasuresTheAgent.PROD)
+        real = V.VeniceIntakeGateway
+        with mock.patch.dict(os.environ, {**KEY, 'OMNI_INTAKE_AGENT': '1'}), \
+                mock.patch.object(V, 'VeniceIntakeGateway', lambda qq, **kw: real(qq, env=KEY, transport=venice, **kw)):
+            gateway = W.build_gateway(Decimal('0.15'), tuple(q['allowed_models']), quote=q)
+            sup = R._Supervisor(ModelInterpreter(gateway))
+            sup.store = EightThousand()
+            long = sup.turn(project_id='y', account_id='a', message=('א' * 8001), lang='he')
+            self.assertEqual(long.intent, 'too_long')
+            self.assertIn('ההודעה ארוכה מדי', long.reply)
+            self.assertIn('8,001', long.reply)
+            self.assertIn('8,000', long.reply)
+            self.assertEqual(sup.store.messages_for('y'), [])           # nothing stored
+            self.assertEqual(venice.calls, [])                          # no model, no spend
+            self.assertIsNone(sup.briefs.latest('y'))
+            ok = sup.turn(project_id='y2', account_id='a', message=BRIEF[:2500], lang='he')   # under the limit: answered
+            self.assertNotEqual(ok.intent, 'too_long')
+
     def test_the_model_is_sonnet_and_the_quote_names_the_limit_message(self):
         _, venice = converse(DOUBLE)
         self.assertEqual(venice.sent_model, ['claude-sonnet-5-5'])

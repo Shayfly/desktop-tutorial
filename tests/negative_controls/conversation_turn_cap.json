@@ -194,6 +194,24 @@
    "expect_failed": [
     "test_a_conversation_closed_at_the_old_turn_cap_is_open_again"
    ]
+  },
+  {
+   "id": "NC12",
+   "what": "the agent's own cap goes back to $0.15 (owner 2026-11-29: $0.50)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "MAX_COST_USD = _D('0.50')",
+     "new": "MAX_COST_USD = _D('0.15')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_turn_cap.py"
+   ],
+   "expect_failed": [
+    "test_the_agent_account_has_no_turn_cap",
+    "test_the_agent_cost_cap_never_follows_a_raised_global_cap"
+   ]
   }
  ]
 }

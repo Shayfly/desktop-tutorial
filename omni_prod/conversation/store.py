@@ -22,6 +22,10 @@ REQUIRED_TABLES = ('intake_messages', 'execution_plans', 'provider_health')
 # It was cut to 8,000 characters here, silently, so a longer brief was stored cut and then carried a second time, whole,
 # into the request (supervisor._request_text) -- found 2026-11-29 by the hand-off test.
 MESSAGE_CONTENT_MAX = 20000
+# What the PostgreSQL column takes today: CHECK (length(content) <= 8000) in migration 036. The migration that relaxes it
+# to MESSAGE_CONTENT_MAX is NOT approved (owner, 2026-11-29: no answer yet), so until it is applied the supervisor refuses a
+# longer customer message in words (supervisor._turn) instead of letting the database raise. Raise this with that migration.
+DB_CONTENT_MAX = 8000
 
 class StorageNotReady(RuntimeError):
     """The database does not have the conversation tables (migration 036)."""
@@ -53,6 +57,8 @@ def _gate_suffix(plan) -> str:
 
 
 class MemoryConversationStore:
+    max_message_chars = MESSAGE_CONTENT_MAX
+
     def __init__(self):
         self.messages: list[dict] = []
         self.plans: dict[tuple[str, str], dict] = {}
@@ -106,6 +112,8 @@ class MemoryConversationStore:
 
 
 class PostgresConversationStore:
+    max_message_chars = DB_CONTENT_MAX
+
     def __init__(self, pool):
         self.pool = pool
 
@@ -141,7 +149,7 @@ class PostgresConversationStore:
             f'interpreter, cost_usd, request_key{extra_cols}) VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s'
             f'{", %s, %s" if extra_cols else ""}) '
             f'ON CONFLICT (project_id, request_key, role) WHERE request_key IS NOT NULL DO NOTHING RETURNING {self._MSG}',
-            (project_id, account_id, role, content[:MESSAGE_CONTENT_MAX], brief_revision, json.dumps(interpretation or {}, default=str),
+            (project_id, account_id, role, content[:self.max_message_chars], brief_revision, json.dumps(interpretation or {}, default=str),
              interpreter, cost_usd, request_key) + extra_vals).fetchone()
         if r is None:
             r = conn.execute(f'SELECT {self._MSG} FROM intake_messages WHERE project_id = %s AND request_key = %s AND role = %s',
