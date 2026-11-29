@@ -291,7 +291,6 @@ BLOCKING = ('page_error', 'dead_form', 'feedback_disappears', 'server_error')
 TAIL_LINES = 40           # the probe's own last lines kept in the evidence (stdout and stderr each)
 TAIL_LINE_CHARS = 300
 TAIL_INPUT_CHARS = 8192   # cut BEFORE redaction: its patterns are regexes, and a megabyte of output is a ReDoS input
-MESSAGE_TAIL_CHARS = 260  # what fits in the failure message (the layer cuts messages at 600 characters)
 
 
 def _tail(text: str, lines: int = TAIL_LINES) -> str:
@@ -311,11 +310,11 @@ def probe_diagnostics(result: dict, seconds: float, timeout) -> dict:
 
 
 def _why(base: str, d: dict) -> str:
-    """`base` plus the diagnostics, short enough for the failure message."""
+    """`base` plus the exit code and the limit. Stable on purpose: the message is part of the failure signature
+    (autonomous_core.failure_signature; build incidents group by it), so it never holds the output tail (pids, times,
+    paths differ per run). The tail is in the evidence and in last_probe."""
     limit = f", limit {d['timeout_seconds']}s" if d.get('timeout_seconds') is not None else ''
-    last = (d['stderr_tail'] or d['stdout_tail']).splitlines()
-    return (f"{base} (exit {d.get('returncode')}{limit}; last output: "
-            + ' | '.join(last[-3:])[-MESSAGE_TAIL_CHARS:] + ')')
+    return f"{base} (exit {d.get('returncode')}{limit}; output tail in the evidence)"
 
 
 def _unverified_with(why: str, d: dict, build_log: str) -> ExecutionReport:

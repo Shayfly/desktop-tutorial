@@ -7,19 +7,20 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the failure message no longer carries the probe own last output (back to the bare \"no result\" plus the build log)",
+   "what": "the output tail is back in the failure message of an exited-N / malformed result: the message differs per run, so the failure signature (and build incidents grouped by it) never match (review of #587)",
    "mutations": [
     {
      "file": "omni_prod/browser_probe.py",
-     "old": "+ ' | '.join(last[-3:])[-MESSAGE_TAIL_CHARS:] + ')')",
-     "new": "+ ')')"
+     "old": "    return f\"{base} (exit {d.get('returncode')}{limit}; output tail in the evidence)\"",
+     "new": "    return f\"{base} (exit {d.get('returncode')}{limit}; last output: \" + ' | '.join((d['stderr_tail'] or d['stdout_tail']).splitlines()[-3:]) + ')'  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_browser_probe_diagnostics.py::TheFailureCarriesTheProbesOwnOutput"
    ],
    "expect_failed": [
-    "test_a_failed_process_and_a_malformed_result_carry_it_too"
+    "test_a_failed_process_and_a_malformed_result_carry_it_too",
+    "test_the_signature_is_equal_across_runs_with_different_stderr"
    ]
   },
   {
@@ -38,7 +39,8 @@
    "expect_failed": [
     "test_a_failed_process_and_a_malformed_result_carry_it_too",
     "test_no_result_names_the_exit_code_the_time_and_the_last_stderr_line",
-    "test_the_evidence_keeps_the_last_40_lines_of_stderr_and_of_stdout"
+    "test_the_evidence_keeps_the_last_40_lines_of_stderr_and_of_stdout",
+    "test_the_signature_is_equal_across_runs_with_different_stderr"
    ]
   },
   {

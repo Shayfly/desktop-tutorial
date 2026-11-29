@@ -89,13 +89,31 @@ class TheFailureCarriesTheProbesOwnOutput(unittest.TestCase):
         good = 'OMNI_BROWSER_PROBE ' + json.dumps({'findings': [], 'forms': []})
         ex, report, f = _run({'returncode': 7, 'stdout': good, 'stderr': 'chromium crashed: SIGSEGV\n'})
         self.assertIn('the probe exited 7', f.message)
-        self.assertIn('chromium crashed: SIGSEGV', f.message)
+        # moved from the message to the evidence (review of #587): the message is part of the failure signature
+        self.assertNotIn('chromium crashed', f.message)
         self.assertIn('chromium crashed: SIGSEGV', f.evidence)
         ex, report, f = _run({'returncode': 0, 'stdout': 'OMNI_BROWSER_PROBE ' + json.dumps({'forms': 1}),
                               'stderr': 'warning: odd\n'})
         self.assertIn('malformed probe result', f.message)
+        self.assertNotIn('warning: odd', f.message)
         self.assertIn('warning: odd', f.evidence)
         self.assertEqual(ex.last_probe['status'], 'unavailable')
+
+    def test_the_signature_is_equal_across_runs_with_different_stderr(self):
+        # review of #587: the tail in the message made every run a new failure signature, so build incidents never grouped
+        from omni_prod.autonomous_core import AutonomousProductEngine
+        failure_signature = AutonomousProductEngine.failure_signature
+        good = 'OMNI_BROWSER_PROBE ' + json.dumps({'findings': [], 'forms': []})
+        bad = 'OMNI_BROWSER_PROBE ' + json.dumps({'forms': 1})
+        for first, second in (({'returncode': 7, 'stdout': good, 'stderr': 'pid 111\n'},
+                               {'returncode': 7, 'stdout': good, 'stderr': 'pid 222\n'}),
+                              ({'returncode': 0, 'stdout': bad, 'stderr': 'pid 111\n'},
+                               {'returncode': 0, 'stdout': bad, 'stderr': 'pid 222\n'})):
+            _, r1, f1 = _run(first)
+            _, r2, f2 = _run(second)
+            self.assertEqual(failure_signature(r1), failure_signature(r2))
+            self.assertIn('pid 111', f1.evidence)
+            self.assertIn('pid 222', f2.evidence)
 
     def test_it_is_still_never_a_pass(self):
         for result in ({'returncode': 1, 'stdout': '', 'stderr': TRACEBACK}, {'returncode': 0, 'stdout': 'x', 'stderr': ''}):
