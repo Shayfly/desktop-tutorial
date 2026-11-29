@@ -1947,6 +1947,12 @@ def execute_live_build_job(build_id: str) -> None:
                 recorder.finish(status=row[0] if row else 'failed', evidence=row[1] if row else None)
             except Exception:
                 logging.getLogger(__name__).warning('agent recorder finish failed for %s', build_id, exc_info=True)
+        if not stale:
+            try:        # warehouse 156: a FAILED build leaves an incident (OMNI_BUILD_INCIDENTS off = nothing at all)
+                from .build_incidents import PostgresIncidentStore, report_failed_build
+                report_failed_build(build_id, PostgresIncidentStore(_v28_pool))
+            except Exception:
+                logging.getLogger(__name__).error('BUILD_INCIDENT_FAILED build=%s', build_id, exc_info=True)
 
 
 def execution_plan_binding(pool, build_id: str) -> dict | None:
