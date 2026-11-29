@@ -185,10 +185,29 @@ class Results(unittest.TestCase):
         self.assertEqual(inc, {'state': 'recorded', 'record': {'signature': 'abc'}})
         self.assertEqual(calls, [('mode', 'record'), ('record', 'x_y')])
 
+    def test_a_failure_is_recorded_through_the_real_build_incidents_with_personal_data_scrubbed(self):
+        r = N.result_from_output('web_app', 1, out(ready_report(
+            outcome='failed', error_code='browser_unverified', error='BROWSER_UNVERIFIED for a@b.co',
+            failure_taxonomy=[{'layer': 'browser', 'round_index': 1}])), 1, '1')
+        inc = N.record_incident(r)                               # the real omni_prod.build_incidents (PR #585, on main)
+        self.assertEqual(inc['state'], 'recorded')
+        self.assertEqual((inc['record']['error_code'], inc['record']['gate'], inc['record']['issue']),
+                         ('browser_unverified', 'browser', None))
+        self.assertNotIn('a@b.co', json.dumps(inc['record']))
+
     def test_without_build_incidents_on_the_commit_it_says_so(self):
+        import omni_prod
         from unittest import mock
-        with mock.patch.dict(sys.modules, {'omni_prod.build_incidents': None}):       # None = the import fails
-            inc = N.record_incident({'build_id': 'b', 'error_code': 'x', 'message': 'm'})
+        had = hasattr(omni_prod, 'build_incidents')
+        saved = getattr(omni_prod, 'build_incidents', None)
+        if had:
+            del omni_prod.build_incidents                      # the import statement checks the package attribute first
+        try:
+            with mock.patch.dict(sys.modules, {'omni_prod.build_incidents': None}):       # None = the import fails
+                inc = N.record_incident({'build_id': 'b', 'error_code': 'x', 'message': 'm'})
+        finally:
+            if had:
+                omni_prod.build_incidents = saved
         self.assertEqual(inc['state'], 'not_recorded')
         self.assertIn('#585', inc['reason'])
 

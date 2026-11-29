@@ -1,9 +1,9 @@
 # 2026-11-29 — Nightly self-test (Claude Code; branch `claude/nightly-selftest`)
 
 - **Owner decision (2026-11-29):** "no Sentry. Instead, an automatic self-test" -- once a day, ~6 real builds, one per output type, up to ~$12/day, the $2 per-build cap stays (DECISIONS.md).
-- **Implemented and verified locally (no paid run was dispatched):** `omni_prod/nightly_selftest.py`, `omni_prod/selftest_briefs.json`, job `nightly-selftest` in `golden-rehearsal.yml` (01:23 UTC), `tests/test_nightly_selftest.py` (37 tests), `tests/negative_controls/nightly_selftest.json` (10/10 PASS). The workflow step was run against a stubbed `docker` and a stubbed GitHub read: 6 builds, one failed, exit 1, one notice or error line per build.
+- **Implemented and verified locally (no paid run was dispatched):** `omni_prod/nightly_selftest.py`, `omni_prod/selftest_briefs.json`, job `nightly-selftest` in `golden-rehearsal.yml` (01:23 UTC), `tests/test_nightly_selftest.py` (38 tests), `tests/negative_controls/nightly_selftest.json` (10/10 PASS). The workflow step was run against a stubbed `docker` and a stubbed GitHub read: 6 builds, one failed, exit 1, one notice or error line per build.
 - **Awaiting external live verification:** the first scheduled run on the worker host (needs python3 or the slim image, `actions: read`, the deployed worker image).
-- **Not implemented:** opening issues for failures (warehouse 156), the dead-worker alert (121, already built), game/media/mobile outputs (the registry says unsupported). Depends on PR #585 (`build_incidents`) for the incident record; without it the result says `not_recorded`.
+- **Not implemented:** opening issues for failures (warehouse 156), the dead-worker alert (121, already built), game/media/mobile outputs (the registry says unsupported). Failures are recorded through `omni_prod.build_incidents.build_record` (PR #585, on main since the merge of 2026-11-29; record mode, no issue); on a commit without that module the result says `not_recorded`.
 
 # 2026-11-28 — The customer's channels with icons, warehouse 155 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh155`, PR #582; flag `OMNI_SITE_CHANNELS` off)
 
