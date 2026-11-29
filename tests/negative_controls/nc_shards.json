@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "scripts/run_negative_controls.py",
-     "old": "    for i in sorted(range(len(loaded)), key=lambda i: (-work(loaded[i][1]), loaded[i][0].name)):\n",
-     "new": "    for i in sorted(range(len(loaded) - 1), key=lambda i: (-work(loaded[i][1]), loaded[i][0].name)):  # NEGATIVE CONTROL\n"
+     "old": "    for i in sorted(range(len(loaded)), key=lambda i: (-weight[i], loaded[i][0].name)):\n",
+     "new": "    for i in sorted(range(len(loaded) - 1), key=lambda i: (-weight[i], loaded[i][0].name)):  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -174,6 +174,76 @@
    ],
    "expect_failed": [
     "test_every_spec_of_the_repository_is_in_exactly_one_shard"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "shards are balanced by the number of controls again (the weights ignore the measured seconds): shard 2 of 4 takes 17.5 minutes",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    weight = [cost(p, spec, costs) for p, spec in loaded]\n",
+     "new": "    weight = [work(spec) for p, spec in loaded]  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_every_spec_of_the_repository_is_in_exactly_one_shard",
+    "test_the_four_shards_of_ci_take_the_same_time_within_ten_percent"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a cost that is zero, negative or not a number is accepted",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    if bad:\n        raise ValueError(f'{COSTS_FILE.name}",
+     "new": "    if False:  # NEGATIVE CONTROL\n        raise ValueError(f'{COSTS_FILE.name}"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_that_is_not_a_positive_number_raises"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a cost of NaN or Infinity is accepted (json reads both): the balance of every shard is then undefined",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": " or not math.isfinite(v) or v <= 0]",
+     "new": " or v <= 0]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_that_is_not_a_positive_number_raises"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the refresh script charges a spec its whole time since its own first line instead of the gap since the previous spec (specs counted twice)",
+   "mutations": [
+    {
+     "file": "scripts/nc_spec_costs_refresh.py",
+     "old": "max(last - prev, 0.0)",
+     "new": "max(last - _first, 0.0)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_cost_is_the_gap_between_the_last_lines_of_consecutive_specs",
+    "test_two_logs_add_up_and_a_shared_pr_is_split_between_its_files"
    ]
   }
  ]

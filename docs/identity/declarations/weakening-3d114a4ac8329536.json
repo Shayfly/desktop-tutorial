@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_click_flow.py",
+ "line_sha256": "78d974d1d952949510b2fd79253ed048e772166b5c243283068b4a1a698bd2e5",
+ "count": 1,
+ "reason": "Warehouse 148 (the owner, 2026-11-28: build everything): the real-browser classes of tests/test_click_flow.py skip where there is no local Chromium and Playwright, as tests/test_game_runtime.py and tests/test_visual_qa.py do: the general jobs install no Python playwright. The file is run by a job that has one, click-flow in .github/workflows/browser-python.yml, whose step \"No test may be skipped\" fails on any skipped test, and its seven browser-only controls run there with NC_ENV=browser (22 of 22 with it, 15 of 15 without). No check that ran before is skipped by this: the file is new. Line: skipUnless(HAVE_BROWSER) | Warehouse 148 (the owner, 2026-11-28: build everything): the real-browser classes of tests/test_click_flow.py skip where there is no local Chromium and Playwright, as tests/test_game_runtime.py and tests/test_visual_qa.py do: the general jobs install no Python playwright. The file is run by a job that has one, click-flow in .github/workflows/browser-python.yml, whose step \"No test may be skipped\" fails on any skipped test, and its seven browser-only controls run there with NC_ENV=browser (22 of 22 with it, 15 of 15 without). No check that ran before is skipped by this: the file is new. Line: skipIf(OMNI_M4_ACCEPTANCE_W_NESTED), the same nested-run guard as test_game_runtime | Warehouse 148 review fixes: the new real-browser test classes of tests/test_click_flow.py share one decorator, browser_case, which applies the same two skips as the first class (no local Ch",
+ "pr": "579",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
