@@ -28,13 +28,13 @@ on:
     - cron: '23 5 * * *'
   workflow_dispatch:
 
-permissions:
-  actions: read
-  contents: read
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  actions: read
+  contents: read
 
 jobs:
   resolve:
