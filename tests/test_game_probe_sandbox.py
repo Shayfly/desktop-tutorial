@@ -133,7 +133,9 @@ class TheGameIsPlayedInTheBrowserSandbox(unittest.TestCase):
         report = executor_over(runner([], answer=lambda p: {'returncode': 137, 'stdout': ok, 'stderr': ''})
                                ).execute(repository=repo, spec=spec())
         self.assertFalse(report.passed)
+        # the exit code is named: without it a machine with no browser also answers NOT_RUN and the test cannot tell the sandbox path
         self.assertIn('NOT_RUN', report.failures[0].message)
+        self.assertIn('exited 137', report.failures[0].message)
 
     def test_a_runner_that_cannot_be_reached_is_not_run(self):
         def down(req, timeout=None):
@@ -143,6 +145,7 @@ class TheGameIsPlayedInTheBrowserSandbox(unittest.TestCase):
         report = executor_over(down).execute(repository=repo, spec=spec())
         self.assertFalse(report.passed)
         self.assertIn('NOT_RUN', report.failures[0].message)
+        self.assertIn('browser sandbox', report.failures[0].message)    # not the host-browser message of a machine with no browser
 
 
 class TheWorkerHandsTheGameTheSandboxRunner(unittest.TestCase):
