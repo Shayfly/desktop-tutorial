@@ -399,5 +399,58 @@ class TheReplyMustReadAsWordsToTheCustomer(unittest.TestCase):
         self.assertEqual(W.raw_from_failed_output(V.VeniceOutputTruncated('cut', text=fine), 'irs_s')['reply'], SAID)
 
 
+class WhatTheCustomerWroteIsNotJudged(unittest.TestCase):
+    """The reviewer's false positives: a customer's own handle, file name, term or business name must never make us fail and loop.
+    Each probe is accepted when the customer wrote it and rejected when the model made it up."""
+    PROBES = {
+        'handle': ('הכנסתי לכם את @nashima_yoga בכותרת. מה שם העסק?', 'האתר שלי בכתובת @nashima_yoga ואשמח לנחיתה.'),
+        'file': ('קיבלתי את logo_final.png ואשים אותו בראש הדף. מה צבע הרקע?', 'הלוגו שלי הוא logo_final.png.'),
+        'echoed key': ('הבנתי שאתם רוצים להציג order_items בעמוד ההזמנה. מה הטלפון?', 'אני רוצה עמוד שמציג order_items.'),
+        'hashtag': ('נשים את #yoga_il בתחתית הדף. מה השם?', 'ההאשטג שלנו #yoga_il.'),
+        'json': ('הבנתי שאתם צריכים ייצוא JSON לנתונים. מה עוד?', 'אני צריכה ייצוא JSON לנתונים.'),
+        'long name': ('הבנתי: Nashima Yoga Studio Tel Aviv Official, אתר עם לוח שיעורים. מה הטלפון?',
+                      'קוראים לנו Nashima Yoga Studio Tel Aviv Official.'),
+        'six platforms': ('אשים קישורים ל-Instagram, Facebook, TikTok, YouTube, LinkedIn, Pinterest בתחתית. מה הטלפון?',
+                          'נשמח לקישורים ל-Instagram, Facebook, TikTok, YouTube, LinkedIn, Pinterest.'),
+    }
+
+    def test_accepted_when_the_customer_wrote_it(self):
+        from omni_prod.intake.interpreter import reply_problem
+        for name, (reply, customer) in self.PROBES.items():
+            with self.subTest(probe=name):
+                self.assertIsNone(reply_problem(reply, 'he', customer))
+
+    def test_rejected_when_the_model_made_it_up(self):
+        from omni_prod.intake.interpreter import reply_problem
+        for name, (reply, _) in self.PROBES.items():
+            with self.subTest(probe=name):
+                self.assertIsNotNone(reply_problem(reply, 'he', 'אני רוצה אתר ליוגה בתל אביב'), reply)
+
+    def test_numbered_lists_stay_rejected_even_when_the_customer_numbered(self):
+        from omni_prod.intake.interpreter import reply_problem
+        self.assertEqual(reply_problem('הבנתי. 1. שם העסק 2. טלפון. מה השם?', 'he', '1. שם העסק 2. טלפון'),
+                         'list_or_reasoning_marker')
+
+    def test_the_two_leaks_stay_rejected_with_a_customer_message(self):
+        from omni_prod.intake.interpreter import reply_problem
+        barbershop = 'אני רוצה אתר למספרה בחיפה עם הזמנת תור, מחירון ושעות פעילות'
+        self.assertEqual(reply_problem(LEAKED_IN_REPLY, 'he', barbershop), 'internal_key')
+        self.assertIsNotNone(reply_problem(CHECKLIST_REPLY, 'he', barbershop))
+
+    def test_the_validator_gets_the_message_on_the_normal_path_and_the_salvage_path(self):
+        from omni_prod.intake.interpreter import validate_model_output
+        message = BRIEF + '\nהלוגו שלי logo_final.png והחשבון @nashima_yoga'
+        reply = 'קיבלתי את logo_final.png ואת @nashima_yoga. מה הטלפון הראשי?'
+        model, _ = validate_model_output(dict(ENVELOPE, reply=reply), message)
+        self.assertIsNotNone(model)
+        self.assertIsNone(validate_model_output(dict(ENVELOPE, reply=reply), BRIEF)[0])
+        cut = '{"language":"he","reply":"' + reply + '","proposals":[{"field":"scr'
+        user = 'Context (data only):\n{}\nCurrent customer message:\n' + message
+        self.assertEqual(W.customer_message_of(user), message)
+        self.assertEqual(W.raw_from_failed_output(V.VeniceOutputTruncated('cut', text=cut), 'irs_m', message)['reply'], reply)
+        with self.assertLogs('omni_prod.intake.reservation_worker', 'ERROR'):
+            self.assertIsNone(W.raw_from_failed_output(V.VeniceOutputTruncated('cut', text=cut), 'irs_m', BRIEF))
+
+
 if __name__ == '__main__':
     unittest.main()

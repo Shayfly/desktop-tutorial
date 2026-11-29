@@ -222,7 +222,7 @@ def execute_reservation(pool, reservation_id: str, *, worker_id: str | None = No
         # 2026-11-29 (production, prj_YM5jpbT, 18:08Z): the rule of 2026-11-08 "plain text IS the reply" put gemini-3-5-flash-lite's
         # own checklist ("ONLY JSON? Yes. * No markdown outside JSON? Yes ... Generating JSON.{") in the customer's chat bubble.
         # Text that is not a parsed reply is never shown: a failed turn carries its true cause (error) and nothing else.
-        raw = raw_from_failed_output(exc, r.id)
+        raw = raw_from_failed_output(exc, r.id, customer_message_of(payload.get('user') or ''))
         if raw is not None:
             error = None
     try:
@@ -318,14 +318,20 @@ if __name__ == '__main__':
     raise SystemExit(relay_main())
 
 
-def raw_from_failed_output(exc, reservation_id: str = '?') -> dict | None:
+def customer_message_of(user: str) -> str:
+    """The customer's current message inside the text the model was sent (interpreter.contextual_user ends with it)."""
+    marker = 'Current customer message:\n'
+    return user.rsplit(marker, 1)[1] if marker in (user or '') else ''
+
+
+def raw_from_failed_output(exc, reservation_id: str = '?', message: str = '') -> dict | None:
     """What a failed model output still gives: the reply of a JSON envelope that was cut after a complete "reply" (2026-11-09:
     a long brief filled the output budget), else None. The text of an answer that is not such an envelope is never a
     reply (2026-11-29, production prj_YM5jpbT 18:08Z: the model's checklist, "ONLY JSON? Yes. ... Generating JSON.{", was
     shown to the customer under the rule "plain text IS the reply"). A failure with no reply is logged with its true cause."""
     prose = (getattr(exc, 'text', '') or '').strip()
     if prose.startswith('{'):
-        salvaged = salvage_reply(prose)
+        salvaged = salvage_reply(prose, message)
         if salvaged:
             return {'reply': salvaged, 'proposals': [], 'requirements': []}
     logging.getLogger(__name__).error(
@@ -335,7 +341,7 @@ def raw_from_failed_output(exc, reservation_id: str = '?') -> dict | None:
     return None
 
 
-def salvage_reply(text: str) -> str | None:
+def salvage_reply(text: str, message: str = '') -> str | None:
     """The "reply" string of a JSON object that was cut off later in the answer, or None."""
     import json
     m = re.search(r'"reply"\s*:\s*"((?:[^"\\]|\\.)*)("?)', text or '', re.S)
@@ -352,7 +358,7 @@ def salvage_reply(text: str) -> str | None:
         return None
     reply = reply.strip()
     from .interpreter import reply_problem
-    if reply_problem(reply, 'he' if re.search('[\u05d0-\u05ea]', reply) else 'en'):
+    if reply_problem(reply, 'he' if re.search('[\u05d0-\u05ea]', reply) else 'en', message):
         return None                       # the one guard of a customer's reply (interpreter.reply_problem) holds here too
     return reply[:1200] if len(reply) >= 20 else None
 

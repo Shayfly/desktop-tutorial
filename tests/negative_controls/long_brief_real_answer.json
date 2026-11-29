@@ -48,8 +48,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/reservation_worker.py",
-     "old": "    if prose.startswith('{'):\n        salvaged = salvage_reply(prose)",
-     "new": "    if prose and not prose.startswith('{'):\n        return {'reply': prose[:1200], 'proposals': [], 'requirements': []}\n    if prose.startswith('{'):\n        salvaged = salvage_reply(prose)"
+     "old": "    if prose.startswith('{'):\n        salvaged = salvage_reply(prose, message)",
+     "new": "    if prose and not prose.startswith('{'):\n        return {'reply': prose[:1200], 'proposals': [], 'requirements': []}\n    if prose.startswith('{'):\n        salvaged = salvage_reply(prose, message)"
     }
    ],
    "targets": [
@@ -161,7 +161,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/reservation_worker.py",
-     "old": "        raw = raw_from_failed_output(exc, r.id)\n        if raw is not None:\n            error = None\n",
+     "old": "        raw = raw_from_failed_output(exc, r.id, customer_message_of(payload.get('user') or ''))\n        if raw is not None:\n            error = None\n",
      "new": "        prose = (getattr(exc, 'text', '') or '').strip()\n        if prose and not prose.lstrip().startswith(('{', '[')):\n            raw, error = {'reply': prose[:1200], 'proposals': [], 'requirements': []}, None\n"
     }
    ],

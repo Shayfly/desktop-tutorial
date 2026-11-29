@@ -451,24 +451,44 @@ LATIN_SHARE_MAX = 0.25     # of the words of a Hebrew reply (brand names, a URL 
 LATIN_SHARE_FROM = 6       # ... judged only from this many Latin words
 
 
-def reply_problem(reply: str, lang: str) -> str | None:
+_LATIN_TOKEN = re.compile(r'[A-Za-z0-9_]*[A-Za-z][A-Za-z0-9_]*')            # a token with a Latin letter: handle, file stem, brand
+_TOKEN = re.compile(r'\w+')
+
+
+def _customers_tokens(customer_text: str) -> set[str]:
+    return {t.lower() for t in _TOKEN.findall(customer_text or '')}
+
+
+def reply_problem(reply: str, lang: str, customer_text: str = '') -> str | None:
     """None when `reply` reads as words to the customer; otherwise the first reason it does not: 'internal_key' (a
-    backticked identifier, a field or registry name), 'list_or_reasoning_marker' (a markdown list, a numbered item, "let's",
-    "Yes."), or 'wrong_language' (a Hebrew conversation whose reply is mostly Latin words). Brand names, URLs and emails are
-    allowed. The customer's own words are not checked here: only what the model wrote to them."""
+    backticked identifier, a snake_case or dotted name, a field or registry name), 'list_or_reasoning_marker' (a markdown list,
+    a numbered item, "let's", "? Yes"), or 'wrong_language' (a Hebrew conversation whose reply is mostly Latin words, or holds
+    an English sentence). URLs and emails are allowed, and so is every Latin word, name, @handle, #hashtag, file name
+    (logo_final.png) and term that the customer wrote in `customer_text` themselves: what the customer typed is echoed back
+    freely, and only what the model made up is judged. Numbered lists are always rejected (the system prompt forbids them)."""
+    mine = _customers_tokens(customer_text)
+
+    def theirs(token: str) -> bool:
+        return token.lower() in mine
+
     text = _URL_OR_EMAIL.sub(' ', reply or '')
-    if _BACKTICKED.search(text) or _SNAKE_ID.search(text) or _DOTTED_KEY.search(text) or _INTERNAL_WORDS.search(text):
+    # a backticked span the customer wrote is only a quotation; it keeps its words and loses its marks
+    text = _BACKTICKED.sub(lambda m: m.group(0).strip('`') if (lambda ts: ts and all(theirs(t) for t in ts))(
+        _LATIN_TOKEN.findall(m.group(0))) else m.group(0), text)
+    judged = _LATIN_TOKEN.sub(lambda m: ' ' if theirs(m.group(0)) else m.group(0), text)   # the customer's words are not judged
+    if _BACKTICKED.search(judged) or _SNAKE_ID.search(judged) or _DOTTED_KEY.search(judged) or _INTERNAL_WORDS.search(judged):
         return 'internal_key'
-    if _LIST_OR_MARKUP.search(text) or _REASONING.search(text) or len(_INLINE_NUMBERED.findall(text)) >= 2:
+    if _LIST_OR_MARKUP.search(judged) or _REASONING.search(judged) or len(_INLINE_NUMBERED.findall(judged)) >= 2:
         return 'list_or_reasoning_marker'
     if lang == 'he':
         words = _ANY_WORD.findall(text)
-        latin = [w for w in words if _LATIN_WORD.fullmatch(w)]
+        is_latin = [bool(_LATIN_WORD.fullmatch(w)) and not theirs(w) for w in words]
+        latin = sum(is_latin)
         run = longest = 0
-        for w in _ANY_WORD.findall(text):
-            run = run + 1 if _LATIN_WORD.fullmatch(w) else 0
+        for flag in is_latin:
+            run = run + 1 if flag else 0
             longest = max(longest, run)
-        if longest > LATIN_RUN_MAX or (len(latin) >= LATIN_SHARE_FROM and len(latin) / max(len(words), 1) > LATIN_SHARE_MAX):
+        if longest > LATIN_RUN_MAX or (latin >= LATIN_SHARE_FROM and latin / max(len(words), 1) > LATIN_SHARE_MAX):
             return 'wrong_language'
     return None
 
@@ -553,7 +573,7 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
                        f'{MAX_REPLY_CHARS})', lang, dropped, notices)
         said = next(n['message'] for n in notices if n['kind'] == 'reply_cut')
         reply = reply.rstrip() + '\n' + said                           # said where it was cut, in the reply itself
-    problem = reply_problem(reply, lang) if reply.strip() else None
+    problem = reply_problem(reply, lang, message) if reply.strip() else None
     if problem:                  # the reply is the customer's: reasoning or a schema inside it rejects the whole answer
         import logging
         logging.getLogger(__name__).warning('INTAKE_REPLY_REJECTED reason=%s chars=%s lang=%s', problem, len(reply), lang)
