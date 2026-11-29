@@ -3833,7 +3833,7 @@ def v28_build_shot(project_id: str, build_id: str, req: V28ShotRequest, request:
     store = _conversation_store()
     lang = _lang(request) if request.query_params.get('lang') else None
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang or 'he')              # a retried upload: no second round
+        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))              # a retried upload: no second round
     try:
         details = PostgresBuildRepository(_v28_pool).get_details(build_id, internal_project_id=key)   # isolation: this project's
     except KeyError:
@@ -3860,7 +3860,7 @@ def v28_build_shot(project_id: str, build_id: str, req: V28ShotRequest, request:
                     lang=lang or 'he', repo=repo, reader=reader, store=store, request_key=req.request_key)
     except (AttachmentError, SF.ShotError) as exc:
         raise HTTPException(exc.status, detail={'error': exc.code, 'message': SF.upload_words(exc.code, lang or 'he')}) from exc
-    return _conversation_view(project_id, lang or 'he')
+    return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))
 
 
 @app.get('/api/v28/projects/{project_id}/builds/{build_id}/shots')
