@@ -57,11 +57,11 @@ class TheModelReadsTheWholeMessage(unittest.TestCase):
         self.assertEqual(I.MAX_MESSAGE_CHARS, 20000)
 
     def test_a_message_at_the_limit_reaches_the_model_whole(self):
-        message = ('אני רוצה אתר לסטודיו. ' * 1000)[:I.MAX_MESSAGE_CHARS - 1] + 'ס'    # 20,000 characters, the last one ס
+        message = ('אני רוצה אתר לסטודיו. ' * 1000)[:19999] + 'ס'    # 20,000 characters, the last one ס
         g = Gateway()
         I.ModelInterpreter(g).interpret(message)
         self.assertTrue(g.seen['user'].endswith(message), g.seen['user'][-80:])
-        self.assertEqual(len(message), I.MAX_MESSAGE_CHARS)                    # the old bound would have cut it here
+        self.assertEqual(len(message), 20000)                    # the old bound would have cut it here
 
     def test_a_longer_message_from_an_internal_caller_is_noted_and_logged(self):
         with self.assertLogs('omni_prod.intake.interpreter', 'WARNING') as logs:
