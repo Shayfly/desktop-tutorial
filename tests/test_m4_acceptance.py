@@ -665,6 +665,9 @@ _NON_FASTAPI_TEST_MODULES = [m for m in _W_ALL_NON_FASTAPI_MODULES if m not in _
 _W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its module; the subprocess backstop stays at the owner's 600
 
 
+_W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its module; the subprocess backstop stays at the owner's 600
+
+
 class AcceptanceW(unittest.TestCase):
     def test_W_every_non_fastapi_test_module_passes(self):
         """Runs the real, full non-fastapi suite as a subprocess (guarded
