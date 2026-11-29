@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "d25b5e3c4ffbf83759228d5c8d52d58ad0c1990c16c43694f790622d5578b930",
+ "reason": "NC1's mutation text (old and new) follows the renamed sort key (weight[i] instead of work(...)); the mutation is unchanged: one spec is left out of every shard. Controls NC11 to NC14 are added.",
+ "pr": "590",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

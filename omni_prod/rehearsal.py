@@ -212,6 +212,14 @@ def run(prompt: str) -> dict:
             install_game_runtime(engine)
     except Exception as exc:
         report['skill_gates_error'] = f'{type(exc).__name__}: {exc}'[:300]
+    request_prompt = prompt              # the approved request, before G-APPLE adds its design contract to the prompt
+    # warehouse 148: the promised actions are clicked; installed after every gate that can fail a build, before G-APPLE (as in the worker: it
+    # costs two browser runs, so it runs only on a round all of them passed)
+    try:
+        from .click_flow import install as install_click_flow
+        report['click_flow_installed'] = install_click_flow(engine, prompt=request_prompt)
+    except Exception as exc:
+        report['click_flow_error'] = f'{type(exc).__name__}: {exc}'[:300]
     # G-APPLE, last, right before the build: the design contract goes into the prompt, as in a customer's build.
     try:
         from .attempt_ledger import TaskTaggedGateway
@@ -291,6 +299,8 @@ def run(prompt: str) -> dict:
     report['game_runtime'] = game_runtime_report(engine)
     from .app_states import report as app_states_report
     report['app_states'] = app_states_report(engine)
+    from .click_flow import report as click_flow_report
+    report['click_flow'] = click_flow_report(engine)
     from .site_content import report as site_route_report
     report['site_route'] = site_route_report(engine) or report.get('site_route')
     report['failure_taxonomy'] = getattr(engine, 'failure_taxonomy', [])
@@ -463,6 +473,12 @@ def annotations(report: dict) -> list[str]:
     if (report.get('runtime_load') or {}).get('last') or (report.get('game_runtime') or {}).get('last'):
         lines.append(note('runtime', json.dumps({'family': report.get('family'), 'load': report['runtime_load'].get('last'),
                                                  'game': report['game_runtime'].get('last')}, ensure_ascii=False)))
+    flow = (report.get('click_flow') or {}).get('last')
+    if flow:                      # warehouse 148, calibrating: what was clicked, what did nothing, what was not run (and why)
+        lines.append(note('click-flow', json.dumps({'mode': report['click_flow'].get('mode'), 'status': flow.get('status'),
+                                                    'counts': flow.get('counts'), 'findings': flow.get('findings'),
+                                                    'not_run': flow.get('not_run'), 'reason': flow.get('reason')},
+                                                   ensure_ascii=False)))
     if report.get('tokens'):
         lines.append(note('cost', f"tokens {json.dumps(report['tokens'])}\nsame tokens on each model (USD): "
                                   f"{json.dumps(report.get('same_tokens_cost_usd'))}"))
