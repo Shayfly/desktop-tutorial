@@ -1,0 +1,190 @@
+/* The name of each customer, in real Chromium against the real development server (migration 053; the owner 2026-11-29).
+ *
+ * Run against a disposable development server with in-memory accounts, as tests/workspace_sidebar_local.cjs is: uvicorn on
+ * omni_prod.investor_app with OMNI_CREATOR_PERSISTENCE=memory on port 18749 (CI: v24-ci browser-tests, the sidebar step).
+ * Nothing is mocked: the sign-up form, POST /api/v28/auth/register, GET /api/v28/me and PUT /api/v28/me/profile are the real ones.
+ *
+ * It proves, on the real page:
+ *   1. the sign-up asks for a first name: without one no request is sent and the reason is said;
+ *   2. with one, the request carries it and /api/v28/me gives it back: S.me.display_name is the field the welcome reads;
+ *   3. an account with no name is asked ONCE (a small prompt that does not block the workspace), the answer is stored and
+ *      survives a reload; "later" is remembered and the prompt does not come back, while the settings form can still set it;
+ *   4. the settings form changes name, language and business, and a reload shows them from the server;
+ *   5. a name that looks like markup is put in as text and runs nothing.
+ *
+ * `PROFILE_LIST_MUTATIONS=1 node tests/profile_name_local.cjs` prints the mutations; CI runs the test once per mutation and
+ * each must FAIL with an assertion.
+ */
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+
+const baseURL = process.env.PROFILE_BASE_URL || 'http://127.0.0.1:18749';
+const scriptMutations = {
+  // the name typed at sign-up is not sent
+  name_not_sent: ["body: { email, password, display_name: displayName } });\n    else", 'body: { email, password } });\n    else'],
+  // an account is made without a name
+  name_not_required: ["if (kind === 'register' && !displayName) return;", ''],
+  // the prompt for an account without a name never shows
+  prompt_never_shown: ["$('profilePrompt').hidden = Boolean(S.me.display_name) || profileAsked();", "$('profilePrompt').hidden = true;"],
+  // "later" is forgotten, so the prompt comes back on every visit
+  later_forgotten: ["try { localStorage.setItem(PROFILE_ASKED(S.me.id), '1'); } catch { /* asked again next time: harmless */ }", ''],
+  // the name is put into the page as markup
+  name_as_html: ["$('profileName').value = S.me.display_name || '';", "$('profileName').value = S.me.display_name || ''; document.body.insertAdjacentHTML('beforeend', `<i id=\"nameEcho\">${S.me.display_name || ''}</i>`);"],
+};
+if (process.env.PROFILE_LIST_MUTATIONS) { console.log(Object.keys(scriptMutations).join('\n')); process.exit(0); }
+const browserOptions = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox', '--disable-gpu'] } : {};
+const PASSWORD = 'profile-test-only-pass';
+const stamp = Date.now();
+let n = 0;
+const email = () => `profile-${stamp}-${++n}@example.test`;
+
+async function newPage(browser, width = 1440) {
+  const context = await browser.newContext({ baseURL, viewport: { width, height: 900 }, locale: 'he-IL' });
+  const page = await context.newPage();
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(String(e)));
+  const mutation = process.env.PROFILE_MUTATION;
+  if (mutation) {
+    assert.ok(scriptMutations[mutation], 'unknown mutation');
+    const [from, to] = scriptMutations[mutation];
+    await page.route('**/assets/app.js*', async route => {
+      const response = await route.fetch();
+      const script = await response.text();
+      assert.ok(script.includes(from), 'mutation anchor missing');
+      await route.fulfill({ response, body: script.replace(from, to) });
+    });
+  }
+  return page;
+}
+const openSettings = async page => {
+  if (!(await page.locator('#sidebar').isVisible())) await page.locator('#sbOpen, #mobileMenuBtn').first().click();
+  if (!(await page.locator('#profileForm').isVisible())) await page.locator('#sbSettings summary').click();
+};
+const meFields = page => page.evaluate(() => ({ n: S.me.display_name, l: S.me.preferred_lang, b: S.me.business_name }));
+// an account made through the API with no name: the state of every account that existed before migration 053
+async function nameless(browser) {
+  const page = await newPage(browser);
+  const r = await page.context().request.post('/api/v28/auth/register', { data: { email: email(), password: PASSWORD } });
+  assert.equal(r.status(), 200, 'the API still registers an account without a name (older clients)');
+  await page.goto('/');
+  await page.locator('#workspaceView').waitFor();
+  return page;
+}
+
+(async () => {
+  const browser = await chromium.launch(browserOptions);
+  try {
+    // 1 + 2: sign-up
+    {
+      const page = await newPage(browser);
+      const registers = [];
+      page.on('request', r => { if (r.url().endsWith('/api/v28/auth/register')) registers.push(r.postDataJSON()); });
+      await page.goto('/');
+      await page.locator('#email').fill(email());
+      await page.locator('#password').fill(PASSWORD);
+      await page.locator('#registerBtn').click();
+      await page.waitForTimeout(600);
+      assert.equal(await page.locator('#workspaceView').isVisible(), false, 'no account is made without a first name');
+      assert.equal(registers.length, 0, 'no sign-up request is sent without a first name');
+      assert.match(await page.locator('#authMsg').innerText(), /שם פרטי/, 'the missing name is said, in words');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'firstName', 'the name field is focused');
+      await page.locator('#firstName').fill('  נועה   לוי ');
+      await page.locator('#registerBtn').click();
+      await page.locator('#workspaceView').waitFor();
+      assert.equal(registers.length, 1);
+      assert.equal(registers[0].display_name, 'נועה לוי', 'the sign-up carries the name, spaces tidied');
+      assert.deepEqual(await meFields(page), { n: 'נועה לוי', l: null, b: null }, 'S.me.display_name is what /api/v28/me answered');
+      assert.equal(await page.locator('#profilePrompt').isVisible(), false, 'a named account is not asked again');
+      await openSettings(page);
+      assert.equal(await page.locator('#profileName').inputValue(), 'נועה לוי');
+      assert.deepEqual(page.errors, []);
+      await page.context().close();
+      console.log('PASS sign-up asks for the name and /me returns it');
+    }
+    // 3: an account without a name is asked once
+    {
+      const page = await nameless(browser);
+      assert.equal(await page.locator('#profilePrompt').isVisible(), true, 'an account with no name is asked for it');
+      assert.equal(await page.locator('#workspaceView').isVisible(), true, 'the prompt does not block the workspace');
+      assert.deepEqual(await meFields(page), { n: null, l: null, b: null }, 'no name is invented');
+      await page.locator('#profilePromptName').fill('   ');
+      await page.locator('#profilePromptSave').click();
+      assert.match(await page.locator('#profilePromptMsg').innerText(), /שם פרטי/, 'an empty name is refused in words');
+      assert.equal((await meFields(page)).n, null, 'a refused name stores nothing');
+      await page.locator('#profilePromptName').fill('דנה');
+      await page.locator('#profilePromptSave').click();
+      await page.locator('#profilePrompt').waitFor({ state: 'hidden' });
+      assert.equal((await meFields(page)).n, 'דנה');
+      await page.reload();
+      await page.locator('#workspaceView').waitFor();
+      assert.equal((await meFields(page)).n, 'דנה', 'the name comes back from the server after a reload');
+      assert.equal(await page.locator('#profilePrompt').isVisible(), false);
+      await page.context().close();
+      console.log('PASS an account without a name is asked once and the answer is kept');
+    }
+    {
+      const page = await nameless(browser);
+      assert.equal(await page.locator('#profilePrompt').isVisible(), true);
+      await page.locator('#profilePromptLater').click();
+      assert.equal(await page.locator('#profilePrompt').isVisible(), false);
+      await page.reload();
+      await page.locator('#workspaceView').waitFor();
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator('#profilePrompt').isVisible(), false, '"later" is remembered: asked once, not every visit');
+      assert.equal((await meFields(page)).n, null, 'declining invents nothing');
+      await openSettings(page);
+      await page.locator('#profileName').fill('רן');
+      await page.locator('#profileSave').click();
+      await page.locator('#profileMsg.ok').waitFor();
+      assert.equal((await meFields(page)).n, 'רן', 'the settings form can still set the name');
+      await page.context().close();
+      console.log('PASS "later" is remembered and settings still set the name');
+    }
+    // 4: settings edit
+    {
+      const page = await newPage(browser);
+      await page.goto('/');
+      await page.locator('#email').fill(email());
+      await page.locator('#password').fill(PASSWORD);
+      await page.locator('#firstName').fill('Maya');
+      await page.locator('#registerBtn').click();
+      await page.locator('#workspaceView').waitFor();
+      await openSettings(page);
+      await page.locator('#profileName').fill('Maya Cohen');
+      await page.locator('#profileLang').selectOption('en');
+      await page.locator('#profileBusiness').fill('קפה הגפן');
+      await page.locator('#profileSave').click();
+      await page.locator('#profileMsg.ok').waitFor();
+      await page.reload();
+      await page.locator('#workspaceView').waitFor();
+      assert.deepEqual(await meFields(page), { n: 'Maya Cohen', l: 'en', b: 'קפה הגפן' }, 'name, language and business come back from the server');
+      await openSettings(page);
+      assert.equal(await page.locator('#profileLang').inputValue(), 'en');
+      await page.locator('#profileBusiness').fill('');
+      await page.locator('#profileSave').click();
+      await page.locator('#profileMsg.ok').waitFor();
+      assert.equal((await meFields(page)).b, null, 'an empty business field clears it (sent as null)');
+      await page.context().close();
+      console.log('PASS settings edit name, language and business');
+    }
+    // 5: markup is text
+    {
+      const page = await newPage(browser);
+      await page.goto('/');
+      await page.locator('#email').fill(email());
+      await page.locator('#password').fill(PASSWORD);
+      await page.locator('#firstName').fill('<img src=x onerror="window.__xss=1">');
+      await page.locator('#registerBtn').click();
+      await page.locator('#workspaceView').waitFor();
+      await openSettings(page);
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => window.__xss), undefined, 'a name that looks like markup runs nothing');
+      assert.equal(await page.locator('#nameEcho').count(), 0, 'the name is never put into the page as markup');
+      assert.equal(await page.locator('#profileName').inputValue(), '<img src=x onerror="window.__xss=1">');
+      await page.context().close();
+      console.log('PASS a name is text, never markup');
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exit(1); });
