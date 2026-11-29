@@ -52,6 +52,7 @@ port = int(c["port"])
 scratch = (os.environ.get("OMNI_SCRATCH_DIR") or tempfile.gettempdir())
 env = dict(os.environ, PORT=str(port), HOME=scratch, DATA_DIR=scratch, PYTHONDONTWRITEBYTECODE="1")
 srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+import atexit; atexit.register(srv.terminate)   # a probe that dies on an exception must not leave the product listening
 base = "http://127.0.0.1:%d" % port
 out = {"page_errors": [], "server_errors": [], "forms": [], "findings": []}
 def finding(kind, message):

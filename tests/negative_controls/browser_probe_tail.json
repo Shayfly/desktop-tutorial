@@ -134,6 +134,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NC8",
+   "what": "a probe that dies leaves the product listening: the next probe on that port reads a stale page",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "import atexit; atexit.register(srv.terminate)",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeDoesNotWaitForAThirdParty"
+   ],
+   "expect_failed": [
+    "test_a_probe_that_dies_does_not_leave_the_product_listening"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -126,6 +127,7 @@ class _BlackHole:
     def __enter__(self):
         for port in self.ports:
             self.sock = socket.socket()
+            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 self.sock.bind(('127.0.0.1', port))
                 break
@@ -152,11 +154,42 @@ class _BlackHole:
             c.close()
 
 
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def _is_free(port: int) -> bool:
+    with socket.socket() as s:
+        try:
+            s.bind(('127.0.0.1', port))
+            return True
+        except OSError:
+            return False
+
+
+def _listening(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(('127.0.0.1', port)) == 0
+
+
+def _prefix_pair():
+    """(product port P, hole ports): the hole's decimal text starts with P ("http://127.0.0.1:5003" is a prefix of
+    "http://127.0.0.1:50030"), the case a text-prefix origin check gets wrong."""
+    for p in range(5001, 5010):
+        holes = [h for h in range(p * 10, p * 10 + 10) if _is_free(h)]
+        if not _listening(p) and _is_free(p) and holes:
+            return p, holes
+    raise OSError('no free pair of ports for the prefix case')
+
+
 @unittest.skipUnless(CHROMIUM, 'needs Chromium and Playwright')
 class TheProbeDoesNotWaitForAThirdParty(unittest.TestCase):
     """The real PROBE, in a real Chromium, against a product that links a stalled third-party stylesheet."""
 
-    def _run_probe(self, probe_source, app_edit, port, *, start=None):
+    def _run_probe(self, probe_source, app_edit, port, *, start=None, chromium=None):
         with tempfile.TemporaryDirectory() as d:
             for rel, content in fixture_repository(port=port).items():
                 p = Path(d) / rel
@@ -166,7 +199,7 @@ class TheProbeDoesNotWaitForAThirdParty(unittest.TestCase):
             manifest['start'] = start or [sys.executable, 'app.py']
             (Path(d) / '.omni/project.json').write_text(json.dumps(manifest))
             return subprocess.run([sys.executable, '-c', probe_source], cwd=d, capture_output=True, text=True,
-                                  timeout=120, env={**os.environ, 'OMNI_CHROMIUM': CHROMIUM})
+                                  timeout=120, env={**os.environ, 'OMNI_CHROMIUM': chromium or CHROMIUM})
 
     def test_a_stalled_third_party_stylesheet_does_not_cost_the_result(self):
         with _BlackHole() as hole:
@@ -174,19 +207,19 @@ class TheProbeDoesNotWaitForAThirdParty(unittest.TestCase):
                 tag = f'<link rel="stylesheet" href="http://127.0.0.1:{hole.port}/fonts.css">'
                 self.assertIn('<title>Items</title>', app)
                 return app.replace('<title>Items</title>', '<title>Items</title>' + tag)
-            r = self._run_probe(PROBE, edit, 8811)
+            r = self._run_probe(PROBE, edit, _free_port())
         out = parse_probe_output(r.stdout)
         self.assertIsNotNone(out, f'exit {r.returncode}: ' + r.stderr[-1500:])
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
         self.assertEqual([x['kind'] for x in out['findings']], [])
 
     def test_a_third_party_on_a_port_that_starts_like_the_products_is_still_blocked(self):
-        # the product is on 5001; a stalled host on 50010..50019 shares its text prefix "http://127.0.0.1:5001"
-        with _BlackHole(ports=range(50010, 50020)) as hole:
+        port, holes = _prefix_pair()      # e.g. the product on 5001 and a stalled host on 50010: same text prefix
+        with _BlackHole(ports=holes) as hole:
             def edit(app):
                 tag = f'<link rel="stylesheet" href="http://127.0.0.1:{hole.port}/fonts.css">'
                 return app.replace('<title>Items</title>', '<title>Items</title>' + tag)
-            r = self._run_probe(PROBE, edit, 5001)
+            r = self._run_probe(PROBE, edit, port)
         out = parse_probe_output(r.stdout)
         self.assertIsNotNone(out, f'exit {r.returncode}: ' + r.stderr[-1500:])
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
@@ -194,11 +227,24 @@ class TheProbeDoesNotWaitForAThirdParty(unittest.TestCase):
     def test_a_product_that_never_answers_says_so_and_exits_3(self):
         quick = PROBE.replace('range(60)', 'range(2)')
         self.assertNotEqual(quick, PROBE)
-        r = self._run_probe(quick, lambda app: app, 8812, start=[sys.executable, '-c', 'import sys; sys.exit(9)'])
+        port = _free_port()
+        r = self._run_probe(quick, lambda app: app, port, start=[sys.executable, '-c', 'import sys; sys.exit(9)'])
         self.assertEqual(r.returncode, 3, r.stderr[-800:])
-        self.assertIn('the product did not answer on http://127.0.0.1:8812', r.stderr)
+        self.assertIn(f'the product did not answer on http://127.0.0.1:{port}', r.stderr)
         self.assertIn('server exit code: 9', r.stderr)
         self.assertIsNone(parse_probe_output(r.stdout))
+
+    def test_a_probe_that_dies_does_not_leave_the_product_listening(self):
+        # the browser cannot start: the probe dies on an exception after it started the product. An orphan on that port
+        # answered the next probe on it (a stale page, a green result for a product that was never started).
+        port = _free_port()
+        r = self._run_probe(PROBE, lambda app: app, port, chromium='/nonexistent/chromium')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIsNone(parse_probe_output(r.stdout))
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and _listening(port):
+            time.sleep(0.2)
+        self.assertFalse(_listening(port), f'the product still listens on {port} after the probe died: {r.stderr[-400:]}')
 
 
 if __name__ == '__main__':
