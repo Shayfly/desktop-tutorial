@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "50c0407fde747993f9eb2ee0de8b229aeea036aa1c93af39d2e27632f472d34c",
+ "reason": "Welcome on sign-in (owner 2026-11-29, PR 610): the lines that read 148ai_project from localStorage, opened the first project on entry and wrote the key on selection are replaced by the explicit-link rule (loadProjects entering, writeProjectLink); the welcome title strings are reworded (he, en, ar); sign-out clears the project and the link.",
+ "pr": "610",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction. The edit is the one line each fixture needs because sign-in no longer opens the last project (owner 2026-11-29)."
+}
