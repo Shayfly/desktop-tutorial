@@ -119,7 +119,8 @@
     }
    ],
    "targets": [
-    "tests/test_channels.py::TheCustomersWords"
+    "tests/test_channels.py::TheCustomersWords",
+    "tests/test_channels.py::TheListsPeopleWrite"
    ],
    "expect_failed": [
     "test_words_are_not_handles_the_channel_is_named_without_an_address",
