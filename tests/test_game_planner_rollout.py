@@ -75,7 +75,7 @@ class TheFlagOffAnswerIsMains(unittest.TestCase):
                 mock.patch.object(IA, '_conversation_store', return_value=store), \
                 mock.patch.object(IA, '_brief_repo', return_value=briefs):
             try:
-                IA._bind_execution_plan('p', row.fingerprint, account)
+                IA._bind_execution_plan('p', row.fingerprint, account_id=account)
                 admission = 'ADMITTED'
             except IA.HTTPException as exc:
                 admission = {'status': exc.status_code, 'detail': exc.detail}
@@ -118,7 +118,7 @@ class TheFlagOffAnswerIsMains(unittest.TestCase):
                 mock.patch.object(IA, '_conversation_store', return_value=store), \
                 mock.patch.object(IA, '_brief_repo', return_value=briefs):
             with self.assertRaises(IA.HTTPException) as caught:
-                IA._bind_execution_plan('p', row.fingerprint, _FOUNDER_DEFAULT)
+                IA._bind_execution_plan('p', row.fingerprint, account_id=_FOUNDER_DEFAULT)
         self.assertEqual((caught.exception.status_code, caught.exception.detail['error']), (409, 'capability_not_feasible'))
         self.assertEqual(caught.exception.detail['outcome'], 'UNSUPPORTED')
 
@@ -135,7 +135,7 @@ class TheFlagOffAnswerIsMains(unittest.TestCase):
         with flag('owner'), mock.patch('omni_prod.conversation.store.schema_ready', return_value=True), \
                 mock.patch.object(IA, '_conversation_store', return_value=store), \
                 mock.patch.object(IA, '_brief_repo', return_value=briefs):
-            binding = IA._bind_execution_plan('p', row.fingerprint, _FOUNDER_DEFAULT)
+            binding = IA._bind_execution_plan('p', row.fingerprint, account_id=_FOUNDER_DEFAULT)
         self.assertEqual(binding['status'], 'APPROVED')
 
     def test_on_the_two_gate_flow_a_plan_verified_before_the_rollout_opened_asks_for_the_spec_again(self):
@@ -160,7 +160,7 @@ class TheFlagOffAnswerIsMains(unittest.TestCase):
                     mock.patch.object(IA, '_conversation_store', return_value=store), \
                     mock.patch.object(IA, '_brief_repo', return_value=briefs):
                 with self.assertRaises(IA.HTTPException) as caught:
-                    IA._bind_execution_plan('p', row.fingerprint, _FOUNDER_DEFAULT)
+                    IA._bind_execution_plan('p', row.fingerprint, account_id=_FOUNDER_DEFAULT)
         self.assertEqual((caught.exception.status_code, caught.exception.detail['error']), (409, 'plan_stale'))
 
     def test_a_site_and_an_app_are_planned_the_same_whatever_the_flag(self):
@@ -359,10 +359,10 @@ class AdmissionRefusesAGameThatTheContractDoesNotCarry(unittest.TestCase):
         with flag('owner'), mock.patch('omni_prod.conversation.store.schema_ready', return_value=True), \
                 mock.patch.object(IA, '_conversation_store', return_value=store), \
                 mock.patch.object(IA, '_brief_repo', return_value=briefs):
-            binding = IA._bind_execution_plan('p', row.fingerprint, _FOUNDER_DEFAULT, self.compiled(GAME))
+            binding = IA._bind_execution_plan('p', row.fingerprint, account_id=_FOUNDER_DEFAULT, build_contract=self.compiled(GAME))
             self.assertEqual(binding['status'], 'APPROVED')
             with self.assertRaises(IA.HTTPException) as caught:
-                IA._bind_execution_plan('p', row.fingerprint, _FOUNDER_DEFAULT, self.compiled(SITE))
+                IA._bind_execution_plan('p', row.fingerprint, account_id=_FOUNDER_DEFAULT, build_contract=self.compiled(SITE))
         self.assertEqual(caught.exception.detail['error'], 'output_family_not_carried')
 
     def test_with_the_flag_off_the_refusal_is_still_mains_not_this_one(self):
@@ -373,7 +373,7 @@ class AdmissionRefusesAGameThatTheContractDoesNotCarry(unittest.TestCase):
                 mock.patch.object(IA, '_conversation_store', return_value=store), \
                 mock.patch.object(IA, '_brief_repo', return_value=briefs):
             with self.assertRaises(IA.HTTPException) as caught:
-                IA._bind_execution_plan('p', row.fingerprint, _FOUNDER_DEFAULT, self.compiled(SITE))
+                IA._bind_execution_plan('p', row.fingerprint, account_id=_FOUNDER_DEFAULT, build_contract=self.compiled(SITE))
         self.assertEqual(caught.exception.detail['error'], 'capability_not_feasible')
 
 
