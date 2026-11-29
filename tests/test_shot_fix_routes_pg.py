@@ -678,7 +678,9 @@ def test_a_screenshot_fix_apply_takes_no_credits_in_measure_mode_and_its_cost_is
     assert _credits_used(a.account_id) == before                              # settled, and the customer was never charged
     (cost,) = _sql('SELECT actual_provider_cost_usd FROM credit_reservations WHERE build_id = %s', (applied,))
     from decimal import Decimal
-    assert cost[0] is not None and Decimal(cost[0]) == Decimal(row['evidence']['provider_cost_usd'])   # the same cost, on both records
+    m = row['evidence']['measurement']                                        # the one record of the cost (merge of #591)
+    assert m['cost_basis'] == 'measured' and m['provider_cost_usd'] is not None
+    assert cost[0] is not None and Decimal(cost[0]) == Decimal(m['provider_cost_usd'])   # the same cost, on both records
 
 
 def test_every_other_modification_keeps_its_credits_and_still_settles(world):
