@@ -58,6 +58,8 @@ from .integration_center import IntegrationCenter
 from .pricing import CostClass, catalog_payload
 from .customer_views import strip_internal_economics, unpriced_capabilities
 from .creator_accounts import PostgresAccountService
+from .creator_profiles import MemoryProfileRepository, PostgresProfileRepository, ProfileError, ProfileService
+from .creator_profiles import validate as validate_profile
 from .subscription_store import PostgresSubscriptionService
 from .db import DatabasePool
 from .queueing import PREVIEW_QUEUE, enqueue_build, preview_host_queue
@@ -203,6 +205,8 @@ def _build_v28_platform():
         return plat
     return V28Platform(token_secret=_control_plane_secret(),generated_app_token_secret=_generated_runtime_secret())
 _v28=_build_v28_platform()
+# The profile of each account (migration 053): PostgreSQL where the accounts are, memory where they are (development).
+_profiles=ProfileService(PostgresProfileRepository(_v28_pool) if _v28_pool is not None else MemoryProfileRepository())
 
 def _founder(account_id) -> bool:
     from .pricing import m5_founder_account
@@ -524,6 +528,18 @@ class RuntimeDataRequest(BaseModel):
 class V26AuthRequest(BaseModel):
     email: str = Field(min_length=5,max_length=320)
     password: str = Field(min_length=10,max_length=256)
+    # The first name asked at sign-up; read only by POST /api/v28/auth/register (login and the older generations ignore it, as they
+    # ignore any unknown key). Optional so an older client still registers: absent means no profile row is written and the
+    # customer is asked once after signing in, never given an invented name.
+    display_name: str | None = None
+
+class V28ProfileRequest(BaseModel):
+    """PUT replaces the whole profile: all three keys are required (null clears the two optional ones), so a missing key
+    is an error and never a silent clear. An unknown key is refused."""
+    model_config = {'extra': 'forbid'}
+    display_name: str
+    preferred_lang: str | None
+    business_name: str | None
 
 class V26ProjectCreateRequest(BaseModel):
     title: str = Field(min_length=1,max_length=120)
@@ -1514,8 +1530,14 @@ async def v28_stripe_webhook(request: Request) -> dict:
 
 @app.post('/api/v28/auth/register')
 def v28_register(req: V26AuthRequest, response: Response) -> dict:
+    if req.display_name is not None:
+        try:                                       # a bad name is refused BEFORE the account is made
+            validate_profile(display_name=req.display_name, preferred_lang=None, business_name=None)
+        except ProfileError as exc:
+            raise HTTPException(422, str(exc)) from exc
     try:
         payload = _v28.register(email=req.email, password=req.password)
+        new_account = True
     except ValueError as exc:
         if 'already exists' not in str(exc).lower():
             raise HTTPException(400, str(exc)) from exc
@@ -1524,9 +1546,15 @@ def v28_register(req: V26AuthRequest, response: Response) -> dict:
         except PermissionError:
             raise HTTPException(409, 'account already exists') from exc
         payload['existing_account'] = True
+        new_account = False
+    if new_account and req.display_name is not None:
+        # Only a NEW account takes the name from this call: signing in through "register" never renames an account.
+        # If this write fails the account exists without a name (the error is not hidden; signing in asks for the name once).
+        _profiles.save(payload['user']['id'], display_name=req.display_name)
     _set_session_cookie(response, payload['token'])
     if 'subscription' not in payload:
         payload['subscription'] = _v28.subscription(token=payload['token'])
+    payload.update(_profiles.me_fields(payload['user']['id']))
     return payload
 
 @app.post('/api/v28/auth/login')
@@ -1652,12 +1680,37 @@ def v28_me(request: Request) -> dict:
         # check names, repair stop reasons -- to the owner's account only. The same check as everywhere (_founder).
         payload = {'id': a.id, 'email': a.email, 'created_at': a.created_at, 'subscription': _v28.subscription(token=token),
                    'is_founder': _founder(a.id)}
+        payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
             payload.update(identity.account_state(a.id))
         return payload
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
+
+@app.get('/api/v28/me/profile')
+def v28_profile_get(request: Request) -> dict:
+    """The signed-in account's own profile. The account comes from the session; the route takes no identifier."""
+    try:
+        account = _v28.account(_v28_bearer(request))
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    profile = _profiles.get(account.id)
+    return {'profile': profile.to_dict() if profile else None}
+
+@app.put('/api/v28/me/profile')
+def v28_profile_put(req: V28ProfileRequest, request: Request) -> dict:
+    """Replace the signed-in account's own profile (name, language, business). Another account's row cannot be named."""
+    try:
+        account = _v28.account(_v28_bearer(request))
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    try:
+        profile = _profiles.save(account.id, display_name=req.display_name, preferred_lang=req.preferred_lang,
+                                 business_name=req.business_name)
+    except ProfileError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {'profile': profile.to_dict()}
 
 def _owner_cost_report(request: Request, days: int, scope: str) -> dict:
     """The owner, 2026-11-26: what builds cost us. The founder account only (pricing.m5_founder_account): any other
