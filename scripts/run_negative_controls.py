@@ -30,11 +30,188 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import xml.etree.ElementTree as ET
+import atexit
+import signal
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SPECS = ROOT / 'tests' / 'negative_controls'
 IGNORE = shutil.ignore_patterns('.git', 'node_modules', '__pycache__', '*.pyc', '.pytest_cache')
+
+# --- 2026-11-29 (warehouse 161): copies left in /tmp after a killed run ------------------------------------------------
+# The `finally` that removes a control's copy does not run on SIGKILL or a hard timeout, so /tmp/nc-* stayed on the machine.
+# Three layers: every copy carries the pid of its runner (.nc-pid); a run starts by removing the copies whose runner is
+# dead (or, with no pid file, that are over an hour old); SIGTERM/SIGINT end the run through SystemExit and an atexit hook
+# removes this run's own copies. SIGKILL cannot be trapped: the next run's sweep is its cleanup.
+_OWN: set = set()
+STALE_SECONDS = 3600
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def sweep_stale(tmp_root: str | None = None, now: float | None = None) -> list[str]:
+    """Remove nc-* copies whose runner is gone. Returns the names removed (printed by the caller, never silent)."""
+    import time
+    root = pathlib.Path(tmp_root or tempfile.gettempdir())
+    now = time.time() if now is None else now
+    removed = []
+    for d in sorted(root.glob('nc-*')):
+        if not d.is_dir() or str(d) in _OWN:
+            continue
+        marker = d / '.nc-pid'
+        try:
+            if marker.is_file():
+                stale = not _alive(int(marker.read_text().strip()))
+            else:
+                stale = now - d.stat().st_mtime > STALE_SECONDS
+        except (ValueError, OSError):
+            stale = now - d.stat().st_mtime > STALE_SECONDS
+        if stale:
+            shutil.rmtree(d, ignore_errors=True)
+            removed.append(d.name)
+    return removed
+
+
+def _new_tmp() -> pathlib.Path:
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix='nc-'))
+    (tmp / '.nc-pid').write_text(str(os.getpid()))
+    _OWN.add(str(tmp))
+    return tmp
+
+
+def _cleanup_own() -> None:
+    for d in list(_OWN):
+        shutil.rmtree(d, ignore_errors=True)
+        _OWN.discard(d)
+
+
+def _on_signal(signum, _frame):
+    raise SystemExit(128 + signum)
+
+
+# --- 2026-11-29 (warehouse 162): a test that fails without the mutation proves nothing -----------------------------------
+_BASELINES: dict = {}
+_BASELINE_LOCKS: dict = {}
+_BASELINE_GUARD = threading.Lock()
+
+
+def baseline_failed(repo: pathlib.Path, targets: list, proc_env: dict) -> set:
+    """Names that FAIL on the unmutated copy, once per distinct target list (the copy is the same for every control of it).
+    Never guessed: a pytest that left no report is an error, not an empty set."""
+    key = (str(ROOT), tuple(targets))
+    with _BASELINE_GUARD:
+        lock = _BASELINE_LOCKS.setdefault(key, threading.Lock())
+    with lock:
+        if key not in _BASELINES:
+            report = repo.parent / 'baseline.xml'
+            subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', f'--junitxml={report}', *targets],
+                           cwd=repo, env=proc_env, capture_output=True, text=True, timeout=1200)
+            if not report.exists():
+                raise RuntimeError(f'baseline run of {list(targets)} left no report')
+            _BASELINES[key] = {c.get('name') for c in ET.parse(report).getroot().iter('testcase')
+                               if c.find('failure') is not None or c.find('error') is not None}
+        return _BASELINES[key]
+
+# --- 2026-11-29 (warehouse 139): a control that needs Chromium but is not marked for it ---------------------------------
+# v24-ci has no Chromium, so an expected test that skips there is "DID NOT RUN" and the job fails (#558, #573, #569, #568:
+# four times in two days). The set of tests that skip without Chromium is DERIVED from the test code: a test (or its class)
+# under a skipUnless/skipIf/skipif gate that names the browser, a skipTest on the browser flag inside it, or any such gate
+# that is not a decorator (then the whole file). A control that expects one of them to fail must say where it runs:
+# `envs` (browser, or the job that has one: a2 ...) or its own `expect_failed_<env>`. check_browser_marked() returns the offenders.
+_GATE = re.compile(r'(skip(Unless|If|if)\b|importorskip|skipTest|SkipTest).*(BROWSER|CHROMIUM|[Pp]laywright|[Cc]hromium)'
+                   r'|(BROWSER|CHROMIUM|[Pp]laywright|[Cc]hromium).*(skip(Unless|If|if)\b|skipTest|SkipTest)')
+
+
+_MODGATE = re.compile(r'^if not \w*(BROWSER|CHROMIUM|PLAYWRIGHT)\w*\s*:', re.M | re.I)   # module level: nothing is collected
+_WORDS = re.compile(r'BROWSER|CHROMIUM|playwright|chromium', re.I)
+_BODY = re.compile(r'(self\.skipTest|pytest\.skip|SkipTest)\(')
+
+
+def browser_gated_tests(path: pathlib.Path) -> set | None:
+    """Names of the tests in a file that skip without a browser; None = the whole file (a gate that is not a decorator)."""
+    import ast
+    text = path.read_text(encoding='utf-8', errors='replace')
+    if _MODGATE.search(text):
+        return None
+    if not _GATE.search(text):
+        return set()
+    tree = ast.parse(text)
+    lines = text.splitlines()
+
+    def seg(node, decorators_only=False):
+        if decorators_only:
+            return ' '.join('@' + (ast.get_source_segment(text, d) or '') for d in node.decorator_list)
+        return '\n'.join(lines[node.lineno - 1:node.end_lineno])
+    funcs = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    # a helper or decorator that holds the gate (needs_browser, a setUp that skips): tests that use it are gated too
+    helpers = {f.name for f in funcs if not f.name.startswith('test') and _GATE.search(seg(f))}
+
+    def uses_helper(src, as_decorator):
+        # a decorator is named (@needs_browser); a body calls it (self._page(...)): a test that only mentions it is not gated
+        pat = (lambda h: rf'@{re.escape(h)}\b|\b{re.escape(h)}\(') if as_decorator else (lambda h: rf'\.{re.escape(h)}\(')
+        return any(re.search(pat(h), src) for h in helpers)
+
+    def skips_on_browser(src):
+        # a skip CALL with a browser word on its own line or in the three lines above it (the `if`/`except` that decides it)
+        body = src.splitlines()
+        return any(_BODY.search(ln) and _WORDS.search('\n'.join(body[max(0, i - 3):i + 1])) for i, ln in enumerate(body))
+
+    def gated(node, decorators_only=False):
+        src = seg(node, decorators_only)
+        if decorators_only or isinstance(node, ast.ClassDef):
+            return bool(_GATE.search(src) or uses_helper(src, True))
+        # in a body only a skip CALL is a gate: a test that merely talks about skips (a test of the gate itself) is not
+        return bool(skips_on_browser(src) or uses_helper(src, False))
+    names: set = set()
+    found_decorator = bool(helpers)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and gated(node, True):
+            found_decorator = True
+            names |= {f.name for f in node.body if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith('test'):
+            if gated(node, True):
+                found_decorator = True
+                names.add(node.name)
+            elif gated(node):
+                names.add(node.name)          # the gate is a skipTest inside the test, or a helper it calls
+        elif isinstance(node, ast.ClassDef) and any(f.name in helpers or f.name in ('setUp', 'setUpClass') and _GATE.search(seg(f))
+                                                     for f in node.body if isinstance(f, ast.FunctionDef)):
+            found_decorator = True            # a setUp/setUpClass that skips gates every test of its class
+            names |= {f.name for f in node.body if isinstance(f, ast.FunctionDef) and f.name.startswith('test')}
+    return names
+
+
+def check_browser_marked(specs_dir: pathlib.Path = None, root: pathlib.Path = None) -> list[str]:
+    specs_dir, root = specs_dir or SPECS, root or ROOT
+    cache: dict = {}
+    out = []
+    for path in sorted(specs_dir.glob('*.json')):
+        spec = json.loads(path.read_text(encoding='utf-8'))
+        for c in spec['controls']:
+            if c.get('envs') or any(k.startswith('expect_failed_') for k in c):
+                continue          # it names the environment it runs in (browser, a2, pg ...): v24-ci does not run it
+            expected = set(c['expect_failed'])
+            for t in c['targets']:
+                f = root / str(t).split('::')[0]
+                if not f.is_file():
+                    continue
+                if f not in cache:
+                    cache[f] = browser_gated_tests(f)
+                gated = cache[f]
+                hit = sorted(expected & (gated if gated is not None else expected)) if gated != set() else []
+                if hit:
+                    out.append(f"{path.name} {c['id']}: expects {hit} of {f.relative_to(root)}, which skip without Chromium "
+                               f"(v24-ci has none), but the control names no environment (envs: [browser] or expect_failed_<env>)")
+    return out
 
 
 def notice(title: str, message: str) -> None:
@@ -222,7 +399,7 @@ def verdict(failed, expected, env: str) -> tuple[bool, str]:
 
 def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None, env_extra=None) -> tuple[bool, str]:
     out = out or (lambda line: print(line, flush=True))
-    tmp = pathlib.Path(tempfile.mkdtemp(prefix='nc-'))
+    tmp = _new_tmp()
     try:
         repo = tmp / 'repo'
         shutil.copytree(ROOT, repo, ignore=IGNORE)
@@ -232,6 +409,18 @@ def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None
         _git(repo, 'init', '-q', check=True)
         _git(repo, 'add', '--', *files, check=True)
         _git(repo, 'commit', '-q', '-m', 'baseline', check=True)
+        proc_env = {**os.environ, **(env_extra or {}), 'PYTHONPATH': str(repo), 'OMNI_EVIDENCE_NOTICES': ''}
+        for key in RUNNER_SETTINGS:           # the runner's own settings never reach the tests it runs: a test of the
+            proc_env.pop(key, None)           # runner itself must see a plain environment (baseline and mutated run alike)
+        try:
+            base_failed = baseline_failed(repo, spec['targets'], proc_env)
+        except (subprocess.TimeoutExpired, RuntimeError) as exc:
+            return False, f'DID NOT RUN: the baseline (no mutation) did not run: {exc}'
+        env0 = ENV if nc_env is None else nc_env
+        already = sorted(set(expected_for(spec, env0 if isinstance(env0, str) else '')) & base_failed)
+        if already:
+            out(f"NC-EVIDENCE BASELINE {cid} FAILED: {already} fail without the mutation")
+            return False, f'BASELINE FAILS: {already} fail on the unmutated code, so this control proves nothing'
         applied = []
         for m in spec['mutations']:
             path = repo / m['file']
@@ -256,9 +445,6 @@ def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None
         for line in _git(repo, 'diff', '-U0', '--', *files).stdout.splitlines():
             out(f"NC-EVIDENCE MUTATION {cid} diff: {line}")
         report = tmp / 'report.xml'
-        proc_env = {**os.environ, **(env_extra or {}), 'PYTHONPATH': str(repo), 'OMNI_EVIDENCE_NOTICES': ''}
-        for key in RUNNER_SETTINGS:           # the runner's own settings never reach the tests it runs: a test of the
-            proc_env.pop(key, None)           # runner itself must see a plain environment
         try:
             proc = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                                    f'--junitxml={report}', *spec['targets']],
@@ -298,10 +484,17 @@ def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None
                     f"ran={len(cases)}" + note)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+        _OWN.discard(str(tmp))
 
 
 def main(argv: list[str]) -> int:
     prefix = argv[0] if argv else ''
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, _on_signal)
+    atexit.register(_cleanup_own)
+    swept = sweep_stale()
+    if swept:
+        print(f'NC-EVIDENCE sweep: removed {len(swept)} stale copies of killed runs: {swept[:5]}', flush=True)
     specs = sorted(p for p in SPECS.glob('*.json') if p.name.startswith(prefix))
     if not specs:
         notice('negative-controls', f'FAIL no spec matched {prefix!r} in {SPECS.relative_to(ROOT)}')
