@@ -120,6 +120,7 @@
     "test_every_category_page_is_linked_from_the_home_page_and_the_index_and_reaches_back",
     "test_headings_breadcrumb_current_page_and_landmarks",
     "test_no_price_item_or_option_is_shown_that_the_customer_did_not_write",
+    "test_only_a_request_the_catalog_pages_answer_leaves_the_separate_pages_kind",
     "test_options_with_their_extra_cost_tags_and_durations_are_rendered",
     "test_the_cafe_and_the_shop",
     "test_the_catalog_pages_come_with_the_patches_and_the_parity_check_allows_them_and_only_them",
@@ -198,6 +199,7 @@
    ],
    "expect_failed": [
     "test_a_big_category_is_paged_and_every_page_is_linked_in_order",
+    "test_a_price_written_in_an_option_is_counted_and_the_build_passes",
     "test_a_site_without_a_catalog_is_unchanged",
     "test_an_item_without_a_price_is_shown_without_one",
     "test_english_and_arabic_names_are_kept_and_isolated_for_bidi",
@@ -219,16 +221,274 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/catalog.py",
-     "old": "r')(?:\\s*[–\\-]\\s*(?:'",
-     "new": "r')(?:\\s*[–\\-]\\s*QQ(?:'"
+     "old": "_RSEP = r'(?:\\s*[–—\\-]\\s*|\\s+עד\\s+)'",
+     "new": "_RSEP = r'(?:\\s*QQ\\s*|\\s+עד\\s+)'"
     }
    ],
    "targets": [
     "tests/test_site_catalog.py"
    ],
    "expect_failed": [
+    "test_a_price_is_read_as_written_never_guessed",
     "test_a_shop_with_variants_extra_costs_ranges_and_sold_out",
     "test_extra_cost_range_from_price_and_sold_out_are_kept_as_written"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a lead sentence is read as a category title (a sentence end allowed in a title)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "if re.search(r'[.!?…]\\s+\\S', t) or _is_day(t)",
+     "new": "if _is_day(t)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_category_title_holds_no_sentence_end",
+    "test_a_lead_sentence_and_the_business_lines_are_never_a_category_or_an_item"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the customer's contact and business lines are read as items (a fact line is not skipped)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "            if _is_fact_line(ln):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_lead_sentence_and_the_business_lines_are_never_a_category_or_an_item",
+    "test_hours_are_never_a_category_or_an_item"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "weekday and hour lines are read as categories and items",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    return bool(_DAYS.match(t)) or t in _DAYS_WORDS",
+     "new": "    return False"
+    },
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    return bool(_TIME.search(body)) and not PRICE.search(body)",
+     "new": "    return False"
+    },
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "_is_day(t) or _TIME.search(t):",
+     "new": "False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_hours_are_never_a_category_or_an_item"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a price written first (\"12 ₪ אספרסו\") is dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    if prices and not text[:prices[0].start()].strip(' -–—:·'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_price_first_line_is_read_with_its_name_after_the_price",
+    "test_a_price_is_read_as_written_never_guessed"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a priced line no item holds is dropped without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    if want and not want <= Counter(item.prices() if item else []):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_priced_line_no_item_holds_is_loud_and_the_route_names_it"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a price is counted as shown by being a span of another price (\"2 ₪\" in \"12 ₪\")",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    shown = cat.tokens()                       # whole price tokens: \"2 ₪\" is not shown by \"12 ₪\"\n    return {p['span'] for p in sheet.prices if ' '.join(p['span'].split()) in shown}",
+     "new": "    shown = cat.prices()\n    return {p['span'] for p in sheet.prices if any(p['span'] in s for s in shown)}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_price_is_shown_by_a_whole_price_not_by_a_span_of_another"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "every request of separate pages is taken for a request the catalog answers",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "if held.catalog is not None and CT.separate_pages_covered(Fx.customer_text(prompt)):",
+     "new": "if held.catalog is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_only_a_request_the_catalog_pages_answer_leaves_the_separate_pages_kind"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a mixed list of choices is split into tags and a note",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    # a list is tags only when EVERY option is a tag word; \"(טונה/טבעוני/חריף)\" is a choice of three, never \"vegan\"\n",
+     "new": "    if label is None and any(_tag_of(p) for p in parts):\n        tags += [_tag_of(p) for p in parts if _tag_of(p)]\n        rest = [p.strip() for p in parts if not _tag_of(p)]\n        if rest:\n            notes.append(f'({\", \".join(rest)})')\n        return\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_mixed_list_is_a_choice_and_never_a_tag",
+    "test_tags_come_only_from_the_closed_vocabulary"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the word that joins a price (\"ב-50 ₪\") stays in the name",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    joined = re.sub(r'\\s(?:ב|במחיר|מחיר|בסך)$', '', name) if prices and name else name",
+     "new": "    joined = name"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_price_is_read_as_written_never_guessed"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a deal (\"3 ב-10 ₪\") is shown as the price of one",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "        if q:                                                  # \"סופגניה 3 ב-10 ₪\"",
+     "new": "        if False:                                                  # \"סופגניה 3 ב-10 ₪\""
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_price_is_read_as_written_never_guessed"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a price written in an option is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "                out += _spans(c.text)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_price_written_in_an_option_is_counted_and_the_build_passes"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "an item of a name already in the category is dropped though its description differs",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "            if it not in bucket:",
+     "new": "            if not any(b.name == it.name for b in bucket):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_the_same_name_with_another_description_or_option_is_kept"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a \"name: description price\" line inside a block is a category of one",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "len(_inline_items(m['rest'].strip())) < 2:\n                # inside a block",
+     "new": "len(_inline_items(m['rest'].strip())) < 0:\n                # inside a block"
+    },
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "                                or _items_of_a_block(title, lines[n + 1:])):",
+     "new": "                                ):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_name_colon_description_line_in_a_block_is_one_item"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a second price with a plus is another price of the item",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    addon = [n for n in range(1, len(prices)) if",
+     "new": "    addon = [n for n in () if"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_second_price_with_a_plus_is_an_add_on"
    ]
   }
  ]

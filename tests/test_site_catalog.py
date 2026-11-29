@@ -172,9 +172,11 @@ class EdgeCases(unittest.TestCase):
         self.assertEqual([c.title for c in r.catalog.categories], ['פסטות', 'פיצות'])
 
     def test_tags_come_only_from_the_closed_vocabulary(self):
+        item = CT.read_item('פיתה 10 ₪ (טבעוני, חריף)')
+        self.assertEqual(item.tags, ('טבעוני', 'חריף'))                  # every option is a tag word
         item = CT.read_item('פיתה 10 ₪ (טבעוני, חריף, בלי בצל)')
-        self.assertEqual(item.tags, ('טבעוני', 'חריף'))
-        self.assertIn('בלי בצל', item.desc)          # not a tag: kept as the customer's words
+        self.assertEqual(item.tags, ())                                  # one is not: a choice, kept as written
+        self.assertEqual([c.text for c in item.options[0].choices], ['טבעוני', 'חריף', 'בלי בצל'])
 
 
 class TheRoute(unittest.TestCase):
@@ -402,6 +404,134 @@ class TheGenerator(unittest.TestCase):
         self.assertIn('20 ₪', [p['span'] for p in sheet.prices])
         self.assertNotIn('20 ₪', R.catalog_priced(sheet))
         self.assertIn('20 ₪', R.home_spans(sheet, R.catalog_of(sheet)))
+
+
+class TheReviewFindings(unittest.TestCase):
+    """The pre-merge review of #586: what a customer's own lines, hours, prices and requests must not turn into."""
+
+    HEAD = 'אני רוצה אתר לקפה. שם העסק: קפה נועה. כתובת: הרצל 5, חיפה. טלפון: 050-1234567.\n'
+    TWO = 'פסטות: אליו אוליו 58 ₪, רוזה 58 ₪\nפיצות: מרגריטה 55 ₪, פטריות 62 ₪'
+
+    def parsed(self, request: str, **kw) -> CT.Result:
+        return parse(Fx.customer_text(F.prompt(request, **kw)))
+
+    @staticmethod
+    def shape(r: CT.Result):
+        return [(c.title, [i.name for i in c.items]) for c in r.catalog.categories]
+
+    # 1. a lead sentence and the business lines
+    def test_a_lead_sentence_and_the_business_lines_are_never_a_category_or_an_item(self):
+        r = self.parsed(self.HEAD + 'תפריט:\n' + self.TWO)
+        self.assertEqual(self.shape(r), [('פסטות', ['אליו אוליו', 'רוזה']), ('פיצות', ['מרגריטה', 'פטריות'])])
+        r = self.parsed('רוצה אתר לקפה. מה יש: פסטות 58 ₪, פיצות 55 ₪, סלט 40 ₪\nתפריט:\n' + self.TWO)   # a lead, no label
+        self.assertEqual([c.title for c in r.catalog.categories], ['פסטות', 'פיצות'])
+        r = self.parsed('רוצה אתר. שם: קפה נועה. טלפון: 050-1234567.\nתפריט:\n' + self.TWO)
+        self.assertEqual([c.title for c in r.catalog.categories], ['פסטות', 'פיצות'])
+        # in the middle of a block the contact line is skipped and closes it
+        r = self.parsed('תפריט:\nפסטות:\nאליו אוליו 58 ₪\nשם העסק: קפה נועה. כתובת: הרצל 5, חיפה.\nטלפון: 050-1234567\n\n'
+                        'פיצות: מרגריטה 55 ₪, פטריות 62 ₪')
+        self.assertEqual(self.shape(r), [('פסטות', ['אליו אוליו']), ('פיצות', ['מרגריטה', 'פטריות'])])
+
+    def test_a_category_title_holds_no_sentence_end(self):
+        self.assertFalse(CT._is_category_title('אני רוצה אתר לקפה. שם העסק'))
+        self.assertTrue(CT._is_category_title('ארוחות עסקיות'))
+
+    # 2. hours
+    def test_hours_are_never_a_category_or_an_item(self):
+        hours = 'שעות פעילות:\nראשון: 09:00–18:00\nשני: 09:00–18:00\nשלישי: 09:00–18:00\nרביעי: 09:00–18:00'
+        for extra in ('מחירון בדף הראשי.\n', ''):
+            self.assertIsNone(self.parsed(self.HEAD + extra + hours, label='Menu').catalog)
+        r = self.parsed(self.HEAD + 'מחירון:\n' + self.TWO + '\n\n' + hours)
+        self.assertEqual([c.title for c in r.catalog.categories], ['פסטות', 'פיצות'])
+        self.assertNotIn('ראשון', json.dumps(r.catalog.to_dict(), ensure_ascii=False))
+        r = self.parsed('תפריט:\nפסטות:\nאליו 58 ₪\nא׳–ה׳ 08:00–19:00\nשישי: 08:00–14:00\nרוזה 58 ₪\n\nפיצות: מרגריטה 55 ₪, פטריות 62 ₪')
+        self.assertEqual(self.shape(r)[0], ('פסטות', ['אליו']))
+
+    # 3. a price first
+    def test_a_price_first_line_is_read_with_its_name_after_the_price(self):
+        r = parse('תפריט:\nקפה:\n12 ₪ אספרסו\n14 ₪ – הפוך\n₪16 מקיאטו\n- 18 ₪ קפה קר – עם קרח\nמאפים:\nקרואסון 14 ₪\nבורקס 16 ₪')
+        self.assertEqual(r.problems, [])
+        self.assertEqual([(i.name, i.price, i.desc) for i in category(r, 'קפה').items],
+                         [('אספרסו', '12 ₪', None), ('הפוך', '14 ₪', None), ('מקיאטו', '₪16', None), ('קפה קר', '18 ₪', 'עם קרח')])
+        r = parse('תפריט:\nקפה: 12 ₪ אספרסו, 14 ₪ הפוך\nמאפים: קרואסון 14 ₪, בורקס 16 ₪')
+        self.assertEqual([(i.name, i.price) for i in category(r, 'קפה').items], [('אספרסו', '12 ₪'), ('הפוך', '14 ₪')])
+
+    def test_a_priced_line_no_item_holds_is_loud_and_the_route_names_it(self):
+        text = 'תפריט:\nקפה:\n12 ₪ אספרסו 14 ₪ הפוך\nסודה 8 ₪\nמאפים:\nקרואסון 14 ₪\nבורקס 16 ₪'
+        self.assertEqual(parse(text).problems, ['price_not_read: 12 ₪ אספרסו 14 ₪ הפוך'])
+        r = H.route_for(F.prompt(text))
+        self.assertEqual(r.route, 'legacy')
+        self.assertTrue(r.reason.startswith('catalog: price_not_read: 12 ₪'), r.reason)
+
+    def test_a_price_is_shown_by_a_whole_price_not_by_a_span_of_another(self):
+        route = H.route_for(F.prompt(self.HEAD + 'משלוח 2 ₪ לכל כתובת.\nתפריט:\n' + self.TWO.replace('58', '12')))
+        sheet = Fx.fact_sheet(route.prompt)
+        self.assertIn('2 ₪', [p['span'] for p in sheet.prices])
+        self.assertIn('12 ₪', R.catalog_priced(sheet))
+        self.assertNotIn('2 ₪', R.catalog_priced(sheet))                 # "2 ₪" is inside "12 ₪" and is not shown by it
+
+    # 4. separate pages
+    def test_only_a_request_the_catalog_pages_answer_leaves_the_separate_pages_kind(self):
+        for says in ('כל קטגוריה בעמוד נפרד.', 'אני רוצה עמוד נפרד לכל קטגוריה.', 'עמוד נפרד לתפריט.'):
+            self.assertEqual(H.route_for(F.prompt(self.HEAD + says + '\nתפריט:\n' + self.TWO)).route, 'section_library', says)
+        for says in ('אני רוצה עמוד נפרד לכל מוצר.', 'אני רוצה עמוד נפרד לבלוג וגם עמוד נפרד ליצירת קשר.',
+                     'כל קטגוריה בעמוד נפרד. וגם עמוד נפרד לכל מנה.', 'אני רוצה כמה עמודים.'):
+            r = H.route_for(F.prompt(self.HEAD + says + '\nתפריט:\n' + self.TWO))
+            self.assertEqual(r.route, 'legacy', says)
+            self.assertTrue(r.reason.startswith('beyond_one_page: separate_pages'), r.reason)
+
+    # 5. a mixed choice
+    def test_a_mixed_list_is_a_choice_and_never_a_tag(self):
+        item = CT.read_item('כריך (טונה/טבעוני/חריף) 30 ₪')
+        self.assertEqual(item.tags, ())
+        self.assertEqual([c.text for c in item.options[0].choices], ['טונה', 'טבעוני', 'חריף'])
+        self.assertEqual(CT.read_item('כריך (טבעוני/חריף) 30 ₪').tags, ('טבעוני', 'חריף'))
+        self.assertEqual(CT.read_item('כריך (טבעוני) 30 ₪').tags, ('טבעוני',))
+
+    # 6. price misreads
+    def test_a_price_is_read_as_written_never_guessed(self):
+        cases = {'מ-50 עד 80 ₪ גוונים': ('גוונים', 'מ-50 עד 80 ₪'), 'גוונים 50 ₪ - 80 ₪': ('גוונים', '50 ₪ - 80 ₪'),
+                 'גוונים 50 עד 80 ₪': ('גוונים', '50 עד 80 ₪'), 'גוונים 120 ש"ח - 150 ש"ח': ('גוונים', '120 ש"ח - 150 ש"ח'),
+                 'פיצה ב-50 ₪': ('פיצה', '50 ₪'), 'ארוחה במחיר 50 ₪': ('ארוחה', '50 ₪'), 'גוונים 50-80₪': ('גוונים', '50-80₪')}
+        for seg, (name, price) in cases.items():
+            item = CT.read_item(seg)
+            self.assertEqual((item.name, item.variants), (name, ((None, price),)), seg)
+        deal = CT.read_item('סופגניה 3 ב-10 ₪')                          # a deal is not the price of one
+        self.assertEqual((deal.name, deal.price, deal.desc), ('סופגניה', None, '3 ב-10 ₪'))
+        self.assertEqual(deal.prices(), ['10 ₪'])
+        three = CT.read_item('3 כדורים ב-25 ₪')
+        self.assertEqual((three.name, three.price), ('3 כדורים', '25 ₪'))
+
+    # 7. option prices
+    def test_a_price_written_in_an_option_is_counted_and_the_build_passes(self):
+        item = CT.read_item('קפה 12 ₪ (קטן 10 ₪ / גדול 15 ₪)')
+        self.assertEqual(item.prices(), ['12 ₪', '10 ₪', '15 ₪'])
+        route, sheet, *_ = H.build(F.prompt(self.HEAD + 'תפריט:\nקפה: אספרסו 12 ₪ (קטן 10 ₪ / גדול 15 ₪), הפוך 14 ₪, תה 8 ₪\n'
+                                            'מאפים: קרואסון 14 ₪, בורקס 16 ₪'))
+        self.assertTrue({'10 ₪', '15 ₪'} <= set(R.catalog_priced(sheet)))      # the build did not stop on PRICE_NOT_SHOWN
+
+    # 8. the same name
+    def test_the_same_name_with_another_description_or_option_is_kept(self):
+        r = parse('תפריט:\nשתייה: קפה 12 ₪ (חלב סויה), קפה 12 ₪ (חלב שקדים), קפה 12 ₪ (חלב סויה), מים 5 ₪\nאוכל: סלט 30 ₪ – עם טונה, '
+                  'סלט 30 ₪ – עם גבינה, פסטה 40 ₪')
+        self.assertEqual([(i.name, i.desc) for i in category(r, 'שתייה').items],
+                         [('קפה', '(חלב סויה)'), ('קפה', '(חלב שקדים)'), ('מים', None)])
+        self.assertEqual([(i.name, i.desc) for i in category(r, 'אוכל').items][:2], [('סלט', 'עם טונה'), ('סלט', 'עם גבינה')])
+
+    # 9. name: description price inside a block
+    def test_a_name_colon_description_line_in_a_block_is_one_item(self):
+        r = parse('תפריט:\nמנות:\nשקשוקה: ביצים ברוטב 48 ₪\nחביתה: 3 ביצים 42 ₪\nקינוחים:\nעוגה 20 ₪\nגלידה 15 ₪')
+        self.assertEqual([(c.title, [(i.name, i.desc, i.price) for i in c.items]) for c in r.catalog.categories],
+                         [('מנות', [('שקשוקה', 'ביצים ברוטב', '48 ₪'), ('חביתה', '3 ביצים', '42 ₪')]),
+                          ('קינוחים', [('עוגה', None, '20 ₪'), ('גלידה', None, '15 ₪')])])
+        r = parse('תפריט:\nפסטות: אליו אוליו 58 ₪, רוזה 58 ₪\nפיצות: מרגריטה 55 ₪, פטריות 62 ₪')       # a label before categories
+        self.assertEqual([c.title for c in r.catalog.categories], ['פסטות', 'פיצות'])
+
+    # nit
+    def test_a_second_price_with_a_plus_is_an_add_on(self):
+        item = CT.read_item('פיתה 5 ₪ +2 ₪ גבינה')
+        self.assertEqual((item.variants, [(c.text, c.extra) for c in item.options[0].choices]), (((None, '5 ₪'),), [('גבינה', '+2 ₪')]))
+        self.assertEqual(CT.read_item('פיתה 5 ₪ +2 ₪').desc, '+2 ₪')
 
 
 class TheFixedTestsRunForReal(unittest.TestCase):

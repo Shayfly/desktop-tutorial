@@ -297,7 +297,9 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     held = CT.parse(Fx.customer_text(prompt))
     if held.catalog is not None and held.problems:
         return Route(LEGACY, ('catalog: ' + '; '.join(held.problems))[:200])
-    if held.catalog is not None:
+    if held.catalog is not None and CT.separate_pages_covered(Fx.customer_text(prompt)):
+        # only when EVERY request of separate pages is one the catalog's pages answer ("כל קטגוריה בעמוד נפרד"); a page
+        # per item, a blog page or a contact page is still beyond one page, as on main
         asked = [(kind, words) for kind, words in asked if kind != 'separate_pages']
     if asked:
         return Route(LEGACY, ('beyond_one_page: ' + '; '.join(f'{kind} "{words}"' for kind, words in asked))[:200])

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 from .. import typography as T
@@ -58,8 +59,14 @@ SOLD_OUT = 'אזל מהמלאי'
 
 _NUM = r'\d[\d,.]*\d|\d'
 _CUR = r'(?:₪|ש["״]ח|שקלים|שקל|NIS)'
-PRICE = re.compile(r'(?<![\w])(?:(?:החל\s+מ|מ)-?\s*|עד\s+)?(?:₪\s*(?:' + _NUM + r')|(?:' + _NUM + r')(?:\s*[–\-]\s*(?:'
-                   + _NUM + r'))?\s*' + _CUR + r')', re.I)
+_ONE = r'(?:₪\s*(?:' + _NUM + r')|(?:' + _NUM + r')\s*' + _CUR + r')'
+_RSEP = r'(?:\s*[–—\-]\s*|\s+עד\s+)'
+# a range is ONE price, shown as written: "120–180 ₪", "50 ₪ - 80 ₪", "50 עד 80 ₪", "מ-50 עד 80 ₪", "50-80₪"
+_RANGE = (r'(?:(?:' + _NUM + r')\s*' + _CUR + r'?' + _RSEP + r'(?:₪\s*)?(?:' + _NUM + r')\s*' + _CUR
+          + r'|₪\s*(?:' + _NUM + r')' + _RSEP + r'₪?\s*(?:' + _NUM + r'))')
+PRICE = re.compile(r'(?<![\w])(?:(?:החל\s+מ|מ)-?\s*|עד\s+)?(?:' + _RANGE + '|' + _ONE + ')', re.I)
+# one price token as the fact sheet reads it (facts._PRICE): a range holds two
+_TOKEN = re.compile(r'₪\s*(?:' + _NUM + r')|(?:' + _NUM + r')\s*' + _CUR, re.I)
 _EXTRA = re.compile(r'^\s*\+\s*(' + PRICE.pattern + r')\s*', re.I)
 _DURATION = re.compile(r'^\d+(?:\s*[–\-]\s*\d+)?\s*(?:דקות|דק׳|דק\'|דקה|שעות|שעה|ימים|יום|שבועות|שבוע|חודשים|חודש)$')
 _BULLET = re.compile(r'^\s*(?:[-•*–—▪●]|\d{1,2}[.)])\s+')
@@ -76,6 +83,10 @@ _NOT_CATEGORY = ('טלפון', 'נייד', 'כתובת', 'מייל', 'אימיי
 
 class CatalogProblem(ValueError):
     """The text holds a catalog the pages cannot show whole; the build leaves the route by this name."""
+
+
+def _spans(text: str) -> list[str]:
+    return [' '.join(m.group(0).split()) for m in PRICE.finditer(text or '')]
 
 
 @dataclass(frozen=True)
@@ -106,8 +117,15 @@ class Item:
         return SOLD_OUT in self.tags
 
     def prices(self) -> list[str]:
-        """Every price the item shows: its own, then the extra cost of an option."""
-        return [p for _, p in self.variants] + [c.extra.lstrip('+ ') for g in self.options for c in g.choices if c.extra]
+        """Every price the item shows: its own, the extra cost of an option, a price written in an option's words
+        ("קטן 10 ₪ / גדול 15 ₪") and one written in the description ("3 ב-10 ₪")."""
+        out = [p for _, p in self.variants]
+        for g in self.options:
+            for c in g.choices:
+                if c.extra:
+                    out.append(c.extra.lstrip('+ '))
+                out += _spans(c.text)
+        return out + _spans(self.desc or '')
 
 
 @dataclass(frozen=True)
@@ -132,6 +150,11 @@ class Catalog:
         """Every price span the catalog shows (the pieces a sheet price is part of)."""
         return {p for c in self.categories for i in c.items for p in i.prices()}
 
+    def tokens(self) -> set[str]:
+        """The single price tokens the pages show (a range holds two): what a price of the customer's sheet is matched
+        against whole -- "2 ₪" is not shown by "12 ₪"."""
+        return {' '.join(t.group(0).split()) for p in self.prices() for t in _TOKEN.finditer(p)}
+
     def to_dict(self) -> dict:
         def item(i: Item) -> dict:
             return {'name': i.name, 'variants': [list(v) for v in i.variants], 'desc': i.desc, 'meta': list(i.meta),
@@ -146,7 +169,7 @@ class Catalog:
 @dataclass
 class Result:
     catalog: Catalog | None = None
-    problems: list[str] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)       # includes 'price_not_read: ...' for a priced piece not read
 
 
 # ---- slugs ----------------------------------------------------------------------------------------------------------------
@@ -185,7 +208,7 @@ def _tag_of(part: str) -> str | None:
 
 
 def _strip(text: str) -> str:
-    return ' '.join(text.split()).strip(' -–—:·')
+    return ' '.join(text.split()).strip(' -–—:·/|')
 
 
 def _group(content: str, tags: list, meta: list, notes: list, options: list, variants: list) -> None:
@@ -205,12 +228,7 @@ def _group(content: str, tags: list, meta: list, notes: list, options: list, var
     if all(_tag_of(p) for p in parts) and parts and label is None:
         tags += [_tag_of(p) for p in parts]
         return
-    if label is None and any(_tag_of(p) for p in parts):         # some tags and some words: the tags are tags, the words a note
-        tags += [_tag_of(p) for p in parts if _tag_of(p)]
-        rest = [p.strip() for p in parts if not _tag_of(p)]
-        if rest:
-            notes.append(f'({", ".join(rest)})')
-        return
+    # a list is tags only when EVERY option is a tag word; "(טונה/טבעוני/חריף)" is a choice of three, never "vegan"
     if len(parts) == 1 and _DURATION.match(parts[0]) and label is None:
         meta.append(parts[0])
         return
@@ -248,17 +266,47 @@ def read_item(seg: str, check: bool = True) -> Item | None:
     tags, meta, notes, options, grouped = [], [], [], [], []
     for m in re.finditer(r'\(([^()]*)\)|\[([^\[\]]*)\]', text):
         _group(m.group(1) if m.group(1) is not None else m.group(2), tags, meta, notes, options, grouped)
-    text = re.sub(r'\([^()]*\)|\[[^\[\]]*\]', ' ', text)
+    text = ' '.join(re.sub(r'\([^()]*\)|\[[^\[\]]*\]', ' ', text).split())
     prices = list(PRICE.finditer(text))
+    if prices and not text[:prices[0].start()].strip(' -–—:·'):
+        # the price first ("12 ₪ אספרסו", "₪16 מקיאטו"): the name is what follows it. Two prices on such a line are
+        # not guessed at -- the piece is not read, and the caller reports it.
+        if len(prices) > 1 or not text[prices[0].end():].strip(' -–—:·'):
+            return None
+        text = f'{text[prices[0].end():].strip(" -–—:·")} {prices[0].group(0)}'
+        prices = list(PRICE.finditer(text))
+    # "+2 ₪ גבינה": a price with a plus before it is an add-on, not another price of the item
+    addon = [n for n in range(1, len(prices)) if text[prices[n - 1].end():prices[n].start()].strip() == '+']
     first = prices[0].start() if prices else len(text)
-    head, tail = text[:first], text[prices[-1].end():] if prices else ''
+    head = text[:first]
+    tail = text[prices[-1].end():] if prices else ''
     desc_bits = []
     dash = _DASH.search(head)
     if dash:
         head, desc_bits = head[:dash.start()], [head[dash.end():]]
     name = _strip(head)
+    # "פיצה ב-50 ₪", "ארוחה במחיר 50 ₪": the word that joins the price is not part of the name
+    deal = None
+    joined = re.sub(r'\s(?:ב|במחיר|מחיר|בסך)$', '', name) if prices and name else name
+    if prices and joined != name:
+        q = re.match(r'^(.*\S)\s+(\d+)$', joined)
+        if q:                                                  # "סופגניה 3 ב-10 ₪": a deal, never a price of one
+            joined, deal = q.group(1), f'{q.group(2)} ב-{prices[0].group(0)}'
+        name = joined
     variants = []
     for n, m in enumerate(prices):
+        if n in addon:
+            label = _strip(text[m.end():prices[n + 1].start() if n + 1 < len(prices) else len(text)])
+            if n == len(prices) - 1:
+                tail = ''
+            if label:
+                options.append(OptionGroup(None, (Choice(label, '+' + ' '.join(m.group(0).split())),)))
+            else:
+                desc_bits.append('+' + ' '.join(m.group(0).split()))
+            continue
+        if n == 0 and deal:
+            desc_bits.insert(0, deal)
+            continue
         label = None
         if n:
             between = _strip(text[prices[n - 1].end():m.start()])
@@ -312,7 +360,15 @@ def _split_top(text: str) -> list[str]:
     return [s for s in out if s.strip()]
 
 
-def _inline_items(rest: str) -> list[Item]:
+def _account(seg: str, item: Item | None, lost: list[str]) -> None:
+    """Every price written in a piece is on its item, or the piece is recorded (never dropped without a word)."""
+    want = Counter(_spans(seg))
+    if want and not want <= Counter(item.prices() if item else []):
+        lost.append(' '.join(seg.split())[:60])
+
+
+def _inline_items(rest: str, lost: list[str] | None = None) -> list[Item]:
+    lost = [] if lost is None else lost
     items: list[Item] = []
     continuing = False                    # the last item has a dash description: a priceless piece continues it
     for seg in _split_top(rest):
@@ -326,6 +382,7 @@ def _inline_items(rest: str) -> list[Item]:
                                     'options': last.options + more.options})
             continue
         item = read_item(seg)
+        _account(seg, item, lost)
         if item is None:
             continue
         items.append(item)
@@ -352,17 +409,83 @@ def _lines(text: str) -> list[str]:
     return out
 
 
+_DAY = r'(?:יום\s+)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)'
+_DAY_EN = r'(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\.?'
+_DAYS = re.compile(r'^(?:' + _DAY + r'|' + _DAY_EN + r"|[א-ו][׳'])(?:\s*(?:[–—\-]|עד|ו)\s*(?:" + _DAY + r'|' + _DAY_EN
+                   + r"|[א-ו][׳']))*$", re.I)
+_DAYS_WORDS = ('ימי חול', 'סוף שבוע', 'סופ"ש', 'סופש', 'ערב שבת', 'ערבי חג', 'חגים', 'ימי חג', 'weekdays', 'weekend')
+_TIME = re.compile(r'(?<!\d)\d{1,2}:\d{2}(?!\d)')
+_PHONE = re.compile(r'(?<![\d-])(?:\+972[-\s]?|0)\d{1,2}[-\s]?\d{3}[-\s]?\d{4}(?!\d)')
+_SENTENCE = re.compile(r'(?<=[.!?…])\s+')
+CATEGORY_WORDS = ('קטגוריה', 'קטגוריות', 'תפריט', 'תפריטים', 'קטלוג', 'מחירון')
+OTHER_PAGE_WORDS = ('בלוג', 'יצירת קשר', 'צור קשר', 'אודות', 'עלינו', 'מאמר', 'מאמרים', 'גלריה', 'שאלות')
 _SECTION_KEYS = ('hero', 'about', 'process', 'faq', 'contact', 'testimonials')     # the page's own sections, never a category
+
+
+def _is_day(t: str) -> bool:
+    t = ' '.join(t.split()).casefold().strip('.')
+    return bool(_DAYS.match(t)) or t in _DAYS_WORDS
+
+
+def _is_fact_line(ln: str) -> bool:
+    """The customer's contact, business or hours line ("שם העסק: ...", "טלפון: ...", "ראשון: 09:00–18:00", a line of
+    opening times): never a category and never an item."""
+    body = _BULLET.sub('', ln)
+    for sentence in _SENTENCE.split(body):
+        m = _HEADER.match(sentence)
+        if m:
+            t = ' '.join(m['title'].split()).casefold()
+            if t in _NOT_CATEGORY or _is_day(t):
+                return True
+    if _PHONE.search(body) or re.search(r'[\w.+-]+@[\w-]+\.\w', body):
+        return True
+    return bool(_TIME.search(body)) and not PRICE.search(body)
 
 
 def _is_category_title(title: str) -> bool:
     from . import OUTLINE_MAP
     t = ' '.join(title.split())
+    if re.search(r'[.!?…]\s+\S', t) or _is_day(t) or _TIME.search(t):     # a sentence, a day, an hour: not a title
+        return False
     if any(t in OUTLINE_MAP[k] for k in _SECTION_KEYS):
         return False
     if not t or t.casefold() in _NOT_CATEGORY or _FACT_LABEL.search(t) or PRICE.search(t) or len(t.split()) > 6:
         return False
     return not _BULLET.match(t)
+
+
+def _items_of_a_block(title: str, after: list[str]) -> bool:
+    """`מנות:` followed by `שקשוקה: ביצים ברוטב 48 ₪` lines: the lines are items with a description when each holds ONE
+    item and the title is not the catalog's own label ("תפריט:" followed by categories of one item each is a label)."""
+    t = ' '.join(title.split()).casefold()
+    if t in LABELS or t in _ENGLISH_LABEL or t in STRONG:
+        return False
+    group = []
+    for x in after:
+        if not x:
+            break
+        group.append(x)
+    heads = [m for m in (_HEADER.match(x) for x in group) if m and m['rest'].strip()]
+    first = _HEADER.match(group[0]) if group else None
+    return bool(first and first['rest'].strip()) and all(len(_inline_items(m['rest'].strip())) < 2 for m in heads)
+
+
+def separate_pages_covered(text: str) -> bool:
+    """Every request of separate pages in the text is one the catalog's pages answer: "כל קטגוריה בעמוד נפרד", "עמוד
+    נפרד לתפריט". A page per item, a blog page, a contact page, "עמודים נפרדים" without a subject is not answered."""
+    from .one_page import _CLAUSE, _E, _P, ITEMS_HE, ONE_ITEM_HE, _separate_pages
+    item_words = [w for w in ONE_ITEM_HE + ITEMS_HE if w not in CATEGORY_WORDS]
+    own = re.compile(_P + '(?:' + '|'.join(map(re.escape, CATEGORY_WORDS)) + ')' + _E + r'|\b(?:catalog|catalogue|menu|categor(?:y|ies))\b', re.I)
+    other = re.compile(_P + '(?:' + '|'.join(map(re.escape, sorted(item_words, key=len, reverse=True))) + '|' + '|'.join(
+        map(re.escape, OTHER_PAGE_WORDS)) + ')' + _E + r'|\b(?:blog|contact|about|article|item|product|dish|service)s?\b', re.I)
+    asked = 0
+    for clause in _CLAUSE.split(text or ''):
+        clause = ' '.join(clause.split())
+        if clause and _separate_pages(clause):
+            asked += 1
+            if not own.search(clause) or other.search(clause):
+                return False
+    return asked > 0
 
 
 def label_of(text: str) -> tuple[str, str]:
@@ -385,18 +508,22 @@ def parse(text: str) -> Result:
     current: str | None = None
     block = False                          # the open category takes one item per line
     problems: list[str] = []
+    lost: list[str] = []                   # priced pieces that no item holds
 
     def take(title: str, items: list[Item]) -> None:
         key = ' '.join(title.split()).casefold()
         titles.setdefault(key, ' '.join(title.split()))
         bucket = cats.setdefault(key, [])
         for it in items:
-            if not any(b.name == it.name and b.variants == it.variants for b in bucket):
+            if it not in bucket:                 # the same item twice is one; a same name with another description is two
                 bucket.append(it)
 
     try:
         for n, ln in enumerate(lines):
             if not ln:
+                block, current = False, None
+                continue
+            if _is_fact_line(ln):
                 block, current = False, None
                 continue
             numbered = bool(re.match(r'^\d{1,2}[.)]\s+', ln))
@@ -405,11 +532,18 @@ def parse(text: str) -> Result:
             header = bool(m) and _is_category_title(m['title'])
             if header and block and current is not None and PRICE.search(m['title'] or ''):
                 header = False
+            as_item = None
+            if header and block and current is not None and m['rest'].strip() and len(_inline_items(m['rest'].strip())) < 2:
+                # inside a block, "שקשוקה: ביצים ברוטב 48 ₪" is ONE item of the open category (name: description), not a
+                # category of one; only a line of two or more items opens a category
+                rest = m['rest'].strip()
+                as_item = f'{m["title"]} {rest}' if PRICE.match(rest) else f'{m["title"]} – {rest}'
+                header = False
             if header:
                 rest = m['rest'].strip()
                 title = m['title']
                 if rest:
-                    items = _inline_items(rest)
+                    items = _inline_items(rest, lost)
                     if len(title) > TITLE_MAX:
                         problems.append(f'category_title_longer_than_a_heading: {title[:30]}')
                     elif items:
@@ -417,7 +551,8 @@ def parse(text: str) -> Result:
                     current, block = None, False
                 else:
                     nxt = next((x for x in lines[n + 1:] if x), '')
-                    if nxt and (_BULLET.match(nxt) or not (_HEADER.match(nxt) and _is_category_title(_HEADER.match(nxt)['title']))):
+                    if nxt and (_BULLET.match(nxt) or not (_HEADER.match(nxt) and _is_category_title(_HEADER.match(nxt)['title']))
+                                or _items_of_a_block(title, lines[n + 1:])):
                         if len(title) > TITLE_MAX:
                             problems.append(f'category_title_longer_than_a_heading: {title[:30]}')
                             current = None
@@ -427,11 +562,14 @@ def parse(text: str) -> Result:
                         current, block = None, False       # "תפריט:" -- the label of what follows
                 continue
             if current is not None and (bullet or numbered or block):
-                item = read_item(ln)
+                seg = as_item or ln
+                item = read_item(seg)
+                _account(seg, item, lost)
                 if item:
                     take(current, [item])
     except CatalogProblem as exc:
         problems.append(str(exc))
+    problems += [f'price_not_read: {piece}' for piece in lost]
     categories = {k: v for k, v in cats.items() if v}                       # an empty category is never a page
     total = sum(len(v) for v in categories.values())
     if len(categories) < 2 or total < 3:

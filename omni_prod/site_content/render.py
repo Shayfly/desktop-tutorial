@@ -128,8 +128,8 @@ def catalog_priced(sheet) -> set[str]:
     cat = catalog_of(sheet)
     if cat is None:
         return set()
-    shown = cat.prices()
-    return {p['span'] for p in sheet.prices if any(p['span'] in s for s in shown)}
+    shown = cat.tokens()                       # whole price tokens: "2 ₪" is not shown by "12 ₪"
+    return {p['span'] for p in sheet.prices if ' '.join(p['span'].split()) in shown}
 
 
 def library_order(order: list[str] | None, cat) -> list[str] | None:
