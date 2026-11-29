@@ -139,7 +139,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "                        and p not in pages)",
+     "old": "                        and p not in catalog_pages)",
      "new": "                        and True)"
     }
    ],
