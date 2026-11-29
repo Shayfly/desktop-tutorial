@@ -580,6 +580,7 @@
     "tests/test_game_planner_rollout.py"
    ],
    "expect_failed": [
+    "test_on_the_two_gate_flow_a_plan_verified_before_the_rollout_opened_asks_for_the_spec_again",
     "test_the_conversation_plans_a_game_for_the_account_of_the_turn",
     "test_turn_and_approve_spec_set_the_account_for_the_feasibility_they_ask"
    ]
@@ -793,7 +794,8 @@
     "tests/test_game_planner_rollout.py"
    ],
    "expect_failed": [
-    "test_a_plan_saved_while_the_rollout_was_closed_does_not_refuse_once_it_opens"
+    "test_a_plan_saved_while_the_rollout_was_closed_does_not_refuse_once_it_opens",
+    "test_on_the_two_gate_flow_a_plan_verified_before_the_rollout_opened_asks_for_the_spec_again"
    ]
   },
   {
