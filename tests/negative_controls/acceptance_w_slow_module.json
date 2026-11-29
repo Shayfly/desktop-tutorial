@@ -12,6 +12,11 @@
           "file": "scripts/timed_unittest.py",
           "old": "DEADLINE_EXCEEDED while running {running} (",
           "new": "DEADLINE_EXCEEDED while running ? ("
+        },
+        {
+          "file": "scripts/timed_unittest.py",
+          "old": "DEADLINE_EXCEEDED while running {now} (",
+          "new": "DEADLINE_EXCEEDED while running ? ("
         }
       ],
       "targets": [

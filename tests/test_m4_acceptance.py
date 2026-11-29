@@ -662,6 +662,7 @@ _W_LEFT_TO_BROWSER_JOBS = set(browser_job_modules.proven_modules())
 _NON_FASTAPI_TEST_MODULES = [m for m in _W_ALL_NON_FASTAPI_MODULES if m not in _W_LEFT_TO_BROWSER_JOBS]
 
 
+_W_WORKERS = max(1, min(4, os.cpu_count() or 1))   # modules are taken from one queue by this many processes (the CI runner has 4 CPUs)
 _W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its module; the subprocess backstop stays at the owner's 600
 
 
@@ -708,7 +709,7 @@ class AcceptanceW(unittest.TestCase):
         # Playwright "Event loop is closed" error and a legal-page parity failure that a single process does not meet),
         # so the split is NOT made here (warehouse 166, "what is not done").
         proc = subprocess.run(
-            [sys.executable, 'scripts/timed_unittest.py', '--deadline', str(_W_DEADLINE), *_NON_FASTAPI_TEST_MODULES],
+            [sys.executable, 'scripts/timed_unittest.py', '--workers', str(_W_WORKERS), '--deadline', str(_W_DEADLINE), *_NON_FASTAPI_TEST_MODULES],
             cwd=repo_root, env=env, capture_output=True, text=True, timeout=600,
         )
         if proc.returncode == 124:
