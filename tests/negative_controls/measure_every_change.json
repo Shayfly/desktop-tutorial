@@ -1,0 +1,150 @@
+{
+ "pr": "measure-every-change",
+ "sha256": [
+  "tests/test_change_measurement.py",
+  "tests/test_owner_usage_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a cost that was not measured is recorded as the authorized worst case instead of None",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        'provider_cost_usd': None if cost is None else str(cost),",
+     "new": "        'provider_cost_usd': str(cost if cost is not None else spent),  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_change_measurement.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_that_was_not_measured_is_none_never_zero",
+    "test_a_call_without_a_metered_cost_makes_the_whole_change_unmeasured"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "every change is recorded as a measured zero",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if calls == 0 and not gaps:\n        cost, basis = Decimal('0'), 'NO_EXTERNAL_CALLS'",
+     "new": "    if True:  # NEGATIVE CONTROL\n        cost, basis = Decimal('0'), 'NO_EXTERNAL_CALLS'"
+    }
+   ],
+   "targets": [
+    "tests/test_change_measurement.py"
+   ],
+   "expect_failed": [
+    "test_a_call_without_a_metered_cost_makes_the_whole_change_unmeasured",
+    "test_a_cost_that_was_not_measured_is_none_never_zero",
+    "test_a_free_repair_that_spent_real_money_records_it_though_release_does_not",
+    "test_a_provider_reported_cost_is_recorded_non_zero_with_the_account_and_project",
+    "test_metered_tokens_times_price_is_a_measurement_too",
+    "test_the_failure_path_carries_the_measurement_too"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a free repair is recorded as an ordinary modification",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    return 'repair' if outcome.assessment.category in ('system_bug', 'missing_requirement') else 'modification'",
+     "new": "    return 'modification'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_change_measurement.py"
+   ],
+   "expect_failed": [
+    "test_no_external_call_is_a_measured_zero_and_a_free_repair_is_measured_as_a_repair",
+    "test_a_free_repair_that_spent_real_money_records_it_though_release_does_not"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the usage summary adds an unmeasured action as 0 (counted as measured)",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_costs.py",
+     "old": "        if a['cost'] is not None:\n            row['measured_actions'] += 1\n            row['measured_cost_usd'] += a['cost']",
+     "new": "        if True:  # NEGATIVE CONTROL\n            row['measured_actions'] += 1\n            row['measured_cost_usd'] += (a['cost'] or Decimal('0'))"
+    }
+   ],
+   "targets": [
+    "tests/test_change_measurement.py"
+   ],
+   "expect_failed": [
+    "test_measured_costs_are_added_and_an_unmeasured_one_is_counted_not_added_as_zero",
+    "test_an_account_with_only_unmeasured_actions_has_no_average_and_a_zero_is_not_invented"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the customer's view of a change carries the measurement",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/customer_views.py",
+     "old": "    'measurement',       # 2026-11-29",
+     "new": "    'measurement_removed',       # NEGATIVE CONTROL 2026-11-29"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_usage_pg.py"
+   ],
+   "expect_failed_pg": [
+    "test_the_customer_view_of_a_change_carries_no_measurement_or_cost"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "any account reads the owner's usage route",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        raise HTTPException(403, 'This report is for the owner account only.')\n    if _v28_pool is None:\n        raise HTTPException(503, f'The {what}",
+     "new": "        pass  # NEGATIVE CONTROL\n    if _v28_pool is None:\n        raise HTTPException(503, f'The {what}"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_usage_pg.py"
+   ],
+   "expect_failed_pg": [
+    "test_the_route_serves_the_owner_and_refuses_every_other_account"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the usage query reads a build's measured cost as unmeasured (both the column and the complete cost_record)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/owner_costs.py",
+     "old": "    if actual is not None:\n        cost, kind = _d(actual), 'measured'",
+     "new": "    if False:  # NEGATIVE CONTROL\n        cost, kind = _d(actual), 'measured'"
+    },
+    {
+     "file": "omni_prod/owner_costs.py",
+     "old": "    elif basis in _MEASURED_BUILD_BASIS and record.get('complete')",
+     "new": "    elif False and basis in _MEASURED_BUILD_BASIS and record.get('complete')"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_usage_pg.py"
+   ],
+   "expect_failed_pg": [
+    "test_a_new_build_is_read_with_its_own_measured_cost_and_the_credits_it_was_charged"
+   ]
+  }
+ ]
+}

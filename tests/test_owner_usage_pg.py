@@ -59,10 +59,14 @@ class UsageOnTheRealPath(unittest.TestCase):
                          (cls.version, cls.project, 'a' * 64))
             conn.commit()
         cls.ids = {
-            'billable': cls.run_change('change_request', ledger_cost=Decimal('0.0123'), spend='0.50', calls=2),
+            'billable': cls.run_change('change_request', ledger_cost=Decimal('0.0123'), spend='0.50', calls=1),
             'unmeasured': cls.run_change('change_request', ledger_cost=None, spend='0.50', calls=2),
             'repair': cls.run_change('system_bug', ledger_cost=Decimal('0.0071'), spend='0.30', calls=1),
         }
+        # a new build: the real worker path of tests/test_owner_costs_pg.py (its own run_build, on this class's pool)
+        from tests.test_owner_costs_pg import OwnerCostsOnTheRealPath
+        cls.build_id, cls.build_status = OwnerCostsOnTheRealPath.run_build.__func__(
+            cls, cls.customer, calls=2, llm_max='5.00', founder=False, out=1000)
         with cls.pool.connection() as conn:
             for state, cost_state, actual, quote in (('SETTLED', 'CONFIRMED', '0.0042', '{}'),
                                                      ('UNKNOWN', 'UNKNOWN', None, '{}'),
@@ -107,7 +111,7 @@ class UsageOnTheRealPath(unittest.TestCase):
             h.gateway.usage = ProviderUsageLedger([ProviderUsage(
                 provider='labs', model='writer-1', external=True, request_id='r1', request_id_source='header',
                 response_id='x', input_tokens=1000, output_tokens=2000, cached_tokens=0,
-                provider_reported_cost_usd=ledger_cost, usage_reported=True)] * 1)
+                provider_reported_cost_usd=ledger_cost, usage_reported=True)])
         status = worker_tasks._run_modification_job(
             modification_id, jobs=mods, spec_repo=h.spec_repo, workspace=h.workspace, subscriptions=cls.subs,
             components_factory=h.factory, quality_fn=lambda **kw: h.quality, security_fn=lambda repo: h.security,
@@ -142,6 +146,18 @@ class UsageOnTheRealPath(unittest.TestCase):
         self.assertEqual(u[(self.customer, 'conversation_turn')]['unmeasured_actions'], 1)    # the UNKNOWN turn, counted
         self.assertEqual(Decimal(u[(self.customer, 'direction_sketch')]['measured_cost_usd']), Decimal('0.0003'))
         self.assertNotIn((self.other, 'modification'), u)
+
+    def test_a_new_build_is_read_with_its_own_measured_cost_and_the_credits_it_was_charged(self):
+        self.assertEqual(self.build_status, 'ready')
+        with self.pool.connection() as conn:
+            cost, credits, state = conn.execute(
+                "SELECT bj.actual_provider_cost_usd, cr.credits_reserved, cr.status FROM build_jobs bj "
+                "JOIN credit_reservations cr ON cr.build_id = bj.id WHERE bj.id = %s", (self.build_id,)).fetchone()
+        row = self.usage()[(self.customer, 'new_build')]
+        self.assertEqual((row['actions'], row['measured_actions'], row['unmeasured_actions']), (1, 1, 0))
+        self.assertGreater(Decimal(row['measured_cost_usd']), 0)
+        self.assertEqual(Decimal(row['measured_cost_usd']), Decimal(str(cost)).quantize(Decimal('0.000001')))
+        self.assertEqual((row['credits_charged'], state), (credits, 'SETTLED'))
 
     def test_a_day_count_out_of_range_is_refused_loudly(self):
         from omni_prod.owner_costs import usage_by_account_action
