@@ -139,7 +139,7 @@
       "mutations": [
         {
           "file": ".github/workflows/golden-rehearsal.yml",
-          "old": "            st gate --state \"$STATE\"; grc=$?",
+          "old": "            st gate --state \"$STATE\" && grc=0 || grc=$?",
           "new": "            grc=0  # NEGATIVE CONTROL"
         }
       ],

@@ -369,8 +369,6 @@ def main(argv: list[str] | None = None, env=None) -> int:
                 (state / f'{i}.kind').write_text(kind)
                 (state / f'{i}.request').write_text(briefs[kind]['request'], encoding='utf-8')
                 (state / f'{i}.answers').write_text(json.dumps(briefs[kind]['answers']))
-            for fam, why in unsupported().items():
-                print(f'::warning title=selftest unsupported::{fam}: not built, the registry says: {why}')
             print(len(todays))
             return 0
         builds = json.loads(results.read_text())

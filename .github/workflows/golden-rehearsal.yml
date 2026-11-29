@@ -74,21 +74,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          set +e
-          set -uo pipefail
+          set -uo pipefail                  # every exit code below is taken explicitly (&& rc=0 || rc=$?)
           STATE="$RUNNER_TEMP/selftest"; rm -rf "$STATE"; mkdir -p "$STATE"
           # The python of the self-test (briefs, cap, results) is stdlib only: the host's, else the pinned slim image.
           if command -v python3 >/dev/null; then PYRUN=(python3); else
             PYRUN=(docker run --rm -e GITHUB_REPOSITORY -e GITHUB_TOKEN -v "$GITHUB_WORKSPACE:/w" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w /w python:3.11-slim python); fi
           st() { ( cd "$GITHUB_WORKSPACE" && "${PYRUN[@]}" -m omni_prod.nightly_selftest "$@" ); }
-          st plan --state "$STATE" | tee "$STATE/plan.out"
-          if [ "${PIPESTATUS[0]}" -ne 0 ]; then echo "::error title=selftest::the plan failed; no build was started"; exit 1; fi
+          st plan --state "$STATE" > "$STATE/plan.out" && prc=0 || prc=$?
+          cat "$STATE/plan.out"
+          if [ "$prc" -ne 0 ]; then echo "::error title=selftest::the plan failed; no build was started"; exit 1; fi
           n=$(tail -n1 "$STATE/plan.out"); . "$STATE/limits.env"
           overall=0
           cd "$GITHUB_WORKSPACE/infra/worker-host"           # docker compose reads the worker service from here, as the rehearsal does
           for i in $(seq 1 "$n"); do
             kind=$(cat "$STATE/$i.kind")
-            st gate --state "$STATE"; grc=$?
+            st gate --state "$STATE" && grc=0 || grc=$?
             if [ "$grc" -ne 0 ]; then overall=1; break; fi          # the cap (3) or a ledger that cannot be read (1): stop spending
             docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
             timeout "$BUILD_TIMEOUT_SECONDS" docker compose run --rm --no-deps -T --name "selftest-${GITHUB_RUN_ID}-$i" \
@@ -96,12 +96,11 @@ jobs:
               -e OMNI_EXTERNAL_BUDGET_USD="$PER_BUILD_USD" -e OMNI_EXTERNAL_CALLS_PER_BUILD="$CALLS_PER_BUILD" \
               -e GITHUB_RUN_ID="${GITHUB_RUN_ID}-$i" -e PROMPT="$(cat "$STATE/$i.request")" -e ANSWERS="$(cat "$STATE/$i.answers")" worker \
               python -c 'import os, sys; from omni_prod.rehearsal import main; sys.exit(main([os.environ["PROMPT"], os.environ["ANSWERS"]]))' 2>&1 \
-              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' > "$STATE/$i.out"
-            rc=${PIPESTATUS[0]}
+              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' > "$STATE/$i.out" && rc=0 || rc=$?
             [ "$rc" -eq 124 ] && docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
             st record --state "$STATE" --kind "$kind" --index "$i" --output "$STATE/$i.out" --rc "$rc" --run-id "$GITHUB_RUN_ID" || overall=1
           done
-          st finish --state "$STATE"; frc=$?
+          st finish --state "$STATE" && frc=0 || frc=$?
           [ "$frc" -ne 0 ] && overall=1
           exit $overall
 
