@@ -2816,8 +2816,11 @@ function renderArch() {
   const layers = (a.layers || []).map((ids, i) => h('div', { class: 'layer' }, h('b', {}, `${t('layer')} ${i + 1}`),
     ids.map(id => { const x = byId[id] || {}; return h('span', { class: `tk ${x.executable === false ? 'gap' : ''}`, title: `${x.department} · ${x.agent}` },
       `${x.department} · ${ttLabel(x.task_type || id)}${x.conditional ? ` (${t('ifNeeded')})` : ''}`); })));
-  const limits = uniqueFindings((f.findings || []).filter(x => x.outcome !== 'FEASIBLE'));
   const blockedByBuildGate = Boolean(S.plan && !S.plan.can_build);
+  // a plan that cannot be built lists what stops it; a finding that only carries a constraint says "you can go on", which
+  // contradicts the blocked header, so it is not listed there
+  const stopped = blockedByBuildGate || ['BLOCKED', 'UNSUPPORTED', 'UNKNOWN'].includes(f.outcome);
+  const limits = uniqueFindings((f.findings || []).filter(x => x.outcome !== 'FEASIBLE' && !(stopped && x.outcome === 'FEASIBLE_WITH_CONSTRAINTS')));
   panel.replaceChildren(h('h2', {}, t('archTitle')),
     h('p', {}, h('b', {}, `${t('feasibility')}: `), h('span', { class: `feas ${blockedByBuildGate ? 'bad' : f.outcome === 'FEASIBLE' ? 'ok' : f.outcome === 'FEASIBLE_WITH_CONSTRAINTS' ? 'warn' : 'bad'}` }, blockedByBuildGate ? t('readinessBlocked') : (t(`f_${f.outcome}`) || f.outcome))),
     limits.length ? h('details', {}, h('summary', {}, `${t('constraints')} (${limits.length})`),

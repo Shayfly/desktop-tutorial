@@ -405,7 +405,8 @@
     "tests/test_feasibility_blocked_turns.py"
    ],
    "expect_failed": [
-    "test_a_customers_json_carries_no_item_reason_or_platform_message"
+    "test_a_customers_json_carries_no_item_reason_or_platform_message",
+    "test_the_plan_of_stage_two_that_cannot_run"
    ]
   },
   {
@@ -458,6 +459,41 @@
    ],
    "expect_failed": [
     "test_more_than_three_are_counted_without_saying_they_are_alike"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "I-A: the plan view copies the capability gaps raw again (item, reason, alternative reach a customer)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        **({'capability_gaps': FW.attach(plan.get('capability_gaps'), founder)} if 'capability_gaps' in plan else {}),\n",
+     "new": "        # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_a_customers_json_carries_no_item_reason_or_platform_message",
+    "test_the_plan_of_stage_two_that_cannot_run"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "I-A: the plan view sends the graph problems (the platform's own text) to a customer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        **({'graph_problems': []} if not founder and 'graph_problems' in plan else {}),\n",
+     "new": "        # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_feasibility_blocked_turns.py"
+   ],
+   "expect_failed": [
+    "test_graph_problems_and_capability_gaps_of_the_plan_view_are_the_owners_alone"
    ]
   }
  ]

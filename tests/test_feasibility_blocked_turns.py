@@ -166,6 +166,10 @@ class EveryPlaceThatSaysBlockedSaysItInTheCustomersWords(Says):
                 self.assertEqual(spy.call_count, 1)
                 self.assertFalse(t.plan['executable'])
                 self.assertSaysTheBlocker(t.reply, lang, 'assignment: T01')
+                sent = json.dumps(t.to_dict(lang)['plan'], ensure_ascii=False)          # what a customer's route returns
+                for platform in ('assignment: T01', 'agent is NOT_IMPLEMENTED'):
+                    self.assertNotIn(platform, sent)
+                self.assertIn('assignment: T01', json.dumps(t.to_dict(lang, True)['plan']))   # the owner's account keeps it
 
 
 class ACheckThatBlocksTheBuildDoesNotSayYouCanApprove(Says):
@@ -290,7 +294,12 @@ class ACustomerReceivesTheWordsAndTheOwnerTheRest(unittest.TestCase):
             self.assertTrue(findings, where)
             for f in findings:
                 self.assertEqual(sorted(f), ['outcome', 'words'], where)
-        text = json.dumps({'view': view['plan']['feasibility'], 'detail': detail}, ensure_ascii=False)
+        # the WHOLE plan view of the route (the gaps and the graph problems too), not only the findings
+        self.assertTrue(view['plan']['capability_gaps'])
+        for gap in view['plan']['capability_gaps']:
+            self.assertEqual(sorted(gap), ['outcome', 'words'])
+        self.assertEqual(view['plan']['graph_problems'], [])
+        text = json.dumps({'view': view['plan'], 'detail': detail}, ensure_ascii=False)
         for platform in self.PLATFORM_TEXT:
             self.assertNotIn(platform, text)
         _, owner = self.routes(self.OWNER)
@@ -307,8 +316,19 @@ class ACustomerReceivesTheWordsAndTheOwnerTheRest(unittest.TestCase):
         self.assertTrue(self.app._founder(self.OWNER))
         for findings in (view['plan']['feasibility']['findings'], detail['findings']):
             self.assertTrue(all({'item', 'reason', 'outcome', 'words'} <= set(f) for f in findings))
+        self.assertTrue(all({'item', 'reason'} <= set(g) for g in view['plan']['capability_gaps']))
         self.assertIn('sign-in (roles): ', detail['message'])
         self.assertNotIn('messages', detail)
+
+    def test_graph_problems_and_capability_gaps_of_the_plan_view_are_the_owners_alone(self):
+        from omni_prod.conversation.supervisor import _plan_view
+        _, plan = self.plan()
+        plan = {**plan, 'graph_problems': ['task T01 needs skill x, which agent y may not use']}
+        customer, owner = _plan_view(plan), _plan_view(plan, True)
+        self.assertEqual(customer['graph_problems'], [])
+        self.assertEqual(owner['graph_problems'], plan['graph_problems'])
+        self.assertNotIn('skill x', json.dumps(customer, ensure_ascii=False))
+        self.assertEqual({g['item'] for g in owner['capability_gaps']}, {g['item'] for g in plan['capability_gaps']})
 
     def test_the_words_are_the_same_for_the_customer_and_the_owner(self):
         mine, _ = self.routes('usr_a_customer')

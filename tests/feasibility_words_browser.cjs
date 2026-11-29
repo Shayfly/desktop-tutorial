@@ -69,6 +69,7 @@ function problems(r, expect = {}) {
   if (r.items.length !== want.length) p.push(`${r.items.length} findings listed, ${want.length} expected (a finding several checks share is said once)`);
   for (const s of want) if (!r.items.includes(s)) p.push(`a finding is not said as its words: ${s.slice(0, 60)}`);
   if (new Set(r.items).size !== r.items.length) p.push('the same sentence is listed twice');
+  for (const c of FIX.constraint_sentences[r.lang]) if (r.items.includes(c)) p.push(`a blocked plan lists a finding that says you can go on: ${c.slice(0, 50)}`);
   for (const re of PLATFORM) if (re.test(r.items.join(' ')) || re.test(r.block)) p.push(`the platform's own name is on the screen: ${re}`);
   const joined = r.items.join(' ') + ' ' + r.block;
   if (r.lang === 'he' && (LATIN_WORD.test(joined) || ARABIC.test(joined))) p.push('the Hebrew findings carry Latin or Arabic words');
@@ -116,6 +117,7 @@ const watchdog = setTimeout(() => { console.error(`::error title=feasibility wor
       ['a finding several checks share is listed each time', 'return seen.has(said) ? false : (seen.add(said), true);', 'return true;', 'en'],
       ['a finding with no words says its item', "return w && w.what && w.why && w.next ? w : { what: t('findingGeneralWhat'), why: t('findingGeneralWhy'), next: t('findingGeneralNext') };",
         "return w && w.what && w.why && w.next ? w : { what: x.item, why: x.reason, next: '' };", 'he', { unworded: true }],
+      ['a blocked plan lists the findings that say you can go on', "!(stopped && x.outcome === 'FEASIBLE_WITH_CONSTRAINTS')", 'true', 'en'],
       ['the blocker sentence is the server\'s English message', "return t('buildNotStarted') + (rows.length", "return (detail.message || 'The build did not start. ') + (rows.length", 'ar'],
     ];
     for (const [what, from, to, lang, extra = {}] of mutations) {

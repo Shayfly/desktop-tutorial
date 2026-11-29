@@ -22,11 +22,18 @@ probe = dataclasses.replace(base, product_family='mobile_app',
 plan = ChiefArchitect().plan(probe)
 view = _plan_view(plan)                                  # a customer's account
 owner_view = _plan_view(plan, True)                      # the owner's account: the findings keep their item and reason
-findings = [f for f in owner_view['feasibility']['findings'] if f['outcome'] != 'FEASIBLE']
+STOPS = ('BLOCKED', 'UNSUPPORTED', 'UNKNOWN')
+every = [f for f in owner_view['feasibility']['findings'] if f['outcome'] != 'FEASIBLE']
+assert owner_view['feasibility']['outcome'] in STOPS, 'the probe plan must be one that cannot be built'
+# a plan that cannot be built lists what stops it; the findings that only carry a constraint ("you can go on") are not listed
+findings = [f for f in every if f['outcome'] in STOPS]
+constraints = [f for f in every if f['outcome'] not in STOPS]
+assert findings and constraints, 'the probe plan must carry both kinds'
 out = {'plan': view, 'owner_plan': owner_view,
        'blocker': {'code': 'capability_not_feasible', 'findings': FW.attach(findings)},
        'items': sorted({f['item'] for f in findings}),
        'sentences': {lang: [FW.sentence(f, lang) for f in FW.unique(findings)] for lang in FW.LANGS},
+       'constraint_sentences': {lang: [FW.sentence(f, lang) for f in constraints] for lang in FW.LANGS},
        # what a finding that arrives with no words (an older server) says: the general sentence, never its item or reason
        'general': {lang: '{}: {}. {}.'.format(*getattr(FW.GENERAL, lang)) for lang in FW.LANGS}}
 print(json.dumps(out, ensure_ascii=False))

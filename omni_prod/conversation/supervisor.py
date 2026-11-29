@@ -221,6 +221,10 @@ def _plan_view(plan: dict, founder: bool = False) -> dict:
         # warehouse 132: each finding carries its words in the three languages, with the next action; the screen shows these
         **({'feasibility': {**plan['feasibility'], 'findings': FW.attach(plan['feasibility'].get('findings'), founder)}}
            if isinstance(plan.get('feasibility'), dict) else {}),
+        # the gaps are findings (item, reason, alternative: the platform's English) and the graph problems are its own text:
+        # words for a customer, the raw lists for the owner's account
+        **({'capability_gaps': FW.attach(plan.get('capability_gaps'), founder)} if 'capability_gaps' in plan else {}),
+        **({'graph_problems': []} if not founder and 'graph_problems' in plan else {}),
         'tasks': [{'task_id': t['task_id'], 'task_type': t['task_type'], 'department': t['department'],
                    'agent': t['responsible_agent'], 'dependencies': t['dependencies'], 'stage': t['stage'],
                    'conditional': t['conditional'], 'executable': t['executable']} for t in plan['execution_graph']['tasks']]}

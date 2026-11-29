@@ -17,8 +17,7 @@
   `python -m omni_prod.customer_words`: 0 platform words.
 - **Not covered, said:** N2: the admission banner (`build_readiness.primary_blocker`) still shows the generic
   `capability_not_feasible` sentence, and that module has Hebrew and English only (Arabic gets English across all its codes):
-  a three-language rewrite of the whole table, not a small change here. Also still in a customer's JSON: `graph_problems`,
-  `capability_gaps` of the plan view, and the English tables of the supervisor (`T`) for Arabic (the lines around the blocker at
+  a three-language rewrite of the whole table, not a small change here. Review of 06a455d: the plan view's `capability_gaps` now carry words only and `graph_problems` is empty for a customer (the owner keeps both); a blocked plan no longer lists the findings that say "you can go on and approve" (`renderArch`). Still not covered: the English tables of the supervisor (`T`) for Arabic (the lines around the blocker at
   the limit). The stored plan keeps the item and reason (the workspace for the owner reads them).
 
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
