@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_page_types_in_library.py",
+ "deleted_sha256": "5734e0a11e5a8903f851aa08943e04dcb1323c62107461460303fb81c113101d",
+ "reason": "visual-s0 merge with #560: LAW_PAGE_SHA, the pinned sha256 of the law-firm page, moves 5fef8ccf -> 7cdfdfba with LIBRARY_VERSION 2 -> 3 (the same body-marker byte as DEMO_SHA in test_direction_sketch.py); the assertion is unchanged.",
+ "pr": "558",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

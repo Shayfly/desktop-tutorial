@@ -31,7 +31,10 @@ PIZZA = 'אתר לפיצריה משפחתית ברמת גן בשם "פיצה ר�
 ACCOUNTANT = 'אני רוצה אתר למשרד רואי חשבון "לוי ושות׳". טלפון 03-5557777'
 FIXTURES = {'salon': SALON, 'pizza': PIZZA, 'accountant': ACCOUNTANT}
 # sha256 of demo_law_firm.build()'s html, taken on origin/main a034c58 before the library gained `draft`
-DEMO_SHA = '5fef8ccfee4adc591d3c6e685f56bb9829d20515fb58115223f486890a8d3097'
+# visual plan S0 (2026-11-27): LIBRARY_VERSION 2 -> 3 (the hero overlay stacking). The only byte that differs on this
+# page is the body marker data-148-kit="section-library/2" -> "section-library/3" (a difflib of the two pages, run on
+# origin/main bc7077e and on this branch); the demo has no hero photo, so none of the hero CSS reaches it.
+DEMO_SHA = '7cdfdfba698d6364417380af4a012cadc849d8449618f288118026013b508da9'
 
 
 def on(**extra):
@@ -120,10 +123,10 @@ class EveryReasonNamesItself(unittest.TestCase):
             'no_name': reason('אני רוצה אתר למשרד רואי חשבון'),
             'no_subject': reason('אתר לחנות הקטנה שלי "אבי"'),
             'not_content_site': reason(stores),
-            'no_design_contract': reason(SALON, design_line=False),
         }
         want = {k: k.split(' ')[0] for k in got}
-        want['no_design_contract'] = 'no_design_contract'
+        # route stage 1: a brief with no Design line is no longer a reason -- the category's palette is the contract
+        self.assertIsNone(reason(SALON, design_line=False))
         for case, said in got.items():
             with self.subTest(case=case):
                 self.assertTrue(said == want[case] or (said or '').startswith(want[case] + ':'), said)
@@ -150,10 +153,10 @@ class EveryReasonNamesItself(unittest.TestCase):
             brief.fields['color'] = {'value': 'כחול', 'source': 'answer', 'question_id': 'color', 'confidence': 'stated'}
             self.assertTrue(ready(brief).ok, ready(brief).reason)
 
-    def test_a_second_phone_is_not_ready_but_no_phone_at_all_is(self):
+    def test_a_second_phone_is_ready_and_so_is_no_phone_at_all(self):
         with on():
             self.assertTrue(ready(SALON_NO_PHONE).ok)
-            self.assertEqual(ready(SALON + ' טלפון נוסף: 04-8123456').reason, 'phone_not_one')
+            self.assertTrue(ready(SALON + ' טלפון נוסף: 04-8123456').ok)       # route stage 1: a phone entry, not a reason
 
 
 class TheSketchIsTheBuildsDirection(unittest.TestCase):

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/direction_sketch_core.json",
+ "deleted_sha256": "2fc8706c6730b766d7172b0507b0f658842b8f181e45024d6bdb839eab4ac25c",
+ "reason": "route stage 1 (#583): NC9 of direction-sketch-core is re-pointed. Several phones are now phone entries, so the sketch's phone allowance in site_content/__init__.py is reachable only for no phone and its old mutation became equivalent (CI: failed=[]); the test it named was renamed. The same intent (two phones must not be read as no phone) now mutates facts.py (phone_not_one for anything but one phone) and expects test_a_second_phone_is_ready_and_so_is_no_phone_at_all to fail. Only NC9's line is rewritten.",
+ "pr": "583",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

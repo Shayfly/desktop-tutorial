@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_direction_sketch.py",
+ "deleted_sha256": "f382873314351b2fcf16711bef1e1b06fd3008caa4755fca00760a572af834bc",
+ "reason": "visual-s0 (a): DEMO_SHA, the pinned sha256 of the demo page, moves with LIBRARY_VERSION 2 -> 3. The only byte that differs between the page on main and on this branch is the body marker data-148-kit section-library/2 -> /3 (a difflib of the two pages); the demo has no hero photo.",
+ "pr": "558",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

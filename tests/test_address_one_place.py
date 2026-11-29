@@ -43,7 +43,7 @@ class TheOwnersBrief(unittest.TestCase):
         with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'on'}):
             problems = Fx.fact_sheet(approved_prompt()).problems
         self.assertNotIn('address_not_one', problems)
-        self.assertEqual(problems, ['phone_not_one'])           # the WhatsApp answer kept no role: a separate fix
+        self.assertEqual(problems, [])           # route stage 1: the bare WhatsApp answer is a phone entry, not a second phone
 
 
 class SpellingsOfOnePlace(unittest.TestCase):

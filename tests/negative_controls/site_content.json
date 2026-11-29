@@ -169,7 +169,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/facts.py",
-     "old": "        if F.parse_phone(by_value[labelled[0]]).kind != 'mobile':\n",
+     "old": "        if not mobile:\n",
      "new": "        if False:\n"
     }
    ],
@@ -399,8 +399,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/facts.py",
-     "old": "        return [s for s in (self.phone, self.whatsapp, self.email, self.address, *self.hours,\n                            *(p['span'] for p in self.prices)) if s]",
-     "new": "        return [s for s in (self.phone, self.whatsapp, self.email, self.address, *self.hours) if s]"
+     "old": "        return head + more + [s for s in (self.email, self.address, *self.hours, *(p['span'] for p in self.prices)) if s]",
+     "new": "        return head + more + [s for s in (self.email, self.address, *self.hours) if s]"
     }
    ],
    "targets": [
