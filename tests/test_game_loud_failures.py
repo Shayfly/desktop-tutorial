@@ -4,8 +4,9 @@
     procedural art without a word.
 (b) discovery.requirements_text: the "Output type v1:" line for a game prompt is written only while OMNI_OUTPUT_GAME is
     not `off`; with the flag off the approved prompt is byte for byte what main wrote."""
-import importlib.util
 import os
+import sys
+import types
 import unittest
 from unittest import mock
 
@@ -13,7 +14,6 @@ from omni_prod import discovery as d
 from omni_prod.intake.families import OUTPUT_TYPE_PREFIX, classify_family
 from tests.test_output_profile_router import GAME, SITE
 
-HAS_FASTAPI = importlib.util.find_spec('fastapi') is not None
 KEYS = ('OMNI_OUTPUT_GAME', 'OMNI_GAME_ART', 'OMNI_GOOGLE_IMAGE_MODEL')
 
 
@@ -23,16 +23,21 @@ def env(**kw):
     return mock.patch.dict(os.environ, base, clear=True)
 
 
+def no_pool():
+    """game_engine_for reads the pool from investor_app; the provider is built from env alone, so a pool-less stand-in module
+    keeps this test independent of fastapi."""
+    return mock.patch.dict(sys.modules, {'omni_prod.investor_app': types.SimpleNamespace(_v28_pool=None)})
+
+
 class FakeJobs:
     def get_request(self, build_id):
         return {'user_id': 'usr_x', 'build_contract': {'output_family': 'game'}}
 
 
-@unittest.skipUnless(HAS_FASTAPI, 'fastapi is required to import investor_app')
 class ProviderArtWithNoProviderIsLoud(unittest.TestCase):
     def test_no_provider_configured_raises_instead_of_procedural_art(self):
         from omni_prod.worker_tasks import game_engine_for
-        with env(OMNI_OUTPUT_GAME='all', OMNI_GAME_ART='provider'):
+        with env(OMNI_OUTPUT_GAME='all', OMNI_GAME_ART='provider'), no_pool():
             with self.assertRaisesRegex(RuntimeError, 'no image provider is configured'):
                 game_engine_for(FakeJobs(), 'bld_1', object(), gateway=None)
 
