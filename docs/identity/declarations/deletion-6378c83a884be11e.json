@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/golden-rehearsal.yml",
+ "deleted_sha256": "7208e02af00cc10e07b0092217e224bbdd83c337ff870a4df1afd92be508df26",
+ "reason": "nightly self-test: the job-level if of rehearsal and publish-taxonomy now also require that a dispatch did not ask for the self-test (inputs.nightly_selftest == ''), so a dispatch of the self-test does not also rehearse the default prompt; the same dispatch condition is kept",
+ "pr": "594",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds the nightly self-test the owner ordered on 2026-11-29 and its two replaced lines only narrow when the single-prompt rehearsal runs"
+}
