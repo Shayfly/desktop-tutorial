@@ -191,7 +191,7 @@
    "mutations": [
     {
      "file": "omni_prod/feature_flags.py",
-     "old": "        return m5_founder_account(account_id)\n",
+     "old": "        return owner_account(account_id)\n",
      "new": "        return True  # NEGATIVE CONTROL\n"
     }
    ],
