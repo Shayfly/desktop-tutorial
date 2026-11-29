@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "b78543a2381a3d20dace6350e9aded2d0097226af58b744e6ade6010945d48ff",
+ "reason": "wh132: the findings of the 409 capability_not_feasible detail go through FW.attach (the line is rewritten) so the workspace shows each finding's words; one import line added. | wh132 review of #565: _conversation_view, _bind_execution_plan and _apply_execution_plan_gate gain a founder argument (the owner's account keeps the item, reason and technical message; a customer's 409 carries the words only), and each route passes _founder(account.id). The earlier lines of this file's cumulative declaration are kept.",
+ "pr": "565",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
