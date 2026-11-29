@@ -290,6 +290,15 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     # pages), so the build goes there, by name, with the customer's words that asked for it (one_page.beyond)
     from .one_page import beyond
     asked = beyond(Fx.customer_text(prompt))
+    # a catalog (menu, products, services ... see catalog.py) IS a page per category: separate pages are what the route
+    # builds then, so that one kind no longer sends the build to the old path. A catalog the pages cannot show whole is
+    # named; the other kinds (a picture per item, the owner adding content later) stay beyond one page.
+    from . import catalog as CT
+    held = CT.parse(Fx.customer_text(prompt))
+    if held.catalog is not None and held.problems:
+        return Route(LEGACY, ('catalog: ' + '; '.join(held.problems))[:200])
+    if held.catalog is not None:
+        asked = [(kind, words) for kind, words in asked if kind != 'separate_pages']
     if asked:
         return Route(LEGACY, ('beyond_one_page: ' + '; '.join(f'{kind} "{words}"' for kind, words in asked))[:200])
     d = direction(prompt, lang=lang)

@@ -512,7 +512,7 @@ def skipped_report(skipped: list[tuple[str, str]], lib_skipped: list[str], offer
     for s in lib_skipped:
         if ':' in s:
             out.append(s)
-        elif s in said:
+        elif s in said or s == 'catalog':      # 'catalog': the library's section of a customer's catalog, none in the text
             continue
         elif offered.get(s) == 'optional' and s not in given:
             out.append(f'{s}: offered, the model left it out')
@@ -534,6 +534,14 @@ def shortened_said(s: dict) -> str:
             'לא נכנס בתשובה אחת של המודל. אפשר לבקש שינוי ולהוסיף אותם.')
 
 
+def offered_for(sheet, route) -> tuple[dict, list]:
+    """schema.offered_sections, with a catalog: its pages hold the prices, so no price list is offered (said in skipped)."""
+    offered, skipped = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
+    if R.catalog_of(sheet) is not None and offered.pop('pricelist', None) is not None:
+        skipped = list(skipped) + [('pricelist', 'the prices are on the catalog pages')]
+    return offered, skipped
+
+
 class ContentSiteGenerator:
     def __init__(self, core, agent: ContentAgent, repair_agent: ContentRepairAgent):
         self.core, self.agent, self.repair_agent = core, agent, repair_agent
@@ -547,7 +555,19 @@ class ContentSiteGenerator:
         # a palette's name is a trade's ('counsel'): the model is given it only for a business the brief names, so the
         # neutral palette of an unnamed business never reads as "a law firm" (bld_3938e570)
         named = getattr(route, 'category', None) is not None
-        return {'request': sheet.for_model(), 'palette': route.palette if named else None,
+        request = sheet.for_model()
+        cat = R.catalog_of(sheet)
+        if cat is not None:
+            # the catalog's items and prices are rendered by the platform on pages of their own: the model sees no
+            # reference for them and writes no section for them
+            on_pages = R.catalog_priced(sheet)
+            request['prices'] = [p for p in request['prices'] if p['id'] not in {q['id'] for q in sheet.prices if q['span'] in on_pages}]
+            request['catalog'] = {'label': cat.label, 'categories': [c.title for c in cat.categories],
+                                  'rule': ('The platform renders every category with its items, prices and options on '
+                                           'pages of their own, from the customer\'s words. Write no item, price, option '
+                                           'or tag of it, and no section for it; you may point to the "' + cat.label
+                                           + '" in general words.')}
+        return {'request': request, 'palette': route.palette if named else None,
                 'direction': route.direction, 'voice': route.voice,
                 'trade_words': list(getattr(route, 'domain_words', None) or []),
                 'schema': K.schema_for_model(offered, route.outline_titles, name_given=bool(sheet.name),
@@ -573,7 +593,7 @@ class ContentSiteGenerator:
         if held is not None and held.get('fingerprint') != route.contract_fp:
             raise SiteRenderDefect(f"the G-APPLE gate holds contract {held.get('fingerprint')}, the route rendered "
                                    f"{route.contract_fp}")
-        offered, skipped = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
+        offered, skipped = offered_for(sheet, route)
         payload = self._payload(route, sheet, offered)
         report = core.site_report
         rounds: list[dict] = []                            # every corrective call of this generation, in order
@@ -643,7 +663,12 @@ class ContentSiteGenerator:
         core.site_sheet = sheet
         bound = R.binds(sheet, route.contract, route.year)
         names = [route.outline_titles[k] for k in (route.order or []) if k in route.outline_titles]
-        files = R.repository(doc, sheet, html, spec=spec, contract=route.contract, bound=bound, order_names=names)
+        pages = R.catalog_files(doc, sheet, route.contract, direction=route.direction, year=route.year,
+                                outline_titles=route.outline_titles)
+        if pages:
+            report['catalog_pages'] = sorted(pages)
+        files = R.repository(doc, sheet, html, spec=spec, contract=route.contract, bound=bound, order_names=names,
+                             pages=pages)
         return tuple(FilePatch(path, text) for path, text in sorted(files.items()))
 
     def _without_invented(self, doc, problems, sheet, offered, route):
@@ -757,7 +782,7 @@ class ContentSiteRepairer:
                                          [m for ms in paths.values() for m in ms], sheet)
             for path, text in changes.items():
                 doc = set_path(doc, path, text)
-            offered, _ = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
+            offered, _ = offered_for(sheet, route)
             problems = V.validate(doc, sheet, offered, route.outline_titles)
             if V.blocking(problems):
                 raise SiteContentInvalid('the repair rewrite made the document invalid', problems)
@@ -780,7 +805,14 @@ class ContentSiteRepairer:
         self.trace.append({'rewrote': sorted(changes)})
         core.site_report['repairs'] = core.site_report.get('repairs', 0) + 1
         core.site_report['content_calls'] = core.site_report.get('content_calls', 0) + 1
-        return (FilePatch(R.SITE_JSON, R.site_json(doc, stored['binds'])), FilePatch(R.PAGE, html))
+        try:
+            pages = R.catalog_files(doc, sheet, route.contract, direction=route.direction, year=route.year,
+                                    outline_titles=route.outline_titles)
+        except SiteRenderDefect as exc:
+            self.trace.append({'declined': 'platform_render_defect', 'why': str(exc)[:1500]})
+            raise RepairDeclined('platform_render_defect', str(exc)) from exc
+        return (FilePatch(R.SITE_JSON, R.site_json(doc, stored['binds'])), FilePatch(R.PAGE, html),
+                *(FilePatch(path, text) for path, text in sorted(pages.items())))
 
 
 # ---- route-level executors --------------------------------------------------------------------------------------------------
@@ -888,7 +920,9 @@ class SiteParityExecutor:
         preview = find_in_chain(self._inner, PreviewReadyExecutor)
         pages = getattr(preview, 'last_pages', None) if preview is not None else None
         findings = []
-        others = sorted(p for p in repository if p.lower().endswith(('.html', '.htm')) and p != R.PAGE)
+        catalog_pages = set(self._core.site_report.get('catalog_pages') or ())     # the catalog's own pages (render.catalog_files)
+        others = sorted(p for p in repository if p.lower().endswith(('.html', '.htm')) and p != R.PAGE
+                        and p not in catalog_pages)
         if others:
             findings.append(f'other HTML documents in the repository: {others}')
         if not isinstance(pages, dict) or not isinstance(pages.get('/'), str):

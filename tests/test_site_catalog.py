@@ -1,0 +1,469 @@
+"""The catalog of any business (owner order 2026-11-29): a menu, products, services, listings -- categories, items, prices
+only as the customer wrote them, options, tags -- as a section on the home page plus a static page per category.
+
+Everything runs on the real path: the customer's brief -> site_content.decide -> the fact sheet -> the content generator
+(a scripted model answer, the platform's own validation, render and gates) -> the repository the route writes -> the
+fixed server and the fixed tests of that repository, run for real. Four kinds of business (a cafe's menu, an electrical
+shop's products with variants, a salon's services with durations, rental listings with English and Arabic names) and
+a category of 30 items."""
+import html as _html
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from tests import catalog_fixtures as F
+from tests import catalog_harness as H
+from tests.test_site_content_agents import routed
+from tests.test_site_content_engine import ScriptedGateway
+
+from omni_prod import site_content as SC
+from omni_prod.section_library import catalog_pages as CP
+from omni_prod.site_content import agents as A
+from omni_prod.site_content import catalog as CT
+from omni_prod.site_content import facts as Fx
+from omni_prod.site_content import render as R
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def parse(text: str) -> CT.Result:
+    return CT.parse(text)
+
+
+def visible(doc: str) -> str:
+    doc = re.sub(r'(?s)<(script|style)\b.*?</\1>', ' ', doc)
+    return ' '.join(_html.unescape(re.sub(r'<[^>]+>', ' ', doc)).split())
+
+
+def category(result: CT.Result, title: str) -> CT.Category:
+    return next(c for c in result.catalog.categories if c.title == title)
+
+
+class OneShape(unittest.TestCase):
+    """What is read from the customer's text, for four trades."""
+
+    def test_the_owners_example_a_cafe_menu_with_pasta_options(self):
+        r = parse(F.CAFE)
+        self.assertEqual(r.problems, [])
+        self.assertEqual((r.catalog.label, r.catalog.dir), ('תפריט', 'menu'))
+        self.assertEqual([c.title for c in r.catalog.categories], ['ארוחות בוקר', 'מאפים', 'כריכים', 'פסטות', 'פיצות'])
+        pasta = category(r, 'פסטות')
+        self.assertEqual([(i.name, i.price) for i in pasta.items], [('אליו אוליו', '58 ₪'), ('רוזה', '58 ₪')])
+        for item in pasta.items:               # "(פנה/פטוצ'יני לבחירה)" at the end of the line is the line's choice
+            self.assertEqual([(g.label, [c.text for c in g.choices]) for g in item.options], [('לבחירה', ['פנה', "פטוצ'יני"])])
+        self.assertEqual(category(r, 'כריכים').items[0].tags, ('טבעוני',))
+        self.assertEqual(category(r, 'ארוחות בוקר').items[0].desc, 'ביצים ברוטב עגבניות')
+
+    def test_a_shop_with_variants_extra_costs_ranges_and_sold_out(self):
+        r = parse(F.SHOP)
+        self.assertEqual((r.catalog.label, r.catalog.dir), ('קטלוג', 'catalog'))
+        light = {i.name: i for i in category(r, 'תאורה').items}
+        self.assertEqual(light['זרקור חוץ'].price, '120–180 ₪')                       # a range, as written
+        self.assertEqual([c.text for c in light['פס לד'].options[0].choices], ['לבן', 'חם'])
+        cables = {i.name: i for i in category(r, 'כבלים ומטענים').items}
+        self.assertEqual([(c.text, c.extra) for c in cables['כבל USB-C'].options[0].choices],
+                         [('1 מטר', None), ('2 מטר', '+10 ₪')])                      # an option with its own extra cost
+        self.assertTrue(cables['מטען מהיר'].sold_out)
+        self.assertEqual({i.name: i.price for i in category(r, 'מפסקים ושקעים').items}['ממסר חכם'], 'מ-95 ₪')
+
+    def test_a_salon_with_durations_and_items_without_a_price(self):
+        r = parse(F.SALON)
+        self.assertEqual(r.catalog.label, 'מחירון')
+        hair = {i.name: i for i in category(r, 'תספורת').items}
+        self.assertEqual((hair['תספורת נשים'].price, hair['תספורת נשים'].meta), ('120 ₪', ('45 דקות',)))
+        treatments = category(r, 'טיפולים').items
+        self.assertEqual([(i.name, i.price, i.variants) for i in treatments],
+                         [('החלקה', None, ()), ('קרטין', None, ()), ('מסכה', None, ())])      # never a guessed price
+
+    def test_listings_with_english_and_arabic_names_and_thousands(self):
+        r = parse(F.RENTAL)
+        flats = {i.name: i for i in category(r, 'דירות').items}
+        self.assertEqual(flats['פנטהאוז Sea View'].price, '12,000 ₪')
+        self.assertEqual(flats['شقة 4 غرف'].price, '7,000 ₪')
+        self.assertEqual(flats['דירת 3 חדרים בהרצליה'].price, '6,500 ₪')
+        self.assertEqual(category(r, 'משרדים').items[1].tags, ('בקרוב',))
+
+    def test_a_block_catalog_one_item_per_line(self):
+        r = parse('קטלוג:\nספרים:\n- רומן 40 ₪\n- שירה 35 ₪ (חדש)\n\nמשחקים:\n• לוח 120 ₪\n')
+        self.assertEqual([(c.title, [(i.name, i.price) for i in c.items]) for c in r.catalog.categories],
+                         [('ספרים', [('רומן', '40 ₪'), ('שירה', '35 ₪')]), ('משחקים', [('לוח', '120 ₪')])])
+
+    def test_what_is_not_a_catalog_is_not_one(self):
+        self.assertIsNone(parse('טלפון: 050-1234567\nכתובת: הרצל 5, חיפה\nשעות: א׳–ה׳ 08:00–19:00').catalog)
+        self.assertIsNone(parse('שפות: עברית, אנגלית, ערבית\nצבעים: אדום, כחול').catalog)         # no sign of a catalog
+        self.assertIsNone(parse('פסטות: אליו אוליו 58 ₪, רוזה 58 ₪').catalog)                      # one category
+        self.assertIsNone(parse(F.CAFE.split('תפריט:')[0]).catalog)
+        self.assertIsNone(parse('1. פתיח: ברוכים הבאים\n2. שאלות נפוצות: כמה עולה ייעוץ (250 ₪), איפה אתם\n').catalog)
+
+    def test_brief_lines_of_148ai_are_not_read(self):
+        r = parse(F.CAFE)
+        self.assertNotIn('Screens', [c.title for c in r.catalog.categories])
+        r = parse('Screens: Home, Menu, Contact\nAudience: a, b, c\nתפריט:\nפסטות: א 5 ₪, ב 6 ₪\nפיצות: ג 7 ₪')
+        self.assertEqual([c.title for c in r.catalog.categories], ['פסטות', 'פיצות'])
+
+
+class EdgeCases(unittest.TestCase):
+    def test_duplicate_category_names_are_one_category_and_slug_collisions_get_a_number(self):
+        r = parse('תפריט:\nפסטות: א 5 ₪, ב 6 ₪\nפיצות: ג 7 ₪\nפסטות: ב 6 ₪, ד 8 ₪')
+        self.assertEqual([(c.title, [i.name for i in c.items]) for c in r.catalog.categories],
+                         [('פסטות', ['א', 'ב', 'ד']), ('פיצות', ['ג'])])
+        # two different titles of the same slug: the second takes a suffix
+        r = parse('קטלוג:\nPasta: א 5 ₪, ב 6 ₪\npasta: ג 7 ₪\nPASTA!: ד 8 ₪, ה 9 ₪')
+        slugs = [c.slug for c in r.catalog.categories]
+        self.assertEqual(len(slugs), len(set(slugs)))
+
+    def test_slugs_are_ascii_and_safe_whatever_the_title(self):
+        titles = ['פסטות', 'ארוחות בוקר', 'כבלים ומטענים', 'قهوة', 'Sea View & Spa', '../../etc/passwd', '<script>', 'a' * 30,
+                  'שירותי "פרימיום"', 'index']
+        for t in titles:
+            self.assertRegex(CT.slug_for(t), r'^[a-z0-9]+(?:-[a-z0-9]+)*$', t)
+        self.assertEqual((CT.slug_for('פסטות'), CT.slug_for('ארוחות בוקר')), ('pasta', 'breakfast'))
+        self.assertEqual(CT.slug_for('כבלים ומטענים'), CT.slug_for('כבלים ומטענים'))             # stable
+        r = parse('קטלוג:\nindex: א 5 ₪, ב 6 ₪\nפסטות: ג 7 ₪')
+        self.assertNotIn('index', [c.slug for c in r.catalog.categories])                          # the catalog's own page
+
+    def test_one_item_and_fifty_items_in_a_category(self):
+        r = parse('קטלוג:\nבודד: יחיד 10 ₪\nגדול: ' + ', '.join(f'פריט{n} {n + 1} ₪' for n in range(50)))
+        big = category(r, 'גדול')
+        self.assertEqual(len(big.items), 50)
+        pages = big.pages()
+        self.assertEqual([f for f, _ in pages], [f'{big.slug}.html', f'{big.slug}-2.html', f'{big.slug}-3.html'])
+        self.assertEqual([len(items) for _, items in pages], [24, 24, 2])
+        self.assertEqual(len(category(r, 'בודד').pages()), 1)
+
+    def test_a_name_longer_than_a_heading_is_a_named_problem_never_cut(self):
+        long = 'ש' * (CT.NAME_MAX + 1)
+        r = parse(f'תפריט:\nפסטות: {long} 5 ₪, ב 6 ₪\nפיצות: ג 7 ₪, ד 8 ₪')
+        self.assertTrue(any(p.startswith('item_name_longer_than_a_heading') for p in r.problems), r.problems)
+        r = parse(f'תפריט:\n{"ת" * 45}: א 5 ₪, ב 6 ₪\nפיצות: ג 7 ₪, ד 8 ₪')
+        self.assertTrue(any(p.startswith('category_title_longer_than_a_heading') for p in r.problems), r.problems)
+
+    def test_a_catalog_the_pages_cannot_show_leaves_the_route_by_name(self):
+        text = F.CAFE.replace('פסטות: אליו', 'ת' * 45 + ': אליו')
+        self.assertTrue(any('category_title_longer' in p for p in parse(Fx.customer_text(text)).problems))
+        r = H.route_for(text)
+        self.assertEqual(r.route, 'legacy')
+        self.assertTrue(r.reason.startswith('catalog: category_title_longer_than_a_heading'), r.reason)
+
+    def test_extra_cost_range_from_price_and_sold_out_are_kept_as_written(self):
+        item = CT.read_item('ג׳ינס מ-120 ₪ (S/M/L +15 ₪) (אזל)')
+        self.assertEqual((item.price, item.sold_out), ('מ-120 ₪', True))
+        self.assertEqual([(c.text, c.extra) for c in item.options[0].choices], [('S', None), ('M', None), ('L', '+15 ₪')])
+        self.assertEqual(CT.read_item('כרטיס 120–180 ₪').price, '120–180 ₪')
+
+    def test_an_item_with_no_price_shows_none_and_a_description_with_commas_stays_one_item(self):
+        r = parse('תפריט:\nסלטים: ירוק – חסה, עגבניה, מלפפון, פירות 30 ₪\nמרקים: עדשים 25 ₪, פטריות')
+        items = category(r, 'סלטים').items
+        self.assertEqual([(i.name, i.desc, i.price) for i in items], [('ירוק', 'חסה, עגבניה, מלפפון', None), ('פירות', None, '30 ₪')])
+        self.assertIsNone(category(r, 'מרקים').items[1].price)
+
+    def test_empty_categories_are_never_a_page(self):
+        r = parse('תפריט:\nריק:\n\nפסטות: א 5 ₪, ב 6 ₪\nפיצות: ג 7 ₪')
+        self.assertEqual([c.title for c in r.catalog.categories], ['פסטות', 'פיצות'])
+
+    def test_tags_come_only_from_the_closed_vocabulary(self):
+        item = CT.read_item('פיתה 10 ₪ (טבעוני, חריף, בלי בצל)')
+        self.assertEqual(item.tags, ('טבעוני', 'חריף'))
+        self.assertIn('בלי בצל', item.desc)          # not a tag: kept as the customer's words
+
+
+class TheRoute(unittest.TestCase):
+    def test_a_catalog_takes_the_new_route_even_when_the_customer_asked_for_separate_pages(self):
+        for name, prompt in F.ALL.items():
+            r = H.route_for(prompt)
+            self.assertEqual((r.route, r.reason), ('section_library', 'all preconditions hold'), name)
+
+    def test_the_other_beyond_one_page_kinds_stay_on_the_old_path_and_are_named(self):
+        r = H.route_for(F.CAFE.replace('כל קטגוריה בעמוד נפרד.', 'ליד כל מנה תשים תמונה של המנה.'))
+        self.assertEqual(r.route, 'legacy')
+        self.assertTrue(r.reason.startswith('beyond_one_page: picture_per_item'), r.reason)
+        r = H.route_for(F.CAFE.replace('כל קטגוריה בעמוד נפרד.', 'אני אוכל אחר כך להעלות עוד מוצרים.'))
+        self.assertTrue(r.reason.startswith('beyond_one_page: owner_edits_later'), r.reason)
+
+    def test_separate_pages_without_a_catalog_stay_on_the_old_path(self):
+        text = F.CAFE.split('תפריט:')[0] + 'עמוד נפרד לכל קטגוריה.'
+        r = H.route_for(F.prompt(text))
+        self.assertTrue(r.reason.startswith('beyond_one_page: separate_pages'), r.reason)
+
+    def test_the_flag_off_is_the_old_path_for_a_catalog_too(self):
+        with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'off'}):
+            r = SC.decide(F.CAFE, {'user_id': 'u'}, year='2026')
+        self.assertEqual((r.route, r.reason), ('legacy', 'flag_off'))
+
+
+class TheRepository(unittest.TestCase):
+    """The files the route writes, read like a visitor: every page linked and reachable, nothing invented, escaped."""
+
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {name: H.build(prompt) for name, prompt in F.ALL.items()}
+
+    def files(self, name):
+        return self.built[name][5]
+
+    def links(self, base: str, doc: str) -> list[str]:
+        """Document-relative hrefs resolved against `base` (a repository path of the served tree), as a browser does."""
+        out = []
+        for href in re.findall(r'<a\b[^>]*\bhref="([^"]+)"', doc):
+            if href.startswith(('tel:', 'mailto:', 'https:', '#')) or '#' in href:
+                continue
+            parts = base.rsplit('/', 1)[0].split('/')
+            for seg in href.split('/'):
+                if seg == '..':
+                    parts.pop()
+                elif seg not in ('', '.'):
+                    parts.append(seg)
+            target = '/'.join(parts) + ('/index.html' if href.endswith('/') or href in ('./', '../') else '')
+            out.append(target)
+        return out
+
+    def test_every_category_page_is_linked_from_the_home_page_and_the_index_and_reaches_back(self):
+        for name in F.ALL:
+            files = self.files(name)
+            cat = CT.parse(Fx.customer_text(F.ALL[name])).catalog
+            home = files['public/index.html']
+            index = files[f'public/{cat.dir}/index.html']
+            home_links, index_links = self.links('public/index.html', home), self.links(f'public/{cat.dir}/index.html', index)
+            for c in cat.categories:
+                for n, (file, _) in enumerate(c.pages()):
+                    path = f'public/{cat.dir}/{file}'
+                    self.assertIn(path, files, (name, file))
+                    if n == 0:
+                        self.assertIn(path, home_links, (name, 'home', c.title))
+                        self.assertIn(path, index_links, (name, 'index', c.title))
+                    # every page leads back to the catalog and to the home page
+                    back = self.links(path, files[path])
+                    self.assertIn(f'public/{cat.dir}/index.html', back, (name, file))
+                    self.assertIn('public/index.html', back, (name, file))
+            # every link of every page lands on a file of the repository
+            for path in [p for p in files if p.endswith('.html')]:
+                for target in self.links(path, files[path]):
+                    self.assertIn(target, files, (name, path, target))
+
+    def test_headings_breadcrumb_current_page_and_landmarks(self):
+        for name in F.ALL:
+            for path, doc in self.files(name).items():
+                if not path.startswith('public/') or path == 'public/index.html' or not path.endswith('.html'):
+                    continue
+                self.assertEqual(doc.count('<h1'), 1, path)
+                self.assertIn('<html lang="he" dir="rtl">', doc)
+                self.assertIn('aria-label="פירורי לחם"', doc)
+                self.assertIn('<main id="main"', doc)
+                is_index = path.endswith('/index.html')
+                self.assertEqual(doc.count('aria-current="page"'),
+                                 1 if is_index else 2 + (1 if 'aria-label="עמודי הקטגוריה"' in doc else 0), path)
+
+    def test_no_price_item_or_option_is_shown_that_the_customer_did_not_write(self):
+        for name, prompt in F.ALL.items():
+            files = self.files(name)
+            cat = CT.parse(Fx.customer_text(prompt)).catalog
+            written = {' '.join(s.split()) for s in re.findall(CT.PRICE.pattern, Fx.request_text(prompt))} | {
+                ' '.join(m.group(0).split()) for m in CT.PRICE.finditer(Fx.request_text(prompt))}
+            for path, doc in files.items():
+                if not path.startswith(f'public/{cat.dir}/'):
+                    continue
+                for m in re.finditer(r'class="[^"]*\bprice\b[^"]*"[^>]*>(.*?)</', doc):
+                    shown = ' '.join(_html.unescape(re.sub(r'<[^>]+>', '', m.group(1))).split())
+                    self.assertIn(shown, written, (name, path))
+                count = len(re.findall(r'class="dish', doc))
+                if path != f'public/{cat.dir}/index.html':
+                    self.assertGreater(count, 0, path)
+            # the items on the pages are exactly the catalog's items
+            shown_items = [visible(i) for p, d in files.items() if p.startswith(f'public/{cat.dir}/') for i in re.findall(r'(?s)<h2><bdi>(.*?)</bdi></h2>', d)]
+            self.assertEqual(sorted(shown_items), sorted(i.name for c in cat.categories for i in c.items), name)
+
+    def test_an_item_without_a_price_is_shown_without_one(self):
+        doc = self.files('salon')['public/prices/treatments.html']
+        self.assertNotIn('class="price"', doc)
+        self.assertNotIn('₪', visible(doc.split('<main', 1)[1].split('</main>')[0]))
+        self.assertIn('החלקה', doc)
+
+    def test_options_with_their_extra_cost_tags_and_durations_are_rendered(self):
+        cafe = visible(self.files('cafe')['public/menu/pasta.html'])
+        for word in ('לבחירה', 'פנה', "פטוצ'יני", 'אליו אוליו', 'רוזה'):
+            self.assertIn(word, cafe)
+        self.assertEqual(self.files('cafe')['public/menu/pasta.html'].count('class="opt"'), 4)
+        shop = self.files('shop')['public/catalog/c-' + CT.slug_for('כבלים ומטענים')[2:] + '.html']
+        self.assertIn('+10 ₪'.replace(' ', ' '), visible(shop).replace('+ 10', '+10'))
+        self.assertIn('אזל מהמלאי', shop)
+        self.assertIn('class="dish is-out"', shop)
+        self.assertIn('45 דקות', visible(self.files('salon')['public/prices/' + CT.slug_for('תספורת') + '.html']))
+        self.assertIn('class="tag">חדש<', self.files('rental')['public/catalog/apartments.html'])
+
+    def test_english_and_arabic_names_are_kept_and_isolated_for_bidi(self):
+        doc = self.files('rental')['public/catalog/apartments.html']
+        self.assertIn('<bdi>פנטהאוז Sea View</bdi>', doc)
+        self.assertIn('<bdi>شقة 4 غرف</bdi>', doc)
+
+    def test_the_customers_text_is_escaped_on_every_page(self):
+        evil = F.CAFE.replace('רוזה 58 ₪', 'רוזה <script>alert</script> & "x" 58 ₪')
+        _, _, _, home, pages, files = H.build(evil)
+        page = pages['public/menu/pasta.html']
+        self.assertNotIn('<script>alert</script>', ''.join(files[p] for p in files if p.startswith('public/')))
+        self.assertIn('&lt;script&gt;alert&lt;/script&gt;', page)
+        evil = F.CAFE.replace('פסטות: אליו', 'פסטות <b>: אליו')
+        pages = H.build(evil)[4]
+        self.assertNotIn('פסטות <b>', ''.join(pages.values()))
+        self.assertIn('פסטות &lt;b&gt;', pages['public/menu/index.html'])
+
+    def test_the_prices_are_on_the_pages_and_not_in_the_home_page_copy(self):
+        for name in F.ALL:
+            files = self.files(name)
+            facts = json.loads(files['content/facts.json'])
+            self.assertEqual(facts['spans'], ['050-1234567', 'א׳–ה׳ 08:00–19:00'])
+            home = visible(files['public/index.html'].split('<main', 1)[1].split('</main>')[0])
+            for price in facts['catalog']['all_prices']:
+                self.assertNotIn(price, home, (name, price))
+
+    def test_a_big_category_is_paged_and_every_page_is_linked_in_order(self):
+        files = self.files('big')
+        pages = sorted(p for p in files if p.startswith('public/catalog/c-') and p.endswith('.html'))
+        self.assertEqual(len(pages), 2)
+        first = files[pages[0].replace('-2', '')] if '-2' in pages[0] else files[[p for p in pages if '-2' not in p][0]]
+        self.assertIn('עמוד 1 מתוך 2', visible(first))
+        self.assertIn('aria-label="עמודי הקטגוריה"', first)
+        self.assertEqual(first.count('class="dish"'), CT.PAGE_SIZE)
+
+    def test_the_repository_declares_every_page_in_its_manifest_and_facts(self):
+        for name in F.ALL:
+            files = self.files(name)
+            project = json.loads(files['.omni/project.json'])
+            steps = project['web_saas_acceptance']['personas'][0]['steps']
+            paths = [s['path'] for s in steps]
+            facts = json.loads(files['content/facts.json'])['catalog']
+            for url in facts['pages']:
+                self.assertIn('/' + url, paths, (name, url))
+            self.assertEqual(files['app.py'], R.CATALOG_APP_PY)
+
+    def test_a_site_without_a_catalog_is_unchanged(self):
+        from tests.test_site_content_render import FIXTURE
+        sheet = Fx.fact_sheet(FIXTURE['prompt'])
+        self.assertIsNone(R.catalog_of(sheet))
+        self.assertEqual(R.catalog_files(FIXTURE['scripted_content'], sheet, None, direction='formal', year='2026',
+                                         outline_titles={}), {})
+        self.assertEqual(R.library_order(['hero', 'pricelist'], None), ['hero', 'pricelist'])
+        self.assertNotIn('catalog', R.facts_json(sheet, ['A1'], {'tokens': {'--color-primary': '#000'}}, []))
+
+
+class TheGenerator(unittest.TestCase):
+    """The route's own generator, with the platform's validation, pre-pass and gates, writes the pages."""
+
+    def test_the_catalog_pages_come_with_the_patches_and_the_parity_check_allows_them_and_only_them(self):
+        route = H.route_for(F.CAFE)
+        sheet = Fx.fact_sheet(route.prompt)
+        offered, skipped = A.offered_for(sheet, route)
+        self.assertNotIn('pricelist', offered)
+        self.assertIn(('pricelist', 'the prices are on the catalog pages'), skipped)
+        gw = ScriptedGateway(content=H.document(sheet, offered))
+        engine = routed(gw, prompt=F.CAFE)
+        files = {f.path: f.content for f in engine.generator.generate(engine.architect.create_spec(F.CAFE))}
+        self.assertEqual(sorted(p for p in files if p.startswith('public/menu/')), sorted(engine.site_report['catalog_pages']))
+        report = {'status': 'x'}
+
+        class Inner:
+            def execute(self, *, repository, spec):
+                from omni_prod.autonomous_core import ExecutionReport
+                return ExecutionReport(True, (), 'ok', tests_executed=5)
+
+        core = SimpleNamespace(site_report={'catalog_pages': engine.site_report['catalog_pages']})
+        page = files[R.PAGE]
+        ex = A.SiteParityExecutor(Inner(), core, 'warn')
+        ex.execute(repository={R.PAGE: page, **{p: files[p] for p in engine.site_report['catalog_pages']}}, spec=None)
+        self.assertNotIn('other HTML documents', ' '.join(core.site_report['parity']['findings']))
+        ex.execute(repository={R.PAGE: page, 'public/stray.html': '<p>x</p>'}, spec=None)
+        self.assertIn("other HTML documents in the repository: ['public/stray.html']", core.site_report['parity']['findings'])
+        del report
+
+    def test_the_model_is_told_the_platform_writes_the_catalog_and_sees_none_of_its_prices(self):
+        route = H.route_for(F.CAFE)
+        sheet = Fx.fact_sheet(route.prompt)
+        offered, _ = A.offered_for(sheet, route)
+        payload = A.ContentSiteGenerator.__new__(A.ContentSiteGenerator)._payload(route, sheet, offered)
+        self.assertEqual(payload['request']['prices'], [])
+        self.assertEqual(payload['request']['catalog']['categories'], ['ארוחות בוקר', 'מאפים', 'כריכים', 'פסטות', 'פיצות'])
+        self.assertNotIn('pricelist', json.dumps(payload['schema'], ensure_ascii=False))
+
+    def test_a_price_the_catalog_does_not_show_must_still_be_shown_by_the_copy(self):
+        text = F.CAFE.replace('כל קטגוריה בעמוד נפרד.', 'משלוח 20 ₪ לכל כתובת.')
+        route = H.route_for(text)
+        sheet = Fx.fact_sheet(route.prompt)
+        self.assertIn('20 ₪', [p['span'] for p in sheet.prices])
+        self.assertNotIn('20 ₪', R.catalog_priced(sheet))
+        self.assertIn('20 ₪', R.home_spans(sheet, R.catalog_of(sheet)))
+
+
+class TheFixedTestsRunForReal(unittest.TestCase):
+    """The repository's own tests (written by the platform, the same in every build) run against its own fixed server."""
+
+    def run_repository(self, name):
+        files = H.build(F.ALL[name])[5]
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel, text in files.items():
+                f = Path(tmp) / rel
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(text, encoding='utf-8')
+            return subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', 'tests'], cwd=tmp,
+                                  capture_output=True, text=True, timeout=240)
+
+    def test_the_cafe_and_the_shop(self):
+        for name in ('cafe', 'shop', 'salon'):
+            done = self.run_repository(name)
+            self.assertEqual(done.returncode, 0, (name, done.stdout[-1800:], done.stderr[-600:]))
+            self.assertRegex(done.stdout, r'\b9 passed\b', name)
+
+    def test_the_server_serves_the_pages_redirects_a_directory_and_refuses_traversal(self):
+        files = H.build(F.CAFE)[5]
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel, text in files.items():
+                f = Path(tmp) / rel
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(text, encoding='utf-8')
+            sys.path.insert(0, tmp)
+            try:
+                import importlib
+                app = importlib.import_module('app')
+                importlib.reload(app)
+                server = app.make_server(0)
+                base = f'http://127.0.0.1:{server.server_address[1]}'
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+
+                class NoRedirect(urllib.request.HTTPRedirectHandler):
+                    def redirect_request(self, *a, **k):
+                        return None
+                opener = urllib.request.build_opener(NoRedirect)
+                for ok in ('/', '/menu/', '/menu/pasta.html', '/index.html'):
+                    with opener.open(base + ok, timeout=10) as r:
+                        self.assertEqual(r.status, 200, ok)
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    opener.open(base + '/menu', timeout=10)
+                self.assertEqual((caught.exception.code, caught.exception.headers['Location']), (301, '/menu/'))
+                for bad in ('/../app.py', '/menu/../../app.py', '/content/facts.json', '/menu/nope.html', '/menu/pasta.txt',
+                            '/%2e%2e/app.py', '/menu//pasta.html'):
+                    with self.assertRaises(urllib.error.HTTPError, msg=bad) as caught:
+                        opener.open(base + bad, timeout=10)
+                    self.assertEqual(caught.exception.code, 404, bad)
+                req = urllib.request.Request(base + '/menu/', data=b'x=1', method='POST')
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    opener.open(req, timeout=10)
+                self.assertEqual(caught.exception.code, 405)
+                server.shutdown()
+                server.server_close()
+            finally:
+                sys.path.remove(tmp)
+                sys.modules.pop('app', None)
+
+
+if __name__ == '__main__':
+    unittest.main()

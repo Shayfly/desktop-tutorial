@@ -1,0 +1,220 @@
+{
+ "pr": "catalog",
+ "sha256": [
+  "tests/test_site_catalog.py",
+  "tests/catalog_fixtures.py",
+  "tests/catalog_harness.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an item without a price is shown with an invented one",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/catalog_pages.py",
+     "old": "    if not v:\n        return ''",
+     "new": "    if not v:\n        return '<span class=\"price\"><bdi>0 ₪</bdi></span>'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_an_item_without_a_price_is_shown_without_one",
+    "test_no_price_item_or_option_is_shown_that_the_customer_did_not_write",
+    "test_the_cafe_and_the_shop"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the options of an item are not rendered",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/catalog_pages.py",
+     "old": "    out = ''\n    for g in item['options']:",
+     "new": "    out = ''\n    for g in []:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_options_with_their_extra_cost_tags_and_durations_are_rendered",
+    "test_the_cafe_and_the_shop"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the home page's category cards link nowhere",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/catalog_pages.py",
+     "old": "f'<li><a class=\"cat-card\" href=\"{L.ea(d[\"dir\"])}/{L.ea(cat[\"pages\"][0][\"file\"])}\"><h3>",
+     "new": "f'<li><a class=\"cat-card\" href=\"#\"><h3>"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_every_category_page_is_linked_from_the_home_page_and_the_index_and_reaches_back",
+    "test_the_cafe_and_the_shop"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a category's slug is its raw title",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "    return 'c-' + hashlib.sha1(t.casefold().encode('utf-8')).hexdigest()[:6]",
+     "new": "    return t  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_big_category_is_paged_and_every_page_is_linked_in_order",
+    "test_options_with_their_extra_cost_tags_and_durations_are_rendered",
+    "test_slugs_are_ascii_and_safe_whatever_the_title",
+    "test_the_cafe_and_the_shop"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an item's name is written to the page unescaped",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/catalog_pages.py",
+     "old": "<h2><bdi>{L.e(item[\"name\"])}</bdi></h2>",
+     "new": "<h2><bdi>{item[\"name\"]}</bdi></h2>"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_text_is_escaped_on_every_page"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a catalog whose customer asked for separate pages still goes to the old path",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "if kind != 'separate_pages']",
+     "new": "if True]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_the_other_beyond_one_page_kinds_stay_on_the_old_path_and_are_named"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a category of any size is one page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "PAGE_SIZE = 24 ",
+     "new": "PAGE_SIZE = 100000 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_big_category_is_paged_and_every_page_is_linked_in_order",
+    "test_one_item_and_fifty_items_in_a_category"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the parity check calls the catalog's own pages stray documents",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "                        and p not in pages)",
+     "new": "                        and True)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_the_catalog_pages_come_with_the_patches_and_the_parity_check_allows_them_and_only_them"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a price list is still offered next to a catalog",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "    if R.catalog_of(sheet) is not None and offered.pop('pricelist', None) is not None:",
+     "new": "    if False and R.catalog_of(sheet) is not None and offered.pop('pricelist', None) is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_the_catalog_pages_come_with_the_patches_and_the_parity_check_allows_them_and_only_them",
+    "test_the_model_is_told_the_platform_writes_the_catalog_and_sees_none_of_its_prices"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the copy must still show the prices the catalog's pages show",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/validate.py",
+     "old": "p['id'] not in used and p['span'] not in on_pages]",
+     "new": "p['id'] not in used]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_big_category_is_paged_and_every_page_is_linked_in_order",
+    "test_a_site_without_a_catalog_is_unchanged",
+    "test_an_item_without_a_price_is_shown_without_one",
+    "test_english_and_arabic_names_are_kept_and_isolated_for_bidi",
+    "test_every_category_page_is_linked_from_the_home_page_and_the_index_and_reaches_back",
+    "test_headings_breadcrumb_current_page_and_landmarks",
+    "test_no_price_item_or_option_is_shown_that_the_customer_did_not_write",
+    "test_options_with_their_extra_cost_tags_and_durations_are_rendered",
+    "test_the_cafe_and_the_shop",
+    "test_the_catalog_pages_come_with_the_patches_and_the_parity_check_allows_them_and_only_them",
+    "test_the_customers_text_is_escaped_on_every_page",
+    "test_the_prices_are_on_the_pages_and_not_in_the_home_page_copy",
+    "test_the_repository_declares_every_page_in_its_manifest_and_facts",
+    "test_the_server_serves_the_pages_redirects_a_directory_and_refuses_traversal"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a price the customer wrote with a range loses its range",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/catalog.py",
+     "old": "r')(?:\\s*[–\\-]\\s*(?:'",
+     "new": "r')(?:\\s*[–\\-]\\s*QQ(?:'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_catalog.py"
+   ],
+   "expect_failed": [
+    "test_a_shop_with_variants_extra_costs_ranges_and_sold_out",
+    "test_extra_cost_range_from_price_and_sold_out_are_kept_as_written"
+   ]
+  }
+ ]
+}
