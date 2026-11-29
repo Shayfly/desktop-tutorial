@@ -3,8 +3,11 @@
  "sha256": [
   "tests/test_ci_concurrency.py",
   ".github/workflows/v24-ci.yml",
-  ".github/workflows/pr-report.yml",
-  ".github/workflows/backup-restore.yml"
+  ".github/workflows/backup-restore.yml",
+  ".github/workflows/gate-freeze.yml",
+  ".github/workflows/path-ownership.yml",
+  ".github/workflows/v11-overlay-ci.yml",
+  ".github/workflows/verify.yml"
  ],
  "controls": [
   {
@@ -17,8 +20,12 @@
      "new": "cancel-in-progress: true"
     }
    ],
-   "targets": ["tests/test_ci_concurrency.py"],
-   "expect_failed": ["test_pr_workflows_cancel_only_superseded_pr_runs"]
+   "targets": [
+    "tests/test_ci_concurrency.py"
+   ],
+   "expect_failed": [
+    "test_pr_workflows_cancel_only_superseded_pr_runs"
+   ]
   },
   {
    "id": "NC2",
@@ -30,8 +37,12 @@
      "new": "cancel-in-progress: false"
     }
    ],
-   "targets": ["tests/test_ci_concurrency.py"],
-   "expect_failed": ["test_every_pr_workflow_without_a_stateful_reason_cancels"]
+   "targets": [
+    "tests/test_ci_concurrency.py"
+   ],
+   "expect_failed": [
+    "test_every_pr_workflow_without_a_stateful_reason_cancels"
+   ]
   },
   {
    "id": "NC3",
@@ -43,21 +54,82 @@
      "new": "cancel-in-progress: true"
     }
    ],
-   "targets": ["tests/test_ci_concurrency.py"],
-   "expect_failed": ["test_workflows_without_a_pr_trigger_never_cancel", "test_deploy_and_stateful_workflows_are_untouched_by_the_rule"]
+   "targets": [
+    "tests/test_ci_concurrency.py"
+   ],
+   "expect_failed": [
+    "test_workflows_without_a_pr_trigger_never_cancel",
+    "test_deploy_and_stateful_workflows_are_untouched_by_the_rule"
+   ]
   },
   {
    "id": "NC4",
    "what": "a PR workflow has no concurrency block at all",
    "mutations": [
     {
-     "file": ".github/workflows/pr-report.yml",
-     "old": "concurrency:\n  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n\n",
+     "file": ".github/workflows/gate-freeze.yml",
+     "old": "concurrency:\n  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n\n",
      "new": ""
     }
    ],
-   "targets": ["tests/test_ci_concurrency.py"],
-   "expect_failed": ["test_every_pr_workflow_without_a_stateful_reason_cancels", "test_pr_workflows_cancel_only_superseded_pr_runs"]
+   "targets": [
+    "tests/test_ci_concurrency.py"
+   ],
+   "expect_failed": [
+    "test_every_pr_workflow_without_a_stateful_reason_cancels",
+    "test_pr_workflows_cancel_only_superseded_pr_runs"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a PR workflow's group drops github.workflow (two workflows of one PR would cancel each other)",
+   "mutations": [
+    {
+     "file": ".github/workflows/verify.yml",
+     "old": "group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}",
+     "new": "group: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_concurrency.py"
+   ],
+   "expect_failed": [
+    "test_pr_workflows_cancel_only_superseded_pr_runs"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a PR workflow adds a job-level concurrency that cancels on its own",
+   "mutations": [
+    {
+     "file": ".github/workflows/path-ownership.yml",
+     "old": "  path-ownership:\n    runs-on: ubuntu-latest\n",
+     "new": "  path-ownership:\n    concurrency:\n      group: po-${{ github.run_id }}\n      cancel-in-progress: true\n    runs-on: ubuntu-latest\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_concurrency.py"
+   ],
+   "expect_failed": [
+    "test_pr_workflows_cancel_only_superseded_pr_runs"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a non-PR run shares a group with the next non-PR run (key by ref: a main push replaces a pending main push)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "github.event.pull_request.number || github.run_id }}",
+     "new": "github.event.pull_request.number || github.ref }}"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_concurrency.py"
+   ],
+   "expect_failed": [
+    "test_pr_workflows_cancel_only_superseded_pr_runs"
+   ]
   }
  ]
 }

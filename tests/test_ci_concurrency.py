@@ -1,5 +1,6 @@
 """2026-11-29: superseded runs of an old PR head kept running (intake-budget-pg on old heads: ~21 queued, 10 running) and
 starved the PR next to merge. Rule pinned here, on the real workflow files:
+  * (2026-11-29, lead S1/S2: the group key is the PR number for PR events and github.run_id otherwise)
   * every workflow that runs on pull_request / pull_request_target has a concurrency group keyed by workflow and PR number;
   * its cancel-in-progress is either false (stateful) or exactly the PR-only expression, so a push to main, a schedule, a
     dispatch, a release or a deploy is never cancelled by a newer run;
@@ -15,6 +16,10 @@ import yaml
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 PR_ONLY_EXPR = "${{ github.event_name == 'pull_request' }}"
 PR_EVENTS = {"pull_request", "pull_request_target"}
+PR_KEY = "${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}"
+# neon-preview-branches: one global serial group for a shared database. registry-snapshot-review: pushes a sync commit, so
+# its runs are serialised per ref. pr-report: its test pins the file to carry no `${{` (the PR body must never reach it).
+EXEMPT = {"neon-preview-branches.yml", "registry-snapshot-review.yml", "pr-report.yml"}
 MAIN_BRANCHES = {"main", "milestone/pre-staging-2026-10-05"}
 
 
@@ -59,37 +64,50 @@ class CiConcurrencyTests(unittest.TestCase):
         for path in sorted(WORKFLOWS.glob("*.yml")):
             wf = _load(path)
             events = _events(wf)
-            if not PR_EVENTS & set(events):
+            if not PR_EVENTS & set(events) or path.name in EXEMPT:
                 continue
             seen += 1
             with self.subTest(workflow=path.name):
                 conc = wf.get("concurrency")
                 self.assertIsInstance(conc, dict, "a PR workflow needs a workflow-level concurrency block")
                 group = conc["group"]
-                self.assertNotIn("head.sha", group)
-                self.assertNotIn("github.sha", group)
+                for banned in ("head.sha", "github.sha", "github.ref"):
+                    self.assertNotIn(banned, group)
                 cancel = conc.get("cancel-in-progress", False)
                 if cancel is not False:    # a cancelling group must be one per PR, or it would cancel other PRs' runs
                     self.assertIn("github.event.pull_request.number", group)
                 pr_only = set(events) <= PR_EVENTS
-                if cancel is False:
-                    continue
+                if not pr_only:
+                    # S1: a non-PR run never shares a group with another non-PR run (a pending run in a shared group is
+                    # replaced even with cancel-in-progress false, so main pushes could lose CI).
+                    self.assertIn("github.workflow", group)
+                    self.assertIn(PR_KEY, group)
                 if cancel is True:
                     self.assertTrue(pr_only, "unconditional cancel on a workflow that also runs on push/schedule/dispatch")
-                else:
+                elif cancel is not False:
                     self.assertEqual(cancel, PR_ONLY_EXPR)
-        self.assertGreaterEqual(seen, 18)
+                # S2: no job may cancel on its own in a PR workflow, whatever the workflow-level block says
+                for name, job in (wf.get("jobs") or {}).items():
+                    jc = job.get("concurrency")
+                    if jc is not None:
+                        self.assertIs(jc.get("cancel-in-progress", False) if isinstance(jc, dict) else False, False,
+                                      "job-level concurrency %s must not cancel" % name)
+        self.assertGreaterEqual(seen, 16)
 
     def test_every_pr_workflow_without_a_stateful_reason_cancels(self):
-        # The stateful ones keep `false` (a database branch or a snapshot commit must finish); everything else must cancel.
-        keep_false = {"neon-preview-branches.yml", "registry-snapshot-review.yml"}
         for path in sorted(WORKFLOWS.glob("*.yml")):
             wf = _load(path)
-            if not PR_EVENTS & set(_events(wf)) or path.name in keep_false:
+            if not PR_EVENTS & set(_events(wf)) or path.name in EXEMPT:
                 continue
             with self.subTest(workflow=path.name):
                 self.assertIn("concurrency", wf)
                 self.assertNotEqual(wf["concurrency"].get("cancel-in-progress", False), False)
+
+    def test_exemptions_are_the_known_ones(self):
+        # each keeps its own group on purpose; adding a name here is a decision, not a convenience
+        self.assertEqual(EXEMPT, {"neon-preview-branches.yml", "registry-snapshot-review.yml", "pr-report.yml"})
+        text = (WORKFLOWS / "pr-report.yml").read_text(encoding="utf-8")
+        self.assertNotIn("${{", text)    # tests/test_pr_report.py bans any expression there; so it carries no concurrency
 
     def test_workflows_without_a_pr_trigger_never_cancel(self):
         checked = 0
