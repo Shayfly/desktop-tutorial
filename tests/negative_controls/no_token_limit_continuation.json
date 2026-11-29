@@ -152,8 +152,8 @@
    "mutations": [
     {
      "file": "omni_prod/routed_gateway.py",
-     "old": "            if cost > left > 0 and out_price > 0:",
-     "new": "            if False:"
+     "old": "            if cost * 2 > left:",
+     "new": "            if False and cost * 2 > left:"
     }
    ],
    "targets": [

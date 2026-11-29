@@ -595,17 +595,14 @@ class RoutedModelGateway:
             # cannot cover it. The ORDER of the routes is still by the cost of what the call site asked for.
             out_tokens = int(model.max_output_tokens)
             cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)
-            # The money invariant stays: a route is never authorized above what the budget has left. When the
-            # model maximum does not fit (a conversation turn reserved by its quote, 2026-11-29), the output is the
-            # largest allowance that does, never below what the call site asked for.
+            # The money invariant stays (owner 2026-11-29: dollar caps remain): the model's maximum is asked for only when
+            # its worst case is at most HALF of the budget that is left, so one long answer never starves the calls
+            # after it and a reservation (a conversation turn's quote) is never exceeded. Otherwise the call keeps the
+            # allowance its call site asked for, as before; a cut answer is continued either way.
             left = self.policy.external_budget_usd - self.state.external_spend_usd
-            out_price = Decimal(str(option.output_per_million)) / Decimal(1_000_000)
-            if cost > left > 0 and out_price > 0:
-                input_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=0)
-                fits = int((left - input_cost) / out_price) if left > input_cost else 0
-                if min(requested, out_tokens) <= fits < out_tokens:
-                    out_tokens = fits
-                    cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)
+            if cost * 2 > left:
+                out_tokens = min(requested, out_tokens)
+                cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)
             asked_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=min(requested, out_tokens))
             order = ((asked_cost, -option.quality, option.latency_ms, model.endpoint.name)
                      if policy.prefer_cost else (-option.quality, asked_cost, option.latency_ms, model.endpoint.name))
