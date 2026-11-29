@@ -52,13 +52,20 @@ jobs:
         run: >-
           python -m pytest -q -rs --junitxml=browser.xml tests/test_section_library.py
           tests/test_section_library_conformance.py tests/test_site_content_engine.py tests/test_library_cookie_banner.py
-          tests/test_font_pairs_load.py tests/test_font_pair_on_the_real_chain.py tests/test_browser_probe_crash_real.py
+          tests/test_font_pairs_load.py tests/test_font_pair_on_the_real_chain.py
+      - name: Browser probe crash tests (real process)
+        timeout-minutes: 3
+        # 2026-11-29 (#592): these two tests run the real probe process (about 16 s). They were first added to the step above, which
+        # already takes 199-211 s of its 240 s limit; that run was cut at the limit (253 s). The retry itself costs nothing here
+        # (the test stubs its pause). The step above keeps its 4 minutes and its file list; this one has its own limit and report.
+        if: always()
+        run: python -m pytest -q -rs --junitxml=browser-probe.xml tests/test_browser_probe_crash_real.py
       - name: No test may be skipped
         if: always()
         run: |
           python - <<'PY'
           import sys, xml.etree.ElementTree as ET
-          cases = list(ET.parse('browser.xml').getroot().iter('testcase'))
+          cases = [c for f in ('browser.xml', 'browser-probe.xml') for c in ET.parse(f).getroot().iter('testcase')]
           skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
           failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
                     if c.find('failure') is not None or c.find('error') is not None]
