@@ -4,7 +4,7 @@ Real path: the registry (omni_prod/channels.py) and its vendored icons, the fact
 (tests/fixtures/site_content_bld_b0eb47a5.json, bld_b0eb47a5), the content route's render and the section library's HTML,
 the site-content validation, and the intake (page_requirements, discovery.requirements_text, the conversation supervisor).
 Nothing here is a double of a boundary. The flag OMNI_SITE_CHANNELS is off by default; with it off the page, the sheet
-and the model's view are the ones main produced (pinned below, computed on main 9f1ea59 before this change)."""
+and the model's view are the ones main produced (pinned below, recomputed on main 42ed306, 2026-11-29, after the phones change)."""
 import hashlib
 import json
 import os
@@ -31,8 +31,8 @@ ORDER = ['hero', 'services', 'about', 'process', 'faq', 'contact']
 ON = {CH.FLAG: 'on'}
 OFF = {CH.FLAG: 'off'}
 # computed on main 9f1ea59 (the page of the production fixture, its sheet, and what the model sees), flag-less
-MAIN_PAGE_SHA = '14bf0d038270c7bbece062480a5b84b155be30eb7a87e4976054b8da07b5a143'
-MAIN_SHEET = 'a79988470eaf233499285e7828d70be434bd113ca915e19b8c04347b27b5d790'
+MAIN_PAGE_SHA = 'a241c63402ec0f6b67ffc2436e419394e3ef8a6728857ceec479321f394502ea'
+MAIN_SHEET = '9890b58373ef36e522c570b8e16ec020f00e8f5bdb83270adef6bf43954242eb'
 MAIN_FOR_MODEL = '937bf1eed1a112cb49b24408c5adb0cdc0ff45220f22eaa5211eef4a1b785f25'
 ASKED = ('whatsapp whatsapp_catalog phone sms email waze google_maps apple_maps moovit facebook messenger instagram threads '
          'tiktok youtube x linkedin telegram signal viber snapchat pinterest reddit discord twitch kick spotify apple_music '
