@@ -618,6 +618,32 @@
       "omni_prod/site_content/__init__.py": "e8151efec024895b35647149ac1246224b943feefde049639c527d0b48f50bc3",
       "omni_prod/worker_tasks.py": "0c4bb0bc674eab78a0bd66feddd7b043fd94e1c5e2bbdc2b89b1e8bf73ac58f0"
     }
+  },
+  {
+   "id": "613-game-owner-prod-source-only",
+   "kind": "source_only",
+   "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+   "to_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/game_kit/builder.py",
+    "omni_prod/game_kit/probe.py",
+    "omni_prod/remote_sandbox.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "reason": "Follow-up of #570 (games for the owner in production). The game probe can run inside the sandbox runner's browser profile (game_kit/builder.py GameProbeExecutor, game_kit/probe.py probe_dir and sandbox_script), the worker hands the game engine the sandbox runner (worker_tasks.game_engine_for, remote_sandbox.remote_executor_from_env). All of it is reached only for a game build, which the output rollout (OMNI_OUTPUT_GAME, default off; owner = the hard-coded owner account) admits; with the flag off the behavioural digest is unchanged (fd3a45bf before and after, pipeline_identity on main db094de and on this branch), so this is a source-only change. Bound to one content state: content holds the sha256 of the bytes of every changed path at the head of this PR.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-11-29",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's games can then be built in production, with the probe played where the worker has a browser, and the flag-off pipeline is provably unchanged (digest equal).",
+   "content": {
+    "omni_prod/game_kit/builder.py": "898c517b270a8e84e8d4beb9310af940d16926c0f3594d7b120e615e91178ee0",
+    "omni_prod/game_kit/probe.py": "36547292f66319796597725f9b423617e8982ab2f8c9bbc9cb6fe6ddd37ae99b",
+    "omni_prod/remote_sandbox.py": "86c481a49ecbc09475154983020109e67dab668fa475fa4bcd1a24d6db32ca01",
+    "omni_prod/worker_tasks.py": "05730da189820f6667446589da244dc1259c29a2934f86df877db1007c6b9954"
+   }
   }
  ]
 }
