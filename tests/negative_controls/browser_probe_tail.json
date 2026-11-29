@@ -1,0 +1,139 @@
+{
+ "pr": "browser-probe-tail",
+ "sha256": [
+  "tests/test_browser_probe_diagnostics.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the failure message no longer carries the probe own last output (back to the bare \"no result\" plus the build log)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "+ ' | '.join(last[-3:])[-MESSAGE_TAIL_CHARS:] + ')')",
+     "new": "+ ')')"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheFailureCarriesTheProbesOwnOutput"
+   ],
+   "expect_failed": [
+    "test_a_failed_process_and_a_malformed_result_carry_it_too",
+    "test_no_result_names_the_exit_code_the_time_and_the_last_stderr_line"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the evidence no longer carries the probe stderr tail",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "{d['stderr_tail']}\\n\"",
+     "new": "\""
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheFailureCarriesTheProbesOwnOutput"
+   ],
+   "expect_failed": [
+    "test_a_failed_process_and_a_malformed_result_carry_it_too",
+    "test_the_evidence_keeps_the_last_40_lines_of_stderr_and_of_stdout"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the tails are written unredacted",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "kept = [ln[:TAIL_LINE_CHARS] for ln in redact(str(text or '')).splitlines()",
+     "new": "kept = [ln[:TAIL_LINE_CHARS] for ln in str(text or '').splitlines()"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheFailureCarriesTheProbesOwnOutput"
+   ],
+   "expect_failed": [
+    "test_the_tails_are_redacted_with_the_platform_layer"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the legacy tail key is written unredacted again",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "tail = redact(stdout + str(result.get('stderr', '')))[-600:]",
+     "new": "tail = (stdout + str(result.get('stderr', '')))[-600:]"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheFailureCarriesTheProbesOwnOutput"
+   ],
+   "expect_failed": [
+    "test_the_tails_are_redacted_with_the_platform_layer"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the probe fetches third parties again: a stalled stylesheet times goto out and no result is printed",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "    page.route(\"**/*\", local_only)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeDoesNotWaitForAThirdParty"
+   ],
+   "expect_failed": [
+    "test_a_stalled_third_party_stylesheet_does_not_cost_the_result",
+    "test_a_third_party_on_a_port_that_starts_like_the_products_is_still_blocked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "\"own origin\" is a text prefix again: a third party on 50010 passes as the product on 5001",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "u.startswith(base + \"/\")",
+     "new": "u.startswith(base)"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeDoesNotWaitForAThirdParty"
+   ],
+   "expect_failed": [
+    "test_a_third_party_on_a_port_that_starts_like_the_products_is_still_blocked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a product that never answers is not reported: the probe goes on blind and dies in goto",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "    sys.exit(3)\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeDoesNotWaitForAThirdParty"
+   ],
+   "expect_failed": [
+    "test_a_product_that_never_answers_says_so_and_exits_3"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

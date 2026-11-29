@@ -27,6 +27,7 @@ knows the product: it is generic, so it never encodes a demo prompt.
 from __future__ import annotations
 
 import json
+import time
 
 from .autonomous_core import AcceptanceFailure, ExecutionReport
 from .sandbox_script import staged_script
@@ -60,6 +61,11 @@ for _ in range(60):
         urllib.request.urlopen(base + c.get("health_path", "/"), timeout=2); break
     except Exception:
         time.sleep(0.5)
+else:
+    # 30 s without an answer: say so (it was silent, and goto then failed with a bare traceback), never go on blind.
+    sys.stderr.write("PROBE: the product did not answer on %s within 30s (server exit code: %s)\n" % (base, srv.poll()))
+    srv.terminate()
+    sys.exit(3)
 from playwright.sync_api import sync_playwright
 #FEEDBACK_MISSING#
 VISIBLE = """() => { let n = 0; for (const el of document.querySelectorAll('body *')) {
@@ -128,6 +134,18 @@ with sync_playwright() as p:
             if r.status >= 500:
                 out["server_errors"].append("%s %s -> %s" % (r.request.method, r.url[len(base):], r.status))
     page.on("response", on_resp)
+    # Hermetic: only the product's own origin is fetched. The sandbox has no network in production, and a page that
+    # links a third party (Google Fonts is a render-blocking stylesheet) otherwise makes goto(wait_until="load") wait for
+    # that host: a slow or black-holed one times goto out at 15 s, the probe dies on a traceback and prints no result
+    # (reproduced 2026-11-28: "the probe produced no result", exit 1, Page.goto: Timeout 15000ms exceeded).
+    # An aborted request is not a 5xx and not a page error, so nothing is hidden: what the product itself does is judged.
+    def local_only(route):
+        u = route.request.url
+        if u.startswith(base + "/") or u.startswith(("data:", "blob:", "about:")):
+            route.continue_()
+        else:
+            route.abort()
+    page.route("**/*", local_only)
     page.goto(base + "/", wait_until="load", timeout=15000)
     page.wait_for_timeout(1500)
     nforms = min(page.evaluate("() => document.forms.length"), 5)
@@ -178,6 +196,45 @@ PROBE = PROBE.replace('#FEEDBACK_MISSING#', _inspect.getsource(feedback_missing)
 
 BLOCKING = ('page_error', 'dead_form', 'feedback_disappears', 'server_error')
 
+TAIL_LINES = 40           # the probe's own last lines kept in the evidence (stdout and stderr each)
+TAIL_LINE_CHARS = 300
+MESSAGE_TAIL_CHARS = 260  # what fits in the failure message (the layer cuts messages at 600 characters)
+
+
+def _tail(text: str, lines: int = TAIL_LINES) -> str:
+    """The last `lines` lines of the probe's own output, redacted with the platform's one redaction layer."""
+    from .secret_redaction import redact
+    kept = [ln[:TAIL_LINE_CHARS] for ln in redact(str(text or '')).splitlines() if ln.strip()][-lines:]
+    return '\n'.join(kept)
+
+
+def probe_diagnostics(result: dict, seconds: float, timeout) -> dict:
+    """Why a probe left no usable result: its exit code, how long it ran against its limit, and the last lines of what
+    it printed (the build's pytest log says nothing about the probe). Directive 2026-11-28: the failure of 3 PRs in a day
+    was undiagnosable because only `report.build_log` was kept."""
+    return {'returncode': result.get('returncode'), 'seconds': round(float(seconds), 1),
+            'timeout_seconds': timeout if isinstance(timeout, (int, float)) and not isinstance(timeout, bool) else None,
+            'stderr_tail': _tail(result.get('stderr', '')), 'stdout_tail': _tail(result.get('stdout', ''))}
+
+
+def _why(base: str, d: dict) -> str:
+    """`base` plus the diagnostics, short enough for the failure message."""
+    limit = f" of {d['timeout_seconds']}s" if d.get('timeout_seconds') is not None else ''
+    last = (d['stderr_tail'] or d['stdout_tail']).splitlines()
+    return (f"{base} (exit {d.get('returncode')}, {d['seconds']}s{limit}; last output: "
+            + ' | '.join(last[-3:])[-MESSAGE_TAIL_CHARS:] + ')')
+
+
+def _unverified_with(why: str, d: dict, build_log: str) -> ExecutionReport:
+    """The same BROWSER_UNVERIFIED failure `unverified` builds, with the probe's diagnostics in its evidence."""
+    from .verification_verdict import UNVERIFIED
+    return ExecutionReport(False, (AcceptanceFailure(
+        f'{BROWSER_FAILURE_ID}_{UNVERIFIED}', f'{BROWSER_FAILURE_ID.lower()} check could not verify the product: {why}'[:600],
+        'The check could not run or produced no usable evidence; nothing was verified, so the stage does not pass.\n'
+        f"probe exit code {d.get('returncode')}, {d['seconds']}s, limit {d.get('timeout_seconds')}s\n"
+        f"--- probe stderr (last {TAIL_LINES} lines) ---\n{d['stderr_tail']}\n"
+        f"--- probe stdout (last {TAIL_LINES} lines) ---\n{d['stdout_tail']}"),), build_log)
+
 
 def parse_probe_output(stdout: str) -> dict | None:
     for line in reversed((stdout or '').splitlines()):
@@ -222,7 +279,9 @@ class BrowserFlowExecutor:
             return unverified(BROWSER_FAILURE_ID, 'no sandbox runner', report.build_log)       # T4: never a pass
         try:
             staged, argv = staged_script(repository, 'browser_probe', PROBE)
+            started = time.monotonic()
             result = run(staged, argv, 'browser-probe', profile=BROWSER_PROFILE)
+            seconds = time.monotonic() - started
         except TypeError:
             self.last_probe = {'status': 'unavailable', 'reason': 'sandbox runner has no browser profile'}
             return unverified(BROWSER_FAILURE_ID, 'sandbox runner has no browser profile', report.build_log)
@@ -232,19 +291,22 @@ class BrowserFlowExecutor:
             return unverified(BROWSER_FAILURE_ID, f'{type(exc).__name__}: {exc}', report.build_log)
         stdout = str(result.get('stdout', ''))
         probe = parse_probe_output(stdout)
-        tail = (stdout + str(result.get('stderr', '')))[-600:]
+        from .secret_redaction import redact
+        tail = redact(stdout + str(result.get('stderr', '')))[-600:]
+        diag = probe_diagnostics(result, seconds, getattr(getattr(self._inner, 'config', None), 'timeout_seconds', None))
         if probe is None:
-            self.last_probe = {'status': 'unavailable', 'reason': 'probe produced no result', 'tail': tail}
-            return unverified(BROWSER_FAILURE_ID, 'the probe produced no result', report.build_log)
+            why = _why('the probe produced no result', diag)
+            self.last_probe = {'status': 'unavailable', 'reason': 'probe produced no result', 'tail': tail, **diag}
+            return _unverified_with(why, diag, report.build_log)
         if (not isinstance(probe, dict) or not isinstance(probe.get('forms'), list)
                 or not isinstance(probe.get('findings'), list)):
-            self.last_probe = {'status': 'unavailable', 'reason': 'malformed probe result', 'tail': tail}
-            return unverified(BROWSER_FAILURE_ID, 'malformed probe result (expected an object with forms and '
-                              'findings lists)', report.build_log)
+            why = _why('malformed probe result (expected an object with forms and findings lists)', diag)
+            self.last_probe = {'status': 'unavailable', 'reason': 'malformed probe result', 'tail': tail, **diag}
+            return _unverified_with(why, diag, report.build_log)
         if int(result.get('returncode', 0) or 0) != 0:
-            self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}", 'tail': tail}
-            return unverified(BROWSER_FAILURE_ID, f"the probe exited {result.get('returncode')} (a PASS payload "
-                              'does not override a failed process)', report.build_log)
+            why = _why(f"the probe exited {result.get('returncode')} (a PASS payload does not override a failed process)", diag)
+            self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}", 'tail': tail, **diag}
+            return _unverified_with(why, diag, report.build_log)
         # T4 + Matt 2026-10-21: the page itself is a real check. The probe prints only after "/" loaded and was observed
         # for JavaScript and server errors (page_errors / server_errors), so a product without forms (a content site)
         # is judged on that, not refused. NO_CHECKS only when the evidence shows neither a page observation nor a form.
