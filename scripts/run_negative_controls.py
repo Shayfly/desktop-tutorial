@@ -429,8 +429,8 @@ def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None
             path = repo / m['file']
             text = path.read_text(encoding='utf-8')
             if m['old'] == m['new']:
-                out(f"NC-EVIDENCE MUTATION {cid} FAILED: old == new, the mutation is a no-op")
-                return False, f"DID NOT RUN: mutation is a no-op ({m['file']}: old == new)"
+                out(f"NC-EVIDENCE MUTATION {cid} FAILED: git diff is empty, the mutation changed nothing (old == new)")
+                return False, f"DID NOT RUN: the mutation changed nothing ({m['file']}: old == new, a no-op)"
             found = text.count(m['old'])
             if found != 1:
                 return False, f"DID NOT RUN: mutation not applied ({m['file']}: target text found {found} times, need 1)"

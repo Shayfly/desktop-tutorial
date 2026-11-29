@@ -140,7 +140,8 @@ class AKilledRunLeavesNothingBehind(unittest.TestCase):
         finally:
             nc.ROOT = old_root
         self.assertFalse(ok)
-        self.assertIn('no-op', detail)
+        self.assertIn('the mutation changed nothing', detail)
+        self.assertIn('old == new', detail)
 
     def test_something_that_is_not_a_copy_is_never_touched(self):
         other = self.tmp / 'other-dir'
