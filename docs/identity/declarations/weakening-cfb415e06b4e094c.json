@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_publish_routes_pg.py",
+ "line_sha256": "8bcc8519c258c164d77108560da0a21ad55628fc63eff9cde534aa502b85fd2d",
+ "count": 1,
+ "reason": "Warehouse 131: the route tests of publishing need the served app over a real, migrated PostgreSQL (M4D2_DATABASE_URL) and run alone in their own process (investor_app reads its configuration at import); without a database they skip, never fake. intake-budget-pg runs the file in its warehouse-112 loop, which fails on any skipped test case in the junit report, and its control spec site_publish_pg (envs: pg) runs against the database.",
+ "pr": "577",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
