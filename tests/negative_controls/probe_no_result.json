@@ -1,0 +1,114 @@
+{
+ "pr": "probe-no-result",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the attempts and the probe's stderr no longer reach the build log (CI 2026-11-29: 'log tail: ' empty on #585, #589, #586)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "        log = report.build_log + ''.join('\\n' + n for n in notes)",
+     "new": "        log = report.build_log  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_no_result.py"
+   ],
+   "expect_failed": [
+    "test_the_log_carries_the_exit_and_the_stderr_of_every_attempt",
+    "test_an_empty_stderr_is_said_not_left_blank",
+    "test_a_probe_that_dies_twice_and_then_reports_passes_and_the_retries_are_logged"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a probe that died is not run again",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "PROBE_ATTEMPTS = 3",
+     "new": "PROBE_ATTEMPTS = 1  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_no_result.py"
+   ],
+   "expect_failed": [
+    "test_a_probe_that_dies_twice_and_then_reports_passes_and_the_retries_are_logged"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a probe that REPORTED a product failure is run again, so a lucky second run could pass it (verification weakened)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "                if probe is not None:\n                    break",
+     "new": "                if probe is not None and not probe.get('findings'):  # NEGATIVE CONTROL\n                    break"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_no_result.py"
+   ],
+   "expect_failed": [
+    "test_a_real_product_failure_is_reported_on_the_first_run_and_never_retried"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the retries have no bound",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "            for attempt in range(1, PROBE_ATTEMPTS + 1):",
+     "new": "            for attempt in range(1, 50):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_no_result.py"
+   ],
+   "expect_failed": [
+    "test_the_number_of_attempts_is_bounded"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a process killed by a signal is no longer named",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "            return f'killed by {signal.Signals(-rc).name}'",
+     "new": "            return f'exit {rc}'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_no_result.py"
+   ],
+   "expect_failed": [
+    "test_the_signal_is_named",
+    "test_a_probe_that_dies_twice_and_then_reports_passes_and_the_retries_are_logged"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "browser only: the probe process dies without saying where and why",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "  crash(exc)\n  srv.terminate()\n  sys.exit(1)",
+     "new": "  srv.terminate()\n  sys.exit(1)"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_crash_real.py"
+   ],
+   "expect_failed": [
+    "test_a_chromium_that_cannot_launch_leaves_a_crash_line_on_stderr",
+    "test_the_first_launch_fails_the_second_works_through_the_real_probe"
+   ]
+  }
+ ]
+}
