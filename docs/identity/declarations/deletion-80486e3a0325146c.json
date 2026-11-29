@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_conversation_os.py",
+ "deleted_sha256": "ffca899b342a61445539cd696888974c3d60091a8dabbf209374f3715cb35146",
+ "reason": "wh132: test_can_we_add_payments_later_answered_from_registries asserted that the customer reads the registry's own words ('payments: not available right now', 'integration_agent is NOT_IMPLEMENTED'). It now asserts the customer's words with the next action, in English and in Hebrew, and that no registry name is in the reply; the assertion that the answer is the feasibility intent is unchanged.",
+ "pr": "565",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

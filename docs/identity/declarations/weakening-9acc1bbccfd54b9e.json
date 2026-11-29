@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_feasibility_blocked_turns.py",
+ "line_sha256": "69ddcb7f690b856d13d05fe3bed69f78dc30e935cbc6950ca8f7e224c0ada1b4",
+ "count": 1,
+ "reason": "The test calls the real investor_app route functions (the conversation view and the admission gate) for a customer and for the owner's account; investor_app imports fastapi, which CI installs in the test job, where the test runs. In a container without fastapi it skips instead of failing on a missing package, as tests/test_feasibility_words.py does for the same reason.",
+ "pr": "565",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

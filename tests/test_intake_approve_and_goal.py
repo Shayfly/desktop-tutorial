@@ -148,7 +148,7 @@ class TheApprovalIsAnAction(unittest.TestCase):
                    mock.patch.object(self.IA, '_brief_repo', lambda: self.briefs),
                    mock.patch.object(self.IA, '_supervisor', lambda key, aid=None: sup),
                    mock.patch.object(self.IA, '_conversation_view',
-                                     lambda pid, lang, turn=None: {'turn': turn.to_dict(lang) if turn else None})]
+                                     lambda pid, lang, turn=None, founder=False: {'turn': turn.to_dict(lang) if turn else None})]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -485,7 +485,7 @@ class ADoubleClickInParallel(unittest.TestCase):
                    mock.patch.object(IA, '_conversation_store', lambda: PostgresConversationStore(self.pool)),
                    mock.patch.object(IA, '_brief_repo', lambda: PostgresBriefRepository(self.pool)),
                    mock.patch.object(IA, '_supervisor', lambda key, aid=None: sup()),
-                   mock.patch.object(IA, '_conversation_view', lambda pid, lang, turn=None: {'ok': True})]
+                   mock.patch.object(IA, '_conversation_view', lambda pid, lang, turn=None, founder=False: {'ok': True})]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
