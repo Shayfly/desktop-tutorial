@@ -90,6 +90,8 @@ def queue_names_from_env(env=None) -> list[str]:
 def main():
     from .secret_redaction import install_log_redaction
     install_log_redaction()                       # C27: every log record of the worker process
+    from .build_incidents import config_from_env as build_incidents_config
+    build_incidents_config()                      # warehouse 156: a wrong OMNI_BUILD_INCIDENTS stops the worker, loudly
     from redis import Redis
     from rq import Queue, Worker
 
