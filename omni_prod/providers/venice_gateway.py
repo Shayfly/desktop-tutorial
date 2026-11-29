@@ -89,6 +89,11 @@ _THINK = re.compile(r'\A\s*<think>.*?</think>\s*', re.S)
 ENVELOPE_KEYS = ('language', 'product_family', 'proposals', 'requirements', 'reply', 'semantic_decisions')
 
 
+def is_envelope(obj) -> bool:
+    """The conversation's answer: a text `reply`, or at least two of the envelope's keys. One key is a fragment."""
+    return isinstance(obj, dict) and (isinstance(obj.get('reply'), str) or sum(k in obj for k in ENVELOPE_KEYS) >= 2)
+
+
 def parse_json_object(text: str) -> dict:
     # 2026-11-08: reasoning models (DeepSeek V4 on Venice) may prefix their visible thinking; it is never the answer
     s = _THINK.sub('', (text or '')).strip()
@@ -98,8 +103,9 @@ def parse_json_object(text: str) -> dict:
     # 2026-11-29 (production, prj_YM5jpbT 18:07Z, "Venice answer is JSON but not an object"): gemini-3-5-flash-lite wrote
     # its checklist before the JSON ("1. ...", "* ...", a quoted word). The text BEGAN with a JSON value that is not an
     # object (the number 1), and that one value was taken as the whole answer. Every "{" is a candidate, not only the
-    # first position; of the objects found, the one with the envelope's keys is the answer, else the first.
+    # first position; of the objects found, the first complete envelope is the answer (see below).
     found: list[tuple[int, dict]] = []
+    whole = False
     decoder = json.JSONDecoder()
     start = s.find('{')
     while start != -1:
@@ -110,6 +116,7 @@ def parse_json_object(text: str) -> dict:
             continue
         if isinstance(obj, dict):
             found.append((start, obj))
+            whole = start == 0 and end == len(s)             # the text IS this one object
         start = s.find('{', start + max(end, 1))
     if not found:
         try:
@@ -117,13 +124,15 @@ def parse_json_object(text: str) -> dict:
         except ValueError as exc:
             raise VeniceOutputInvalid(f'Venice answer is not JSON: {exc.msg}', text=s) from None
         raise VeniceOutputInvalid('Venice answer is JSON but not an object', text=s)
-    # text after the object (a closing remark) is ignored: the object is the answer
-    for _, obj in reversed(found):
-        if any(k in obj for k in ENVELOPE_KEYS):
+    # text after the object (a closing remark) is ignored: the object is the answer. Of the objects found, the FIRST complete
+    # envelope is the answer: a later object is taken only when the earlier ones are not envelopes. (A quoted object after
+    # the real answer must never replace it -- the review of #608; and a stray object in a preamble, a one-key fragment of
+    # the model's own notes, is not an envelope, so a cut answer after it stays cut.)
+    for _, obj in found:
+        if is_envelope(obj):
             return obj
-    if found[0][0] == 0:                 # the whole answer is one object: the caller validates its keys
+    if whole and len(found) == 1:         # the whole answer is one object: the caller validates its keys
         return found[0][1]
-    # only fragments inside leaked text (a decision, a proposal cut out of a half-written envelope): not an answer
     raise VeniceOutputInvalid('Venice answer holds no complete JSON envelope', text=s)
 
 

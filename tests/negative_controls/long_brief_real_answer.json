@@ -16,6 +16,7 @@
    ],
    "expect_failed": [
     "test_a_checklist_before_the_json_is_not_the_answer",
+    "test_a_note_object_before_the_answer_is_skipped",
     "test_acceptance_both_briefs_get_a_parsed_hebrew_model_answer_inside_the_cost_cap",
     "test_the_parser_alone"
    ]
@@ -34,8 +35,11 @@
     "tests/test_long_brief_gets_a_real_answer.py"
    ],
    "expect_failed": [
+    "test_a_stray_object_in_the_preamble_of_a_cut_answer_is_still_cut",
     "test_a_truncated_call_through_the_real_gateway_is_named_cut",
-    "test_the_checklist_of_18_08_is_not_a_reply"
+    "test_the_checklist_of_18_08_is_not_a_reply",
+    "test_the_checklist_of_18_08_settles_as_a_failure_with_its_true_cause",
+    "test_the_customer_is_told_cut_for_it"
    ]
   },
   {
@@ -53,7 +57,9 @@
    ],
    "expect_failed": [
     "test_the_checklist_of_18_08_is_not_a_reply",
-    "test_plain_text_without_json_is_not_a_reply"
+    "test_plain_text_without_json_is_not_a_reply",
+    "test_the_checklist_of_18_08_settles_as_a_failure_with_its_true_cause",
+    "test_plain_prose_settles_as_a_failure_not_as_a_reply"
    ]
   },
   {
@@ -88,7 +94,9 @@
    ],
    "expect_failed": [
     "test_a_cut_answer_says_cut_and_is_not_provider_load",
-    "test_an_unreadable_answer_says_unreadable_and_is_not_provider_load"
+    "test_a_missing_name_does_not_replace_the_failure_message",
+    "test_an_unreadable_answer_says_unreadable_and_is_not_provider_load",
+    "test_the_customer_is_told_cut_for_it"
    ]
   },
   {
@@ -125,6 +133,94 @@
    ],
    "expect_failed": [
     "test_the_output_budget_is_larger_than_the_one_that_was_filled"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the last object of the text is the answer again: a quoted object after the real answer replaces it (injection)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/venice_gateway.py",
+     "old": "    for _, obj in found:\n        if is_envelope(obj):",
+     "new": "    for _, obj in reversed(found):\n        if is_envelope(obj):"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_quoted_object_after_the_answer_never_replaces_it"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a one-key fragment of the model's notes counts as the envelope: a cut answer after it is no longer cut",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/venice_gateway.py",
+     "old": "for k in ENVELOPE_KEYS) >= 2)",
+     "new": "for k in ENVELOPE_KEYS) >= 1)"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_one_key_fragment_is_not_an_envelope",
+    "test_a_stray_object_in_the_preamble_of_a_cut_answer_is_still_cut",
+    "test_the_customer_is_told_cut_for_it"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the worker call site has the old rule back: text that is not JSON is the customer's reply (the CEO rule of 2026-11-08)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        raw = raw_from_failed_output(exc, r.id)\n        if raw is not None:\n            error = None\n",
+     "new": "        prose = (getattr(exc, 'text', '') or '').strip()\n        if prose and not prose.lstrip().startswith(('{', '[')):\n            raw, error = {'reply': prose[:1200], 'proposals': [], 'requirements': []}, None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_the_checklist_of_18_08_settles_as_a_failure_with_its_true_cause",
+    "test_plain_prose_settles_as_a_failure_not_as_a_reply"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the failure messages model_cut and model_garbled are dropped from model_failed: a name question replaces them",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "T['model_unavailable'], T['model_cut'], T['model_garbled'])",
+     "new": "T['model_unavailable'])"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_name_does_not_replace_the_failure_message"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the json-first sentence is removed from the prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "'Your answer starts with \"{\" and ends with \"}\". Write no checklist, no reasoning, no text and no code fence '",
+     "new": "'Write no code fence '"
+    }
+   ],
+   "targets": [
+    "tests/test_long_brief_gets_a_real_answer.py"
+   ],
+   "expect_failed": [
+    "test_the_prompt_text_says_it"
    ]
   }
  ]
