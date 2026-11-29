@@ -1,3 +1,26 @@
+# 2026-11-28 — RTL verification gate: the pre-merge review of #580 fixed (Claude Code; branch `claude/practical-hopper-oi3qj2-wh150`, warehouse item 150)
+
+- **Root cause (B1):** the gate loaded the page as a string (`set_content`) with every request blocked, so a linked stylesheet or
+  script never loaded: the same bad CSS read `fail` inline and `pass` as a file, and a Hebrew app written by a separate script
+  read NOT_APPLICABLE. It now starts the product from `.omni/project.json` and opens the SERVED pages with `page.goto` (as
+  `visual_qa` and `game_runtime` do). A product that cannot be served, a local stylesheet or script that does not load, or a
+  home page that is not HTML is NOT_RUN with the reason. Other hosts (fonts, CDNs) are blocked and counted: the sandbox has no network.
+- **Also fixed:** I1 a number match starts and ends on a digit (Latin, Arabic-Indic, Persian digits); a dash with spaces between plain
+  numbers is not judged (an age, then a price); I2 an arrow is judged only when its meaning (next/back) and direction are both known,
+  the rest is counted as not judged; I3 the home page is measured first and every page left out is named in the log and the
+  evidence; I4 no browser starts when no file has Hebrew or Arabic text or an rtl/lang marker; I6 the browser tests are skipped with a
+  reason (declared in `docs/identity/allowed-deletions.json`, law 5), not replaced by empty classes; nits: 375 px, password fields,
+  `left:50%` centring, per-page findings cap, isolated example hours in the customer words.
+- **Status, said plainly:** the gate WARNS only (`RTL` is a calibrating gate; no build has calibrated it). It is NOT verified on a real
+  worker build (only on the section library's 40 pages, the butcher page of 2026-11-14 and planted faults, in a local Chromium).
+  `rtl-verify` (browser-python) is NOT a required check. Item 150's section in WAREHOUSE.md arrives with #575 (merged); this branch does not edit WAREHOUSE.md.
+- **Cost, as the code does it:** a passing round starts ONE Chromium and one server when some file has Hebrew or Arabic text or a
+  direction marker, measures at most 3 pages (home first) at 320, 375, 390, 768 and 1280 px; otherwise no browser.
+- **Not done:** pages not linked from the home page are not measured; the gate has not run on a real worker build.
+- **CI, run 46198569737 (head 513cd33):** the `rtl-verify` step "Right-to-left tests" ran 22:50:11 to 22:54:23, i.e. it hit its 4-minute cap
+  (56 browser tests, 5 widths per page), so `rtl.xml` was never written and the guard step failed; the 31 browser controls passed (31/31).
+  The caps are re-split inside the job's 20 minutes: install 6 (100 s per attempt; the install took 18 s), tests 8, controls 5.
+
 # 2026-11-27 — Media infrastructure, no provider (Claude Code; branch `claude/practical-hopper-oi3qj2-media-infra`, pushed, NO PR, migration 050 NOT applied anywhere)
 
 - **Owner decision (inbox/005, answer 6):** warehouse 137 is released for the INFRASTRUCTURE only: large-asset storage, tenant
