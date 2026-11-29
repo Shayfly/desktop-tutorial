@@ -268,7 +268,7 @@
       "omni_prod/planning/feasibility.py": "e016d4e76de06fe7f6c956e064e152357114943ea6be39519dd905ff8e88f2f2",
       "omni_prod/product_architect.py": "07024272d9d744c5092d6a121b3b95c94b36a7e0a773e7e4ea39bd86ebc73366",
       "omni_prod/site_content/__init__.py": "07d1c92b9713fa7690af5e2d50e6e097a374989a37f564b949e8282d79980169",
-      "omni_prod/worker_tasks.py": "56d4538a629d8a8bcd0c83348ba070cd247bcd1f52d398688092eec2f0a9b2f0"
+      "omni_prod/worker_tasks.py": "3b1bf76cd13e1308e105256c3f8e608c8f0692cd27fd64a416cc171bf2149f11"
     }
   }
  ]
