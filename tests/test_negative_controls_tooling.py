@@ -17,6 +17,7 @@ import tempfile
 import textwrap
 import time
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('nc_tooling', ROOT / 'scripts' / 'run_negative_controls.py')
@@ -116,6 +117,30 @@ class AKilledRunLeavesNothingBehind(unittest.TestCase):
         os.utime(old, (time.time() - 7200, time.time() - 7200))
         self.assertEqual(nc.sweep_stale(str(self.tmp)), ['nc-old'])
         self.assertTrue(new.exists())
+
+    def test_a_copy_removed_by_a_sibling_during_the_sweep_is_skipped_not_a_crash(self):
+        """CI runs NC_JOBS workers in one /tmp: a sibling that finishes removes its copy between the glob and the stat.
+        (PR #597, nc-shards NC8: FileNotFoundError '/tmp/nc-...' out of sweep_stale.)"""
+        ghost = self.tmp / 'nc-vanished'          # listed by the glob, gone by the time it is read
+        with mock.patch.object(pathlib.Path, 'glob', lambda self, pat: [ghost]), \
+                mock.patch.object(pathlib.Path, 'is_dir', lambda self: True):
+            removed = nc.sweep_stale(str(self.tmp))
+        self.assertEqual(removed, [])             # skipped: nothing was there to remove, and no exception
+
+    def test_a_mutation_whose_old_equals_new_is_refused_loudly(self):
+        repo = self.tmp / 'noop'
+        repo.mkdir()
+        (repo / 'lib.py').write_text('def gate(x):\n    return x > 0\n')
+        (repo / 'test_lib.py').write_text('from lib import gate\n\ndef test_refuses():\n    assert not gate(-1)\n')
+        old_root = nc.ROOT
+        nc.ROOT = repo
+        try:
+            ok, detail = nc.run_control({'mutations': [{'file': 'lib.py', 'old': 'return x > 0', 'new': 'return x > 0'}],
+                                         'targets': ['test_lib.py'], 'expect_failed': ['test_refuses']})
+        finally:
+            nc.ROOT = old_root
+        self.assertFalse(ok)
+        self.assertIn('no-op', detail)
 
     def test_something_that_is_not_a_copy_is_never_touched(self):
         other = self.tmp / 'other-dir'

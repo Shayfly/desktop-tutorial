@@ -69,12 +69,15 @@ def sweep_stale(tmp_root: str | None = None, now: float | None = None) -> list[s
             continue
         marker = d / '.nc-pid'
         try:
-            if marker.is_file():
-                stale = not _alive(int(marker.read_text().strip()))
-            else:
+            try:
+                if marker.is_file():
+                    stale = not _alive(int(marker.read_text().strip()))
+                else:
+                    stale = now - d.stat().st_mtime > STALE_SECONDS
+            except (ValueError, OSError):
                 stale = now - d.stat().st_mtime > STALE_SECONDS
-        except (ValueError, OSError):
-            stale = now - d.stat().st_mtime > STALE_SECONDS
+        except FileNotFoundError:
+            continue              # a sibling worker (NC_JOBS>1) finished and removed its own copy while we looked: gone is not stale
         if stale:
             shutil.rmtree(d, ignore_errors=True)
             removed.append(d.name)
@@ -425,6 +428,9 @@ def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None
         for m in spec['mutations']:
             path = repo / m['file']
             text = path.read_text(encoding='utf-8')
+            if m['old'] == m['new']:
+                out(f"NC-EVIDENCE MUTATION {cid} FAILED: old == new, the mutation is a no-op")
+                return False, f"DID NOT RUN: mutation is a no-op ({m['file']}: old == new)"
             found = text.count(m['old'])
             if found != 1:
                 return False, f"DID NOT RUN: mutation not applied ({m['file']}: target text found {found} times, need 1)"

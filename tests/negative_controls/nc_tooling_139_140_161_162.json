@@ -204,6 +204,40 @@
     "test_the_repository_is_covered",
     "test_the_visual_qa_tests_are_run_by_a_browser_job_on_the_real_repository"
    ]
+  },
+  {
+   "id": "NC12",
+   "what": "PR 597: the sweep crashes (FileNotFoundError) on a copy a sibling worker removed meanwhile, and the control that runs the tests of the runner fails with it",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        except FileNotFoundError:\n            continue ",
+     "new": "        except ZeroDivisionError:\n            continue "
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_tooling.py"
+   ],
+   "expect_failed": [
+    "test_a_copy_removed_by_a_sibling_during_the_sweep_is_skipped_not_a_crash"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "PR 597: a mutation whose old text equals its new text is run as if it had changed something",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "            if m['old'] == m['new']:",
+     "new": "            if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_tooling.py"
+   ],
+   "expect_failed": [
+    "test_a_mutation_whose_old_equals_new_is_refused_loudly"
+   ]
   }
  ]
 }
