@@ -9,7 +9,7 @@
   "omni_prod/game_kit/schema.py",
   "omni_prod/game_kit/runtime.js",
   "tests/test_game_planner_rollout.py",
-  "tests/fixtures/game_flag_off_main_15d8b48.json"
+  "tests/fixtures/game_flag_off_main_6e33832.json"
  ],
  "controls": [
   {

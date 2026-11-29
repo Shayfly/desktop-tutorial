@@ -5,8 +5,10 @@ F1. With OMNI_OUTPUT_GAME off (or the account not let through) the Chief Archite
 admission must answer for a game EXACTLY as main (15d8b48) did: not executable, outcome UNSUPPORTED, "game: not executable in
 this release", 409 capability_not_feasible with the same findings and message. The branch before the fix answered
 executable=True / FEASIBLE_WITH_CONSTRAINTS / admitted, and planned the game as a web app: the second line of defence
-(warehouse 69's "never a website instead") was gone. tests/fixtures/game_flag_off_main_15d8b48.json holds main's answers,
+(warehouse 69's "never a website instead") was gone. tests/fixtures/game_flag_off_main_6e33832.json holds main's answers,
 recorded by running the same script on a worktree of main (the global fact is read from main, CLAUDE.md section 4).
+Re-recorded on main 6e33832 after #565: the admission's 409 now carries the customer's words per finding (founder=False); the
+plan and the family are unchanged from 15d8b48.
 
 F2. A game's m5 build contract keeps a WEB infrastructure profile in `product_family` (product_architect: `profile.key`), so
 the worker, which reads the contract the repository stores (job_repository.get_request), never saw `game`. The family now
@@ -33,7 +35,7 @@ from omni_prod.pricing import _FOUNDER_DEFAULT
 from tests.test_conversation_os import MemoryBriefs
 from tests.test_output_profile_router import GAME, SITE
 
-MAIN = json.loads((Path(__file__).parent / 'fixtures' / 'game_flag_off_main_15d8b48.json').read_text(encoding='utf-8'))
+MAIN = json.loads((Path(__file__).parent / 'fixtures' / 'game_flag_off_main_6e33832.json').read_text(encoding='utf-8'))
 OTHER = 'usr_not_the_owner'
 HAS_FASTAPI = __import__('importlib').util.find_spec('fastapi') is not None
 
