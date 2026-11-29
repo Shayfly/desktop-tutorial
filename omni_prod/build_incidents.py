@@ -18,8 +18,14 @@ the first error lines (through secret_redaction.redact, then e-mail, account-id 
 commit and branch, the time. The customer's brief is never read. Whatever customer text survives in an error line is
 DATA: the issue puts it in a code block under "information only", and the title carries only the code and the signature.
 
-Bounds: one GitHub request per failed build (a create, or a comment), 10 s timeout, no retry loop; a failure to send is
-logged at ERROR and written into the record (`issue.state = 'not_opened'`), and the build's own status is never touched.
+`issue` also needs OMNI_BUILD_INCIDENTS_SALT (the account hash is not computed with a salt that is in the source).
+The repository must be PRIVATE: its visibility is read once per process (GET /repos/<repo>); a public or unknown
+repository means record only and a loud ERROR, never a post. At most OMNI_BUILD_INCIDENTS_MAX_ISSUES_PER_HOUR (default 5)
+new issues per hour, counted in the database across every worker; beyond it, record only, logged. A signature whose
+issue is CLOSED is recorded and not commented on (reopening it is the fixing agent's job, slice 2).
+Bounds: at most three GitHub requests per failed build (the cached visibility, the state of the known issue, then a create
+or a comment), 10 s timeout, no retry loop; a failure to send is logged at ERROR and written into the record
+(`issue.state = 'not_opened'`), and the build's own status is never touched.
 Not covered: a build that never reaches a FAILED row through this worker path (a lost worker, build_not_found, a
 modification job); they are named in WAREHOUSE.md.
 """
@@ -58,8 +64,8 @@ _NUMBER = re.compile(r'\d+')
 
 
 class Config:
-    def __init__(self, mode: str, token: str = '', repo: str = ''):
-        self.mode, self.token, self.repo = mode, token, repo
+    def __init__(self, mode: str, token: str = '', repo: str = '', max_per_hour: int = 5):
+        self.mode, self.token, self.repo, self.max_per_hour = mode, token, repo, max_per_hour
 
 
 def config_from_env(env=None) -> Config:
@@ -76,7 +82,12 @@ def config_from_env(env=None) -> Config:
         raise RuntimeError('OMNI_BUILD_INCIDENTS=issue needs OMNI_BUILD_INCIDENTS_GITHUB_TOKEN (an issues:write token)')
     if not _REPO.match(repo):
         raise RuntimeError('OMNI_BUILD_INCIDENTS=issue needs OMNI_BUILD_INCIDENTS_REPO as owner/name, not %r' % repo)
-    return Config(mode, token, repo)
+    if not str(env.get('OMNI_BUILD_INCIDENTS_SALT', '') or '').strip():
+        raise RuntimeError('OMNI_BUILD_INCIDENTS=issue needs OMNI_BUILD_INCIDENTS_SALT (a secret value of your own)')
+    raw = str(env.get('OMNI_BUILD_INCIDENTS_MAX_ISSUES_PER_HOUR', '') or '').strip() or '5'
+    if not raw.isdigit() or int(raw) < 1:
+        raise ValueError(f'OMNI_BUILD_INCIDENTS_MAX_ISSUES_PER_HOUR must be a whole number of at least 1, not {raw!r}')
+    return Config(mode, token, repo, int(raw))
 
 
 # ---- the record -----------------------------------------------------------------------------------------------
@@ -99,7 +110,7 @@ def account_hash(user_id: str, env=None) -> str:
 
 
 def first_error_lines(message: str) -> list[str]:
-    lines = [scrub(line).strip() for line in str(message or '').splitlines()]
+    lines = [line.strip() for line in scrub(message).splitlines()]       # the WHOLE text first: a PEM block spans lines
     return [line[:MAX_LINE_CHARS] for line in lines if line][:MAX_ERROR_LINES]
 
 
@@ -207,13 +218,33 @@ def _http(method: str, url: str, token: str, payload: dict | None):
         return exc.code, {}
 
 
+_VISIBILITY: dict[str, bool] = {}        # repo -> is private; read once per process, only a definite answer is kept
+
+
+def repository_is_private(config: Config, transport=_http) -> bool:
+    """The issue repository must be private: an issue body is public text. Unknown counts as not private."""
+    if config.repo in _VISIBILITY:
+        return _VISIBILITY[config.repo]
+    status, body = transport('GET', f'https://api.github.com/repos/{config.repo}', config.token, None)
+    if status == 200 and isinstance(body, dict) and isinstance(body.get('private'), bool):
+        _VISIBILITY[config.repo] = body['private']
+        return body['private']
+    return False
+
+
 def send_issue(record: dict, known_number: int | None, config: Config, transport=_http) -> dict:
-    """One request: a comment on the issue this signature already has, or a new issue. Returns the record's `issue`."""
+    """A comment on the open issue this signature already has, or a new issue. Returns the record's `issue`."""
+    if not repository_is_private(config, transport):
+        return {'state': 'not_opened', 'reason': f'{config.repo} is public or its visibility is unknown: nothing is posted'}
     base = f'https://api.github.com/repos/{config.repo}/issues'
     if known_number:
-        status, body = transport('POST', f'{base}/{int(known_number)}/comments', config.token,
-                                 {'body': comment_body(record)})
         number = int(known_number)
+        status, body = transport('GET', f'{base}/{number}', config.token, None)
+        if status != 200 or not isinstance(body, dict):
+            return {'state': 'not_opened', 'reason': f'github answered {status} for issue {number}'}
+        if body.get('state') != 'open':
+            return {'state': 'known_closed', 'number': number, 'repo': config.repo}
+        status, body = transport('POST', f'{base}/{number}/comments', config.token, {'body': comment_body(record)})
         action = 'commented'
     else:
         status, body = transport('POST', base, config.token,
@@ -266,6 +297,19 @@ class PostgresIncidentStore:
             'ORDER BY finished_at DESC NULLS LAST LIMIT 1', (sig,)).fetchone()
         return row[0] if row else None
 
+    def opened_in_last_hour(self, now: datetime) -> int:
+        row = self._conn.execute(
+            "SELECT count(*) FROM build_jobs WHERE evidence_json -> 'build_incident' -> 'issue' ->> 'state' = 'opened' "
+            "AND (evidence_json -> 'build_incident' ->> 'recorded_at')::timestamptz > %s::timestamptz - interval '1 hour'",
+            (now.isoformat(),)).fetchone()
+        return int(row[0])
+
+    def set_issue(self, build_id: str, issue: dict) -> bool:
+        cur = self._conn.execute(
+            "UPDATE build_jobs SET evidence_json = jsonb_set(evidence_json, '{build_incident,issue}', %s::jsonb) "
+            "WHERE id = %s AND evidence_json ? 'build_incident'", (json.dumps(issue), build_id))
+        return cur.rowcount == 1
+
     def save(self, build_id: str, record: dict) -> bool:
         cur = self._conn.execute(
             "UPDATE build_jobs SET evidence_json = COALESCE(evidence_json, '{}'::jsonb) || "
@@ -283,18 +327,25 @@ def report_failed_build(build_id: str, store, *, env=None, transport=_http, now:
     failed = store.failed_build(build_id)
     if failed is None or EVIDENCE_KEY in failed['evidence']:
         return None                                  # not FAILED, or already recorded (a re-run records nothing twice)
+    now = now or datetime.now(timezone.utc)
     record = build_record(build_id=build_id, user_id=failed['user_id'], error_code=failed['error_code'],
                           error_message=failed['error_message'], evidence=failed['evidence'], env=env, now=now)
     with store.exclusive(record['signature']):
+        if not store.save(build_id, record):          # another run recorded this build first: it sends nothing again
+            return None
         if config.mode == 'issue' and record['defect']:
             try:
-                record['issue'] = send_issue(record, store.known_issue(record['signature']), config, transport)
+                if store.known_issue(record['signature']) is None and store.opened_in_last_hour(now) >= config.max_per_hour:
+                    record['issue'] = {'state': 'not_opened',
+                                       'reason': f'the cap of {config.max_per_hour} new issues per hour is reached'}
+                else:
+                    record['issue'] = send_issue(record, store.known_issue(record['signature']), config, transport)
             except Exception as exc:                 # the network failing is never the build's failure
                 record['issue'] = {'state': 'not_opened', 'reason': scrub(f'{type(exc).__name__}: {exc}')[:200]}
             if record['issue']['state'] == 'not_opened':
                 log.error('BUILD_INCIDENT_NOT_SENT build=%s signature=%s: %s', build_id, record['signature'],
                           record['issue']['reason'])
-        store.save(build_id, record)
+            store.set_issue(build_id, record['issue'])
     log.warning('BUILD_INCIDENT build=%s code=%s signature=%s issue=%s', build_id, record['error_code'],
                 record['signature'], (record['issue'] or {}).get('state', 'none'))
     return record

@@ -12,7 +12,7 @@ import unittest
 import uuid
 
 DATABASE_URL = os.getenv('M4D2_DATABASE_URL', '').strip()
-ENV = {'OMNI_BUILD_INCIDENTS': 'issue', 'OMNI_BUILD_INCIDENTS_GITHUB_TOKEN': 'tok', 'OMNI_BUILD_INCIDENTS_REPO': 'o/r'}
+ENV = {'OMNI_BUILD_INCIDENTS': 'issue', 'OMNI_BUILD_INCIDENTS_SALT': 'pg-salt', 'OMNI_BUILD_INCIDENTS_GITHUB_TOKEN': 'tok', 'OMNI_BUILD_INCIDENTS_REPO': 'o/r'}
 
 
 class IncidentsInBuildJobs(unittest.TestCase):
@@ -57,10 +57,14 @@ class IncidentsInBuildJobs(unittest.TestCase):
         return value if isinstance(value, dict) else json.loads(value)
 
     def test_record_is_merged_into_the_evidence_and_a_repeat_comments_on_the_first_issue(self):
+        from omni_prod import build_incidents
         from omni_prod.build_incidents import PostgresIncidentStore, report_failed_build
+        build_incidents._VISIBILITY.clear()
         calls = []
 
         def transport(method, url, token, payload):
+            if method == 'GET':
+                return 200, ({'private': True} if url.endswith('/o/r') else {'state': 'open'})
             calls.append(url.rsplit('/', 1)[-1])
             return 201, {'number': 77}
 
@@ -83,10 +87,14 @@ class IncidentsInBuildJobs(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
     def test_two_workers_failing_the_same_way_at_once_open_one_issue(self):
+        from omni_prod import build_incidents
         from omni_prod.build_incidents import PostgresIncidentStore, report_failed_build
+        build_incidents._VISIBILITY.clear()
         calls = []
 
         def slow(method, url, token, payload):
+            if method == 'GET':
+                return 200, ({'private': True} if url.endswith('/o/r') else {'state': 'open'})
             time.sleep(0.4)                       # the window in which a second worker would also see "no issue yet"
             calls.append(url.rsplit('/', 1)[-1])
             return 201, {'number': 5}
@@ -97,6 +105,27 @@ class IncidentsInBuildJobs(unittest.TestCase):
         [t.start() for t in threads]
         [t.join() for t in threads]
         self.assertEqual(sorted(calls), ['comments', 'issues'])
+
+    def test_the_hourly_cap_counts_new_issues_in_the_database(self):
+        from omni_prod import build_incidents
+        from omni_prod.build_incidents import PostgresIncidentStore, report_failed_build
+        build_incidents._VISIBILITY.clear()
+        env = {**ENV, 'OMNI_BUILD_INCIDENTS_MAX_ISSUES_PER_HOUR': '1'}
+        posts = []
+
+        def transport(method, url, token, payload):
+            if method == 'GET':
+                return 200, {'private': True}
+            posts.append(url)
+            return 201, {'number': 9}
+
+        with self.pool.connection() as conn:                       # nothing opened by the other tests counts here
+            conn.execute("UPDATE build_jobs SET evidence_json = evidence_json - 'build_incident'")
+        a, b = self.failed_build('first distinct cap failure'), self.failed_build('second distinct cap failure')
+        store = PostgresIncidentStore(self.pool)
+        self.assertEqual(report_failed_build(a, store, env=env, transport=transport)['issue']['state'], 'opened')
+        self.assertEqual(report_failed_build(b, store, env=env, transport=transport)['issue']['state'], 'not_opened')
+        self.assertEqual(len(posts), 1)
 
 
 if __name__ == '__main__':
