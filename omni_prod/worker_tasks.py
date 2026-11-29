@@ -489,6 +489,20 @@ def _skills_applied() -> list:
         return []
 
 
+def _said_when_unexplained(fn):
+    """warehouse 70: the catch-all code is said, not silent -- an exception type with no code of its own is named in the
+    log (the customer reads "something went wrong on our side"; the owner sees which failure it was)."""
+    def wrapper(exc: BaseException) -> str:
+        code = fn(exc)
+        if code == 'worker_exception':
+            logging.getLogger(__name__).error('failure_code: %s has no code of its own; reported as worker_exception',
+                                              type(exc).__name__)
+        return code
+    wrapper.__name__, wrapper.__doc__ = fn.__name__, fn.__doc__
+    return wrapper
+
+
+@_said_when_unexplained
 def failure_code(exc: BaseException) -> str:
     """Customer-meaningful error code for an exception that ended a job.
 
@@ -2122,6 +2136,12 @@ def resolve_modification_billing(subscriptions, *, modification_id: str, billabl
     return 'released'
 
 
+# A change request (modification_requests) can end FAILED with a code of its own: every check passed but the repair left
+# the repository exactly as it was. Not a build code; app.js says it in modErrCodes.
+NO_CHANGE_PRODUCED = 'no_change_produced'
+NO_CHANGE_PRODUCED_MESSAGE = ('every check passed, but the repair left the repository unchanged (every repair was '
+                              'discarded); there is no candidate to review')
+
 _MODIFICATION_STATUS_MAP = {
     'needs_clarification': 'NEEDS_CLARIFICATION',
     'ready_for_review': 'READY_FOR_REVIEW',
@@ -2131,7 +2151,7 @@ _MODIFICATION_STATUS_MAP = {
 
 def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, subscriptions,
                           components_factory, quality_fn, security_fn, rights_engine,
-                          min_quality: int = 80, preflight=None, control_jobs=None) -> str | None:
+                          min_quality: int = 80, preflight=None, control_jobs=None, shot_records=None) -> str | None:
     """Returns the terminal status written, or None if nothing was done
     (unknown modification id / already claimed by another delivery)."""
     try:
@@ -2185,6 +2205,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             classifier=classifier, repairer=repairer, executor=executor, evolver=evolver,
             quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine,
             min_quality=min_quality,
+            shot_records=None if shot_records is None else (lambda *ref: shot_records(request, *ref)),
         )
         rights_evidence = _rights_evidence_from_dicts(request['rights_evidence'])
         outcome = engine.propose(
@@ -2225,8 +2246,6 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     spent, calls = spend_snapshot(gateway)
     evidence = outcome.to_evidence_dict()
     evidence['provider_usage'] = provider_usage_evidence(gateway)
-    evidence['billing'] = resolve_modification_billing(
-        subscriptions, modification_id=modification_id, billable=outcome.billable, spent=spent, external_calls=calls)
     evidence['provider_spend_usd'] = str(spent)
     evidence['external_model_calls'] = calls
     evidence['provider_spend_basis'] = SPEND_BASIS
@@ -2234,21 +2253,94 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['cost_data_missing'] = cost_data_missing(gateway)
 
     error_code = error_message = None
-    if status == 'FAILED' and outcome.gates is not None:
+    if status == 'FAILED' and outcome.gates is not None and outcome.gates.passed:
+        # Warehouse 70 (review of #574, S2): the engine fails a free repair whose candidate is the unchanged original even
+        # though every gate passed (modification_engine.propose). There is no blocking gate to name, and the row used to
+        # be written with no code and no message -- the customer read the generic line and the owner's block was empty.
+        error_code, error_message = NO_CHANGE_PRODUCED, NO_CHANGE_PRODUCED_MESSAGE
+    elif status == 'FAILED' and outcome.gates is not None:
         error_code, error_message = outcome.gates.blocking_gate, outcome.gates.detail
+        if str(outcome.gates.detail or '').startswith('shot_fix:'):
+            # a refused screenshot fix: the code is stored and the routes word it in the customer's language; no text of ours
+            error_code, error_message = outcome.gates.detail, None
     elif status == 'FAILED':
         error_code, error_message = 'verification_failed', 'candidate did not pass sandbox verification'
 
-    jobs.complete(
-        modification_id, project_id=project_id, status=status,
-        classification=outcome.assessment.category, classification_reason=outcome.assessment.reason,
-        billable=outcome.billable,
-        candidate_repository=outcome.candidate_repository if status == 'READY_FOR_REVIEW' else None,
-        candidate_spec=outcome.candidate_spec if status == 'READY_FOR_REVIEW' else None,
-        repair_rounds=outcome.repair_rounds, evidence_json=evidence,
-        error_code=error_code, error_message=error_message,
-    )
+    if outcome.kind != 'shot_fix':
+        # every other modification keeps main's order exactly (payments are frozen by the owner): billing, then the row
+        evidence['billing'] = resolve_modification_billing(
+            subscriptions, modification_id=modification_id, billable=outcome.billable, spent=spent, external_calls=calls)
+        jobs.complete(
+            modification_id, project_id=project_id, status=status,
+            classification=outcome.assessment.category, classification_reason=outcome.assessment.reason,
+            billable=outcome.billable,
+            candidate_repository=outcome.candidate_repository if status == 'READY_FOR_REVIEW' else None,
+            candidate_spec=outcome.candidate_spec if status == 'READY_FOR_REVIEW' else None,
+            repair_rounds=outcome.repair_rounds, evidence_json=evidence,
+            error_code=error_code, error_message=error_message,
+        )
+        return status
+
+    # K1 (review of 51591f5), for a screenshot fix only: the row used to be completed AFTER the reservation was settled or
+    # released, and outside any handler. A completion the database refused left the row RUNNING for ever with its reservation
+    # already settled and no result. Now the result is written FIRST (its billing word is decided by `billable` alone), the
+    # reservation follows it, and a completion that fails ends the row FAILED with the reservation released, logged loudly.
+    log = logging.getLogger(__name__)
+    evidence['billing'] = 'settled' if outcome.billable else 'released'
+    try:
+        jobs.complete(
+            modification_id, project_id=project_id, status=status,
+            classification=outcome.assessment.category, classification_reason=outcome.assessment.reason,
+            billable=outcome.billable,
+            candidate_repository=outcome.candidate_repository if status == 'READY_FOR_REVIEW' else None,
+            candidate_spec=outcome.candidate_spec if status == 'READY_FOR_REVIEW' else None,
+            repair_rounds=outcome.repair_rounds, evidence_json=evidence,
+            error_code=error_code, error_message=error_message,
+        )
+    except Exception as exc:
+        log.exception('MODIFICATION_RESULT_NOT_SAVED id=%s status=%s', modification_id, status)
+        try:
+            subscriptions.release(build_id=modification_id)
+        finally:
+            jobs.complete(
+                modification_id, project_id=project_id, status='FAILED', error_code='result_not_saved',
+                error_message=f'{type(exc).__name__}'[:500],
+                evidence_json={'billing': 'released', 'provider_spend_usd': str(spent), 'external_model_calls': calls,
+                               'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': change_binding,
+                               'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__},
+            )
+        raise
+    try:
+        resolve_modification_billing(subscriptions, modification_id=modification_id, billable=outcome.billable, spent=spent,
+                                     external_calls=calls)
+    except Exception:
+        # the row already says what it says: it must not claim a settlement that did not happen. The reservation is given
+        # back, the evidence says so, and the failure is loud; the saved result stays.
+        log.exception('MODIFICATION_BILLING_NOT_SETTLED id=%s billable=%s', modification_id, outcome.billable)
+        for what, act in (('release', lambda: subscriptions.release(build_id=modification_id)),
+                          ('mark', lambda: jobs.mark_billing(modification_id, 'not_settled'))):
+            try:
+                act()
+            except Exception:
+                log.exception('MODIFICATION_BILLING_NOT_SETTLED_%s_FAILED id=%s', what.upper(), modification_id)
     return status
+
+
+def shot_record_lookup(pool):
+    """Warehouse 124: where an exact screenshot fix comes from at apply time -- the SERVER's own record of the round, never the
+    followup's text (B1 of the review of ebd09fd). A modification's followup names a fix as `<project id>:<fingerprint>`; this
+    finds the record in the project's conversation, and only when (1) the project id and the modification's owner give exactly
+    the modification's own project key (a customer's reference cannot reach another account's or another project's record),
+    (2) the message holding the record is the owner's, and (3) the record was read on the very version the change starts from."""
+    def lookup(request: dict, public_project_id: str, fingerprint: str):
+        from . import shot_fix as SF
+        from .account_tenant import AccountService
+        from .conversation.store import PostgresConversationStore
+        if AccountService.internal_project_key(owner_id=request['user_id'], project_id=public_project_id) != request['project_id']:
+            return None
+        return SF.stored_fix(PostgresConversationStore(pool).messages_for(public_project_id, limit=1000),
+                             account_id=request['user_id'], version_id=request['source_version_id'], fingerprint=fingerprint)
+    return lookup
 
 
 def execute_modification_job(modification_id: str) -> None:
@@ -2278,6 +2370,7 @@ def execute_modification_job(modification_id: str) -> None:
         min_quality=int(os.getenv('OMNI_MIN_QUALITY_SCORE', '80')),
         preflight=lambda: ensure_durable_workspace(workspace, purpose='Natural-language product modification'),
         control_jobs=__import__('omni_prod.build_control', fromlist=['ModificationJobs']).ModificationJobs(_v28_pool),
+        shot_records=shot_record_lookup(_v28_pool),
     )
 
 

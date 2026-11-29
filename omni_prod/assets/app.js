@@ -63,6 +63,7 @@ const T = {
       rights_gate_not_clear:'האתר נבנה ונשמר, אבל לא הצלחנו לוודא שמותר להשתמש בכל מה שיש בו (למשל תמונה או שם), ולכן הוא עוד לא מוכן.',
       unsupported_dependency:'האתר שביקשתם צריך משהו שאנחנו עוד לא יודעים לבנות.',
       worker_lost:'הבנייה נתקעה ועצרנו אותה.',
+      result_not_saved:'השינוי הוכן אבל לא הצלחנו לשמור אותו, ולכן לא שינינו כלום. נסו שוב בעוד כמה דקות.',
       checkpoint_unusable:'הבנייה נקטעה באמצע, ולא הצלחנו לוודא שמה שכבר נבנה נשמר כמו שצריך, אז עצרנו במקום להמשיך ממנו.',
       build_timeout:'הבנייה נמשכה יותר מדי זמן ועצרנו אותה לפני שהסתיימה.',
       provider_liability_unknown:'הבנייה נעצרה באמצע. עוד לא ידוע אם חויבתם על מה שכבר נעשה.',
@@ -101,7 +102,29 @@ const T = {
     current:'נוכחית', restore:'שחזור לגרסה הזו', restored:'שוחזר. נוצרה גרסה חדשה.', noVersions:'עדיין אין גרסאות.',
     modQueued:'השינוי נשלח. בונים גרסה מועמדת ובודקים אותה…', modReview:'הגרסה המועמדת עברה את הבדיקות. מה תרצו לעשות?',
     accept:'אישור השינוי', reject:'דחייה', modAccepted:'השינוי אושר ונשמר כגרסה חדשה.', modRejected:'השינוי נדחה.',
-    modFailed:'השינוי נכשל: ', classification:'סיווג',
+    modFailed:'השינוי נכשל: ', modFailNext:{ retry:l=>`אפשר לנסות שוב: כתבו את השינוי ולחצו על "${l}".`, edit:l=>`כדאי לנסח את הבקשה אחרת: שנו את הניסוח ולחצו על "${l}".` },
+    // Warehouse 70 (review of #574): a failed CHANGE has its own words. The site the customer has stays as it was and
+    // nothing of the change is saved (the candidate is stored only when it is ready for review), so no build sentence
+    // that says "the site was built / saved" is reused here.
+    modStayed:'האתר נשאר כמו שהיה, ושום דבר מהשינוי לא נשמר.', modFailUnknown:'השינוי לא הצליח בגלל תקלה אצלנו.',
+    modNeedsClarity:l=>`לא הבנו מה בדיוק לשנות, ולכן לא שינינו כלום. כתבו את השינוי שוב עם פרט נוסף (מה לשנות ואיפה) ולחצו על "${l}".`,
+    modConflict:l=>`האתר השתנה בזמן שהכנו את השינוי, ולכן לא החלנו אותו. כתבו את השינוי שוב ולחצו על "${l}".`,
+    modErrCodes:{verification_failed:'לא הצלחנו להכין את השינוי הזה: הגרסה החדשה לא עברה את הבדיקות שלנו.',
+      quality_gate_failed:'השינוי הוכן, אבל האתר לא יצא איתו מספיק טוב, אז לא מסרנו אותו.',
+      security_gate_failed:'מצאנו בגרסה החדשה בעיה שעלולה לסכן את המידע של המבקרים באתר, אז לא מסרנו אותה.',
+      rights_gate_not_clear:'לא הצלחנו לוודא שמותר להשתמש בכל מה שהשינוי מוסיף (למשל תמונה או שם), ולכן לא מסרנו אותו.',
+      no_change_produced:'התיקון רץ, אבל לא יצא ממנו שום הבדל באתר, ולכן אין מה לאשר.',
+      'worker_lost':'הטיפול בשינוי נתקע ועצרנו אותו.',
+      'provider_liability_unknown':'הטיפול בשינוי נעצר באמצע. עוד לא ידוע אם חויבתם על מה שכבר נעשה.',
+      'build_timeout':'הטיפול בשינוי לקח יותר מדי זמן ועצרנו אותו לפני שהסתיים.',
+      worker_exception:'משהו השתבש אצלנו בזמן הטיפול בשינוי. זה לא בגללכם.',
+      model_unavailable:'יש עומס גדול אצלנו כרגע, והשינוי לא הושלם. כדאי לחכות כמה דקות.',
+      model_bad_output:'קיבלנו תשובות, אבל אף אחת לא הייתה בפורמט שדרוש כדי להכין את השינוי, ולכן עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש.',
+      model_budget_exhausted:'השינוי גדול מדי בשביל פעם אחת, והטיפול בו נעצר לפני שהסתיים.',
+      attempt_ledger_unavailable:'לא הצלחנו לתעד את עלות הטיפול בשינוי, ולכן עצרנו לפני שהתחלנו. אפשר לנסות שוב בעוד כמה דקות.',
+      plan_violation:'הטיפול בשינוי נעצר: אחד מהשלבים יצא מהגבולות שנקבעו לו.',
+      checkpoint_unusable:'הטיפול בשינוי נקטע באמצע, ולא הצלחנו לוודא שמה שכבר נעשה נשמר כמו שצריך, ולכן עצרנו במקום להמשיך ממנו.'},
+    classification:'סיווג',
     gateNames:{verification:'אימות', quality:'איכות', security:'אבטחה', rights:'זכויות'},
     checksNotRun:'בדיקות שלא רצו', checksNoneRan:'אף בדיקה לא רצה: הבנייה נעצרה לפני הבדיקות.',
     checkNames:{preview_starts:'הפעלת ניסיון', behavioural_acceptance:'בדיקת התנהגות', browser_flow:'בדיקת דפדפן', visual_layout_desktop_mobile:'מראה הדף במחשב ובטלפון', rtl_verification:'כיוון הכתיבה בעברית ובערבית', qa_review:'סקירת איכות', qa_review_blocking_findings:'ממצאי סקירת האיכות', reviewer_independent_of_author:'סוקר שאינו הכותב', sandbox_build_and_tests:'בדיקות הקוד', cross_file_consistency:'עקביות בין הקבצים', dependency_allowlist:'ספריות מאושרות', approved_criteria_covered:'כיסוי הדרישות שאושרו', quality_score:'ציון איכות', static_security_scan:'סריקת אבטחה', rights_clear:'זכויות', acceptance_criteria_defined:'הגדרת דרישות קבלה'},
@@ -220,6 +243,7 @@ const T = {
       rights_gate_not_clear:'The site was built and saved, but we could not confirm that everything in it (a picture or a name, for example) may be used, so it is not ready yet.',
       unsupported_dependency:'The site you asked for needs something we cannot build yet.',
       worker_lost:'The build got stuck and we stopped it.',
+      result_not_saved:'The change was prepared but we could not save it, so nothing was changed. Try again in a few minutes.',
       checkpoint_unusable:'The build was cut off part-way, and we could not confirm that what was already built was saved intact, so we stopped instead of continuing from it.',
       build_timeout:'The build took too long and we stopped it before it finished.',
       provider_liability_unknown:'The build stopped part-way. It is not known yet whether you were charged for what was already done.',
@@ -255,7 +279,26 @@ const T = {
     current:'Current', restore:'Restore this version', restored:'Restored as a new version.', noVersions:'No versions yet.',
     modQueued:'Change sent. Building and testing a candidate version…', modReview:'The candidate version passed its checks. What would you like to do?',
     accept:'Accept change', reject:'Reject', modAccepted:'Change accepted and saved as a new version.', modRejected:'Change rejected.',
-    modFailed:'Change failed: ', classification:'Classification',
+    modFailed:'Change failed: ', modFailNext:{ retry:l=>`You can try again: write the change and press "${l}".`, edit:l=>`Try wording the request differently: change it and press "${l}".` },
+    modStayed:'Your site stayed as it was, and nothing from this change was saved.', modFailUnknown:'The change did not succeed because of a problem on our side.',
+    modNeedsClarity:l=>`We did not understand exactly what to change, so we changed nothing. Write the change again with one more detail (what to change and where) and press "${l}".`,
+    modConflict:l=>`The site changed while we were preparing this change, so we did not apply it. Write the change again and press "${l}".`,
+    modErrCodes:{verification_failed:'We could not prepare this change: the new version did not pass our checks.',
+      quality_gate_failed:'The change was prepared, but the site did not come out good enough with it, so we did not hand it over.',
+      security_gate_failed:'We found a problem in the new version that could put the site\'s visitors\' information at risk, so we did not hand it over.',
+      rights_gate_not_clear:'We could not confirm that everything the change adds (a picture or a name, for example) may be used, so we did not hand it over.',
+      no_change_produced:'The repair ran, but it made no difference to the site, so there is nothing to approve.',
+      'worker_lost':'Working on the change got stuck and we stopped it.',
+      'provider_liability_unknown':'Working on the change stopped part-way. It is not known yet whether you were charged for what was already done.',
+      'build_timeout':'Working on the change took too long and we stopped it before it finished.',
+      worker_exception:'Something went wrong on our side while working on the change. It was not caused by you.',
+      model_unavailable:'We are very busy right now, and the change was not finished. It is worth waiting a few minutes.',
+      model_bad_output:'We received replies, but none was in the format needed to prepare the change. We stopped before the checks. This was not caused by high demand or a usage limit.',
+      model_budget_exhausted:'The change is too big to do in one go, and we stopped before it finished.',
+      attempt_ledger_unavailable:'We could not record the cost of working on the change, so we stopped before starting. Try again in a few minutes.',
+      plan_violation:'Working on the change stopped: one of its steps went outside the limits set for it.',
+      checkpoint_unusable:'Working on the change was cut off part-way, and we could not confirm that what was already done was saved intact, so we stopped instead of continuing from it.'},
+    classification:'Classification',
     gateNames:{verification:'Verification', quality:'Quality', security:'Security', rights:'Rights'},
     checksNotRun:'Checks that did not run', checksNoneRan:'No check ran: the build stopped before the checks.',
     checkNames:{preview_starts:'trial start-up', behavioural_acceptance:'behaviour check', browser_flow:'browser check', visual_layout_desktop_mobile:'how the page looks on desktop and phone', rtl_verification:'right-to-left layout of the page', qa_review:'quality review', qa_review_blocking_findings:'quality review findings', reviewer_independent_of_author:'a reviewer who is not the author', sandbox_build_and_tests:'code tests', cross_file_consistency:'consistency between files', dependency_allowlist:'approved libraries', approved_criteria_covered:'coverage of the approved requirements', quality_score:'quality score', static_security_scan:'security scan', rights_clear:'rights', acceptance_criteria_defined:'acceptance criteria defined'},
@@ -486,7 +529,7 @@ const T = {
     uiMissing: {"form":"استمارة","input":"حقول إدخال","button":"زر","table":"جدول","content":"محتوى"},
     uiMissingLead: "ينقصه",
     uiEmptyTail: "لذلك لم نسلّمه.",
-    errCodes: {"preview_no_build_queue":"لا يمكن البناء في هذه النسخة التجريبية من 148AI، لذلك لم يبدأ البناء.","build_not_found":"لم يبدأ البناء بسبب عطل لدينا.","verification_failed":"لم ننجح في بناء الموقع هذه المرة.","needs_customer_input":"تنقص معلومة لا يستطيع تقديمها إلا أنتم، لذلك أوقفنا البناء. لن نختلقها.","release_policy_failed":"بنينا الموقع، لكنه لم يجتز فحوصاتنا، لذلك لم نسلّمه.","quality_gate_failed":"بُني الموقع لكنه لم يخرج بجودة كافية، لذلك لم نسلّمه.","preview_not_ready":"بنينا الموقع، لكنه لم يُفتح عندما جرّبناه، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في الموقع الذي بُني مشكلة قد تعرّض معلومات زوّاره للخطر، لذلك لم نسلّمه.","rights_gate_not_clear":"بُني الموقع وحُفظ، لكننا لم نتمكن من التأكد من أنه مسموح استخدام كل ما فيه (مثلًا صورة أو اسم)، لذلك ليس جاهزًا بعد.","unsupported_dependency":"الموقع الذي طلبتموه يحتاج إلى شيء لا نعرف كيف نبنيه بعد.","worker_lost":"علِق البناء فأوقفناه.","checkpoint_unusable":"انقطع البناء في منتصفه، ولم نتمكن من التأكد من أن ما بُني حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه.","build_timeout":"استغرق البناء وقتًا أطول من اللازم، فأوقفناه قبل أن ينتهي.","provider_liability_unknown":"توقف البناء في منتصفه. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","worker_exception":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","model_budget_exhausted":"الطلب كبير جدًا على بناء واحد، وقد توقف البناء قبل أن ينتهي.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","provider_quota_exhausted":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","model_policy_blocked":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","capability_gate_failed":"لم نتمكن من تجهيز جزء من الموقع (مثلًا الصور)، لذلك لم نسلّمه.","image_mismatch":"الصورة التي أُنشئت لا تُظهر ما طلبتموه، لذلك أوقفنا البناء.","image_not_described":"لإنشاء صورة كنا بحاجة لمعرفة ما تُظهره، ولم يكن ذلك واضحًا في الطلب، فتوقفنا قبل البناء. اكتبوا ما يجب أن تُظهره الصورة (مثلًا \"صورة لكل وجهة\") ونكمل.","site_content_invalid":"لم نتمكن من إعداد محتوى سليم للموقع حتى بعد التصحيح. لم يكتمل البناء، ويمكنكم المحاولة مرة أخرى.","site_render_defect":"أُعدّ المحتوى، لكن عطلًا لدينا منع عرض الموقع بشكل سليم، فلم نعتبره جاهزًا. يمكنكم المحاولة مرة أخرى.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم للبناء، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام. يمكنكم المحاولة مرة أخرى.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكاليف البناء، لذلك توقفنا قبل أن نبدأ بإنشاء الموقع. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقف البناء: إحدى المراحل خرجت عن الخطة التي وافقتم عليها لهذا البناء. التفصيل في «تفاصيل تقنية».","infrastructure_not_configured":"إحدى الأدوات اللازمة للبناء لم تكن جاهزة لدينا، لذلك لم نبدأ البناء. هذا عطل لدينا. يمكنكم المحاولة مرة أخرى.","capability_not_configured":"إحدى القدرات التي يحتاجها الموقع، مثل إنشاء الصور، لم تكن جاهزة لدينا بعد، فتوقف البناء قبل الإنشاء.","release_policy_unavailable":"انتهى البناء، لكن تقرير الجودة اللازم لاعتباره جاهزًا لم يُنشأ، لذلك لم نعتبره جاهزًا. التفصيل في «تفاصيل تقنية»."},
+    errCodes: {"preview_no_build_queue":"لا يمكن البناء في هذه النسخة التجريبية من 148AI، لذلك لم يبدأ البناء.","build_not_found":"لم يبدأ البناء بسبب عطل لدينا.","verification_failed":"لم ننجح في بناء الموقع هذه المرة.","needs_customer_input":"تنقص معلومة لا يستطيع تقديمها إلا أنتم، لذلك أوقفنا البناء. لن نختلقها.","release_policy_failed":"بنينا الموقع، لكنه لم يجتز فحوصاتنا، لذلك لم نسلّمه.","quality_gate_failed":"بُني الموقع لكنه لم يخرج بجودة كافية، لذلك لم نسلّمه.","preview_not_ready":"بنينا الموقع، لكنه لم يُفتح عندما جرّبناه، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في الموقع الذي بُني مشكلة قد تعرّض معلومات زوّاره للخطر، لذلك لم نسلّمه.","rights_gate_not_clear":"بُني الموقع وحُفظ، لكننا لم نتمكن من التأكد من أنه مسموح استخدام كل ما فيه (مثلًا صورة أو اسم)، لذلك ليس جاهزًا بعد.","unsupported_dependency":"الموقع الذي طلبتموه يحتاج إلى شيء لا نعرف كيف نبنيه بعد.","worker_lost":"علِق البناء فأوقفناه.","result_not_saved":"تم تجهيز التغيير لكننا لم ننجح في حفظه، ولذلك لم نغيّر شيئا. حاولوا مرة أخرى بعد بضع دقائق.","checkpoint_unusable":"انقطع البناء في منتصفه، ولم نتمكن من التأكد من أن ما بُني حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه.","build_timeout":"استغرق البناء وقتًا أطول من اللازم، فأوقفناه قبل أن ينتهي.","provider_liability_unknown":"توقف البناء في منتصفه. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","worker_exception":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","model_budget_exhausted":"الطلب كبير جدًا على بناء واحد، وقد توقف البناء قبل أن ينتهي.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","provider_quota_exhausted":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","model_policy_blocked":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","capability_gate_failed":"لم نتمكن من تجهيز جزء من الموقع (مثلًا الصور)، لذلك لم نسلّمه.","image_mismatch":"الصورة التي أُنشئت لا تُظهر ما طلبتموه، لذلك أوقفنا البناء.","image_not_described":"لإنشاء صورة كنا بحاجة لمعرفة ما تُظهره، ولم يكن ذلك واضحًا في الطلب، فتوقفنا قبل البناء. اكتبوا ما يجب أن تُظهره الصورة (مثلًا \"صورة لكل وجهة\") ونكمل.","site_content_invalid":"لم نتمكن من إعداد محتوى سليم للموقع حتى بعد التصحيح. لم يكتمل البناء، ويمكنكم المحاولة مرة أخرى.","site_render_defect":"أُعدّ المحتوى، لكن عطلًا لدينا منع عرض الموقع بشكل سليم، فلم نعتبره جاهزًا. يمكنكم المحاولة مرة أخرى.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم للبناء، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام. يمكنكم المحاولة مرة أخرى.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكاليف البناء، لذلك توقفنا قبل أن نبدأ بإنشاء الموقع. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقف البناء: إحدى المراحل خرجت عن الخطة التي وافقتم عليها لهذا البناء. التفصيل في «تفاصيل تقنية».","infrastructure_not_configured":"إحدى الأدوات اللازمة للبناء لم تكن جاهزة لدينا، لذلك لم نبدأ البناء. هذا عطل لدينا. يمكنكم المحاولة مرة أخرى.","capability_not_configured":"إحدى القدرات التي يحتاجها الموقع، مثل إنشاء الصور، لم تكن جاهزة لدينا بعد، فتوقف البناء قبل الإنشاء.","release_policy_unavailable":"انتهى البناء، لكن تقرير الجودة اللازم لاعتباره جاهزًا لم يُنشأ، لذلك لم نعتبره جاهزًا. التفصيل في «تفاصيل تقنية»."},
     failUnknown: "لم ينجح البناء بسبب عطل لدينا.",
     failNotCharged: "لم يُخصم منكم أي مبلغ.",
     failNext: { edit: l=>`يمكنكم تغيير الطلب والمحاولة مرة أخرى: اضغطوا على "${l}".`, input: l=>`اكتبوا التفصيل الناقص في الطلب: اضغطوا على "${l}".`, retry: l=>`يمكنكم المحاولة مرة أخرى: اضغطوا على "${l}".` },
@@ -513,6 +556,12 @@ const T = {
     modAccepted: "تمت الموافقة على التغيير وحُفظ كنسخة جديدة.",
     modRejected: "تم رفض التغيير.",
     modFailed: "فشل التغيير: ",
+    modFailNext: { retry: l=>`يمكنكم المحاولة مرة أخرى: اكتبوا التغيير واضغطوا على "${l}".`, edit: l=>`جرّبوا صياغة الطلب بشكل مختلف: عدّلوه واضغطوا على "${l}".` },
+    modStayed: "بقي موقعكم كما كان، ولم يُحفظ أي شيء من هذا التغيير.",
+    modFailUnknown: "لم ينجح التغيير بسبب عطل لدينا.",
+    modNeedsClarity: l=>`لم نفهم بالضبط ما الذي يجب تغييره، لذلك لم نغيّر شيئًا. اكتبوا التغيير مرة أخرى مع تفصيل إضافي (ماذا نغيّر وأين) واضغطوا على "${l}".`,
+    modConflict: l=>`تغيّر الموقع أثناء تجهيزنا لهذا التغيير، لذلك لم نطبّقه. اكتبوا التغيير مرة أخرى واضغطوا على "${l}".`,
+    modErrCodes: {"verification_failed":"لم ننجح في تجهيز هذا التغيير: لم تجتز النسخة الجديدة فحوصاتنا.","quality_gate_failed":"جُهّز التغيير، لكن الموقع لم يخرج معه بجودة كافية، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في النسخة الجديدة مشكلة قد تعرّض معلومات زوّار الموقع للخطر، لذلك لم نسلّمها.","rights_gate_not_clear":"لم نتمكن من التأكد من أنه مسموح استخدام كل ما يضيفه التغيير (مثلًا صورة أو اسم)، لذلك لم نسلّمه.","no_change_produced":"جرى الإصلاح، لكنه لم يُحدث أي فرق في الموقع، فلا شيء للموافقة عليه.","worker_lost":"علِقت معالجة التغيير فأوقفناها.","provider_liability_unknown":"توقفت معالجة التغيير في منتصفها. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","build_timeout":"استغرقت معالجة التغيير وقتًا أطول من اللازم، فأوقفناها قبل أن تنتهي.","worker_exception":"حدث خلل لدينا أثناء معالجة التغيير. هذا ليس بسببكم.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل التغيير. يُستحسن الانتظار بضع دقائق.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم لتجهيز التغيير، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_budget_exhausted":"التغيير كبير جدًا على مرة واحدة، وتوقفت معالجته قبل أن تنتهي.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكلفة معالجة التغيير، لذلك توقفنا قبل أن نبدأ. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقفت معالجة التغيير: خرجت إحدى مراحلها عن الحدود المقررة لها.","checkpoint_unusable":"انقطعت معالجة التغيير في منتصفها، ولم نتمكن من التأكد من أن ما أُنجز حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه."},
     classification: "التصنيف",
     gateNames: {"verification":"التحقق","quality":"الجودة","security":"الأمان","rights":"الحقوق"},
     checksNotRun: "فحوصات لم تُجرَ",
@@ -692,6 +741,25 @@ Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still mi
 Object.assign(T.he, { actApproveReading:'נכון, להשתמש בזה', actDiscardReading:'לא נכון, לבטל' });
 Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'Not right, discard it' });
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
+// warehouse 124: the build card (the sketch card's component, fed by a real build), the screenshot upload and its fix
+Object.assign(T.he, { buildCardTitle:'האתר שנבנה', buildCardId:'מספר בנייה', buildFrameTitle:'האתר שנבנה, כמו שהוא נראה עכשיו',
+  shotUploadLabel:'צילמתם משהו שלא נראה נכון? העלו כאן את הצילום', shotWidth: n => `רוחב החלון שיישמר עם הצילום: ${n}`,
+  shotNote:'הצילום הוא רק מצביע: הוא לא בונה את האתר מחדש. מתוקן רק הרכיב שבו יש בעיה, ורק אחרי האישור שלכם.',
+  shotSending:'קוראים את הצילום…', shotSent:'צירפתי צילום מסך של האתר', shotBadFile:'זה לא תמונה שאפשר לקרוא. אפשר להעלות PNG, JPEG או WebP עד 3MB.',
+  shotOldVersion:'התיקון הזה נמצא לגרסה קודמת של האתר, ולכן אי אפשר ליישם אותו על הגרסה הנוכחית. צלמו שוב את הגרסה הנוכחית.',
+  shotFixFollowup:'תיקון לפי הצילום שהעליתם' });
+Object.assign(T.en, { buildCardTitle:'The site we built', buildCardId:'Build number', buildFrameTitle:'The site we built, as it looks now',
+  shotUploadLabel:'Took a screenshot of something that looks wrong? Upload it here', shotWidth: n => `Window width saved with the screenshot: ${n}`,
+  shotNote:'The screenshot is only a pointer: it does not rebuild the site. Only the element with the problem is fixed, and only after you approve.',
+  shotSending:'Reading the screenshot…', shotSent:'I attached a screenshot of the site', shotBadFile:'That is not an image we can read. You can upload PNG, JPEG or WebP up to 3MB.',
+  shotOldVersion:'This fix was made for an earlier version of the site, so it cannot be applied to the current one. Take a new screenshot of the current version.',
+  shotFixFollowup:'Fix from the screenshot you uploaded' });
+Object.assign(T.ar, { buildCardTitle:'الموقع الذي بُني', buildCardId:'رقم البناء', buildFrameTitle:'الموقع الذي بُني، كما يظهر الآن',
+  shotUploadLabel:'التقطتم شيئا لا يبدو صحيحا؟ ارفعوا اللقطة هنا', shotWidth: n => `عرض النافذة الذي سيُحفظ مع اللقطة: ${n}`,
+  shotNote:'اللقطة مجرد مؤشر: لا تعيد بناء الموقع. يُصلَح فقط العنصر الذي فيه المشكلة، وبعد موافقتكم فقط.',
+  shotSending:'نقرأ اللقطة…', shotSent:'أرفقت لقطة شاشة للموقع', shotBadFile:'هذه ليست صورة يمكن قراءتها. يمكنكم رفع PNG أو JPEG أو WebP حتى 3MB.',
+  shotOldVersion:'هذا الإصلاح أُعدّ لنسخة سابقة من الموقع، ولذلك لا يمكن تطبيقه على النسخة الحالية. التقطوا لقطة جديدة للنسخة الحالية.',
+  shotFixFollowup:'إصلاح حسب اللقطة التي رفعتموها' });
 
 Object.assign(T.he, {
   workspaceHero: 'מה תרצו ליצור היום?',
@@ -1279,6 +1347,7 @@ async function selectProject(id) {
     else projectDrafts.delete(S.lastShownProject);
   }
   S.projectId = id || ''; localStorage.setItem('148ai_project', S.projectId);
+  S.buildCard = null; S.buildCardKey = '';
   S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
   S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
   if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
@@ -1880,6 +1949,7 @@ async function cancelBuild() {
 const PHASE_ORDER = ['PLANNING', 'INFRASTRUCTURE', 'ASSETS', 'GENERATING', 'VERIFYING'];
 function renderTrack() {
   if (S.build?.status) rememberBuildState(S.build.status);
+  if (S.build && buildCardKey() !== S.buildCardKey) renderChat();     // warehouse 124: the build card follows the build
   renderProjectReadiness();
   const panel = $('progressPanel');
   if (!S.build) { panel.hidden = true; return; }
@@ -1977,6 +2047,7 @@ async function pollPreview() {
   S.timers.preview = setTimeout(pollPreview, 2000);
 }
 function renderPreview() {
+  if (S.build && buildCardKey() !== S.buildCardKey) renderChat();     // warehouse 124: the build card follows the preview
   const p = S.preview; const frame = $('previewFrame'); const empty = $('previewEmpty'); const text = $('previewEmptyText');
   const link = $('openPreviewLink'); const refresh = $('refreshPreviewBtn');
   const running = p && p.status === 'RUNNING' && p.preview_url;
@@ -2039,6 +2110,7 @@ async function requestPreviewAccess(p) {
     S.previewAccess = null; $('previewEmptyText').textContent = explain(e);
   } finally { accessPending = null; }
   renderPreview();
+  if (buildCardKey() !== S.buildCardKey) renderChat();     // warehouse 124: the build card shows the preview that is running
 }
 function renderSharing(p) {
   const box = $('previewSharing'); if (!box) return;
@@ -2116,6 +2188,10 @@ function friendlyError(b) {
     return t('uiEmpty') + (parts.length ? ': ' + t('uiMissingLead') + ' ' + parts.join(', ') : '') + ', ' + t('uiEmptyTail');
   }
   // No words for this code: one default line. The raw message and the code are the owner's (ownerTech), never the customer's.
+  // Warehouse 70: and never silently -- the customer gets the default line, the console gets the code, so a failure that has
+  // no words of its own is named in the console (once per code). The console is the customer's browser: nothing reaches us
+  // from it yet (no client-error reporting), so this is a trace for whoever opens the console, not an alert.
+  if (!known) noWordsFor('friendlyError', b.error_code);
   return known || t('failUnknown');
 }
 // Who sees the technical blocks: only the owner's account. /api/v28/me says is_founder (pricing.m5_founder_account);
@@ -2141,6 +2217,49 @@ function failureView(b) {
   const label = action === 'retry' ? t('actRetryBuild') : t('editAll');
   const text = [what, notCharged ? t('failNotCharged') : '', t('failNext')[action](label)].filter(Boolean).join(' ');
   return { what, notCharged, action, label, text };
+}
+// Warehouse 70 (and the review of #574): a change request that failed (modification_requests) ends with the engine's gate
+// name -- verification, quality, security, rights -- or a build code, or no_change_produced, and its message is the
+// engine's own English ("quality score 61 below minimum 70 ..."). A change has its OWN words (modErrCodes): the build's
+// say "the site was built and saved", which is false here -- the candidate is stored only when it is ready for review, and
+// the site the customer has is untouched. The one next step is the one that exists on that screen (the change box).
+const MOD_GATE_CODES = { verification: 'verification_failed', quality: 'quality_gate_failed', security: 'security_gate_failed', rights: 'rights_gate_not_clear' };
+const MOD_WORDS_AS = { provider_quota_exhausted: 'model_unavailable', model_policy_blocked: 'worker_exception' };
+const MOD_FAIL_ACTION = { model_budget_exhausted: 'edit', rights_gate_not_clear: 'edit', no_change_produced: 'edit' };
+const LOGGED_NO_WORDS = new Set();
+// A code with no words is said once per code (not on every render or poll), in the console, never silently. That is all it
+// does: the console is the customer's own browser, so nothing reaches us from it (no client-error reporting exists yet).
+function noWordsFor(where, code) {
+  const key = where + ':' + String(code);
+  if (LOGGED_NO_WORDS.has(key)) return;
+  LOGGED_NO_WORDS.add(key);
+  console.error(`${where}: no customer words for failure code ${JSON.stringify(code)}`);
+}
+function notChargedFor(code, evidence) {
+  const billing = evidence && evidence.billing;
+  return !CHARGE_UNKNOWN_CODES.includes(code) && (NOT_CHARGED_BILLING.includes(billing) || (!billing && NOT_CHARGED_CODES.includes(code)));
+}
+function modFailureView(m) {
+  const own = Object.prototype.hasOwnProperty;
+  const code = own.call(MOD_GATE_CODES, m.error_code) ? MOD_GATE_CODES[m.error_code] : m.error_code;
+  const key = own.call(MOD_WORDS_AS, code) ? MOD_WORDS_AS[code] : code;
+  const words = t('modErrCodes') || {};
+  const known = own.call(words, key) ? words[key] : null;
+  if (!known) noWordsFor('modFailureView', m.error_code);
+  const action = own.call(MOD_FAIL_ACTION, code) ? MOD_FAIL_ACTION[code] : 'retry';
+  const text = [known || t('modFailUnknown'), notChargedFor(code, m.evidence) ? t('failNotCharged') : '', t('modStayed'),
+    t('modFailNext')[action](t('modifySend'))].filter(Boolean).join(' ');
+  return { text, raw: [m.error_code, m.error_message].filter(Boolean).join(': ') };
+}
+// What the customer reads for a change that did not end in a candidate (renderMod and the visual editor share it). The
+// classifier's reason (NEEDS_CLARIFICATION, CONFLICT) is a model's free text with no wording rule, so it is the owner's
+// (raw), and the customer reads a fixed sentence. ERROR is the screen's own message (explain), never a status keyword.
+function modOutcomeView(m) {
+  if (m.status === 'FAILED') return modFailureView(m);
+  if (m.status === 'NEEDS_CLARIFICATION' || m.status === 'CLARIFICATION_REQUIRED')
+    return { text: t('modNeedsClarity')(t('modifySend')), raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
+  if (m.status === 'CONFLICT') return { text: t('modConflict')(t('modifySend')), raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
+  return { text: m.error_message || t('modFailUnknown'), raw: '' };
 }
 function failureButton(fv) {
   const go = fv.action === 'retry'
@@ -2316,7 +2435,11 @@ function renderMod() {
         h('button', { class: 'secondary', onclick: () => decideMod(false) }, t('reject'))));
   } else if (m.status === 'ACCEPTED') kids.push(h('p', { class: 'msg ok' }, t('modAccepted')));
   else if (m.status === 'REJECTED') kids.push(h('p', { class: 'hint' }, t('modRejected')));
-  else if (['FAILED', 'ERROR', 'CLARIFICATION_REQUIRED', 'NEEDS_CLARIFICATION', 'CONFLICT'].includes(m.status)) kids.push(h('p', { class: 'msg' }, t('modFailed') + (m.error_message || m.classification_reason || m.status)));
+  else if (['FAILED', 'ERROR', 'CLARIFICATION_REQUIRED', 'NEEDS_CLARIFICATION', 'CONFLICT'].includes(m.status)) {
+    const mv = modOutcomeView(m);
+    kids.push(h('p', { class: 'msg' }, t('modFailed') + mv.text));
+    if (ownerView() && mv.raw) kids.push(h('p', { class: 'hint' }, `${t('ownerTech')}: ${mv.raw}`));
+  }
   else if (m.status === 'CANCELLED') kids.push(h('p', { class: 'hint' }, t('modCancelled')));
   else {
     kids.push(h('p', { class: 'hint' }, m.cancelRequested ? t('stopping') : t('modQueued')));
@@ -2599,6 +2722,14 @@ function actionButtons(actions) {
     // warehouse 77c: a failed build's one action in the conversation -- back to the approval screen to try again
     if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actRetryBuild')));
     if (a.type === 'approve_build') out.push(h('button', { type: 'button', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actApprove')));
+    // warehouse 124: the fix a screenshot round found; the edits are the server's own record, applied only after this click,
+    // through the same change pipeline and its checks
+    if (a.type === 'apply_shot_fix') {
+      const current = !a.version_id || a.version_id === currentVersionId();
+      out.push(h('button', { type: 'button', class: 'primary', disabled: modActive() || !current,
+        onclick: () => { $('followup').value = t('shotFixFollowup'); openTab('change'); sendModification({ shot_fix: a.fingerprint }); } }, a.label || t('actConfirmMod')));
+      if (!current) out.push(h('p', { class: 'hint', dir: 'auto' }, t('shotOldVersion')));
+    }
     if (a.type === 'confirm_modification') out.push(h('button', { type: 'button', disabled: modActive() || !currentVersionId(),
       onclick: () => { $('followup').value = a.request; openTab('change'); sendModification(a.attachment_ids && a.attachment_ids.length ? { attachment_ids: a.attachment_ids } : null); } }, t('actConfirmMod')));
   }
@@ -2728,10 +2859,7 @@ function sketchCard(a, current) {
   if (st.id && v) {
     nodes.frame = h('iframe', { class: `sketchFrame ${st.device}`, title: t('sketchFrameTitle'), sandbox: '',
       src: `/api/v28/projects/${pid()}/sketches/${encodeURIComponent(st.id)}/page?v=${st.frameKey}`, 'data-key': String(st.frameKey) });
-    const dev = (id, device, label) => (nodes.devices[device] = h('button', { type: 'button', class: 'secondary', 'aria-pressed': String(st.device === device),
-      onclick: () => { st.device = device; updateSketchDom(st); } }, label));
-    kids.push(h('div', { class: 'sketchTools', role: 'group', 'aria-label': t('previewDevice') },
-      dev('devPhone', 'phone', t('devPhone')), dev('devDesktop', 'desktop', t('devDesktop'))));
+    kids.push(deviceSwitch(st, nodes, () => updateSketchDom(st)));
     kids.push(h('div', { class: 'sketchFrameWrap' }, nodes.frame));
     kids.push(h('dl', { class: 'sketchRows' }, sketchSummaryRows(v).map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', { dir: 'auto' }, val)))));
   }
@@ -2746,6 +2874,102 @@ function sketchCard(a, current) {
   if (st.error) kids.push(h('button', { type: 'button', class: 'secondary', onclick: () => { st.error = null; ensureSketch(a); renderChat(); } }, t('tryAgain')));
   kids.push(h('p', { class: 'sketchNote hint', dir: 'auto' }, t('sketchNote')));
   return h('section', { class: 'sketchCard', 'aria-label': t('sketchTitle') }, kids);
+}
+
+/* ---------- the build card (warehouse 124): the sketch card's component, fed by a real build ---------- */
+// ONE card component: the frame, the phone / desktop switch and the bar are the direction sketch's (deviceSwitch below,
+// the same CSS classes). Here it shows the customer's real build, with its build id on it; the customer takes a screenshot
+// of it with their own device and uploads it to this conversation. The window width the frame has at that moment is stored
+// with the image and told to the model; the image is a pointer to the component that is wrong, never a brief.
+const SHOT_MAX_BYTES = 3 * 1024 * 1024, SHOT_MAX_SIDE = 2000;
+function deviceSwitch(st, nodes, onChange) {
+  const dev = (device, label) => (nodes.devices[device] = h('button', { type: 'button', class: 'secondary', 'aria-pressed': String(st.device === device),
+    onclick: () => { st.device = device; onChange(); } }, label));
+  return h('div', { class: 'sketchTools', role: 'group', 'aria-label': t('previewDevice') },
+    dev('phone', t('devPhone')), dev('desktop', t('devDesktop')));
+}
+function buildCardState() {
+  return S.buildCard || (S.buildCard = { device: 'phone', nodes: null, busy: false, error: '' });
+}
+function frameWidth(frame) { return Math.round(frame.getBoundingClientRect().width); }
+function updateBuildCardDom(st) {
+  const n = st.nodes;
+  if (!n) return;
+  if (n.frame) n.frame.className = `sketchFrame ${st.device}`;
+  for (const [dev, btn] of Object.entries(n.devices || {})) btn.setAttribute('aria-pressed', String(dev === st.device));
+  if (n.width && n.frame) n.width.textContent = t('shotWidth')(frameWidth(n.frame));
+  if (n.state) n.state.textContent = st.busy ? t('shotSending') : '';
+  if (n.error) { n.error.textContent = st.error || ''; n.error.hidden = !st.error; }
+  if (n.upload) n.upload.disabled = st.busy;
+}
+function buildCardKey() {
+  const b = S.build, p = S.preview;
+  const acc = p && S.previewAccess && S.previewAccess.id === p.id ? S.previewAccess.url : '';
+  return b && String(b.status).toLowerCase() === 'ready' ? [b.id, p && p.id, p && p.status, acc].join('|') : '';
+}
+// a screenshot as base64: as it is when it is within the limit, otherwise brought down in the browser (2000 px, JPEG), as the
+// image attachments are (visual-edit.js)
+async function shotBase64(file) {
+  let blob = file;
+  if (file.size > SHOT_MAX_BYTES) {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, SHOT_MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * scale)); c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  }
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',', 2)[1]); r.onerror = reject; r.readAsDataURL(blob);
+  });
+}
+const shotPath = () => `/api/v28/projects/${pid()}/builds/${encodeURIComponent(S.build.id)}/shots`;
+async function uploadShot(file) {
+  const st = buildCardState();
+  if (!file || st.busy || !S.build || !st.nodes || !st.nodes.frame) return;
+  st.error = '';
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { st.error = t('shotBadFile'); updateBuildCardDom(st); return; }
+  st.busy = true; updateBuildCardDom(st);
+  try {
+    const width = Math.min(3840, Math.max(240, frameWidth(st.nodes.frame)));    // read now: what the customer is looking at
+    const data = await shotBase64(file);
+    // I2: the screenshot is of the version the frame is showing (the preview's own), not the build's first version
+    const shown = (S.preview && S.preview.version_id) || currentVersionId();
+    await sendChat({ data_base64: data, viewport_width: width, ...(shown ? { version_id: shown } : {}) }, t('shotSent'), shotPath);
+  } catch (e) { st.error = explain(e); }
+  finally { st.busy = false; updateBuildCardDom(st); }
+}
+function buildCard() {
+  const key = buildCardKey();
+  S.buildCardKey = key;
+  if (!key) return null;
+  const b = S.build, p = S.preview, st = buildCardState();
+  const nodes = { devices: {} };
+  st.nodes = nodes;
+  const kids = [h('header', { class: 'sketchBar' }, h('strong', {}, t('buildCardTitle')),
+    h('span', { class: 'pill' }, `${t('buildCardId')}: `, h('code', { dir: 'ltr', class: 'buildId' }, String(b.id))))];
+  const running = p && p.status === 'RUNNING' && p.preview_url;
+  const acc = running && S.previewAccess && S.previewAccess.id === p.id ? S.previewAccess : null;
+  if (running && !acc) requestPreviewAccess(p);
+  if (acc) {
+    nodes.frame = h('iframe', { class: `sketchFrame ${st.device}`, title: t('buildFrameTitle'), src: acc.url,
+      sandbox: 'allow-scripts allow-forms allow-same-origin allow-popups', referrerpolicy: 'no-referrer' });
+    kids.push(deviceSwitch(st, nodes, () => updateBuildCardDom(st)), h('div', { class: 'sketchFrameWrap' }, nodes.frame));
+    nodes.upload = h('input', { type: 'file', id: 'shotFile', accept: 'image/png,image/jpeg,image/webp',
+      onchange: ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; uploadShot(f); } });
+    nodes.width = h('p', { class: 'hint shotWidth', dir: 'auto' }, '');
+    nodes.state = h('p', { class: 'sketchState', role: 'status', dir: 'auto' }, '');
+    nodes.error = h('p', { class: 'sketchPayError hint', role: 'alert', dir: 'auto', hidden: true }, '');
+    kids.push(h('div', { class: 'shotRow' }, h('label', { for: 'shotFile' }, t('shotUploadLabel')), nodes.upload, nodes.width),
+      nodes.state, nodes.error, h('p', { class: 'sketchNote hint', dir: 'auto' }, t('shotNote')));
+  } else {
+    kids.push(h('p', { class: 'sketchState', role: 'status', dir: 'auto' }, running ? t('previewStarting') : t('noPreview')));
+    if (!running && currentVersionId()) kids.push(h('button', { type: 'button', class: 'secondary', onclick: () => startPreview(currentVersionId()) }, t('startPreview')));
+  }
+  const card = h('section', { class: 'sketchCard buildCard', 'aria-label': t('buildCardTitle') }, kids);
+  setTimeout(() => updateBuildCardDom(st), 0);          // the width is read once the frame has its place
+  return card;
 }
 function renderChat() {
   const box = $('thread'); if (!box) return;
@@ -2796,6 +3020,8 @@ function renderChat() {
     }
     kids.push(bubble);
   });
+  const shownBuild = buildCard();                         // warehouse 124: the real build, in the conversation
+  if (shownBuild) kids.push(shownBuild);
   // Build/change state lines come from the server records (no invented progress).
   if (S.build && S.build.status) {
     const st = String(S.build.status).toLowerCase();

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 from dataclasses import dataclass
 from .product_spec import ProductSpec
 from .change_policy import ChangeAssessment
@@ -6,6 +7,10 @@ from .autonomous_core import ExecutionReport, Executor
 from .repository_patch import apply_patch
 from .modifier_engine import repo_summary, run_free_repair
 from .modification_diff import ModificationDiff, diff_modification
+from . import shot_fix as SF
+from .secret_redaction import redact
+
+_LOG = logging.getLogger(__name__)
 
 # M4C/D/E: this module is the pure, testable core of M4 -- it never touches
 # durable storage, never enqueues anything, and never mutates the accepted
@@ -56,11 +61,13 @@ class CandidateOutcome:
     gates: GateResult | None
     diff: ModificationDiff | None
     billable: bool
+    kind: str = 'change'          # 'shot_fix': an exact fix from the customer's screenshot (classified as a change_request)
 
     def to_evidence_dict(self) -> dict:
         """Durable evidence_json shape, matching worker_tasks.py's build
         evidence dict convention (gates + repair_rounds + verification)."""
         return {
+            **({'kind': self.kind} if self.kind != 'change' else {}),
             'status': self.status,
             'classification': self.assessment.category,
             'classification_reason': self.assessment.reason,
@@ -111,7 +118,7 @@ class CandidateModificationEngine:
 
     def __init__(self, *, classifier, repairer, executor: Executor, evolver,
                  quality_fn, security_fn, rights_engine, min_quality: int = 80,
-                 max_repair_rounds: int = 3):
+                 max_repair_rounds: int = 3, shot_records=None):
         if max_repair_rounds < 0:
             raise ValueError('max_repair_rounds cannot be negative')
         self.classifier = classifier
@@ -123,6 +130,7 @@ class CandidateModificationEngine:
         self.rights = rights_engine
         self.min_quality = min_quality
         self.max_repair_rounds = max_repair_rounds
+        self.shot_records = shot_records      # (project id, fingerprint) -> the server's stored round record, or None
 
     def _evolve_and_verify(self, *, spec: ProductSpec, repository: dict[str, str],
                             followup: str) -> tuple[dict[str, str], ProductSpec, int, ExecutionReport]:
@@ -169,12 +177,66 @@ class CandidateModificationEngine:
                                quality, security, rights)
         return GateResult(True, None, None, quality, security, rights)
 
+    def _propose_exact(self, *, spec, repository, followup, target_markets, rights_evidence) -> CandidateOutcome:
+        """Warehouse 124: a followup that REFERS to a fix a screenshot round stored (omni_prod/shot_fix) becomes a candidate by
+        applying exactly that fix's blocks -- once each, all or none, on the stored version -- and then runs through the SAME
+        verification, quality, security and rights gates as any other candidate. No model is asked here: the blocks were the
+        model's answer, checked when the customer saw them, and checked again here against this repository.
+
+        The edits never come from the followup (B1 of the review of ebd09fd: a followup is text a customer can type). They come
+        from `shot_records(project id, fingerprint)`, the server's own record of the round, looked up by the caller by account,
+        project and version. With no such lookup, with the flag off, with a mark that is not a reference, or with a record that
+        fails the checks of the model's own answer, nothing is applied and the candidate says which: never a guess."""
+        # K1 (review of 51591f5): the column modification_requests.classification allows only the four categories of the change
+        # policy, so a screenshot fix IS a change_request; that it came from a screenshot is the reason's words and `kind`.
+        assessment = ChangeAssessment('change_request', 'exact edit blocks from the customer\'s screenshot (warehouse 124)', (), True)
+        if SF.mode() == 'off':                                  # OMNI_SHOT_FIX off: the exact path does not exist (unknown value raises)
+            return self._refused(assessment, spec, repository, 'not_connected: OMNI_SHOT_FIX is off on this host')
+        try:
+            ref = SF.ref_of(followup)
+        except ValueError as exc:
+            return self._refused(assessment, spec, repository, f'invalid_answer: {exc}')
+        if ref is None or self.shot_records is None:
+            return self._refused(assessment, spec, repository, 'invalid_answer: a shot-fix mark without a stored fix to apply')
+        record = self.shot_records(*ref)
+        if record is None:
+            return self._refused(assessment, spec, repository, 'invalid_answer: the server holds no such fix for this account and version')
+        try:
+            fix = SF.verified_fix(record, repository, fingerprint=ref[1])
+        except SF.ShotReadFailed as exc:
+            return self._refused(assessment, spec, repository, f'{exc.code}: the stored fix no longer applies to this version'
+                                 if exc.code == 'edit_not_applicable' else f'{exc.code}: {exc.detail[:200]}')
+        candidate = {**repository, **{path: fix.new_work[path] for path in fix.paths}}
+        report = self.executor.execute(repository=candidate, spec=spec)
+        gates = self._evaluate_gates(report=report, spec=spec, repository=candidate, followup=followup,
+                                     target_markets=target_markets, rights_evidence=rights_evidence)
+        diff = diff_modification(old_repository=repository, new_repository=candidate, old_spec=spec, new_spec=spec)
+        status = 'ready_for_review' if gates.passed and candidate != dict(repository) else 'failed'
+        # I-a: a fix the platform proposed and its own gates then rejected is not billed, as the other platform-side failures
+        if status != 'ready_for_review':
+            assessment = ChangeAssessment(assessment.category, assessment.reason, (), False)
+        return CandidateOutcome(status, assessment, repository, spec, candidate, spec, 0, report, gates, diff, assessment.billable,
+                                'shot_fix')
+
+    @staticmethod
+    def _refused(assessment, spec, repository, why: str) -> CandidateOutcome:
+        """Nothing was applied and nothing is billed. The gate's detail is a CODE (`shot_fix:<code>`) that the routes word for the
+        customer in their language; the internal reason (a path, a text of an error) goes to the server's log only (N3)."""
+        code, _, internal = why.partition(': ')
+        _LOG.warning('SHOT_FIX_REFUSED code=%s detail=%s', code, redact(internal)[:300])
+        gates = GateResult(False, 'verification', f'shot_fix:{code}', None, None, None)
+        return CandidateOutcome('failed', ChangeAssessment(assessment.category, assessment.reason, (), False), repository, spec,
+                                dict(repository), spec, 0, None, gates, None, False, 'shot_fix')
+
     def propose(self, *, spec: ProductSpec, repository: dict[str, str], followup: str,
                 target_markets: tuple[str, ...] = ('US', 'EU', 'IL'), rights_evidence: tuple = ()) -> CandidateOutcome:
         if not followup.strip():
             raise ValueError('followup cannot be empty')
         if not repository:
             raise ValueError('repository cannot be empty -- nothing to modify')
+        if SF.carries_mark(followup):                 # the mark is the server's: any text that holds it takes the exact path
+            return self._propose_exact(spec=spec, repository=repository, followup=followup,        # or is refused there
+                                       target_markets=target_markets, rights_evidence=rights_evidence)
 
         assessment = self.classifier.classify(spec=spec, followup=followup)
 
