@@ -72,7 +72,8 @@ class CustomerText(unittest.TestCase):
                  "globalThis.location={search:'',hash:'',pathname:'/'};globalThis.navigator={language:'he'};\n")
         script = (stubs + js[start:t_end] + f'\nS.lang = {lang!r};\n' + js[t_end:js.index('\n', t_end + 1)] + '\n'
                   + js[f_start:f_end] + f'\nconsole.log(friendlyError({{error_code:"preview_not_ready", error_message:{message!r}}}));')
-        return subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=30, check=True).stdout.strip()
+        # on stdin: one argv entry is capped at 128 KiB on Linux and this script was at 126 KiB
+        return subprocess.run(['node', '-'], input=script, capture_output=True, text=True, timeout=30, check=True).stdout.strip()
 
     def test_hebrew_names_what_is_missing(self):
         out = self.say('he', 'the product passed its checks; the app started but the generated interface is empty: '
