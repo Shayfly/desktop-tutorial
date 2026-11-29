@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "WAREHOUSE.md",
+ "deleted_sha256": "c4fe5f783636d00798b9f49edc4f23ee244c78ce314c975eec1e552c43554a38",
+ "reason": "WH-139/140/161/162: four table rows of the warehouse change their last cell from 'not built' to 'released 2026-11-29, see section' (owner order 2026-11-29); the item text is kept",
+ "pr": "wave1-a-nc-tooling",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it strengthens the checks that prove every fix (a control whose test already fails without the mutation, a control that cannot run in v24-ci, and a browser test no job ran now fail loudly), and it adds no weakening."
+}
