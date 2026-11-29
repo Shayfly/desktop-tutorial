@@ -434,7 +434,12 @@ class TheRoutesFilesAreOneThing(unittest.TestCase):
         for name in R._TYPOGRAPHY_FILES:
             h.update((Path(R.T.__file__).resolve().parent / name).read_bytes())
         h.update((R.HERE / 'render.py').read_bytes())
-        self.assertNotEqual(h.hexdigest()[:16], R.RENDERER_VERSION)     # without legal.py it is another version
+        h.update((R.HERE / 'catalog.py').read_bytes())
+        # every other part of the version, without legal.py, is another version than the renderer's; with it, the same
+        # (a part added to renderer_version() and missing here made the first check true whatever legal.py did)
+        self.assertNotEqual(h.hexdigest()[:16], R.RENDERER_VERSION)
+        h.update((R.HERE / 'legal.py').read_bytes())
+        self.assertEqual(h.hexdigest()[:16], R.RENDERER_VERSION)
 
     def test_the_ledger_claims_the_files_of_a_build_with_a_domain(self):
         contract, c = _contract_and_content()
