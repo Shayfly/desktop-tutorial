@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_build_allowance_message.py",
+ "deleted_sha256": "244a060fd2d8e981957467a9021778180f432f4cccd8d62ec59e55f21e0fbacb",
+ "reason": "F1 (pre-merge review of #570, 2026-11-28): the test patches _bind_execution_plan with a lambda of two arguments; the function now takes account_id and build_contract too, so the lambda accepts them. The test asserts the same thing.",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
