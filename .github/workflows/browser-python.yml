@@ -98,6 +98,9 @@ jobs:
           NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen; d=$?
           # 2026-11-27 (#558): NC1 of hero_overlay_stacking reads a rendered pixel, so it needs Chromium (envs browser).
           NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking; e=$?
+          # 2026-11-29 (warehouse 141): F1 of font_load_deterministic reads the page's fonts in Chromium (envs browser).
+          NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic; f=$?
+          e=$(( e | f ))
           d=$(( d | e ))
           c=$(( c | d ))
           b=$(( b | c ))

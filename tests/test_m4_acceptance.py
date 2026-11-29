@@ -653,6 +653,9 @@ _NON_FASTAPI_TEST_MODULES = [
 ]
 
 
+_W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its module; the subprocess backstop stays at the owner's 600
+
+
 class AcceptanceW(unittest.TestCase):
     def test_W_every_non_fastapi_test_module_passes(self):
         """Runs the real, full non-fastapi suite as a subprocess (guarded
@@ -670,20 +673,36 @@ class AcceptanceW(unittest.TestCase):
         if any(find_spec(module) is None for module in ('fastapi', 'psycopg', 'boto3')):
             # Reuse the repository's measured dependency exclusions. unittest
             # cannot apply the manifest's per-test selection.
-            offline = subprocess.run(
-                [sys.executable, '-m', 'pytest', '-q', 'tests', '-m', 'not needs_env'],
-                cwd=repo_root, env=env, capture_output=True, text=True, timeout=600,
-            )
+            try:
+                offline = subprocess.run(
+                    [sys.executable, '-m', 'pytest', '-q', 'tests', '-m', 'not needs_env'],
+                    cwd=repo_root, env=env, capture_output=True, text=True, timeout=600,
+                )
+            except subprocess.TimeoutExpired as exc:   # warehouse 166: say where it was, not only "timed out"
+                partial = exc.stdout.decode('utf-8', 'replace') if isinstance(exc.stdout, bytes) else (exc.stdout or '')
+                self.fail('offline regression suite passed 600 s; the last output (pytest -q prints one line per file, '
+                          'so the file it was in is the last one named):\n' + partial[-3000:])
             self.assertEqual(offline.returncode, 0,
                              f'offline regression suite failed:\n{offline.stdout[-4000:]}\n{offline.stderr[-3000:]}')
             return
+        # Warehouse 166 (2026-11-29). This re-runs EVERY module, so it costs what the whole suite costs. Measured on main
+        # 6b21021, 4 cores at load 5-15 (other agents): the non-browser pytest suite alone took 758 s for 6405 tests, with no
+        # module dominating (largest test_site_auth_v2 112 s; the five largest 42 %); this unittest run adds the browser
+        # modules (test_rtl_verify 296 s, test_domain_legal_chain_127 88 s, test_hero_overlay_stacking 62 s, test_game_kit
+        # 59 s in one measured run). The ceiling stays 600 s (CI's own job limit still holds): it was not raised. What
+        # changed is that an overrun is no longer anonymous: scripts/timed_unittest.py prints each module's seconds and,
+        # at the deadline, names the module it was in and the five slowest finished. One process, as before: splitting
+        # the modules over three processes was tried the same day and exposed order-dependence between modules (a
+        # Playwright "Event loop is closed" error and a legal-page parity failure that a single process does not meet),
+        # so the split is NOT made here (warehouse 166, "what is not done").
         proc = subprocess.run(
-            [sys.executable, '-m', 'unittest', *_NON_FASTAPI_TEST_MODULES],
-            # 2026-11-22: 300 s was the edge -- the same tree passed on 0d68dae and timed out on 1d33ae9 (run 44987201227),
-            # whose only change was a workflow file. The ceiling the owner named for AcceptanceW is 600 s; the CI job's
-            # own limit (20 min) still holds with it.
+            [sys.executable, 'scripts/timed_unittest.py', '--deadline', str(_W_DEADLINE), *_NON_FASTAPI_TEST_MODULES],
             cwd=repo_root, env=env, capture_output=True, text=True, timeout=600,
         )
+        if proc.returncode == 124:
+            named = [l for l in proc.stderr.splitlines() if 'DEADLINE_EXCEEDED' in l or l.startswith('SLOWEST_FINISHED')]
+            self.fail('the regression suite passed its ' + str(_W_DEADLINE) + ' s deadline; the module it was running is named:\n'
+                      + '\n'.join(named))
         self.assertEqual(proc.returncode, 0,
                          f'regression suite failed:\nSTDOUT:\n{proc.stdout[-3000:]}\nSTDERR:\n{proc.stderr[-3000:]}')
         tail = proc.stderr[-200:] + proc.stdout[-200:]

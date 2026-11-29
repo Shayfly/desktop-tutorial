@@ -1,0 +1,76 @@
+{
+  "pr": "acceptance-w-slow-module",
+  "sha256": [
+    "tests/test_acceptance_w_slow_module.py"
+  ],
+  "controls": [
+    {
+      "id": "S1",
+      "what": "A worker that passes its deadline no longer says which module it was running.",
+      "mutations": [
+        {
+          "file": "scripts/timed_unittest.py",
+          "old": "DEADLINE_EXCEEDED while running {running} (",
+          "new": "DEADLINE_EXCEEDED while running ? ("
+        }
+      ],
+      "targets": [
+        "tests/test_acceptance_w_slow_module.py::test_a_module_past_the_deadline_is_named"
+      ],
+      "expect_failed": [
+        "test_a_module_past_the_deadline_is_named"
+      ]
+    },
+    {
+      "id": "S2",
+      "what": "Only the first module is run: the others are never tested.",
+      "mutations": [
+        {
+          "file": "tests/test_m4_acceptance.py",
+          "old": "*_NON_FASTAPI_TEST_MODULES],\n            cwd=repo_root, env=env, capture_output=True, text=True, timeout=600,",
+          "new": "*_NON_FASTAPI_TEST_MODULES[:1]],\n            cwd=repo_root, env=env, capture_output=True, text=True, timeout=600,"
+        }
+      ],
+      "targets": [
+        "tests/test_acceptance_w_slow_module.py::test_every_module_runs"
+      ],
+      "expect_failed": [
+        "test_every_module_runs"
+      ]
+    },
+    {
+      "id": "S3",
+      "what": "A module that failed no longer fails AcceptanceW.",
+      "mutations": [
+        {
+          "file": "tests/test_m4_acceptance.py",
+          "old": "        self.assertEqual(proc.returncode, 0,\n                         f'regression suite failed",
+          "new": "        self.assertEqual(0, 0,\n                         f'regression suite failed"
+        }
+      ],
+      "targets": [
+        "tests/test_acceptance_w_slow_module.py::test_a_failing_module_fails_w"
+      ],
+      "expect_failed": [
+        "test_a_failing_module_fails_w"
+      ]
+    },
+    {
+      "id": "S4",
+      "what": "The runner no longer puts the working directory on the import path.",
+      "mutations": [
+        {
+          "file": "scripts/timed_unittest.py",
+          "old": "    sys.path.insert(0, os.getcwd())",
+          "new": "    pass"
+        }
+      ],
+      "targets": [
+        "tests/test_acceptance_w_slow_module.py::test_the_runner_imports_the_repositorys_own_modules_from_the_working_directory"
+      ],
+      "expect_failed": [
+        "test_the_runner_imports_the_repositorys_own_modules_from_the_working_directory"
+      ]
+    }
+  ]
+}

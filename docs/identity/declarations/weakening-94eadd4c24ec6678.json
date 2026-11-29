@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_font_pairs_load.py",
+ "line_sha256": "9aebe8883bbf4fe62b5eed1c2a28c4f13c4195c67bd5f37794c102d2049109ec",
+ "count": 1,
+ "reason": "warehouse 141: LayoutArrivesLate skips when playwright is not importable, as the two sibling tests in the file already do. Not weaker: the browser-python job installs Chromium and fails on any skipped test ('No test may be skipped'), and the F1 control (envs browser) proves the test fails when the wait is guessed. Before, the non-browser shards errored on the import.",
+ "pr": "wave1-b-test-stability",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it makes the browser test follow the repo's own convention (skip in non-browser shards, failed on any skip in browser-python) and keeps the control specs exact, so red PRs unblock without hiding a browser failure."
+}
