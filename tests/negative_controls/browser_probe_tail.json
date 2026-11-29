@@ -1,0 +1,450 @@
+{
+ "pr": "browser-probe-tail",
+ "sha256": [
+  "tests/test_browser_probe_diagnostics.py",
+  "tests/test_browser_probe_in_ci.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the output tail is back in the failure message of an exited-N / malformed result: the message differs per run, so the failure signature (and build incidents grouped by it) never match (review of #587)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "    return f\"{base} (exit {d.get('returncode')}{limit}; output tail in the evidence)\"",
+     "new": "    return f\"{base} (exit {d.get('returncode')}{limit}; last output: \" + ' | '.join((d['stderr_tail'] or d['stdout_tail']).splitlines()[-3:]) + ')'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheFailureCarriesTheProbesOwnOutput"
+   ],
+   "expect_failed": [
+    "test_a_failed_process_and_a_malformed_result_carry_it_too",
+    "test_the_signature_is_equal_across_runs_with_different_stderr"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the evidence no longer carries the probe stderr tail",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "{d['stderr_tail']}\\n\"",
+     "new": "\""
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheFailureCarriesTheProbesOwnOutput"
+   ],
+   "expect_failed": [
+    "test_a_failed_process_and_a_malformed_result_carry_it_too",
+    "test_no_result_names_the_exit_code_the_time_and_the_last_stderr_line",
+    "test_the_evidence_keeps_the_last_40_lines_of_stderr_and_of_stdout",
+    "test_the_signature_is_equal_across_runs_with_different_stderr"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the tails are written unredacted",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "kept = [ln[:TAIL_LINE_CHARS] for ln in redact(str(text or '')[-TAIL_INPUT_CHARS:]).splitlines()",
+     "new": "kept = [ln[:TAIL_LINE_CHARS] for ln in str(text or '')[-TAIL_INPUT_CHARS:].splitlines()"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheFailureCarriesTheProbesOwnOutput"
+   ],
+   "expect_failed": [
+    "test_the_tails_are_redacted_with_the_platform_layer"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the legacy tail key is written unredacted again",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "tail = redact((stdout + str(result.get('stderr', '')))[-TAIL_INPUT_CHARS:])[-600:]",
+     "new": "tail = ((stdout + str(result.get('stderr', '')))[-TAIL_INPUT_CHARS:])[-600:]"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheFailureCarriesTheProbesOwnOutput"
+   ],
+   "expect_failed": [
+    "test_the_tails_are_redacted_with_the_platform_layer"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the probe fetches third parties again: a stalled stylesheet times goto out and no result is printed",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "    page.route(\"**/*\", local_only)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeDoesNotWaitForAThirdParty"
+   ],
+   "expect_failed": [
+    "test_a_stalled_third_party_stylesheet_does_not_cost_the_result",
+    "test_a_third_party_on_a_port_that_starts_like_the_products_is_still_blocked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "\"own origin\" is a text prefix again: the port is compared as text, so a third party on 50010 passes as the product on 5001",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "        return key(a) == key(b)\n",
+     "new": "        return key(a)[:2] == key(b)[:2] and str(key(a)[2]).startswith(str(key(b)[2]))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeDoesNotWaitForAThirdParty"
+   ],
+   "expect_failed": [
+    "test_a_third_party_on_a_port_that_starts_like_the_products_is_still_blocked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a product that never answers is not reported: the probe goes on blind and dies in goto",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "    sys.exit(3)\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeDoesNotWaitForAThirdParty"
+   ],
+   "expect_failed": [
+    "test_a_product_that_never_answers_says_so_and_exits_3"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a probe that dies on an exception leaves the product listening (no atexit hook, no terminate in the crash handler): the next probe on that port reads a stale page",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "import atexit; atexit.register(srv.terminate)",
+     "new": "pass"
+    },
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "  crash(exc)\n  srv.terminate()\n",
+     "new": "  crash(exc)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeDoesNotWaitForAThirdParty"
+   ],
+   "expect_failed": [
+    "test_a_probe_that_dies_does_not_leave_the_product_listening"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a main-frame navigation to another origin no longer fails the probe (a redirect from \"/\" is judged as the product)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "    def leave_if_left():\n        if left:",
+     "new": "    def leave_if_left():\n        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_a_redirect_from_root_to_another_origin_fails_and_is_named",
+    "test_a_redirect_to_localhost_on_another_port_is_a_real_leave",
+    "test_the_executor_turns_that_exit_into_a_named_unverified_failure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "blocked foreign requests are not counted: a clean result says nothing about what it never loaded",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "            out[\"blocked\"][\"count\"] += 1\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_blocked_images_alone_leave_a_count_and_no_finding",
+    "test_blocked_requests_are_counted_and_a_blocked_call_is_a_named_finding"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a blocked fetch/POST is no longer a named finding",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "for u in calls[:3]:",
+     "new": "for u in []:"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_blocked_requests_are_counted_and_a_blocked_call_is_a_named_finding",
+    "test_a_submit_that_navigates_to_another_origin_after_load_is_a_named_call_not_exit_4"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the executor drops the blocked trace from the evidence (last_probe)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "        if probe.get('blocked') is not None:                  # only when the probe reported it: the old record shape stands\n            self.last_probe['blocked'] = probe['blocked']\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheEvidenceSurfacesWhatWasBlocked"
+   ],
+   "expect_failed": [
+    "test_blocked_requests_reach_last_probe_on_a_pass"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a 4xx/5xx from the product counts as silence again: the probe waits 30 s and exits 3 \"did not answer\" for a server that answered",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "    except urllib.error.HTTPError:",
+     "new": "    except ZeroDivisionError:"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_a_root_that_answers_500_is_reported_as_a_server_error_not_as_silence"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the probe tail is redacted without a cap: a megabyte of output goes through the redaction regexes",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "redact(str(text or '')[-TAIL_INPUT_CHARS:])",
+     "new": "redact(str(text or ''))"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheTailIsCappedBeforeRedaction"
+   ],
+   "expect_failed": [
+    "test_redaction_never_sees_more_than_the_cap"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the legacy tail key is redacted without a cap",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "redact((stdout + str(result.get('stderr', '')))[-TAIL_INPUT_CHARS:])",
+     "new": "redact((stdout + str(result.get('stderr', ''))))"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheTailIsCappedBeforeRedaction"
+   ],
+   "expect_failed": [
+    "test_redaction_never_sees_more_than_the_cap"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the browser classes skip on the Chromium binary alone again: validate (no playwright module) fails them with ModuleNotFoundError",
+   "mutations": [
+    {
+     "file": "tests/test_browser_probe_diagnostics.py",
+     "old": "CHROMIUM = _chromium() if _has_playwright() else None",
+     "new": "CHROMIUM = _chromium()"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_in_ci.py::TheGuardChecksTheModuleToo"
+   ],
+   "expect_failed": [
+    "test_a_chromium_binary_without_the_playwright_module_skips_the_browser_classes"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the browser-only controls of this spec are no longer run by the job that has playwright",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "run_negative_controls.py browser_probe_tail",
+     "new": "run_negative_controls.py section_library"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_in_ci.py::TheJobThatHasPlaywrightRunsThem"
+   ],
+   "expect_failed": [
+    "test_the_browser_only_controls_run_there"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a navigation after the load (a submit that hands off to another origin) is exit 4 again",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "and not state[\"loaded\"]:\n            left.append(u)",
+     "new": "and True:\n            left.append(u)"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_a_submit_that_navigates_to_another_origin_after_load_is_a_named_call_not_exit_4"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a URL of another scheme counts as leaving again (about:, data:, mailto: have no host, so they differ from the product)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "        if a.scheme.lower() not in (\"http\", \"https\"):\n            return True\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_same_origin_variants_and_non_http_schemes_never_count_as_leaving"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a foreign iframe counts as a main-frame navigation again",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "rq.is_navigation_request() and rq.frame == page.main_frame and not state[\"loaded\"]",
+     "new": "rq.is_navigation_request() and not state[\"loaded\"]"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_a_foreign_iframe_is_not_a_main_frame_navigation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the browser controls of the same_origin spec are no longer run by the job that has playwright (its own step now): they would be DID NOT RUN in v24-ci and run nowhere",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "run_negative_controls.py browser_probe_same_origin",
+     "new": "run_negative_controls.py section_library"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_in_ci.py::TheJobThatHasPlaywrightRunsThem"
+   ],
+   "expect_failed": [
+    "test_the_same_origin_controls_run_there_too"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the probe-tail step is back under the 5-minute limit that cut it at 5:12 with every control passing (job 141281829501: the spec alone measured 4 min 22 s)",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "timeout-minutes: 9\n        env:\n          NC_ENV: browser\n          NC_JOBS: \"2\"\n        run: python scripts/run_negative_controls.py browser_probe_tail",
+     "new": "timeout-minutes: 5\n        env:\n          NC_ENV: browser\n          NC_JOBS: \"2\"\n        run: python scripts/run_negative_controls.py browser_probe_tail"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_in_ci.py::TheJobThatHasPlaywrightRunsThem"
+   ],
+   "expect_failed": [
+    "test_each_spec_has_its_own_limit_above_its_measured_time"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a probe that dies before its try block (the playwright import) leaves the product listening: only the atexit hook stops it",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "import atexit; atexit.register(srv.terminate)",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_probe_diagnostics.py::TheProbeJudgesTheProductItself"
+   ],
+   "expect_failed": [
+    "test_a_probe_that_dies_before_its_try_block_does_not_leave_the_product_listening"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

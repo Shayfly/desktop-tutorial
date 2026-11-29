@@ -287,6 +287,78 @@ jobs:
           NC_JOBS: "2"
         run: NC_SCOPE=declared python scripts/run_negative_controls.py click_flow
 
+  # #587 (2026-11-29): the browser probe is run for real against products that redirect off their origin, link a stalled
+  # third party, call a blocked host or answer 500 (tests/test_browser_probe_diagnostics.py), with its browser-only controls
+  # (spec browser_probe_tail, envs browser). v24-ci and validate have no Python playwright, so those classes skip there;
+  # here a skip fails the job. A job of its own: browser-python's steps already fill its cap.
+  browser-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the probe tests cannot run"
+          exit 1
+      - name: Browser probe tests
+        timeout-minutes: 4
+        run: python -m pytest -q -rs --junitxml=probe.xml tests/test_browser_probe_diagnostics.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('probe.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=browser-probe::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      # Two steps, one spec each, so each has its own limit and a failure names its spec (#587, 2026-11-29). Job
+      # 141281829501 timed out: ONE step ran both specs under a 5-minute limit and was cut at
+      # 5:12 although every control passed. Per-control timestamps of that job log (step start 09:10:09):
+      #   browser_probe_tail:        09:10:09 -> 09:14:31 = 4 min 22 s for 21 controls (NC5 37 s, NC9 33 s, NC13 67 s,
+      #                              NC19 21 s, NC20 20 s; the rest 0-25 s), 2 workers.
+      #   browser_probe_same_origin: 09:14:31 -> 09:15:21 = 50 s for 2 controls (NC1 about 44 s, NC2 6 s).
+      # So the tail spec alone is 4.4 minutes on a hosted runner, which leaves no room under 5; limits are about twice
+      # the measurement: 9 and 5. The job's 20 holds: about 2 + 9 + 5 minutes. No control was skipped or changed.
+      - name: Negative controls (browser, probe tail)
+        if: always()
+        timeout-minutes: 9
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py browser_probe_tail
+      # browser_probe_same_origin (#587): its pure same_origin() controls run in v24-ci too; its browser controls
+      # (expect_failed_browser) need this job's Chromium, so a v24-ci shard that has none never sees them.
+      - name: Negative controls (browser, same origin)
+        if: always()
+        timeout-minutes: 5
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py browser_probe_same_origin
+
   # Warehouse 70, review of #574 (2026-11-28): the screen of a failed change request is executed in real Chromium, for a
   # customer and for the owner's account (tests/test_modification_failure_screen.py), with the screen's browser-only
   # controls. A job of its own, shaped like game-kit: browser-python's steps already fill its 34-minute cap and its cap is

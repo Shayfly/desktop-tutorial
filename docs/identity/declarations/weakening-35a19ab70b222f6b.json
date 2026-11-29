@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_browser_probe_diagnostics.py",
+ "line_sha256": "a841b7c9dfd6d6aae022504a7138880cea9d6128c6f02cb95e69e14d03b4e378",
+ "count": 2,
+ "reason": "The real-browser class needs Chromium and Playwright; without them it skips instead of failing on a missing binary, as tests/test_browser_probe.py does. The browser-python job (which selects every test file naming playwright) runs it with Chromium, and its control spec browser_probe_tail (envs: browser) runs it again with each mutation. | The second real-browser class (the probe judges the product itself: redirect off the origin, blocked requests, a 500 root) needs Chromium and Playwright and skips without them, like the first; browser-python runs it with Chromium and the control spec browser_probe_tail (envs: browser) runs it again with NC9-NC13.",
+ "pr": "587",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}
