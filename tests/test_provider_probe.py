@@ -56,18 +56,18 @@ class ProviderProbe(unittest.TestCase):
         rc, out = self.run_probe(KEYS)
         self.assertEqual(rc, 1)
         # a valid key with no money: auth PASS, billing FAIL, verdict FAIL
-        self.assertIn('provider-probe openai/gpt-6-luna::FAIL auth=PASS billing=FAIL http=429 code=insufficient_quota', out)
-        self.assertIn('provider-probe anthropic/claude-sonnet-5-5::FAIL auth=PASS billing=FAIL http=400', out)
-        self.assertIn('provider-probe gemini/gemini-3.5-flash-lite::PASS auth=PASS billing=VERIFIED http=200', out)
-        self.assertIn('provider-probe venice/cheap-private::PASS auth=PASS billing=VERIFIED http=200', out)
-        self.assertIn('provider-probe replicate::FAIL auth=NOT_SET billing=NOT_REACHED', out)
+        self.assertIn('provider-probe openai/gpt-6-luna::FAIL route=openai-gpt-6-luna auth=PASS billing=FAIL http=429 code=insufficient_quota', out)
+        self.assertIn('provider-probe anthropic/claude-sonnet-5-5::FAIL route=anthropic-claude-sonnet-5-5 auth=PASS billing=FAIL http=400', out)
+        self.assertIn('provider-probe gemini/gemini-3.5-flash-lite::PASS route=gemini-3-5-flash-lite auth=PASS billing=VERIFIED http=200', out)
+        self.assertIn('provider-probe venice/cheap-private::PASS route=venice/cheap-private auth=PASS billing=VERIFIED http=200', out)
+        self.assertIn('provider-probe replicate::FAIL route=replicate auth=NOT_SET billing=NOT_REACHED', out)
         for secret in KEYS.values():
             self.assertNotIn(secret, out)
         self.assertNotIn('credit balance too low', out)                 # provider messages are not printed
 
     def test_replicate_token_valid_is_partial_never_pass(self):
         rc, out = self.run_probe({**KEYS, 'REPLICATE_API_TOKEN': 'r8_test_secret'})
-        self.assertIn('provider-probe replicate/account::PARTIAL auth=PASS billing=NOT_COVERED http=200', out)
+        self.assertIn('provider-probe replicate/account::PARTIAL route=replicate/account auth=PASS billing=NOT_COVERED http=200', out)
         self.assertIn('billing NOT covered', out)
         self.assertNotIn('r8_test_secret', out)
 
@@ -91,7 +91,32 @@ class ProviderProbe(unittest.TestCase):
         for row in catalog:
             if not row.get('enabled', True):
                 self.assertNotIn(row['model'], calls)
-                self.assertIn('SKIPPED disabled route ' + row['name'], out)
+                self.assertIn('SKIPPED route=' + row['name'] + ' disabled route', out)
+
+    def test_every_line_names_its_route(self):
+        # warehouse 160 (the owner 2026-11-29): a log line says which route ran; the catalog route name is the key
+        for keys in (KEYS, {}, {**KEYS, 'REPLICATE_API_TOKEN': 'r8_test_secret'}):
+            _, out = self.run_probe(keys)
+            lines = [l for l in out.splitlines() if l.startswith('::notice title=provider-probe')]
+            self.assertGreater(len(lines), 5)
+            for line in lines:
+                self.assertRegex(line, r'(?:::| )route=[^\s=]+', line)
+        catalog = json.loads((ROOT / 'infra/worker-host/model-catalog.json').read_text())
+        _, out = self.run_probe(KEYS)
+        for row in catalog:
+            if row.get('enabled', True):
+                self.assertRegex(out, rf"provider-probe {row['provider']}/{row['model']}::\w+ route={row['name']} auth=")
+
+    def test_a_line_without_a_route_is_refused(self):
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        spec = importlib.util.spec_from_file_location('probe2', ROOT / 'infra/worker-host/provider_probe.py')
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with self.assertRaises(ValueError):
+            mod.report('x', 200, {}, route='')
+        with self.assertRaises(TypeError):
+            mod.report('x', 200, {})
 
     def test_missing_key_is_fail(self):
         rc, out = self.run_probe({})

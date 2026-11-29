@@ -241,6 +241,53 @@ class OwnerCostsOnTheRealPath(unittest.TestCase):
                 conn.execute('DELETE FROM build_jobs WHERE id=%s', (build_id,))
                 conn.commit()
 
+    def test_approve_to_preview_seconds_is_recorded_on_a_ready_build_from_its_admission_time(self):
+        # warehouse 152 (the owner 2026-11-29): the real worker path, then the real transition on a build admitted 90 s ago
+        from omni_prod.job_repository import APPROVE_TO_PREVIEW_KEY, PostgresBuildRepository
+        from omni_prod.models import BuildStatus
+        evidence = self.job(self.runs['owner'][0])[5]
+        self.assertIsInstance(evidence[APPROVE_TO_PREVIEW_KEY], int)       # the finished real-path build has it
+        self.assertGreaterEqual(evidence[APPROVE_TO_PREVIEW_KEY], 0)
+        build_id = f'bld_{uuid.uuid4().hex}'
+        with self.pool.connection() as conn:
+            conn.execute("INSERT INTO build_jobs (id, project_id, status, created_at, evidence_json) VALUES "
+                         "(%s, 'tenant_q', 'running', NOW() - interval '90 seconds', '{\"kept\": 1}'::jsonb)", (build_id,))
+            conn.commit()
+        try:
+            self.assertTrue(PostgresBuildRepository(self.pool).transition(
+                build_id=build_id, expected=BuildStatus.RUNNING, target=BuildStatus.READY))
+            with self.pool.connection() as conn:
+                row = conn.execute('SELECT evidence_json FROM build_jobs WHERE id=%s', (build_id,)).fetchone()[0]
+            self.assertGreaterEqual(row[APPROVE_TO_PREVIEW_KEY], 90)      # derived from the admission time, not a constant
+            self.assertLess(row[APPROVE_TO_PREVIEW_KEY], 150)
+            self.assertEqual(row['kept'], 1)                               # the existing evidence is kept
+        finally:
+            with self.pool.connection() as conn:
+                conn.execute('DELETE FROM build_jobs WHERE id=%s', (build_id,))
+                conn.commit()
+
+    def test_a_build_that_ends_without_a_preview_records_null_not_a_number(self):
+        from omni_prod.job_repository import APPROVE_TO_PREVIEW_KEY, PostgresBuildRepository
+        from omni_prod.models import BuildStatus
+        build_id = f'bld_{uuid.uuid4().hex}'
+        with self.pool.connection() as conn:
+            conn.execute("INSERT INTO build_jobs (id, project_id, status) VALUES (%s, 'tenant_q', 'queued')", (build_id,))
+            conn.commit()
+        try:
+            self.assertTrue(PostgresBuildRepository(self.pool).transition(
+                build_id=build_id, expected=BuildStatus.QUEUED, target=BuildStatus.CANCELLED, error_code='cancelled_by_user'))
+            evidence = self.job(build_id)[5]
+            self.assertIn(APPROVE_TO_PREVIEW_KEY, evidence)
+            self.assertIsNone(evidence[APPROVE_TO_PREVIEW_KEY])
+            failed = self.job(self.runs['customer'][0])        # the real worker path that failed: no preview, null
+            self.assertEqual(failed[0], 'failed')
+            self.assertIn(APPROVE_TO_PREVIEW_KEY, failed[5])
+            self.assertIsNone(failed[5][APPROVE_TO_PREVIEW_KEY])
+        finally:
+            with self.pool.connection() as conn:
+                conn.execute('DELETE FROM build_jobs WHERE id=%s', (build_id,))
+                conn.commit()
+
     def test_an_unpriced_image_event_stores_no_estimate_and_the_report_does_not_add_it(self):
         from omni_prod.capability_repository import PostgresCapabilityRepository
         build_id = self.runs['owner'][0]

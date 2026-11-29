@@ -81,15 +81,19 @@ def _message_class(payload) -> str:
     return ' '.join(w for w in ('credit', 'balance', 'billing', 'quota', 'payment') if w in msg.lower())
 
 
-def report(name, status, payload, extra='', *, billing_covered=True):
-    """PASS only when auth=PASS and billing=VERIFIED. Replicate (billing not covered) is PARTIAL, never PASS."""
+def report(name, status, payload, extra='', *, route, billing_covered=True):
+    """PASS only when auth=PASS and billing=VERIFIED. Replicate (billing not covered) is PARTIAL, never PASS.
+    `route` is required (warehouse 160, the owner 2026-11-29): every line names the route it probed, the catalog route
+    name for a model route, so a log line says which route ran. A missing route is a TypeError, never a blank."""
+    if not str(route or '').strip():
+        raise ValueError(f'provider-probe line for {name!r} has no route name')
     if status is None and not payload:
         auth, billing = 'NOT_SET', 'NOT_REACHED'
     else:
         auth, billing = classify(status, payload, billing_covered=billing_covered)
     verdict = 'PASS' if (auth, billing) == ('PASS', 'VERIFIED') else \
               'PARTIAL' if (auth, billing) == ('PASS', 'NOT_COVERED') else 'FAIL'
-    print(f"::notice title=provider-probe {name}::{verdict} auth={auth} billing={billing} http={status} "
+    print(f"::notice title=provider-probe {name}::{verdict} route={route} auth={auth} billing={billing} http={status} "
           f"code={code_of(payload) or '-'}{(' ' + extra) if extra else ''}", flush=True)
     return verdict == 'PASS'
 
@@ -100,13 +104,14 @@ def main() -> int:
     catalog = json.loads((HERE / 'model-catalog.json').read_text(encoding='utf-8'))
     for m in catalog:
         if not m.get('enabled', True):
-            print('::notice title=provider-probe::SKIPPED disabled route ' + str(m.get('name', 'unknown')), flush=True)
+            print('::notice title=provider-probe::SKIPPED route=' + str(m.get('name', 'unknown')) + ' disabled route', flush=True)
             continue
         provider, model, base = m.get('provider'), m.get('model'), str(m.get('base_url', '')).rstrip('/')
         key = (env.get(m.get('api_key_env') or '') or '').strip()
         name = f'{provider}/{model}'
+        route = str(m.get('name') or name)
         if not key:
-            results.append(report(name, None, {}, f"{m.get('api_key_env')} not set on the worker"))
+            results.append(report(name, None, {}, f"{m.get('api_key_env')} not set on the worker", route=route))
             continue
         if provider == 'anthropic':
             s, p = call('POST', base + '/messages', {'x-api-key': key, 'anthropic-version': '2023-06-01'},
@@ -115,10 +120,10 @@ def main() -> int:
             body = {'model': model, 'messages': [{'role': 'user', 'content': 'ok'}]}
             body['max_completion_tokens' if model.startswith('gpt-6') else 'max_tokens'] = 16
             s, p = call('POST', base + '/chat/completions', {'Authorization': 'Bearer ' + key}, body)
-        results.append(report(name, s, p))
+        results.append(report(name, s, p, route=route))
     vk = (env.get('VENICE_API_KEY1') or '').strip()
     if not vk:
-        results.append(report('venice', None, {}, 'VENICE_API_KEY1 not set on the worker'))
+        results.append(report('venice', None, {}, 'VENICE_API_KEY1 not set on the worker', route='venice'))
     else:
         s, p = call('GET', 'https://api.venice.ai/api/v1/models?type=text', {'Authorization': 'Bearer ' + vk})
         private = []
@@ -132,20 +137,20 @@ def main() -> int:
             if spec.get('privacy') == 'private':
                 private.append((cost, it.get('id')))
         if not private:
-            results.append(report('venice', s if s != 200 else 0, p, 'no private priced model listed'))
+            results.append(report('venice', s if s != 200 else 0, p, 'no private priced model listed', route='venice'))
         else:
             model = min(private)[1]
             s, p = call('POST', 'https://api.venice.ai/api/v1/chat/completions', {'Authorization': 'Bearer ' + vk},
                         {'model': model, 'max_tokens': 1, 'messages': [{'role': 'user', 'content': 'ok'}],
                          'venice_parameters': {'include_venice_system_prompt': False}})
-            results.append(report(f'venice/{model}', s, p))
+            results.append(report(f'venice/{model}', s, p, route=f'venice/{model}'))
     rt = (env.get('REPLICATE_API_TOKEN') or '').strip()
     if not rt:
-        results.append(report('replicate', None, {}, 'REPLICATE_API_TOKEN not set on the worker'))
+        results.append(report('replicate', None, {}, 'REPLICATE_API_TOKEN not set on the worker', route='replicate'))
     else:
         s, p = call('GET', 'https://api.replicate.com/v1/account', {'Authorization': 'Bearer ' + rt})
-        results.append(report('replicate/account', s, p, 'billing NOT covered: no paid prediction is made', billing_covered=False))
-    print(f"::notice title=provider-probe summary::{sum(results)} of {len(results)} routes PASS (auth and billing verified)", flush=True)
+        results.append(report('replicate/account', s, p, 'billing NOT covered: no paid prediction is made', route='replicate/account', billing_covered=False))
+    print(f"::notice title=provider-probe summary::route=all {sum(results)} of {len(results)} routes PASS (auth and billing verified)", flush=True)
     return 0 if all(results) else 1
 
 
