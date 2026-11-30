@@ -93,6 +93,75 @@
    "basis": "https://developers.google.com/maps/documentation/embed/get-started -- \"Place an interactive map or Street View panorama on your web page with Maps Embed API\"; https://developers.google.com/maps/documentation/embed/usage-and-billing -- \"Maps Embed usage is available at no charge\"",
    "read_on": "2026-11-16",
    "legal_review": "none; the Google Maps Platform Terms of Service were not read"
+  },
+  "openstreetmap_tiles": {
+   "kinds": [
+    "image"
+   ],
+   "match": {
+    "hosts": [
+     "tile.openstreetmap.org"
+    ]
+   },
+   "right": "OpenStreetMap map tiles shown in a Leaflet map, under the Open Database Licence (ODbL) with the attribution \"© OpenStreetMap contributors\" and under the OSM Foundation tile usage policy",
+   "basis": "https://www.openstreetmap.org/copyright -- \"You are free to copy, distribute, transmit and adapt our data, as long as you credit OpenStreetMap and its contributors\"; https://operations.osmfoundation.org/policies/tiles/ -- the tile URL https://tile.openstreetmap.org/{z}/{x}/{y}.png, visible attribution, a valid Referer from web pages, no bulk download or prefetch, no no-cache headers, no restrictive Referrer-Policy. 148AI loads tiles only after the visitor presses the map button (section_library/vendor/map.js), one tile layer, no prefetch",
+   "read_on": "2026-11-30",
+   "legal_review": "none; the policy allows light use only and reserves the right to block heavy traffic: a site with real traffic needs its own tile provider (open, not decided)"
+  }
+ },
+ "libraries": {
+  "gsap": {
+   "version": "3.15.1",
+   "files": [
+    "gsap.min.js",
+    "ScrollTrigger.min.js"
+   ],
+   "licence": "GSAP Standard \"No Charge\" License (not an OSI licence)",
+   "basis": "https://gsap.com/standard-license (effective 2025-04-30, last modified 2025-05-30) -- Permitted Uses: \"the implementation and/or use of GSAP Products on any website, web application, or digital interface by any person or entity\"; the FAQ: \"AI-generated code is not a 'Prohibited Use'\" and \"Commercial usage is covered under the standard license. All of GSAP including the plugins ... can be used in commercial projects at no charge\". Text kept in section_library/vendor/LICENSE.gsap.txt",
+   "restriction": "Prohibited: use in tools that let users build visual animations without code that compete with Webflow's visual animation builder; do not remove the notices in the files",
+   "read_on": "2026-11-30",
+   "legal_review": "none; 148AI picks the effects itself and offers no animation builder, so this is read as a Permitted Use -- the owner is told to re-check if a visual animation editor is ever offered to customers"
+  },
+  "leaflet": {
+   "version": "1.9.4",
+   "files": [
+    "leaflet.js",
+    "leaflet.css"
+   ],
+   "licence": "BSD-2-Clause",
+   "basis": "package leaflet@1.9.4 LICENSE (BSD 2-Clause, Copyright (c) 2010-2023 Volodymyr Agafonkin, 2010-2011 CloudMade), kept in section_library/vendor/LICENSE.leaflet.txt; npm registry license field BSD-2-Clause",
+   "read_on": "2026-11-30",
+   "legal_review": "none"
+  },
+  "lucide": {
+   "version": "1.84.0",
+   "files": [
+    "omni_prod/section_library/icons.json"
+   ],
+   "licence": "ISC",
+   "basis": "package lucide-static@1.84.0 LICENSE (\"ISC License, Copyright (c) 2026 Lucide Icons and Contributors\"), kept in section_library/vendor/LICENSE.lucide.txt; the icons are inlined as SVG paths, no script or font is loaded",
+   "read_on": "2026-11-30",
+   "legal_review": "none"
+  },
+  "radix_colors": {
+   "version": "3.0.0",
+   "files": [
+    "omni_prod/radix_colors.json"
+   ],
+   "licence": "MIT",
+   "basis": "package @radix-ui/colors@3.0.0 LICENSE (\"MIT License, Copyright (c) 2021 Radix\"), kept in section_library/vendor/LICENSE.radix-colors.txt; the scale values are data, no stylesheet is loaded",
+   "read_on": "2026-11-30",
+   "legal_review": "none"
+  },
+  "google_fonts_hebrew": {
+   "version": null,
+   "files": [
+    "omni_prod/typography/font_pairs.json"
+   ],
+   "licence": "OFL (SIL Open Font License 1.1)",
+   "basis": "google/fonts METADATA.pb on 2026-11-30: license \"OFL\" for Heebo, Assistant, Rubik, Frank Ruhl Libre and Secular One, each with the hebrew subset; loaded from fonts.googleapis.com / fonts.gstatic.com (rights source google_fonts), not self-hosted: the built repository is text only and cannot hold a font file (open)",
+   "read_on": "2026-11-30",
+   "legal_review": "none"
   }
  }
 }

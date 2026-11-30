@@ -24,11 +24,12 @@ from .. import channels as CH
 from .. import section_library as L
 from .. import typography as T
 from ..g_apple import contract as C
+from ..section_library import open_resources as OR
 from . import colour_roles
 from . import legal as LEGAL
 
 HERE = Path(__file__).resolve().parent
-_LIBRARY_FILES = ('__init__.py', 'library.css', 'directions.json')
+_LIBRARY_FILES = ('__init__.py', 'library.css', 'directions.json', 'icons.json', 'open_resources.py', 'vendor/manifest.json')
 _TYPOGRAPHY_FILES = ('__init__.py', 'scripts.json', 'font_pairs.json')     # warehouse 126/129: the page's fonts
 _CHANNEL_FILES = ('channels.py', 'channel_icons.py')          # warehouse 155: the registry and icons the page draws
 _REF = re.compile(r'@price:\d{1,3}')
@@ -127,7 +128,7 @@ def _head(s: dict, key: str, sheet, outline_titles: dict) -> dict:
 
 
 def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: dict,
-               order: list[str] | None = None, legal: bool = False) -> dict:
+               order: list[str] | None = None, legal: bool = False, placement: str | None = None) -> dict:
     """The section library's content dict: the model's copy, the sheet's facts. `legal`: the site has a legal page
     (warehouse 127), and the footer links to it."""
     sec = doc['sections']
@@ -140,6 +141,9 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
         c['brand_image'] = dict(brand)       # an empty alt (the uploaded logo) is decorative: the name is beside it
     if legal:
         c['legal_href'] = LEGAL.HREF
+    c['motion'] = 'scroll'          # 2026-11-30: GSAP scroll effects (reduced motion: none); the sections fade in after the first scroll
+    if placement:
+        c['placement'] = placement
     for key in ('whatsapp', 'email', 'address'):
         if getattr(sheet, key):
             c[key] = getattr(sheet, key)
@@ -241,14 +245,14 @@ def binds(sheet, contract: dict, year: str) -> dict:
 
 
 def render(doc: dict, sheet, contract: dict, *, expect_fp: str, direction: str, year: str, outline_titles: dict,
-           order: list[str] | None, windows, legal: bool = False) -> tuple[str, list[str]]:
+           order: list[str] | None, windows, legal: bool = False, placement: str | None = None) -> tuple[str, list[str]]:
     """(html, skipped). The contract must be the one the route locked; `windows` are the route's approved windows
     (Route.windows: the library renders them); `legal`: the business has a domain, so the footer links to the legal
     page. Anything the library refuses is a platform defect, raised as SiteRenderDefect -- never filled in."""
     if contract.get('fingerprint') != expect_fp:
         raise SiteRenderDefect(f"design contract {contract.get('fingerprint')} is not the route's {expect_fp}")
     content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles, order=order,
-                         legal=legal)
+                         legal=legal, placement=placement)
     try:
         return L.page(content, contract, order=order, windows=windows)
     except (KeyError, ValueError, TypeError) as exc:
@@ -278,8 +282,9 @@ def check_binds(stored: dict, expected: dict) -> None:
 
 # ---- the repository ---------------------------------------------------------------------------------------------------
 APP_PY = '''"""The site's server (written by 148AI, the same in every build): the standard library only. GET / and
-/index.html serve public/index.html, and /legal.html serves public/legal.html when the build has one; every other
-path is 404; every method that would send data is 405. Nothing a visitor sends is read or stored; the server writes
+/index.html serve public/index.html, /legal.html serves public/legal.html when the build has one, and the six script
+and style files of the section library (/assets/<name>, a fixed list) are served from public/assets/ when the build
+has them; every other path is 404; every method that would send data is 405. Nothing a visitor sends is read or stored; the server writes
 nothing. Each request is logged to stderr."""
 import os
 import sys
@@ -287,6 +292,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PAGES = {"/": "index.html", "/index.html": "index.html", "/legal.html": "legal.html"}
+ASSETS = {"gsap.min.js": "application/javascript", "ScrollTrigger.min.js": "application/javascript",
+          "motion.js": "application/javascript", "map.js": "application/javascript",
+          "leaflet.js": "application/javascript", "leaflet.css": "text/css"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -294,8 +302,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _page(self, body):
         path = self.path.split("?", 1)[0].split("#", 1)[0]
+        ctype = "text/html; charset=utf-8"
         page = os.path.join(ROOT, "public", PAGES.get(path, "-"))
-        if path not in PAGES or not os.path.isfile(page):
+        known = path in PAGES
+        if path.startswith("/assets/") and path[len("/assets/"):] in ASSETS:
+            name = path[len("/assets/"):]
+            page, known, ctype = os.path.join(ROOT, "public", "assets", name), True, ASSETS[name] + "; charset=utf-8"
+        if not known or not os.path.isfile(page):
             self.send_response(404)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Content-Length", "9")
@@ -306,7 +319,7 @@ class Handler(BaseHTTPRequestHandler):
         with open(page, "rb") as fh:
             data = fh.read()
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
@@ -484,4 +497,4 @@ def repository(doc: dict, sheet, html: str, *, spec, contract: dict, bound: dict
     return {'app.py': APP_PY, PAGE: html, SITE_JSON: site_json(doc, bound),
             FACTS_JSON: facts_json(sheet, ids, contract, order_names), 'tests/test_site.py': TEST_SITE,
             '.omni/project.json': project_json(sheet, ids, contract), 'README.md': README.format(name=name),
-            **(legal or {})}
+            **OR.site_files(html), **(legal or {})}

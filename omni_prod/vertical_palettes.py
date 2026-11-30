@@ -178,6 +178,38 @@ def variants_for(palette: str) -> dict:
     return {v: {role: data[palette][v][role] for role in ROLES} for v in VARIANTS}
 
 
+RADIX = Path(__file__).with_name('radix_colors.json')
+RADIX_NEUTRALS = ('gray', 'mauve', 'slate', 'sage', 'olive', 'sand')
+
+
+@lru_cache(maxsize=1)
+def radix_scales() -> dict:
+    """The Radix Colors 3.0.0 scales (radix_colors.json, MIT): {scale: {'light': [12 hex], 'dark': [12 hex]}}."""
+    return json.loads(RADIX.read_text(encoding='utf-8'))['scales']
+
+
+def radix_palette(scale: str, accent: str, neutral: str = 'slate', mode: str = 'light') -> dict:
+    """{primary, accent, background, ink} built from Radix steps: primary and accent are step 11 of their scales (Radix's
+    text-contrast step), background step 1 and ink step 12 of the neutral. Radix designs the steps so that 11 reads on 1
+    and 12 reads on 1; the palette is still held to this module's own AA check (contrast_findings), and one that fails it
+    raises PaletteError -- a scale name or a mode that does not exist raises too. Nothing in the catalogue uses it yet: it
+    is the source for a new palette (the owner, 2026-11-30: Radix Colors for accessible palettes)."""
+    scales = radix_scales()
+    for name in (scale, accent, neutral):
+        if name not in scales:
+            raise PaletteError(f'{name!r} is not a Radix scale')
+    if neutral not in RADIX_NEUTRALS:
+        raise PaletteError(f'{neutral!r} is not a Radix neutral scale; one of {RADIX_NEUTRALS}')
+    if mode not in ('light', 'dark'):
+        raise PaletteError(f'mode {mode!r}: light or dark')
+    p = {'primary': scales[scale][mode][10], 'accent': scales[accent][mode][10],
+         'background': scales[neutral][mode][0], 'ink': scales[neutral][mode][11]}
+    low = contrast_findings(f'radix {scale}/{accent}/{neutral} {mode}', p)
+    if low:
+        raise PaletteError(f'the Radix palette {scale}/{accent}/{neutral} ({mode}) is below WCAG AA ({AA_TEXT}): {low}')
+    return p
+
+
 def design_colours(text: str) -> str:
     """The colour clause of the build prompt for a brief whose customer stated no colour."""
     category = category_of(text)

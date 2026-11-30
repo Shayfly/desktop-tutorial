@@ -1,0 +1,262 @@
+{
+ "pr": "open-resources",
+ "sha256": [
+  "tests/test_open_resources.py",
+  "omni_prod/section_library/open_resources.py",
+  "omni_prod/section_library/__init__.py",
+  "omni_prod/section_library/library.css",
+  "omni_prod/rights_sources.py",
+  "omni_prod/site_content/render.py",
+  "omni_prod/vertical_palettes.py",
+  "omni_prod/part_ledger.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a vendored file is written to a site without being checked against its manifest hash",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/open_resources.py",
+     "old": "    if hashlib.sha256(data).hexdigest() != FILES[name]['sha256']:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_a_vendored_file_changed_by_one_byte_is_never_written_to_a_site"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the library scripts are render-blocking (no defer)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/open_resources.py",
+     "old": "f'<script src=\"{HREF}{n}\" defer></script>'",
+     "new": "f'<script src=\"{HREF}{n}\"></script>'"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_every_placement_page_passes_the_blocking_gates_and_the_static_check_with_its_files",
+    "test_every_script_is_deferred_and_same_origin_and_the_page_loads_no_cdn",
+    "test_the_route_render_carries_the_placement_and_the_motion_and_ships_the_files_its_page_names"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the fixed picture stays fixed for a visitor who asked for reduced motion",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "  .hero-bg--fixed img { position: absolute; inset-inline: 0; top: 0; height: 100%; }",
+     "new": "  .hero-bg--fixed img { position: fixed; inset-inline: 0; top: 0; height: 100%; }"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_the_css_stills_the_fixed_picture_for_reduced_motion"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "motion.js animates without asking whether the visitor wants reduced motion",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/motion.js",
+     "old": "window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches",
+     "new": "false"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433",
+     "new": "0ef8cb21c2b9292b519f85194bb82894423bde24008bb217692c1096c4f2d313"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_reduced_motion_is_checked_before_anything_is_registered_or_hidden"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the map loads on page load (its button is not hidden, no click is waited for)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "type=\"button\" hidden>{_icon(\"pin\")}",
+     "new": "type=\"button\">{_icon(\"pin\")}"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_the_map_asks_before_it_loads_and_shows_its_attribution_before_and_after"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the map is shown without its visible OpenStreetMap attribution",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "</a> · {MAP_ATTRIBUTION} '",
+     "new": "</a> · '"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_the_map_asks_before_it_loads_and_shows_its_attribution_before_and_after"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "icons are not hidden from screen readers",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\">{body}</svg>",
+     "new": "stroke-linejoin=\"round\" focusable=\"false\">{body}</svg>"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_every_icon_is_lucide_inline_svg_and_an_unknown_one_raises",
+    "test_icons_are_aria_hidden_and_always_have_a_visible_label"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the latest mention of a placement wins instead of the earliest",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    chosen = hits[0][1] if hits else entry.get('placement')",
+     "new": "    chosen = hits[-1][1] if hits else entry.get('placement')"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_win_and_the_earliest_mention_wins_between_two"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a library file is known by its look, not byte for byte",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_sources.py",
+     "old": "    if vendored_file(text):\n        return []",
+     "new": "    if vendored_file(text) or 'Leaflet' in (text or '')[:300]:\n        return []"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_a_vendored_library_is_known_as_a_whole_and_only_byte_for_byte"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the site server serves any name under /assets/, not the fixed list",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "        if path.startswith(\"/assets/\") and path[len(\"/assets/\"):] in ASSETS:",
+     "new": "        if path.startswith(\"/assets/\"):"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_the_repository_server_serves_the_listed_assets_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a Radix palette is built without the AA check",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "    low = contrast_findings(f'radix {scale}/{accent}/{neutral} {mode}', p)",
+     "new": "    low = {}"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_radix_palettes_are_checked_for_aa_and_the_ones_that_fail_are_refused"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "an unknown placement is accepted and rendered as if none were named",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    if placement is not None and placement not in PLACEMENTS:\n        raise ValueError(f'unknown placement {placement!r}; one of {PLACEMENTS}')",
+     "new": "    if False:\n        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_the_route_render_carries_the_placement_and_the_motion_and_ships_the_files_its_page_names",
+    "test_unknown_values_raise"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a library is accepted without the basis of its licence",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_sources.py",
+     "old": "            raise RightsSourceError(f'library {lid!r} lacks {missing}: a licence without its basis is not known')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_a_library_without_its_basis_is_refused"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the parts ledger claims a library file whatever its text (an altered GSAP is attributed to the platform)",
+   "mutations": [
+    {
+     "file": "omni_prod/part_ledger.py",
+     "old": "        if isinstance(text, str) and hashlib.sha256(text.encode('utf-8')).hexdigest() == entry['sha256']:",
+     "new": "        if isinstance(text, str):"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_claims_the_vendored_files_as_the_platforms_and_says_so_of_an_altered_one"
+   ]
+  }
+ ]
+}

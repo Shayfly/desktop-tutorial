@@ -123,6 +123,8 @@ class Route:
     # Warehouse 129/126: the page's script and the font pair locked into its contract (None off the route).
     script: str | None = None
     font_pair: str | None = None
+    # 2026-11-30: how the page's pictures sit (section_library.PLACEMENTS): the customer's words, else the palette's default
+    placement: str | None = None
 
     def to_dict(self) -> dict:
         return {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
@@ -305,7 +307,15 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
                  canon_hash=d.sheet.canon_hash, order=d.order, outline_titles=d.titles,
                  title=d.sheet.name or 'אתר תדמית', year=year or str(datetime.date.today().year),
                  windows=tuple(approved), script=script,
-                 font_pair=d.pair['id'], **d.domain_kw)
+                 font_pair=d.pair['id'], placement=_placement(d.entry, prompt), **d.domain_kw)
+
+
+def _placement(entry: dict, prompt: str) -> str:
+    """The page's image placement: the customer's own words (the request and the brief lines that quote the customer),
+    else the palette's default (directions.json)."""
+    from ..section_library import placement_for
+    from . import facts as Fx
+    return placement_for(entry, Fx.customer_text(prompt))
 
 
 def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool = False, year: str | None = None) -> Route:

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/render.py",
+ "deleted_sha256": "2447ac9a8ee8c7e3c701b955c6a62fc2d3892d58d01de26e9456c2c1096dc091",
+ "reason": "open resources (2026-11-30): lines rewritten in place for Lucide icons, image placements, motion, the map and the placement default of each palette; together with the Library-for-all lines this branch is stacked on",
+ "pr": "branch claude/open-resources (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: the owner asked on 2026-11-30 for these open resources in the site templates (Lucide icons, image placements, GSAP motion, an OSM map), and every removed line is a line rewritten in place or a test pin re-pinned for the intended page change; the digest covers this branch's whole change over main, which includes the Library-for-all (#626) lines it is stacked on"
+}

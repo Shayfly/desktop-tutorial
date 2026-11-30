@@ -401,6 +401,16 @@ def _section_files(L: _Ledger) -> list[str]:
     for path, part in ((LEGAL_PAGE, 'page'), (LEGAL_JSON, 'copy')):
         if path in L.repo:
             L.item(part, 'platform_rendered', path=path)
+    # 2026-11-30: the library's own scripts and the vendored GSAP and Leaflet (section_library/open_resources). A file is
+    # claimed only when its text is exactly the vendored one (sha256 of vendor/manifest.json); an altered one has no
+    # producer and is left to _leftovers, which says so.
+    import hashlib
+    from .section_library import open_resources as OR
+    for name, entry in OR.FILES.items():
+        path = OR.SITE_DIR + name
+        text = L.repo.get(path)
+        if isinstance(text, str) and hashlib.sha256(text.encode('utf-8')).hexdigest() == entry['sha256']:
+            L.item('code', 'platform_fixed', path=path)
     return [PAGE]
 
 

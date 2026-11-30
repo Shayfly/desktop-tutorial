@@ -497,3 +497,51 @@ bdi, .hours-seg { white-space: nowrap; }
 .legal-doc h2 { font-size: var(--text-24); line-height: 1.25; margin-block: var(--space-48) var(--space-16); }
 .legal-doc p { margin-block-end: var(--space-16); }
 .legal-doc ul { display: grid; gap: var(--space-8); padding-inline-start: var(--space-24); margin-block-end: var(--space-16); }
+
+/* ---------- open resources (the owner, 2026-11-30): Lucide icons, image placements, the map ----------
+   Lucide icons sit before a visible label and are aria-hidden; every colour is a contract token. */
+.contact-list dt { display: flex; align-items: center; gap: var(--space-8); }
+.contact-list dt svg { width: 1.25rem; height: 1.25rem; flex: none; color: var(--color-primary); }
+
+/* placement full / fixed: the picture spans the hero; the words sit on a card of the page colour (94%) and the facts on the
+   usual primary panel, so the picture stays visible and every line of text is on one of the contract's own pairs */
+.hero--full { position: relative; isolation: isolate; min-height: min(40rem, 90vh); display: grid; align-items: center; }
+.hero-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; clip-path: inset(0); background: var(--color-primary); }
+.hero-bg img { position: absolute; inset-inline: 0; top: 0; width: 100%; height: 118%; max-width: none; object-fit: cover; }
+.hero-bg--fixed img { position: fixed; inset: 0 auto auto 0; height: 100vh; }
+.hero--full .hero-copy { background: color-mix(in srgb, var(--color-bg) 94%, transparent); padding: var(--space-48) var(--space-32);
+  border-radius: var(--radius); }
+.hero--full .panel { min-height: 0; justify-content: flex-start; }
+.hero--full.hero--solo .wrap { grid-template-columns: minmax(0, 40rem); }
+@media (prefers-reduced-motion: reduce) {
+  .hero-bg--fixed img { position: absolute; inset-inline: 0; top: 0; height: 100%; }
+}
+
+/* placement split: the about picture takes the side opposite the hero's panel; gallery rows alternate picture and words */
+[data-placement="split"] #about .about-photo { order: -1; }
+.gallery--rows { grid-template-columns: minmax(0, 1fr); gap: var(--space-48); }
+.gallery--rows figure { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-32); align-items: center; }
+.gallery--rows figure:nth-child(even) img { order: 2; }
+.gallery--rows figcaption { margin: 0; font-size: var(--text-20); color: var(--color-text); }
+.gallery--rows figure:not(:has(figcaption)) { grid-template-columns: minmax(0, 1fr); }
+
+/* placement grid: small uniform thumbnails */
+.gallery--thumbs { grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); gap: var(--space-8); }
+.gallery--thumbs figure img { aspect-ratio: 1 / 1; }
+.gallery--thumbs figcaption { font-size: var(--text-14); }
+
+/* the map: loaded when the visitor presses the button (vendor/map.js); the pin is drawn here, not an image file */
+.map { display: grid; gap: var(--space-16); margin-block-start: var(--space-32); justify-items: start; }
+.map-load[hidden], .map-canvas[hidden] { display: none; }
+.map-canvas { direction: ltr; width: 100%; height: 20rem; border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+.map-note { font-size: var(--text-14); color: var(--color-muted); }
+.map-pin { width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--color-primary); border: 2px solid var(--color-bg); }
+
+@media (max-width: 640px) {
+  .hero--full .hero-copy { padding: var(--space-32) var(--space-24); }
+  .gallery--rows figure { grid-template-columns: minmax(0, 1fr); }
+  .gallery--rows figure:nth-child(even) img { order: 0; }
+}
+@media (max-width: 960px) {
+  .hero--full .wrap { grid-template-columns: minmax(0, 1fr); gap: var(--space-24); }
+}

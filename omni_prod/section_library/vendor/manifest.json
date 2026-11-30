@@ -1,0 +1,65 @@
+{
+ "_about": "The files the section library ships inside a built site (open_resources.py). sha256 is of the file as vendored; a third-party file is the package's own dist file, unmodified (npm_integrity is the registry's sha512 of the package tarball it came from). motion.js and map.js are written by 148AI.",
+ "files": {
+  "gsap.min.js": {
+   "sha256": "3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b",
+   "bytes": 73357,
+   "package": "gsap",
+   "version": "3.15.1",
+   "licence": "GSAP Standard No Charge License",
+   "licence_file": "LICENSE.gsap.txt",
+   "path": "package/dist/gsap.min.js",
+   "source": "npm gsap@3.15.1",
+   "npm_integrity": "sha512-63yjWRFWj3QRP1UOuD8kcidCcy3nxb1mMRpwHr/xJRvPfm9GtWOXFAYUiL0ro1fgPq2nY53LR+98pAgy9BumBg=="
+  },
+  "ScrollTrigger.min.js": {
+   "sha256": "b5bb360661f478f0ff6ffa11500d8ce5e2b6aaf6f7288237cdca3aac9548035a",
+   "bytes": 44683,
+   "package": "gsap",
+   "version": "3.15.1",
+   "licence": "GSAP Standard No Charge License",
+   "licence_file": "LICENSE.gsap.txt",
+   "path": "package/dist/ScrollTrigger.min.js",
+   "source": "npm gsap@3.15.1",
+   "npm_integrity": "sha512-63yjWRFWj3QRP1UOuD8kcidCcy3nxb1mMRpwHr/xJRvPfm9GtWOXFAYUiL0ro1fgPq2nY53LR+98pAgy9BumBg=="
+  },
+  "leaflet.js": {
+   "sha256": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
+   "bytes": 147552,
+   "package": "leaflet",
+   "version": "1.9.4",
+   "licence": "BSD-2-Clause",
+   "licence_file": "LICENSE.leaflet.txt",
+   "path": "package/dist/leaflet.js",
+   "source": "npm leaflet@1.9.4",
+   "npm_integrity": "sha512-nxS1ynzJOmOlHp+iL3FyWqK89GtNL8U8rvlMOsQdTTssxZwCXh8N2NB3GDQOL+YR3XnWyZAxwQixURb+FA74PA=="
+  },
+  "leaflet.css": {
+   "sha256": "a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6",
+   "bytes": 14806,
+   "package": "leaflet",
+   "version": "1.9.4",
+   "licence": "BSD-2-Clause",
+   "licence_file": "LICENSE.leaflet.txt",
+   "path": "package/dist/leaflet.css",
+   "source": "npm leaflet@1.9.4",
+   "npm_integrity": "sha512-nxS1ynzJOmOlHp+iL3FyWqK89GtNL8U8rvlMOsQdTTssxZwCXh8N2NB3GDQOL+YR3XnWyZAxwQixURb+FA74PA=="
+  },
+  "motion.js": {
+   "sha256": "c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433",
+   "bytes": 1211,
+   "package": null,
+   "version": null,
+   "licence": "148AI",
+   "licence_file": null
+  },
+  "map.js": {
+   "sha256": "2dddcac80b2ee00b252153790551fcba3da80f17627d47710ce21dd38da5bb41",
+   "bytes": 1719,
+   "package": null,
+   "version": null,
+   "licence": "148AI",
+   "licence_file": null
+  }
+ }
+}
