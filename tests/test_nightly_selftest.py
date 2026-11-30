@@ -20,6 +20,7 @@ import yaml
 from omni_prod import nightly_selftest as N
 from omni_prod import rehearsal
 from omni_prod.output_profile import PROFILES, UNSUPPORTED
+from tests.fake_modules import fake_modules
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'golden-rehearsal.yml'
@@ -252,7 +253,7 @@ class Results(unittest.TestCase):
         if had:
             del omni_prod.build_incidents                      # the import statement checks the package attribute first
         try:
-            with mock.patch.dict(sys.modules, {'omni_prod.build_incidents': None}):       # None = the import fails
+            with fake_modules({'omni_prod.build_incidents': None}):       # None = the import fails
                 inc = N.record_incident({'build_id': 'b', 'error_code': 'x', 'message': 'm'})
         finally:
             if had:
