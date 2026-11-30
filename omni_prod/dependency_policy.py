@@ -84,6 +84,12 @@ GENERATION_CONSTRAINTS = (
     f'Put this helper in the test file (import html, re): {VISIBLE_TEXT_HELPER} -- and assert, for example, '
     '"07:00–19:00" in visible_text(body). Check markup itself (an href, the dir attribute, a meta tag) against the '
     'raw HTML.'
+    # bld_c64120ec (2026-11-30): three wrong assertions of the model's own test burned three repair rounds.
+    ' Test-writing rules: (1) an "absent" check (a word that must not appear) matches a whole word or a whole phrase, '
+    'never a short substring: the Hebrew "פרס" is inside "אספרסו". (2) Compare against the whitespace-normalised '
+    'visible text, and never assume a space between two separate elements (their texts are joined with none): check '
+    'a name and its price in two assertions, not as one run. (3) A CSS check accepts var(--token) as well as a '
+    'literal, for example font-weight: var(--weight-bold).'
 )
 
 _STDLIB = frozenset(sys.stdlib_module_names) | {'__future__'}

@@ -243,6 +243,8 @@ class AutonomousProductEngine:
         checks = (
             ('preflight_syntax', lambda r: pf.syntax_errors(r),
              lambda found: pf.syntax_failure(found), lambda found: {e['file'] for e in found}),
+            ('preflight_stdlib_shadow', lambda r: pf.stdlib_shadows(r),
+             lambda found: pf.shadow_failure(found), lambda found: pf.ShadowFixScope(found)),
             ('preflight_plan_coverage', lambda r: pf.plan_coverage_gaps(r, spec),
              lambda found: pf.plan_failure(found), lambda found: {pf.PLAN_PATH}),
         )
