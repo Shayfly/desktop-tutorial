@@ -223,8 +223,11 @@ class EveryWorkflowPassesTheDedicatedSecrets(unittest.TestCase):
         runners = {name: [w for w, _ in steps_running_write_env(wf)] for name, wf in self.workflows().items()}
         runners = {k: v for k, v in runners.items() if v}
         print('\n[write-env.sh callers] ' + json.dumps(runners))
+        # image-bakeoff.yml (2026-11-30) is a caller too: pinned on its own line so the four-name list below stays as it was
+        self.assertIn('image-bakeoff.yml', runners)
+        runners.pop('image-bakeoff.yml')
         self.assertEqual(sorted(runners), ['148ai-prototype-intake-enable.yml', 'deploy-worker.yml',
-                                           'image-bakeoff.yml', 'internal-entitlement.yml', 'vision-probe.yml'])   # a new caller must be added here
+                                           'internal-entitlement.yml', 'vision-probe.yml'])   # a new caller must be added here
         problems = {name: missing_dedicated_secrets(wf) for name, wf in self.workflows().items()}
         self.assertEqual({k: v for k, v in problems.items() if v}, {})
 
