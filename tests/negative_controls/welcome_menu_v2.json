@@ -1,0 +1,237 @@
+{
+  "pr": "welcome-menu-v2",
+  "sha256": [
+    "tests/test_welcome_menu_v2.py",
+    "tests/welcome_on_signin_browser.cjs",
+    "omni_prod/assets/app.js",
+    "omni_prod/assets/app.css",
+    "omni_prod/assets/index.html",
+    "omni_prod/investor_app.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "the six example tiles come back (the table and its renderer)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "  renameArchive: 'שינוי שם או ארכוב', settingLanguage: 'שפה',",
+          "new": "  workspaceExamples: [['אתר לעסק שלי','x']], renameArchive: 'שינוי שם או ארכוב', settingLanguage: 'שפה',  /* NEGATIVE CONTROL */"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_the_six_example_tiles_are_not_in_the_client_any_more"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "the stale paragraph \"games, video and music not yet\" comes back on the entry page",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/index.html",
+          "old": "      <ol class=\"howto\">",
+          "new": "      <p class=\"scope\" data-i18n=\"scope\">כרגע אפשר לבנות אתרים. משחקים, וידאו ומוזיקה עוד לא.</p>\n      <ol class=\"howto\">"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_the_stale_paragraph_is_nowhere_in_any_language_or_page"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "a game chip is shown to every account (the rollout is ignored in the client)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "    game: () => outputs.has('game'),",
+          "new": "    game: () => true,  /* NEGATIVE CONTROL */"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_every_chip_is_gated_on_the_servers_answer_and_a_game_on_the_game_output_alone"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "the server offers the game to every account (the rollout is ignored in /api/v28/me)",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "        families = executable_for(account_id)\n",
+          "new": "        families = frozenset(PROFILES)  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_the_default_is_a_website_and_a_web_app_and_no_game",
+        "test_all_gives_every_account_the_game_and_owner_only_the_owner",
+        "test_me_carries_the_offer_for_the_signed_in_account",
+        "test_a_mistyped_rollout_never_opens_the_game_and_never_breaks_sign_in"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "the failed status pill has low-contrast text (1.9:1)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.css",
+          "old": ".sbStatus.is-failed{--pill-bg:#5a1e1a;--pill-fg:#ffd2cc}",
+          "new": ".sbStatus.is-failed{--pill-bg:#5a1e1a;--pill-fg:#8a4a44}"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_every_pill_text_is_at_least_4_5_to_1_against_its_pill_and_the_default_too"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "the vague \"options\" button is back in the header",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/index.html",
+          "old": "      <div class=\"chatHeadActions\">\n",
+          "new": "      <div class=\"chatHeadActions\">\n        <button class=\"ghost\" id=\"projectMenuBtn\" type=\"button\" data-i18n=\"manage\">אפשרויות</button>\n"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_the_options_button_is_not_in_the_header_and_rename_archive_is_in_the_menu"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "the chosen theme is no longer kept on the device",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "  try { localStorage.setItem('148ai_theme', currentTheme); } catch { /* see above */ }\n",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_the_theme_is_kept_on_the_device_inside_try_catch_and_an_unknown_value_raises"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "a message line loses its own bidi rule (unicode-bidi plaintext)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.css",
+          "old": ".bubble .msgLine{margin:0;white-space:pre-wrap;unicode-bidi:plaintext;text-align:start;",
+          "new": ".bubble .msgLine{margin:0;white-space:pre-wrap;"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_the_css_gives_each_line_its_bidi_and_puts_the_number_at_the_start"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "a phone number may break after its hyphen again (nowrap removed)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.css",
+          "old": ".bubble .ltrRun{white-space:nowrap;unicode-bidi:isolate}",
+          "new": ".bubble .ltrRun{unicode-bidi:isolate}"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_phone_numbers_times_and_prices_are_left_to_right_runs_that_do_not_break"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "a message line loses dir=\"auto\": every line takes the direction of the whole bubble",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "return h('p', { class: 'msgLine', dir: 'auto' }, withLtrRuns(line));",
+          "new": "return h('p', { class: 'msgLine' }, withLtrRuns(line));"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_every_message_is_one_block_per_line_each_with_its_own_direction"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "the menu headings go back to faint and light-weight",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.css",
+          "old": ".sidebar h3{color:#fff;font-weight:700",
+          "new": ".sidebar h3{color:#999;font-weight:400"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_the_headings_of_the_menu_are_white_and_bold_on_the_dark_rail"
+      ]
+    },
+    {
+      "id": "NC12",
+      "what": "the settings lose the theme picker (the menu offers language only again)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/index.html",
+          "old": "            <label class=\"sbSetting\"><span data-i18n=\"settingTheme\"></span>\n              <select id=\"themePick\" data-i18n-label=\"settingTheme\"></select></label>\n",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_settings_hold_language_text_size_and_theme"
+      ]
+    },
+    {
+      "id": "NC13",
+      "what": "the welcome sentence lists a chip that is not shown",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "t('welcomeCan')(listOf(chips.map(c => c.label)))",
+          "new": "t('welcomeCan')(listOf(t('welcomeChips').map(c => c.label)))"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_the_sentence_lists_exactly_the_chips_that_are_shown"
+      ]
+    }
+  ]
+}

@@ -32,7 +32,7 @@ const OLD = {
   F1: [`  if (canRetry) empty.append(h('button', { class: 'secondary', onclick: () => startPreview(currentVersionId()) }, t('startPreview')));`,
        `  if (canRetry && !buildFailed) empty.append(h('button', { class: 'secondary', onclick: () => startPreview(currentVersionId()) }, t('startPreview')));`],
   F2: [`  loadProjectStates(shown);\n`, `\n`],
-  F3: ["    const bubble = h('div', { class: `bubble ${m.role}`, dir: 'auto' }, h('span', { class: 'sr' }, `${m.role === 'customer' ? t('you') : t('assistant')}: `), m.content);",
+  F3: ["    const bubble = h('div', { class: `bubble ${m.role}`, dir: 'auto' }, h('span', { class: 'sr' }, `${m.role === 'customer' ? t('you') : t('assistant')}: `), messageBody(m.content));",
        "    const bubble = h('div', { class: `bubble ${m.role}`, dir: 'auto', 'aria-label':m.role === 'customer' ? t('you') : t('assistant') }, m.content);"],
   F5: [`    if (S.projectId !== project) { if ((projectDrafts.get(project) || '').trim() === S.inFlight.text) projectDrafts.delete(project); return true; }\n`, ''],
 };
@@ -100,8 +100,8 @@ const SCENARIOS = {
     await page.evaluate(() => { S.projectId = 'p'; S.chat = { messages: [{ role: 'customer', content: 'אתר למספרה' }, { role: 'assistant', content: 'איך קוראים לעסק?' }] }; renderChat(); });
     const heard = await page.locator('#thread').ariaSnapshot();
     await page.close();
-    assert.match(heard, /אתם:?\s*אתר למספרה/, `the customer is named (heard: ${heard})`);
-    assert.match(heard, /148AI:?\s*איך קוראים לעסק/, 'the assistant is named');
+    assert.match(heard, /אתם:?[\s\S]*אתר למספרה/, `the customer is named (heard: ${heard})`);
+    assert.match(heard, /148AI:?[\s\S]*איך קוראים לעסק/, 'the assistant is named');
   },
   async F5(browser, fix) {
     let release;
