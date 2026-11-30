@@ -87,6 +87,7 @@
     "tests/test_attribution_per_criterion.py"
    ],
    "expect_failed": [
+    "test_one_command_for_every_criterion_fails_them_all_the_finding_of_bld_2a75e300",
     "test_one_verify_entry_per_criterion_fails_only_the_criterion_whose_test_failed"
    ]
   },
