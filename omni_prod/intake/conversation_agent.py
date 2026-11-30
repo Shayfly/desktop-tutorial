@@ -154,7 +154,7 @@ WORDS: dict[str, dict[str, str]] = {
                      'add_login': r'(?:להוסיף )?התחברות למנהל|כניסה למנהל|add (?:a )?login',
                      'no_personal': r'לא לשמור פרטים|בלי פרטים אישיים|no personal'},
     'logo': {'none': r'אין (?:לי )?לוגו|בלי לוגו|ללא לוגו|no logo|don\'?t have a logo',
-             'text': r'לוגו טקסטואלי|לוגו טקסט|text logo',
+             'text': r'לוגו טקסטואלי|לוגו טקסט|שם העסק בכתב|text logo',
              'later': r'יש לי לוגו|אעלה (?:אותו )?אחר כך|אעלה לוגו|have a logo'},
     'unavailable': {'build_without': r'בלי זה|לבנות בלי|לוותר|build without',
                     'wait': r'לחכות|נחכה|wait'},
@@ -274,7 +274,14 @@ _POLITE = frozenset('תודה בבקשה רב thanks thank you please'.split())
 _NEGATORS = (r"(?<![\w֐-׿])(?:ו?לא|ו?בלי|ו?ללא|ו?אל|אינו|אינה|אינם|אינן|אינני|איני|איננו|איננה|אין|ואין|שלא|מה פתאום"
              r"|not|no|nor|none|don'?t|doesn'?t|didn'?t|won'?t|never|without)(?![\w֐-׿])")
 # negations that ARE an answer, taken out before the scan ("no sign-in for the visitors", "do not keep personal details")
-_OWN_NEGATIONS = (r'(?:(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות)|(?:(?:without|no)\s+(?:a\s+)?(?:log-?in|sign-?in))')
+# the owner, 2026-11-30 (a bakery): "לא צריך התחברות" is the answer to the SIGN-IN question; it stood in the way of the answer
+# "לא שומרים פרטים אישיים" in the same message, because any negator stopped every proposal
+# "לא צריך סיסמה" is the sign-in answer only when nothing is offered instead: "לא צריך סיסמה אלא קוד חד פעמי למנהל" and "לא צריך
+# סיסמה, רק למנהל" are an alternative or a contradiction, and keep their negator (so they propose nothing)
+_OWN_NEGATIONS = (r'(?:(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות)'
+                  r'|(?:לא\s+(?:צורך\s+ב|צריך\s+|צריכה\s+|צריכים\s+)?(?:התחברות|סיסמה|סיסמא)'
+                  r'(?!\s*[,،]?\s*(?:אלא|רק|חוץ|מלבד|אבל|למעט)(?![\w֐-׿])))'
+                  r'|(?:(?:without|no)\s+(?:a\s+)?(?:log-?in|sign-?in))')
 
 
 def explicit_yesno(text: str) -> str | None:

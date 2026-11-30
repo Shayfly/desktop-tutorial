@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_visible_delegation.py",
+ "deleted_sha256": "da746d6b4e4da3599265e90639a745c3b7e985402413883d80732799ce5e295d",
+ "reason": "The delegated value is asserted as the plain sentence 'האתר לא ישמור פרטים של אנשים' (still visible to the customer) instead of the internal 'פרטים אישיים: לא'.",
+ "pr": "616",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why, for this file: it looked for the internal 'פרטים אישיים: לא'; it now looks for the plain sentence, so the delegated choice stays visible to the customer."
+}

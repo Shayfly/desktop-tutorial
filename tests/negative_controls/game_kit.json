@@ -252,6 +252,48 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NC14",
+   "what": "the script staged into the browser sandbox prints no result line: the sandbox plays the game and nobody hears of it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "    print(%r + _json.dumps(_res, ensure_ascii=False))\n",
+     "new": "    pass  # %r NEGATIVE CONTROL: the result is never printed\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGameIsPlayedInTheBrowserSandbox"
+   ],
+   "expect_failed": [
+    "test_a_game_whose_keys_do_nothing_fails_in_the_sandbox_with_the_probes_own_finding",
+    "test_the_staged_script_plays_the_game_with_its_art_to_the_end"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the probe staged into the browser sandbox serves a game with art from a file address: its images taint the canvas",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "    _res = probe_dir('.', _defn, serve=bool(_defn.get('art')))\n",
+     "new": "    _res = probe_dir('.', _defn, serve=False)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGameIsPlayedInTheBrowserSandbox"
+   ],
+   "expect_failed": [
+    "test_a_game_whose_keys_do_nothing_fails_in_the_sandbox_with_the_probes_own_finding",
+    "test_the_staged_script_plays_the_game_with_its_art_to_the_end"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

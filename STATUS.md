@@ -6,6 +6,57 @@
 - **Before the first live run:** release the worker image (`[release]`) after the merge so it contains `omni_prod.nightly_selftest`, and set `OMNI_PUBLIC_BASE_URL` (https) in the worker host's `.env` (DECISIONS.md, 2026-11-30).
 - **Awaiting external live verification:** the first scheduled run on the worker host (needs python3 or the slim image, `actions: read`, the deployed worker image).
 - **Not implemented:** opening issues for failures (warehouse 156), the dead-worker alert (121, already built), game/media/mobile outputs (the registry says unsupported). Failures are recorded through `omni_prod.build_incidents.build_record` (PR #585, on main since the merge of 2026-11-29; record mode, no issue); on a commit without that module the result says `not_recorded`.
+# 2026-11-29 — Welcome screen on sign-in (Claude Code; branch `claude/welcome-on-signin`; owner's request of 2026-11-29)
+
+- **Owner request:** signing in must open on a welcome ("ברוך הבא, <first name>", "מה תרצה לבנות היום?", what we offer), and the work
+  starts from the chat there. Before: `loadProjects` opened the project in `localStorage['148ai_project']`, else the first one, and
+  showed its last chat.
+- **Implemented and verified locally (real Chromium):** `omni_prod/assets/app.js`: sign-in and reload select no project unless the
+  address carries `#project=<id>` (written by `selectProject`, cleared on sign-out); the "last project" is remembered nowhere
+  (the old key is removed on boot); earlier projects stay in the sidebar and open on click. The welcome shows the greeting, the
+  title (he, en, ar), the six examples of what is built and the scope line (games, phone apps, video and music are said to be not
+  available yet: nothing unsupported is offered). A build still queued or running is offered on the welcome as a link.
+- **Greeting name, honest limit:** `firstName()` reads `S.me.display_name` (first word). `/api/v28/me` carries no name today
+  (accounts hold e-mail only), so every account is greeted "ברוך הבא" until the user-profile work (migration 053, branch
+  `claude/user-profile`) exposes `display_name`. No name is guessed from the e-mail (control NC3). Verified with a mocked `/me`
+  that carries a name; **not** verified against a real account name.
+- **Evidence:** `node tests/welcome_on_signin_browser.cjs`: W1-W5 hold; W1, W3, W4, W5 fail with the old code put back.
+  `tests/test_welcome_on_signin.py` 10 passed; controls `tests/negative_controls/welcome_on_signin.json` 5/5 PASS.
+  Browser tests that relied on the auto-open now open their project by the explicit link (`phone_chat`, `direction_sketch`,
+  `feasibility_words`, `image_failure_words`, `shell_133`, `shot_fix`, `spec_card`, `test_modification_failure_screen`); all pass.
+  Not run locally: `platform_a11y_browser.cjs` (axe-core is not installed here); left to CI.
+# 2026-11-29 — Games for the owner in production: fixed owner id, worker flag, the game played in the sandbox's browser (Claude Code; follow-up of #570 merged as db094de; branch `claude/games-owner-prod`)
+
+The owner's goal: he builds games in production, nobody else yet. Four gaps from the pre-merge review of #570:
+
+1. **`owner` mode read an operator list.** `feature_flags.output_rollout` used `pricing.m5_founder_account`, which reads `OMNI_FOUNDER_ACCOUNT_IDS`; an operator value
+   there would have widened `owner` to another account. It now uses the hard-coded `pricing.owner_account` (`OWNER_ACCOUNT_ID`, the same function that bounds his build money
+   limits). `tests/test_game_owner_id.py` (4 tests); control `game_owner_id` NC1. `game2d` NC11 follows the new text (same mutation, same expected tests).
+2. **The worker did not carry the flag.** `infra/worker-host/write-env.sh` writes `OMNI_OUTPUT_GAME=owner` unless WORKER_ENV(_OVERRIDES) sets it (same pattern as `OMNI_BUILD_INCIDENTS=record`),
+   writes NO `OMNI_GAME_ART` (unset = deterministic art, no model call, no spend); the worker service in `docker-compose.yml` passes `OMNI_OUTPUT_GAME` (default off) and
+   `OMNI_GAME_ART` (default procedural). `tests/test_game_worker_host.py` (4 tests; it runs the real script and resolves the compose defaults against its output); controls `game_worker_host` NC2-NC6.
+   Not done, on purpose: `OMNI_GAME_ART=provider`, and `all`.
+3. **The worker host has no browser; the game probe plays in Chromium.** The site's browser probe runs in the sandbox runner's `browser` profile (image `omni-browser-sandbox`, built by
+   the compose `browser-sandbox-image` service; `BrowserFlowExecutor` -> `staged_script` -> `RemoteSandboxRepositoryExecutor._run(..., profile='browser')`). The game probe now takes the same road:
+   `GameProbeExecutor(sandbox=...)` stages `game_kit/probe.py`'s OWN source plus a main (`probe.sandbox_script()`; not a copy) with the assembled page, `game.json` and the images, runs it
+   in the browser profile, reads one `OMNI_GAME_PROBE` line, retries as the site path does (`PROBE_ATTEMPTS`), and treats no result / a non-zero exit / an unreachable runner as `NOT_RUN`, a failure, never a pass.
+   `worker_tasks.game_engine_for` hands it `remote_sandbox.remote_executor_from_env()` (`OMNI_SANDBOX_RUNNER_URL`, already set on the worker). No new infrastructure: the image already has Chromium and
+   Playwright. `tests/test_game_probe_sandbox.py` (9 tests: the real request policy accepts the request, profile `browser`, one-line argv, no `from __future__` after the prelude, result reading, NOT_RUN paths, the worker wiring);
+   `tests/test_game_kit.py::TheGameIsPlayedInTheBrowserSandbox` runs the staged script for real in Chromium (a game with art plays to its end; a game whose keys do nothing is failed with the probe's own `input_ignored`);
+   controls `game_probe_sandbox` NC7-NC10 and `game_kit` NC14, NC15 (browser). `game2d` NC (art served over HTTP) follows `probe_html` now delegating to `probe_dir`.
+   **NOT verified on the real worker host**: the runner there has never been asked to run this script; the first owner game build is the proof (see "What is open").
+4. **A game build's model calls are bounded.** `tests/test_game_build_bounds.py` (4 tests) uses the real `RoutedModelGateway` bound by the real `bind_model_budget_to_reservation`: a never-passing probe stops at the
+   per-build call cap (3 calls, `external call limit exceeded`) and at the reserved budget (`external model budget exceeded`); the owner's build carries the safety bounds ($25, 400 calls); controls `game_build_bounds` NC11-NC13.
+
+**API side (Vercel), not changed here:** admission (`investor_app` + the conversation) reads `OMNI_OUTPUT_GAME` from the Vercel project's environment; for the owner's games it must be `owner` (Production scope), the same value as the worker. Without it the conversation answers a game request with "not yet" and nothing reaches the worker.
+
+**What is open:** the full suite (main vs branch, CLAUDE.md section 2 rule 8) is the main session's run; the browser tests ran locally only; CI on the exact SHA; a real game build by the owner after the worker is redeployed (`[release]`), whose `game_probe` line in the build evidence is the live proof of item 3.
+# 2026-11-30 — pg-tests cancelled at 20 minutes: sharded in four (Claude Code; branch `ci/pg-tests-shards`, PR #593, not merged)
+
+- **Root cause:** #605 run 46399476488, job 141783348292: the step "Negative controls" hit its own `timeout-minutes: 14` (10:35:02 to 10:49:12) and the job read `cancelled`, so `pg` was red. The tests before it had passed (focused 383 passed in 201 s, per-file loop 2 min 43 s). Not the job limit, not the #612 concurrency group.
+- **Change:** adopted #593 (four shards, each with its own Postgres and Redis; `scripts/pg_shard.py` splits files by measured seconds, `NC_SHARD` splits controls), merged main e05ecb8 into it, added the new main pg files to the plan and the cost table. Review fixes: the per-file step condition, `FOCUSED_OWNED`, the no-skip exit, `main()` exit 2 and a job-level `continue-on-error` are pinned by tests and controls NC5 to NC11 (adds the per-file skip exit and the controls step condition).
+- **Evidence:** `pytest tests/test_pg_shards.py` 20 passed; `scripts/run_negative_controls.py pg_shards` 11/11 PASS; `deletions_declared.py origin/main` and `weakening_declared.py origin/main` run after the commit (they read HEAD) and exit 0; the workflow deletion is declared once, in `docs/identity/declarations/deletion-*.json`, bound to the digest of the final lines.
+- **Not verified:** wall time per shard on a real runner (estimate 7 to 9 min); refresh `scripts/pg_unit_costs.json` from the first green run.
 
 # 2026-11-29 — CI cancels superseded PR runs (Claude Code; branch `claude/ci-cancel-superseded`, PR #612, not merged)
 

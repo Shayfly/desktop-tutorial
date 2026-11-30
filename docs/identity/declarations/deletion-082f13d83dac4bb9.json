@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/feature_flags.py",
+ "deleted_sha256": "4b911dbbfeebee355a8e0e7755a6178652cc614f5be6aa1dda32facdda871cf8",
+ "reason": "output_rollout owner mode: the two lines that read pricing.m5_founder_account (OMNI_FOUNDER_ACCOUNT_IDS) are replaced by pricing.owner_account (the hard-coded owner id); nothing else changes.",
+ "pr": "game-owner-prod (follow-up of 570)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes the pre-merge review's gaps so the owner can build games in production with no widening to any other account, and the probe runs where the worker has a browser."
+}

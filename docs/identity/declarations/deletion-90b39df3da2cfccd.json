@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/media_pipeline.py",
+ "deleted_sha256": "c2f724eabc3c3c084e8ec1df3cb31a3b37d4ed76c31c917f1d18422ef28b2fbc",
+ "reason": "The substring test for a voice ('voice','narration','קריינ','קול') becomes a whole-word match.",
+ "pr": "616",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why, for this file: the voice test matched letters inside other words and planned a narration the bakery never asked for; the whole-word match replaces it and keeps real requests."
+}

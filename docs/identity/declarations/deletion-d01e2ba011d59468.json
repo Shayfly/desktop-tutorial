@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "2686babae6cf7fc3875310e16bd8a199ec9c2fe70abd67b0f2a7a8d3dcddb587",
+ "reason": "Welcome on sign-in (owner 2026-11-29, PR 610), as declared before plus the review fixes of 2026-11-30: the archive handler's loadProjects() call now enters on the welcome, the greeting expression is split into a variable so the Arabic comma can be set, and the sign-out line is rewritten; the other removed lines are the localStorage last-project read and write, the first-project fallback on entry and the reworded welcome titles (he, en, ar).",
+ "pr": "610",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades the system: sign-in lands on the welcome instead of re-opening the last project and its chat (owner request 2026-11-29), and the review fixes keep the project address through the skip link, make archive land on the welcome, and show a hostile display name as text; the deletions are the old auto-open lines and each is covered by a browser scenario and a negative control."
+}

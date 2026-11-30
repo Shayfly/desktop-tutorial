@@ -103,7 +103,8 @@ class Router(unittest.TestCase):
         self.assertEqual(t.questions, [])
         self.assertIsNone(t.brief_row)                                   # no brief: no default was chosen
         self.assertEqual([a['type'] for a in t.actions], ['describe_web_instead'])
-        self.assertNotIn('בחרתי עבורכם', t.reply)
+        from omni_prod.conversation.supervisor import _TXT
+        self.assertNotIn(_TXT['he']['assumed'], t.reply)       # the current words of the defaults block, not a retired string
         self.assertEqual(t.to_dict(lang)['unsupported'], fam)
         stored = [m for m in sup.store.messages_for('p', limit=10) if m['role'] == 'assistant'][-1]
         self.assertEqual(stored['interpretation'].get('unsupported'), fam)     # counted, not only said

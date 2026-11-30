@@ -1,0 +1,60 @@
+{
+ "pr": "game-build-bounds",
+ "sha256": [
+  "tests/test_game_build_bounds.py"
+ ],
+ "controls": [
+  {
+   "id": "NC11",
+   "what": "the reserved budget no longer bounds the build's model spend",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        out = {'binding': 'bound', **gateway.bind_budget(reserved)}",
+     "new": "        out = {'binding': 'bound', **gateway.bind_budget(reserved * 1000)}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_build_bounds.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_game_build_is_bounded_by_the_safety_bounds_not_unbounded",
+    "test_the_reserved_budget_stops_the_game_build_before_the_call_cap"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the per-build call cap no longer stops a build",
+   "mutations": [
+    {
+     "file": "omni_prod/model_policy.py",
+     "old": "    if state.external_calls + 1 > policy.max_external_calls_per_build:",
+     "new": "    if state.external_calls + 1 > policy.max_external_calls_per_build + 1000:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_build_bounds.py"
+   ],
+   "expect_failed": [
+    "test_the_per_build_call_cap_stops_the_game_build"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the owner's game build is not given the safety bounds",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    return {**out, **bind(FOUNDER_SAFETY_CALLS_PER_BUILD)}",
+     "new": "    return {**out, 'calls_binding': 'NOT_BOUND'}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_build_bounds.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_game_build_is_bounded_by_the_safety_bounds_not_unbounded"
+   ]
+  }
+ ]
+}

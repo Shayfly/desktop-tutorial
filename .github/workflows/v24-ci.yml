@@ -401,6 +401,7 @@ jobs:
           node --check tests/phone_chat_browser.cjs
           node --check tests/image_failure_words_browser.cjs
           node --check tests/workspace_guards_browser.cjs
+          node --check tests/welcome_on_signin_browser.cjs
           node --check tests/feasibility_words_browser.cjs
           node --check tests/shot_fix_browser.cjs
           node --check tests/workspace_sidebar_local.cjs
@@ -478,6 +479,10 @@ jobs:
       # the design's guards against late answers (a stale quote, a late plan, a restore after moving to another
       # project), each scenario also run with its guard taken out, where it must fail (review item T2)
       - run: node tests/workspace_guards_browser.cjs
+        timeout-minutes: 4
+      # the owner, 2026-11-29: signing in lands on the welcome with the customer's first name, not on the last project; an
+      # explicit link and the sidebar still open a project; each of four changes put back must make it fail
+      - run: node tests/welcome_on_signin_browser.cjs
         timeout-minutes: 4
       # warehouse 132: the findings of the feasibility gate on the plan screen, in Hebrew, Arabic and English, each as its
       # words with the next action and none of the platform's names; six mutations of app.js must each make it fail

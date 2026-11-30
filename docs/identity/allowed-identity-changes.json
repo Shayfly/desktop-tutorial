@@ -618,6 +618,75 @@
       "omni_prod/site_content/__init__.py": "e8151efec024895b35647149ac1246224b943feefde049639c527d0b48f50bc3",
       "omni_prod/worker_tasks.py": "0c4bb0bc674eab78a0bd66feddd7b043fd94e1c5e2bbdc2b89b1e8bf73ac58f0"
     }
+  },
+  {
+   "id": "613-game-owner-prod-source-only",
+   "kind": "source_only",
+   "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+   "to_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/game_kit/builder.py",
+    "omni_prod/game_kit/probe.py",
+    "omni_prod/remote_sandbox.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "reason": "Follow-up of #570 (games for the owner in production). The game probe can run inside the sandbox runner's browser profile (game_kit/builder.py GameProbeExecutor, game_kit/probe.py probe_dir and sandbox_script), the worker hands the game engine the sandbox runner (worker_tasks.game_engine_for, remote_sandbox.remote_executor_from_env). All of it is reached only for a game build, which the output rollout (OMNI_OUTPUT_GAME, default off; owner = the hard-coded owner account) admits; with the flag off the behavioural digest is unchanged (fd3a45bf before and after, pipeline_identity on main db094de and on this branch), so this is a source-only change. Bound to one content state: content holds the sha256 of the bytes of every changed path at the head of this PR.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-11-29",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's games can then be built in production, with the probe played where the worker has a browser, and the flag-off pipeline is provably unchanged (digest equal).",
+   "content": {
+    "omni_prod/game_kit/builder.py": "b94b3d72c26ff77ce4d9992f195c7744e228436ed81abff7910c5cbc17c16a0c",
+    "omni_prod/game_kit/probe.py": "36547292f66319796597725f9b423617e8982ab2f8c9bbc9cb6fe6ddd37ae99b",
+    "omni_prod/remote_sandbox.py": "86c481a49ecbc09475154983020109e67dab668fa475fa4bcd1a24d6db32ca01",
+    "omni_prod/worker_tasks.py": "05730da189820f6667446589da244dc1259c29a2934f86df877db1007c6b9954"
+   }
+  },
+  {
+    "id": "619-bundle-593-616-610-613-source-only",
+    "kind": "source_only",
+    "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "to_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/conversation/supervisor.py",
+      "omni_prod/customer_words.py",
+      "omni_prod/discovery.py",
+      "omni_prod/game_kit/builder.py",
+      "omni_prod/game_kit/probe.py",
+      "omni_prod/intake/conversation_agent.py",
+      "omni_prod/intake/interpreter.py",
+      "omni_prod/media_pipeline.py",
+      "omni_prod/remote_sandbox.py",
+      "omni_prod/worker_tasks.py"
+    ],
+    "data_changed": [
+      "omni_prod/assets/app.css",
+      "omni_prod/assets/app.js"
+    ],
+    "reason": "Release bundle #619 of the four approved PRs #593 (pg shards), #616 (conversation fixes), #610 (welcome on sign-in) and #613 (games for the owner). Each PR declared its own source-only change; together they change the union of their paths, so the per-PR entries do not match the bundle's path set. The behavioural digest is unchanged (fd3a45bf before and after), so this is a source-only change. Bound to the bytes of every changed path at the bundle head.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-11-30",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it ships four reviewed upgrades (conversation clarity, welcome screen, owner games, pg CI that no longer times out) in one release, and the flag-off pipeline is provably unchanged (digest equal).",
+    "content": {
+      "omni_prod/assets/app.css": "98fde7aa3f781327245c4ba5bc257d9901d95d3707db34967de1f4f332c2c889",
+      "omni_prod/assets/app.js": "10f64e5da465c451de2b8db7e77794f70f6ec6203a1489747ac6ac89a56719a7",
+      "omni_prod/conversation/supervisor.py": "9539d514f7445fafeffdfc6073f844e777d590a2aa39f994a3f44d4f6d8e3a7f",
+      "omni_prod/customer_words.py": "c6e7fcb8f771590b8f062d9999179256bfd21af4729748b817202a3a47e41cf4",
+      "omni_prod/discovery.py": "551445dc892803f49f8a4f5ad2fe1129af256d44e261675549dd9385bdf0f241",
+      "omni_prod/game_kit/builder.py": "b94b3d72c26ff77ce4d9992f195c7744e228436ed81abff7910c5cbc17c16a0c",
+      "omni_prod/game_kit/probe.py": "36547292f66319796597725f9b423617e8982ab2f8c9bbc9cb6fe6ddd37ae99b",
+      "omni_prod/intake/conversation_agent.py": "f1697e7e56d67ed85184374875ce01512fe2c8baf5c1ecd5d62a3a412c9828fe",
+      "omni_prod/intake/interpreter.py": "808836d4fef1d861e090582085df29b99dc8ecea6c44a6e6c84b92e18c59b989",
+      "omni_prod/media_pipeline.py": "f0fa39b1baa73132e3a6249c312cf3576ad7274fdddd23189129b66d1f059ffc",
+      "omni_prod/remote_sandbox.py": "86c481a49ecbc09475154983020109e67dab668fa475fa4bcd1a24d6db32ca01",
+      "omni_prod/worker_tasks.py": "05730da189820f6667446589da244dc1259c29a2934f86df877db1007c6b9954"
+    }
   }
  ]
 }

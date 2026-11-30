@@ -1951,7 +1951,9 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
         source = ProviderImageSource(provider, build_id=build_id)
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)
+    from .remote_sandbox import remote_executor_from_env
     return game_engine(gateway, build_id=build_id, art_source=source,
+                       sandbox=remote_executor_from_env(),      # the worker has no browser: the game is played in the sandbox's
                        executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                        max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
 
