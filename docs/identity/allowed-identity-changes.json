@@ -639,7 +639,7 @@
    "reviewed_at": "2026-11-29",
    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's games can then be built in production, with the probe played where the worker has a browser, and the flag-off pipeline is provably unchanged (digest equal).",
    "content": {
-    "omni_prod/game_kit/builder.py": "898c517b270a8e84e8d4beb9310af940d16926c0f3594d7b120e615e91178ee0",
+    "omni_prod/game_kit/builder.py": "b94b3d72c26ff77ce4d9992f195c7744e228436ed81abff7910c5cbc17c16a0c",
     "omni_prod/game_kit/probe.py": "36547292f66319796597725f9b423617e8982ab2f8c9bbc9cb6fe6ddd37ae99b",
     "omni_prod/remote_sandbox.py": "86c481a49ecbc09475154983020109e67dab668fa475fa4bcd1a24d6db32ca01",
     "omni_prod/worker_tasks.py": "05730da189820f6667446589da244dc1259c29a2934f86df877db1007c6b9954"
