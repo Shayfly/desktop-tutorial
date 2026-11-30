@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".env.example",
+ "deleted_sha256": "ab52da50e9d4d37b380099ea831df1386432183272a6e714842ccf79626655bc",
+ "reason": "Product change, owner 2026-11-30 (image model flux-schnell to flux-1.1-pro): the example's token comment and price line named FLUX.1 schnell and $0.003 per image; they name flux-1.1-pro and $0.04",
+ "pr": "none: branch claude/image-tier-up, no PR",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the example is what an operator copies, so it must show the model and price the code now defaults to"
+}
