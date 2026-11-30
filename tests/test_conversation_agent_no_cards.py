@@ -65,8 +65,19 @@ class NoCards(unittest.TestCase):
         after = self.briefs.latest('p').brief.fields.get(other)
         self.assertEqual(before, after)                         # an unasked question is never answered by "yes"
         answered = self.briefs.latest('p').brief.fields.get(d.BY_ID[asked[0]].field) or {}
-        if A.typed_choice(d.BY_ID[asked[0]], 'כן'):
+        if len(asked) == 1 and A.typed_choice(d.BY_ID[asked[0]], 'כן'):
             self.assertEqual(answered.get('source'), 'answer')   # the asked one is
+        elif len(asked) > 1:
+            # 2026-11-30 (review of #615): a bare yes to a LIST of questions belongs to no line of it -- it is asked again
+            self.assertNotEqual(answered.get('source'), 'answer')
+            # words that name an option DO answer the line they name (a fresh conversation, the same first message)
+            other = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10,
+                                           context=lambda p: {})
+            other.turn(project_id='p', account_id='a', message=REQUEST, lang='he')
+            mine = next(x for x in asked if x in TYPED)
+            other.turn(project_id='p', account_id='a', message=TYPED[mine], lang='he')
+            got = other.briefs.latest('p').brief.fields.get(d.BY_ID[mine].field) or {}
+            self.assertEqual(got.get('source'), 'answer')
 
     def test_words_that_name_no_option_or_two_set_nothing(self):
         q = d.BY_ID['personal_data']
