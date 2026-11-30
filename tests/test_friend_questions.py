@@ -408,6 +408,75 @@ class FailClosedOnTheOtherSensitiveLines(unittest.TestCase):
         self.assertEqual((briefs.latest('p').brief.fields.get('personal_data') or {}).get('source'), 'answer')
 
 
+class ModelProposesWhateverYouSay(RestatingModel):
+    """A model that proposes access_scope=internal_link quoting the customer's own message, whatever it is."""
+
+    def interpret(self, message, brief=None):
+        base = super().interpret(message, brief)
+        base.proposals.append(Proposal('access_scope', 'internal_link', 'high', message.strip(), 'model'))
+        return base
+
+
+class FourthReviewOfTheDirectPath(Chat):
+    """A bare yes or no sets a sensitive value directly ONLY when the one line shown is itself a yes/no question; a model's
+    proposal for a three-answer line (access, sign-in), or a line of a list, goes through the confirmation like the rest."""
+
+    def test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes(self):
+        for word in ('כן', 'לא', 'בטח', 'נכון', 'ודאי'):
+            with self.subTest(word):
+                self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()
+                self.sup = ConversationSupervisor(briefs=self.briefs, store=self.store, worker_interpreter=ModelProposesWhateverYouSay())
+                self.say(BRIEF)
+                self.say(NO_LOGIN)
+                self.say(IMAGES)                                            # the access line is now the only one left
+                self.assertEqual(self.asked(), ['access_scope'])
+                self.say(word)
+                self.assertNotEqual(self.field('access_scope')[1], 'answer')
+
+    def test_a_bare_answer_to_the_login_line_is_a_proposal_said_back(self):
+        from omni_prod.conversation.supervisor import ConversationSupervisor as S
+        login = d.BY_ID['login']
+        for word in ('כן', 'לא', 'בטח'):
+            direct, proposal = S._propose_sensitive({'login': 'simple'}, [login], word, 1)
+            self.assertEqual((direct, proposal), ({}, ('login', 'simple')), word)
+        direct, proposal = S._propose_sensitive({'personal_data': 'no'}, [d.BY_ID['personal_data']], 'לא', 1)
+        self.assertEqual((direct, proposal), ({'personal_data': 'no'}, None))   # a real yes/no question: explicit is enough
+        # ... but only a WHOLE yes or no: a sentence with a negator sets nothing and proposes nothing
+        direct, proposal = S._propose_sensitive({'personal_data': 'no'}, [d.BY_ID['personal_data']], 'לא, רק הטלפון שלי', 1)
+        self.assertEqual((direct, proposal), ({}, None))
+
+    def test_a_line_of_a_list_never_takes_a_bare_yes_even_when_the_others_are_not_choices(self):
+        from omni_prod.conversation.supervisor import ConversationSupervisor as S
+        pd = d.BY_ID['personal_data']
+        # personal details + the pictures' items: two lines shown, only one of them a choice question
+        self.assertEqual(A.read_answers([pd], 'לא', lines=2), {})
+        self.assertEqual(A.read_answers([pd], 'לא', lines=1), {'personal_data': 'no'})
+        direct, proposal = S._propose_sensitive({'personal_data': 'no'}, [pd], 'לא', 2)
+        self.assertEqual((direct, proposal), ({}, ('personal_data', 'no')))
+
+    def test_the_evidence_of_a_model_proposal_must_stand_in_the_message(self):
+        q = d.BY_ID['access_scope']
+        interp = type('I', (), {'proposals': [Proposal('access_scope', 'internal_link', 'high', 'כלי פנימי', 'model')]})()
+        self.assertEqual(A.model_choice(q, interp, 'זה כלי פנימי של העסק'), 'internal_link')
+        self.assertIsNone(A.model_choice(q, interp, 'כן'))
+
+    def test_a_yes_that_is_a_question_back_does_not_confirm(self):
+        for text in ('כן?', 'כן ?', 'נכון?', 'yes?'):
+            self.assertIsNone(A.explicit_yesno(text), text)
+        self.fresh_owner = True
+        self.say(BRIEF)
+        self.say(NO_LOGIN)
+        self.say(ACCESS_FINAL)
+        self.assertTrue((self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm'))
+        self.say('כן?')
+        self.assertNotEqual(self.field('access_scope')[1], 'answer')
+
+    def test_the_internal_tool_confirmation_says_that_people_details_are_kept(self):
+        for lang in ('he', 'en'):
+            text = A.confirm_question('access_scope', 'internal_link', lang)
+            self.assertTrue('פרטים של אנשים' in text or "People's details" in text, text)
+
+
 class OneYesOrNoClosesACheck(Chat):
     """The customer ANSWERED a question; the model keeps restating the request's old words (no new fact) -- that never
     reopens it. The model quoting the customer's NEW words is asked back once, as a yes/no question that means what it

@@ -279,6 +279,8 @@ _OWN_NEGATIONS = (r'(?:(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברו
 
 def explicit_yesno(text: str) -> str | None:
     """'yes' | 'no' | None: the WHOLE message is a yes or a no (a polite word may stand with it), nothing else."""
+    if '?' in (text or '') or '؟' in (text or ''):
+        return None                                  # "כן?" is a question back, not a yes (fourth review of #615)
     tokens = [t for t in re.sub(r'[^\w֐-׿\s]', ' ', (text or '').lower()).split() if t not in _POLITE]
     if not tokens:
         return None
@@ -313,8 +315,8 @@ CONFIRM = {
     'access_scope': {
         'add_login': ('רק לוודא: האתר פתוח לכולם לצפייה, הפניות מהטופס נשמרות, ורק אתם רואים אותן אחרי כניסה עם סיסמה. נכון? (כן / לא)',
                       'Just to check: the site is open to everyone to look at, the form inquiries are saved, and only you see them after signing in with a password. Right? (yes / no)'),
-        'internal_link': ('רק לוודא: זה כלי פנימי, הקישור נשאר אצלכם בלבד ואף אחד מבחוץ לא משתמש בו. נכון? (כן / לא)',
-                          'Just to check: this is an internal tool, the link stays with you only and nobody outside uses it. Right? (yes / no)'),
+        'internal_link': ('רק לוודא: זה כלי פנימי, הקישור נשאר אצלכם בלבד, ואף אחד מבחוץ לא משתמש בו. פרטים של אנשים כן נשמרים בו. נכון? (כן / לא)',
+                          'Just to check: this is an internal tool, the link stays with you only and nobody outside uses it. People\'s details are kept in it. Right? (yes / no)'),
         'no_personal': ('רק לוודא: האתר לא שומר שום פרטים של אנשים. נכון? (כן / לא)',
                         'Just to check: the site keeps no details of people at all. Right? (yes / no)')},
     'personal_data': {
@@ -396,7 +398,7 @@ def numbered_segments(text: str, lines: int = 0) -> dict[int, str]:
     return out
 
 
-def read_answers(questions, text: str) -> dict[str, str]:
+def read_answers(questions, text: str, lines: int | None = None) -> dict[str, str]:
     """{question id: value} for the questions this message answers, read in the customer's own words.
 
     * numbered ("1 ... 2 ..."): the n-th part answers the n-th question (a text question takes its words as they are);
@@ -428,7 +430,7 @@ def read_answers(questions, text: str) -> dict[str, str]:
     for q in questions:
         if q.id in out or getattr(q, 'kind', 'choice') != 'choice':
             continue
-        v = typed_choice(q, text, bare=(len(questions) == 1))
+        v = typed_choice(q, text, bare=(max(lines or 0, len(questions)) == 1))
         if v is not None:
             out[q.id] = v
     return out
@@ -485,11 +487,14 @@ def numbered_list(questions, lang: str, intro: str, help_: str = '') -> str:
     return '\n'.join([intro, *lines] + ([help_] if help_ else []))
 
 
-def model_choice(question, interp) -> str | None:
-    """The model's high-confidence proposal for this question's field, with an evidence quote from this message."""
+def model_choice(question, interp, message: str | None = None) -> str | None:
+    """The model's high-confidence proposal for this question's field, with an evidence quote from this message. With
+    `message` the quote must really stand in it (fourth review of #615: a made-up quote is no evidence)."""
     allowed = {o.value for o in getattr(question, 'options', ()) or ()}
     for p in getattr(interp, 'proposals', ()) or ():
         if p.field == question.field and p.confidence == 'high' and (p.evidence or '').strip() and p.value in allowed:
+            if message is not None and ' '.join(p.evidence.split()).lower() not in ' '.join(message.split()).lower():
+                continue
             return p.value
     return None
 

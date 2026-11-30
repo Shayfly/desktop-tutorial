@@ -16,7 +16,7 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_an_answer_inside_a_sentence_counts"
    ],
    "expect_failed": [
     "test_an_answer_inside_a_sentence_counts"
@@ -33,13 +33,22 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_access_question_is_answered_once_and_never_returns",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_pictures_list_is_read_after_a_confirmation_turn_too",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_an_answer_inside_a_sentence_counts",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_numbered_answers_close_both_lines_of_the_list",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_a_no_to_the_confirmation_asks_the_original_question_again",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_a_proposal_and_its_confirmation_are_the_only_extra_question",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_yes_that_is_a_question_back_does_not_confirm"
    ],
    "expect_failed": [
     "test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
     "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again",
     "test_a_no_to_the_confirmation_asks_the_original_question_again",
     "test_a_proposal_and_its_confirmation_are_the_only_extra_question",
+    "test_a_yes_that_is_a_question_back_does_not_confirm",
     "test_an_answer_inside_a_sentence_counts",
     "test_numbered_answers_close_both_lines_of_the_list",
     "test_the_access_question_is_answered_once_and_never_returns",
@@ -57,7 +66,8 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::OneYesOrNoClosesACheck::test_a_restatement_never_reopens_an_answer",
+    "tests/test_friend_questions.py::OneYesOrNoClosesACheck::test_the_check_is_yes_or_no_and_a_yes_closes_it_for_good"
    ],
    "expect_failed": [
     "test_a_restatement_never_reopens_an_answer",
@@ -75,7 +85,8 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::OneYesOrNoClosesACheck::test_the_check_is_yes_or_no_and_a_yes_closes_it_for_good",
+    "tests/test_friend_questions.py::TheLeadInBelongsToItsQuestion::test_a_yes_no_field_asks_its_own_question"
    ],
    "expect_failed": [
     "test_a_yes_no_field_asks_its_own_question",
@@ -93,7 +104,7 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheLeadInBelongsToItsQuestion::test_the_lead_in_is_said_only_over_its_own_question"
    ],
    "expect_failed": [
     "test_the_lead_in_is_said_only_over_its_own_question"
@@ -110,7 +121,11 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_every_open_question_that_blocks_the_build_is_in_one_numbered_message",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_numbered_answers_close_both_lines_of_the_list",
+    "tests/test_friend_questions.py::TheRealSupervisorAsksAgain::test_generic_assent_to_a_list_sets_nothing",
+    "tests/test_friend_questions.py::FailClosedOnTheOtherSensitiveLines::test_a_numbered_yes_or_no_is_a_proposal_said_back",
+    "tests/test_friend_questions.py::FailClosedOnTheOtherSensitiveLines::test_words_that_are_not_a_whole_yes_or_no_set_no_sensitive_line"
    ],
    "expect_failed": [
     "test_a_numbered_yes_or_no_is_a_proposal_said_back",
@@ -131,9 +146,12 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_pictures_list_is_read_after_a_confirmation_turn_too",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes"
    ],
    "expect_failed": [
+    "test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes",
     "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show",
     "test_the_pictures_list_is_read_after_a_confirmation_turn_too"
    ]
@@ -149,7 +167,9 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_access_question_is_answered_once_and_never_returns",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_safe_default_never_undoes_an_answer_the_customer_gave"
    ],
    "expect_failed": [
     "test_the_access_question_is_answered_once_and_never_returns",
@@ -168,7 +188,10 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_a_bare_yes_belongs_to_one_question_only",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_a_generic_assent_names_no_line_of_a_list",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_the_words_of_one_answer_are_mapped_to_the_right_questions",
+    "tests/test_friend_questions.py::FailClosedOnTheOtherSensitiveLines::test_a_numbered_yes_or_no_is_a_proposal_said_back"
    ],
    "expect_failed": [
     "test_a_bare_yes_belongs_to_one_question_only",
@@ -188,7 +211,8 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_every_open_question_that_blocks_the_build_is_in_one_numbered_message",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_numbered_answers_close_both_lines_of_the_list"
    ],
    "expect_failed": [
     "test_every_open_question_that_blocks_the_build_is_in_one_numbered_message",
@@ -206,7 +230,8 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_a_non_answer_is_asked_again_in_other_words_not_the_same_sentence",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_no_reply_repeats_and_no_internal_word_reaches_the_customer"
    ],
    "expect_failed": [
     "test_a_non_answer_is_asked_again_in_other_words_not_the_same_sentence",
@@ -224,8 +249,11 @@
     }
    ],
    "targets": [
-    "tests/test_customer_words.py",
-    "tests/test_friend_questions.py"
+    "tests/test_customer_words.py::TheCustomerText::test_no_other_customer_text_gains_a_platform_word",
+    "tests/test_customer_words.py::TheCustomerText::test_the_conversation_route_holds_no_platform_word",
+    "tests/test_customer_words.py::TheOwnersWordsOfTheFriendOrder::test_no_text_the_customer_reads_holds_them_in_either_language",
+    "tests/test_customer_words.py::TheOwnersWordsOfTheFriendOrder::test_the_route_scan_still_holds_zero",
+    "tests/test_friend_questions.py::TheLeadInBelongsToItsQuestion::test_the_texts_are_plain_words"
    ],
    "expect_failed": [
     "test_no_other_customer_text_gains_a_platform_word",
@@ -246,7 +274,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_words.py"
+    "tests/test_customer_words.py::TheOwnersWordsOfTheFriendOrder::test_the_words_are_in_the_dictionary_with_their_prefixes"
    ],
    "expect_failed": [
     "test_the_words_are_in_the_dictionary_with_their_prefixes"
@@ -263,7 +291,7 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::ThePrincipleIsInTheAgentsInstructions::test_the_agent_is_told_to_talk_like_a_friend_and_to_ask_in_one_list"
    ],
    "expect_failed": [
     "test_the_agent_is_told_to_talk_like_a_friend_and_to_ask_in_one_list"
@@ -280,7 +308,7 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again"
    ],
    "expect_failed": [
     "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again"
@@ -297,7 +325,10 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_access_question_is_answered_once_and_never_returns",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_an_answer_inside_a_sentence_counts",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes"
    ],
    "expect_failed": [
     "test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
@@ -312,16 +343,20 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "        v = typed_choice(q, text, bare=(len(questions) == 1))",
+     "old": "        v = typed_choice(q, text, bare=(max(lines or 0, len(questions)) == 1))",
      "new": "        v = typed_choice(q, text, bare=True)"
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_a_bare_yes_belongs_to_one_question_only",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_a_generic_assent_names_no_line_of_a_list",
+    "tests/test_friend_questions.py::TheRealSupervisorAsksAgain::test_generic_assent_to_a_list_sets_nothing",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_line_of_a_list_never_takes_a_bare_yes_even_when_the_others_are_not_choices"
    ],
    "expect_failed": [
     "test_a_bare_yes_belongs_to_one_question_only",
     "test_a_generic_assent_names_no_line_of_a_list",
+    "test_a_line_of_a_list_never_takes_a_bare_yes_even_when_the_others_are_not_choices",
     "test_generic_assent_to_a_list_sets_nothing"
    ]
   },
@@ -336,7 +371,7 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_a_safe_default_is_never_chosen_against_a_button_answer"
    ],
    "expect_failed": [
     "test_a_safe_default_is_never_chosen_against_a_button_answer"
@@ -353,7 +388,9 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_access_question_is_answered_once_and_never_returns",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_safe_default_never_undoes_an_answer_the_customer_gave"
    ],
    "expect_failed": [
     "test_the_access_question_is_answered_once_and_never_returns",
@@ -372,9 +409,11 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_pictures_list_is_read_after_a_confirmation_turn_too",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes"
    ],
    "expect_failed": [
+    "test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes",
     "test_the_pictures_list_is_read_after_a_confirmation_turn_too"
    ]
   },
@@ -389,7 +428,8 @@
     }
    ],
    "targets": [
-    "tests/test_picture_questions_answered.py"
+    "tests/test_picture_questions_answered.py::OnTheRealPath::test_no_answer_is_asked_twice_then_the_stated_default",
+    "tests/test_picture_questions_answered.py::AnUnrelatedReplyIsNotTheAnswer::test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again"
    ],
    "expect_failed": [
     "test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again",
@@ -407,7 +447,7 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again"
    ],
    "expect_failed": [
     "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again"
@@ -424,7 +464,12 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_access_question_is_answered_once_and_never_returns",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_pictures_list_is_read_after_a_confirmation_turn_too",
+    "tests/test_friend_questions.py::TheAccessAnswerAskedBackInTheRealSupervisor::test_a_negated_phrase_records_nothing_and_asks_again",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_a_no_to_the_confirmation_asks_the_original_question_again"
    ],
    "expect_failed": [
     "test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
@@ -446,7 +491,7 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again"
    ],
    "expect_failed": [
     "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again"
@@ -463,13 +508,30 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_access_question_is_answered_once_and_never_returns",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_pictures_list_is_read_after_a_confirmation_turn_too",
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_safe_default_never_undoes_an_answer_the_customer_gave",
+    "tests/test_friend_questions.py::FreeFormAnswersToTheList::test_numbered_answers_close_both_lines_of_the_list",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_a_no_to_the_confirmation_asks_the_original_question_again",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_a_proposal_and_its_confirmation_are_the_only_extra_question",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_no_phrasing_found_by_the_reviews_sets_the_access_value",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_only_a_whole_yes_confirms",
+    "tests/test_friend_questions.py::FailClosedOnTheOtherSensitiveLines::test_a_numbered_yes_or_no_is_a_proposal_said_back",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_bare_answer_to_the_login_line_is_a_proposal_said_back",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_line_of_a_list_never_takes_a_bare_yes_even_when_the_others_are_not_choices",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_yes_that_is_a_question_back_does_not_confirm"
    ],
    "expect_failed": [
+    "test_a_bare_answer_to_the_login_line_is_a_proposal_said_back",
     "test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
+    "test_a_line_of_a_list_never_takes_a_bare_yes_even_when_the_others_are_not_choices",
+    "test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes",
     "test_a_no_to_the_confirmation_asks_the_original_question_again",
     "test_a_numbered_yes_or_no_is_a_proposal_said_back",
     "test_a_proposal_and_its_confirmation_are_the_only_extra_question",
+    "test_a_yes_that_is_a_question_back_does_not_confirm",
     "test_no_phrasing_found_by_the_reviews_sets_the_access_value",
     "test_numbered_answers_close_both_lines_of_the_list",
     "test_only_a_whole_yes_confirms",
@@ -489,9 +551,11 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_no_phrasing_found_by_the_reviews_sets_the_access_value",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_bare_answer_to_the_login_line_is_a_proposal_said_back"
    ],
    "expect_failed": [
+    "test_a_bare_answer_to_the_login_line_is_a_proposal_said_back",
     "test_no_phrasing_found_by_the_reviews_sets_the_access_value"
    ]
   },
@@ -506,7 +570,7 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_only_a_whole_yes_confirms"
    ],
    "expect_failed": [
     "test_only_a_whole_yes_confirms"
@@ -523,9 +587,12 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::TheOwnersConversationReplay::test_the_pictures_list_is_read_after_a_confirmation_turn_too",
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_only_a_whole_yes_confirms",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_yes_that_is_a_question_back_does_not_confirm"
    ],
    "expect_failed": [
+    "test_a_yes_that_is_a_question_back_does_not_confirm",
     "test_only_a_whole_yes_confirms",
     "test_the_pictures_list_is_read_after_a_confirmation_turn_too"
    ]
@@ -541,9 +608,11 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::FailClosedForSensitiveValues::test_no_phrasing_found_by_the_reviews_sets_the_access_value",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes"
    ],
    "expect_failed": [
+    "test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes",
     "test_no_phrasing_found_by_the_reviews_sets_the_access_value"
    ]
   },
@@ -558,17 +627,114 @@
     }
    ],
    "targets": [
-    "tests/test_friend_questions.py"
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_bare_answer_to_the_login_line_is_a_proposal_said_back"
    ],
    "expect_failed": [
-    "test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
-    "test_a_no_to_the_confirmation_asks_the_original_question_again",
-    "test_a_proposal_and_its_confirmation_are_the_only_extra_question",
-    "test_no_phrasing_found_by_the_reviews_sets_the_access_value",
-    "test_numbered_answers_close_both_lines_of_the_list",
-    "test_only_a_whole_yes_confirms",
-    "test_the_access_question_is_answered_once_and_never_returns",
-    "test_the_pictures_list_is_read_after_a_confirmation_turn_too"
+    "test_a_bare_answer_to_the_login_line_is_a_proposal_said_back"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a bare yes sets a three-answer sensitive line (a model's proposal for access or sign-in) directly",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    and {o.value for o in d.BY_ID[qid].options} == {'yes', 'no'})",
+     "new": "                    and True)"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_bare_answer_to_the_login_line_is_a_proposal_said_back",
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes"
+   ],
+   "expect_failed": [
+    "test_a_bare_answer_to_the_login_line_is_a_proposal_said_back",
+    "test_a_model_proposal_for_the_access_line_is_not_set_by_a_bare_yes"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a list whose other line is not a choice question gives its bare yes to the one choice line",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            sole = (max(lines or 0, len(awaited)) == 1 and len(awaited) == 1",
+     "new": "            sole = (len(awaited) == 1"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_line_of_a_list_never_takes_a_bare_yes_even_when_the_others_are_not_choices"
+   ],
+   "expect_failed": [
+    "test_a_line_of_a_list_never_takes_a_bare_yes_even_when_the_others_are_not_choices"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "read_answers ignores how many lines were shown",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "bare=(max(lines or 0, len(questions)) == 1))",
+     "new": "bare=(len(questions) == 1))"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_line_of_a_list_never_takes_a_bare_yes_even_when_the_others_are_not_choices"
+   ],
+   "expect_failed": [
+    "test_a_line_of_a_list_never_takes_a_bare_yes_even_when_the_others_are_not_choices"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a model quote that is not in the message is evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "            if message is not None and ' '.join(p.evidence.split()).lower() not in ' '.join(message.split()).lower():\n                continue",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_the_evidence_of_a_model_proposal_must_stand_in_the_message"
+   ],
+   "expect_failed": [
+    "test_the_evidence_of_a_model_proposal_must_stand_in_the_message"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "\"כן?\" (a question back) confirms",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if '?' in (text or '') or '؟' in (text or ''):\n        return None",
+     "new": "    if False:\n        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_a_yes_that_is_a_question_back_does_not_confirm"
+   ],
+   "expect_failed": [
+    "test_a_yes_that_is_a_question_back_does_not_confirm"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the internal-tool confirmation does not say that people's details are kept",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "ואף אחד מבחוץ לא משתמש בו. פרטים של אנשים כן נשמרים בו. נכון? (כן / לא)'",
+     "new": "ואף אחד מבחוץ לא משתמש בו. נכון? (כן / לא)'"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::FourthReviewOfTheDirectPath::test_the_internal_tool_confirmation_says_that_people_details_are_kept"
+   ],
+   "expect_failed": [
+    "test_the_internal_tool_confirmation_says_that_people_details_are_kept"
    ]
   }
  ]

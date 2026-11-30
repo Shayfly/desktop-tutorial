@@ -1491,6 +1491,7 @@ class ConversationSupervisor:
                        and (d.BY_ID[qid].kind == 'choice' or len(ids) > 1)]
             confirm = self._pending_confirm(project_id)
             verdict = agent.explicit_yesno(message) if confirm else None
+            shown_lines = len(self._awaiting_ordered(project_id))     # every line the last message showed, any kind
             got = {}
             if confirm and verdict == 'yes':
                 got = {confirm['field']: confirm['value']}              # the customer said yes to the one question
@@ -1503,16 +1504,16 @@ class ConversationSupervisor:
             elif confirm and verdict == 'no':
                 pass                                                    # not that: the original question comes again
             else:
-                got = agent.read_answers(awaited, message)
+                got = agent.read_answers(awaited, message, lines=shown_lines)
                 for qid, value in agent.labelled_answers(message).items():    # "גישה: ..." answers it, asked or not
                     got.setdefault(qid, value)
                 for q in awaited:
                     if q.id not in got and q.kind == 'choice' and interp:
-                        value = agent.model_choice(q, interp)
+                        value = agent.model_choice(q, interp, message)
                         if value is not None:
                             got[q.id] = value
                 engaged = bool(got)
-                got, proposal = self._propose_sensitive(got, awaited, message)
+                got, proposal = self._propose_sensitive(got, awaited, message, shown_lines)
                 if proposal:
                     _PROPOSAL.set(proposal)
             if got:
@@ -2244,7 +2245,7 @@ class ConversationSupervisor:
         return c if isinstance(c, dict) and c.get('field') and c.get('value') else None
 
     @staticmethod
-    def _propose_sensitive(got: dict, awaited, message: str):
+    def _propose_sensitive(got: dict, awaited, message: str, lines: int | None = None):
         """(answers that may be set now, the ONE proposal to say back or None). A sensitive field is set directly only by an
         explicit yes or no to the single question that was asked; any other reading of free text is a proposal, made only
         when the sentence has no negator, and one at a time (the access question also decides personal details)."""
@@ -2255,7 +2256,10 @@ class ConversationSupervisor:
                 direct[qid] = value
                 continue
             text = agent.source_text(awaited, qid, message)
-            sole = len(awaited) == 1 and awaited[0].id == qid
+            # direct only for an explicit yes/no to the ONE line shown, when that line is itself a yes/no question: for a
+            # question with three answers a bare yes means nothing, whoever proposed the value (fourth review of #615)
+            sole = (max(lines or 0, len(awaited)) == 1 and len(awaited) == 1 and awaited[0].id == qid
+                    and {o.value for o in d.BY_ID[qid].options} == {'yes', 'no'})
             if sole and agent.explicit_yesno(text) is not None:
                 direct[qid] = value
             elif agent.may_propose(text):
