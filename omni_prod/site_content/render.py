@@ -171,6 +171,9 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     if sheet.images.get('hero'):
         hero['image'] = dict(sheet.images['hero'])
     c['hero'] = hero
+    credits = [dict(i['credit']) for k, i in sheet.images.items() if i.get('credit')]
+    if credits:                                  # Unsplash photos: "Photo by X on Unsplash", in the footer
+        c['photo_credits'] = credits
     if 'stats' in sec:
         c['stats'] = [(i['value'], _sub(i['label'], sheet)) for i in sec['stats']['items']]
         if sec['stats'].get('label'):

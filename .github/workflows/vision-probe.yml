@@ -26,6 +26,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           VENICE_API_KEY1: ${{ secrets.VENICE_API_KEY1 }}
           REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
           OMNI_DATABASE_URL: ${{ secrets.OMNI_DATABASE_URL }}
           OMNI_REDIS_URL: ${{ secrets.OMNI_REDIS_URL }}
         run: bash infra/worker-host/write-env.sh

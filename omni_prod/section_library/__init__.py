@@ -28,6 +28,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from .. import channels as CH
+from .. import photo_picker as PP
 from .. import typography as T
 from . import open_resources as OR
 
@@ -663,9 +664,10 @@ def footer(c: dict, rendered: list[str]) -> str:
     ui = c.get('channel_ui')                                  # warehouse 155: the icon row under the contact details
     icons = (f'<div class="channels-block">{CH.render(ui["items"], lang=ui["lang"], layout="row")}</div>'
              if ui is not None and ui['items'] else '')
+    credit = ''.join(f'<p class="photo-credit">{PP.credit_html(p)}</p>' for p in c.get('photo_credits') or ())
     return (f'<footer class="site-footer"><div class="wrap"><div><b>{e(c["name"])}</b>{tagline}</div>{nav}'
             f'<div><b>יצירת קשר</b>{"".join(f"<p>{r}</p>" for r in reach)}{icons}</div>'
-            f'<p class="legal">© {year}{e(c["name"])}{_legal_link(c)}</p></div></footer>')
+            f'{credit}<p class="legal">© {year}{e(c["name"])}{_legal_link(c)}</p></div></footer>')
 
 
 # ---- in-page windows (omni_prod/window_catalog.py) the library renders itself, deterministically ---------------------

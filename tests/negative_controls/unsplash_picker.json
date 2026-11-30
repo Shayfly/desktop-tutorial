@@ -1,0 +1,271 @@
+{
+ "pr": "unsplash-picker",
+ "sha256": [
+  "tests/test_unsplash_picker.py",
+  "omni_prod/photo_picker.py",
+  "omni_prod/providers/unsplash.py",
+  "omni_prod/rights_sources.json",
+  "omni_prod/secret_redaction.py",
+  "omni_prod/rights_sources.py",
+  "omni_prod/skill_units/gate.py",
+  "omni_prod/worker_tasks.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a search result is recorded as the customer's choice (the platform picks the first photo)",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_picker.py",
+     "old": "    return {'place': place, 'query': words, 'chosen': None, 'candidates': photos}\n",
+     "new": "    _photos(brief)[place] = {'status': 'chosen', **stored(photos[0], '')}  # NEGATIVE CONTROL\n    return {'place': place, 'query': words, 'chosen': None, 'candidates': photos}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_offering_candidates_chooses_and_records_nothing"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the footer drops the photographer credit",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    credit = ''.join(f'<p class=\"photo-credit\">{PP.credit_html(p)}</p>' for p in c.get('photo_credits') or ())\n",
+     "new": "    credit = ''  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_a_photographer_name_is_escaped",
+    "test_the_chosen_hero_is_hotlinked_and_credited_in_the_footer"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a chosen photo's download endpoint is not called",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_picker.py",
+     "old": "    client.track_download(photo)                      # a failure here records nothing: no choice without its tracking\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_download_tracking_records_no_choice",
+    "test_a_tap_makes_a_new_revision_with_the_photo_and_its_credit_in_the_approved_prompt",
+    "test_a_tap_reads_the_photo_tracks_the_download_and_only_then_records"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the client's repr prints the Access Key",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/unsplash.py",
+     "old": "        return f'<UnsplashClient configured={bool(self._key)}>'\n",
+     "new": "        return f'<UnsplashClient key={self._key}>'  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_key_is_in_no_output"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "requests are sent without spending the hourly budget",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/unsplash.py",
+     "old": "        self._budget.spend()                                  # the request is paid for before it goes out\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_a_counter_store_that_fails_closes_the_door",
+    "test_every_kind_of_request_spends_the_budget",
+    "test_request_46_is_refused_before_it_goes_out_and_the_hour_slides",
+    "test_two_instances_share_one_budget_through_the_counter_store"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the budget ceiling is raised to the demo limit and past it",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/unsplash.py",
+     "old": "HARD_CEILING = 49 ",
+     "new": "HARD_CEILING = 500 "
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_budget_is_under_fifty_and_a_bad_setting_raises"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the hotlink loses its ixid parameters",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/unsplash.py",
+     "old": "            'regular': _https_host(urls['regular'], PHOTO_HOST, 'urls.regular'),     # as returned: ixid kept\n",
+     "new": "            'regular': _https_host(urls['regular'], PHOTO_HOST, 'urls.regular').split('?')[0],  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_a_tap_reads_the_photo_tracks_the_download_and_only_then_records",
+    "test_the_chosen_hero_is_hotlinked_and_credited_in_the_footer",
+    "test_the_hotlink_is_the_regular_url_with_its_ixid_untouched",
+    "test_the_rights_gate_knows_the_chosen_address_and_no_other_address_of_the_photo_host"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a photo line typed in the customer's own request is read as a choice",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_picker.py",
+     "old": "    return (prompt or '')[blocks[-1].end():] if blocks else ''\n",
+     "new": "    return prompt or ''  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_a_line_the_customer_typed_in_their_own_request_is_not_a_choice"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the rights gate knows every address of the Unsplash photo host, not only the one the customer chose",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_sources.py",
+     "old": "    if match.get('approved_hotlinks') and _literal_part(ref)[0] in _APPROVED_HOTLINKS.get():\n",
+     "new": "    if match.get('approved_hotlinks') and _host(_literal_part(ref)[0]) == 'images.unsplash.com':  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py",
+    "tests/test_skill_gate_rights.py",
+    "tests/test_served_files_exclude_tests.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_takes_its_addresses_from_variables_has_its_constants_judged",
+    "test_a_script_that_puts_media_on_the_page_has_every_address_judged",
+    "test_a_stylesheet_a_script_file_and_a_fragment_constant",
+    "test_each_unit_falls_on_the_real_page_changed_in_one_place",
+    "test_every_way_a_page_carries_an_image",
+    "test_g5_still_fails_the_same_image_on_a_served_file",
+    "test_the_rights_gate_knows_the_chosen_address_and_no_other_address_of_the_photo_host"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "two instances each count their own hour (the shared counter store is bypassed)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/unsplash.py",
+     "old": "        self._limiter = limiter\n",
+     "new": "        from ..rate_limits import MemoryRateLimitStore, RateLimiter\n        limiter = RateLimiter(store_factory=lambda: MemoryRateLimitStore(), secret_factory=lambda: 's' * 32)  # NEGATIVE CONTROL\n        self._limiter = limiter\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_a_counter_store_that_fails_closes_the_door",
+    "test_two_instances_share_one_budget_through_the_counter_store"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the Unsplash secret is dropped from the worker env loop",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "REPLICATE_API_TOKEN UNSPLASH_ACCESS_KEY OMNI_DATABASE_URL",
+     "new": "REPLICATE_API_TOKEN OMNI_DATABASE_URL"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_secret_is_wired_into_every_workflow_that_writes_the_worker_env"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the shared redaction layer stops covering a Client-ID header",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "|negotiate|client-id)",
+     "new": "|negotiate)"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_key_is_in_no_output"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the G5 gate is not told which photos the customer chose",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_units/gate.py",
+     "old": "        with approved_hotlinks(getattr(self._core, 'approved_hotlinks', None)):\n",
+     "new": "        with approved_hotlinks(()):  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_rights_gate_knows_the_chosen_address_and_no_other_address_of_the_photo_host"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the worker does not tell the build which photos the customer chose",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        install_chosen_photos(engine, build_prompt)\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_tells_the_build_which_photos_the_customer_chose"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skill_units/gate.py",
+ "deleted_sha256": "198f1a12c0deeec7702d1532c44eec65916c20e89001ff6cfb332371fd117eb9",
+ "reason": "The G5 executor runs check() inside the approved_hotlinks context: the call line is re-indented, its arguments are unchanged.",
+ "pr": "none yet (branch claude/unsplash-picker)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It adds the Unsplash photo picker the owner approved in chat on 2026-11-30; the declared line only gains an indent or a name, nothing is removed from what it checks."
+}
