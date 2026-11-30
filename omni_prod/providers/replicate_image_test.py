@@ -149,9 +149,9 @@ class ReplicateImageTest:
     def _status(self, account_id, stage):
         record = self.journal.find(self.key(account_id))
         if record is None:
-            return {'status': 'NOT_STARTED', 'generation_verified': False}
+            return {'status': 'NOT_STARTED', 'generation_verified': False, 'maximum_usd': self._maximum_usd()}
         if not record.provider_task_id:
-            return {'status': 'UNKNOWN_SUBMISSION', 'generation_verified': False,
+            return {'status': 'UNKNOWN_SUBMISSION', 'generation_verified': False, 'maximum_usd': self._maximum_usd(),
                     'reason': 'Submission outcome unknown; automatic paid retry is disabled'}
         if self.store is not None:
             stage[0] = 'read_stored_image'
