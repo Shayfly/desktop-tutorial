@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/generated_images.py",
+ "deleted_sha256": "3e294a0cf038bd354cac11404de826797127b2ad7e3b54b83a11f0b14471dba0",
+ "reason": "The image check of install() on the merged branches: only the main picture blocks and a secondary one is checked and left out (icons-not-images), the import line names check_secondary, and the pictures first go through the one retry (image_retry; the owner 2026-11-30) before the check judges them; install() gains the retrier parameter and the docstring says so. The replaced lines are the same calls on the same pictures, now after the retry pass",
+ "pr": "claude/image-retry-icons",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a picture that does not match the request used to cost the customer the whole build; the owner approved one second try (2026-11-30), and the platform icons are now placed and checked by the platform instead of left to the model obeying text"
+}
