@@ -1,3 +1,22 @@
+# 2026-11-29 — Welcome screen on sign-in (Claude Code; branch `claude/welcome-on-signin`; owner's request of 2026-11-29)
+
+- **Owner request:** signing in must open on a welcome ("ברוך הבא, <first name>", "מה תרצה לבנות היום?", what we offer), and the work
+  starts from the chat there. Before: `loadProjects` opened the project in `localStorage['148ai_project']`, else the first one, and
+  showed its last chat.
+- **Implemented and verified locally (real Chromium):** `omni_prod/assets/app.js`: sign-in and reload select no project unless the
+  address carries `#project=<id>` (written by `selectProject`, cleared on sign-out); the "last project" is remembered nowhere
+  (the old key is removed on boot); earlier projects stay in the sidebar and open on click. The welcome shows the greeting, the
+  title (he, en, ar), the six examples of what is built and the scope line (games, phone apps, video and music are said to be not
+  available yet: nothing unsupported is offered). A build still queued or running is offered on the welcome as a link.
+- **Greeting name, honest limit:** `firstName()` reads `S.me.display_name` (first word). `/api/v28/me` carries no name today
+  (accounts hold e-mail only), so every account is greeted "ברוך הבא" until the user-profile work (migration 053, branch
+  `claude/user-profile`) exposes `display_name`. No name is guessed from the e-mail (control NC3). Verified with a mocked `/me`
+  that carries a name; **not** verified against a real account name.
+- **Evidence:** `node tests/welcome_on_signin_browser.cjs`: W1-W5 hold; W1, W3, W4, W5 fail with the old code put back.
+  `tests/test_welcome_on_signin.py` 10 passed; controls `tests/negative_controls/welcome_on_signin.json` 5/5 PASS.
+  Browser tests that relied on the auto-open now open their project by the explicit link (`phone_chat`, `direction_sketch`,
+  `feasibility_words`, `image_failure_words`, `shell_133`, `shot_fix`, `spec_card`, `test_modification_failure_screen`); all pass.
+  Not run locally: `platform_a11y_browser.cjs` (axe-core is not installed here); left to CI.
 # 2026-11-29 — CI cancels superseded PR runs (Claude Code; branch `claude/ci-cancel-superseded`, PR #612, not merged)
 
 - **Root cause:** 8 PR workflows had no concurrency block, so runs for old heads kept running; 7 cancelled unconditionally, so a push to main also cancelled the previous main run.
