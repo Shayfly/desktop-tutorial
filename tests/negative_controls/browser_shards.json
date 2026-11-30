@@ -3,7 +3,8 @@
  "sha256": [
   "tests/test_ci_browser_python.py",
   ".github/workflows/browser-python.yml",
-  "scripts/nc_browser_costs.json"
+  "scripts/nc_browser_costs.json",
+  "tests/test_browser_cost_table.py"
  ],
  "controls": [
   {
@@ -102,7 +103,7 @@
     }
    ],
    "targets": [
-    "tests/test_ci_browser_python.py"
+    "tests/test_browser_cost_table.py"
    ],
    "expect_failed": [
     "test_the_cost_table_cuts_section_library_into_three_shares_with_every_control_once"
