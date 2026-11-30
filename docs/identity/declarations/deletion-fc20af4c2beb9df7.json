@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "omni_prod/generated_images.py",
- "deleted_sha256": "6b9d71c339a8c52473ce7f3dfd538fc92e679e89e5a187ec58f33b992d24ef71",
- "reason": "describe() rewritten to try every icon term of a line (company/site/brand icon included) and skip a badge by its whole sentence; _ICON_TERMS gains the qualified icon words; install() splits the main picture from secondary ones (check_secondary); the replaced lines are the old single-term loop, the old term list and the old all-required-block selection",
+ "deleted_sha256": "6719962ac5eb9d8ee9bdbd717c486a8ef9a1794b29b75ddbb0b6f909f97829a9",
+ "reason": "describe() rewritten: terms are found as whole words, an icon word is never the subject of the logo (the owner: a plain icon is the logo kit's app icon), and install() splits the main picture from secondary ones (check_secondary); the replaced lines are the old single-term loop and the old all-required-block selection",
  "pr": "claude/icons-not-images",
  "author": "claude",
  "reviewer": "shai",

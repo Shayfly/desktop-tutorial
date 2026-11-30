@@ -749,6 +749,7 @@
     ],
     "removed": [],
     "changed": [
+      "omni_prod/build_checkpoint.py",
       "omni_prod/generated_images.py",
       "omni_prod/image_match.py",
       "omni_prod/media_pipeline.py",
@@ -757,18 +758,19 @@
     "data_changed": [
       "omni_prod/assets/app.js"
     ],
-    "reason": "Behaviour changed, on the build path and not behind a flag: (1) a small badge or UI icon in the customer's request (\"אייקון טבעוני\") is no longer planned as a generated product icon, and the code generator is told to draw it as an inline SVG with its label (badge_icons); (2) a generated picture that is not the main one (an icon, a picture of one item, a second take) and does not match the request is left out of the page and said so in the evidence, where it used to stop the build (image_match.check_secondary, generated_images.install); the main picture still blocks; (3) the evidence panel and the ready message name a left-out picture. The flag-off pipeline digest (the gates' own closure) is equal before and after, which is why this is a source-only entry and not a to_digest. Bound to the bytes of every changed path.",
+    "reason": "Behaviour changed, on the build path and not behind a flag: (1) a small badge or UI icon in the customer's request (\"אייקון טבעוני\") is no longer planned as a generated product icon, and the code generator is told to draw it as an inline SVG with its label (badge_icons); (2) a generated picture that is not the main one (an icon, a picture of one item, a second take) and does not match the request is left out of the page and said so in the evidence, where it used to stop the build (image_match.check_secondary, generated_images.install); the main picture still blocks; (3) the evidence panel and the ready message name a left-out picture; (4) a plain \"אייקון\" is no longer a generated picture: it is the logo kit's app icon, the build records where it comes from (icon_from_logo) and the code generator is told to use the logo for it (owner decision of 2026-11-30). The flag-off pipeline digest (the gates' own closure) is equal before and after, which is why this is a source-only entry and not a to_digest. Bound to the bytes of every changed path.",
     "author": "claude",
     "reviewer": "shai",
     "reviewed_at": "2026-11-30",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's own ice-cream build failed because a vegan badge was sent to the image generator and one vision mismatch on it stopped the whole build; the change draws badges as inline SVG and leaves a secondary picture out instead of failing the build. The behaviour DID change (see reason); only the gates' digest did not.",
     "content": {
       "omni_prod/assets/app.js": "1c4a6b92beb18016d5c49ac7fe3a84bba17cdad8b9118bcbd1baaacf6437cc92",
-      "omni_prod/badge_icons.py": "3f582308b75b591a866165c6d144ee9f6bc24208e9b12bf5e6fe9119cbbf1b76",
-      "omni_prod/generated_images.py": "397d3137d187ac04aa19244026284fddc52fa99bcbc47187c63471f4210b10ea",
-      "omni_prod/image_match.py": "a0bad8e11584d408ae1dd4e73587f6054cfb019fcbad64bd6025a93eb5de0f7f",
-      "omni_prod/media_pipeline.py": "f5c8e0f7883c2383869ce1893659320f007934d11fabfae6223e66ef2ca42881",
-      "omni_prod/worker_tasks.py": "98c6b2f7956173429bdcfda7b14c7e26bfa2e4e360c6386a063e789fa33c87b7"
+      "omni_prod/badge_icons.py": "bca2c252376d3d684fb2dffb2f7140fdc22600ea7b89a6e54dabe6e5febf2bfd",
+      "omni_prod/build_checkpoint.py": "cf3b3eb4ebe80e143abd89d16132cf82bef33b71aa0998cae99a7c4c520dc893",
+      "omni_prod/generated_images.py": "6fd155fd2756589c1c48ce77cb331c9bd2b13e78e4238e01b0b8f423eb6de3bf",
+      "omni_prod/image_match.py": "e884fb076a105222bd4294e55b6412abfc3a2571e41264b392d4bb10f648c0fa",
+      "omni_prod/media_pipeline.py": "a8014741438c3646e2aa503fe167d42e5ce4ce29fae22226767d6099f5fb0569",
+      "omni_prod/worker_tasks.py": "e88a3dc7cfa5283d1c6ce49af5ca246ed6949aa2287664fc88c87dde81f95818"
     }
   }
  ]
