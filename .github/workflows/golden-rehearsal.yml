@@ -5,9 +5,19 @@ name: Golden build rehearsal
 # writes, no project and no credit reservation. The model gateway budget
 # (OMNI_EXTERNAL_BUDGET_USD, default 0.50 here) bounds spend. Publishes the
 # outcome as annotations. Push trigger: registers the workflow once.
+#
+# 2026-11-29 (the owner: "no Sentry. Instead, an automatic self-test"): the job `nightly-selftest` below runs one real
+# build of the platform on the owner's account once a day (2026-11-30, see DECISIONS.md), no longer the rehearsal engine, for one build kind (the daily cap of $3 funds one; the kind rotates) derived from the output_profile registry, under a hard daily cap
+# (omni_prod/nightly_selftest.py). It is the one scheduled run; the dispatch of one prompt is unchanged.
 on:
+  schedule:
+    - cron: '23 1 * * *'                    # 01:23 UTC = 17:23/18:23 Pacific, outside 06:00-09:00 Pacific, off the hour
   workflow_dispatch:
     inputs:
+      nightly_selftest:
+        description: "Empty = rehearse the one prompt below; run = the nightly self-test (one real build, daily cap $3) now"
+        required: false
+        default: ""
       prompt:
         description: Product request
         required: true
@@ -45,8 +55,96 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  nightly-selftest:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly_selftest == 'run')
+    runs-on: [self-hosted, omni-worker]
+    timeout-minutes: 170                    # one build per night at $3: the wait for the build is at most 25 minutes, plus the ledger and the artifact
+    permissions:
+      contents: read
+      actions: read                         # reads today's nightly-selftest-result artifacts: the daily cap's ledger
+    steps:
+      # The persisted workspace of this runner (/home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial) holds
+      # the worker's gitignored .env, and `git clean -ffdx` of a checkout into it deletes it (db-identity.yml:28-29). So
+      # the module is checked out into a NESTED repository (path: selftest-src); checkout cleans only that one, never
+      # the workspace root. docker compose runs from the persisted workspace, exactly as the `rehearsal` job does.
+      - uses: actions/checkout@v5
+        with:
+          path: selftest-src
+          persist-credentials: false
+      # NOT named like the rehearsal's step: scripts/check_critical_path_freshness.py counts a green step called 'Rehearse one
+      # build' of this workflow as proof that the golden rehearsal path ran, and this job runs the platform's own
+      # build route, not the rehearsal (review of #594, 2026-11-30). tests/test_nightly_selftest_review.py pins it.
+      - name: Run the nightly self-test
+        timeout-minutes: 160
+        working-directory: ${{ github.workspace }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail                  # every exit code below is taken explicitly (&& rc=0 || rc=$?)
+          SRC="$GITHUB_WORKSPACE/selftest-src"                  # the nested checkout; the workspace root and its .env are never touched
+          STATE="$RUNNER_TEMP/selftest"; rm -rf "$STATE"; mkdir -p "$STATE"
+          # The python of the self-test (briefs, cap, results) is stdlib only: the host's, else the pinned slim image.
+          if command -v python3 >/dev/null; then PYRUN=(python3); else
+            PYRUN=(docker run --rm -e GITHUB_REPOSITORY -e GITHUB_TOKEN -v "$SRC:/w" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w /w python:3.11-slim python); fi
+          st() { ( cd "$SRC" && "${PYRUN[@]}" -m omni_prod.nightly_selftest "$@" ); }
+          st plan --state "$STATE" > "$STATE/plan.out" && prc=0 || prc=$?
+          cat "$STATE/plan.out"
+          if [ "$prc" -ne 0 ]; then echo "::error title=selftest::the plan failed; no build was started"; exit 1; fi
+          n=$(tail -n1 "$STATE/plan.out"); . "$STATE/limits.env"
+          overall=0
+          cd /home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial/infra/worker-host   # the worker's own compose and .env, as the rehearsal does
+          IMG=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q worker)") || { echo "::error title=selftest::the worker image could not be found; no build was started"; exit 1; }
+          # Free smoke checks first (no build; one cheap conversation turn): one mark and one Hebrew reason per check.
+          SANDBOX_HEALTH=$(docker compose exec -T worker python -c "import urllib.request;print(urllib.request.urlopen('http://sandbox-runner:8010/health',timeout=5).status)" 2>/dev/null) || SANDBOX_HEALTH=down
+          docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" >/dev/null 2>&1
+          timeout 600 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e SANDBOX_HEALTH="$SANDBOX_HEALTH" \
+            --name "selftest-smoke-${GITHUB_RUN_ID}" "$IMG" python -m omni_prod.nightly_selftest smoke 2>&1 \
+            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_SMOKE |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/smoke.out"
+          src=${PIPESTATUS[0]}
+          [ "$src" -eq 124 ] && docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" >/dev/null 2>&1      # timeout kills the client, not the container
+          st smoke-record --state "$STATE" --output "$STATE/smoke.out" --rc "$src" || overall=1
+          for i in $(seq 1 "$n"); do
+            kind=$(cat "$STATE/$i.kind")
+            st gate --state "$STATE" && grc=0 || grc=$?
+            if [ "$grc" -eq 4 ]; then break; fi                    # builds ran and the budget no longer covers another: planned, not a failure
+            if [ "$grc" -ne 0 ]; then overall=1; break; fi          # the cap with nothing built (3) or a ledger that cannot be read (1): stop spending
+            # The $3 cap must survive a run that dies mid-build (review of #594): the build's $2 goes into result.json BEFORE its
+            # container starts, `record` replaces it with the real cost, and the artifact upload below runs even then. If the
+            # entry cannot be written, nothing is spent.
+            st provisional --state "$STATE" --kind "$kind" --index "$i" --run-id "$GITHUB_RUN_ID" || { overall=1; break; }
+            docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
+            # The build is made INSIDE the platform, as the owner (the owner 2026-11-30: "1 תבנה את זה בתוך הפלטפורמה", "2 אני
+            # איתך"), the way postdeploy-checks.yml runs its paid stage: the worker image, its .env, the production database
+            # and queue; the running worker picks the build up. The token is issued inside the container by
+            # nightly_selftest.owner_token (owner account only, an hour at most) and is never in this log: only the
+            # NIGHTLY_BUILD payload and annotation lines pass the filter. OMNI_NIGHTLY_SELFTEST=1 is set on THIS container only (the owner 2026-11-30: his own
+            # builds have no limit, the limit applies to Claude's self-test builds): admission then quotes the build at the $2
+            # per-build cap and writes `nightly_selftest: true` into the quote. The long-running worker keeps its flag on, so the
+            # worker follows the quote (worker_tasks.quote_owner_unlimited): the $2 budget, the quoted capability ceiling and the
+            # worker's own call limit apply to this build, not the 25 and 400 of the owner's safety bounds. Nothing here changes
+            # any normal session of the owner, and no account is added to any exemption.
+            timeout "$BUILD_TIMEOUT_SECONDS" docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e OMNI_NIGHTLY_SELFTEST=1 \
+              --name "selftest-${GITHUB_RUN_ID}-$i" -e SELFTEST_REQUEST="$(cat "$STATE/$i.request")" -e SELFTEST_ANSWERS="$(cat "$STATE/$i.answers")" \
+              "$IMG" python -m omni_prod.nightly_selftest platform-build --kind "$kind" 2>&1 \
+              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_BUILD |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/$i.out"
+            rc=${PIPESTATUS[0]}
+            [ "$rc" -eq 124 ] && docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
+            st record --state "$STATE" --kind "$kind" --index "$i" --output "$STATE/$i.out" --rc "$rc" --run-id "$GITHUB_RUN_ID" || overall=1
+          done
+          st finish --state "$STATE" && frc=0 || frc=$?
+          [ "$frc" -ne 0 ] && overall=1
+          exit $overall
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: nightly-selftest-result-${{ github.run_id }}-${{ github.run_attempt }}   # unique per attempt: a re-run's spend reaches the ledger
+          path: ${{ runner.temp }}/selftest/result.json   # the one summary file the main session reads each morning
+          if-no-files-found: warn
+          retention-days: 30
+
   rehearsal:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.nightly_selftest == ''
     runs-on: [self-hosted, omni-worker]
     timeout-minutes: 30
     steps:
@@ -210,7 +308,7 @@ jobs:
   # still holds one build, of 2026-10-19. Nothing is pushed now; the job only reads.
   publish-taxonomy:
     needs: rehearsal
-    if: always() && github.event_name == 'workflow_dispatch'
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.nightly_selftest == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -273,9 +273,12 @@ def _m5_build_economics_quote(plan, *, credits: int, cost_inputs=None, with_comp
             internal_qa=funding == 'internal_qa')
 
     unlimited = False
+    nightly = False
     if founder:   # CEO 2026-11-08: founder test builds, paid by us, measured; never a customer price
         from .pricing import FOUNDER_SAFETY_BUILD_USD, founder_no_build_limit_enabled, m5_founder_build_budget
-        unlimited = founder_no_build_limit_enabled()
+        from .pricing import nightly_selftest_build
+        nightly = nightly_selftest_build()   # explicit: only the self-test container sets OMNI_NIGHTLY_SELFTEST=1
+        unlimited = founder_no_build_limit_enabled() and not nightly
         if unlimited:   # the owner 2026-11-26: no money limit on his builds; the safety bound only (pricing.py)
             provider_budget, budget_basis = FOUNDER_SAFETY_BUILD_USD, 'founder_safety_bound'
         else:
@@ -286,6 +289,8 @@ def _m5_build_economics_quote(plan, *, credits: int, cost_inputs=None, with_comp
                       'llm_class_cap_usd': str(class_cap), 'llm_budget_basis': budget_basis}
     if founder:
         components = {**components, 'founder_test': True}
+        if nightly:   # the owner 2026-11-30: the limit applies only to Claude's own self-test builds; the worker reads this
+            components = {**components, 'nightly_selftest': True}
     if unlimited:
         from .pricing import founder_safety_bounds
         components = {**components, 'founder_no_build_limit': True, 'safety_bounds': founder_safety_bounds()}

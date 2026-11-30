@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "db5ba9fcbf0f64745087f392789ded8bd561bcd9eafcdfc1053c2a3c6e11f014",
+ "reason": "Nightly self-test (#594, owner 2026-11-30): the two replaced lines (unlimited = founder_no_build_limit_enabled(); unlimited = False) gain an explicit nightly flag: unlimited stays the flag's value for every normal owner build and is False only when OMNI_NIGHTLY_SELFTEST=1, which only the self-test container sets",
+ "pr": "594",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it makes the self-test's $2 cap explicit and keyed on a marker only the self-test sets, so the owner's own builds keep their no-limit behaviour exactly (default off, tests on the real admission path)."
+}

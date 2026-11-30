@@ -1,0 +1,87 @@
+{
+  "schema": "omni_prod.selftest_briefs/1",
+  "version": 2,
+  "_about": "Nightly self-test briefs (DECISIONS.md, 2026-11-29). One fixed, realistic Hebrew customer request per build kind of omni_prod.output_profile (nightly_selftest.kinds()). A kind with no brief, or a brief for no kind, stops the run. Changing a brief changes what is measured: bump version.",
+  "briefs": {
+    "game": {
+      "request": "אני רוצה משחק זיכרון בדפדפן לילדים: לוח של 12 קלפים הפוכים, לחיצה על שני קלפים הופכת אותם, זוג תואם נשאר פתוח, ספירת מהלכים וכפתור משחק חדש. בלי התחברות.",
+      "answers": {
+        "content_only": "no",
+        "personal_data": "no",
+        "login": "none"
+      }
+    },
+    "web_app": {
+      "request": "אני מנהל מכון פילאטיס קטן ואני צריך מערכת לניהול שיעורים: טבלה של השיעורים השבועיים עם יום, שעה, מדריכה ומספר מקומות, טופס להוספת שיעור, ורשימת נרשמות לכל שיעור עם כפתור ביטול הרשמה. כשאין מקומות פנויים השיעור מסומן מלא. בלי התחברות משתמשים.",
+      "answers": {
+        "audience": "internal",
+        "personal_data": "yes",
+        "login": "none"
+      }
+    },
+    "website:business": {
+      "request": "אתר לפיצריה משפחתית ברחובות בשם \"פיצה סבתא רחל\": תפריט מלא בכמה עמודים (פיצות, פסטות, סלטים, קינוחים) עם מחירים, שעות פתיחה, כתובת, וכפתור הזמנה בוואטסאפ 052-1234567.",
+      "answers": {
+        "content_only": "yes",
+        "personal_data": "no",
+        "login": "none"
+      }
+    },
+    "website:portfolio": {
+      "request": "אתר תיק עבודות לצלמת חתונות בשם נועה לוי: גלריית תמונות לפי סוג אירוע, כמה מילים עליי, ודרך ליצור קשר. טלפון 054-7654321.",
+      "answers": {
+        "content_only": "yes",
+        "personal_data": "no",
+        "login": "none"
+      }
+    },
+    "website:event": {
+      "request": "אתר לכנס שנתי של מפתחי תוכנה בתל אביב ב-12 במרץ 2027: לוח זמנים של ההרצאות, הדוברים, מיקום האולם, ומחירי הכרטיסים.",
+      "answers": {
+        "content_only": "yes",
+        "personal_data": "no",
+        "login": "none"
+      }
+    },
+    "website:community": {
+      "request": "אתר לקהילת הרצים של הדר יוסף בחיפה: מי אנחנו, מפגשי הריצה השבועיים ושעותיהם, איך מצטרפים, ותמונות מהמפגשים האחרונים.",
+      "answers": {
+        "content_only": "yes",
+        "personal_data": "no",
+        "login": "none"
+      }
+    },
+    "website:documentation": {
+      "request": "אתר תיעוד למוצר תוכנה בשם \"סידור-קל\" לניהול משמרות: מדריך התחלה מהירה, הסבר על כל מסך, שאלות נפוצות, ותפריט צד שמאפשר לעבור בין הנושאים.",
+      "answers": {
+        "content_only": "yes",
+        "personal_data": "no",
+        "login": "none"
+      }
+    },
+    "website:product": {
+      "request": "דף מוצר לשעון חכם לילדים בשם \"טיקי\": התמונות של השעון, היתרונות העיקריים (מיקום, שיחות, עמיד במים), מפרט טכני, מחיר 399 שקל, וכפתור להזמנה.",
+      "answers": {
+        "content_only": "yes",
+        "personal_data": "no",
+        "login": "none"
+      }
+    },
+    "website:personal": {
+      "request": "עמוד אישי לדנה כהן, מתכננת אירועים מרמת גן: קצת על הרקע שלי, סוגי האירועים שאני מפיקה, המלצות מלקוחות, ודרך להתקשר אליי.",
+      "answers": {
+        "content_only": "yes",
+        "personal_data": "no",
+        "login": "none"
+      }
+    },
+    "website:landing": {
+      "request": "דף נחיתה לקורס אונליין \"אקסל למתחילים\" של 6 מפגשים: כותרת חזקה, מה לומדים בכל מפגש, למי זה מתאים, ושאלות נפוצות, וטופס השארת פרטים לקבלת שיחה.",
+      "answers": {
+        "content_only": "yes",
+        "personal_data": "no",
+        "login": "none"
+      }
+    }
+  }
+}

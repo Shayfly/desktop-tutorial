@@ -783,6 +783,19 @@ def bind_founder_change_request(gateway, request: dict) -> dict | None:
             **_bind_founder_calls(gateway)}
 
 
+def quote_owner_unlimited(request: dict) -> bool:
+    """The owner's no-limit rule (2026-11-26) for ONE build. The owner, 2026-11-30: "my user has no limit on builds at all
+    ... the limit applies only to you, in your builds". So the default is the rule as it always was (the worker flag and
+    the owner's account: normal sessions and games are unbounded). The one exception is a build the nightly self-test
+    admitted: its quote carries `nightly_selftest: True`, written by the admission only inside the self-test's container
+    (pricing.nightly_selftest_build). That build keeps its $2 per-build budget, the quoted capability ceiling and the
+    worker's own call limit, though the long-running worker's flag is on. Nothing else narrows it."""
+    from .pricing import founder_no_build_limit
+    enabled = founder_no_build_limit((request or {}).get('user_id'))
+    components = ((request or {}).get('economics_quote') or {}).get('components') or {}
+    return enabled and components.get('nightly_selftest') is not True
+
+
 def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
     """Fail closed before paid model calls; reuse the existing gateway budget.
 
@@ -797,8 +810,7 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
         raise PermissionError('model_budget_missing: legacy request has no authorized LLM budget')
     if not callable(getattr(gateway, 'bind_budget', None)):
         raise PermissionError('model_budget_unenforceable: gateway cannot bind authorization')
-    from .pricing import founder_no_build_limit
-    owner_unlimited = founder_no_build_limit(request.get('user_id'))   # an unknown flag value raises here, by name
+    owner_unlimited = quote_owner_unlimited(request)   # an unknown flag value raises here, by name
 
     try:
         reserved = Decimal(str(components['llm_maximum_usd']))
@@ -870,9 +882,9 @@ def capability_ceiling_for(request: dict) -> Decimal:
     capability slice (a price that moved between quote and run would block its images); up to the safety bound
     (pricing.FOUNDER_SAFETY_BUILD_USD) instead. Every other build keeps capability_authorization_ceiling exactly."""
     ceiling = capability_authorization_ceiling(request)
-    from .pricing import FOUNDER_SAFETY_BUILD_USD, founder_no_build_limit
+    from .pricing import FOUNDER_SAFETY_BUILD_USD
     components = (request.get('economics_quote') or {}).get('components') or {}
-    if components.get('founder_test') and founder_no_build_limit(request.get('user_id')):
+    if components.get('founder_test') and quote_owner_unlimited(request):
         return max(ceiling, FOUNDER_SAFETY_BUILD_USD)
     return ceiling
 
