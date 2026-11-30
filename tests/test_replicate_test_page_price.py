@@ -2,7 +2,6 @@
 default model costs $0.04 (13 times more). The price is the server's `maximum_usd`; the page carries no literal."""
 import json
 import re
-import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -57,7 +56,6 @@ class TheApiAlwaysStatesTheCeiling(unittest.TestCase):
         self.assertIsNone(out['maximum_usd'])
 
 
-@unittest.skipUnless(shutil.which('node'), 'node is required to execute replicate-test.js')
 class ThePageShowsWhatTheServerSays(unittest.TestCase):
     HARNESS = r"""
 const fs = require('fs');
