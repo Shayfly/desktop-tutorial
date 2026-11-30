@@ -17,6 +17,32 @@
   Browser tests that relied on the auto-open now open their project by the explicit link (`phone_chat`, `direction_sketch`,
   `feasibility_words`, `image_failure_words`, `shell_133`, `shot_fix`, `spec_card`, `test_modification_failure_screen`); all pass.
   Not run locally: `platform_a11y_browser.cjs` (axe-core is not installed here); left to CI.
+# 2026-11-29 — Games for the owner in production: fixed owner id, worker flag, the game played in the sandbox's browser (Claude Code; follow-up of #570 merged as db094de; branch `claude/games-owner-prod`)
+
+The owner's goal: he builds games in production, nobody else yet. Four gaps from the pre-merge review of #570:
+
+1. **`owner` mode read an operator list.** `feature_flags.output_rollout` used `pricing.m5_founder_account`, which reads `OMNI_FOUNDER_ACCOUNT_IDS`; an operator value
+   there would have widened `owner` to another account. It now uses the hard-coded `pricing.owner_account` (`OWNER_ACCOUNT_ID`, the same function that bounds his build money
+   limits). `tests/test_game_owner_id.py` (4 tests); control `game_owner_id` NC1. `game2d` NC11 follows the new text (same mutation, same expected tests).
+2. **The worker did not carry the flag.** `infra/worker-host/write-env.sh` writes `OMNI_OUTPUT_GAME=owner` unless WORKER_ENV(_OVERRIDES) sets it (same pattern as `OMNI_BUILD_INCIDENTS=record`),
+   writes NO `OMNI_GAME_ART` (unset = deterministic art, no model call, no spend); the worker service in `docker-compose.yml` passes `OMNI_OUTPUT_GAME` (default off) and
+   `OMNI_GAME_ART` (default procedural). `tests/test_game_worker_host.py` (4 tests; it runs the real script and resolves the compose defaults against its output); controls `game_worker_host` NC2-NC6.
+   Not done, on purpose: `OMNI_GAME_ART=provider`, and `all`.
+3. **The worker host has no browser; the game probe plays in Chromium.** The site's browser probe runs in the sandbox runner's `browser` profile (image `omni-browser-sandbox`, built by
+   the compose `browser-sandbox-image` service; `BrowserFlowExecutor` -> `staged_script` -> `RemoteSandboxRepositoryExecutor._run(..., profile='browser')`). The game probe now takes the same road:
+   `GameProbeExecutor(sandbox=...)` stages `game_kit/probe.py`'s OWN source plus a main (`probe.sandbox_script()`; not a copy) with the assembled page, `game.json` and the images, runs it
+   in the browser profile, reads one `OMNI_GAME_PROBE` line, retries as the site path does (`PROBE_ATTEMPTS`), and treats no result / a non-zero exit / an unreachable runner as `NOT_RUN`, a failure, never a pass.
+   `worker_tasks.game_engine_for` hands it `remote_sandbox.remote_executor_from_env()` (`OMNI_SANDBOX_RUNNER_URL`, already set on the worker). No new infrastructure: the image already has Chromium and
+   Playwright. `tests/test_game_probe_sandbox.py` (9 tests: the real request policy accepts the request, profile `browser`, one-line argv, no `from __future__` after the prelude, result reading, NOT_RUN paths, the worker wiring);
+   `tests/test_game_kit.py::TheGameIsPlayedInTheBrowserSandbox` runs the staged script for real in Chromium (a game with art plays to its end; a game whose keys do nothing is failed with the probe's own `input_ignored`);
+   controls `game_probe_sandbox` NC7-NC10 and `game_kit` NC14, NC15 (browser). `game2d` NC (art served over HTTP) follows `probe_html` now delegating to `probe_dir`.
+   **NOT verified on the real worker host**: the runner there has never been asked to run this script; the first owner game build is the proof (see "What is open").
+4. **A game build's model calls are bounded.** `tests/test_game_build_bounds.py` (4 tests) uses the real `RoutedModelGateway` bound by the real `bind_model_budget_to_reservation`: a never-passing probe stops at the
+   per-build call cap (3 calls, `external call limit exceeded`) and at the reserved budget (`external model budget exceeded`); the owner's build carries the safety bounds ($25, 400 calls); controls `game_build_bounds` NC11-NC13.
+
+**API side (Vercel), not changed here:** admission (`investor_app` + the conversation) reads `OMNI_OUTPUT_GAME` from the Vercel project's environment; for the owner's games it must be `owner` (Production scope), the same value as the worker. Without it the conversation answers a game request with "not yet" and nothing reaches the worker.
+
+**What is open:** the full suite (main vs branch, CLAUDE.md section 2 rule 8) is the main session's run; the browser tests ran locally only; CI on the exact SHA; a real game build by the owner after the worker is redeployed (`[release]`), whose `game_probe` line in the build evidence is the live proof of item 3.
 # 2026-11-29 — CI cancels superseded PR runs (Claude Code; branch `claude/ci-cancel-superseded`, PR #612, not merged)
 
 - **Root cause:** 8 PR workflows had no concurrency block, so runs for old heads kept running; 7 cancelled unconditionally, so a push to main also cancelled the previous main run.

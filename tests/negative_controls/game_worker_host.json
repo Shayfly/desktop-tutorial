@@ -1,0 +1,97 @@
+{
+ "pr": "game-worker-host",
+ "sha256": [
+  "tests/test_game_worker_host.py"
+ ],
+ "controls": [
+  {
+   "id": "NC2",
+   "what": "write-env.sh no longer defaults OMNI_OUTPUT_GAME to owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_OUTPUT_GAME=.' .env || echo \"OMNI_OUTPUT_GAME=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_defaults_the_game_flag_to_owner_and_leaves_art_unset",
+    "test_the_value_the_worker_ends_up_with_is_owner_and_procedural"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "write-env.sh overwrites an explicit OMNI_OUTPUT_GAME with owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_OUTPUT_GAME=.' .env || echo \"OMNI_OUTPUT_GAME=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_OUTPUT_GAME=/d' .env; echo \"OMNI_OUTPUT_GAME=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_an_explicit_value_from_the_operator_is_kept"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "write-env.sh turns provider art on by default (spend)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_OUTPUT_GAME=.' .env || echo \"OMNI_OUTPUT_GAME=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_OUTPUT_GAME=.' .env || echo \"OMNI_OUTPUT_GAME=owner\" >> .env\necho \"OMNI_GAME_ART=provider\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_defaults_the_game_flag_to_owner_and_leaves_art_unset",
+    "test_the_value_the_worker_ends_up_with_is_owner_and_procedural"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the worker service does not pass OMNI_OUTPUT_GAME on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/docker-compose.yml",
+     "old": "      OMNI_OUTPUT_GAME: ${OMNI_OUTPUT_GAME:-off}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_service_passes_both_variables_and_defaults_to_no_widening",
+    "test_the_value_the_worker_ends_up_with_is_owner_and_procedural"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the worker service defaults the game art to the provider",
+   "mutations": [
+    {
+     "file": "infra/worker-host/docker-compose.yml",
+     "old": "${OMNI_GAME_ART:-procedural}",
+     "new": "${OMNI_GAME_ART:-provider}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_service_passes_both_variables_and_defaults_to_no_widening",
+    "test_the_value_the_worker_ends_up_with_is_owner_and_procedural"
+   ]
+  }
+ ]
+}
