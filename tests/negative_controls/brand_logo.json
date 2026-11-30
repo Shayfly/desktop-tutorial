@@ -143,8 +143,8 @@
    "mutations": [
     {
      "file": "omni_prod/brand_logo/palette.py",
-     "old": "Design: style {style}; primary colour {p['primary']}; palette {p['primary']}, \"",
-     "new": "Design: style {style}; primary colour {p['accent']}; palette {p['accent']}, \""
+     "old": "primary colour {p['primary']}; palette {p['primary']}, {p['accent']}",
+     "new": "primary colour {p['accent']}; palette {p['accent']}, {p['accent']}"
     }
    ],
    "expect_failed": [
