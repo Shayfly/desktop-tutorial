@@ -64,6 +64,86 @@ class LoopLiteralsAllowed(unittest.TestCase):
         self.assertFalse(judge(OLD, NEW.replace('assert s not in t', 'assert s not in t or True'), FACTS).allowed)
 
 
+def _loop(*lits, body=BODY, var='s'):
+    return HEAD + f'    for {var} in (' + ', '.join(lits) + '):\n' + body
+
+
+class StrictLoopRules(unittest.TestCase):
+    """Review of #617 (the owner: strict). A loop edit may not make the check vacuous, hide a word the customer used,
+    or thin the check out."""
+    WIDE = _loop('"a1"', '"b2"', '"c3"', '"d4"')
+
+    def test_an_empty_or_whitespace_literal_added_is_refused(self):
+        for lit in ('""', "''", '"   "', '" "'):
+            v = judge(OLD, _loop('"מבצע"', '"משלוח חינם"', '"פרס"', lit), FACTS)
+            self.assertFalse(v.allowed, lit)
+            self.assertIn('empty literal', v.reason)
+
+    def test_an_empty_literal_removed_is_refused(self):
+        was = _loop('"פרס"', '""', '"משלוח חינם"')
+        v = judge(was, _loop('"פרס"', '"משלוח חינם"'), FACTS)
+        self.assertFalse(v.allowed)
+        self.assertIn('empty literal', v.reason)
+
+    def test_removing_a_literal_the_customer_wrote_is_refused(self):
+        was = _loop('"שיפון"', '"מבצע"', '"משלוח חינם"')
+        v = judge(was, _loop('"מבצע"', '"משלוח חינם"'), FACTS)
+        self.assertFalse(v.allowed)
+        self.assertIn("customer's own words", v.reason)
+        self.assertTrue(judge(was, _loop('"שיפון"', '"משלוח חינם"'), FACTS).allowed)      # another literal: allowed
+
+    def test_a_literal_that_is_only_part_of_a_word_of_the_customer_may_go(self):
+        facts = customer_facts('פרסום באינטרנט ומחמצת')
+        self.assertTrue(judge(OLD, NEW, facts).allowed)
+
+    def test_a_tuple_that_shrinks_by_more_than_half_is_refused(self):
+        v = judge(self.WIDE, _loop('"a1"'), FACTS)
+        self.assertFalse(v.allowed)
+        self.assertIn('shrank', v.reason)
+        self.assertTrue(judge(self.WIDE, _loop('"a1"', '"b2"'), FACTS).allowed)          # exactly half: allowed
+
+    def test_a_duplicate_literal_is_refused(self):
+        v = judge(self.WIDE, _loop('"a1"', '"b2"', '"c3"', '"c3"'), FACTS)
+        self.assertFalse(v.allowed)
+        self.assertIn('duplicate', v.reason)
+        self.assertFalse(judge(OLD, OLD.replace('"פרס"', '"מבצע"'), FACTS).allowed)     # one value twice
+        # a duplicate that was already there is not "introduced"
+        dup = _loop('"a1"', '"a1"', '"b2"')
+        self.assertTrue(judge(dup, _loop('"a1"', '"a1"', '"c3"'), FACTS).allowed)
+
+    def test_the_single_assert_path_refuses_an_empty_literal(self):
+        one = HEAD + '    assert "פרס" not in t\n'
+        for lit in ('""', '" "', "''"):
+            v = judge(one, one.replace('"פרס"', lit), FACTS)
+            self.assertFalse(v.allowed, lit)
+            self.assertIn('empty literal', v.reason)
+        self.assertTrue(judge(one, one.replace('"פרס"', '"מבצע"'), FACTS).allowed)
+
+    def test_a_tuple_written_over_several_lines_is_read_like_one(self):
+        def wrapped(*lits, close='):'):
+            return HEAD + '    for s in (\n' + ''.join(f'        {x},\n' for x in lits) + '    ' + close + '\n' + BODY
+        was = wrapped('"פרס"', '"מבצע"', '"משלוח חינם"')
+        self.assertTrue(judge(was, wrapped('"מבצע"', '"משלוח חינם"'), FACTS).allowed)
+        self.assertTrue(judge(was, wrapped('"פרס"', '"מבצע"', '"משלוח חינם"', '"קופון"'), FACTS).allowed)
+        self.assertFalse(judge(was, wrapped(), FACTS).allowed)                                 # emptied
+        self.assertFalse(judge(was, wrapped('"פרס"', '"מבצע"', '""'), FACTS).allowed)           # empty literal added
+        self.assertFalse(judge(was, wrapped('"פרס"', '"מבצע"', 'str()'), FACTS).allowed)        # not literals
+        self.assertFalse(judge(was, wrapped('"מבצע"', '"משלוח חינם"').replace('s not in t', 's in t'), FACTS).allowed)
+
+    def test_two_different_loops_each_fixed_once_do_not_escalate_but_the_same_loop_twice_does(self):
+        from omni_prod.test_edit_guard import TestEditLedger
+        two = HEAD + '    for s in ("a1", "b2"):\n' + BODY + '    for s in ("c3", "d4"):\n' + BODY
+        first = two.replace('("a1", "b2")', '("a1", "b2", "e5")')
+        second = first.replace('("c3", "d4")', '("c3", "d4", "f6")')
+        ledger = TestEditLedger(frozenset({'tests/test_x.py'}), FACTS)
+        ledger.review({'tests/test_x.py': two}, {'tests/test_x.py': first})
+        ledger.review({'tests/test_x.py': first}, {'tests/test_x.py': second})
+        self.assertEqual(ledger.escalate, '')
+        self.assertEqual(len(ledger.counted), 2)
+        ledger.review({'tests/test_x.py': second}, {'tests/test_x.py': second.replace('"e5"', '"g7"')})
+        self.assertIn('fixed twice', ledger.escalate)
+
+
 SPEC = ProductSpec(title='Bakery', summary='a bakery site', stack=('python',),
                    requirements=(Requirement('R1', 'the page'),),
                    acceptance=(AcceptanceCriterion('A1', 'R1', 'opens'),))

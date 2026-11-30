@@ -10,7 +10,11 @@ normalised; the repairer was told never to touch tests, so three rounds burned. 
 2b. (2026-11-30, bld_c64120ec) One more allowed edit: a `for X in (<literals only>):` line that feeds asserts may gain or
    lose literals, when the loop body is untouched and still asserts on X, the tuple keeps at least one literal, and no
    literal is a customer fact. An emptied tuple, a tuple that is no longer literals, another loop variable, or a loop
-   whose asserts are gone is refused as before.
+   whose asserts are gone is refused as before. Strict (the owner, review of #617): also refused are an empty or
+   whitespace-only literal added or removed (`""` is inside every text, so `assert s not in t` could never fail), a
+   literal removed that the customer's own words contain verbatim, a tuple that shrinks by more than half, and a tuple
+   that gains a duplicate. A tuple written over several lines (black) is read as one line. The same empty-literal
+   refusal holds for the single-literal assert edit (`assert "" in t`).
 3. Every allowed edit is counted in the build report (`test_edits`).
 4. The same expected value fixed twice in one build escalates: the loop stops (`test_value_fixed_twice`).
 
@@ -40,6 +44,7 @@ class CustomerFacts:
     hours: set = field(default_factory=set)        # HH:MM, zero-padded
     prices: set = field(default_factory=set)       # digits only
     streets: set = field(default_factory=set)      # street-name words (3+ letters)
+    text: str = ''                                 # the customer's own words (request + approved brief), casefolded
 
     def found_in(self, line: str) -> str:
         """The kind of customer fact `line` carries, or ''."""
@@ -64,7 +69,7 @@ def _pad(h: str) -> str:
 def customer_facts(text: str) -> CustomerFacts:
     """The facts the customer gave, from the request and the approved brief they confirmed."""
     text = text or ''
-    facts = CustomerFacts()
+    facts = CustomerFacts(text=text.casefold())
     for m in _PHONE_DIGITS.finditer(text):
         d = re.sub(r'\D', '', m.group(0))
         if d.startswith('972'):
@@ -82,6 +87,66 @@ def customer_facts(text: str) -> CustomerFacts:
 
 
 _FOR_LITERALS = re.compile(r'^(\s*)for\s+(\w+)\s+in\s+([(\[])(.*)([)\]])\s*:\s*(?:#.*)?$')
+
+
+_FOR_OPEN = re.compile(r'^\s*for\s+\w+\s+in\s+[(\[]\s*$')
+_FOR_CLOSE = re.compile(r'^\s*[)\]]\s*:\s*(?:#.*)?$')
+_QUOTED = re.compile(r"""^[rbuf]{0,2}(\"\"\"|'''|"|')([\s\S]*)\1$""", re.I)
+MAX_TUPLE_LINES = 80
+
+
+def _collapse(text: str) -> list:
+    """The lines of `text`, where a `for X in (` ... `):` written over several lines (black) is ONE line, so a literal
+    added or removed inside it is read like one on a single-line tuple. No closing line within MAX_TUPLE_LINES: untouched."""
+    lines = text.splitlines()
+    out, i = [], 0
+    while i < len(lines):
+        if _FOR_OPEN.match(lines[i]):
+            for j in range(i + 1, min(len(lines), i + 1 + MAX_TUPLE_LINES)):
+                if _FOR_CLOSE.match(lines[j]):
+                    inner = ' '.join(x.strip() for x in lines[i + 1:j])
+                    out.append(lines[i].rstrip() + inner + lines[j].strip())
+                    i = j + 1
+                    break
+            else:
+                out.append(lines[i])
+                i += 1
+            continue
+        out.append(lines[i])
+        i += 1
+    return out
+
+
+def _value(literal: str) -> str:
+    """A string literal as the text it stands for (`'x'`, `b"x"` -> `x`); a number is itself."""
+    m = _QUOTED.match(literal)
+    return m.group(2) if m else literal
+
+
+def _blank(literal: str) -> bool:
+    return bool(_QUOTED.match(literal)) and not _value(literal).strip()
+
+
+def _said_by_customer(literal: str, facts: CustomerFacts) -> bool:
+    v = _value(literal).strip().casefold()
+    return bool(v) and bool(facts.text) and re.search(rf'(?<!\w){re.escape(v)}(?!\w)', facts.text) is not None
+
+
+def _tuple_refusal(old: tuple, new: tuple, facts: CustomerFacts) -> str:
+    """Why changing a loop's literals from `old` to `new` is refused (strict), or ''."""
+    removed = [x for x in old if x not in new]
+    added = [x for x in new if x not in old]
+    if any(_blank(x) for x in removed + added):
+        return 'an empty literal was added or removed: "" is inside every text, so the check could never fail'
+    said = next((x for x in removed if _said_by_customer(x, facts)), None)
+    if said is not None:
+        return (f"the literal {said} was removed, and the customer's own words contain it: the page must not show it, "
+                'the test must not stop checking it')
+    if len(new) * 2 < len(old):
+        return f'the tuple shrank from {len(old)} to {len(new)} literals: more than half of what it checked is gone'
+    if len(new) - len(set(new)) > len(old) - len(set(old)):
+        return 'the tuple gained a duplicate literal'
+    return ''
 
 
 def _loop_literals(line: str):
@@ -126,7 +191,7 @@ class Verdict:
 
 def judge(old: str, new: str, facts: CustomerFacts) -> Verdict:
     """May the repairer turn test file `old` into `new`?"""
-    a, b = old.splitlines(), new.splitlines()
+    a, b = _collapse(old), _collapse(new)
     edits = []
     for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes():
         if tag == 'equal':
@@ -145,7 +210,13 @@ def judge(old: str, new: str, facts: CustomerFacts) -> Verdict:
                 fact = facts.found_in(x) or facts.found_in(y)
                 if fact:
                     return Verdict(False, f'the loop checks the customer\'s {fact}; the code must show it as given')
-                edits.append((f'for {lx[1]} in (...)', lx[2], ly[2]))
+                why = _tuple_refusal(lx[2], ly[2], facts)
+                if why:
+                    return Verdict(False, f'{why}: {x.strip()[:80]}')
+                # one key per loop of the file (its place among the literal loops), so two different loops fixed once
+                # each are not "the same value twice"
+                nth = sum(1 for line in b[:j1 + k] if _loop_literals(line))
+                edits.append((f'for {lx[1]} in (...) #{nth}', lx[2], ly[2]))
                 continue
             if not _ASSERTS.match(x):
                 return Verdict(False, f'a non-assert line changed: {x.strip()[:80]}')
@@ -154,6 +225,8 @@ def judge(old: str, new: str, facts: CustomerFacts) -> Verdict:
             kind = facts.found_in(x)
             if kind:
                 return Verdict(False, f'the assert checks the customer\'s {kind}; the code must show it as given')
+            if any(p != q and _blank(q) for p, q in zip(_literals(x), _literals(y))):
+                return Verdict(False, f'the assert now checks an empty literal, which is inside every text: {x.strip()[:80]}')
             edits.append((_skeleton(x), _literals(x), _literals(y)))
     return Verdict(True, 'expected value only', tuple(edits))
 

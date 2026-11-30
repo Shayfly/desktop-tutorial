@@ -15,10 +15,18 @@
     "tests/test_repair_test_deadend.py"
    ],
    "expect_failed": [
+    "test_a_duplicate_literal_is_refused",
+    "test_a_literal_that_is_only_part_of_a_word_of_the_customer_may_go",
     "test_a_loop_edit_that_is_allowed_passes_the_build",
     "test_a_refused_only_change_is_not_reported_as_unchanged",
+    "test_a_tuple_that_shrinks_by_more_than_half_is_refused",
+    "test_a_tuple_written_over_several_lines_is_read_like_one",
     "test_adding_a_literal_is_allowed",
-    "test_removing_a_literal_that_matches_inside_another_word_is_allowed_and_counted"
+    "test_an_empty_literal_removed_is_refused",
+    "test_an_empty_or_whitespace_literal_added_is_refused",
+    "test_removing_a_literal_that_matches_inside_another_word_is_allowed_and_counted",
+    "test_removing_a_literal_the_customer_wrote_is_refused",
+    "test_two_different_loops_each_fixed_once_do_not_escalate_but_the_same_loop_twice_does"
    ]
   },
   {
@@ -29,6 +37,11 @@
      "file": "omni_prod/test_edit_guard.py",
      "old": "                if not ly[2]:",
      "new": "                if False:"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if len(new) * 2 < len(old):",
+     "new": "    if False:"
     }
    ],
    "targets": [
@@ -36,6 +49,8 @@
    ],
    "expect_failed": [
     "test_a_refused_only_change_is_not_reported_as_unchanged",
+    "test_a_tuple_that_shrinks_by_more_than_half_is_refused",
+    "test_a_tuple_written_over_several_lines_is_read_like_one",
     "test_emptying_the_tuple_is_refused"
    ]
   },
@@ -47,13 +62,20 @@
      "file": "omni_prod/test_edit_guard.py",
      "old": "    if re.sub(r'[\\s,]', '', rest):",
      "new": "    if False:"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if len(new) * 2 < len(old):",
+     "new": "    if False:"
     }
    ],
    "targets": [
     "tests/test_repair_test_deadend.py"
    ],
    "expect_failed": [
-    "test_a_tuple_that_is_no_longer_literals_is_refused"
+    "test_a_tuple_that_is_no_longer_literals_is_refused",
+    "test_a_tuple_that_shrinks_by_more_than_half_is_refused",
+    "test_a_tuple_written_over_several_lines_is_read_like_one"
    ]
   },
   {
@@ -81,13 +103,19 @@
      "file": "omni_prod/test_edit_guard.py",
      "old": "                fact = facts.found_in(x) or facts.found_in(y)",
      "new": "                fact = ''"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    said = next((x for x in removed if _said_by_customer(x, facts)), None)",
+     "new": "    said = None"
     }
    ],
    "targets": [
     "tests/test_repair_test_deadend.py"
    ],
    "expect_failed": [
-    "test_a_customer_fact_in_the_loop_is_never_edited"
+    "test_a_customer_fact_in_the_loop_is_never_edited",
+    "test_removing_a_literal_the_customer_wrote_is_refused"
    ]
   },
   {
@@ -318,6 +346,127 @@
     "test_every_kind_the_core_writes_is_named_and_printed"
    ],
    "id": "NC18"
+  },
+  {
+   "what": "an empty or whitespace-only literal may be added to or removed from a loop tuple",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if any(_blank(x) for x in removed + added):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_tuple_written_over_several_lines_is_read_like_one",
+    "test_an_empty_literal_removed_is_refused",
+    "test_an_empty_or_whitespace_literal_added_is_refused"
+   ],
+   "id": "NC19"
+  },
+  {
+   "what": "a literal the customer's own words contain may be removed from a loop tuple",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    said = next((x for x in removed if _said_by_customer(x, facts)), None)",
+     "new": "    said = None"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_removing_a_literal_the_customer_wrote_is_refused"
+   ],
+   "id": "NC20"
+  },
+  {
+   "what": "a loop tuple may shrink by more than half",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if len(new) * 2 < len(old):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_tuple_that_shrinks_by_more_than_half_is_refused"
+   ],
+   "id": "NC21"
+  },
+  {
+   "what": "a loop tuple may gain a duplicate literal",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if len(new) - len(set(new)) > len(old) - len(set(old)):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_duplicate_literal_is_refused"
+   ],
+   "id": "NC22"
+  },
+  {
+   "what": "the single-literal assert path accepts an empty literal (assert \"\" in t)",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "            if any(p != q and _blank(q) for p, q in zip(_literals(x), _literals(y))):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_the_single_assert_path_refuses_an_empty_literal"
+   ],
+   "id": "NC23"
+  },
+  {
+   "what": "a tuple written over several lines (black) is not read as one line",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    a, b = _collapse(old), _collapse(new)",
+     "new": "    a, b = old.splitlines(), new.splitlines()"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_tuple_written_over_several_lines_is_read_like_one"
+   ],
+   "id": "NC24"
+  },
+  {
+   "what": "every for-loop of a test shares one escalation key",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "                nth = sum(1 for line in b[:j1 + k] if _loop_literals(line))",
+     "new": "                nth = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_two_different_loops_each_fixed_once_do_not_escalate_but_the_same_loop_twice_does"
+   ],
+   "id": "NC25"
   }
  ]
 }
