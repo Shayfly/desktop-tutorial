@@ -374,7 +374,7 @@ def round_failures(engine) -> list[dict]:
 
 # The kinds of entry AutonomousProductEngine writes to its repair trace (autonomous_core._build), each named by the key
 # that only that kind carries. A new kind in the core must be named here: an unknown entry raises (never skipped).
-TRACE_KINDS = ('failing', 'repair_declined', 'repair_model_unavailable', 'escalated')
+TRACE_KINDS = ('failing', 'repair_declined', 'repair_model_unavailable', 'escalated', 'test_edit_refused')
 
 
 def trace_kind(entry: dict) -> str:
@@ -398,6 +398,9 @@ def trace_line(entry: dict) -> str:
                 f"{str(entry.get('detail', ''))[:400]}")
     if kind == 'repair_model_unavailable':
         return f"{head}: no model route answered the repair :: {str(entry['repair_model_unavailable'])[:400]}"
+    if kind == 'test_edit_refused':
+        return (f"סבב {entry.get('round')}: השינוי היחיד של התיקון היה עריכת בדיקה, והשומר דחה אותו (ניתן סבב נוסף) :: "
+                f"{str(entry['test_edit_refused'])[:400]}")
     return f"{head}: escalated, the same test value was fixed twice :: {json.dumps(entry['escalated'], ensure_ascii=False, default=str)[:400]}"
 
 

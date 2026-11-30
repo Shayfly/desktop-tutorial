@@ -122,6 +122,25 @@ class BuildControl:
             self.recorder.on_model(task)
 
 
+# bld_c64120ec (2026-11-30): the progress log showed the customer "remote verification failed: unit tests at
+# tests/test_site.py:143". The sandbox's own failures are said in a plain Hebrew sentence; any other failure keeps its text.
+_PLAIN_SANDBOX_REASONS = {
+    'verification_failed': 'בדיקה אוטומטית של האתר נכשלה',
+    'remote_verification_failed': 'בדיקה אוטומטית של האתר נכשלה',
+    'build_command_failed': 'בניית האתר נכשלה',
+    'remote_build_failed': 'בניית האתר נכשלה',
+}
+
+
+def plain_reason(failure) -> str:
+    if failure is None:
+        return ''
+    from .failure_taxonomy import failure_type
+    message = getattr(failure, 'message', '') or ''
+    plain = _PLAIN_SANDBOX_REASONS.get(failure_type(message, str(getattr(failure, 'acceptance_id', '') or '')))
+    return plain if plain else message[:180]
+
+
 class ControlledExecutor:
     """Wraps the outermost executor: checkpoint before each run, one log line
     after it (passed, or how many checks failed and the first reason)."""
@@ -147,7 +166,7 @@ class ControlledExecutor:
             self._control.log('check', f'סבב בדיקות {n}: כל הבדיקות עברו')
         else:
             first = failures[0] if failures else None
-            reason = (getattr(first, 'message', '') or '')[:180] if first else ''
+            reason = plain_reason(first)
             self._control.log('check', f'סבב בדיקות {n}: {len(failures) or 1} נכשלו'
                                        + (f' — {reason}' if reason else '') + '. מתקן.')
         return report

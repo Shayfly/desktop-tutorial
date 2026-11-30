@@ -74,14 +74,20 @@
    "mutations": [
     {
      "file": "omni_prod/remote_sandbox.py",
-     "old": "                failures.extend(AcceptanceFailure(aid,verify_failure_message(check.name,check.argv,r['returncode'],'remote verification failed')+(f' at {p}' if p else ''),_window(out)) for aid in check.acceptance_ids)",
-     "new": "                failures.extend(AcceptanceFailure(aid,verify_failure_message(check.name,check.argv,r['returncode'],'remote verification failed')+(f' at {p}' if p else ''),_window(out)) for aid in valid)  # NEGATIVE CONTROL"
+     "old": "                failures.extend(per_test_failures(check.name,check.argv,r['returncode'],out,acceptance_ids=check.acceptance_ids,",
+     "new": "                failures.extend(per_test_failures(check.name,check.argv,r['returncode'],out,acceptance_ids=valid,"
+    },
+    {
+     "file": "omni_prod/sandbox_executor.py",
+     "old": "        aid = wanted.get(f'A{int(m.group(1))}') if m else None",
+     "new": "        aid = None"
     }
    ],
    "targets": [
     "tests/test_attribution_per_criterion.py"
    ],
    "expect_failed": [
+    "test_one_command_for_every_criterion_fails_them_all_the_finding_of_bld_2a75e300",
     "test_one_verify_entry_per_criterion_fails_only_the_criterion_whose_test_failed"
    ]
   },

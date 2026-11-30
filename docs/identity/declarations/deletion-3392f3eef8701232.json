@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_rehearsal_failure_report.py",
+ "deleted_sha256": "546a42d45b454a459c9fbaa820987b6ad1597277cde3743f5c5efa4a004ea3eb",
+ "reason": "Review of #617: the line that builds the report from the trace of every kind is replaced by the same line with the test_edit_refused trace added; nothing else is removed.",
+ "pr": "repair-test-deadend",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it closes review findings on #617 (the rehearsal failure report crashed on a trace kind it did not know; the loop-literal rule let a test be made vacuous), each with a test and a negative control, and every deleted line is a line rewritten in place with its addition."
+}

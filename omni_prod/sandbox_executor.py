@@ -53,6 +53,130 @@ def _window(text: str, *, head: int = 1500, tail: int = 1500) -> str:
     return text[:head] + '\n…\n' + text[-tail:]
 
 
+# bld_c64120ec (2026-11-30): three wrong assertions of the model's own tests were reported as ONE failure at the last
+# failing frame, with every acceptance criterion A1..A14 marked failed and the evidence cut to its first and last
+# 1500 characters. The repairer could not see which test failed or why. These helpers read every failing test.
+_FAILED_LINE = re.compile(r'^(?:FAILED|ERROR)\s+(\S+?)::(\S+?)(?:\s+-\s+(.*))?$', re.M)
+# review of #617: a test that errors (a fixture that raises, a missing fixture) is reported as `ERROR at setup of NAME`
+# and counted as "N error", not "N failed"; it is as much a failing test as an assertion error is.
+_ERROR_HEAD = re.compile(r'^ERROR at (setup|teardown) of (.+)$')
+_ERROR_COUNT = re.compile(r'\b(\d+) errors?\b')
+_SUMMARY_TIME = re.compile(r'\bin \d+(?:\.\d+)?s\b')
+_SUMMARY_WORD = re.compile(r'\b\d+ (?:failed|errors?|passed|skipped|deselected|warnings?|xfailed|xpassed)\b')
+_SECTION = re.compile(r'^_{3,}\s+(.+?)\s+_{3,}\s*$', re.M)
+_E_LINE = re.compile(r'^E\s{1,}(.*)$', re.M)
+_ACCEPTANCE_TEST = re.compile(r'test_a(\d+)(?:_|\b)', re.I)
+_FAILED_COUNT = re.compile(r'\b(\d+) failed\b')
+MAX_TESTS_IN_EVIDENCE = 6
+MAX_EVIDENCE_CHARS = 5000
+
+
+def _test_name(header: str) -> str:
+    """'TestSite.test_a3_prices[x.y]' or 'TestSite::test_a3_prices' -> 'test_a3_prices[x.y]'."""
+    base, bracket, rest = header.strip().partition('[')
+    return base.replace('::', '.').rsplit('.', 1)[-1] + bracket + rest
+
+
+def failing_tests(output: str, known: set | None = None) -> list[dict]:
+    """Every failing test pytest printed: {'name', 'file', 'assertion', 'pointer', 'evidence'}. Empty when the output
+    is not a pytest failure report (a collection error, a crash): the caller then keeps its older, wider behaviour."""
+    text = output or ''
+    heads = list(_SECTION.finditer(text))
+    found = []
+    for i, m in enumerate(heads):
+        end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
+        body = text[m.end():end]
+        cut = re.search(r'^=+ .*?(?:short test summary info|\d+ (?:passed|failed|errors?)).*$', body, re.M)
+        if cut:
+            body = body[:cut.start()]
+        header, phase = m.group(1).strip(), ''
+        em = _ERROR_HEAD.match(header)
+        if em:
+            phase, header = em.group(1), em.group(2)
+        name = _test_name(header)
+        if not name.startswith('test'):
+            continue
+        es = [e.strip() for e in _E_LINE.findall(body)]
+        found.append({'name': name, 'body': body.strip(), 'assertion': ' | '.join(es)[:400],
+                      'pointer': _pointer(body, known or set()) or '', 'error_at': phase})
+    by_name = {f['name']: f for f in found}
+    out = []
+    for m in _FAILED_LINE.finditer(text):
+        name = _test_name(m.group(2))
+        f = by_name.get(name)
+        if f is None:
+            f = {'name': name, 'body': '', 'assertion': (m.group(3) or '')[:400], 'pointer': '',
+                 'error_at': 'setup' if m.group(0).startswith('ERROR') else ''}
+            found.append(f)
+            by_name[name] = f
+        f['file'] = m.group(1)
+    for f in found:
+        f.setdefault('file', '')
+        block = f['body'] or f['assertion']
+        where = f' (error at {f["error_at"]})' if f.get('error_at') else ''
+        f['evidence'] = f'### {f["name"]}{where}\n' + _window(block, head=700, tail=900)
+        out.append({k: v for k, v in f.items() if k != 'body'})
+    return out
+
+
+def per_test_failures(check_name: str, argv, returncode: int, output: str, *, acceptance_ids, known: set,
+                      prefix: str) -> list[AcceptanceFailure]:
+    """The failures of one failing verify command. Each failing test names its own acceptance criterion by its name
+    (`test_a3_...` -> A3): only those criteria are failed, each with the assertion text and the evidence of ITS tests.
+    A failing test that names no criterion of this check, or a count that does not match pytest's own summary, keeps the
+    old behaviour (every criterion of the check failed) and says so in the evidence, loudly."""
+    base = verify_failure_message(check_name, argv, returncode, prefix)
+    pointer = _pointer(output, known)
+    ids = list(acceptance_ids)
+    tests = failing_tests(output, known) if any(str(w).rsplit('/', 1)[-1] in ('pytest', 'py.test') for w in (argv or ())) else []
+
+    def whole(note: str) -> list[AcceptanceFailure]:
+        evidence = _window(output)
+        if tests:
+            evidence = '\n'.join(t['evidence'] for t in tests[:MAX_TESTS_IN_EVIDENCE])[:MAX_EVIDENCE_CHARS]
+        if note:
+            evidence = f'[{note}]\n' + evidence
+        return [AcceptanceFailure(a, base + (f' at {pointer}' if pointer else ''), evidence) for a in ids]
+
+    if not tests:
+        return whole('')
+    # pytest's own count: "N failed" and "N error(s)" of its final summary line (the whole output when it has none)
+    last = [ln for ln in (output or '').splitlines() if _SUMMARY_TIME.search(ln) and _SUMMARY_WORD.search(ln)]
+    scope = last[-1] if last else (output or '')
+    nf, ne = _FAILED_COUNT.findall(scope), (_ERROR_COUNT.findall(last[-1]) if last else [])
+    counted = (int(nf[-1]) if nf else 0) + (int(ne[-1]) if ne else 0)
+    if (nf or ne) and counted != len(tests):
+        what = (f'{nf[-1]} tests failed' if nf else '') + (' and ' if nf and ne else '') + \
+               (f'{ne[-1]} errored' if ne else '')
+        return whole(f'{what} but {len(tests)} could be read: every criterion of this check is marked failed')
+    wanted = {a.upper(): a for a in ids}
+    mapped: dict[str, list[dict]] = {}
+    unmapped = []
+    for t in tests:
+        m = _ACCEPTANCE_TEST.search(t['name'])
+        aid = wanted.get(f'A{int(m.group(1))}') if m else None
+        if aid is None:
+            unmapped.append(t['name'])
+        else:
+            mapped.setdefault(aid, []).append(t)
+    if unmapped:
+        return whole('failing test(s) that name no acceptance criterion of this check, so every criterion of it is '
+                     'marked failed: ' + ', '.join(unmapped[:8]))
+    out = []
+    for aid in ids:
+        if aid not in mapped:
+            continue
+        group = mapped[aid]
+        where = next((t['pointer'] for t in group if t['pointer']), '') or pointer
+        names = ', '.join(t['name'] for t in group[:MAX_TESTS_IN_EVIDENCE])
+        asserts = ' ; '.join(f"{t['name']}: {t['assertion']}" for t in group[:MAX_TESTS_IN_EVIDENCE] if t['assertion'])
+        out.append(AcceptanceFailure(
+            aid, (base + (f' at {where}' if where else '') + f' [{names}]'[:200]
+                  + (f' -- {asserts}' if asserts else ''))[:900],
+            '\n'.join(t['evidence'] for t in group[:MAX_TESTS_IN_EVIDENCE])[:MAX_EVIDENCE_CHARS]))
+    return out
+
+
 NO_TESTS_COLLECTED_MESSAGE = "no tests were collected \u2014 the test file is not in pytest's default patterns"
 
 
@@ -237,15 +361,9 @@ class SandboxRepositoryExecutor:
                     continue
                 if result.returncode != 0:
                     output = (result.stdout or '') + '\n' + (result.stderr or '')
-                    p = _pointer(output, set(repository))
-                    for aid in check.acceptance_ids:
-                        failures.append(
-                            AcceptanceFailure(
-                                aid,
-                                verify_failure_message(check.name, check.argv, result.returncode) + (f' at {p}' if p else ''),
-                                _window(output),
-                            )
-                        )
+                    failures.extend(per_test_failures(check.name, check.argv, result.returncode, output,
+                                                      acceptance_ids=check.acceptance_ids, known=set(repository),
+                                                      prefix='verification failed'))
         failures.extend(uncovered_acceptance_failures(manifest, spec))
         return ExecutionReport(
             passed=not failures,
