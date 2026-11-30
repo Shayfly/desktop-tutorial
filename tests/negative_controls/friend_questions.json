@@ -736,6 +736,76 @@
    "expect_failed": [
     "test_the_internal_tool_confirmation_says_that_people_details_are_kept"
    ]
+  },
+  {
+   "id": "NC37",
+   "what": "the supervisor reads a model quote without the message it must stand in",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "value = agent.model_choice(q, interp, message)",
+     "new": "value = agent.model_choice(q, interp)"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::TheSupervisorWiringEndToEnd::test_a_model_quote_that_is_not_in_the_message_makes_no_proposal"
+   ],
+   "expect_failed": [
+    "test_a_model_quote_that_is_not_in_the_message_makes_no_proposal"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the supervisor reads the answers of a list without how many lines were shown",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "got = agent.read_answers(awaited, message, lines=shown_lines)",
+     "new": "got = agent.read_answers(awaited, message)"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::TheSupervisorWiringEndToEnd::test_a_bare_yes_or_no_to_two_lines_names_neither"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_or_no_to_two_lines_names_neither"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the supervisor decides what a sensitive line may take without how many lines were shown",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "got, proposal = self._propose_sensitive(got, awaited, message, shown_lines)",
+     "new": "got, proposal = self._propose_sensitive(got, awaited, message)"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::TheSupervisorWiringEndToEnd::test_a_model_proposal_for_one_of_two_lines_is_said_back_not_set"
+   ],
+   "expect_failed": [
+    "test_a_model_proposal_for_one_of_two_lines_is_said_back_not_set"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the lines shown are counted from the choice questions only",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            shown_lines = len(self._awaiting_ordered(project_id))",
+     "new": "            shown_lines = len(awaited)"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::TheSupervisorWiringEndToEnd::test_a_bare_yes_or_no_to_two_lines_names_neither",
+    "tests/test_friend_questions.py::TheSupervisorWiringEndToEnd::test_a_model_proposal_for_one_of_two_lines_is_said_back_not_set"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_or_no_to_two_lines_names_neither",
+    "test_a_model_proposal_for_one_of_two_lines_is_said_back_not_set"
+   ]
   }
  ]
 }

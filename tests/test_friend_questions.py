@@ -477,6 +477,81 @@ class FourthReviewOfTheDirectPath(Chat):
             self.assertTrue('פרטים של אנשים' in text or "People's details" in text, text)
 
 
+class QuotingModel:
+    """A model double for the end-to-end wiring tests: `proposes` is the value it proposes for personal details when the
+    customer's whole message is a bare yes/no (quoting that message), `fake_quote` makes it quote words that are NOT in the
+    message for the access line."""
+
+    def __init__(self, proposes=None, fake_quote=False):
+        self.proposes, self.fake_quote = proposes, fake_quote
+
+    def interpret(self, message, brief=None):
+        # the fake-quote variant is the physio conversation (the model that restates the request), so the access line is asked
+        base = (RestatingModel() if self.fake_quote else DeterministicInterpreter()).interpret(message, brief)
+        base.interpreter, base.reply = 'model:fake', 'מובן.'
+        if self.proposes and message.strip() in ('כן', 'לא'):
+            base.proposals.append(Proposal('personal_data', self.proposes, 'high', message.strip(), 'model'))
+        if self.fake_quote:
+            base.proposals.append(Proposal('access_scope', 'internal_link', 'high', 'ציטוט שלא נאמר מעולם', 'model'))
+        return base
+
+
+class TheSupervisorWiringEndToEnd(unittest.TestCase):
+    """Fifth review of #615 (CLAUDE.md section 3): the lines of the real supervisor that pass `lines` (how many were shown)
+    and `message` (for the model's quote) to the readers have a test and a control of their own."""
+    RESTAURANT = ('תבנה לי אתר למסעדה שלי "השף הקטן" עם תמונות של המנות. אתר תוכן בלבד, לא שומרים כלום. '
+                  'טלפון 03-5551234')
+
+    def setUp(self):
+        p = mock.patch.dict(os.environ, ENV)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def sup(self, model):
+        self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()
+        return ConversationSupervisor(briefs=self.briefs, store=self.store, worker_interpreter=model)
+
+    def meta(self):
+        return self.store.messages_for('p')[-1].get('interpretation') or {}
+
+    def personal(self):
+        return (self.briefs.latest('p').brief.fields.get('personal_data') or {}).get('source')
+
+    def two_lines(self, sup):
+        """personal details + the pictures' items: two lines shown, only ONE of them a choice question."""
+        sup.turn(project_id='p', account_id='a', message=self.RESTAURANT, lang='he')
+        sup.turn(project_id='p', account_id='a', answers={'content_only': 'yes'}, lang='he')
+        sup.turn(project_id='p', account_id='a', message='שלום', lang='he')
+        self.assertEqual(self.meta().get('asked'), ['personal_data', 'image_items'])
+
+    def test_a_bare_yes_or_no_to_two_lines_names_neither(self):
+        for word in ('כן', 'לא'):
+            with self.subTest(word):
+                sup = self.sup(QuotingModel())
+                self.two_lines(sup)
+                sup.turn(project_id='p', account_id='a', message=word, lang='he')
+                self.assertIsNone(self.meta().get('confirm'))              # not even a proposal
+                self.assertIsNone(self.briefs.latest('p').brief.fields.get('personal_data'))
+
+    def test_a_model_proposal_for_one_of_two_lines_is_said_back_not_set(self):
+        for word, value in (('לא', 'no'), ('כן', 'yes')):
+            with self.subTest(word):
+                sup = self.sup(QuotingModel(proposes=value))
+                self.two_lines(sup)
+                sup.turn(project_id='p', account_id='a', message=word, lang='he')
+                self.assertEqual(self.meta().get('confirm'), {'field': 'personal_data', 'value': value})
+                self.assertNotEqual(self.personal(), 'answer')
+
+    def test_a_model_quote_that_is_not_in_the_message_makes_no_proposal(self):
+        sup = self.sup(QuotingModel(fake_quote=True))
+        sup.turn(project_id='p', account_id='a', message=BRIEF, lang='he')
+        sup.turn(project_id='p', account_id='a', message=NO_LOGIN, lang='he')            # the access line is asked
+        self.assertIn('access_scope', self.meta().get('asked'))
+        sup.turn(project_id='p', account_id='a', message='תודה רבה, אני בודק', lang='he')
+        self.assertIsNone(self.meta().get('confirm'))
+        self.assertIsNone(self.briefs.latest('p').brief.fields.get('access_scope'))
+
+
 class OneYesOrNoClosesACheck(Chat):
     """The customer ANSWERED a question; the model keeps restating the request's old words (no new fact) -- that never
     reopens it. The model quoting the customer's NEW words is asked back once, as a yes/no question that means what it
