@@ -95,7 +95,7 @@ def work(spec: dict) -> int:
 # do not run there; a table of the job's own seconds is used as measured, not scaled (cost() below).
 CUSTOM_COSTS = (os.getenv('NC_COSTS') or '').strip()
 COSTS_FILE = ROOT / (CUSTOM_COSTS or 'scripts/nc_spec_costs.json')
-SECONDS_PER_CONTROL = 1.57         # a spec the table does not list: the table's mean (3,101 s over 1,973 controls, run 46238870336)
+SECONDS_PER_CONTROL = 2.73         # a spec the table does not list: the table's mean (6,524 s over 2,393 controls, run 46446997353, 2 vCPU)
 
 
 def spec_costs() -> dict:
@@ -142,7 +142,8 @@ def units(loaded: list, costs: dict) -> list[tuple[int, int, int, list[int], flo
     for si, (path, spec) in enumerate(loaded):
         here = [ci for ci, c in enumerate(spec['controls']) if runs_here(c)]
         seconds = cost(path, spec, costs)
-        parts = max(1, min(len(here), math.ceil(seconds / MAX_UNIT_SECONDS))) if here else 1
+        per = seconds / len(here) if here else seconds          # seconds of one control; a part holds as many as stay under the cap
+        parts = math.ceil(len(here) / max(1, int(MAX_UNIT_SECONDS // per))) if here and per > 0 else 1
         size, extra = divmod(len(here), parts)
         at = 0
         for part in range(parts):

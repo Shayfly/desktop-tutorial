@@ -1,0 +1,64 @@
+{
+ "pr": "conversation-deadend-interpreter",
+ "sha256": [
+  "tests/test_interpreter_one_list_no_summary_question.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the model is again told to ask exactly one question and to ask whether to prepare the summary",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "so you write only its FIRST item, in your own words",
+     "new": "so you ask exactly ONE question, in your own words"
+    },
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "NEVER ask '\n          'whether to prepare the summary: the app shows",
+     "new": "ask '\n          'whether to prepare the summary: the app shows"
+    }
+   ],
+   "targets": [
+    "tests/test_interpreter_one_list_no_summary_question.py"
+   ],
+   "expect_failed": [
+    "test_the_model_is_told_one_numbered_list_and_never_to_ask_for_the_summary"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the model is not given the gate state",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if gate:\n        context['gate'] = gate",
+     "new": "    if False:\n        context['gate'] = gate"
+    }
+   ],
+   "targets": [
+    "tests/test_interpreter_one_list_no_summary_question.py"
+   ],
+   "expect_failed": [
+    "test_the_model_is_given_the_gate_state"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an item the customer already declined is still reported to the model as blocking",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "if R.excludable(k) and k not in d.customer_exclusions(brief)]",
+     "new": "if R.excludable(k)]"
+    }
+   ],
+   "targets": [
+    "tests/test_interpreter_one_list_no_summary_question.py"
+   ],
+   "expect_failed": [
+    "test_a_declined_item_is_no_longer_gate_state"
+   ]
+  }
+ ]
+}

@@ -620,6 +620,30 @@
     }
   },
   {
+      "id": "repair-test-deadend-2026-11-30",
+      "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+      "to_digest": "969f8bfcf2920f2b849e8ec12396aff927edb02a9c65bc73986f61cf33b8e9d5",
+      "added": [],
+      "removed": [],
+      "changed": [
+          "omni_prod/autonomous_core.py",
+          "omni_prod/build_control.py",
+          "omni_prod/dependency_policy.py",
+          "omni_prod/remote_sandbox.py",
+          "omni_prod/round_preflight.py",
+          "omni_prod/sandbox_executor.py",
+          "omni_prod/test_edit_guard.py"
+      ],
+      "data_changed": [
+          "omni_prod/assets/app.js"
+      ],
+      "reason": "bld_c64120ec (the owner's bakery site, 2026-11-30): repair dead end. The test-edit guard may edit the literals of a for-loop tuple feeding asserts; a refused test edit is named (test_edit_refused) and gets one more round; every failing test is reported with its assertion and mapped to its own criterion; the progress log is plain Hebrew; the pre-flight names a module shadowing a standard module; GENERATION_CONSTRAINTS gains three test-writing rules (the prompt is what moves the digest).",
+      "author": "claude",
+      "reviewer": "shai",
+      "reviewed_at": "2026-11-30",
+      "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: a correct test fix was refused and reported as 'model changed nothing' in a production build; the change removes that dead end, with tests and 15 negative controls that prove a real weakening is still refused."
+  },
+  {
    "id": "613-game-owner-prod-source-only",
    "kind": "source_only",
    "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
@@ -686,6 +710,33 @@
       "omni_prod/media_pipeline.py": "f0fa39b1baa73132e3a6249c312cf3576ad7274fdddd23189129b66d1f059ffc",
       "omni_prod/remote_sandbox.py": "86c481a49ecbc09475154983020109e67dab668fa475fa4bcd1a24d6db32ca01",
       "omni_prod/worker_tasks.py": "05730da189820f6667446589da244dc1259c29a2934f86df877db1007c6b9954"
+    }
+  },
+  {
+    "id": "welcome-menu-v2-source-only",
+    "kind": "source_only",
+    "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "to_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/investor_app.py"
+    ],
+    "data_changed": [
+      "omni_prod/assets/app.css",
+      "omni_prod/assets/app.js",
+      "omni_prod/assets/index.html"
+    ],
+    "reason": "Welcome and menu v2 (owner feedback 2026-11-30, phone screenshots): GET /api/v28/me carries output_types and page_types (output_profile.executable_for, a read of the existing rollout, no new flag), and the client (app.js, app.css, index.html) shows the welcome as the chat first message with chips from that answer, a menu with an order and settings, readable status pills, and per-line text direction in chat bubbles. The flag-off pipeline is unchanged (digest equal).",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-11-30",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it removes the UI the owner rejected on 2026-11-30 and makes the welcome offer only what the real capability source says (a game only for an account the games rollout admits), with tests in a real browser and 13 negative controls (welcome_menu_v2.json); the flag-off pipeline is provably unchanged (digest equal).",
+    "content": {
+      "omni_prod/assets/app.css": "58bcb3b05584a5b0db90b6863395ac20253054b493cd0b27c12413376346c6e3",
+      "omni_prod/assets/app.js": "060f59d13e19c452052f8170c510634ff817e5c68bafca249a3c99ecddb5e95b",
+      "omni_prod/assets/index.html": "34cc46f94e10444dbb4ef9abc7b399ef8527dd20cce0dac4bf416525c3ecb928",
+      "omni_prod/investor_app.py": "08cff363ace3a86403af5f9b24fec26aef4e64344562f731fc33c8e8ca2fad78"
     }
   }
  ]

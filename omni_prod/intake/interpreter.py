@@ -286,6 +286,24 @@ def _asks_stated_fact(item: str, stated: dict) -> bool:
     return bool(head[1]) and any(re.match(_STATED_FACT_ITEMS[k], head[0].strip(), re.I) for k in stated)
 
 
+def _gate_state(brief) -> dict | None:
+    """What the app's own gate is waiting for, so the model's words never contradict it: an item that cannot be built here,
+    asked with two buttons (build now without it / build now and add it later) and answerable in chat."""
+    if brief is None:
+        return None
+    try:
+        from .. import build_readiness as R
+        pending = [k for k in d.unpriced_keys(brief) if R.excludable(k) and k not in d.customer_exclusions(brief)]
+    except Exception:   # advisory context; never fail the turn because of it
+        return None
+    if not pending:
+        return None
+    names = list(dict.fromkeys(R.display_name(k, 'he') for k in pending))
+    return {'cannot_be_built': names,
+            'state': 'the app already told the customer, with two buttons, that this cannot be built yet: build now without it, '
+                     'or build now and add it separately later; the customer may also just answer in chat'}
+
+
 def contextual_user(message: str, brief=None, history=()) -> str:
     """Bounded context for both model routes. Evidence is still validated only
     against the current message; historic decisions are not new proposals."""
@@ -345,6 +363,9 @@ def contextual_user(message: str, brief=None, history=()) -> str:
         context['confirmed']['business_name'] = name
     for key, words in stated.items():
         context['confirmed'].setdefault(key, words[:160])
+    gate = _gate_state(brief)
+    if gate:
+        context['gate'] = gate
     required = required_question(brief, current) if _agent_on() and brief is not None else None
     if required:
         context['required_next'] = required
@@ -430,21 +451,25 @@ SYSTEM = ('You extract software-product requirements from a customer message. Mo
           'answer in the customer language, warmly and briefly (at most 4 sentences); in Hebrew address the customer in '
           'the plural (אתם: תרצו, ספרו, תוכלו) or in gender-neutral wording -- never guess their gender (never תרצי/תרצה); '
           'show you understood THEIR product '
-          'in their own terms (their business, their users, their words); then ask exactly ONE question - the most '
-          'important thing still needed to build it: first context.still_open, then the first topic of '
-          'context.expert_checklist the conversation has not covered yet, phrased naturally for '
-          'this product (never a field name, never a list of options, never "I chose for you"). If nothing material is '
-          'open, say what you understood and ask whether to prepare the summary for approval. '
+          'in their own terms (their business, their users, their words); then what is still needed comes as ONE '
+          'numbered message (1. 2. 3.), never one question per message: the app writes that list and adds the other '
+          'items, so you write only its FIRST item, in your own words for this business with one short line on why it '
+          'matters (never a field name, never a list of options, never "I chose for you"). The first item is '
+          'context.required_next if given, else context.ask_next if given, else the first of context.still_open, then '
+          'the topics of context.expert_checklist the conversation has not covered yet; if the current message already '
+          'states it, take the next one. context.required_next has no default: never offer to decide it for them and '
+          'never fill it in. context.ask_next: name its choices naturally in a sentence (never a numbered list of '
+          'options, never the words of a form). Never answer it for them, never assume it. Never ask '
+          'about a value the customer already stated in the request (opening hours, phone, address, that the site '
+          'collects or stores no details, that it is content only): say it back as "זה מה שהבנתי" so it is confirmed '
+          'once, in the one summary. If nothing material is open, say in one line what you understood and NEVER ask '
+          'whether to prepare the summary: the app shows the summary for approval right now, by itself. '
+          'context.gate, when present, is the state of the app\'s own gate: never contradict it, never tell the '
+          'customer to edit or rewrite the request (the chat is the editor), and never repeat its sentence; a customer '
+          'who answers it in chat ("בלי זה") is answered by the app. '
           'A topic in context.asked_with_buttons is asked by the app with its own buttons: never ask it and never '
           'phrase it as a question; at most one short sentence of context about it. Restate only facts in '
           'context.confirmed; never restate an assumed value or an answer to a question that was already asked. '
-          'When context.required_next is given, it is the ONE question of this reply, before any other topic: ask '
-          'it in your own words for this business with one short sentence on why it matters; it has no default, so '
-          'never offer to decide it for them and never fill it in. If the current message already states it, ask '
-          'the next topic instead. '
-          'When context.ask_next is given, it is the ONE question of this reply: ask it in your own words for this '
-          'business, add one short sentence on why it matters to their product, and name the choices naturally in a '
-          'sentence (never a numbered list, never the words of a form). Never answer it for them, never assume it. '
           # Warehouse 132 (the owner, 2026-11-22): 15 blocking platform words in the conversation route; the agent
           # spoke the system's language. One dictionary, the same one the customer-text check reads.
           # 2026-11-29 (production, prj_YM5jpbT): the model wrote a checklist and the word "JSON" before the object and ran out of

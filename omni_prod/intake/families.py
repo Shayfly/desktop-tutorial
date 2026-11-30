@@ -217,5 +217,28 @@ def named_family(text: str) -> str | None:
     return None
 
 
+_ENGINES = re.compile(r'(?<![\w])(?:unreal|unity|godot)(?![\w])', re.I)
+
+
+def is_game_request(text: str) -> bool:
+    """True only when the text asks for a game or a 3D experience: the classifier says so (an explicit request verb + a
+    game, or a game cue in a text that opens with no other product). A site brief that merely MENTIONS a game ("כפתור
+    שמוביל לעמוד המשחק", "אחרי שהמשחק ייבנה") is a website and asks for no game, no 3D model, no texture and no audio
+    (the owner's live test, 2026-11-30: a content site for an ice-cream shop was refused "3D game target")."""
+    family = classify_family(text)
+    if family in ('game', '3d_experience'):
+        return True
+    return family not in ('website',) and bool(_ENGINES.search(text or ''))
+
+
+_THREE_D = re.compile(r'(?<![\w])3d(?![\w])|תלת[\s\u05be\-]*(?:ממד|מימד)\w*|three\.?js|(?<![\w])3[\s-]?dimension\w*', re.I)
+
+
+def is_3d_request(text: str) -> bool:
+    """True when a text that is not a website asks for something in 3D ("תלת ממדי", "תלת־ממד", "3D"). Kept apart from the
+    game test: a model or a scene is 3D without being a game. A site's passing mention is no request (a site is a site)."""
+    return classify_family(text) != 'website' and bool(_THREE_D.search(text or ''))
+
+
 def executable(family: str) -> bool:
     return family in EXECUTABLE

@@ -6,6 +6,24 @@
 - **Before the first live run:** release the worker image (`[release]`) after the merge so it contains `omni_prod.nightly_selftest`, and set `OMNI_PUBLIC_BASE_URL` (https) in the worker host's `.env` (DECISIONS.md, 2026-11-30).
 - **Awaiting external live verification:** the first scheduled run on the worker host (needs python3 or the slim image, `actions: read`, the deployed worker image).
 - **Not implemented:** opening issues for failures (warehouse 156), the dead-worker alert (121, already built), game/media/mobile outputs (the registry says unsupported). Failures are recorded through `omni_prod.build_incidents.build_record` (PR #585, on main since the merge of 2026-11-29; record mode, no issue); on a commit without that module the result says `not_recorded`.
+# 2026-11-30 — Welcome as the chat's first message, menu v2, RTL chat text (Claude Code; branch `claude/welcome-menu-v2`; owner's phone screenshots of 2026-11-30)
+
+- **Owner request:** the welcome is the chat's first message (an assistant bubble: "שלום {name}! מה בונים היום?" and what can be built, then chips), no
+  example tiles and no "games, video and music not yet" paragraph; a larger input; no "אפשרויות" button in the header; a menu with an order (new project,
+  search, projects, links, settings, sign-out), readable status pills, light/dark and text size in the settings; Hebrew numbered lists and phone numbers
+  that keep their direction and stay on one line.
+- **Implemented and verified locally (real Chromium, iPhone-13 viewport):** `omni_prod/assets/app.js`, `app.css`, `index.html`; one server field:
+  `GET /api/v28/me` carries `output_types` (`output_profile.executable_for`) and `page_types`, so the chips are what the real capability source allows and a
+  game is offered only to an account the games rollout admits (`_me_outputs` in `investor_app.py`; a mistyped rollout is logged once and fails closed).
+- **Evidence:** `node tests/welcome_on_signin_browser.cjs`: 18 scenarios hold and each of the 17 changes is caught when put back (W10 game chip without
+  rollout, W11 pill at 1.92:1, W15 numbered list, W16 phone number split in two boxes, W17 20000 digits 369 ms against 8 ms bounded, W18 rename/archive
+  dialog). `tests/test_welcome_menu_v2.py` 33 passed; controls `welcome_menu_v2.json` 16/16 PASS and `welcome_on_signin.json` 7/7. All other browser suites
+  that touch these screens exit 0, `platform_a11y` 8/8 mutations caught (axe-core installed in a scratch folder). 82 Python test files that read the client or
+  `/api/v28/me`: 1238 passed, 0 failed. Screenshots: `docs/evidence/welcome-menu-v2/`.
+- **Found on the way:** on a phone the open menu was under the requirements panel (z-index 30 against 60); the menu is now above it.
+- **Not done / honest limits:** no profile link (#605 not merged), no billing link (no page exists), no per-project type icon (the list carries no type), no
+  "combine them" chip (no combined output type exists). The full `tests/` suite was not run here (the coordinator runs it); CI on the exact head SHA not seen.
+  Arabic has no game chip: the server's family classifier knows no Arabic game words.
 # 2026-11-29 — Welcome screen on sign-in (Claude Code; branch `claude/welcome-on-signin`; owner's request of 2026-11-29)
 
 - **Owner request:** signing in must open on a welcome ("ברוך הבא, <first name>", "מה תרצה לבנות היום?", what we offer), and the work

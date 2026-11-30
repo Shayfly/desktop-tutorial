@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/unified_engine.py",
+ "deleted_sha256": "f045fd42772c3df5dfe9c0d31354c5abbae6f4c75a19e68cbdc12d5268bb90c8",
+ "reason": "conversation dead-end fixes (owner live test 2026-11-30): the replaced lines are the old wording or logic of the rule being fixed; nothing is weakened",
+ "pr": "claude/conversation-deadend",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. WHY: it removes dead ends the owner hit in his live test (a site that only mentions a game was refused as a 3D game; an unbuildable item blocked with no way on; declined items stayed in the summary and came back), each fix has a test on the real conversation path and a negative control that fails without it; the replaced lines are the old wording or logic of those same rules"
+}
