@@ -201,11 +201,11 @@
   },
   {
    "id": "NC11",
-   "what": "the schema manifest does not require migration 053",
+   "what": "the schema manifest does not require migration 054",
    "mutations": [
     {
      "file": "omni_prod/schema_manifest.py",
-     "old": "if REQUIRED_MIGRATION < 53:\n    REQUIRED_MIGRATION, REQUIRED_MIGRATION_NAME = 53, '053_creator_profiles'\n",
+     "old": "if REQUIRED_MIGRATION < 54:\n    REQUIRED_MIGRATION, REQUIRED_MIGRATION_NAME = 54, '054_creator_profiles'\n",
      "new": ""
     }
    ],
@@ -225,7 +225,7 @@
    ],
    "mutations": [
     {
-     "file": "infra/postgres/053_creator_profiles.sql",
+     "file": "infra/postgres/054_creator_profiles.sql",
      "old": "BETWEEN 1 AND 80",
      "new": "BETWEEN 1 AND 8000"
     }
@@ -245,7 +245,7 @@
    ],
    "mutations": [
     {
-     "file": "infra/postgres/053_creator_profiles.sql",
+     "file": "infra/postgres/054_creator_profiles.sql",
      "old": "preferred_lang IS NULL OR preferred_lang IN ('he', 'en', 'ar')",
      "new": "true"
     }
@@ -265,7 +265,7 @@
    ],
    "mutations": [
     {
-     "file": "infra/postgres/053_creator_profiles.sql",
+     "file": "infra/postgres/054_creator_profiles.sql",
      "old": "REFERENCES creator_accounts(id) ON DELETE CASCADE",
      "new": "REFERENCES creator_accounts(id)"
     }
@@ -285,7 +285,7 @@
    ],
    "mutations": [
     {
-     "file": "infra/postgres/rollback/053_creator_profiles.down.sql",
+     "file": "infra/postgres/rollback/054_creator_profiles.down.sql",
      "old": "DROP TABLE IF EXISTS creator_profiles;\n",
      "new": ""
     }
@@ -325,8 +325,8 @@
    ],
    "mutations": [
     {
-     "file": "infra/postgres/rollback/053_creator_profiles.down.sql",
-     "old": "DELETE FROM schema_migrations WHERE version = 53;\n",
+     "file": "infra/postgres/rollback/054_creator_profiles.down.sql",
+     "old": "DELETE FROM schema_migrations WHERE version = 54;\n",
      "new": ""
     }
    ],

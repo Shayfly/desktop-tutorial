@@ -2156,14 +2156,14 @@ CREATE INDEX IF NOT EXISTS preview_build_queue_open ON preview_build_queue (enqu
 
 -- END SOURCE 052_preview_build_queue.sql
 
--- BEGIN SOURCE 053_creator_profiles.sql
--- 053: a profile per account (the owner 2026-11-29: "every user has a profile, so the system knows them by name and data").
+-- BEGIN SOURCE 054_creator_profiles.sql
+-- 054: a profile per account (the owner 2026-11-29: "every user has a profile, so the system knows them by name and data").
 -- creator_accounts holds only id, email and the password; the system could not say a customer's name. One row per account,
 -- written by the customer only (PUT /api/v28/me/profile, the account taken from the session, never from the request), read
 -- back in GET /api/v28/me as display_name, preferred_lang and business_name. No row means "no name given yet": nothing is
 -- invented, the customer is asked once. ON DELETE CASCADE: deleting the account deletes the profile with it.
 -- Additive only: no existing table is altered. The constraints repeat the server's validation (omni_prod/creator_profiles.py).
--- A migration: runs with the owner's approval (CLAUDE.md section 5). Rollback: infra/postgres/rollback/053_creator_profiles.down.sql.
+-- A migration: runs with the owner's approval (CLAUDE.md section 5). Rollback: infra/postgres/rollback/054_creator_profiles.down.sql.
 CREATE TABLE IF NOT EXISTS creator_profiles (
     account_id     TEXT        PRIMARY KEY REFERENCES creator_accounts(id) ON DELETE CASCADE,
     display_name   TEXT        NOT NULL,
@@ -2176,7 +2176,7 @@ CREATE TABLE IF NOT EXISTS creator_profiles (
     CONSTRAINT creator_profiles_business_name CHECK (business_name IS NULL OR (business_name = btrim(business_name) AND char_length(business_name) BETWEEN 1 AND 120))
 );
 
--- END SOURCE 053_creator_profiles.sql
+-- END SOURCE 054_creator_profiles.sql
 
 -- Record exact original migration checksums for the normal migration runner.
 INSERT INTO schema_migrations(version, name, sha256)
@@ -4272,13 +4272,13 @@ CREATE INDEX IF NOT EXISTS preview_build_queue_open ON preview_build_queue (enqu
 $source_052$, 'UTF8')), 'hex'));
 
 INSERT INTO schema_migrations(version, name, sha256)
-VALUES (53, 'creator_profiles', encode(sha256(convert_to($source_053$-- 053: a profile per account (the owner 2026-11-29: "every user has a profile, so the system knows them by name and data").
+VALUES (54, 'creator_profiles', encode(sha256(convert_to($source_054$-- 054: a profile per account (the owner 2026-11-29: "every user has a profile, so the system knows them by name and data").
 -- creator_accounts holds only id, email and the password; the system could not say a customer's name. One row per account,
 -- written by the customer only (PUT /api/v28/me/profile, the account taken from the session, never from the request), read
 -- back in GET /api/v28/me as display_name, preferred_lang and business_name. No row means "no name given yet": nothing is
 -- invented, the customer is asked once. ON DELETE CASCADE: deleting the account deletes the profile with it.
 -- Additive only: no existing table is altered. The constraints repeat the server's validation (omni_prod/creator_profiles.py).
--- A migration: runs with the owner's approval (CLAUDE.md section 5). Rollback: infra/postgres/rollback/053_creator_profiles.down.sql.
+-- A migration: runs with the owner's approval (CLAUDE.md section 5). Rollback: infra/postgres/rollback/054_creator_profiles.down.sql.
 CREATE TABLE IF NOT EXISTS creator_profiles (
     account_id     TEXT        PRIMARY KEY REFERENCES creator_accounts(id) ON DELETE CASCADE,
     display_name   TEXT        NOT NULL,
@@ -4290,7 +4290,7 @@ CREATE TABLE IF NOT EXISTS creator_profiles (
     CONSTRAINT creator_profiles_preferred_lang CHECK (preferred_lang IS NULL OR preferred_lang IN ('he', 'en', 'ar')),
     CONSTRAINT creator_profiles_business_name CHECK (business_name IS NULL OR (business_name = btrim(business_name) AND char_length(business_name) BETWEEN 1 AND 120))
 );
-$source_053$, 'UTF8')), 'hex'));
+$source_054$, 'UTF8')), 'hex'));
 
 COMMIT;
 

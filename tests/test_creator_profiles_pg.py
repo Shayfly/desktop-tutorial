@@ -1,6 +1,6 @@
-"""Migration 053 (creator_profiles) and the profile routes on REAL PostgreSQL (the owner 2026-11-29).
+"""Migration 054 (creator_profiles) and the profile routes on REAL PostgreSQL (the owner 2026-11-29).
 
-A fresh database with every repository migration applied (the real runner, so 053's checksum is recorded); the real
+A fresh database with every repository migration applied (the real runner, so 054's checksum is recorded); the real
 investor_app in postgres mode behind FastAPI's TestClient. Proves what the memory tests cannot: the CHECK constraints hold
 without the server's validation, ON DELETE CASCADE removes the profile with the account, the down file removes only this
 table and its version row, and one account cannot read or change another's row through the real routes.
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATABASE_URL = os.getenv('M4D2_DATABASE_URL', '').strip()
 SECRET = 'creator-profiles-pg-test-secret-' + 'k' * 40
 PASSWORD = 'correct-horse-battery'
-DOWN = ROOT / 'infra' / 'postgres' / 'rollback' / '053_creator_profiles.down.sql'
+DOWN = ROOT / 'infra' / 'postgres' / 'rollback' / '054_creator_profiles.down.sql'
 
 
 def _problem():
@@ -99,7 +99,7 @@ class ProfilesOnPostgres(unittest.TestCase):
 
     # ---- the migration
     def test_the_migration_is_recorded_with_its_checksum_and_adds_only_its_table(self):
-        row = self.sql("SELECT name FROM schema_migrations WHERE version = 53")
+        row = self.sql("SELECT name FROM schema_migrations WHERE version = 54")
         self.assertEqual(row, [('creator_profiles',)])          # the runner records the name without its number
         cols = [c for (c,) in self.sql("SELECT column_name FROM information_schema.columns WHERE table_name = 'creator_accounts' ORDER BY ordinal_position")]
         self.assertNotIn('display_name', cols)                                   # additive: creator_accounts is untouched
@@ -181,7 +181,7 @@ class ProfilesOnPostgres(unittest.TestCase):
                 self.assertIn('creator_profiles', before)
                 conn.execute(DOWN.read_text(encoding='utf-8'))
                 self.assertEqual(before - tables(), {'creator_profiles'})
-                self.assertEqual(conn.execute('SELECT count(*) FROM schema_migrations WHERE version = 53').fetchone()[0], 0)
+                self.assertEqual(conn.execute('SELECT count(*) FROM schema_migrations WHERE version = 54').fetchone()[0], 0)
                 self.assertEqual(conn.execute('SELECT count(*) FROM schema_migrations WHERE version = 52').fetchone()[0], 1)
         finally:
             admin.execute(f'DROP DATABASE IF EXISTS {name} WITH (FORCE)')

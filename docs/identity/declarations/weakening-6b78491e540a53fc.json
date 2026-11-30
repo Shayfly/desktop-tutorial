@@ -3,7 +3,7 @@
  "path": "tests/test_creator_profiles_pg.py",
  "line_sha256": "4d82053d8ec5b711aa9372274598f7b178dc8c6eccd99bed052aca3af2ea1692",
  "count": 1,
- "reason": "Migration 053: the tests of creator_profiles and its routes need a real PostgreSQL (M4D2_DATABASE_URL) and skip, never fake, without one, as every *_pg.py file does. The file is run by intake-budget-pg (its warehouse-112 loop fails on any skipped case in the junit report) and its control spec user_profile (NC12-NC17, envs: pg) runs it against the database.",
+ "reason": "Migration 054: the tests of creator_profiles and its routes need a real PostgreSQL (M4D2_DATABASE_URL) and skip, never fake, without one, as every *_pg.py file does. The file is run by intake-budget-pg (its warehouse-112 loop fails on any skipped case in the junit report) and its control spec user_profile (NC12-NC17, envs: pg) runs it against the database.",
  "pr": "user-profile",
  "author": "claude",
  "reviewer": "shai",

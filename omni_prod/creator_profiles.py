@@ -1,4 +1,4 @@
-"""A profile per account (migration 053; the owner 2026-11-29): the customer's name, language and business, so the system
+"""A profile per account (migration 054; the owner 2026-11-29): the customer's name, language and business, so the system
 knows who it is talking to.
 
 Rules, each with its test (tests/test_creator_profiles.py):
@@ -7,7 +7,7 @@ Rules, each with its test (tests/test_creator_profiles.py):
   * no row means "no name given yet": nothing is invented, `get` returns None and the screen asks once;
   * every value is validated and a bad one raises ProfileError (-> 422) naming the field. No value is replaced by a default,
     cut to fit or ignored: a name of 81 characters is refused, not shortened;
-  * the database repeats the same limits as CHECK constraints (infra/postgres/053_creator_profiles.sql), so a writer that
+  * the database repeats the same limits as CHECK constraints (infra/postgres/054_creator_profiles.sql), so a writer that
     skips this module is stopped by the table.
 """
 from __future__ import annotations

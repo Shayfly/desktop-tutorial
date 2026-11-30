@@ -501,7 +501,7 @@ jobs:
           fi
           node tests/workspace_sidebar_local.cjs
           missed=0
-          # the customer's name (migration 053), on the same development server; the test also runs itself once per mutation
+          # the customer's name (migration 054), on the same development server; the test also runs itself once per mutation
           # and fails unless each one is caught by an assertion
           node tests/profile_name_local.cjs
           for m in $(WORKSPACE_LIST_MUTATIONS=1 node tests/workspace_sidebar_local.cjs); do

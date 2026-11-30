@@ -205,7 +205,7 @@ def _build_v28_platform():
         return plat
     return V28Platform(token_secret=_control_plane_secret(),generated_app_token_secret=_generated_runtime_secret())
 _v28=_build_v28_platform()
-# The profile of each account (migration 053): PostgreSQL where the accounts are, memory where they are (development).
+# The profile of each account (migration 054): PostgreSQL where the accounts are, memory where they are (development).
 _profiles=ProfileService(PostgresProfileRepository(_v28_pool) if _v28_pool is not None else MemoryProfileRepository())
 
 def _founder(account_id) -> bool:

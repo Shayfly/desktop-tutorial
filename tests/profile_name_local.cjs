@@ -1,4 +1,4 @@
-/* The name of each customer, in real Chromium against the real development server (migration 053; the owner 2026-11-29).
+/* The name of each customer, in real Chromium against the real development server (migration 054; the owner 2026-11-29).
  *
  * Run against a disposable development server with in-memory accounts, as tests/workspace_sidebar_local.cjs is: uvicorn on
  * omni_prod.investor_app with OMNI_CREATOR_PERSISTENCE=memory on port 18749 (CI: v24-ci browser-tests, the sidebar step).
@@ -60,7 +60,7 @@ const openSettings = async page => {
   if (!(await page.locator('#profileForm').isVisible())) await page.locator('#sbSettings summary').click();
 };
 const meFields = page => page.evaluate(() => ({ n: S.me.display_name, l: S.me.preferred_lang, b: S.me.business_name }));
-// an account made through the API with no name: the state of every account that existed before migration 053
+// an account made through the API with no name: the state of every account that existed before migration 054
 async function nameless(browser) {
   const page = await newPage(browser);
   const r = await page.context().request.post('/api/v28/auth/register', { data: { email: email(), password: PASSWORD } });

@@ -1,4 +1,4 @@
-"""A profile per account (migration 053, the owner 2026-11-29): the name, language and business of each customer.
+"""A profile per account (migration 054, the owner 2026-11-29): the name, language and business of each customer.
 
 Real path: the real FastAPI app (omni_prod.investor_app, memory persistence) through TestClient, the real routes, the real
 session cookie and the real validation. No double replaces the session check or the profile service.

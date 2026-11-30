@@ -1,4 +1,4 @@
-"""The customer's name (migration 053) stays tested in CI: tests/profile_name_local.cjs runs against the development server in the
+"""The customer's name (migration 054) stays tested in CI: tests/profile_name_local.cjs runs against the development server in the
 browser job, once plain and once per mutation, and this file keeps it there with every mutation it plants."""
 from __future__ import annotations
 
