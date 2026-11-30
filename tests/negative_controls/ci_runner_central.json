@@ -5,7 +5,8 @@
   "scripts/ci_runner.py",
   "infra/worker-host/ci-runner-setup.sh",
   ".github/workflows/ci-runner-setup.yml",
-  ".github/workflows/v24-ci.yml"
+  ".github/workflows/v24-ci.yml",
+  "infra/worker-host/bootstrap.sh"
  ],
  "controls": [
   {
@@ -113,6 +114,23 @@
    ],
    "expect_failed": [
     "test_the_setup_workflow_runs_on_the_deploy_runner_and_never_cleans_its_workspace"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a CI host registers with the deploy runner's label",
+   "mutations": [
+    {
+     "file": "infra/worker-host/bootstrap.sh",
+     "old": "RUNNER_USER=omnici; RUNNER_LABEL=omni-ci",
+     "new": "RUNNER_USER=omnici; RUNNER_LABEL=omni-worker"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_runner_central.py"
+   ],
+   "expect_failed": [
+    "test_the_two_roles_never_share_a_label_or_a_user"
    ]
   }
  ]

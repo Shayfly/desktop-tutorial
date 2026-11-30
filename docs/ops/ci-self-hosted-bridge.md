@@ -50,6 +50,21 @@ GitHub-hosted runner: `playwright install --with-deps` needs apt); the packages 
 work directory's temp files and of dangling docker images (never `image prune -a`: the worker's rollback images stay).
 It tries root, then `sudo -n`, then a privileged container that enters the host (the deploy runner's user is in the docker group, which is root on this host).
 
+## Target layout (owner decision 2026-11-30) and how each runner is registered
+
+- Build worker: a new Hetzner CAX31 (arm64, 8 vCPU, 16 GB), `HOST_ROLE=worker`, label `omni-worker`.
+- CI: the current Oracle A1 host once the worker has left it, plus a second free Oracle A1 (2 OCPU, 12 GB), both
+  `HOST_ROLE=ci`, label `omni-ci`, runner names = host names. Two runners with one label share the queue. Nothing else changes:
+  the central choice already says `omni-ci`, and no CI job ever names `omni-worker`.
+- The owner creates each registration token himself (Settings > Actions > Runners > New self-hosted runner; one token per
+  host, valid one hour) and never pastes it in chat.
+  1. Hetzner CAX31: cloud-init `export RUNNER_TOKEN=<token>` (and `HOST_ROLE=worker`, the default), then `bootstrap.sh`.
+  2. New Oracle A1: cloud-init `export HOST_ROLE=ci` and `export RUNNER_TOKEN=<token>`, then `bootstrap.sh`.
+  3. Current Oracle A1, before the move: the section above (`CI_RUNNER_TOKEN` secret and `ci-runner-setup.yml`). After the
+     move: remove its `omni-worker` runner in GitHub, rebuild it with step 2 (or leave `omni-ci` from the bridge running).
+  Check each: `Settings > Actions > Runners` shows it online with the right label.
+- Until the worker moves, the bridge keeps CI on its own `omni-ci` process on the same host, limited as described below.
+
 ## arm64
 
 - Every package in `requirements-production.txt` and `requirements-test.txt`, and `playwright==1.63.0`, has a

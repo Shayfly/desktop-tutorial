@@ -108,5 +108,23 @@ class CiRunnerSetupScript(unittest.TestCase):
         self.assertEqual(workflow['permissions'], {'contents': 'read'})
 
 
+class BootstrapRoles(unittest.TestCase):
+    BOOT = ROOT / 'infra' / 'worker-host' / 'bootstrap.sh'
+
+    def test_the_two_roles_never_share_a_label_or_a_user(self):
+        text = self.BOOT.read_text(encoding='utf-8')
+        self.assertIn('worker) RUNNER_USER=omni;   RUNNER_LABEL=omni-worker', text)
+        self.assertIn('ci)     RUNNER_USER=omnici; RUNNER_LABEL=omni-ci', text)
+        self.assertIn('--labels "$RUNNER_LABEL"', text)
+        self.assertNotIn('--labels omni-worker', text)
+        self.assertEqual(subprocess.run(['bash', '-n', str(self.BOOT)]).returncode, 0)
+
+    def test_an_unknown_role_stops_before_anything_is_installed(self):
+        done = subprocess.run(['bash', str(self.BOOT), 'tok'], env={'PATH': os.environ['PATH'], 'HOST_ROLE': 'both'},
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('HOST_ROLE must be worker or ci', done.stdout)
+
+
 if __name__ == '__main__':
     unittest.main()

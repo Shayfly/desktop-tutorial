@@ -41,6 +41,26 @@
 
    ההרשאה נקשרת לחשבון, מתועדת, ואפשר לבטל אותה עם `revoke`. היא פעילה רק ב־staging.
 
+## שני תפקידים, אותו cloud-init (החלטת הבעלים, 2026-11-30)
+
+המשתנה `HOST_ROLE` ב־cloud-init (לפני תוכן `bootstrap.sh`) קובע מה השרת:
+
+| `HOST_ROLE` | שרת | משתמש | תווית ה־runner | מה מותקן |
+|---|---|---|---|---|
+| `worker` (ברירת מחדל) | שרת הבנייה: Hetzner CAX31 (arm64, 8 vCPU, 16GB, Ubuntu 24.04) | `omni` | `omni-worker` | כמו תמיד: סוד ה־sandbox, תיקיות ה־sandbox |
+| `ci` | שרתי ה־CI: ה־Oracle A1 הקיים אחרי שה־worker עובר, ו־Oracle A1 חינמי שני (2 OCPU, 12GB) | `omnici` | `omni-ci` | docker, apt, sudo בלי סיסמה (כמו runner של GitHub), בלי סודות של ה־worker |
+
+```
+#!/bin/bash
+export HOST_ROLE=ci
+export RUNNER_TOKEN=<אסימון שהבעלים יצר בעצמו, לכל שרת אסימון נפרד>
+```
+
+- כל שרת צריך **אסימון רישום משלו** (בתוקף שעה): GitHub ← Settings ← Actions ← Runners ← New self-hosted runner. הבעלים יוצר אותו, ולא מדביקים אותו בצ'אט.
+- שם ה־runner הוא שם המחשב, ולכן שני שרתי CI נרשמים כשני runners עם אותה תווית `omni-ci`, ו־GitHub מחלק להם עבודות.
+- עד שה־worker עובר: ה־runner השני על ה־Oracle הקיים מוקם עם `infra/worker-host/ci-runner-setup.sh` (ראו `docs/ops/ci-self-hosted-bridge.md`), לא עם `bootstrap.sh`.
+- אחרי המעבר, ה־Oracle הקיים מפסיק להריץ את ה־worker ורק מריץ `omni-ci`: מסירים את ה־runner `omni-worker` מהמכונה (Settings ← Runners ← Remove), ומקימים אותה מחדש עם `HOST_ROLE=ci`.
+
 ## ניתוב בין מודלים
 
 הקובץ `model-catalog.json` מכיל את רשימת המודלים, המחירים והאיכות של כל אחד.
