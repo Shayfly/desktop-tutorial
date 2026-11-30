@@ -29,7 +29,7 @@ class WorkflowConcurrencyTests(unittest.TestCase):
                 self.assertIn('github.workflow', group)
                 self.assertIn('github.event.pull_request.number', group)
                 self.assertNotIn('head.sha', group)
-                self.assertTrue(workflow['concurrency']['cancel-in-progress'])
+                self.assertEqual(workflow['concurrency']['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}")
 
     def test_heavy_jobs_are_gated_but_security_suite_is_always_present(self):
         def read(name):
