@@ -61,6 +61,7 @@ _FORMATS = {"png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg", "webp
 # Replicate models whose input has no num_outputs (one image per prediction).
 _SINGLE_OUTPUT_MODELS = ("black-forest-labs/flux-1.1-pro",)
 _EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+EXTRA_INPUTS = ("megapixels", "go_fast", "size", "style")
 
 
 class ProviderRateLimited(RuntimeError):
@@ -450,6 +451,14 @@ class PredictionImageProvider:
         ratio = str(requirement.constraints.get("aspect_ratio") or "")
         if ratio and self.config.base_url.rstrip("/") == "https://api.replicate.com/v1":
             body["input"]["aspect_ratio"] = ratio      # #324: the proportions its page purpose needs
+        # Owner 2026-11-30 (logo sketches): model inputs beyond the prompt -- a smaller render (megapixels) -- from a
+        # closed list. A key outside it raises: an input nobody reviewed never reaches a paid request.
+        extra = requirement.constraints.get("input_extra") or {}
+        unknown = sorted(set(extra) - set(EXTRA_INPUTS))
+        if unknown:
+            raise ValueError(f"input_extra keys {unknown} are not allowed; allowed: {sorted(EXTRA_INPUTS)}")
+        if self.config.base_url.rstrip("/") == "https://api.replicate.com/v1":
+            body["input"].update({k: extra[k] for k in extra})
         if self.config.version:
             body["version"] = self.config.version
         else:
