@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "15b3168708757d718d8f8463df13acb9408d490bcfbd1cf33c2f1c4a132c7aab",
+ "reason": "BASELINE_DIGEST is replaced by the digest the pipeline now has (969f8bf -> 6d58b05), because skill.visual_design's text moved the flag-off digest; the test itself is unchanged and still compares the real pipeline_identity digest byte for byte. The matching entry is library-for-all-business-sites-2026-11-30 in docs/identity/allowed-identity-changes.json.",
+ "pr": "PR #626 (claude/library-for-all)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "unsigned: the digest moves only because of the prompt text whose upgrade is not shown with evidence (see the skills_runtime.py declaration); left for the owner to sign himself together with the identity entry."
+}

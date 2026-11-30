@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/site_content/facts.py",
  "deleted_sha256": "4b54b75a09a4b5193089e80a251ce076fb64cd8568f040b8c97bede4d3ba393e",
- "reason": "Library-for-all: an uploaded logo or icon is the header's brand slot; the replaced lines are rewritten in place (or, in tests, the expectations of the retired legacy reasons uploaded_logo and icon_image)",
- "pr": "branch claude/library-for-all (no PR yet)",
+ "reason": "Two lines rewritten in place: the _images docstring and the place check now also accept the asset plan's icon place (the header's brand slot); an unknown place is still a problem.",
+ "pr": "PR #626 (claude/library-for-all)",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-11-30",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: more builds stay on the section-library route (the owner's 2026-11-28/29 order, upgrade the new route first), and the removed lines are the expectations that named the two legacy reasons it retires"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: a generated icon from the asset plan is rendered in the header and no longer an image_place reason for legacy; the change only widens the accepted places by one and every other place still fails loudly. Evidence: tests/test_library_brand_slot.py and tests/test_library_brand_logo_hero.py run the real fact sheet, decide, render and all 11 WORKER_GATES, and scripts/run_negative_controls.py library_brand_slot and library_brand_logo_hero prove them (7/7 and 7/7); production Neon, last 30 build_jobs: 4 builds left the library route for exactly these reasons (uploaded_logo 2, icon_image 2). Not shown: a real build with a logo."
 }

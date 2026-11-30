@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/skills_runtime.py",
  "deleted_sha256": "9f14fe280c32e014a740ed441c5295b68d6e05229c435faa62d9eafd2278c9a4",
- "reason": "Library-for-all commit 2: the legacy design instruction is rewritten in place for business sites",
- "pr": "branch claude/library-for-all (no PR yet)",
+ "reason": "skill.visual_design's text is rewritten in place for business sites (the old app-only layout sentence and the old checklist tail are replaced by an app-or-site decision, separate rules for each, and a matching checklist line).",
+ "pr": "PR #626 (claude/library-for-all)",
  "author": "claude",
- "reviewer": "shai",
+ "reviewer": "pending",
  "reviewed_at": "2026-11-30",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: the legacy generator gets rules for business sites (nav menu, compact rows, footer) it lacked, and the removed lines are the old app-only layout sentence and the old checklist tail, rewritten in place"
+ "signature_note": "unsigned: the upgrade of this text cannot be shown with evidence, only the words it adds are tested (tests/test_visual_design_business_sites.py, 13 controls); whether the model obeys it in a real build was not measured. Left for the owner to sign himself."
 }
