@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/platform_a11y_browser.cjs",
+ "deleted_sha256": "a1d30e856e9e7bc027503dd54c7787b6124b7806fa5ed2f1035b05db58cfc651",
+ "reason": "The drawer_under_preview mutation raises the preview z-index from 35 to 95 because the open menu is now above 30 (z-index 80 on phones); it is still caught by covered-control (8/8 mutations caught). Upgrades the system because it removes UI the owner rejected on 2026-11-30 (phone screenshots) and replaces it with what the real capability source says, with tests and negative controls (welcome_menu_v2.json).",
+ "pr": "claude/welcome-menu-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system"
+}

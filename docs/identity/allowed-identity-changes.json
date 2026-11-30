@@ -687,6 +687,33 @@
       "omni_prod/remote_sandbox.py": "86c481a49ecbc09475154983020109e67dab668fa475fa4bcd1a24d6db32ca01",
       "omni_prod/worker_tasks.py": "05730da189820f6667446589da244dc1259c29a2934f86df877db1007c6b9954"
     }
+  },
+  {
+    "id": "welcome-menu-v2-source-only",
+    "kind": "source_only",
+    "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "to_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/investor_app.py"
+    ],
+    "data_changed": [
+      "omni_prod/assets/app.css",
+      "omni_prod/assets/app.js",
+      "omni_prod/assets/index.html"
+    ],
+    "reason": "Welcome and menu v2 (owner feedback 2026-11-30, phone screenshots): GET /api/v28/me carries output_types and page_types (output_profile.executable_for, a read of the existing rollout, no new flag), and the client (app.js, app.css, index.html) shows the welcome as the chat first message with chips from that answer, a menu with an order and settings, readable status pills, and per-line text direction in chat bubbles. The flag-off pipeline is unchanged (digest equal).",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-11-30",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it removes the UI the owner rejected on 2026-11-30 and makes the welcome offer only what the real capability source says (a game only for an account the games rollout admits), with tests in a real browser and 13 negative controls (welcome_menu_v2.json); the flag-off pipeline is provably unchanged (digest equal).",
+    "content": {
+      "omni_prod/assets/app.css": "95ae85f5a36e7550ea40bb4ba98e276afecbfb94788382e5c1fc5c9ddc6834cd",
+      "omni_prod/assets/app.js": "4318197d33de4ac2f6105e974d59370b845d6d7515f2b3adbbde01f7ab1bca96",
+      "omni_prod/assets/index.html": "c1d13af79166b71d10497891a9308fb5388f0e24205c1b2f3fd4a6524140935e",
+      "omni_prod/investor_app.py": "1c51a351ca3b632920d727f0569cb2a3dd36e6671d06435e79a282cc5fd4d264"
+    }
   }
  ]
 }

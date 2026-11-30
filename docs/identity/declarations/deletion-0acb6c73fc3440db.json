@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "d619999319230202118174c6a5a7c7ea94e4e77f4d59d1d2da1b7652144fa119",
+ "reason": "The removed lines are the six example tiles, the stale scope sentence in every language, the old chatHello texts, the old greeting function and the plain-text message render, replaced by the capability-derived chips, the greeting bubble and per-line message blocks. Upgrades the system because it removes UI the owner rejected on 2026-11-30 (phone screenshots) and replaces it with what the real capability source says, with tests and negative controls (welcome_menu_v2.json).",
+ "pr": "claude/welcome-menu-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system"
+}

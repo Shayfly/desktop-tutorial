@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.css",
+ "deleted_sha256": "4cb15f15d1f76edcee646cc96ac248bbd8ace1c84ea18f58b2b8de38c03b63fd",
+ "reason": "The removed lines are the old centred card style of the welcome and its title (.welcomeChat h2, .workspaceExamples tiles) and 4 rules of the old menu status label, all replaced by the assistant-bubble welcome, the chips and the pill styles added in the same file. Upgrades the system because it removes UI the owner rejected on 2026-11-30 (phone screenshots) and replaces it with what the real capability source says, with tests and negative controls (welcome_menu_v2.json).",
+ "pr": "claude/welcome-menu-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system"
+}
