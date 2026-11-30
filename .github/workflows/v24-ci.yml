@@ -209,6 +209,14 @@ jobs:
   # the follow-up the comment on `test` asked for: the controls run in their own job, beside the tests. Every spec
   # still runs on every push; nothing is skipped.
   negative-controls:
+    # 2026-11-30 (later): TEN shards, and a spec costing over 120 s is cut into parts of consecutive controls. The repository
+    # went private at about 14:20 UTC and `ubuntu-latest` went from 4 to 2 vCPU: on #617 (head 8960a22) shards 1, 2 and 5 hit
+    # the step's 18 minutes (jobs 141915227180, 141915227170, 141915227609), and the same specs took 1.9 to 3.6 times as long as
+    # on main 5 hours earlier (evidence-runs 527 s -> over 922 s for 45 of 52 controls; image-weight 271 -> 706 s). The work is
+    # 3,166 s at the old speed (scripts/nc_spec_costs.json, refreshed from main run 46424874302): five shards of 633 s are 23
+    # minutes at 2.2 times; ten shards of 317 s are 11.6. Not one spec of #617 dominated (repair-test-deadend is not among
+    # the slowest); evidence-runs alone, 527 s whole, cannot fit one shard, so the runner cuts it (units() in
+    # scripts/run_negative_controls.py). Every control still runs exactly once.
     # 2026-11-30: FIVE shards. With four, shard 1 or 2 hit the step's 18 minutes on #615 (jobs 141621338316, 141652109574, and
     # again on b0b623b) while main's own shards ran 7 to 18 minutes: the work in the repository (about 3,400 s measured, 278
     # specs) is 14 minutes per shard plus the set-up, with no room for the runners' spread. Five shards are 11 minutes of work each.
@@ -227,7 +235,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -240,7 +248,7 @@ jobs:
         timeout-minutes: 18
         env:
           NC_JOBS: "4"    # 2026-11-17: the 4 cores of the runner; output is the same as a serial run, in the same order
-          NC_SHARD: "${{ matrix.shard }}/5"
+          NC_SHARD: "${{ matrix.shard }}/10"
         run: python scripts/run_negative_controls.py
   publish-report:
     # smoke/ci-last-run.md (the latest main CI result, readable without job logs) is published where it cannot rot

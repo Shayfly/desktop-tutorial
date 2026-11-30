@@ -119,20 +119,50 @@ def cost(path, spec: dict, costs: dict) -> float:
     return max(0.01, float(costs[path.name]) * min(1.0, work(spec) / measured_work(spec)))
 
 
-def shards(loaded: list, n: int) -> list[list[int]]:
-    """The spec indexes of each of n shards. Every spec is in exactly one shard, whole (its SPEC notice stays one
-    line): the costliest specs go first (measured seconds, scripts/nc_spec_costs.json), each to the shard with the least
-    cost so far, the lowest shard on a tie. The same specs always give the same shards. 2026-11-29: they were balanced by
-    the NUMBER of controls, but controls differ 100-fold in time (spec evidence-runs alone 434 s): on main 6e33832 the shards
+MAX_UNIT_SECONDS = 120.0   # measured seconds (public 4-core runner) above which one spec is cut into parts; see units()
+
+
+def units(loaded: list, costs: dict) -> list[tuple[int, int, int, list[int], float]]:
+    """The pieces the shards share: (spec index, part, parts, indexes of the controls that run here, seconds).
+    A spec is ONE piece unless it costs more than MAX_UNIT_SECONDS: then it is cut into the fewest runs of consecutive
+    controls that each stay under it (every control in exactly one part, each part at least one control). 2026-11-30:
+    the repository turned private and `ubuntu-latest` went from 4 to 2 vCPU: the same specs ran 1.9 to 3.6 times slower
+    (evidence-runs 527 s -> over 922 s for 45 of its 52 controls; image-weight 271 -> 706 s) and one spec of 527 s would
+    not fit an 18-minute step on any shard however many there are. A spec with no control that runs here is one piece
+    with no control: its SPEC line says so, as before."""
+    out = []
+    for si, (path, spec) in enumerate(loaded):
+        here = [ci for ci, c in enumerate(spec['controls']) if runs_here(c)]
+        seconds = cost(path, spec, costs)
+        parts = max(1, min(len(here), math.ceil(seconds / MAX_UNIT_SECONDS))) if here else 1
+        size, extra = divmod(len(here), parts)
+        at = 0
+        for part in range(parts):
+            take = size + (1 if part < extra else 0)
+            chunk = here[at:at + take]
+            at += take
+            out.append((si, part + 1, parts, chunk, seconds * len(chunk) / len(here) if here else seconds))
+    return out
+
+
+def plan(loaded: list, n: int) -> list[list[tuple[int, int, int, list[int], float]]]:
+    """The pieces of each of n shards. Every control that runs here is in exactly one piece of exactly one shard: the
+    costliest pieces go first (measured seconds, scripts/nc_spec_costs.json), each to the shard with the least cost so
+    far, the lowest shard on a tie. The same specs always give the same shards. 2026-11-29: they were balanced by the
+    NUMBER of controls, but controls differ 100-fold in time (spec evidence-runs alone 434 s): on main 6e33832 the shards
     took 6.8, 17.5, 17.5 and 10.1 minutes, and shard 2 of #577, #570, #583, #586, #558, #589 and #587 hit its 18-minute limit."""
-    costs = spec_costs()
-    weight = [cost(p, spec, costs) for p, spec in loaded]
+    pieces = units(loaded, spec_costs())
     totals, out = [0.0] * n, [[] for _ in range(n)]
-    for i in sorted(range(len(loaded)), key=lambda i: (-weight[i], loaded[i][0].name)):
+    for piece in sorted(pieces, key=lambda u: (-u[4], loaded[u[0]][0].name, u[1])):
         k = min(range(n), key=lambda s: (totals[s], s))
-        out[k].append(i)
-        totals[k] += weight[i]
-    return [sorted(x) for x in out]
+        out[k].append(piece)
+        totals[k] += piece[4]
+    return [sorted(x, key=lambda u: (u[0], u[1])) for x in out]
+
+
+def shards(loaded: list, n: int) -> list[list[int]]:
+    """The spec indexes each of n shards touches (a spec cut into parts is in several; see plan())."""
+    return [sorted({u[0] for u in part}) for part in plan(loaded, n)]
 
 
 _marked: dict = {}
@@ -324,16 +354,18 @@ def main(argv: list[str]) -> int:
     # controls ran -- one notice per spec, all of them visible. A FAIL is also an ::error with its full detail.
     all_ok = True
     loaded = [(path, json.loads(path.read_text(encoding='utf-8'))) for path in specs]
+    only = [None] * len(loaded)                       # per entry: (part, parts, control indexes) when a shard runs a piece
     if SHARD is not None:
         index, count = SHARD
-        mine = shards(loaded, count)[index - 1]
+        mine = plan(loaded, count)[index - 1]
         if not mine:
             notice('negative-controls', f'FAIL shard {index}/{count} holds no spec ({len(loaded)} specs matched)')
             return 1
         notice(f'negative-controls shard {index}/{count}',
-               f"{len(mine)} of {len(loaded)} specs; {sum(work(loaded[i][1]) for i in mine)} of the "
+               f"{len(mine)} pieces of {len(loaded)} specs; {sum(len(u[3]) for u in mine)} of the "
                f"{sum(work(spec) for _p, spec in loaded)} controls that run here; the other shards run the rest")
-        loaded = [loaded[i] for i in mine]
+        only = [(part, parts, set(chunk)) for _si, part, parts, chunk, _s in mine]
+        loaded = [loaded[u[0]] for u in mine]
     results = {}                                      # (spec index, control index) -> future of (ok, detail, lines)
     pool = None
     if JOBS > 1:
@@ -356,7 +388,7 @@ def main(argv: list[str]) -> int:
         pool = ThreadPoolExecutor(max_workers=JOBS)
         for si, (_, spec) in enumerate(loaded):
             for ci, c in enumerate(spec['controls']):
-                if runs_here(c):
+                if runs_here(c) and (only[si] is None or ci in only[si][2]):
                     results[(si, ci)] = pool.submit(job, c)
     for si, (path, spec) in enumerate(loaded):
         digests = []
@@ -365,9 +397,9 @@ def main(argv: list[str]) -> int:
             digests.append(f'{f} {digest[:16]}')
             print(f"NC-EVIDENCE {spec['pr']} sha256 {f} {digest}", flush=True)
         passed, failed, infos, elsewhere = [], [], [], []
-        here = [c for c in spec['controls'] if runs_here(c)]
+        here = [c for ci, c in enumerate(spec['controls']) if runs_here(c) and (only[si] is None or ci in only[si][2])]
         for c in spec['controls']:
-            if c not in here:                 # e.g. a real-Postgres race: said in the SPEC line, never silently dropped
+            if not runs_here(c):                 # e.g. a real-Postgres race: said in the SPEC line, never silently dropped
                 where = f"{'/'.join(c['envs'])} only" if c.get('envs') and ENV not in c['envs'] else 'runs in v24-ci'
                 elsewhere.append(f"{c['id']} ({where})")
         for control in here:
@@ -390,7 +422,8 @@ def main(argv: list[str]) -> int:
         verdict = 'PASS' if not failed and here else 'FAIL'
         if not here and elsewhere:            # every control runs in another job: said, never shown as a failure
             verdict = 'NOT RUN HERE'
-        notice(f"SPEC {spec['pr']}", f"{len(passed)}/{n} {verdict} (" + ' '.join(c['id'] for c in here)
+        part = f' part {only[si][0]}/{only[si][1]}' if only[si] is not None and only[si][1] > 1 else ''
+        notice(f"SPEC {spec['pr']}{part}", f"{len(passed)}/{n} {verdict} (" + ' '.join(c['id'] for c in here)
                + ')' + (f' failed={failed}' if failed else '') + (f" | INFO {'; '.join(infos)}" if infos else '')
                + (f" | not run here: {', '.join(elsewhere)}" if elsewhere else '')
                + (f" | sha256 {'; '.join(digests)}" if digests else ''))
