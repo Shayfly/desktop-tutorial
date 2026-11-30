@@ -3058,10 +3058,11 @@ const NUMBERED_ITEM = /^\s*(\d{1,3}[.)])\s+(.*)$/;
 /* Runs that read left to right inside a right-to-left line (the owner, 2026-11-30, phone: "03-" ended one line and
    "5551234" began the next). A phone number, a time range ("12:00-23:00") and a price ("16 ₪", "$5") are each wrapped in
    <bdi dir="ltr"> that does not break, so the run keeps its order and stays on one line. */
-const LTR_RUN = /(?<![\w.])(?:\+\d{1,3}[-\s])?0?\d{1,2}[-\s]?\d{3}[-\s]?\d{4}(?!\w)|\d{1,2}:\d{2}(?:\s?[-–]\s?\d{1,2}:\d{2})?|\d[\d,.]*\s?(?:₪|ש"ח|\$|€)|(?:₪|\$|€)\s?\d[\d,.]*/g;
+const LTR_RUN = /(?:\+\d{1,3}[-\s])?0?\d{1,2}[-\s]?\d{3}[-\s]?\d{4}(?!\w)|\d{1,2}:\d{2}(?:\s?[-–]\s?\d{1,2}:\d{2})?|\d[\d,.]*\s?(?:₪|ש"ח|\$|€)|(?:₪|\$|€)\s?\d[\d,.]*/g;
 function withLtrRuns(line) {
   const out = []; let at = 0;
   for (const m of line.matchAll(LTR_RUN)) {
+    if (/[\w.]/.test(line[m.index - 1] || '')) continue;      // the middle of a longer word or number is not a run (no lookbehind: old iPhones refuse the whole script)
     if (m.index > at) out.push(line.slice(at, m.index));
     out.push(h('bdi', { dir: 'ltr', class: 'ltrRun' }, m[0]));
     at = m.index + m[0].length;
