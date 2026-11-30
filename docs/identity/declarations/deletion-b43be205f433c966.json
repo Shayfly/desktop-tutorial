@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/bootstrap.sh",
+ "deleted_sha256": "8e300129de512767c85035b49fdad573fd730d77fd2120fc9b2bd74d0e42b34b",
+ "reason": "five lines replaced to add HOST_ROLE (worker|ci): the worker's user and label become variables that default to the same omni and omni-worker, the sandbox-secret block is wrapped in an if for role worker, the final message is per role; worker behaviour unchanged",
+ "pr": "ci-self-hosted-bridge",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the owner's decision of 2026-11-30 puts the worker on a new host and CI on two others, and one cloud-init must set up either role; tests/test_ci_runner_central.py BootstrapRoles and control NC7 pin it"
+}
