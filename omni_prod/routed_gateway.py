@@ -123,6 +123,10 @@ class RoutedModelGateway:
         # Which catalog routes served which task in this build, so the QA
         # reviewer can prefer a model other than the one that wrote the code.
         self.models_by_task: dict[str, set[str]] = {}
+        # The owner's per-stage plan (omni_prod.stage_routing), None = the normal routing. `stage_calls` counts the calls
+        # of each staged task, so a plan can escalate a task after its first call (repair: Sonnet, then Opus).
+        self.stage_plan = None
+        self.stage_calls: dict[str, int] = {}
         # T3: every rejected JSON answer, raw and diagnosed (bounded: the last 10, each up to 200k characters).
         self.rejected_json: list[dict] = []
         self.rejected_json_manifest: list[dict] = []   # every rejection of the build (no raw text): the evidence row
@@ -172,6 +176,39 @@ class RoutedModelGateway:
         return {'cost_class': self.cost_class.value, 'allowed_models': kept,
                 'excluded_models': [n for n in before if n not in kept and n not in self.task_only],
                 'task_only_models': {k: sorted(v) for k, v in self.task_only.items()}}
+
+    def bind_stage_routing(self, plan) -> dict:
+        """Route the plan's tasks only to the plan's models (omni_prod.stage_routing). Every model the plan names must be
+        in this gateway's catalog with a key, or this raises now, before the first paid call: no half-routed build."""
+        have = {m.endpoint.name: m for m in self.ranked}
+        missing = [n for n in plan.required_models() if n not in have or not have[n].option.enabled]
+        if missing:
+            raise ModelGatewayError('stage routing needs these catalog models enabled with a key on the worker: '
+                                    + ', '.join(missing))
+        self.stage_plan = plan
+        self.stage_calls = {}
+        return plan.evidence()
+
+    def _staged_routes(self, kwargs: dict, task: str) -> list[tuple]:
+        """The plan's models for this call, in the plan's order, with the stage's output floor. The catalog quality floors
+        do not apply to them (they are enrolled unmeasured); budget, call limit, health and the vision filter still do."""
+        plan = self.stage_plan
+        text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
+        input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(kwargs.get('images') or ())
+        requested = max(int(kwargs.get('max_tokens', 4096)), plan.floor_for(task))
+        have = {m.endpoint.name: m for m in self.ranked}
+        out = []
+        for name in plan.models_for(task, self.stage_calls.get(task, 0)):
+            model = have.get(name)
+            if model is None or not model.option.enabled:
+                raise ModelGatewayError(f'stage routing: {name} is not enabled in the catalog (task {task})')
+            out_tokens = min(requested, model.max_output_tokens)
+            cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
+            out.append((ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
+        return out
+
+    def _staged(self, task: str) -> bool:
+        return self.stage_plan is not None and self.stage_plan.covers(task)
 
     def bind_budget(self, ceiling_usd: Decimal) -> dict:
         """Set the whole-build external budget to what was reserved for this
@@ -482,6 +519,8 @@ class RoutedModelGateway:
 
         Returns (route, call_kwargs, option) tuples in selection order.
         """
+        if self._staged(task):      # the owner's stage plan decides the models of this task (omni_prod.stage_routing)
+            return self._staged_routes(kwargs, task)
         text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
         # An image (design review, 2026-11-09) costs ~1.6K input tokens at vision providers; 3K keeps an upper bound.
         input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(kwargs.get('images') or ())
@@ -601,6 +640,15 @@ class RoutedModelGateway:
         from .attempt_ledger import PRICE_UNKNOWN_MARK
         routes = [(r, k, w if o is None or getattr(o, 'price_known', True) else f'{w}; {PRICE_UNKNOWN_MARK}', o)
                   for r, k, w, o in routes]
+        if self._staged(task):
+            # A staged task is served by the plan's models alone: the local primary and the configured fallbacks (the
+            # routes without a catalog option) are dropped, and every route says it is the plan's. The call number is
+            # counted here, once per logical call and never per retry.
+            number = self.stage_calls.get(task, 0)
+            self.stage_calls[task] = number + 1
+            routes = [(r, k, f'stage routing (owner measurement) for {task}, call #{number + 1}: '
+                             + ('planned model' if i == 0 else f'planned escalation #{i} after the earlier model failed'), o)
+                      for i, (r, k, _, o) in enumerate(x for x in routes if x[3] is not None)]
         for route, why_not in refused:
             self._record(RouteEvent(route.endpoint.name, route.endpoint.external, False, 0,
                                     f'not contacted: {why_not}'[:300], call_id=call_id,
