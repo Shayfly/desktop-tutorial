@@ -71,7 +71,7 @@ _SEGMENTS = re.compile(r"[;|؛]")        # the brief's content segments (and the
 _ITEM_COMMAS = re.compile(r"[,،]")      # Hebrew/English and Arabic commas
 # Labels of an items list besides the item words the picture_per_item reader knows (one_page.ITEMS_HE / ITEMS_EN), in
 # Hebrew, English and Arabic (release review S1: "תפריט:", "Menu:", "מוצרי החנות:", "שירותי המספרה:" were missed).
-_LABELS_HE_EXTRA = ("תפריט", "תפריטים", "מבחר", "קולקציה", "קולקציות")
+_LABELS_HE_EXTRA = ("תפריט", "תפריטים", "מבחר", "קולקציה", "קולקציות", "טעם", "טעמים")
 _LABELS_EN_EXTRA = r"menu|menus|selection|range|line-?up|list\s+of\s+\w+"
 _LABELS_AR = ("منتجات", "خدمات", "أطباق", "اطباق", "أصناف", "اصناف", "فئات", "أقسام", "اقسام", "قائمة", "منيو",
               "وجبات", "مأكولات", "عروض", "باقات")
