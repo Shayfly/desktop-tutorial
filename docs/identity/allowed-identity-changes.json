@@ -719,6 +719,34 @@
       "omni_prod/media_pipeline.py": "6b4e5391807083d7f2b9c263ec882265e92580d30c45121a11de66695916a351",
       "omni_prod/worker_tasks.py": "c39e76b1154af60e2db1b581d348a1c1f5d10e2fe852c7eda2140a5062b4dbbf"
     }
+  },
+  {
+    "id": "hero-badges-rtl",
+    "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "to_digest": "9e38ccde23bf6b3ac523d5a60e65198a270d35533a1542c2b3ee3651dd5d6fe4",
+    "added": [
+      "omni_prod/badge_icons.py"
+    ],
+    "removed": [],
+    "changed": [
+      "omni_prod/a4/__init__.py",
+      "omni_prod/capability_planner.py",
+      "omni_prod/gate_words.py",
+      "omni_prod/generated_images.py",
+      "omni_prod/image_match.py",
+      "omni_prod/media_pipeline.py",
+      "omni_prod/rtl_verify.py",
+      "omni_prod/skills_runtime.py",
+      "omni_prod/worker_tasks.py"
+    ],
+    "data_changed": [
+      "omni_prod/assets/app.js"
+    ],
+    "reason": "Production build bld_28fdcdc4 (2026-11-30), four root causes, cumulative with the badge change of claude/icons-not-images: (1) the hero, the icon and the gallery were merged into one image requirement that kept the first purpose; each kind is now its own requirement with its own A4 count; (2) the landing skill allowed a vector hero beside a provided image, and the build now fails when the planned hero is missing and an inline SVG stands in its place; (3) rtl_verify names an unisolated handle, email or URL (RTL_LATIN_TOKEN) and the locale rule tells the generator to isolate them; (4) the badges are bound to items in a table that goes to the generator and is compared to the finished page. The digest changes because the prompts (skill guidance, badge table) change. Bound to the exact path sets against the merge base f6ef5aa.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-11-30",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's own ice-cream build lost its hero and gallery, drew a vector hero, would show a reversed handle on a Hebrew page and had no check that a dietary badge sits on the right item; each fix has a test on the real path and a negative control."
   }
  ]
 }
