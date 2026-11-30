@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "tests/test_site_auth_v2.py",
  "deleted_sha256": "cc0468bfd460fdc3cb4cdea386a4fd4c04f3a10e44c3332223343c4ee651e27d",
- "reason": "the pinned flag-off digest follows the declared identity entry hero-badges-rtl (the prompts change)",
- "pr": "claude/hero-badges-rtl",
+ "reason": "BASELINE_DIGEST follows the declared identity change fd3a45bf -> 969f8bfc (the line is replaced by the new digest).",
+ "pr": "repair-test-deadend",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-11-30",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: production build bld_28fdcdc4 (the owner's ice-cream site) lost its hero and gallery to a merged image requirement, drew a vector hero, showed a reversed handle on a Hebrew page and had no binding of dietary badges to items; this change fixes each root cause and these tests follow it"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it removes a repair dead end found in production build bld_c64120ec; the deleted lines are the closing brace of the identity list (now followed by the new entry) and the old pinned digest."
 }
