@@ -314,6 +314,7 @@
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
+        "test_a_platform_icon_beside_a_vegan_icon_is_a_link_and_a_badge",
         "test_the_label_window_ends_at_the_next_icon_word",
         "test_two_badges_in_one_sentence_are_two_badges"
       ]
@@ -393,8 +394,8 @@
       "mutations": [
         {
           "file": "omni_prod/worker_tasks.py",
-          "old": "        build_prompt, badge_rows, icon_row = install_badge_icons(build_prompt, source=prompt)\n",
-          "new": "        badge_rows, icon_row = [], None  # NEGATIVE CONTROL\n"
+          "old": "        build_prompt, badge_rows, icon_row, platform_rows = install_badge_icons(build_prompt, source=prompt)\n",
+          "new": "        badge_rows, icon_row, platform_rows = [], None, []  # NEGATIVE CONTROL\n"
         }
       ],
       "targets": [
@@ -402,6 +403,7 @@
       ],
       "expect_failed": [
         "test_on_the_worker_path_the_build_carries_the_instruction_and_says_where_the_icon_comes_from",
+        "test_on_the_worker_path_the_evidence_records_the_platform_icon",
         "test_the_badges_reach_the_code_generator_as_svg_instructions_and_the_build_goes_on"
       ]
     },
@@ -451,8 +453,8 @@
       "mutations": [
         {
           "file": "omni_prod/badge_icons.py",
-          "old": "    if _label_follows(sentence, match):\n        return False\n    own = ",
-          "new": "    own = "
+          "old": "    if _platform_of(sentence, match) or _label_follows(sentence, match):\n        return False\n    own = ",
+          "new": "    if _platform_of(sentence, match):\n        return False\n    own = "
         }
       ],
       "targets": [
@@ -461,6 +463,7 @@
       "expect_failed": [
         "test_a_badge_label_beside_the_icon_stays_a_badge_even_in_a_sentence_about_the_site",
         "test_a_favicon_beside_a_vegan_icon_is_the_logo_kit_and_a_badge_and_the_contract_is_ready",
+        "test_a_platform_icon_beside_a_vegan_icon_is_a_link_and_a_badge",
         "test_generic_ui_icons_and_labels_are_badges_too",
         "test_the_label_before_the_icon_word_is_the_label",
         "test_the_label_window_ends_at_the_next_icon_word"
@@ -548,8 +551,9 @@
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
-        "test_the_label_before_the_icon_word_is_the_label",
-        "test_a_favicon_beside_a_vegan_icon_is_the_logo_kit_and_a_badge_and_the_contract_is_ready"
+        "test_a_favicon_beside_a_vegan_icon_is_the_logo_kit_and_a_badge_and_the_contract_is_ready",
+        "test_a_platform_icon_beside_a_vegan_icon_is_a_link_and_a_badge",
+        "test_the_label_before_the_icon_word_is_the_label"
       ]
     },
     {
@@ -671,7 +675,9 @@
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
-        "test_a_platform_icon_is_none_of_the_other_three"
+        "test_a_platform_icon_beside_a_vegan_icon_is_a_link_and_a_badge",
+        "test_a_platform_icon_is_none_of_the_other_three",
+        "test_the_code_generator_is_told_to_make_an_accessible_link_button_from_the_platforms_own_glyph"
       ]
     },
     {
