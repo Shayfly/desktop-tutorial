@@ -71,9 +71,10 @@ jobs:
         with:
           path: selftest-src
           persist-credentials: false
-      # The step name is the one critical-path freshness tracks for 'Golden rehearsal' (scripts/check_critical_path_freshness.py):
-      # a night on which every build is ready is a proof that the rehearsal path ran; a red night is not.
-      - name: Rehearse one build
+      # NOT named like the rehearsal's step: scripts/check_critical_path_freshness.py counts a green step called 'Rehearse one
+      # build' of this workflow as proof that the golden rehearsal path ran, and this job runs the platform's own
+      # build route, not the rehearsal (review of #594, 2026-11-30). tests/test_nightly_selftest_review.py pins it.
+      - name: Run the nightly self-test
         timeout-minutes: 160
         working-directory: ${{ github.workspace }}
         env:
@@ -95,10 +96,12 @@ jobs:
           IMG=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q worker)") || { echo "::error title=selftest::the worker image could not be found; no build was started"; exit 1; }
           # Free smoke checks first (no build; one cheap conversation turn): one mark and one Hebrew reason per check.
           SANDBOX_HEALTH=$(docker compose exec -T worker python -c "import urllib.request;print(urllib.request.urlopen('http://sandbox-runner:8010/health',timeout=5).status)" 2>/dev/null) || SANDBOX_HEALTH=down
+          docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" >/dev/null 2>&1
           timeout 600 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e SANDBOX_HEALTH="$SANDBOX_HEALTH" \
-            "$IMG" python -m omni_prod.nightly_selftest smoke 2>&1 \
+            --name "selftest-smoke-${GITHUB_RUN_ID}" "$IMG" python -m omni_prod.nightly_selftest smoke 2>&1 \
             | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_SMOKE |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/smoke.out"
           src=${PIPESTATUS[0]}
+          [ "$src" -eq 124 ] && docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" >/dev/null 2>&1      # timeout kills the client, not the container
           st smoke-record --state "$STATE" --output "$STATE/smoke.out" --rc "$src" || overall=1
           for i in $(seq 1 "$n"); do
             kind=$(cat "$STATE/$i.kind")

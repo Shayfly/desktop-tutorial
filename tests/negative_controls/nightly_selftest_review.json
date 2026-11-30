@@ -344,6 +344,194 @@
       "expect_failed": [
         "test_the_workflow_sets_the_flag_to_zero_on_the_build_container_and_says_what_it_does"
       ]
+    },
+    {
+      "id": "R5a",
+      "what": "the nightly step carries the rehearsal step name again: critical-path freshness counts it as the rehearsal",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "      - name: Run the nightly self-test\n",
+          "new": "      - name: Rehearse one build\n"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_fully_green_nightly_job_is_not_proof_that_the_rehearsal_ran",
+        "test_no_step_of_the_nightly_job_carries_the_rehearsal_step_name"
+      ]
+    },
+    {
+      "id": "R6a",
+      "what": "actions: read is removed from the nightly job: the ledger of earlier runs cannot be read",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "      actions: read                         # reads today's",
+          "new": "      # NEGATIVE CONTROL: reads today's"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_nightly_job_may_read_artifacts_and_nothing_more"
+      ]
+    },
+    {
+      "id": "R6b",
+      "what": "the smoke container output is no longer passed through the sed redactor",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_SMOKE ",
+          "new": "            | grep -E '^(::|NIGHTLY_SMOKE "
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_every_container_pipeline_redacts_keys_with_the_workflows_own_sed"
+      ]
+    },
+    {
+      "id": "R6c",
+      "what": "the build container output is no longer passed through the sed redactor",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_BUILD ",
+          "new": "              | grep -E '^(::|NIGHTLY_BUILD "
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_every_container_pipeline_redacts_keys_with_the_workflows_own_sed"
+      ]
+    },
+    {
+      "id": "R6d",
+      "what": "a SUSPENDED account is issued a purpose session",
+      "mutations": [
+        {
+          "file": "omni_prod/identity_lifecycle.py",
+          "old": "        account = self._repo.account_by_id(user_id)\n        if not account or account.status in {\"DELETION_PENDING\", \"DELETED\", \"SUSPENDED\"}:\n            raise PermissionError(\"account unavailable\")\n        return self._issue_session(user_id, ttl=",
+          "new": "        account = self._repo.account_by_id(user_id)\n        if not account or account.status in {\"DELETION_PENDING\", \"DELETED\"}:\n            raise PermissionError(\"account unavailable\")\n        return self._issue_session(user_id, ttl="
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_suspended_deleted_or_pending_deletion_account_is_refused_a_purpose_session"
+      ]
+    },
+    {
+      "id": "R6e",
+      "what": "a DELETED account is issued a purpose session",
+      "mutations": [
+        {
+          "file": "omni_prod/identity_lifecycle.py",
+          "old": "        account = self._repo.account_by_id(user_id)\n        if not account or account.status in {\"DELETION_PENDING\", \"DELETED\", \"SUSPENDED\"}:\n            raise PermissionError(\"account unavailable\")\n        return self._issue_session(user_id, ttl=",
+          "new": "        account = self._repo.account_by_id(user_id)\n        if not account or account.status in {\"DELETION_PENDING\", \"SUSPENDED\"}:\n            raise PermissionError(\"account unavailable\")\n        return self._issue_session(user_id, ttl="
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_suspended_deleted_or_pending_deletion_account_is_refused_a_purpose_session"
+      ]
+    },
+    {
+      "id": "R6f",
+      "what": "a DELETION_PENDING account is issued a purpose session",
+      "mutations": [
+        {
+          "file": "omni_prod/identity_lifecycle.py",
+          "old": "        account = self._repo.account_by_id(user_id)\n        if not account or account.status in {\"DELETION_PENDING\", \"DELETED\", \"SUSPENDED\"}:\n            raise PermissionError(\"account unavailable\")\n        return self._issue_session(user_id, ttl=",
+          "new": "        account = self._repo.account_by_id(user_id)\n        if not account or account.status in {\"DELETED\", \"SUSPENDED\"}:\n            raise PermissionError(\"account unavailable\")\n        return self._issue_session(user_id, ttl="
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_suspended_deleted_or_pending_deletion_account_is_refused_a_purpose_session"
+      ]
+    },
+    {
+      "id": "R6g",
+      "what": "smoke-record is never called: the smoke result is not read",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "          st smoke-record --state \"$STATE\" --output \"$STATE/smoke.out\" --rc \"$src\" || overall=1\n",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_smoke_result_is_recorded_before_any_build_and_a_failed_record_fails_the_night"
+      ]
+    },
+    {
+      "id": "R6h",
+      "what": "a failed smoke-record no longer fails the night (|| overall=1 removed)",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "--output \"$STATE/smoke.out\" --rc \"$src\" || overall=1\n",
+          "new": "--output \"$STATE/smoke.out\" --rc \"$src\"\n"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_smoke_result_is_recorded_before_any_build_and_a_failed_record_fails_the_night"
+      ]
+    },
+    {
+      "id": "R6i",
+      "what": "a session that cannot be revoked is silent again (the build logout)",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "            print(f'::warning title=selftest logout::the self-test session could not be revoked ({type(exc).__name__}); it expires within an hour')\n",
+          "new": "            pass  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_session_that_cannot_be_revoked_is_a_warning_not_silence"
+      ]
+    },
+    {
+      "id": "R6j",
+      "what": "the smoke container has no name: a timeout leaves it running",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "            --name \"selftest-smoke-${GITHUB_RUN_ID}\" \"$IMG\"",
+          "new": "            \"$IMG\""
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_smoke_container_is_named_and_removed_when_the_timeout_kills_its_client"
+      ]
     }
   ]
 }

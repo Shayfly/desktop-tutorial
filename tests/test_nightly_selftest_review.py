@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import tempfile
+import types
 import unittest
 from decimal import Decimal
 from pathlib import Path
@@ -311,6 +312,115 @@ class S4TheFailureCauseIsKept(StateCase):
         for pattern in patterns:
             kept = subprocess.run(['grep', '-E', pattern], input=CRASH, capture_output=True, text=True).stdout
             self.assertIn(MODULE_LINE, kept, pattern)
+
+
+class S5TheNightlyIsNotTheRehearsalPath(unittest.TestCase):
+    """scripts/check_critical_path_freshness.py counts a green step named like the rehearsal's in ANY job of
+    golden-rehearsal.yml as proof that the golden rehearsal ran. The nightly job runs the platform's build route."""
+
+    NOW = __import__('datetime').datetime(2026, 12, 1, 3, 0, tzinfo=__import__('datetime').timezone.utc)
+
+    def jobs_of_a_green_night(self, job_names):
+        """What the Actions API would return for a run in which these jobs of the REAL workflow all succeeded."""
+        stamp = (self.NOW).isoformat()
+        return [{'conclusion': 'success', 'steps': [
+            {'name': s.get('name') or s.get('uses', ''), 'conclusion': 'success', 'completed_at': stamp}
+            for s in WF['jobs'][name]['steps']]} for name in job_names]
+
+    def proof(self, job_names):
+        from datetime import timedelta
+        from scripts.check_critical_path_freshness import STEPS, latest_proof
+        filename, step = STEPS['Golden rehearsal']
+        self.assertEqual(filename, WORKFLOW.name)
+        run = {'id': 7, 'conclusion': 'success', 'head_branch': 'main', 'event': 'schedule', 'head_sha': 'abc',
+               'updated_at': self.NOW.isoformat()}
+        return latest_proof([run], lambda _id: self.jobs_of_a_green_night(job_names), step, self.NOW - timedelta(days=7), self.NOW)
+
+    def test_a_fully_green_nightly_job_is_not_proof_that_the_rehearsal_ran(self):
+        self.assertIsNone(self.proof(['nightly-selftest']))
+
+    def test_the_rehearsal_job_still_is_the_proof(self):
+        self.assertIsNotNone(self.proof(['rehearsal']))
+
+    def test_no_step_of_the_nightly_job_carries_the_rehearsal_step_name(self):
+        from scripts.check_critical_path_freshness import STEPS
+        _, step = STEPS['Golden rehearsal']
+        self.assertNotIn(step, [s.get('name') for s in NIGHTLY['steps']])
+
+
+class S6TheGuardsAreTested(unittest.TestCase):
+    def test_the_nightly_job_may_read_artifacts_and_nothing_more(self):
+        self.assertEqual(NIGHTLY['permissions'], {'contents': 'read', 'actions': 'read'})
+
+    def test_every_container_pipeline_redacts_keys_with_the_workflows_own_sed(self):
+        import subprocess
+        script = nightly_script()
+        seds = re.findall(r"sed -E '([^']+)'", script)
+        self.assertEqual(len(seds), 2, 'the smoke container and the build container each pass through a redactor')
+        sample = 'Error: key AIza' + 'a' * 30 + ' and sk-ant-' + 'b' * 30 + ' and sk-' + 'c' * 30 + ' kept: build 7\n'
+        for expr in seds:
+            done = subprocess.run(['sed', '-E', expr], input=sample, capture_output=True, text=True).stdout
+            self.assertNotRegex(done, r'AIza[a]|sk-ant-b|sk-c')
+            self.assertIn('[redacted]', done)
+            self.assertIn('kept: build 7', done)
+        self.assertEqual(script.count('| sed -E'), script.count('python -m omni_prod.nightly_selftest smoke') + script.count('platform-build --kind'))
+
+    def test_a_suspended_deleted_or_pending_deletion_account_is_refused_a_purpose_session(self):
+        from omni_prod.identity_lifecycle import IdentityAccount, IdentityService, MemoryIdentityRepository
+        from omni_prod.pricing import OWNER_ACCOUNT_ID
+        from datetime import datetime, timezone
+        now = datetime(2026, 11, 30, 1, 0, tzinfo=timezone.utc)
+        for status in ('SUSPENDED', 'DELETED', 'DELETION_PENDING'):
+            with self.subTest(status=status):
+                repo = MemoryIdentityRepository()
+                repo.create_account(IdentityAccount(OWNER_ACCOUNT_ID, 'owner@example.com', 'h', 's', now.isoformat(), status))
+                identity = IdentityService(token_secret='k' * 40, repository=repo, now_fn=lambda: now)
+                with self.assertRaises(PermissionError):
+                    identity.issue_purpose_session(OWNER_ACCOUNT_ID, purpose='nightly_selftest', ttl_seconds=60)
+                with self.assertRaises(PermissionError):
+                    N.owner_token(identity)
+                self.assertEqual(repo._sessions, {})                  # no session was written
+
+    def test_an_active_owner_account_is_issued_one(self):
+        from omni_prod.identity_lifecycle import IdentityAccount, IdentityService, MemoryIdentityRepository
+        from omni_prod.pricing import OWNER_ACCOUNT_ID
+        from datetime import datetime, timezone
+        now = datetime(2026, 11, 30, 1, 0, tzinfo=timezone.utc)
+        repo = MemoryIdentityRepository()
+        repo.create_account(IdentityAccount(OWNER_ACCOUNT_ID, 'owner@example.com', 'h', 's', now.isoformat(), 'ACTIVE'))
+        identity = IdentityService(token_secret='k' * 40, repository=repo, now_fn=lambda: now)
+        self.assertTrue(N.owner_token(identity))
+
+    def test_the_smoke_result_is_recorded_before_any_build_and_a_failed_record_fails_the_night(self):
+        script = nightly_script()
+        line = next(l for l in script.splitlines() if ' smoke-record ' in l)
+        self.assertTrue(line.rstrip().endswith('|| overall=1'), line)
+        self.assertLess(script.index(' smoke-record '), script.index('platform-build --kind'))
+
+    def test_a_session_that_cannot_be_revoked_is_a_warning_not_silence(self):
+        calls, clock = [], [0.0]
+
+        def logout(_token):
+            raise RuntimeError('db down: postgresql://u:pw@h/db')
+        ident = types.SimpleNamespace(issue_purpose_session=lambda uid, purpose, ttl_seconds: 'TOKEN', logout=logout)
+        buf, old = io.StringIO(), sys.stdout
+        sys.stdout = buf
+        try:
+            result = N.run_platform_build(
+                'web_app', {'request': 'בקשה', 'answers': {}}, day=DAY, base_url='https://app.example', identity=ident,
+                api=lambda m, p, b=None, t=None: (200, {'id': 'prj_1', 'status': 'ready', 'evidence': {}}),
+                discover=lambda t, p, r, a: (1, {}), plan_build=lambda t, p, rev, r: {'build_id': 'bld_1'},
+                reservation=lambda b: {'settled': '0.5'}, clock=lambda: clock[0], sleep=lambda s: None)
+        finally:
+            sys.stdout = old
+        self.assertEqual(result['status'], N.READY)
+        self.assertIn('::warning title=selftest logout::', buf.getvalue())
+        self.assertNotIn('pw@h', buf.getvalue())                       # only the exception class is named
+
+    def test_the_smoke_container_is_named_and_removed_when_the_timeout_kills_its_client(self):
+        script = nightly_script()
+        self.assertRegex(script, r'--name "selftest-smoke-\$\{GITHUB_RUN_ID\}"')
+        self.assertRegex(script, r'-eq 124 \] && docker rm -f "selftest-smoke-\$\{GITHUB_RUN_ID\}"')
 
 
 if __name__ == '__main__':

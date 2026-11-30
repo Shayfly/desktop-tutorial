@@ -295,8 +295,8 @@ def run_platform_build(kind: str, brief: dict, *, day: date, base_url: str, iden
     finally:
         try:
             identity.logout(token)
-        except Exception:
-            pass                                                 # it expires in an hour either way
+        except Exception as exc:                                 # it expires in an hour either way, but it is said, never silent
+            print(f'::warning title=selftest logout::the self-test session could not be revoked ({type(exc).__name__}); it expires within an hour')
     out['seconds'] = int(clock() - started)
     return out
 
@@ -592,8 +592,8 @@ def _smoke(env) -> int:
     finally:
         try:
             identity.logout(token)
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f'::warning title=selftest logout::the smoke session could not be revoked ({type(exc).__name__}); it expires within an hour')
     print('NIGHTLY_SMOKE ' + json.dumps(results, ensure_ascii=False))
     return 0
 

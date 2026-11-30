@@ -24,6 +24,7 @@ from omni_prod.output_profile import PROFILES, UNSUPPORTED
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'golden-rehearsal.yml'
 DAY = date(2026, 11, 29)
+NIGHTLY_STEP = 'Run the nightly self-test'     # not the rehearsal's step name (critical-path freshness), see test_nightly_selftest_review
 
 
 def ready_report(**kw):
@@ -367,15 +368,12 @@ class Workflow(unittest.TestCase):
             self.assertNotIn((hour + offset) % 24, (6, 7, 8), f'UTC hour {hour} is morning in Pacific')
         self.assertIn('nightly_selftest', self.on['workflow_dispatch']['inputs'])
 
-    def test_the_nightly_job_feeds_critical_path_freshness(self):
-        from scripts.check_critical_path_freshness import STEPS
-        filename, step = STEPS['Golden rehearsal']
-        self.assertEqual(filename, WORKFLOW.name)
+    def test_the_nightly_job_has_the_step_the_tests_look_for(self):
         names = [s.get('name') for s in self.wf['jobs']['nightly-selftest']['steps']]
-        self.assertIn(step, names)
+        self.assertIn(NIGHTLY_STEP, names)
 
     def test_the_loop_checks_the_cap_before_each_build_and_fails_the_job(self):
-        script = next(s['run'] for s in self.wf['jobs']['nightly-selftest']['steps'] if s.get('name') == 'Rehearse one build')
+        script = next(s['run'] for s in self.wf['jobs']['nightly-selftest']['steps'] if s.get('name') == NIGHTLY_STEP)
         self.assertLess(script.index(' gate '), script.index('platform-build'))
         self.assertLess(script.index(' smoke-record '), script.index(' gate '))        # the free checks run before any build
         self.assertRegex(script, r'exit \$overall')
@@ -397,7 +395,7 @@ class Workflow(unittest.TestCase):
         steps = self.wf['jobs']['nightly-selftest']['steps']
         checkout = next(s for s in steps if str(s.get('uses', '')).startswith('actions/checkout'))
         self.assertEqual(checkout['with']['path'], 'selftest-src')
-        script = next(s['run'] for s in steps if s.get('name') == 'Rehearse one build')
+        script = next(s['run'] for s in steps if s.get('name') == NIGHTLY_STEP)
         self.assertIn('cd "$SRC"', script)
         self.assertNotIn('GITHUB_WORKSPACE:/w', script)
         self.assertIn('/home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial/infra/worker-host', script)
