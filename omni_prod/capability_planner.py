@@ -316,10 +316,19 @@ class CapabilityPlanner:
         # `prompt` stays the customer's own words, which every detector here reads.
         low = " ".join(prompt.lower().split())
         requested: OrderedDict[str, tuple[str, bool]] = OrderedDict()
+        # One ask per KIND of picture (icon, hero, gallery), each with its own purpose and requiredness. Before
+        # (2026-11-30, bld_28fdcdc4) every image purpose was merged under the one capability key and kept the first
+        # purpose: an icon asked first made the hero and the gallery count as "an icon, one picture".
+        image_asks: OrderedDict[str, tuple[str, bool]] = OrderedDict()
 
         def add(key: str, purpose: str, required: bool = True) -> None:
             if not self.registry.contains(key):
                 raise ValueError(f"planner requested unknown capability: {key}")
+            if key == IMAGE_KEY:
+                from .generated_images import _kind
+                kind = _kind(purpose)
+                old = image_asks.get(kind)
+                image_asks[kind] = (old[0], old[1] or required) if old else (purpose, required)
             if key in requested:
                 old_purpose, old_required = requested[key]
                 requested[key] = (old_purpose, old_required or required)
@@ -422,6 +431,8 @@ class CapabilityPlanner:
                 continue
             if outcome == "not_required":
                 requested.pop(key, None)
+                if key == IMAGE_KEY:
+                    image_asks.clear()
             elif outcome == "required":
                 add(key, "approved semantic customer intent")
         # An agent requirement cannot survive removing its whole target.
@@ -434,18 +445,26 @@ class CapabilityPlanner:
         # image nothing describes is never generated from a generic sentence: an optional one is not planned, a
         # required one becomes the contract's question (product_architect), and validate_plan refuses any image
         # requirement without a subject.
-        image_subject, image_notes = None, ()
+        image_subjects: dict[str, str] = {}
+        image_notes = ()
         if IMAGE_KEY in requested:
-            image_purpose, image_required = requested[IMAGE_KEY]
-            image_subject = self._image_subject(image_purpose, prompt, semantic_decisions, default_hero=default_hero,
-                                                full_prompt=full_prompt)
-            if image_subject is None:
-                requested.pop(IMAGE_KEY)
+            for kind, (image_purpose, image_required) in tuple(image_asks.items()):
+                subject = self._image_subject(image_purpose, prompt, semantic_decisions,
+                                              default_hero=default_hero and kind == "hero" or kind == "gallery",
+                                              full_prompt=full_prompt)
+                if subject is not None:
+                    image_subjects[kind] = subject
+                    continue
+                del image_asks[kind]
                 defaulted = image_required and _brief_says(full_prompt or "", PICTURE_SUBJECT_DEFAULT)
-                image_notes = ((IMAGE_SUBJECT_DEFAULTED if defaulted else IMAGE_SUBJECT_UNRESOLVED) if image_required
-                               else IMAGE_NOT_PLANNED,)
+                note = ((IMAGE_SUBJECT_DEFAULTED if defaulted else IMAGE_SUBJECT_UNRESOLVED) if image_required
+                        else IMAGE_NOT_PLANNED)
+                if note not in image_notes:
+                    image_notes += (note,)
                 logging.getLogger(__name__).warning("%s purpose=%s: nothing the customer said describes the picture",
-                                                    image_notes[0], image_purpose)
+                                                    note, image_purpose)
+            if not image_asks:
+                requested.pop(IMAGE_KEY)
         # A picture of EACH item the customer named (the owner, 2026-11-26: no image cap): one requirement per item,
         # its own words its subject (_image_requirements). Asked in the customer's words (_picture_per_item); the items
         # are the list the approved brief's "Initial content:" line labels (_brief_items). Asked with no list to read:
@@ -503,8 +522,10 @@ class CapabilityPlanner:
             )
             if key == IMAGE_KEY:
                 requirements.extend(self._image_requirements(
-                    id_by_key[key], purpose, required_by_key.get(key, explicit_required), prompt,
-                    subject=image_subject, items=item_subjects))
+                    id_by_key[key], tuple((kind, asked, bool(asked_required or required_by_key.get(key, False)),
+                                           image_subjects[kind])
+                                          for kind, (asked, asked_required) in image_asks.items()
+                                          if kind in image_subjects), prompt, items=item_subjects))
                 continue
             requirements.append(
                 CapabilityRequirement(
@@ -534,14 +555,16 @@ class CapabilityPlanner:
         return has_term(text, *terms)
 
     @staticmethod
-    def _picture_count(key: str, purpose: str, prompt: str) -> dict:
+    def _picture_count(key: str, purpose: str, prompt: str, *, gallery_asked: bool = False) -> dict:
         """How many pictures the image requirement generates: A4 decides (a4.pictures; the owner, 2026-11-17). An
-        icon is always one, and so is every capability that is not an image."""
+        icon is always one, and so is every capability that is not an image. A gallery has the number the customer
+        stated; with a gallery asked apart, the hero is the one main picture (2026-11-30: each kind its own count)."""
         if key != "media.image.generate":
             return {"asked": 1, "uploaded": 0, "count": 1}
         from .a4 import pictures
         from .generated_images import _kind
-        if _kind(purpose) == "icon":
+        kind = _kind(purpose)
+        if kind == "icon" or (kind == "hero" and gallery_asked):
             return {"asked": 1, "uploaded": 0, "count": 1}
         return pictures(prompt)
 
@@ -595,19 +618,30 @@ class CapabilityPlanner:
             constraints["colours"] = said_colours
         return constraints
 
-    def _image_requirements(self, rid: str, purpose: str, required: bool, prompt: str, *, subject: str | None,
+    def _image_requirements(self, rid: str, asks: tuple[tuple[str, str, bool, str], ...], prompt: str, *,
                             items: tuple[str, ...]) -> list[CapabilityRequirement]:
-        """One requirement per generated picture (the owner, 2026-11-26: "אין דבר כזה תקרת תמונות"): A4's count of
-        the main picture, each made from the subject plan() settled; then one per item the approved brief names when
-        the customer asked for a picture of each, that item's own words its subject. Every picture is generated,
-        checked and placed on its own, so neither a fixed number nor a provider's batch size (num_outputs) bounds how
-        many a build has; the build's cost ceiling does. Each loop is bounded by its own list: A4's count, the items."""
+        """One requirement per generated picture (the owner, 2026-11-26: "אין דבר כזה תקרת תמונות"), per KIND of
+        picture (2026-11-30): `asks` is (kind, purpose, required, subject) for the hero, the icon and the gallery, each
+        with its own A4 count and its own subject. The hero keeps the plain capability id (the page's main picture);
+        an icon is `<id>-icon` beside a hero (the plain id when it is the only one), the gallery's pictures are
+        `<id>-gallery-<n>`; then one per item the approved brief names when the customer asked for a picture of each,
+        that item's own words its subject. Every picture is generated, checked and placed on its own, so neither a
+        fixed number nor a provider's batch size (num_outputs) bounds how many a build has; the build's cost ceiling
+        does. Each loop is bounded by its own list: the asks (three kinds), A4's count, the items."""
         out = []
-        count = self._picture_count(IMAGE_KEY, purpose, prompt)["count"] if subject else 0
-        for n in range(1, count + 1):
-            out.append(CapabilityRequirement(
-                id=rid if n == 1 else f"{rid}-{n}", key=IMAGE_KEY, purpose=purpose, required=required, quantity=1,
-                constraints=self._image_constraints(IMAGE_KEY, purpose, prompt, subject=subject)))
+        kinds = {kind for kind, *_ in asks}
+        for kind, purpose, required, subject in asks:
+            count = self._picture_count(IMAGE_KEY, purpose, prompt, gallery_asked="gallery" in kinds)["count"]
+            for n in range(1, count + 1):
+                if kind == "gallery":
+                    pid = f"{rid}-gallery-{n}"
+                elif kind == "icon" and "hero" in kinds:
+                    pid = f"{rid}-icon"
+                else:
+                    pid = rid if n == 1 else f"{rid}-{n}"
+                out.append(CapabilityRequirement(
+                    id=pid, key=IMAGE_KEY, purpose=purpose, required=required, quantity=1,
+                    constraints=self._image_constraints(IMAGE_KEY, purpose, prompt, subject=subject)))
         for n, item in enumerate(items, start=1):
             out.append(CapabilityRequirement(
                 id=f"{rid}-item-{n}", key=IMAGE_KEY, purpose=ITEM_PURPOSE, required=True, quantity=1,

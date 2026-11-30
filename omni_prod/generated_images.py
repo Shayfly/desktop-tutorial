@@ -43,8 +43,9 @@ ACCEPTANCE_ID = 'generated-image'
 _HERO_TERMS = ('תמונה ראשית', 'תמונת הירו', 'תמונת רקע', 'באנר', 'איור', 'פוסטר', 'hero image', 'hero visual',
                'hero banner', 'cover image', 'illustration', 'banner', 'poster', 'artwork', 'key art')
 _ICON_TERMS = ('לוגו', 'סמליל', 'אייקון', 'logo', 'app icon', 'favicon', 'mascot')
-_PURPOSE_HE = {'hero': 'תמונה ראשית', 'icon': 'סמל המוצר'}
-_PURPOSE_EN = {'hero': 'Main image', 'icon': 'Product icon'}
+_GALLERY_TERMS = ('גלריה', 'גלריית', 'גלריות', 'gallery', 'galleries')
+_PURPOSE_HE = {'hero': 'תמונה ראשית', 'icon': 'סמל המוצר', 'gallery': 'תמונה בגלריה'}
+_PURPOSE_EN = {'hero': 'Main image', 'icon': 'Product icon', 'gallery': 'Gallery picture'}
 _BRIEF_SPLIT = '--- Approved project brief'
 _LOG = logging.getLogger(__name__)
 
@@ -96,6 +97,10 @@ class GeneratedImage:
 # ------------------------------------------------------------------ condition 3: alt from the brief
 
 def _kind(purpose: str) -> str:
+    """'icon', 'gallery' or 'hero': each is its own requirement with its own count (2026-11-30)."""
+    from .a4 import GALLERY_PURPOSE
+    if purpose == GALLERY_PURPOSE:
+        return 'gallery'
     return 'icon' if re.search(r'\bicon\b|logo', purpose or '', re.I) else 'hero'
 
 
@@ -118,7 +123,7 @@ def describe(prompt: str, purpose: str) -> str | None:
     colon, FLUX got "A large main image at the top of the page." and drew mountains). After a colon the description
     runs to the end of its sentence or line -- commas belong to it."""
     icon = _kind(purpose) == 'icon'
-    terms = _ICON_TERMS if icon else _HERO_TERMS
+    terms = _ICON_TERMS if icon else _GALLERY_TERMS if _kind(purpose) == 'gallery' else _HERO_TERMS
     for line in _request_text(prompt).splitlines():           # a line break always ends a description
         text = ' '.join(line.split())
         low = text.lower()
