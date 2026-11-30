@@ -66,6 +66,13 @@ class TheWorkflowRunsEveryShard(unittest.TestCase):
         # the condition is pinned to the plan's output: a mutated one ('== zzz') would silently never run ~30 files
         self.assertEqual(loop['if'], "always() && steps.plan.outputs.isolated != ''")
         self.assertEqual(loop['timeout-minutes'], 12)
+        # the skip report of the per-file step (the no-skip guarantee of shards 2 to 4): a skip must fail the step
+        self.assertIn("sys.exit(1 if skipped else 0)", loop['run'])
+        self.assertIn("if c.find('skipped') is not None:", loop['run'])
+        self.assertIn('exit $fail', loop['run'])
+        nc = next(s for s in JOB['steps'] if s.get('run') == 'python scripts/run_negative_controls.py')
+        self.assertEqual(nc['if'], 'always()')                               # the controls run even after a red test step
+        self.assertEqual(nc['timeout-minutes'], 14)
 
     def test_the_no_skip_check_is_armed_on_the_shard_that_owns_the_focused_process(self):
         by_name = {s.get('name', ''): s for s in JOB['steps']}

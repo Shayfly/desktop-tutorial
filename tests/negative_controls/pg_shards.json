@@ -164,6 +164,40 @@
    "expect_failed": [
     "test_four_shards_none_excluded_none_skipped"
    ]
+  },
+  {
+   "id": "NC10",
+   "what": "the per-file step's skip report exits 0: a skipped PostgreSQL test in shards 2 to 4 reads green",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "          sys.exit(1 if skipped else 0)\n",
+     "new": "          sys.exit(0)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_steps_run_what_the_plan_gave"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the negative-controls step is disabled (if: false): no control runs in any shard and the job stays green",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "        if: always()\n        timeout-minutes: 14\n",
+     "new": "        if: false\n        timeout-minutes: 14\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_steps_run_what_the_plan_gave"
+   ]
   }
  ]
 }
