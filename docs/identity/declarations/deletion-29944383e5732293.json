@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_conversation_limit.py",
+ "deleted_sha256": "d76e15ee76d3c6eac447547e5313238c911b06e98c8c157ff2e19c30cbc86bc5",
+ "reason": "third review of PR 615: fail-closed sensitive values; see the signature note",
+ "pr": "615",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Third review of PR 615 made every sensitive value FAIL-CLOSED: free text only proposes, one confirmation question says it back, and only an explicit yes sets it. The deleted lines are the old way these tests and the rehearsal driver typed a sensitive answer (one sentence that set the value at once); they now type the number of the line and answer the confirmation with yes, which is how the conversation works now; every assertion of these files is unchanged or stronger, proved by tests/test_friend_questions.py and its controls"
+}

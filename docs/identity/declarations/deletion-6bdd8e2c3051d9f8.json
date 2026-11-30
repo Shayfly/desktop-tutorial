@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "b0822539955d745b5d83fbb399b48d89da07fe15cd4da018f0ff94febcf551d5",
+ "reason": "Owner 2026-11-29 (big spec): MAX_MESSAGE_CHARS 8000 -> 20000, the goal 600 -> 2000 and a recent message 180 -> 500 characters in the context, CONTEXT_CHARS 2400 -> 5000; the removed lines are the old numbers and the 2026-11-29 comment on MAX_OUTPUT_TOKENS that priced a turn at Flash-Lite and a $0.15 cap (the agent is Sonnet now, cap $0.50).",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

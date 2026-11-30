@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_intake_family_intent.py",
+ "deleted_sha256": "36aa733afb290c61b81d5c9cad2ff4867ac3a32f142df2c518b329f0ea58bf7f",
+ "reason": "answer 11: `game` leaves the list of families that are not executable (it is, behind OMNI_OUTPUT_GAME) and a test says it is still refused by default. The list is rewritten without that one name.",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

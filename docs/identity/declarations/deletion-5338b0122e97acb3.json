@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v11-overlay-ci.yml",
+ "deleted_sha256": "ecc692ab214c3263aa7fd8a97d9fde77534c7d20bde77cb5080fbecbbfc50328",
+ "reason": "concurrency group and cancel-in-progress line replaced: PR-only cancel, per-run group for non-PR events (test: assertTrue on a string became an equality check)",
+ "pr": "612",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it stops superseded PR runs from starving the next merge and keys every non-PR run by its own run id so a main push never loses CI; owner order 2026-11-29 to save CI time"
+}

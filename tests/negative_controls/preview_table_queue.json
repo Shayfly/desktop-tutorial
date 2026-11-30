@@ -1,0 +1,261 @@
+{
+ "pr": "preview-table-queue",
+ "sha256": [
+  "tests/test_preview_build_queue.py",
+  "tests/test_preview_build_queue_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the build route stops writing the queue row in the build transaction",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "                            preview_build_queue.enqueue(cur, build_id)\n",
+     "new": "                            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_the_row_is_written_in_the_builds_transaction_after_the_outbox"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "claim no longer skips locked rows",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_build_queue.py",
+     "old": "                    FOR UPDATE SKIP LOCKED\n",
+     "new": "                    \n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_claim_skips_locked_rows_free_or_expired_and_bounded"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "claim ignores the attempt bound",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_build_queue.py",
+     "old": "WHERE finished_at IS NULL AND attempts < %s\n",
+     "new": "WHERE finished_at IS NULL AND %s IS NOT NULL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_claim_skips_locked_rows_free_or_expired_and_bounded"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "finish no longer requires the claim holder",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_build_queue.py",
+     "old": "WHERE build_id = %s AND claimed_by = %s AND finished_at IS NULL\", (build_id, worker_id))",
+     "new": "WHERE build_id = %s AND %s IS NOT NULL AND finished_at IS NULL\", (build_id, worker_id))"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_finish_only_for_the_holder"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an unknown flag value silently means off",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_build_queue.py",
+     "old": "    raise ValueError(f'{FLAG}={raw!r} is not recognised (use on or off)')",
+     "new": "    return 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the table queue is used outside a preview",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_build_queue.py",
+     "old": "if env.get('VERCEL_ENV') != 'preview' or (env.get('OMNI_REDIS_URL') or '').strip():",
+     "new": "if (env.get('OMNI_REDIS_URL') or '').strip():"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_only_a_preview_without_redis_and_with_the_flag"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the worker starts outside a preview",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_queue_worker.py",
+     "old": "if os.environ.get('VERCEL_ENV') != 'preview':",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_it_never_starts_outside_a_preview"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the worker starts without a separate preview database",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_queue_worker.py",
+     "old": "if preview_isolation.apply() != 'branch':",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_it_refuses_without_a_separate_preview_database"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a crashed build is marked finished anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_queue_worker.py",
+     "old": "            failed.append(build_id)\n            continue\n",
+     "new": "            failed.append(build_id)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_a_crashing_build_keeps_its_claim_and_is_reported"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the migration loses the claim-pair check",
+   "mutations": [
+    {
+     "file": "infra/postgres/052_preview_build_queue.sql",
+     "old": "    CONSTRAINT preview_build_queue_claim_pair CHECK ((claimed_by IS NULL) = (claim_expires_at IS NULL)),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_052_is_discovered_and_its_rollback_drops_what_it_creates"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the queue row has no build behind it (no foreign key)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/052_preview_build_queue.sql",
+     "old": "PRIMARY KEY REFERENCES build_requests (build_id)",
+     "new": "PRIMARY KEY"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_row_needs_its_build_and_a_claim_has_both_halves"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a claim can have only one half",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/052_preview_build_queue.sql",
+     "old": "    CONSTRAINT preview_build_queue_claim_pair CHECK ((claimed_by IS NULL) = (claim_expires_at IS NULL)),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_row_needs_its_build_and_a_claim_has_both_halves"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a second enqueue duplicates (no primary key on build_id)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/052_preview_build_queue.sql",
+     "old": "build_id         TEXT        PRIMARY KEY REFERENCES build_requests (build_id),",
+     "new": "build_id         TEXT        NOT NULL REFERENCES build_requests (build_id),"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_build_is_claimed_once_in_order"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the rollback leaves the table",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/rollback/052_preview_build_queue.down.sql",
+     "old": "DROP TABLE IF EXISTS preview_build_queue;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_preview_build_queue_pg.py",
+    "tests/test_preview_build_queue.py"
+   ],
+   "expect_failed": [
+    "test_the_rollback_removes_it",
+    "test_052_is_discovered_and_its_rollback_drops_what_it_creates"
+   ]
+  }
+ ]
+}

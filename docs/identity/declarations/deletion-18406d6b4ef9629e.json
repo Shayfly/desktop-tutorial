@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_venice_in_conversation.py",
+ "deleted_sha256": "c1a78cb2af8bec01174d4e281ef74e4b1575fa360d78e3dd04826a851c794db8",
+ "reason": "Two comment lines in test_the_json_object_is_found_and_plain_text_is_kept said text without an object is kept so the worker can use it as the reply; since 2026-11-29 it is kept for the log only and is never the reply. Comment only, no assertion changed.",
+ "pr": "long-brief-real-answer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes a production failure in which the owner's own long brief got a false 'provider load' answer and, on retry, the model's internal checklist was shown to the customer (law 6, law 8); every removed line is the cause of that or is replaced by its fix, and 12 negative controls prove the tests catch each."
+}

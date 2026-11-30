@@ -101,7 +101,7 @@ _SIGN_IN = _r(('אי אפשר להתחבר לאתר בנוחות ממסך קטן
               ('لا يمكن تسجيل الدخول إلى الموقع بسهولة من شاشة صغيرة',
                'حقول نموذج الدخول لا تتسع في الشاشة أو لا تقول ماذا يُكتب فيها'),
               ('Signing in to the site is hard on a small screen',
-               'the sign-in fields do not fit the screen or do not say what to write in them'))
+               'the sign-in boxes do not fit the screen or do not say what to write in them'))
 _MISSING_FACT = (('פרט שנתתם, כמו טלפון, כתובת או שעות פתיחה, לא מופיע באתר כמו שכתבתם',
                   'אנשים לא יוכלו ליצור איתכם קשר או להגיע אליכם'),
                  ('تفصيل أعطيتموه، مثل الهاتف أو العنوان أو ساعات العمل، لا يظهر في الموقع كما كتبتموه',
@@ -131,9 +131,9 @@ WORDS: dict[str, Entry] = {
         ('The headings on the page are out of order',
          'search engines and people using a screen reader understand the page less well')),
     'gate-G3-a11y_labels': _r(
-        ('לשדה בטופס אין שם', 'מי שממלא את הטופס לא יודע מה לכתוב בו'),
+        ('לתיבת ההקלדה בטופס אין שם', 'מי שממלא את הטופס לא יודע מה לכתוב בו'),
         ('حقل في النموذج بلا اسم', 'من يملأ النموذج لا يعرف ماذا يكتب فيه'),
-        ('A field in a form has no name', 'people filling in the form do not know what to write in it')),
+        ('A box in a form has no name', 'people filling in the form do not know what to write in it')),
     'gate-G4-perf_blocking_script': _r(
         ('העמוד מתעכב לפני שהוא מופיע על המסך', 'האתר נפתח לאט, ואנשים עוזבים לפני שהם רואים אותו'),
         ('الصفحة تتأخر قبل أن تظهر على الشاشة', 'يُفتح الموقع ببطء، ويغادر الناس قبل أن يروه'),
@@ -329,17 +329,17 @@ WORDS: dict[str, Entry] = {
         ('هناك نص ملتصق بالجانب الأيسر بدل الأيمن', 'الصفحة العبرية أو العربية يجب أن تبدأ من الجانب الأيمن'),
         ('Some text sticks to the left side instead of the right', 'a Hebrew or Arabic page should start from the right side')),
     'gate-RTL-verify:RTL_FIELD_DIR': _r(
-        ('שדה בטופס מקבל הקלדה משמאל לימין', 'מי שממלא אותו מקליד בכיוון הלא נכון והטקסט קופץ'),
+        ('תיבת הקלדה בטופס מקבלת הקלדה משמאל לימין', 'מי שממלא אותו מקליד בכיוון הלא נכון והטקסט קופץ'),
         ('حقل في النموذج يستقبل الكتابة من اليسار إلى اليمين', 'من يملؤه يكتب في الاتجاه الخطأ ويقفز النص'),
-        ('A field in the form takes typing left to right', 'whoever fills it in types in the wrong direction and the text jumps around')),
+        ('A box in the form takes typing left to right', 'whoever fills it in types in the wrong direction and the text jumps around')),
     'gate-RTL-verify:RTL_FIELD_NOT_LTR': _r(
-        ('שדה טלפון, מייל או מספר מקבל הקלדה מימין לשמאל', 'המספרים והכתובת יתהפכו ולא יהיו ברורים'),
+        ('תיבת טלפון, מייל או מספר מקבלת הקלדה מימין לשמאל', 'המספרים והכתובת יתהפכו ולא יהיו ברורים'),
         ('حقل الهاتف أو البريد أو الأرقام يستقبل الكتابة من اليمين إلى اليسار', 'ستنقلب الأرقام والعنوان ولن تكون واضحة'),
-        ('A phone, email or number field takes typing right to left', 'the digits and the address will flip and become unclear')),
+        ('A phone, email or number box takes typing right to left', 'the digits and the address will flip and become unclear')),
     'gate-RTL-verify:RTL_LABEL_SIDE': _r(
-        ('כותרת של שדה בטופס לא נמצאת בצד הימני שלו', 'לא ברור איזו כותרת שייכת לאיזה שדה'),
+        ('כותרת של תיבת הקלדה בטופס לא נמצאת בצד הימני שלה', 'לא ברור איזו כותרת שייכת לאיזו תיבה'),
         ('عنوان حقل في النموذج ليس في جانبه الأيمن', 'لا يتضح أي عنوان يخص أي حقل'),
-        ('The title of a form field is not on its right side', 'it is not clear which title belongs to which field')),
+        ('The title of a form box is not on its right side', 'it is not clear which title belongs to which box')),
     'gate-RTL-verify:RTL_TABLE_ORDER': _r(
         ('העמודה הראשונה בטבלה נמצאת בצד שמאל', 'הטבלה נקראת בסדר הפוך מהצפוי'),
         ('العمود الأول في الجدول في الجانب الأيسر', 'يُقرأ الجدول بترتيب معاكس للمتوقع'),

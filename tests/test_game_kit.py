@@ -91,6 +91,26 @@ class TheAssembler(unittest.TestCase):
         self.assertEqual(html.count('</script>'), 2)
         self.assertIn('&lt;/script&gt;', html)
 
+    HOSTILE = '<!--<script> a </script> <!-- <SCRIPT'
+
+    def hostile(self):
+        d = broken('runner', lambda d: d.update(title='<!--<script>'))
+        d['texts'] = {k: f'{self.HOSTILE[:60]}' for k in d['texts']}
+        return d
+
+    def test_no_less_than_sign_survives_in_the_definition_block_and_it_reads_back_unchanged(self):
+        # '<!--' followed by '<script' inside a script block opens the HTML parser's "double escaped" state: the real
+        # closing tag no longer ends the block and the page swallows itself. Escaping only '</' did not stop that (F5).
+        d = self.hostile()
+        html = build_html(d)
+        head = '<script id="game-def" type="application/json">'
+        block = html[html.index(head) + len(head):]
+        block = block[:block.index('</script>')]
+        self.assertNotIn('<', block)
+        self.assertEqual(json.loads(block), dict(d, dir='ltr' if d['lang'] == 'en' else 'rtl'))
+        self.assertEqual(html.count('<script'), 2)
+        self.assertEqual(html.count('</script>'), 2)
+
 
 @unittest.skipUnless(HAVE_BROWSER, 'playwright is required to play the games')
 class TheGamesPlay(unittest.TestCase):
@@ -115,6 +135,29 @@ class TheGamesPlay(unittest.TestCase):
                 m = r['measures'][where]
                 self.assertGreater(m['score'], 0, f'{kind} {where}')
                 self.assertIn(m['end'], ('won', 'lost'), f'{kind} {where}')
+
+    def test_texts_that_open_a_comment_and_a_script_do_not_break_the_page(self):
+        """Only what it is about: the page parsed and started, and the customer's words come back unchanged. It does not play
+        the game, so a dead key or dead phone buttons (other controls' faults) cannot fail it."""
+        import tempfile
+        from omni_prod.game_kit.probe import _chromium, _launch
+        d = broken('runner', lambda d: d.update(title='<!--<script>'))
+        d['texts'] = {k: '<!--<script> ' + k for k in d['texts']}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'index.html'
+            path.write_text(build_html(d), encoding='utf-8')
+            with _chromium()() as p:
+                browser = _launch(p)
+                try:
+                    page, errors = browser.new_page(), []
+                    page.on('pageerror', lambda e: errors.append(str(e)))
+                    page.goto(path.as_uri())
+                    page.wait_for_function('() => window.__game !== undefined', timeout=10000)
+                    shown = page.evaluate("() => document.getElementById('screen-text').textContent")
+                finally:
+                    browser.close()
+        self.assertEqual(errors, [])
+        self.assertEqual(shown, d['texts']['start'])
 
     def plant(self, old, new):
         self.assertEqual(assemble.RUNTIME.count(old), 1, old)

@@ -5,6 +5,109 @@
 - **Awaiting external live verification:** the first scheduled run on the worker host (needs python3 or the slim image, `actions: read`, the deployed worker image).
 - **Not implemented:** opening issues for failures (warehouse 156), the dead-worker alert (121, already built), game/media/mobile outputs (the registry says unsupported). Failures are recorded through `omni_prod.build_incidents.build_record` (PR #585, on main since the merge of 2026-11-29; record mode, no issue); on a commit without that module the result says `not_recorded`.
 
+# 2026-11-29 — CI cancels superseded PR runs (Claude Code; branch `claude/ci-cancel-superseded`, PR #612, not merged)
+
+- **Root cause:** 8 PR workflows had no concurrency block, so runs for old heads kept running; 7 cancelled unconditionally, so a push to main also cancelled the previous main run.
+- **Change:** every PR-triggered workflow has group `workflow-PRnumber|ref` and `cancel-in-progress` only for `pull_request` events. Non-PR workflows never cancel (deploy-worker and the rollback workflow are not edited).
+- **Evidence:** `pytest tests/test_ci_concurrency.py tests/test_ci_workflow_concurrency.py` 11 passed, 110 subtests; `scripts/run_negative_controls.py ci_cancel` 4/4 PASS; `deletions_declared.py origin/main` and `weakening_declared.py origin/main` exit 0 (7 deletions declared in files, signed under the 2026-11-28 standing approval).
+- **Not verified:** the effect on the runner queue (visible only after merge); CI on the head SHA not yet seen.
+# 2026-11-29 — Conversation agent: Sonnet first, Luna fallback; a big spec is not cut (Claude Code; branch `feat/conversation-sonnet-first`, PR #614, not merged, no paid call)
+
+- **Model:** `VENICE_MODELS = ('claude-sonnet-5-5', 'openai-gpt-6-luna')`, ceiling 2.00/10.00 (docs/venice_prices_snapshot.md). The owner's words are in
+  `omni_prod/intake/conversation_agent.py` and DECISIONS. No comparison run (owner: "לא צריך להשוות ... תשאיר את זה ככה"). Controls NC13-NC15: 15/15.
+- **Big spec:** message limit 20,000 (route, box, supervisor, interpreter); the store cut a stored message to 8,000 (it then carried a longer brief twice
+  into the request); later turns saw 600 characters of the brief. tests/test_big_spec_handoff.py: 10 passed; controls `big_spec_handoff` 4/4.
+- **Worst-case quote of one turn** (budget.quote, real code): short message 0.040 (2,400 output tokens) / 0.066 (5,000, #608); 20,000-character Hebrew message
+  0.119 / 0.145; the same with a 5,000-character context 0.137 / 0.163 > the 0.15 cap (that turn is refused loudly as `budget`).
+- **Cap (owner, ~19:22Z, "Raise to $0.50"):** `MAX_COST_USD = 0.50`, so a 20,000-character turn with context (0.163$) is no longer refused. The agent's cap is
+  min(global, 0.50): the global `OMNI_INTAKE_MODEL_BUDGET_USD` must be >= 0.50 for the agent to get all of it.
+- **Until the migration is approved:** the PostgreSQL store takes 8,000 characters (`store.DB_CONTENT_MAX`); a longer customer message is refused in words, before any
+  store or model call (`supervisor._turn`, `tests/test_big_spec_handoff.py`, controls NC5-NC6). The migration is NOT included and NOT approved.
+- **Open:** `intake_messages.content` CHECK (length <= 8000) in infra/postgres/036: a message of 8,001-20,000 characters fails at insert until a migration
+  (owner approval, backup first). The contract (`intake/contract.py:166,216`) cuts the goal to 2,000 characters; the full request travels in the build prompt
+  (discovery.build_prompt, bound 64,000) and is bound by the contract's fingerprint. Not run: the full suite (the main session runs it).
+# 2026-11-29 — A long brief gets a real answer; a failed answer is told as what it was (Claude Code; branch `fix/long-brief-conversation`; no paid call, not deployed)
+
+- **Production failure:** the owner's yoga-studio brief (conversation `prj_YM5jpbT_25cqEQ`, 18:07Z) got "הסוכן לא הספיק לענות (העומס אצל ספק המודל)" although `gemini-3-5-flash-lite` answered (2,396 output tokens paid, $0.0085).
+- **Root cause, from the reservation row `irs_ec8e992f...` (read-only SELECT on `intake_reservations`):** `result = {"ok": false, "error": "VeniceOutputInvalid: Venice answer is JSON but not an object"}`. The model wrote a numbered checklist before the JSON; `parse_json_object` decoded the first JSON value of the text (the number `1`) and took it as the whole answer; the supervisor then printed the "provider load" text for every failure. The retry at 18:08Z (`irs_26c4a198...`, `ok: true`) shows the second bug: the worker's rule "text that does not start with `{` is the reply" put the model's own checklist ("ONLY JSON? Yes. ... Generating JSON.{") in the chat bubble. Both runs were near the 2,400-token output limit.
+- **Fix:** the parser tries every `{` and takes the object that carries the envelope keys; `finish_reason` is returned by the Venice client and a cut answer is `VeniceOutputTruncated`; the worker never uses unparsed text as a reply and rejects a salvaged reply that reads as reasoning; `MAX_OUTPUT_TOKENS` 2400 -> 5000; the prompt says the answer starts with `{` (`intake-prompt/8-json-first`); the supervisor tells a cut answer, an unreadable answer and no answer apart and logs `INTAKE_MODEL_FALLBACK kind=...` and `INTAKE_MODEL_OUTPUT_FAILED`.
+- **Evidence (local):** `tests/test_long_brief_gets_a_real_answer.py` 18 passed (the owner's brief reconstructed from his description, about 2,200 characters, and a fixture of about twice that, on the real gateway, parser, worker helpers and supervisor); controls `long_brief_real_answer` 7/7; 180 passed in the neighbouring files (`test_venice_in_conversation`, `test_build_reliability_20261108`, `test_venice_refusal_is_not_spend`, `test_conversation_agent_sonnet`, `test_conversation_limit`, `test_silent_cuts`, `test_model_json_parsing`, ...).
+- **Review of #608 (2026-11-29), 4 should-fix items fixed:** the first complete envelope is the answer (a stray one-key object in a preamble is not one, a quoted object after the answer never replaces it); `execute_reservation` on the failure path is tested; controls NC8-NC12 (12/12). The CEO rule of 2026-11-08 "plain text IS the reply" is reversed: pure prose now gets `model_garbled` and a retry.
+- **Reply guard (2026-11-29 18:57Z, a barbershop brief):** the parsed reply held the model's reasoning inside the Hebrew question. `interpreter.reply_problem` is the one guard of a customer's reply (internal keys and backticked identifiers; markdown lists, numbered items and reasoning words; a mostly-Latin reply in a Hebrew conversation, with brand names, URLs and emails allowed); `validate_model_output` and the salvage path both use it; a rejected reply rejects the answer and the customer reads `model_garbled`. The customer's own handles, file names, terms and names are never judged (the reviewer's false positives): `reply_problem` takes the customer's message on the normal and the salvage path. Controls NC13-NC20 (8/8; the first spec 11/11). No automatic second call was added (see the pull request).
+- **Not done:** the full suite against main (the main session runs it); no provider JSON mode (`response_format`) was added because Venice's support per model is unverified and no paid call was allowed; nothing was measured on the live model.
+
+# 2026-11-27 — 2D games on the product route, behind a flag, with generated art (Claude Code; branch `claude/practical-hopper-oi3qj2-game2d`, pushed, PR #570, NOT dispatched, no paid call)
+
+- **Pre-merge review fixes (2026-11-28, F1-F5; commits `game2d F1+F2`, `F3`, `F4`, `F5`):**
+  - **F1 (flag off was not main's):** `EXECUTABLE` held `game` for every account and the planner and feasibility check read it, so with
+    `OMNI_OUTPUT_GAME` unset a game was planned as a web app (executable, FEASIBLE_WITH_CONSTRAINTS) and admitted. Now
+    `output_profile.executable_for(account)` is the one answer (A0's `route`, the planner, feasibility, admission), the account is
+    threaded from the turn, the approval and the build, and a game plan saved while the rollout was open is re-planned at admission.
+    Flag off the plan and the admission equal main's recorded answers (`tests/fixtures/game_flag_off_main_15d8b48.json`, recorded by
+    running one script on a worktree of main). `classify_family` keeps main's rule for a game word in a text that describes a site.
+  - **F2 (the family never reached the worker):** the family now travels as `BuildContract.output_family`, read from the approved prompt's
+    own block (a game only), stored in `contract_json` (no migration; absent from every other contract so stored fingerprints verify),
+    read by the worker, and checked at admission against the family the approved brief classifies to (409 `output_family_not_carried`;
+    after the feasibility gate, so a closed rollout answers as main). If it were not carried, a game would be refused loudly, never built
+    as a website. `tests/test_game_build_pg.py` goes through `ProductArchitect.compile` -> `PostgresBuildContractRepository` ->
+    `build_requests` -> `get_request` -> `game_engine_for`.
+  - **F3:** `OMNI_OUTPUT_WEBSITE` / `OMNI_OUTPUT_WEB_APP` were documented and never read: removed; asking for any other kind raises.
+  - **F4:** a `source_only` declaration binds the sha256 of the BYTES of each added / changed / data_changed path (the manifest's AST hash
+    differs between Python 3.12 and 3.13 and is taken after the flag-only code is stripped); the entry `570-game2d-source-only` is updated
+    (count stays 9); the module docstring says what a match proves and what it does not.
+  - **Evidence (local, 2026-11-28):** non-browser suite 6657 passed, 2 failed (`test_run10b_fixtures::test_native_ios_is_refused`: found and fixed, it
+    imports `EXECUTABLE` from `planning.feasibility`; `test_m4_acceptance::test_W_...`: a subprocess TimeoutExpired under load, NOT compared with main);
+    new tests `test_game_planner_rollout` 21, `test_identity_declared` 36; browser/pg tests run locally: `test_game_build_pg` + `test_game_kit` 28 passed, `test_game_art`
+    and the rest of the game files in an earlier run (`test_game_runtime` failed 3-9 of 13 under load, on the unchanged code too; left to CI);
+    controls: identity_declared 33/33, output_profile_router 5/5, refused_message_kept 5/5, game2d 30/30 (+ NC20, NC40 with NC_ENV=game), game_kit NC4, NC12, NC13 (browser).
+    Identity digest of main and branch equal (`fd3a45bf...`), `test_the_gate_code_is_the_baseline_with_the_flag_off` OK with the updated entry.
+  - **F5:** every `<` of the definition JSON is written `\u003c` (a title with `<!--<script` swallowed the page); unused import; a comment.
+
+- **Owner decision (inbox/005, answer 11):** 2D games at the highest level available now; warehouse 134 widened to generated art.
+- **What changed, in one line each:**
+  - `feature_flags.output_rollout(kind, account)`: `OMNI_OUTPUT_GAME` = `off` (default) | `owner` | `all`; any other value raises.
+    `route(family, account_id)` refuses `game` with today's sentence unless the rollout lets the account through; `game` is in
+    `EXECUTABLE` and has a profile (builder `canvas_game_v1`, check `omni_prod.game_kit.probe`). Sites and apps: byte for byte as before.
+  - `omni_prod/game_kit/builder.py`: the game builder is the SAME `AutonomousProductEngine` with game agents. The model writes
+    ONE definition (schema `148ai.game/1`), it is validated (one corrective call, a second invalid answer fails the build), the
+    art layer attaches images, the page is what the tested runtime assembles, and `game_probe` plays it in a real Chromium.
+    `worker_tasks.game_engine_for` (called by `execute_live_build_job`'s components factory) chooses the engine from the
+    approved contract's `output_family` (NOT `product_family`: the m5 contract keeps a web profile key there, see the review
+    fixes below); a game for an account the rollout does not allow raises in the worker too.
+  - `omni_prod/game_kit/art.py`: schema `148ai.game/2` (a version 1 definition still plays, a version 2 key in a version 1 file
+    is refused). Five roles (background, player, enemy, item, ground). Deterministic pixel art from the definition's seed and
+    palette is the fallback and the default; with `OMNI_GAME_ART=provider` the EXISTING image provider is asked per role and an
+    image that fails its checks (type, size, 16-2048 px, a sprite needs transparency) or an error is dropped and said, never
+    failing the build (`.omni/art.json` in the repository says per role where each image came from).
+  - Art is carried as FILES under `assets/` (the platform's image envelope), named by the definition: found on the real worker
+    path that bytes inlined in the page are blocked by the rights gate G5 (`IMAGE_SOURCE_UNKNOWN`); a relative file is a known source.
+  - `runtime.js`: sprites, a parallax background and ground tiles when the art is there (the flat look when not); the state window
+    of `__game.state()` is unchanged; `__game.art()` says what was drawn.
+- **Not done, said:**
+  1. The game's own QUESTIONS (what you do, how you win; acceptance 6 of warehouse 134): the conversation still asks the web app's
+     fields for a game (personal data, dates, duplicates). The customer's own request is what the model designs from.
+  2. RELEASE POLICY: `release_policy.build_report` knows only the web profile's mandatory set (preview_starts, behavioural
+     acceptance, browser flow). In production the policy always enforces, so a game that passed `game_probe` ends
+     `release_policy_failed` (pinned by `test_with_the_release_policy_enforcing_...`). What a game's mandatory set is, is a design
+     decision: ESCALATE.
+  3. The worker image has no Python Playwright or Chromium: on such a machine `game_probe` reads NOT_RUN as a FAILURE (a game that
+     was not played is not ready). Before `OMNI_OUTPUT_GAME=owner` can build in production the worker needs a browser (or the
+     probe must run through the sandbox runner).
+  4. Spend: `OMNI_GAME_ART=provider` calls the image provider through its own journal and kill switch, but the art's cost is not
+     in the build's economics quote or the plan's budget. The default (procedural) spends nothing. Never run on the real provider.
+  5. (corrected 2026-11-28, F2 of the pre-merge review) The first version of this entry said the worker picks the engine from the
+     contract's `product_family` and that the conversation's real contract says `game`. That was false for production: the worker
+     reads the m5 contract (m5_build_contracts.contract_json), whose `product_family` is always a web profile key, so a game would
+     have been built as a website; the old test built the request by hand from the INTAKE contract. Fixed below. Still open: a
+     game's m5 contract is READY only after the customer answers the picture question (`image_subject`); the conversation asks it,
+     and `planning.architect` plans a game with the web graph.
+  6. No sprite cutting or vision check (S12.4's cast sheet); no sound (S12.5); no quality measures beyond game_probe's (S12.6).
+- **Evidence (local, this session; PostgreSQL 16 throw-away, Chromium /opt/pw-browsers):** `tests/test_game_art.py` 27 passed (browser class
+  included: every kind played with art at 1280 and 390 px, every role it draws drawn from a loaded image); `tests/test_game_build_pg.py`
+  8 passed (the real worker path: a game is written, validated, played in Chromium and released; an invalid definition gets one corrective
+  call and a second invalid one fails the build before anything is played; a game the probe cannot win is repaired with the probe's findings
+  and played again; a game that is never playable never shows as ready); `tests/test_game_profile_routing.py` 16 passed; controls `game2d`
+  25/25 (15 plain, 25 with `NC_ENV=game`). The identity digest of main and of this branch are equal (`fd3a45bf...`).
 # 2026-11-28 — The customer's channels with icons, warehouse 155 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh155`, PR #582; flag `OMNI_SITE_CHANNELS` off)
 
 - **Owner decision (2026-11-28):** item 155 out of the warehouse, "סט אייקונים מורחב מאוד בבקשה". Before: only WhatsApp (button and

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_font_pairs_load.py",
+ "deleted_sha256": "e16c4d7c8204bbdbf9ec1d9978f9ad8c5809d49780c449e30008ba07979de407",
+ "reason": "warehouse 141: the 50 ms wall-clock wait in FACES_JS (fonts.ready, sleep 50, fonts.ready) is replaced by an explicit document.fonts.load of every face the page text uses; the removed lines are the old JS body.",
+ "pr": "wave1-b-test-stability",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: a test whose result depended on machine load becomes deterministic, with a control that catches the old wait."
+}
