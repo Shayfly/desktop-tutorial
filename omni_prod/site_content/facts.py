@@ -360,6 +360,22 @@ def _images(asset_plan, images) -> tuple[dict, list[str]]:
     return out, problems
 
 
+def _picked_photos(prompt: str, placed: dict) -> tuple[dict, list[str]]:
+    """{place: {src, alt, width, height, credit}} for the photos the customer chose from Unsplash (photo_picker), in the
+    places this route renders; any other place, or a place a photo of the customer's own already holds, is a problem
+    (the legacy route, which the build prompt's line instructs, takes the page). The credit travels with the photo."""
+    from .. import photo_picker as PP
+    out, problems = {}, []
+    for place, photo in PP.picks_from_prompt(prompt).items():
+        if place not in ('hero', 'story') or place in placed:
+            problems.append(f'image_place_{place}')
+            continue
+        out[place] = {'src': photo['src'], 'alt': photo['alt'], 'width': photo['width'], 'height': photo['height'],
+                      'credit': {'photographer': photo['photographer'], 'photographer_url': photo['photographer_url'],
+                                 'photo_url': photo['photo_url']}}
+    return out, problems
+
+
 def _channels(prompt: str, customer: str, whatsapp) -> tuple[list, list, list]:
     """(shown, rejected, unresolved) -- warehouse 155. With the flag off nothing is read. Every shown entry is
     channels.check()ed: an address whose host does not fit its channel, a scheme other than https/tel/sms/mailto and a
@@ -408,6 +424,9 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
     if len(names) > 1:
         problems.append('name_not_one')
     placed, image_problems = _images(asset_plan, images)
+    picked, picked_problems = _picked_photos(prompt, placed)
+    placed = {**placed, **picked}
+    image_problems = image_problems + picked_problems
     prices, withheld = _prices(customer)
     sections = outline(prompt)
     hours = [v for k, v in F.facts_to_show(prompt) if k == 'hours']

@@ -90,7 +90,7 @@ from .ui_translations import ui_translation_payload
 from .stripe_billing import StripeCheckoutClient, StripeSubscriptionWebhookProcessor, StripeBillingError, verify_stripe_signature
 from .launch_readiness_v28 import launch_readiness_payload
 from .brand_native_clients import android_client, ios_client
-from .rate_limits import RESET_ANSWER_SECONDS, answers_no_sooner_than, install as install_rate_limits, store_for as rate_limit_store
+from .rate_limits import RateLimited as _RateLimited, RESET_ANSWER_SECONDS, answers_no_sooner_than, install as install_rate_limits, store_for as rate_limit_store
 
 from .secret_redaction import install_log_redaction
 install_log_redaction()        # C27: every log record of the API process goes through the single redaction layer
@@ -2080,6 +2080,7 @@ def _discovery_view(row, lang: str) -> dict:
         'answered': answered, 'complete': row.complete,
         'progress': {'answered': len(answered), 'remaining': len(d.pending(brief))},
         'summary': d.summary(brief, lang) if row.complete else None,
+        'photos': _photo_view(brief, lang),
     }
 
 
@@ -2144,6 +2145,105 @@ def v28_discovery_answer(project_id: str, req: V28DiscoveryAnswers, request: Req
         brief = d.answer(current.brief, req.answers)
     except ValueError as exc:
         raise HTTPException(422, detail={'error': 'invalid_answer', 'message': str(exc)}) from exc
+    try:
+        row = repo.save(project_id=project_id, account_id=account.id, brief=brief, expected_revision=current.revision,
+                        request_key=req.request_key)
+    except StaleBrief as exc:
+        raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
+    return _discovery_view(row, _lang(request))
+
+
+# ---- photos from Unsplash: the customer picks (the owner, 2026-11-30; omni_prod/photo_picker.py) ----------------------
+class V28PhotoSearch(BaseModel):
+    place: str = Field(min_length=1, max_length=20)
+    query: str | None = Field(default=None, max_length=100)     # the customer's own search words, when they typed some
+
+
+class V28PhotoChoice(BaseModel):
+    revision: int = Field(ge=1)
+    place: str = Field(min_length=1, max_length=20)
+    photo_id: str | None = Field(default=None, max_length=40)   # the photo the customer tapped
+    generate: bool = False                                      # or: "make it for me" (the existing image path)
+    request_key: str | None = Field(default=None, max_length=80)
+
+
+def _photo_view(brief, lang: str):
+    from . import photo_picker as pp
+    view = pp.view(brief, lang)
+    if view is not None:
+        view['configured'] = bool(os.getenv('UNSPLASH_ACCESS_KEY', '').strip())
+    return view
+
+
+def _photo_client():
+    """The Unsplash client of this process: the key from the environment, the hourly budget in the counter store every
+    instance shares (a budget each instance counts alone is N budgets)."""
+    from .providers import unsplash as U
+    return U.UnsplashClient(budget=U.SharedBudget(_rate_limiter, U.budget_limit()))
+
+
+def _photo_translate():
+    from . import photo_picker as pp
+    return pp.gateway_translate(_model_gateway_and_executor()[0])
+
+
+def _photo_error(exc) -> HTTPException:
+    from .providers import unsplash as U
+    from .photo_picker import PickerError
+    if isinstance(exc, PickerError):
+        status = 502 if exc.code.startswith('translation') else 422
+        return HTTPException(status, detail={'error': exc.code, 'message': str(exc)})
+    status = {'not_configured': 503, 'budget_exhausted': 429, 'upstream_rate_limited': 429, 'bad_request': 422,
+              'budget_store_unavailable': 503}.get(exc.code, 502)
+    headers = {'Retry-After': str(exc.retry_after)} if exc.retry_after else None
+    return HTTPException(status, detail={'error': exc.code, 'message': str(exc)}, headers=headers)
+
+
+@app.post('/api/v28/projects/{project_id}/photos/search')
+def v28_photos_search(project_id: str, req: V28PhotoSearch, request: Request) -> dict:
+    """Up to nine Unsplash candidates for one slot of the site. Chooses nothing and records nothing."""
+    from . import photo_picker as pp
+    from .providers.unsplash import UnsplashError
+    _discovery_account(request, project_id)
+    row = _brief_repo().latest(project_id)
+    if row is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    try:
+        _rate_limiter.enforce(request, pp.SEARCH_PER_ACCOUNT)
+    except _RateLimited as exc:
+        raise HTTPException(429, detail={'error': 'rate_limited'}, headers={'Retry-After': str(exc.verdict.retry_after)}) from exc
+    try:
+        return pp.offer(_photo_client(), row.brief, req.place, query=req.query,
+                        translate=_photo_translate() if not pp.is_english(req.query or pp.query_source(row.brief, req.place)) else None)
+    except (UnsplashError, pp.PickerError) as exc:
+        raise _photo_error(exc) from exc
+
+
+@app.post('/api/v28/projects/{project_id}/photos/choice')
+def v28_photos_choice(project_id: str, req: V28PhotoChoice, request: Request) -> dict:
+    """The customer's tap: the photo (its download tracked) or an explicit "generate it" for one slot. A new brief
+    revision, so the approval binds to the choice and its credit."""
+    from . import photo_picker as pp
+    from .brief_repository import StaleBrief
+    from .providers.unsplash import UnsplashError
+    account = _discovery_account(request, project_id)
+    repo = _brief_repo()
+    current = repo.latest(project_id)
+    if current is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    if current.revision != req.revision:
+        raise HTTPException(409, detail={'error': 'brief_stale', 'revision': current.revision,
+                                         'message': 'The request was changed elsewhere. Reload to continue.'})
+    if bool(req.photo_id) == bool(req.generate):
+        raise HTTPException(422, detail={'error': 'one_choice', 'message': 'send a photo_id or generate=true, not both or neither'})
+    brief = type(current.brief).from_dict(current.brief.to_dict())
+    try:
+        if req.generate:
+            pp.generate(brief, req.place)
+        else:
+            pp.choose(_photo_client(), brief, req.place, req.photo_id)
+    except (UnsplashError, pp.PickerError) as exc:
+        raise _photo_error(exc) from exc
     try:
         row = repo.save(project_id=project_id, account_id=account.id, brief=brief, expected_revision=current.revision,
                         request_key=req.request_key)

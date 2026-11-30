@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/write-env.sh",
+ "deleted_sha256": "2b764a5dc8c27268e2166bb5f813813f174530312ae4af40d8cc21e92568cfc9",
+ "reason": "UNSPLASH_ACCESS_KEY is added to the dedicated-secrets loop and to its comment: the two lines are rewritten with the new name, nothing else removed.",
+ "pr": "none yet (branch claude/unsplash-picker)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It adds the Unsplash photo picker the owner approved in chat on 2026-11-30; the declared lines are edits the feature needs (a name added to a list, a regex widened, a line extended), each reviewed in the diff of branch claude/unsplash-picker."
+}

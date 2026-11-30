@@ -217,7 +217,7 @@ class EveryWorkflowPassesTheDedicatedSecrets(unittest.TestCase):
 
     def test_the_five_names_come_from_the_script(self):
         self.assertEqual(dedicated_names(), ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'VENICE_API_KEY1',
-                                             'REPLICATE_API_TOKEN', 'OMNI_DATABASE_URL', 'OMNI_REDIS_URL'])
+                                             'REPLICATE_API_TOKEN', 'UNSPLASH_ACCESS_KEY', 'OMNI_DATABASE_URL', 'OMNI_REDIS_URL'])
 
     def test_every_workflow_that_runs_write_env_passes_all_of_them(self):
         runners = {name: [w for w, _ in steps_running_write_env(wf)] for name, wf in self.workflows().items()}

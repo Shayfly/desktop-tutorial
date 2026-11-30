@@ -43,6 +43,8 @@ import io
 import json
 import re
 import tokenize
+from contextlib import contextmanager
+from contextvars import ContextVar
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -50,7 +52,7 @@ from urllib.parse import unquote, urlsplit
 DATA = Path(__file__).with_name('rights_sources.json')
 KINDS = ('font', 'image', 'media', 'embed')
 ENTRY_KEYS = ('kinds', 'match', 'right', 'basis', 'read_on', 'legal_review')
-MATCH_KEYS = ('hosts', 'path_prefix', 'marker_prefix', 'authored', 'own')
+MATCH_KEYS = ('hosts', 'path_prefix', 'marker_prefix', 'authored', 'own', 'approved_hotlinks')
 _LABEL = {'font': 'a font', 'image': 'an image', 'media': 'audio or video', 'embed': 'an embedded frame'}
 MAX_ASSETS = 500                      # one file is bounded; past this the file is NOT fully read, and that blocks
 MAX_SVG_DEPTH = 2                     # an SVG data: URI inside an SVG data: URI inside ... is read this deep, no deeper
@@ -554,10 +556,28 @@ def shown(ref: str) -> str:
     return ref if len(ref) <= 160 else ref[:157] + '...'
 
 
+# The exact photo addresses the customer chose in the platform's picker (omni_prod/photo_picker.py), for the build being
+# judged. A host is never enough: the butcher build hotlinked an image from images.unsplash.com that nobody chose
+# (skill_units/rights_image_source/fixtures/broken), and that stays an unknown source. Only the address the approved
+# brief names is known.
+_APPROVED_HOTLINKS: ContextVar = ContextVar('approved_hotlinks', default=frozenset())
+
+
+@contextmanager
+def approved_hotlinks(urls):
+    token = _APPROVED_HOTLINKS.set(frozenset(str(u) for u in urls or ()))
+    try:
+        yield
+    finally:
+        _APPROVED_HOTLINKS.reset(token)
+
+
 def _matches(entry: dict, kind: str, ref: str) -> bool:
     if kind not in entry['kinds']:
         return False
     match = entry['match']
+    if match.get('approved_hotlinks') and _literal_part(ref)[0] in _APPROVED_HOTLINKS.get():
+        return True
     for prefix in match.get('marker_prefix', ()):
         # exactly a placeholder the platform writes: "<prefix><number>" or the whole name -- never merely its start
         if (re.fullmatch(re.escape(prefix) + r'\d{1,3}', ref) if prefix.endswith('/') else ref == prefix):

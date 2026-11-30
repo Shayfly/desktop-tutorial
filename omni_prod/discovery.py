@@ -674,6 +674,9 @@ def image_canon_lines(brief: 'Brief', lang: str = 'he') -> list[str]:
 
 def image_exclusions(brief: 'Brief') -> list[str]:
     """The customer's own photo, shown as is, replaces generation: no image is generated for this brief."""
+    from .photo_picker import chosen as _chosen_photos
+    if 'hero' in _chosen_photos(brief):              # 2026-11-30: a hero the customer chose from Unsplash replaces generation too
+        return ['media.image.generate']
     return ['media.image.generate'] if main_image(brief) else []
 
 
@@ -1376,6 +1379,8 @@ def requirements_text(brief: Brief) -> str:
                      f"The customer's own photo: use it AS IS as {_SECTION[img['place']]}, in a visible img element "
                      'with exactly this src and this alt. Do not generate, draw, edit or replace it; the worker replaces '
                      'the marker with the verified image bytes before tests.')
+    from .photo_picker import lines as _photo_lines     # 2026-11-30: photos the customer chose from Unsplash, with credit
+    lines.extend(_photo_lines(brief))
     for img in brief.assets.get('images') or ():
         if img.get('use') == 'inspiration':
             lines.append(f'Uploaded image {img["id"]}: the customer chose inspiration only. Do not show it on the page.')
