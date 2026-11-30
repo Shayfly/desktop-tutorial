@@ -176,6 +176,16 @@ _CHANGE = re.compile(
 _LONG_NUMBER = re.compile(r"\d[\d\s\-]{4,}\d")             # a phone or another number, never an item or a picture
 
 
+_PICTURE_LABEL = re.compile(r"תמונ|picture|image|photo|صور", re.I)
+# "6 השירותים", "ו-4 אנשי הצוות", "6 תמונות גלריה של המרפאה": the count and the joining "ו-" are how the customer says the
+# list, not part of the item's name (the whole answer stays recorded in the brief, with its counts)
+_ITEM_LEAD = re.compile(r"^(?:ו-)?(?:\d+\s*(?:תמונות|תמונה|x|×)?\s+)?")
+
+
+def _item_name(item: str) -> str:
+    return _ITEM_LEAD.sub("", item.strip(), count=1).strip(" -")
+
+
 def read_picture_answer(text: str, qid: str) -> tuple[str, object]:
     """How the customer's reply to a picture question of the contract reads (one reader for the supervisor, which
     records it, and the planner, which reads what was recorded):
@@ -203,10 +213,13 @@ def read_picture_answer(text: str, qid: str) -> tuple[str, object]:
             return 'unread', 'a labelled field'
         return ('answer', text) if len(text) <= MAX_SUBJECT_CHARS else ('unread', 'too long for one sentence')
     if colon:
-        if not _items_label().search(label):
+        # the owner, 2026-11-30: "תמונה לכל אחד מאלה: תמונת פתיחה, 6 השירותים, ..." -- a label that is itself about the
+        # pictures ("a picture for each of these") introduces the list the question asks for, like an items word does
+        if not _items_label().search(label) and not _PICTURE_LABEL.search(label):
             return 'unread', 'a labelled field that is not an items list'
         text = listed
-    items = _split_items(text) if text.strip() else []
+    items = [_item_name(i) for i in _split_items(text)] if text.strip() else []
+    items = list(dict.fromkeys(i for i in items if i))
     if not items:
         return 'unread', 'no items'
     if any(len(item.split()) > MAX_ANSWER_ITEM_WORDS or ":" in item for item in items):

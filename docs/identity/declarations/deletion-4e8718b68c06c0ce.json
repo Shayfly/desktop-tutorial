@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m4_acceptance.py",
+ "deleted_sha256": "d39280313b57f842652d9918e3e5b5abc2e396792bc8ea73dce201e415c2d5b2",
+ "reason": "AcceptanceW: the list header is renamed to _W_ALL_NON_FASTAPI_MODULES with the browser-job modules (proven by scripts/browser_job_modules.py from browser-python.yml, skips failing) left out of _NON_FASTAPI_TEST_MODULES, equal coverage; and the runner call line gains '--workers N' so the modules run in parallel processes. Every module still runs, here or in a browser job; the 570 s deadline and 600 s backstop are unchanged.",
+ "pr": "606",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it removes a flaky duplicate run and makes the regression run finish inside its deadline on CI without losing coverage."
+}

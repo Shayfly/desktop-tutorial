@@ -272,7 +272,7 @@ def attach(findings, founder: bool = False) -> list[dict]:
     return out
 
 
-_INTRO = {'he': 'יש דרישה שאי אפשר לבנות כרגע.', 'ar': 'هناك طلب لا يمكن بناؤه حاليا.',
+_INTRO = {'he': 'יש משהו שביקשתם שאי אפשר לבנות כרגע.', 'ar': 'هناك طلب لا يمكن بناؤه حاليا.',
           'en': 'Something you asked for cannot be built right now.'}
 # when any finding is on our side the request is not "what cannot be built": each sentence then says whose side it is
 _INTRO_STOPPED = {'he': 'הבנייה לא יכולה להתחיל כרגע.', 'ar': 'لا يمكن أن يبدأ البناء حاليا.',

@@ -127,17 +127,40 @@ class Shards(unittest.TestCase):
                 self.assertLessEqual(max(sizes) - min(sizes), max(weights))      # balanced by measured seconds, not control count
         self.assertEqual(nc.shards(loaded, 3), nc.shards(list(loaded), 3))          # the same specs, the same shards
 
-    def test_the_four_shards_of_ci_take_the_same_time_within_ten_percent(self):
+    def ci_shards(self):
+        import yaml
+        job = yaml.safe_load((ROOT / '.github' / 'workflows' / 'v24-ci.yml').read_text(encoding='utf-8'))['jobs'][
+            'negative-controls']
+        return len(job['strategy']['matrix']['shard'])
+
+    def test_the_shards_of_ci_take_the_same_time_within_ten_percent(self):
         """2026-11-29: balanced by control count, main 6e33832 took 6.8, 17.5, 17.5 and 10.1 minutes and shard 2 hit its
-        18-minute limit on seven PRs. The weights are measured seconds (scripts/nc_spec_costs.json)."""
+        18-minute limit on seven PRs. The weights are measured seconds (scripts/nc_spec_costs.json). 2026-11-30: as many
+        shards as the CI matrix has (five), so the check follows the workflow."""
         nc = self.load_with('')
         loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
                   for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
         costs = nc.spec_costs()
-        sizes = [sum(nc.cost(loaded[i][0], loaded[i][1], costs) for i in part) for part in nc.shards(loaded, 4)]
-        self.assertLessEqual(max(sizes), 1.10 * sum(sizes) / 4, sizes)
+        sizes = [sum(nc.cost(loaded[i][0], loaded[i][1], costs) for i in part)
+                 for part in nc.shards(loaded, self.ci_shards())]
+        self.assertLessEqual(max(sizes), 1.10 * sum(sizes) / self.ci_shards(), sizes)
         listed = {p.name for p, s in loaded if nc.work(s)}
         self.assertEqual(set(costs) - listed, set(), 'a cost for a spec that does not exist or runs nothing here')
+
+    def test_the_planner_weighs_specs_by_measured_seconds_not_by_control_count(self):
+        """By construction, with a fixed list of specs and a fixed cost table (so no noise of the live table can move it):
+        one spec of 30 cheap controls (30 s) and four specs of ONE slow control each (400 s). By seconds the four shards
+        are 430, 400, 400, 400 s; by control count one shard gets two slow specs (800 s) and another only the cheap one."""
+        nc = self.load_with('')
+        control = {'id': 'NC1', 'targets': ['tests/test_x.py'], 'mutations': [], 'expect_failed': []}
+        loaded = [(pathlib.Path('many_cheap.json'), {'controls': [dict(control, id=f'NC{i}') for i in range(30)]})] + [
+            (pathlib.Path(f'one_slow_{k}.json'), {'controls': [control]}) for k in range(4)]
+        table = {'many_cheap.json': 30, **{f'one_slow_{k}.json': 400 for k in range(4)}}
+        with mock.patch.object(nc, 'spec_costs', lambda: table):
+            costs = nc.spec_costs()
+            sizes = [sum(nc.cost(*loaded[i], costs) for i in part) for part in nc.shards(loaded, 4)]
+        self.assertEqual(sorted(sizes), [400, 400, 400, 430])
+        self.assertLessEqual(max(sizes), 1.10 * sum(sizes) / 4, sizes)
 
     def test_a_cost_that_is_not_a_positive_number_raises(self):
         nc = self.load_with('')
@@ -218,7 +241,7 @@ class Shards(unittest.TestCase):
         self.assertEqual(step['run'], 'python scripts/run_negative_controls.py')
         self.assertEqual(step['env']['NC_SHARD'], '${{ matrix.shard }}/' + str(len(shards)))
         self.assertEqual(shards, list(range(1, len(shards) + 1)))       # 1..n: no shard is missing
-        self.assertEqual(shards, [1, 2, 3, 4])                          # 2026-11-26: four; dropping shard 4 is caught
+        self.assertEqual(shards, [1, 2, 3, 4, 5])                       # 2026-11-30: five; dropping the last shard is caught
         for where in (step, job):
             self.assertNotIn('if', where)                               # no shard's controls are skipped
             self.assertNotIn('continue-on-error', where)

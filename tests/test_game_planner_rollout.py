@@ -83,10 +83,22 @@ class TheFlagOffAnswerIsMains(unittest.TestCase):
                 admission = {'status': exc.status_code, 'detail': exc.detail}
         return contract, plan, admission
 
+    # The pinned copy holds main's words. The owner's order of 2026-11-30 (no internal word reaches the customer: "דרישה")
+    # rewords ONE sentence of the blocked-build text; everything else of main's recorded answer must still be equal, so
+    # that sentence alone is mapped back before the comparison.
+    REWORDED = (('יש משהו שביקשתם שאי אפשר לבנות כרגע.', 'יש דרישה שאי אפשר לבנות כרגע.'),)
+
+    @classmethod
+    def _as_main_worded(cls, value):
+        text = json.dumps(value, ensure_ascii=False)
+        for new, old in cls.REWORDED:
+            text = text.replace(new, old)
+        return json.loads(text)
+
     def assertIsMain(self, contract, plan, admission):
         self.assertEqual(contract.product_family, MAIN['family'])
         self.assertEqual({k: plan[k] for k in MAIN['plan']}, MAIN['plan'])
-        self.assertEqual(admission, MAIN['admission'])
+        self.assertEqual(self._as_main_worded(admission), MAIN['admission'])
 
     def test_with_the_flag_unset_off_or_owner_for_another_account_the_answer_is_mains(self):
         for value, account in ((None, _FOUNDER_DEFAULT), (None, OTHER), ('off', _FOUNDER_DEFAULT), ('owner', OTHER),

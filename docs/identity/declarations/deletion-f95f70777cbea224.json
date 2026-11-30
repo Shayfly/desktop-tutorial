@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "7c8ecac51ad177132be562a751efdd8594b662a5834257c300b48c08114b6f3f",
+ "reason": "Lines replaced: PROMPT_VERSION 'intake-prompt/7-required-fields' -> '8-json-first' (the prompt gained the json-first sentence); MAX_OUTPUT_TOKENS = 2400 -> 5000 (2,396 of 2,400 tokens were paid and the JSON cut); and in ModelInterpreter.interpret the call `model, _ = validate_model_output(...)` and its dropped note, which discarded why an answer was rejected, now keep the reason (`reply rejected: internal_key`) so the customer message and the log name the true cause.",
+ "pr": "long-brief-real-answer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes production failures in which the owner's own briefs got a false 'provider load' answer, the model's checklist, or its reasoning mixed into the question (law 6, law 8); every removed line is the cause or is replaced by its fix, and 17 negative controls prove the tests catch each."
+}

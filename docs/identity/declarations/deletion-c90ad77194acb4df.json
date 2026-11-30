@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_planner_rollout.py",
+ "deleted_sha256": "8e74ec64515cb33d0d5f568944fdccb939dcae9fdb1c7eb099503016ca2f7bb8",
+ "reason": "second review of PR 615: see the signature note",
+ "pr": "615",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Second review of PR 615: the pinned copy of main's recorded answer (tests/fixtures/game_flag_off_main_6e33832.json) is left untouched, and the test maps the ONE reworded customer sentence back before it compares (every other part of main's answer must still be equal); the owner-answers test gives the sign-in line its number because a bare leading no names no line of a list; both are proved by tests/test_friend_questions.py and its controls"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/conversation_agent.py",
+ "deleted_sha256": "3df216c8c81b71ccece0f8b482d29bd88c73dec8bcae0fd85d4b595e587c2dc1",
+ "reason": "fourth review of PR 615: see the signature note",
+ "pr": "615",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Fourth review of PR 615: the reader of the conversation agent changes the lines that gave a bare yes to a line of a list and that took a model's quote without checking it is in the message, so that no sensitive value is set by anything but a whole yes to a yes/no line or to the one confirmation; proved by tests/test_friend_questions.py and its controls NC31-NC36"
+}

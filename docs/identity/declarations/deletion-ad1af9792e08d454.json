@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/venice_refusal_is_not_spend.json",
+ "deleted_sha256": "8aeeb98fd21ffb8feb4909892de1f0dd77f410ebce685edbb86d4f233f8ee4dd",
+ "reason": "Control NC4 re-pointed, not weakened: its mutation anchor was the line in _provider_refused; since #608 the shown message is decided by _model_failure (that line now only guards an error log), so the old mutation no longer changed the reply and the control passed without catching anything. The anchor is now the deciding line 'if any(m in note for m in markers):' -> 'if True:', expect_failed unchanged (test_a_slow_model_is_still_busy), proved caught by run_negative_controls.py venice_refusal_is_not_spend 4/4. The 'what' text only gains a parenthesis naming the classifier.",
+ "pr": "long-brief-real-answer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it restores a negative control that CI proved blind after #608 (job 141462598350), so a slow model told as a provider refusal is caught again; the mutation is on the real deciding line and the test is unchanged."
+}

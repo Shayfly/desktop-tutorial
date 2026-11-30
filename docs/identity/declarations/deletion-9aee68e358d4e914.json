@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_intake_assistant_he.py",
+ "deleted_sha256": "bf702c8fda4a9eb308671c9859a304a25c3cabafca6af069f799223e7e94a78a",
+ "reason": "The pin of PROMPT_VERSION follows the version: 'intake-prompt/7-required-fields' -> 'intake-prompt/8-json-first', because the system text gained the json-first sentence. The assertion is otherwise the same.",
+ "pr": "long-brief-real-answer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes a production failure in which the owner's own long brief got a false 'provider load' answer and, on retry, the model's internal checklist was shown to the customer (law 6, law 8); every removed line is the cause of that or is replaced by its fix, and 12 negative controls prove the tests catch each."
+}

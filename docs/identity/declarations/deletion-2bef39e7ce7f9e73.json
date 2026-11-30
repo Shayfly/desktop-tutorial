@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_silent_cuts.py",
+ "deleted_sha256": "0352b3b83ea09359a51290438d2362a87b8fbcd6303fddc731d5401a0228795a",
+ "reason": "Owner 2026-11-29 (big spec): the pinned limit 8000 -> 20000 and the fixture grows to the limit (multiplier 400 -> 1000); the assertions are the same, at the new number.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}
