@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/not_run_list.json",
+ "deleted_sha256": "2b1d529648f93a7f6b81b2224c168e1977ba210ea92b662c064fcf444e5bc237",
+ "reason": "bld_c64120ec: NC4 of not_run_list mutated the line in remote_sandbox.py that the change replaces (per_test_failures now builds the failures). The control keeps its intent (a failed verify command attributed to every criterion of the spec): it now mutates the acceptance_ids passed to per_test_failures to the spec's ids and the test-name mapping to none, and expects the same test to fail (verified: not_run_list 5/5 PASS).",
+ "pr": "repair-test-deadend",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it removes a repair dead end found in production build bld_c64120ec (a correct test fix was refused and reported as 'model changed nothing'), adds tests and 15 negative controls proving each guard still refuses real weakening, and every deleted line is a line this change rewrites in place."
+}
