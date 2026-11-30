@@ -53,7 +53,7 @@ async function open(browser, files, width) {
     if (p.startsWith('/api/')) return j({});
     return route.fulfill({ status: 404, body: '' });
   });
-  await page.goto('http://platform.test/fixture');
+  await page.goto('http://platform.test/fixture#project=p1');   // sign-in opens no project (2026-11-29): the explicit link does
   await page.waitForFunction(() => typeof S === 'object' && S.signedIn);
   await page.waitForTimeout(300);
   return page;

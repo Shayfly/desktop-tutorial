@@ -33,6 +33,16 @@ def _output_tail(result: dict, limit: int = 3000) -> str:
     return out[-limit:]
 
 
+def remote_executor_from_env(env=None):
+    """The worker's sandbox runner as the environment names it (OMNI_SANDBOX_RUNNER_URL + OMNI_SANDBOX_SHARED_SECRET), or None
+    when no URL is set. The game probe uses it; investor_app._verification_executor builds the same object inline (its tests patch the
+    name there), so the two must read the same two variables."""
+    import os
+    env = os.environ if env is None else env
+    url = (env.get('OMNI_SANDBOX_RUNNER_URL') or '').strip()
+    return RemoteSandboxRepositoryExecutor(RemoteSandboxConfig(url, env.get('OMNI_SANDBOX_SHARED_SECRET', ''))) if url else None
+
+
 class RemoteSandboxRepositoryExecutor:
     def __init__(self, config: RemoteSandboxConfig, *, urlopen=None):
         self.config=config; self._urlopen=urlopen or request.urlopen

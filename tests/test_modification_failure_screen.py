@@ -71,7 +71,7 @@ def _open(browser, lang, founder):
         return route.fulfill(status=404, body='')
 
     page.route('**/*', answer)
-    page.goto('http://platform.test/fixture')
+    page.goto('http://platform.test/fixture#project=p1')   # sign-in opens no project (2026-11-29): the explicit link does
     page.wait_for_function('() => typeof S === "object" && S.signedIn && S.chat && S.me')
     return page
 

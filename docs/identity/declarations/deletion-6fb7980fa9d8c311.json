@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/probe.py",
+ "deleted_sha256": "4a56a2c5c6446a1a3ce642387b6f850c9b0dccd67c9d0555c321531d862d6b35",
+ "reason": "probe_html's body moves into probe_dir (served over HTTP when the game has art) so the same code can be staged into the browser sandbox; probe_html keeps its signature and behaviour.",
+ "pr": "game-owner-prod (follow-up of 570)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes the pre-merge review's gaps so the owner can build games in production with no widening to any other account, and the probe runs where the worker has a browser."
+}

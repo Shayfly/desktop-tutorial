@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/direction_sketch_browser.cjs",
+ "deleted_sha256": "8fbf2d0741fc28fb5dc8ea891e87d189531c30530c9328f4a4126685b93418d8",
+ "reason": "Sign-in no longer opens the last project (owner 2026-11-29): the fixture's goto line now carries #project=p1, the explicit link; the assertions are unchanged.",
+ "pr": "610",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction. The edit is the one line each fixture needs because sign-in no longer opens the last project (owner 2026-11-29)."
+}

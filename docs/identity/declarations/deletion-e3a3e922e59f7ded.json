@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game2d.json",
+ "deleted_sha256": "2714050f43118ba4e84a8f1ab42f9beb384c62f1d848e5e355e6e61d1862f13c",
+ "reason": "Two controls follow moved text (NC11: the owner-mode return line; the art-over-HTTP control: probe_html now delegates to probe_dir); same breakage, same expected tests.",
+ "pr": "game-owner-prod (follow-up of 570)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes the pre-merge review's gaps so the owner can build games in production with no widening to any other account, and the probe runs where the worker has a browser."
+}

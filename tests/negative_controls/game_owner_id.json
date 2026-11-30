@@ -1,0 +1,26 @@
+{
+ "pr": "game-owner-id",
+ "sha256": [
+  "tests/test_game_owner_id.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "owner mode reads OMNI_FOUNDER_ACCOUNT_IDS again: an operator list widens it to another account",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "        from .pricing import owner_account\n        return owner_account(account_id)",
+     "new": "        from .pricing import m5_founder_account\n        return m5_founder_account(account_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_owner_id.py"
+   ],
+   "expect_failed": [
+    "test_an_operator_list_of_founder_accounts_cannot_widen_it",
+    "test_an_operator_list_without_the_owner_cannot_take_it_away"
+   ]
+  }
+ ]
+}

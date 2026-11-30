@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_unpriced_capability.py",
+ "deleted_sha256": "79c129141543cd3b6c5921815878122b15d3eca76851f6dcd7c45c27198eefbb",
+ "reason": "The unavailable-capability sentence is reworded without a gendered adjective.",
+ "pr": "616",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why, for this file: it pinned the old sentence with the masculine adjective that disagreed with feminine nouns; it pins the neutral sentence."
+}

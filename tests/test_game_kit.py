@@ -217,6 +217,43 @@ class TheGamesPlay(unittest.TestCase):
         self.assertEqual(status, 'won', f'the run ended {status!r}')
         self.assertIn(d['texts']['win'], text)
 
+@unittest.skipUnless(HAVE_BROWSER, 'playwright is required to play the games')
+class TheGameIsPlayedInTheBrowserSandbox(unittest.TestCase):
+    """Production has no browser on the worker host: the game is played by the same probe code inside the sandbox runner's
+    browser profile (GameProbeExecutor._play_in_sandbox). Here the runner's HTTP endpoint is a stand-in that really runs the
+    staged script in a Chromium; the request travels through the real RemoteSandboxRepositoryExecutor._run and its policy."""
+
+    def run_through_sandbox(self, runtime=None):
+        from tests.test_game_probe_sandbox import executor_over, game_repository, runner, spec
+        requests = []
+        saved = assemble.RUNTIME
+        try:
+            if runtime is not None:
+                assemble.RUNTIME = runtime            # the engine's generator and the executor both assemble with it
+            repo, _ = game_repository()
+            return executor_over(runner(requests)).execute(repository=repo, spec=spec()), requests
+        finally:
+            assemble.RUNTIME = saved
+
+    def test_the_staged_script_plays_the_game_with_its_art_to_the_end(self):
+        report, requests = self.run_through_sandbox()
+        self.assertTrue(report.passed, report.build_log)
+        measures = json.loads(report.build_log)['game_probe']
+        for where in ('computer', 'phone'):
+            self.assertGreater(measures[where]['score'], 0, where)
+            self.assertIn(measures[where]['end'], ('won', 'lost'), where)
+        self.assertTrue(any(k.startswith('assets/') for k in requests[0]['repository']), 'the art travels with the game')
+
+    def test_a_game_whose_keys_do_nothing_fails_in_the_sandbox_with_the_probes_own_finding(self):
+        old = "    press(k, true);\n  });"
+        self.assertEqual(assemble.RUNTIME.count(old), 1)
+        report, _ = self.run_through_sandbox(assemble.RUNTIME.replace(old, "  });"))
+        self.assertFalse(report.passed)
+        self.assertTrue(any(f.message.startswith('input_ignored (computer)') for f in report.failures),
+                        [f.message for f in report.failures])
+        self.assertNotIn('NOT_RUN', ' '.join(f.message for f in report.failures))
+
+
 
 if __name__ == '__main__':
     unittest.main()

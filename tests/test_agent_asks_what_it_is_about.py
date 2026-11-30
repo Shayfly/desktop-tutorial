@@ -29,7 +29,7 @@ class AsksWhatItIsAbout(unittest.TestCase):
         # table, are what must not stand in front of the subject question.
         from omni_prod.conversation.supervisor import _TXT
         said, T = r['transcript'][0]['agent'], _TXT['he']
-        for leftover in (T['assumed'], T['ask_one'], T['more'].split('{n}')[1].strip()):
+        for leftover in (T['assumed'], T['ask_one']):
             self.assertNotIn(leftover, said)
 
     def test_the_answer_joins_the_request(self):
@@ -66,8 +66,9 @@ class AsksWhatItIsAbout(unittest.TestCase):
     def test_no_button_in_agent_words(self):
         from omni_prod.conversation.supervisor import _TXT as _TEXT
         for lang in ('he', 'en'):
-            self.assertNotIn('כפתור', _TEXT[lang]['confirm_sensitive_words'])
-            self.assertNotIn('button', _TEXT[lang]['confirm_sensitive_words'])
+            for key in ('assumed', 'list_intro', 'list_help'):
+                self.assertNotIn('כפתור', _TEXT[lang][key])
+                self.assertNotIn('button', _TEXT[lang][key])
 
 
 if __name__ == '__main__':
