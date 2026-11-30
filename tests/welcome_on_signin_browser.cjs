@@ -405,12 +405,15 @@ Object.assign(SCENARIOS, {
     const { page, errors } = await open(browser, mutation, { viewport: IPHONE });
     const took = await page.evaluate(() => {
       const time = text => { const t0 = performance.now(); messageBody(text); return performance.now() - t0; };
-      return { digits: time('7'.repeat(20000)), commas: time('1,'.repeat(10000)), rendered: messageBody('בין 100-200 ₪ לחודש').querySelectorAll('bdi.ltrRun').length };
+      return { digits: time('7'.repeat(60000)), commas: time('1,'.repeat(30000)), rendered: messageBody('בין 100-200 ₪ לחודש').querySelectorAll('bdi.ltrRun').length };
     });
     await page.close();
-    // the unbounded pattern took about a second for 20000 digits (six for 60000) in Chromium; the bounded one a few milliseconds
-    assert.ok(took.digits < 200, `20000 digits render in ${took.digits.toFixed(0)} ms (limit 200)`);
-    assert.ok(took.commas < 200, `20000 characters of digits and commas render in ${took.commas.toFixed(0)} ms (limit 200)`);
+    // The unbounded pattern is quadratic: it took 320 ms for 20000 digits on the CI runner of 2026-11-30 and under 200 ms
+    // on a faster one (main 66f8f4c: the old code passed a 200 ms limit and this scenario proved nothing). Three times
+    // the input takes nine times as long, about 3 s on the slow runner and still over 1 s on one three times faster;
+    // the bounded pattern needs about 25 ms. The limit sits between the two with a wide margin on both sides.
+    assert.ok(took.digits < 400, `60000 digits render in ${took.digits.toFixed(0)} ms (limit 400)`);
+    assert.ok(took.commas < 400, `60000 characters of digits and commas render in ${took.commas.toFixed(0)} ms (limit 400)`);
     assert.equal(took.rendered, 1, 'a range is one run');
     assert.deepEqual(errors, []);
   },
