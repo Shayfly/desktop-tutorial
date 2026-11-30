@@ -1,0 +1,262 @@
+{
+ "pr": "brand-logo",
+ "sha256": [
+  "tests/test_brand_logo.py",
+  "omni_prod/brand_logo/sketcher.py",
+  "omni_prod/brand_logo/guard.py",
+  "omni_prod/brand_logo/kit.py",
+  "omni_prod/brand_logo/trace.py",
+  "omni_prod/brand_logo/palette.py",
+  "omni_prod/brand_logo/wordmark.py",
+  "omni_prod/rights_sources.json"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the last boundary lets a Hebrew request body through to the image provider",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/guard.py",
+     "old": "            assert_ascii(json.loads(body.decode('utf-8')), 'the request to the image provider')\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "expect_failed": [
+    "test_the_last_boundary_stops_a_hebrew_body_even_when_the_prompt_builder_is_bypassed"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a Hebrew change request (\"rounder\" in Hebrew) is sent to the image model: every layer of the guard removed",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "        assert_ascii(change_en, 'the requested logo change')\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    },
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "    prompt = ' '.join(parts)\n    assert_ascii(prompt, 'the symbol prompt')\n",
+     "new": "    prompt = ' '.join(parts)\n"
+    },
+    {
+     "file": "omni_prod/brand_logo/guard.py",
+     "old": "            assert_ascii(json.loads(body.decode('utf-8')), 'the request to the image provider')\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "expect_failed": [
+    "test_a_hebrew_change_request_is_refused_before_any_request",
+    "test_the_last_boundary_stops_a_hebrew_body_even_when_the_prompt_builder_is_bypassed"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the Hebrew business name is put in the image prompt (the model would draw it)",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "    parts = [f'Logo symbol only, {STYLE[direction]}.', f'Business field: {brief.field_en}.']\n",
+     "new": "    parts = [f'Logo symbol only, {STYLE[direction]}.', f'Business field: {brief.field_en}.', f'Business name: {brief.name}.']\n"
+    },
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "    prompt = ' '.join(parts)\n    assert_ascii(prompt, 'the symbol prompt')\n",
+     "new": "    prompt = ' '.join(parts)\n"
+    },
+    {
+     "file": "omni_prod/brand_logo/guard.py",
+     "old": "            assert_ascii(json.loads(body.decode('utf-8')), 'the request to the image provider')\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "expect_failed": [
+    "test_no_request_to_the_image_provider_carries_hebrew_or_the_name",
+    "test_the_last_boundary_stops_a_hebrew_body_even_when_the_prompt_builder_is_bypassed"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the per-build cap on sketches and revisions never stops a call",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "        if used >= limit:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "expect_failed": [
+    "test_the_cap_stops_the_seventh_revision_loudly_and_asks_nothing",
+    "test_the_cap_is_configurable_and_a_bad_value_raises"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a paid call is not written to the usage ledger",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "        self.ledger.record_usage_event(\n",
+     "new": "        (lambda **k: True)(\n"
+    }
+   ],
+   "expect_failed": [
+    "test_every_call_is_ledgered_with_its_price_and_source",
+    "test_the_cap_stops_the_seventh_revision_loudly_and_asks_nothing"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "every sketch is vectorised, not only the chosen one",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/kit.py",
+     "old": "    sketch = session.sketches[sketch_id]\n",
+     "new": "    sketch = session.sketches[sketch_id]\n    [trace.vectorise(s.png) for s in session.sketches.values()]\n"
+    }
+   ],
+   "expect_failed": [
+    "test_only_the_chosen_sketch_is_vectorised"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the site takes the logo's accent as its primary colour instead of the logo's primary",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/palette.py",
+     "old": "Design: style {style}; primary colour {p['primary']}; palette {p['primary']}, \"",
+     "new": "Design: style {style}; primary colour {p['accent']}; palette {p['accent']}, \""
+    }
+   ],
+   "expect_failed": [
+    "test_the_kit_is_built_from_the_upload_as_it_is",
+    "test_the_logos_colours_become_the_sites_design_tokens"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an uploaded logo does not stop the sketches: the model is asked anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "        if self.uploaded_logo:\n            raise UploadedLogoWins('the customer uploaded a logo: it is used as it is, no sketch is requested')\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "expect_failed": [
+    "test_an_uploaded_logo_asks_the_model_for_nothing"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the kit has no 180 px apple-touch app icon",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/kit.py",
+     "old": "ICON_SIZES = (512, 192, 180)",
+     "new": "ICON_SIZES = (512, 192)"
+    }
+   ],
+   "expect_failed": [
+    "test_the_icon_deliverable_is_square_app_icons_and_favicons_from_the_symbol",
+    "test_the_kit_is_built_from_the_upload_as_it_is"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a poor trace is accepted: the quality criterion judges nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/trace.py",
+     "old": "    reasons = judge(metrics)\n",
+     "new": "    reasons = []\n"
+    }
+   ],
+   "expect_failed": [
+    "test_a_busy_sketch_that_traces_to_hundreds_of_shapes_fails_the_path_limit"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a font file that is not the pinned one is used for the name",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/wordmark.py",
+     "old": "    if hashlib.sha256(data).hexdigest() != entry['sha256']:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "expect_failed": [
+    "test_a_font_file_that_is_not_the_pinned_one_is_refused"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the paid vector fallback has no cap of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/kit.py",
+     "old": "        if vector_fallback is None or used['n'] >= cap.vector_fallbacks:\n",
+     "new": "        if vector_fallback is None:\n"
+    }
+   ],
+   "expect_failed": [
+    "test_the_fallback_has_its_own_cap"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "an image-provider input outside the closed list reaches a paid request",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "        if unknown:\n            raise ValueError(f\"input_extra keys",
+     "new": "        if False:\n            raise ValueError(f\"input_extra keys"
+    }
+   ],
+   "expect_failed": [
+    "test_an_input_outside_the_closed_list_never_reaches_a_paid_request"
+   ],
+   "targets": [
+    "tests/test_brand_logo.py"
+   ]
+  }
+ ]
+}

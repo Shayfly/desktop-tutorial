@@ -370,7 +370,8 @@ class TheRegistry(unittest.TestCase):
     def test_every_source_states_its_basis(self):
         data = R.load()
         self.assertEqual(set(data['sources']), {'customer_upload', 'platform_generated', 'authored_svg', 'build_served',
-                                                'google_fonts', 'google_maps_embed'})
+                                                'google_fonts', 'google_maps_embed', 'brand_logo_sketch_model',
+                                                'brand_logo_vector_trace', 'brand_logo_font_outlines'})
         for sid, entry in data['sources'].items():
             with self.subTest(sid):
                 self.assertTrue(all(entry[k] for k in R.ENTRY_KEYS))

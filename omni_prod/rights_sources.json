@@ -93,6 +93,48 @@
    "basis": "https://developers.google.com/maps/documentation/embed/get-started -- \"Place an interactive map or Street View panorama on your web page with Maps Embed API\"; https://developers.google.com/maps/documentation/embed/usage-and-billing -- \"Maps Embed usage is available at no charge\"",
    "read_on": "2026-11-16",
    "legal_review": "none; the Google Maps Platform Terms of Service were not read"
+  },
+  "brand_logo_sketch_model": {
+   "kinds": [
+    "image"
+   ],
+   "match": {
+    "marker_prefix": [
+     "148ai-asset://logo-sketch/"
+    ]
+   },
+   "right": "a logo symbol drawn for this build by the platform's image model: black-forest-labs/flux-schnell on Replicate (Apache-2.0), or recraft-ai/recraft-v3 when configured (commercial use of Replicate-generated images allowed); a failed-trace fallback draws it again with recraft-ai/recraft-v3-svg",
+   "basis": "https://replicate.com/black-forest-labs/flux-schnell -- \"Released under the apache-2.0 licence, the model can be used for personal, scientific, and commercial purposes.\"; https://replicate.com/recraft-ai/recraft-v3 and /recraft-v3-svg -- \"If you generate images on Replicate with Recraft-v3 models, then you can use the images commercially.\"",
+   "read_on": "2026-11-30",
+   "legal_review": "none; a generated symbol can still resemble a protected mark, and no static check reads that. The image model never draws text (omni_prod/brand_logo/guard.py)"
+  },
+  "brand_logo_vector_trace": {
+   "kinds": [
+    "image"
+   ],
+   "match": {
+    "marker_prefix": [
+     "148ai-asset://logo-trace/"
+    ]
+   },
+   "right": "the chosen sketch traced locally to SVG with vtracer 1.0.0, licensed MIT OR Apache-2.0; the trace is a derivative of the sketch and carries the sketch's right",
+   "basis": "https://pypi.org/project/vtracer/ (licence MIT OR Apache-2.0, vtracer 1.0.0) ; https://github.com/visioncortex/vtracer. potrace was not used: it is GPL-2.0-or-later.",
+   "read_on": "2026-11-30",
+   "legal_review": "none"
+  },
+  "brand_logo_font_outlines": {
+   "kinds": [
+    "font"
+   ],
+   "match": {
+    "marker_prefix": [
+     "148ai-asset://logo-font/"
+    ]
+   },
+   "right": "the business name in a logo is set as outlines of a SIL Open Font License 1.1 font from the typography library, bundled unmodified with its licence file (omni_prod/brand_logo/fonts/fonts.json)",
+   "basis": "https://github.com/google/fonts/tree/main/ofl -- each family's OFL.txt, copied beside the font; OFL 1.1 permits redistribution of the unmodified font and use of its output (outlines in artwork) commercially",
+   "read_on": "2026-11-30",
+   "legal_review": "none"
   }
  }
 }
