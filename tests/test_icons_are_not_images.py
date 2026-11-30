@@ -88,14 +88,14 @@ class TheBadgesAreDrawnAsSvgWithALabel(unittest.TestCase):
         self.assertEqual([b['glyph'] for b in found], ['a leaf', 'a wheat ear with a diagonal strike'])
 
     def test_the_prompt_block_orders_inline_svg_and_no_picture(self):
-        prompt, found, icon = B.install(REQUEST + '\n--- Approved project brief (x) ---\nLanguage: Hebrew', source=REQUEST)
+        prompt, found, icon, platforms = B.install(REQUEST + '\n--- Approved project brief (x) ---\nLanguage: Hebrew', source=REQUEST)
         self.assertEqual(len(found), 2)
         for words in ('INLINE <svg>', 'Never an <img>', 'טבעוני ללימון-נענע ולתות', 'visible text label'):
             self.assertIn(words, prompt)
 
     def test_a_request_without_badges_is_left_alone(self):
         text = 'אתר לחנות פרחים'
-        self.assertEqual(B.install(text), (text, [], None))
+        self.assertEqual(B.install(text), (text, [], None, []))
 
 
 # --------------------------------------------------------------------------- a secondary mismatch never stops the build
@@ -481,7 +481,7 @@ class TheOwnersDecisionOnTheWordIcon(unittest.TestCase):
         self.assertEqual(len([r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY]), 1)
 
     def test_the_prompt_tells_the_code_generator_to_use_the_logo_and_draw_nothing(self):
-        prompt, badges, icon = B.install('אייקון')
+        prompt, badges, icon, platforms = B.install('אייקון')
         self.assertIn('App icon and favicon', prompt)
         self.assertIn('Do NOT generate, draw or invent another picture', prompt)
         self.assertEqual((badges, icon['generated']), ([], False))
@@ -563,6 +563,61 @@ class TheThirdReview(unittest.TestCase):
         self.assertIn('msg.append', ready)
         for key in ('iconFromUploadedLogo', 'iconFromBrandLogo', 'logoLeftOutPre', 'logoLeftOutPost'):
             self.assertEqual(len(re.findall(rf'\b{key}:', TheLeftOutLineIsWired.SRC)), 3, key)      # he, en, ar
+
+
+class ThePlatformIconIsTheirOwnReadyMadeIcon(unittest.TestCase):
+    """The owner, 2026-11-30: "אייקון וואטסאפ", "facebook icon", ... want the platform's own ready-made icon as a button or a
+    link. Never a generated picture, never the business's icon kit, never a text badge."""
+    PHRASES = {'אייקון וואטסאפ ליד הטלפון': 'whatsapp', 'facebook icon in the footer': 'facebook', 'אייקון פייסבוק': 'facebook',
+               'אייקון וואטסאפ בתחתית האתר': 'whatsapp', 'instagram icon': 'instagram', 'TikTok icon': 'tiktok',
+               'אייקון יוטיוב': 'youtube', 'X icon': 'x', 'LinkedIn icon': 'linkedin', 'אייקון טלגרם': 'telegram',
+               'אייקון ווייז': 'waze', 'Waze icon': 'waze', 'אייקון גוגל מפות': 'googlemaps', 'google maps icon': 'googlemaps'}
+
+    def test_a_platform_icon_is_none_of_the_other_three(self):
+        from omni_prod.build_contract import BuildContractStatus
+        for phrase, slug in self.PHRASES.items():
+            with self.subTest(phrase=phrase):
+                full = f'{CAFE} {phrase}'
+                self.assertEqual([p['platform'] for p in B.platform_icons(full)], [slug])
+                self.assertEqual(kinds(full), [])                                   # never a generated picture
+                self.assertFalse(B.icon_kit_asked(full))                            # never the business's icon kit
+                self.assertEqual(B.badges(full), [])                                # never a text badge
+                self.assertIsNone(B.icon_from_logo(full))
+                contract = ProductArchitect().compile(full, project_id='prj_pl', contract_version=1)
+                self.assertEqual(contract.status, BuildContractStatus.READY)
+                self.assertEqual([r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY], [])
+
+    def test_a_platform_icon_beside_a_vegan_icon_is_a_link_and_a_badge(self):
+        for text, slug, label in (('אייקון וואטסאפ ליד הטלפון ואייקון טבעוני', 'whatsapp', 'טבעוני'),
+                                  ('a facebook icon and a vegan icon', 'facebook', 'vegan'),
+                                  ('אייקון טבעוני ללימון-נענע. אייקון אינסטגרם', 'instagram', 'טבעוני ללימון-נענע')):
+            with self.subTest(text=text):
+                self.assertEqual([p['platform'] for p in B.platform_icons(text)], [slug])
+                self.assertEqual([b['label'] for b in B.badges(text)], [label])
+                self.assertFalse(B.icon_kit_asked(text))
+                self.assertEqual(kinds(f'{CAFE} {text}'), [])
+
+    def test_the_code_generator_is_told_to_make_an_accessible_link_button_from_the_platforms_own_glyph(self):
+        prompt, badges, icon, platforms = B.install('אייקון וואטסאפ ליד הטלפון. a facebook icon in the footer')
+        for words in ('Simple Icons', 'slug "whatsapp"', 'slug "facebook"', 'aria-label="<platform name>"', 'never an invented one',
+                      'Never a generated picture', "never the business's own icon", 'never a text badge', 'only to link to them'):
+            self.assertIn(words, prompt)
+        self.assertEqual([p['platform'] for p in platforms], ['whatsapp', 'facebook'])
+        self.assertEqual((badges, icon), ([], None))
+
+    def test_the_rights_source_says_whose_the_trademarks_are(self):
+        legal = json.loads((ROOT / 'omni_prod' / 'rights_sources.json').read_text(encoding='utf-8'))['sources']['authored_svg']['legal_review']
+        for words in ('Simple Icons', 'CC0', "the trademarks remain the platforms' own", 'only to link to them'):
+            self.assertIn(words, legal)
+
+    def test_on_the_worker_path_the_evidence_records_the_platform_icon(self):
+        request = f'{CAFE} אייקון וואטסאפ ליד הטלפון'
+        plan = ProductArchitect().compile(request, project_id='prj_wp', contract_version=1).capability_plan
+        r = run_worker(plan, Vision(), lambda store: [], request=request)
+        self.assertIsNone(r.error)
+        self.assertIn('platform "WhatsApp"', r.built[0])
+        (row,) = r.final['evidence_json']['capabilities']['platform_icons']
+        self.assertEqual((row['platform'], row['name'], row['source']), ('whatsapp', 'WhatsApp', 'simple-icons'))
 
 
 if __name__ == '__main__':

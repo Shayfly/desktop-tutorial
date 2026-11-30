@@ -656,6 +656,109 @@
       "expect_failed": [
         "test_the_customers_lines_run_under_node"
       ]
+    },
+    {
+      "id": "NC38",
+      "what": "a platform icon is a text badge again: \"אייקון וואטסאפ\" gets the label \"וואטסאפ\"",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "            if _platform_of(sentence, match) or _is_product_icon(sentence, match):\n",
+          "new": "            if _is_product_icon(sentence, match):  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_platform_icon_is_none_of_the_other_three"
+      ]
+    },
+    {
+      "id": "NC39",
+      "what": "a platform icon in a sentence about the site is the business's own icon kit again",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "    if _platform_of(sentence, match) or _label_follows(sentence, match):\n",
+          "new": "    if _label_follows(sentence, match):  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_platform_icon_is_none_of_the_other_three"
+      ]
+    },
+    {
+      "id": "NC40",
+      "what": "the code generator is not told how to render a platform icon",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "    platforms = platform_icons(text)\n    if platforms:\n",
+          "new": "    platforms = []  # NEGATIVE CONTROL\n    if platforms:\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_code_generator_is_told_to_make_an_accessible_link_button_from_the_platforms_own_glyph",
+        "test_on_the_worker_path_the_evidence_records_the_platform_icon"
+      ]
+    },
+    {
+      "id": "NC41",
+      "what": "the platform icons never reach the build evidence",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "            setattr(getattr(engine, 'core', engine), 'platform_icons', platform_rows)\n",
+          "new": "            pass  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_on_the_worker_path_the_evidence_records_the_platform_icon"
+      ]
+    },
+    {
+      "id": "NC42",
+      "what": "a Hebrew platform name between two icon words is read as the second icon's: the vegan badge is lost",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "    return _platform_in([w for w in left_words if w.isascii()]) or _platform_in(right_words)\n",
+          "new": "    return _platform_in(left_words) or _platform_in(right_words)  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_platform_icon_beside_a_vegan_icon_is_a_link_and_a_badge"
+      ]
+    },
+    {
+      "id": "NC43",
+      "what": "the rights source no longer says the trademarks are the platforms' own",
+      "mutations": [
+        {
+          "file": "omni_prod/rights_sources.json",
+          "old": "the trademarks remain the platforms' own",
+          "new": "the trademarks are free"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_rights_source_says_whose_the_trademarks_are"
+      ]
     }
   ]
 }

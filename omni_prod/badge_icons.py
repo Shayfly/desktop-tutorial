@@ -11,6 +11,10 @@ is an app-style icon derived from that logo -- the square icon of the logo kit, 
 NOT a separate generated picture and NOT a badge. "אייקון" beside a dietary or attribute label (טבעוני, ללא גלוטן, חריף, כשר)
 is a text badge.
 
+A known platform or brand beside an icon word ("אייקון וואטסאפ", "facebook icon", "instagram icon") is the platform's own
+ready-made icon, as a button or a link ("a WhatsApp button" instead of the text "contact us on WhatsApp"): never a generated
+picture, never the business's icon kit, never a text badge (platform_icons).
+
 Here, in one place (law 9):
   * logo_asked(text): the customer asks for a LOGO (logo, emblem, mascot, branding words): the only request the image
     generator serves for the identity of the business.
@@ -134,9 +138,64 @@ def _left_label(sentence: str, match: re.Match) -> str | None:
     return None
 
 
+# Known platforms: (Simple Icons slug, the platform's own name, the words the customer uses). The glyph is the platform's
+# own, from Simple Icons (CC0 code); the trademarks stay the platforms' own and are used only to link to them.
+PLATFORMS = (
+    ('whatsapp', 'WhatsApp', ('וואטסאפ', 'ווטסאפ', 'וואצאפ', 'ווצאפ', 'whatsapp', 'whats app')),
+    ('facebook', 'Facebook', ('פייסבוק', 'פיסבוק', 'facebook')),
+    ('instagram', 'Instagram', ('אינסטגרם', 'אינסטה', 'instagram')),
+    ('tiktok', 'TikTok', ('טיקטוק', 'טיק טוק', 'tiktok', 'tik tok')),
+    ('youtube', 'YouTube', ('יוטיוב', 'youtube')),
+    ('x', 'X', ('טוויטר', 'twitter')),
+    ('linkedin', 'LinkedIn', ('לינקדאין', 'לינקדין', 'linkedin')),
+    ('telegram', 'Telegram', ('טלגרם', 'telegram')),
+    ('waze', 'Waze', ('ווייז', 'וויז', 'waze')),
+    ('googlemaps', 'Google Maps', ('גוגל מפות', 'גוגל מפה', 'google maps')),
+)
+_X_ALONE = re.compile(rf'{_WORD_BEFORE}X{_WORD_AFTER}')           # "X icon": the capital letter only, as a word of its own
+
+
+def _platform_in(words: list[str]):
+    near = ' '.join(words)
+    low = near.lower()
+    for slug, name, aliases in PLATFORMS:
+        if any((a in low) if not a.isascii() else re.search(rf'{_WORD_BEFORE}(?:[הובלמכש]-?)?{re.escape(a)}{_WORD_AFTER}', low)
+               for a in aliases):
+            return slug, name
+    if _X_ALONE.search(near):
+        return 'x', 'X'
+    return None
+
+
+def _platform_of(sentence: str, match: re.Match):
+    """(slug, name) of the platform this icon word is about: named just before it ("facebook icon") or in the first words
+    after it ("אייקון וואטסאפ ליד הטלפון"), inside its own clause (the window stops at the neighbouring icon word)."""
+    previous = [m for m in _ICON_ONLY.finditer(sentence) if m.end() <= match.start()]
+    left = sentence[(previous[-1].end() if previous else 0):match.start()]
+    left_words = re.split(r'[,;]', left)[-1].split()[-_LABEL_WINDOW:]
+    right_words = _own_clause(sentence, match).split()[:_LABEL_WINDOW]
+    # before the icon word only an English name counts ("facebook icon"); a Hebrew name between two icon words belongs to
+    # the icon before it ("אייקון וואטסאפ ואייקון טבעוני")
+    return _platform_in([w for w in left_words if w.isascii()]) or _platform_in(right_words)
+
+
+def platform_icons(text: str) -> list[dict]:
+    """The platform icons the customer asked for, in the order of the request, one per platform:
+    {'platform': slug, 'name', 'source': 'simple-icons'}. Rendered as an accessible link button, never generated."""
+    out, seen = [], set()
+    for sentence in _sentences(customer_text(text)):
+        for match in _ICON_ONLY.finditer(sentence):
+            found = _platform_of(sentence, match)
+            if found and found[0] not in seen:
+                seen.add(found[0])
+                out.append({'platform': found[0], 'name': found[1], 'source': 'simple-icons'})
+    return out
+
+
 def _is_product_icon(sentence: str, match: re.Match) -> bool:
-    """The app-style icon: an icon word on its own, or in a sentence that names the product; never one with a label."""
-    if _label_follows(sentence, match):
+    """The app-style icon: an icon word on its own, or in a sentence that names the product; never one with a label, and
+    never a platform's icon."""
+    if _platform_of(sentence, match) or _label_follows(sentence, match):
         return False
     own = _own_clause(sentence, match).strip(' ,.;:!?-')
     return not own or _PRODUCT_WORDS.search(sentence) is not None
@@ -201,7 +260,7 @@ def badges(text: str) -> list[dict]:
     for sentence in _sentences(customer_text(text)):
         found = list(_ICON_ONLY.finditer(sentence))
         for i, match in enumerate(found):
-            if _is_product_icon(sentence, match):
+            if _platform_of(sentence, match) or _is_product_icon(sentence, match):
                 continue
             label = _own_clause(sentence, match).strip(' "\'-:,.!?;')
             left = _left_label(sentence, match)
@@ -226,6 +285,15 @@ def prompt_block(text: str) -> str:
                   '(aria-hidden="true") and the label is the accessible name. Keep the glyphs simple, one colour of the '
                   'page palette, about 24px.']
         lines += [f'- label "{badge["label"]}": glyph {badge["glyph"]}' for badge in found]
+    platforms = platform_icons(text)
+    if platforms:
+        lines.append('Platform icons the customer asked for (148AI, 2026-11-30): each is the platform\'s OWN ready-made icon as '
+                     'an accessible link button -- e.g. a WhatsApp button instead of the text "contact us on WhatsApp". Inline '
+                     'the official glyph from Simple Icons (CC0) with the slug below; <a> with the address the customer gave '
+                     '(phone, page, profile; never an invented one), aria-label="<platform name>" and a visible text label '
+                     'where the customer\'s words need it. Never a generated picture, never the business\'s own icon, never '
+                     'a text badge. The trademarks are the platforms\' own and are used only to link to them.')
+        lines += [f'- platform "{p["name"]}": Simple Icons slug "{p["platform"]}"' for p in platforms]
     icon = icon_from_logo(text)
     if icon:
         lines.append('App icon and favicon the customer asked for (148AI, 2026-11-30): it is the square icon of the '
@@ -234,11 +302,12 @@ def prompt_block(text: str) -> str:
     return '\n'.join(lines)
 
 
-def install(prompt: str, *, source: str | None = None) -> tuple[str, list[dict], dict | None]:
-    """The build prompt with the badge and icon instructions added, the badges and the icon's origin (for the evidence).
-    `source`: the text they are read from, when it is not the prompt itself. Unchanged when the request has neither."""
+def install(prompt: str, *, source: str | None = None) -> tuple[str, list[dict], dict | None, list[dict]]:
+    """The build prompt with the badge, icon and platform-icon instructions added; the badges, the icon's origin and the
+    platform icons (for the evidence). `source`: the text they are read from, when it is not the prompt itself. Unchanged
+    when the request has none of them."""
     text = source if source is not None else prompt
     block = prompt_block(text)
     if not block:
-        return prompt, [], None
-    return f'{prompt}\n\n{block}', badges(text), icon_from_logo(text)
+        return prompt, [], None, []
+    return f'{prompt}\n\n{block}', badges(text), icon_from_logo(text), platform_icons(text)
