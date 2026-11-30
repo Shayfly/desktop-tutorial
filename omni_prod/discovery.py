@@ -675,7 +675,9 @@ def image_canon_lines(brief: 'Brief', lang: str = 'he') -> list[str]:
 def image_exclusions(brief: 'Brief') -> list[str]:
     """The customer's own photo, shown as is, replaces generation: no image is generated for this brief."""
     from .photo_picker import chosen as _chosen_photos
-    return ['media.image.generate'] if main_image(brief) or 'hero' in _chosen_photos(brief) else []
+    if 'hero' in _chosen_photos(brief):              # 2026-11-30: a hero the customer chose from Unsplash replaces generation too
+        return ['media.image.generate']
+    return ['media.image.generate'] if main_image(brief) else []
 
 
 def _website_screens(prompt: str) -> str:

@@ -1571,6 +1571,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)
+        from .photo_picker import install as install_chosen_photos      # 2026-11-30: the customer's Unsplash photos
+        install_chosen_photos(engine, build_prompt)
         # production 2026-11-16 ("148 דלתות"): no raw 148ai-asset:// address reaches the browser (a broken image)
         from .asset_markers import install as install_asset_marker_gate
         install_asset_marker_gate(engine)

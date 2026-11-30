@@ -433,10 +433,29 @@ class TheBuild(unittest.TestCase):
         self.assertNotIn('<b>Eve</b>', html)
         self.assertIn('&lt;b&gt;Eve&lt;/b&gt; &amp;', html)
 
-    def test_the_rights_gate_knows_the_hotlink_and_not_another_photo_host(self):
-        self.assertEqual(RS.unknown(self.page(with_photo_lines(FIXTURE['prompt'], photo_line('hero'))), 'image', 'index.html'), [])
-        other = '<img src="https://images.pexels.com/photos/1/x.jpg" alt="x">'
-        self.assertEqual(len(RS.unknown(other, 'image', 'index.html')), 1)
+    def test_the_rights_gate_knows_the_chosen_address_and_no_other_address_of_the_photo_host(self):
+        from types import SimpleNamespace
+        from omni_prod.autonomous_core import ExecutionReport
+        from omni_prod.skill_units import gate as G
+        prompt = with_photo_lines(FIXTURE['prompt'], photo_line('hero'))
+        html = self.page(prompt)
+        self.assertEqual(len(RS.unknown(html, 'image', 'index.html')), 1)          # with nothing approved: unknown
+        core = SimpleNamespace()
+        PP.install(core, prompt)                                                   # what the worker does with the approved prompt
+        self.assertEqual(core.approved_hotlinks, {raw_photo(1)['urls']['regular']})
+
+        class Inner:
+            def execute(self, *, repository, spec):
+                return ExecutionReport(True, (), '')
+        gate = G.SkillGateExecutor(Inner(), 'G5', 'block', core=core)
+        self.assertTrue(gate.execute(repository={'index.html': html}, spec=None).passed)
+        other = html.replace('photo-1?', 'photo-777?')                             # another Unsplash photo nobody chose
+        self.assertNotEqual(other, html)
+        report = gate.execute(repository={'index.html': other}, spec=None)
+        self.assertFalse(report.passed)
+        self.assertIn('IMAGE_SOURCE_UNKNOWN', ' '.join(f.message for f in report.failures))
+        bare = G.SkillGateExecutor(Inner(), 'G5', 'block', core=SimpleNamespace())  # a build with no chosen photo
+        self.assertFalse(bare.execute(repository={'index.html': html}, spec=None).passed)
 
     def test_a_place_the_route_does_not_render_goes_to_the_legacy_route_by_name(self):
         route = self.route(with_photo_lines(FIXTURE['prompt'], photo_line('gallery')))
@@ -468,9 +487,15 @@ class TheBuild(unittest.TestCase):
 
 
 class TheRights(unittest.TestCase):
+    def test_the_worker_tells_the_build_which_photos_the_customer_chose(self):
+        # source level only: the worker's live build is not run here (a limit said in the report)
+        source = (ROOT / 'omni_prod' / 'worker_tasks.py').read_text()
+        self.assertEqual(source.count('install_chosen_photos(engine, build_prompt)'), 1)
+        self.assertLess(source.index('install_chosen_photos(engine, build_prompt)'), source.index('install_asset_marker_gate(engine)'))
+
     def test_the_rights_record_states_the_licence_and_the_api_terms(self):
         entry = RS.load()['sources']['unsplash']
-        self.assertEqual((entry['kinds'], entry['match']), (['image'], {'hosts': ['images.unsplash.com']}))
+        self.assertEqual((entry['kinds'], entry['match']), (['image'], {'approved_hotlinks': ['unsplash_picker']}))
         text = (entry['right'] + ' ' + entry['basis']).lower()
         for needed in ('commercial', 'without permission from or attributing', 'compile images', 'competing service',
                        'hotlinked', 'download_location', 'utm_source', 'non-automated', 'sell'):

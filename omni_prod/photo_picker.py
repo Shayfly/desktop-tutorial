@@ -237,6 +237,15 @@ def generated_places(prompt: str) -> list[str]:
     return [p for p in _GENERATE_LINE.findall(_decisions(prompt))]
 
 
+def install(engine, prompt: str) -> list[str]:
+    """Tell the build which photo addresses the customer chose (the approved prompt's own lines): the rights gate knows
+    exactly these and no other address of the photo host. Returns them. A malformed line raises (never skipped)."""
+    core = getattr(engine, 'core', engine)
+    urls = [p['src'] for p in picks_from_prompt(prompt).values()]
+    core.approved_hotlinks = frozenset(urls)
+    return urls
+
+
 # ---- the credit ---------------------------------------------------------------------------------------------------
 def credit_html(photo: dict) -> str:
     """'Photo by <photographer> on Unsplash', both linked, with the referral parameters (the API guidelines)."""

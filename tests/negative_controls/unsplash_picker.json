@@ -5,7 +5,10 @@
   "omni_prod/photo_picker.py",
   "omni_prod/providers/unsplash.py",
   "omni_prod/rights_sources.json",
-  "omni_prod/secret_redaction.py"
+  "omni_prod/secret_redaction.py",
+  "omni_prod/rights_sources.py",
+  "omni_prod/skill_units/gate.py",
+  "omni_prod/worker_tasks.py"
  ],
  "controls": [
   {
@@ -132,7 +135,8 @@
    "expect_failed": [
     "test_a_tap_reads_the_photo_tracks_the_download_and_only_then_records",
     "test_the_chosen_hero_is_hotlinked_and_credited_in_the_footer",
-    "test_the_hotlink_is_the_regular_url_with_its_ixid_untouched"
+    "test_the_hotlink_is_the_regular_url_with_its_ixid_untouched",
+    "test_the_rights_gate_knows_the_chosen_address_and_no_other_address_of_the_photo_host"
    ]
   },
   {
@@ -154,20 +158,27 @@
   },
   {
    "id": "NC9",
-   "what": "the rights record loses the Unsplash photo host",
+   "what": "the rights gate knows every address of the Unsplash photo host, not only the one the customer chose",
    "mutations": [
     {
-     "file": "omni_prod/rights_sources.json",
-     "old": "\"hosts\": [\n     \"images.unsplash.com\"\n    ]",
-     "new": "\"hosts\": [\n     \"images.unsplash.example\"\n    ]"
+     "file": "omni_prod/rights_sources.py",
+     "old": "    if match.get('approved_hotlinks') and _literal_part(ref)[0] in _APPROVED_HOTLINKS.get():\n",
+     "new": "    if match.get('approved_hotlinks') and _host(_literal_part(ref)[0]) == 'images.unsplash.com':  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
-    "tests/test_unsplash_picker.py"
+    "tests/test_unsplash_picker.py",
+    "tests/test_skill_gate_rights.py",
+    "tests/test_served_files_exclude_tests.py"
    ],
    "expect_failed": [
-    "test_the_rights_gate_knows_the_hotlink_and_not_another_photo_host",
-    "test_the_rights_record_states_the_licence_and_the_api_terms"
+    "test_a_page_that_takes_its_addresses_from_variables_has_its_constants_judged",
+    "test_a_script_that_puts_media_on_the_page_has_every_address_judged",
+    "test_a_stylesheet_a_script_file_and_a_fragment_constant",
+    "test_each_unit_falls_on_the_real_page_changed_in_one_place",
+    "test_every_way_a_page_carries_an_image",
+    "test_g5_still_fails_the_same_image_on_a_served_file",
+    "test_the_rights_gate_knows_the_chosen_address_and_no_other_address_of_the_photo_host"
    ]
   },
   {
@@ -220,6 +231,40 @@
    ],
    "expect_failed": [
     "test_the_key_is_in_no_output"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the G5 gate is not told which photos the customer chose",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_units/gate.py",
+     "old": "        with approved_hotlinks(getattr(self._core, 'approved_hotlinks', None)):\n",
+     "new": "        with approved_hotlinks(()):  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_rights_gate_knows_the_chosen_address_and_no_other_address_of_the_photo_host"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the worker does not tell the build which photos the customer chose",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        install_chosen_photos(engine, build_prompt)\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unsplash_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_tells_the_build_which_photos_the_customer_chose"
    ]
   }
  ]
