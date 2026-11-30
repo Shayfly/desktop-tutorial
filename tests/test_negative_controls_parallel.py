@@ -149,16 +149,16 @@ class Shards(unittest.TestCase):
         self.assertEqual(set(costs) - listed, set(), 'a cost for a spec that does not exist or runs nothing here')
 
     def test_the_slowest_shard_fits_the_two_core_runner_with_room(self):
-        """2026-11-30: the repository went private and `ubuntu-latest` has 2 vCPU instead of 4. The same specs took 1.9 to 3.6
-        times as long (evidence-runs 527 -> over 922 s for 45 of 52 controls; image-weight 271 -> 706 s; the middle is 2.2).
-        At 2.2 times the measured seconds the slowest shard must stay within 12 minutes of the step's 18 (jobs 141915227170,
-        141915227180, 141915227609, 141917890344 timed out). When it does not: refresh scripts/nc_spec_costs.json
-        (scripts/nc_spec_costs_refresh.py) and add shards to the matrix; do not raise the timeout."""
+        """2026-11-30: the repository went private and `ubuntu-latest` has 2 vCPU instead of 4 (jobs 141915227170, 141915227180,
+        141915227609, 141917890344 timed out at the step's 18 minutes). scripts/nc_spec_costs.json is measured on those runners
+        (run 46446997353). The slowest shard must plan within 550 s of the step's 1,080: the measured shards ran up to 13 minutes
+        against 10.9 planned, and ten shards at 653 s left no room for a PR that adds controls (the test failed `validate` on
+        every one). When it does not: refresh the table (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the timeout."""
         nc = self.load_with('')
         loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
                   for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
         slowest = max(sum(u[4] for u in part) for part in nc.plan(loaded, self.ci_shards()))
-        self.assertLessEqual(slowest * 2.2, 12 * 60, f'{slowest:.0f} s of measured work in the slowest shard')
+        self.assertLessEqual(slowest, 550, f'{slowest:.0f} s of measured work in the slowest shard')
         pieces = [u for part in nc.plan(loaded, self.ci_shards()) for u in part]
         self.assertLessEqual(max(u[4] for u in pieces), nc.MAX_UNIT_SECONDS + 1)    # no spec is too big for one shard
 
@@ -299,7 +299,7 @@ class Shards(unittest.TestCase):
         self.assertEqual(step['run'], 'python scripts/run_negative_controls.py')
         self.assertEqual(step['env']['NC_SHARD'], '${{ matrix.shard }}/' + str(len(shards)))
         self.assertEqual(shards, list(range(1, len(shards) + 1)))       # 1..n: no shard is missing
-        self.assertEqual(shards, list(range(1, 11)))                    # 2026-11-30: ten; dropping the last shard is caught
+        self.assertEqual(shards, list(range(1, 15)))                    # 2026-11-30: fourteen; dropping the last shard is caught
         for where in (step, job):
             self.assertNotIn('if', where)                               # no shard's controls are skipped
             self.assertNotIn('continue-on-error', where)
