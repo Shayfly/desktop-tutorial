@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/media_pipeline.py",
+ "deleted_sha256": "a5d425347d74f19a4145a8971f54b997d8b9b1370b9e5da85139219bc6673aa6",
+ "reason": "conversation dead-end fix (owner live test 2026-11-30): the replaced lines are the old wording or logic of the rule being fixed; nothing is weakened (each has a new test and a negative control)",
+ "pr": "claude/conversation-deadend",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system"
+}
