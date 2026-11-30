@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_publish.py",
+ "deleted_sha256": "3bcdad46a53370d3d4c931f62420630419ed444cd50a94297029f1ce355b25dd",
+ "reason": "open resources (2026-11-30): the expectation is rewritten in place -- the published site now includes the page's scripts under public/assets/, and the page byte pin follows the Lucide icons and the motion scripts the route adds",
+ "pr": "branch claude/open-resources (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: the owner asked on 2026-11-30 for these open resources in the site templates; the removed lines are test expectations that assumed a one-file site or pinned the page bytes the owner's requested icon change intentionally alters"
+}

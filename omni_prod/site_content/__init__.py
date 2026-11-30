@@ -19,7 +19,7 @@ path, and no fallback to the legacy generator once the route was chosen.
 Slice 1 scope: Hebrew; content_only_approved; one main phone, at most one address and one e-mail; WhatsApp only when the
 customer's own words name it and its number is known; every palette in section_library.DIRECTIONS; no approved
 window the library does not render (it renders section_library.RENDERED_WINDOWS: the cookie banner, DECISIONS.md
-question 14 (b)); no uploaded logo; images only in the hero and story places; the customer's outline only when
+question 14 (b)); the logo or icon is the header's brand slot; other images only in the hero and story places; the customer's outline only when
 every title maps to a library section (OUTLINE_MAP, exact titles, never guessed); no plan-governed approved
 criteria. The fonts are a pair from the font-pair library (omni_prod/typography, warehouse 126), not the Design
 line's one font.
@@ -123,6 +123,8 @@ class Route:
     # Warehouse 129/126: the page's script and the font pair locked into its contract (None off the route).
     script: str | None = None
     font_pair: str | None = None
+    # 2026-11-30: how the page's pictures sit (section_library.PLACEMENTS): the customer's words, else the palette's default
+    placement: str | None = None
 
     def to_dict(self) -> dict:
         return {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
@@ -267,9 +269,9 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
         return Route(LEGACY, 'not_hebrew')
     if plan_governed:
         return Route(LEGACY, 'plan_governed')
-    from ..uploaded_assets import _BINDING, _IMAGE_BINDING
-    if _BINDING.search(prompt or ''):
-        return Route(LEGACY, 'uploaded_logo')
+    from ..uploaded_assets import _IMAGE_BINDING
+    # an uploaded logo or a generated icon is a slot of the library's header (2026-11-30, section_library.header), not a
+    # reason to leave the route
     from ..section_library import RENDERED_WINDOWS
     from ..window_catalog import approved_in_prompt
     approved = approved_in_prompt(prompt)
@@ -285,10 +287,6 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     bad = [p for p in places if p not in ('hero', 'story')] + [p for p in set(places) if places.count(p) > 1]
     if bad:
         return Route(LEGACY, f'image_place_{bad[0]}')
-    from ..media_pipeline import _ICON_TERMS
-    said = ' '.join(request_text.split()).lower()
-    if any(t in said for t in _ICON_TERMS):
-        return Route(LEGACY, 'icon_image')
     from ..a4 import pictures
     if pictures(prompt)['asked'] > 1:
         return Route(LEGACY, 'several_pictures')
@@ -309,7 +307,15 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
                  canon_hash=d.sheet.canon_hash, order=d.order, outline_titles=d.titles,
                  title=d.sheet.name or 'אתר תדמית', year=year or str(datetime.date.today().year),
                  windows=tuple(approved), script=script,
-                 font_pair=d.pair['id'], **d.domain_kw)
+                 font_pair=d.pair['id'], placement=_placement(d.entry, prompt), **d.domain_kw)
+
+
+def _placement(entry: dict, prompt: str) -> str:
+    """The page's image placement: the customer's own words (the request and the brief lines that quote the customer),
+    else the palette's default (directions.json)."""
+    from ..section_library import placement_for
+    from . import facts as Fx
+    return placement_for(entry, Fx.customer_text(prompt))
 
 
 def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool = False, year: str | None = None) -> Route:
