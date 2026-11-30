@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_pr_report.py",
+ "deleted_sha256": "60b089e129f4a5dd60d17116889c0d17d936bd08560d700734c7bdfac59c5d3e",
+ "reason": "one assertion line rewritten: `assertNotIn('${{', text)` now ignores the central runner expression of scripts/ci_runner.py (event name, repository name, a variable: no title or body), and still bans every other expression in pr-report.yml; this narrows a check by exactly that string (CI bridge, owner order 2026-11-30)",
+ "pr": "ci-self-hosted-bridge",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: GitHub-hosted minutes are exhausted so no required check can run; it puts every PR and push job behind one switchable runner choice (owner order 2026-11-30 21:00: move the checks to the build host, do not stop the work); tests/test_ci_runner_central.py and 6 negative controls pin it"
+}

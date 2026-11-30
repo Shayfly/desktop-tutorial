@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/finding-attribution.yml",
+ "deleted_sha256": "60f5fed467f29e503f9adfee203ba98deb3bddee1851db827f4b1e08c0380598",
+ "reason": "runs-on line(s) replaced by the central runner choice of scripts/ci_runner.py (CI bridge to the self-hosted runner; owner order 2026-11-30); nothing else removed",
+ "pr": "ci-self-hosted-bridge",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: GitHub-hosted minutes are exhausted so no required check can run; it puts every PR and push job behind one switchable runner choice (owner order 2026-11-30 21:00: move the checks to the build host, do not stop the work); tests/test_ci_runner_central.py and 6 negative controls pin it"
+}
