@@ -1,0 +1,147 @@
+{
+  "pr": "icons-not-images",
+  "sha256": [
+    "tests/test_icons_are_not_images.py",
+    "omni_prod/badge_icons.py",
+    "omni_prod/media_pipeline.py",
+    "omni_prod/image_match.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "the word אייקון is a request for the product's icon again: the owner's two badges plan a required generated picture (bld_0e1609ea)",
+      "mutations": [
+        {
+          "file": "omni_prod/media_pipeline.py",
+          "old": "        wants_icon = product_icon_asked(prompt)\n",
+          "new": "        wants_icon = any(t in said for t in _ICON_TERMS)  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_owners_two_badges_plan_no_generated_image",
+        "test_the_product_icon_and_the_logo_are_still_generated"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "a badge becomes the subject of the product's icon again",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "            if icon and is_badge_clause(text[start:]):\n",
+          "new": "            if False:  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_badge_beside_a_logo_does_not_become_the_logos_subject"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "every picture the customer asked for stops the build on a mismatch again, an icon or one item's picture included",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "        asked_for = [i for i in images if i.requirement_id in wanted and i.requirement_id in main]\n",
+          "new": "        asked_for = [i for i in images if i.requirement_id in wanted]  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py",
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_picture_of_one_item_that_did_not_match_is_left_out_and_the_rest_stay",
+        "test_a_secondary_check_that_cannot_run_leaves_it_out_too",
+        "test_a_secondary_mismatch_on_the_worker_path_builds_and_says_what_was_left_out",
+        "test_a_secondary_picture_that_matches_is_kept",
+        "test_a_wrong_picture_of_one_item_is_left_out_and_does_not_stop_the_build",
+        "test_each_picture_is_made_and_judged_from_its_own_item_and_placed_next_to_it",
+        "test_the_owners_icon_that_did_not_match_no_longer_stops_the_build"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "no picture is the main one: the hero the customer asked for can be left out on a mismatch (the butcher's rule gone)",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "            and not re.search(r'-(?:item-)?\\d+$', r.id)}\n",
+          "new": "            and False}  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py",
+        "tests/test_lens11_image_match.py"
+      ],
+      "expect_failed": [
+        "test_a_check_that_cannot_run_does_not_pass",
+        "test_all_turns_it_on_for_everyone_and_0_off",
+        "test_eggs_for_beef_fails_before_any_code_is_written",
+        "test_the_main_picture_the_customer_asked_for_still_stops_the_build",
+        "test_the_message_and_the_build_tab_line"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "the badge instruction never reaches the code generator: the badges are not drawn at all",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "        build_prompt, badge_rows = install_badge_icons(build_prompt, source=prompt)\n",
+          "new": "        badge_rows = []  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_badges_reach_the_code_generator_as_svg_instructions_and_the_build_goes_on"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "a picture that was left out is not marked as left out: the customer is told nothing",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "            row['left_out'] = True\n",
+          "new": "            pass  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py",
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_picture_of_one_item_that_did_not_match_is_left_out_and_the_rest_stay",
+        "test_a_secondary_mismatch_on_the_worker_path_builds_and_says_what_was_left_out",
+        "test_a_wrong_picture_of_one_item_is_left_out_and_does_not_stop_the_build",
+        "test_the_owners_icon_that_did_not_match_no_longer_stops_the_build"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "the evidence panel does not name the picture that was left out",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "  const out = rows.filter(r => r && r.left_out === true && r.subject);\n",
+          "new": "  const out = rows.filter(r => false);  // NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_evidence_panel_names_the_picture_in_plain_hebrew"
+      ]
+    }
+  ]
+}

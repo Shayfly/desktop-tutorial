@@ -82,7 +82,10 @@ class CreativeDirector:
         # the customer's own words decide an icon: the approved brief's "Logo: a text logo ..." line is a TEXT logo,
         # not a request to generate a picture (found 2026-11-17: every approved brief asked for an icon from it)
         said = ' '.join(prompt.split('--- Approved project brief')[0].split()).lower()
-        wants_icon = any(t in said for t in _ICON_TERMS)
+        # 2026-11-30 (bld_0e1609ea): "אייקון טבעוני" is a badge, drawn as an inline SVG with its label (badge_icons); only
+        # the PRODUCT's own icon, a logo or a brand word asks the image generator for a picture
+        from .badge_icons import product_icon_asked
+        wants_icon = product_icon_asked(prompt)
         wants_hero = any(t in low for t in _HERO_TERMS)
         if wants_icon or game:
             add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.')

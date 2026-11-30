@@ -109,6 +109,23 @@ def check_optional(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
     return keep, verdicts
 
 
+def check_secondary(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
+    """The pictures the customer asked for that are not the page's main picture: an icon, a picture of one item, a second
+    take of the main one (the owner, 2026-11-30: "a mismatch on a decorative or secondary asset must not stop the build").
+
+    Same judgment as `check_optional`, and the same safe side: a picture is kept only when it was checked AND matches;
+    otherwise it is left out of the page and the verdict says so, with `left_out: True` and `required: True` (they did
+    ask for it, so the customer is told, in plain Hebrew, in the build's evidence -- never a silent drop). Nothing is
+    raised. The main picture stays with `verify` (it blocks). Returns (images to keep, verdicts)."""
+    keep, verdicts = check_optional(gateway, images, subjects)
+    for row in verdicts:
+        row['required'] = True
+        if row['status'] == 'DROPPED':
+            row['left_out'] = True
+            row['why'] = 'mismatch' if row.get('shows') else 'not_checked'
+    return keep, verdicts
+
+
 def verify(gateway, images, subjects: dict) -> list[dict]:
     """One verdict per image, for every image given (the plan's own images: their number is the loop's bound). Raises
     ImageDoesNotMatch on a mismatch, or when the check cannot run (an image without the subject it was made from, no

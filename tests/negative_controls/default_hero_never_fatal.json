@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "        verdicts = verify(vision, asked_for, _subjects(plan))\n        kept, optional_verdicts = check_optional(vision, by_default, _subjects(plan))",
-     "new": "        verdicts = verify(vision, images, _subjects(plan))\n        kept, optional_verdicts = images, []"
+     "old": "        verdicts = verify(vision, asked_for, _subjects(plan))\n        kept_secondary, secondary_verdicts = check_secondary(vision, secondary, _subjects(plan))\n        verdicts = verdicts + secondary_verdicts\n        kept, optional_verdicts = check_optional(vision, by_default, _subjects(plan))",
+     "new": "        verdicts = verify(vision, images, _subjects(plan))\n        kept_secondary, secondary_verdicts = [], []\n        kept, optional_verdicts = images, []"
     }
    ],
    "targets": [

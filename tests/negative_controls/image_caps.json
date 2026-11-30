@@ -38,8 +38,6 @@
       ],
       "targets": ["tests/test_lens11_image_match.py", "tests/test_image_per_item.py"],
       "expect_failed": [
-        "test_a_wrong_picture_of_one_item_stops_the_build",
-        "test_each_picture_is_made_and_judged_from_its_own_item_and_placed_next_to_it",
         "test_every_image_is_checked_however_many"
       ]
     },
@@ -58,7 +56,7 @@
         "test_a_hero_or_story_photo_covers_no_item",
         "test_a_marker_the_customer_typed_is_not_an_upload",
         "test_a_picture_per_item_with_no_list_in_the_brief_is_the_contracts_question",
-        "test_a_wrong_picture_of_one_item_stops_the_build",
+        "test_a_wrong_picture_of_one_item_is_left_out_and_does_not_stop_the_build",
         "test_each_picture_is_made_and_judged_from_its_own_item_and_placed_next_to_it",
         "test_fewer_photos_than_items_cover_the_first_items_and_the_rest_are_generated",
         "test_nine_named_items_are_nine_pictures_each_its_own_subject",
@@ -80,7 +78,7 @@
       "expect_failed": [
         "test_a_hero_or_story_photo_covers_no_item",
         "test_a_marker_the_customer_typed_is_not_an_upload",
-        "test_a_wrong_picture_of_one_item_stops_the_build",
+        "test_a_wrong_picture_of_one_item_is_left_out_and_does_not_stop_the_build",
         "test_each_picture_is_made_and_judged_from_its_own_item_and_placed_next_to_it",
         "test_fewer_photos_than_items_cover_the_first_items_and_the_rest_are_generated",
         "test_nine_named_items_are_nine_pictures_each_its_own_subject",
@@ -100,7 +98,7 @@
       ],
       "targets": ["tests/test_image_per_item.py"],
       "expect_failed": [
-        "test_a_wrong_picture_of_one_item_stops_the_build",
+        "test_a_wrong_picture_of_one_item_is_left_out_and_does_not_stop_the_build",
         "test_each_picture_is_made_and_judged_from_its_own_item_and_placed_next_to_it",
         "test_nine_named_items_are_nine_pictures_each_its_own_subject",
         "test_without_uploads_each_item_gets_its_picture"

@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 from .autonomous_core import AcceptanceFailure, ExecutionReport
+from .badge_icons import is_badge_clause
 
 IMAGE_CAPABILITY = 'media.image.generate'
 MARKER_PREFIX = '148ai-asset://image/'
@@ -116,25 +117,27 @@ def describe(prompt: str, purpose: str) -> str | None:
     "מאפייה": "תמונה ראשית גדולה בראש הדף: כיכרות לחם מחמצת טריות על מדף עץ במאפייה, אור בוקר חם" was cut at the
     colon, FLUX got "A large main image at the top of the page." and drew mountains). After a colon the description
     runs to the end of its sentence or line -- commas belong to it."""
-    terms = _ICON_TERMS if _kind(purpose) == 'icon' else _HERO_TERMS
+    icon = _kind(purpose) == 'icon'
+    terms = _ICON_TERMS if icon else _HERO_TERMS
     for line in _request_text(prompt).splitlines():           # a line break always ends a description
         text = ' '.join(line.split())
         low = text.lower()
-        hits = [low.find(t.lower()) for t in terms if t.lower() in low]
-        if not hits:
-            continue
-        start = min(hits)
-        end = re.search(r'[,.;:!?]|\s-\s|\s—\s', text[start:])
-        clause = text[start:start + end.start()] if end else text[start:]
-        if end and end.group(0) == ':':
-            after = text[start + end.end():]
-            stop = re.search(r'[.;!?](\s|$)', after)
-            described = (after[:stop.start()] if stop else after).strip(' "\'')
-            if described:
-                return described
-        clause = clause.strip(' "\'')
-        if clause:
-            return clause
+        starts = sorted({low.find(t.lower()) for t in terms if t.lower() in low})
+        for start in starts:
+            # a badge ("אייקון טבעוני") is never the subject of the PRODUCT's icon (badge_icons, 2026-11-30)
+            if icon and is_badge_clause(text[start:]):
+                continue
+            end = re.search(r'[,.;:!?]|\s-\s|\s—\s', text[start:])
+            clause = text[start:start + end.start()] if end else text[start:]
+            if end and end.group(0) == ':':
+                after = text[start + end.end():]
+                stop = re.search(r'[.;!?](\s|$)', after)
+                described = (after[:stop.start()] if stop else after).strip(' "\'')
+                if described:
+                    return described
+            clause = clause.strip(' "\'')
+            if clause:
+                return clause
     return None
 
 
@@ -182,6 +185,15 @@ def _required_ids(plan) -> set:
     """The image requirements the customer actually asked for. The default hero (DECISIONS 5) is required=False."""
     return {r.id for r in getattr(plan, 'requirements', ()) or ()
             if r.key == IMAGE_CAPABILITY and getattr(r, 'required', True)}
+
+
+def _main_ids(plan) -> set:
+    """The requirements of the page's MAIN picture: the one hero the customer asked for, whose id is the plain
+    capability id. A picture of one item (`-item-n`), a second take (`-n`) and an icon are secondary."""
+    from .a4 import ITEM_PURPOSE
+    return {r.id for r in getattr(plan, 'requirements', ()) or ()
+            if r.key == IMAGE_CAPABILITY and _kind(r.purpose) == 'hero' and r.purpose != ITEM_PURPOSE
+            and not re.search(r'-(?:item-)?\d+$', r.id)}
 
 
 def _subjects(plan) -> dict[str, str]:
@@ -379,22 +391,28 @@ def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=N
     if not images:
         return prompt
     if vision is not None:
-        from .image_match import check_optional, verify
+        from .image_match import check_optional, check_secondary, verify
         core = getattr(engine, 'core', engine)
         # A picture the customer asked for is judged as before: a mismatch, or a check that cannot run, stops the
         # build. The default hero nobody asked for (DECISIONS 5) is optional by the owner's decision, so it is never
         # a reason to fail: it is kept only if it was checked and matches, and otherwise dropped from the build.
         wanted = _required_ids(plan)
-        asked_for = [i for i in images if i.requirement_id in wanted]
+        # The owner, 2026-11-30 (bld_0e1609ea): only the MAIN picture the customer asked for stops the build. An icon, a
+        # picture of one item or a second take is secondary: checked, and left out of the page when it does not match.
+        main = _main_ids(plan)
+        asked_for = [i for i in images if i.requirement_id in wanted and i.requirement_id in main]
+        secondary = [i for i in images if i.requirement_id in wanted and i.requirement_id not in main]
         by_default = [i for i in images if i.requirement_id not in wanted]
         verdicts = verify(vision, asked_for, _subjects(plan))
+        kept_secondary, secondary_verdicts = check_secondary(vision, secondary, _subjects(plan))
+        verdicts = verdicts + secondary_verdicts
         kept, optional_verdicts = check_optional(vision, by_default, _subjects(plan))
         core.image_match = verdicts + optional_verdicts
         dropped = [v for v in optional_verdicts if v['status'] == 'DROPPED']
         if dropped:
             _LOG.info('IMAGE_DROPPED_NOT_SHOWN count=%s reasons=%s', len(dropped),
                       '; '.join(str(v.get('reason'))[:80] for v in dropped))
-        images = [i for i in images if i in asked_for or i in kept]
+        images = [i for i in images if i in asked_for or i in kept or i in kept_secondary]
         if not images:
             return prompt
     core = getattr(engine, 'core', engine)

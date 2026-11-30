@@ -1,0 +1,242 @@
+"""A small badge is an inline SVG with a label, and a secondary picture that does not match never stops a build (the owner,
+2026-11-30).
+
+Production, 2026-11-30 15:51 UTC, bld_0e1609ea6345423bbb3127b1d158929b (the owner's ice-cream site), read-only SELECT on
+148ai-db-v2: status failed in 43 s, error_code image_mismatch, error_message `asked "אייקון טבעוני ללימון-נענע ולתות";
+the image shows "תותים ועלים ירוקים"`; evidence capabilities.image_match = one MISMATCH row of cap-media-image-generate
+(`required: true`, subject = the badge's own words); the Replicate call (0.003 USD) had succeeded. The customer's request
+had two small badges ("אייקון טבעוני ללימון-נענע ולתות. אייקון ללא גלוטן לכל הטעמים חוץ מקרמל מלוח."): media_pipeline
+read the word "אייקון" as a request for the PRODUCT's icon, so a required picture was planned and generated, and one vision
+mismatch stopped the build.
+
+Real paths here: the real CreativeDirector and ProductArchitect.compile (the plan), the real describe, the real
+generated_images.install with the real lens-11 check, and the worker's own _run_live_build_job. Doubled: the vision model."""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+from omni_prod import badge_icons as B
+from omni_prod import generated_images as G
+from omni_prod import image_match as M
+from omni_prod.a4 import ITEM_PURPOSE
+from omni_prod.capabilities import CapabilityPlan, CapabilityRequirement
+from omni_prod.media_pipeline import AssetKind, CreativeDirector
+from omni_prod.product_architect import ProductArchitect
+from tests.test_generated_images_in_page import evidence_for, png
+from tests.test_m495_capability_executor import MemoryStore
+
+ROOT = Path(__file__).resolve().parent.parent
+REQUEST = ('אתר לגלידריה "גלידה של מאיה". תמונה ראשית גדולה: קערת גלידה בטעם לימון-נענע על שולחן עץ. '
+           'אייקון טבעוני ללימון-נענע ולתות. אייקון ללא גלוטן לכל הטעמים חוץ מקרמל מלוח.')
+BADGES_ONLY = 'אתר לגלידריה "גלידה של מאיה". אייקון טבעוני ללימון-נענע ולתות. אייקון ללא גלוטן לכל הטעמים חוץ מקרמל מלוח.'
+OWNER_BRIEF_LINE = 'אייקון טבעוני ללימון-נענע ולתות. אייקון ללא גלוטן לכל הטעמים חוץ מקרמל מלוח.'
+HERO_RID, ICON_RID = 'cap-media-image-generate', 'cap-media-image-generate-2'
+
+
+def kinds(prompt):
+    return [r.kind for r in CreativeDirector().plan(prompt).requests]
+
+
+class TheWordIconIsNotARequestForAPicture(unittest.TestCase):
+    def test_the_owners_two_badges_plan_no_generated_image(self):
+        self.assertEqual(kinds(BADGES_ONLY), [])            # was: [AssetKind.ICON] -> a required picture
+
+    def test_the_real_contract_plans_no_image_for_the_badges(self):
+        contract = ProductArchitect().compile(BADGES_ONLY, project_id='prj_badges', contract_version=1)
+        images = [r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY]
+        self.assertEqual(images, [])
+
+    def test_the_product_icon_and_the_logo_are_still_generated(self):
+        for text in ('אייקון לאפליקציה', 'אייקון של המותג', 'אייקון האתר', 'app icon for the shop', 'favicon',
+                     'תעשו לי לוגו', 'icon for the site'):
+            with self.subTest(text=text):
+                self.assertEqual(kinds(f'אתר לחנות. {text}'), [AssetKind.ICON])
+
+    def test_a_badge_beside_a_logo_does_not_become_the_logos_subject(self):
+        text = f'אייקון טבעוני ללימון. לוגו נקי בצבע ירוק'
+        self.assertEqual(G.describe(text, 'product icon'), 'לוגו נקי בצבע ירוק')
+        self.assertIsNone(G.describe(OWNER_BRIEF_LINE, 'product icon'))        # was: 'אייקון טבעוני ללימון-נענע ולתות'
+
+    def test_generic_ui_icons_and_labels_are_badges_too(self):
+        for text in ('אייקון כשר', 'אייקון חריף', 'אייקון עגלת קניות', 'אייקונים של חיפוש', 'a spicy icon'):
+            with self.subTest(text=text):
+                self.assertFalse(B.product_icon_asked(text))
+
+
+class TheBadgesAreDrawnAsSvgWithALabel(unittest.TestCase):
+    def test_each_badge_has_its_own_words_as_the_label(self):
+        found = B.badges(REQUEST)
+        self.assertEqual([b['label'] for b in found], ['טבעוני ללימון-נענע ולתות', 'ללא גלוטן לכל הטעמים חוץ מקרמל מלוח'])
+        self.assertEqual([b['glyph'] for b in found], ['a leaf', 'a wheat ear with a diagonal strike'])
+
+    def test_the_prompt_block_orders_inline_svg_and_no_picture(self):
+        prompt, found = B.install(REQUEST + '\n--- Approved project brief (x) ---\nLanguage: Hebrew', source=REQUEST)
+        self.assertEqual(len(found), 2)
+        for words in ('INLINE <svg>', 'Never an <img>', 'טבעוני ללימון-נענע ולתות', 'visible text label'):
+            self.assertIn(words, prompt)
+
+    def test_a_request_without_badges_is_left_alone(self):
+        text = 'אתר לחנות פרחים'
+        self.assertEqual(B.install(text), (text, []))
+
+
+# --------------------------------------------------------------------------- a secondary mismatch never stops the build
+
+class Vision:
+    def __init__(self, wrong=()):
+        self.wrong, self.calls = set(wrong), []
+
+    def complete_json(self, **kw):
+        self.calls.append(kw)
+        subject = json.loads(kw['user'])['customer_asked_to_see']
+        if subject in self.wrong:
+            return {'matches': False, 'shows': 'תותים ועלים ירוקים', 'reason': 'חסר לימון'}
+        return {'matches': True, 'shows': subject, 'reason': 'matches'}
+
+
+def plan_of(*rows):
+    return CapabilityPlan(tuple(CapabilityRequirement(rid, G.IMAGE_CAPABILITY, purpose, True, constraints={
+        'subject': subject, 'prompt': 'p', 'aspect_ratio': '1:1'}) for rid, purpose, subject in rows), ())
+
+
+def install(plan, vision):
+    store = MemoryStore()
+    ev = evidence_for(store, [(r.id, 'VERIFIED', [png(64, 36, n)]) for n, r in enumerate(plan.requirements, 1)])
+    core = SimpleNamespace(executor=None, repository_transform=None)
+    prompt = G.install(SimpleNamespace(core=core), prompt='אתר', plan=plan, evidence=ev, store=store, vision=vision)
+    return prompt, core
+
+
+BADGE = 'אייקון טבעוני ללימון-נענע ולתות'
+MAIN = 'קערת גלידה בטעם לימון-נענע'
+
+
+class ASecondaryMismatchLeavesThePictureOut(unittest.TestCase):
+    def test_the_owners_icon_that_did_not_match_no_longer_stops_the_build(self):
+        plan = plan_of((HERO_RID, 'product icon', BADGE))
+        prompt, core = install(plan, Vision(wrong={BADGE}))                      # was: ImageDoesNotMatch
+        self.assertNotIn('Generated images', prompt)
+        (row,) = core.image_match
+        self.assertEqual((row['status'], row['left_out'], row['required'], row['why']), ('DROPPED', True, True, 'mismatch'))
+        self.assertEqual(row['subject'], BADGE)
+
+    def test_a_picture_of_one_item_that_did_not_match_is_left_out_and_the_rest_stay(self):
+        plan = plan_of((HERO_RID, 'hero/brand visual', MAIN), ('cap-media-image-generate-item-1', ITEM_PURPOSE, 'קרמל מלוח'),
+                       ('cap-media-image-generate-item-2', ITEM_PURPOSE, 'פיסטוק'))
+        prompt, core = install(plan, Vision(wrong={'קרמל מלוח'}))
+        self.assertEqual([i.alt for i in core.generated_images], [MAIN, 'פיסטוק'])
+        left = [v for v in core.image_match if v.get('left_out')]
+        self.assertEqual([v['subject'] for v in left], ['קרמל מלוח'])
+
+    def test_a_secondary_check_that_cannot_run_leaves_it_out_too(self):
+        class Down:
+            def complete_json(self, **kw):
+                raise RuntimeError('no vision route')
+        plan = plan_of((HERO_RID, 'product icon', BADGE))
+        _, core = install(plan, Down())
+        self.assertEqual((core.image_match[0]['status'], core.image_match[0]['why']), ('DROPPED', 'not_checked'))
+
+    def test_the_main_picture_the_customer_asked_for_still_stops_the_build(self):
+        plan = plan_of((HERO_RID, 'hero/brand visual', MAIN), ('cap-media-image-generate-item-1', ITEM_PURPOSE, 'פיסטוק'))
+        with self.assertRaises(M.ImageDoesNotMatch):
+            install(plan, Vision(wrong={MAIN}))
+
+    def test_a_secondary_picture_that_matches_is_kept(self):
+        plan = plan_of((HERO_RID, 'hero/brand visual', MAIN), ('cap-media-image-generate-item-1', ITEM_PURPOSE, 'פיסטוק'))
+        _, core = install(plan, Vision())
+        self.assertEqual(len(core.generated_images), 2)
+        self.assertEqual([v['status'] for v in core.image_match], ['MATCH', 'MATCH'])
+
+
+# --------------------------------------------------------------------------- the real worker path
+
+def run_worker(plan, vision, ev_rows):
+    from omni_prod import worker_tasks
+    from tests.test_m495_worker_capabilities import FakeJobs, passing_engine, platform_for
+    store = MemoryStore()
+    ev = evidence_for(store, ev_rows(store))
+    engine = passing_engine()
+    built = []
+    build = engine.build
+    engine.build = lambda prompt: (built.append(prompt), build(prompt))[1]
+    gateway = SimpleNamespace(state=SimpleNamespace(external_spend_usd=Decimal('0'), external_calls=0), events=[],
+                              bind_budget=lambda ceiling: {'effective_budget_usd': str(ceiling)},
+                              complete_json=vision.complete_json)
+    stage = SimpleNamespace(executor=SimpleNamespace(artifact_store=store), prepare=lambda **kw: ev,
+                            finalize_native=lambda **kw: {'required_ready': True, 'status': 'VERIFIED',
+                                                          'requirements': ev['requirements']})
+    jobs = FakeJobs(plan)
+    jobs.request['prompt'] = REQUEST
+    jobs.request['user_id'] = 'usr_GCWlMxENgr9vpwph'
+    workspace = MagicMock()
+    workspace.commit.return_value = SimpleNamespace(id='v1', artifact_key='a.zip')
+    error = None
+    try:
+        worker_tasks._run_live_build_job(
+            'b1', jobs=jobs, platform=platform_for(plan), workspace=workspace,
+            components_factory=lambda: (engine, gateway),
+            quality_fn=lambda **kw: SimpleNamespace(passed=True, score=100, minimum_score=80, blockers=(), to_dict=lambda: {}),
+            security_fn=lambda repo: SimpleNamespace(passed=True, findings=(), to_dict=lambda: {}),
+            capability_stage=stage)
+    except Exception as exc:
+        error = exc
+    return SimpleNamespace(jobs=jobs, final=jobs.transitions[-1], built=built, error=error)
+
+
+class TheOwnersBuildOnTheRealWorkerPath(unittest.TestCase):
+    def test_the_badges_reach_the_code_generator_as_svg_instructions_and_the_build_goes_on(self):
+        plan = ProductArchitect().compile(BADGES_ONLY, project_id='prj_badges', contract_version=1).capability_plan
+        r = run_worker(plan, Vision(), lambda store: [])
+        self.assertIsNone(r.error)
+        self.assertEqual(len(r.built), 1)
+        self.assertIn('INLINE <svg>', r.built[0])
+        self.assertIn('ללא גלוטן לכל הטעמים חוץ מקרמל מלוח', r.built[0])
+        self.assertEqual([b['label'] for b in r.final['evidence_json']['capabilities']['badge_icons']][0], 'טבעוני ללימון-נענע ולתות')
+
+    def test_a_secondary_mismatch_on_the_worker_path_builds_and_says_what_was_left_out(self):
+        plan = plan_of((HERO_RID, 'hero/brand visual', MAIN), (ICON_RID, 'product icon', BADGE))
+        r = run_worker(plan, Vision(wrong={BADGE}), lambda store: [(HERO_RID, 'VERIFIED', [png(64, 36, 1)]),
+                                                                   (ICON_RID, 'VERIFIED', [png(32, 32, 2)])])
+        self.assertIsNone(r.error)
+        self.assertEqual(len(r.built), 1)                                        # the build went on to code
+        rows = r.final['evidence_json']['capabilities']['image_match']
+        self.assertEqual([(x['status'], x.get('left_out')) for x in rows], [('MATCH', None), ('DROPPED', True)])
+        self.assertFalse(r.final.get('error_code'))                              # not failed
+
+
+# --------------------------------------------------------------------------- the customer is told, in plain Hebrew
+
+NODE = shutil.which('node')
+
+
+class TheCustomerIsToldWhatWasLeftOut(unittest.TestCase):
+    def test_the_evidence_panel_names_the_picture_in_plain_hebrew(self):
+        self.assertTrue(NODE, 'node is required to execute app.js')
+        src = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
+        fn = re.search(r'^function leftOutImageRows\(.*?^\}', src, re.S | re.M).group(0)
+        he = {k: re.search(rf"{k}:'([^']*)'", src).group(1) for k in ('imagesLeftOut', 'imageLeftOutPre', 'imageLeftOutPost')}
+        script = ('const h=(tag,a,...k)=>({tag,a,k:k.flat()});const T=%s;const t=k=>T[k];%s\n'
+                  'const ev={capabilities:{image_match:[{status:"MATCH",subject:"x"},'
+                  '{status:"DROPPED",left_out:true,subject:%s},{status:"DROPPED",subject:"y"}]}};'
+                  'console.log(JSON.stringify([leftOutImageRows(ev),leftOutImageRows({})]));'
+                  % (json.dumps(he, ensure_ascii=False), fn, json.dumps(BADGE, ensure_ascii=False)))
+        out = subprocess.run([NODE, '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        shown, empty = json.loads(out.stdout)
+        self.assertEqual(empty, [])
+        text = json.dumps(shown, ensure_ascii=False)
+        self.assertIn('לא הצלחנו להכין תמונה שמתאימה ל\\"' + BADGE + '\\"', text)
+        self.assertIn('ולכן בנינו את האתר בלעדיה', text)
+        self.assertNotIn('"y"', text)                                            # only a picture that was left out
+
+
+if __name__ == '__main__':
+    unittest.main()

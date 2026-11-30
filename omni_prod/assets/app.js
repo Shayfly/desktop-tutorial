@@ -174,6 +174,7 @@ const T = {
     charsAtLimit:n=>`ההודעה הגיעה למקסימום של ${n} תווים, ולא ייכנס בה עוד טקסט. אפשר לשלוח את ההמשך בהודעה נוספת.`,
     loadEarlier:'טעינת הודעות קודמות', loadingEarlier:'טוענים הודעות קודמות…',
     tokensNotMeasured:'לא נמדד במלואו',
+    imagesLeftOut:'תמונות שהושארו בחוץ', imageLeftOutPre:'לא הצלחנו להכין תמונה שמתאימה ל', imageLeftOutPost:', ולכן בנינו את האתר בלעדיה. אפשר לבקש אותה שוב בבקשת שינוי.',
     legalQuestions:'שאלות לעורך הדין שלך (לא נבדקו מול שום חוק)',
     chatPlaceholder:'כתבו מה תרצו לבנות או לשנות…', you:'אתם', assistant:'148AI', language:'שפה', docTitle:'148AI · סביבת יצירה',
     chatHelloTitle:'מה נבנה היום?', chatHello:'ספרו במילים שלכם מה אתם צריכים — אני אשאל רק מה שחשוב, אציע תוכנית ועלות, ושום דבר לא ייבנה בלי האישור שלכם.',
@@ -349,6 +350,7 @@ const T = {
     charsAtLimit:n=>`This message is at its limit of ${n} characters, and no more text will fit. You can send the rest in another message.`,
     loadEarlier:'Load earlier messages', loadingEarlier:'Loading earlier messages…',
     tokensNotMeasured:'Not fully measured',
+    imagesLeftOut:'Pictures left out', imageLeftOutPre:'We could not make a picture that matches ', imageLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
     legalQuestions:'Questions for your lawyer (not checked against any law)',
     chatPlaceholder:'Describe what you want to build or change…', you:'You', assistant:'148AI', language:'Language', docTitle:'148AI · Creator workspace',
     aiFallback:'This reply was built from fixed rules, without an AI model.',
@@ -667,6 +669,7 @@ const T = {
     loadEarlier: "تحميل الرسائل السابقة",
     loadingEarlier: "جارٍ تحميل الرسائل السابقة…",
     tokensNotMeasured: "لم يُقَس بالكامل",
+    imagesLeftOut: "صور تُركت خارج الموقع", imageLeftOutPre: "لم ننجح في إنشاء صورة تطابق ", imageLeftOutPost: "، لذلك بنينا الموقع بدونها. يمكنكم طلبها مرة أخرى في طلب تغيير.",
     legalQuestions: "أسئلة لمحاميك (لم تُفحص مقابل أي قانون)",
     chatPlaceholder: "اكتبوا ما تريدون بناءه أو تغييره…",
     you: "أنتم",
@@ -2506,6 +2509,15 @@ function contentUsageRows(ev) {
 // The questions for the business owner's lawyer (warehouse 127): stored in the build evidence (site_route.legal.owner_questions),
 // shown here to the account that owns the project, collapsed, with the domain file's own disclaimer. They are never on the
 // published site. Nothing in them was checked against any law.
+// A picture the customer asked for that was left out of the page (the owner, 2026-11-30: a secondary picture that does
+// not match never stops the build; the customer is told which one, in their own words). Read from the image check's own rows.
+function leftOutImageRows(ev) {
+  const rows = ev && ev.capabilities && Array.isArray(ev.capabilities.image_match) ? ev.capabilities.image_match : [];
+  const out = rows.filter(r => r && r.left_out === true && r.subject);
+  if (!out.length) return [];
+  return [h('dt', {}, t('imagesLeftOut')), h('dd', { id: 'imagesLeftOut' }, ...out.map(r =>
+    h('p', { dir: 'auto' }, `${t('imageLeftOutPre')}"${r.subject}"${t('imageLeftOutPost')}`)))];
+}
 function legalQuestionsRows(ev) {
   const q = ev && ev.site_route && ev.site_route.legal && ev.site_route.legal.owner_questions;
   const groups = q && Array.isArray(q.groups) ? q.groups.filter(g => g && Array.isArray(g.items) && g.items.length) : [];
@@ -2531,6 +2543,7 @@ function renderEvidence() {
       row(t('repairs')(S.build.repair_rounds ?? '—'), ''),
       row('billing', ev.billing || '—'),
       ...contentUsageRows(ev),
+      ...leftOutImageRows(ev),
       ...legalQuestionsRows(ev),
       row(t('warnings'), warnings.join(', ') || t('none'))),
     h('pre', {}, JSON.stringify({ build_contract: ev.build_contract, infrastructure: ev.infrastructure, capabilities: ev.capabilities }, null, 2)));
