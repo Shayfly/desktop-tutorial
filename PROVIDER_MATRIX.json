@@ -1,6 +1,6 @@
 {
  "schema": "provider-matrix/1",
- "as_of": "2026-11-18",
+ "as_of": "2026-11-30",
  "summary": {
   "credential_state": {
    "CREDENTIAL_PRESENT": 16,
@@ -936,7 +936,7 @@
     "Vercel Preview deployment p40n0qijl, GET /api/v28/providers/replicate/check @ 2026-10-06: authenticated account check connection_verified=true; no prediction was ever submitted"
    ],
    "price_schedule_reference": {
-    "effective_from": "2026-10-01",
+    "effective_from": "2026-11-30",
     "effective_until": null,
     "source_url": "https://replicate.com/pricing",
     "verified_at": "2026-11-30"
@@ -944,7 +944,7 @@
    "price_in_force": {
     "provider": "replicate",
     "model": "black-forest-labs/flux-1.1-pro",
-    "effective_from": "2026-10-01",
+    "effective_from": "2026-11-30",
     "source_url": "https://replicate.com/pricing",
     "verified_at": "2026-11-30",
     "applicable_tier": "paid standard",
@@ -959,9 +959,9 @@
    "deprecation_warning": null,
    "commercial_status": "CONDITIONAL",
    "commercial_plan": "Replicate per-model licence",
-   "commercial_usage_constraints": "Black Forest Labs Developer Terms of Service: \"You and your End Users may use Outputs for your or their own personal or commercial purposes\"",
+   "commercial_usage_constraints": "Black Forest Labs Developer Terms of Service (FLUX 1.1 [pro] via Replicate): \"You and your End Users may use Outputs for your or their own personal or commercial purposes, subject to any restrictions set forth in these Terms or applicable law\"",
    "security_constraints": "secret references only; customer screenshots never sent to third-party AI; prompts carry no secrets",
-   "known_limitations": "no image ever generated; the worker has no OMNI_IMAGE_PROVIDER_* configuration",
+   "known_limitations": "no image ever generated; the worker has no OMNI_IMAGE_PROVIDER_* configuration; BFL Developer Terms section 2(b) restricts the training use of Outputs: do not use a generated image as model training data before that clause is read",
    "fallback_eligibility": "none",
    "in_worker_catalog": false,
    "catalog_quality": null,

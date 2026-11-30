@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ..model_discovery import DIRECT_IMAGE_MODELS
+from ..providers.replicate_connection import DEFAULT_LICENSE as FLUX_PRO_LICENSE, TRAINING_USE_CAVEAT as FLUX_PRO_CAVEAT
 from . import states as S
 
 
@@ -203,8 +204,8 @@ INVENTORY: tuple[ModelEntry, ...] = (
                'omni_prod/providers/image_provider.py, omni_prod/providers/replicate_connection.py',
                ('text', 'image'), LANG_HE_EN, None, None, False, False, False, False, False, False,
                ('REPLICATE_API_TOKEN',), 'vercel-preview', S.CREDENTIAL_PRESENT, S.CONNECTION_TESTED, S.UNVERIFIED,
-               (VERCEL_ENV_NAMES, REPLICATE_ACCOUNT), 'Black Forest Labs Developer Terms of Service: "You and your End Users may use Outputs for your or their own personal or commercial purposes"',
-               _NO_SECRETS, 'no image ever generated; the worker has no OMNI_IMAGE_PROVIDER_* configuration',
+               (VERCEL_ENV_NAMES, REPLICATE_ACCOUNT), FLUX_PRO_LICENSE,
+               _NO_SECRETS, 'no image ever generated; the worker has no OMNI_IMAGE_PROVIDER_* configuration; ' + FLUX_PRO_CAVEAT,
                'none'),
     *(ModelEntry('gemini', model.replace('.', '-'), model, 'Direct Google image adapter allowlist',
                  'Nano Banana', 'image', ('media.image.generate',), ('image_asset',),

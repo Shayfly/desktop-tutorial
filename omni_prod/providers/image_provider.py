@@ -439,7 +439,7 @@ class PredictionImageProvider:
                 "provider has no declared idempotency header; manual reconciliation required")
         body: dict[str, Any] = {"input": {"prompt": self._prompt(requirement),
                                           "output_format": self.config.output_format}}
-        if self.config.model.startswith(_SINGLE_OUTPUT_MODELS):
+        if self.config.model in _SINGLE_OUTPUT_MODELS:   # exact: a longer id (-ultra, -dev) is another model
             # FLUX 1.1 [pro] makes one image per prediction and takes no num_outputs: a quantity above 1 would be
             # paid for once and delivered once, so it is refused here, before any request.
             if int(requirement.quantity) != 1:

@@ -108,7 +108,7 @@ SCHEDULE: tuple[PriceRow, ...] = (
     _row('openai', 'gpt-transcribe', src=OPENAI, minute='0.0045'),
     # -- Replicate image (owner 2026-11-30: the professional tier). replicate.com/pricing, read 2026-11-30:
     # "black-forest-labs/flux-1.1-pro ... $0.04/ output image". Billed per output image.
-    _row('replicate', 'black-forest-labs/flux-1.1-pro', src=REPLICATE_PRICING, image='0.04', verified='2026-11-30',
+    _row('replicate', 'black-forest-labs/flux-1.1-pro', src=REPLICATE_PRICING, frm='2026-11-30', image='0.04', verified='2026-11-30',
          note='per output image; flux-1.1-pro-ultra is $0.06 and flux-dev $0.025 on the same page'),
     # -- Anthropic (prompts up to 100k tokens for Haiku)
     _row('anthropic', 'claude-sonnet-5-5', src=ANTHROPIC, inp='2.00', cached='0.10', out='10.00'),

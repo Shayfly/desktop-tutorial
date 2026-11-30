@@ -70,3 +70,65 @@ def test_the_request_has_no_num_outputs_and_a_quantity_above_one_is_refused_befo
     with pytest.raises(ValueError):
         provider.submit(two, idempotency_key='k2')
     assert len(seen) == 1
+
+
+# ---- review of d445ec50 (REQUEST_CHANGES): S1, S2, N1 ---------------------------------------------------------------
+QUALIFIER = 'subject to any restrictions set forth'
+
+
+def test_the_price_row_starts_on_the_day_the_price_was_read():
+    # S1: with the schedule default (2026-10-01) the price answered for dates before it was read.
+    assert prices.price_at(MODEL, date(2026, 11, 29)) is None
+    assert prices.price_at(MODEL, date(2026, 11, 30)).effective_from == date(2026, 11, 30)
+
+
+def _matrix_row(matrix):
+    return next(m for m in matrix['models'] if m['provider_model_id'] == MODEL)
+
+
+def test_the_licence_qualifier_is_kept_everywhere_the_terms_are_copied():
+    # S2: "may use Outputs ... for personal or commercial purposes" is granted "subject to any restrictions ...".
+    from omni_prod.intelligence import matrix
+    config = ImageProviderConfig.from_env({'REPLICATE_API_TOKEN': 'test-only-token'})
+    entry = next(e for e in inventory.INVENTORY if e.provider_model_id == MODEL)
+    committed = json.load(open('PROVIDER_MATRIX.json', encoding='utf-8'))
+    rights = json.load(open('omni_prod/rights_sources.json', encoding='utf-8'))['sources']['platform_generated']
+    copies = {
+        'OMNI_IMAGE_PROVIDER_LICENSE default': replicate_connection.DEFAULT_LICENSE,
+        'config.license': config.license,
+        'inventory.py': entry.commercial_usage_constraints,
+        'PROVIDER_MATRIX.json': _matrix_row(committed)['commercial_usage_constraints'],
+        'matrix.build()': _matrix_row(matrix.build())['commercial_usage_constraints'],
+        'rights_sources.json right': rights['right'],
+        'rights_sources.json basis': rights['basis'],
+    }
+    missing = [where for where, text in copies.items() if QUALIFIER not in text]
+    assert missing == [], f'the qualifier is dropped in: {missing}'
+
+
+def test_the_training_use_caveat_of_section_2b_is_recorded():
+    from omni_prod.intelligence import matrix
+    rights = json.load(open('omni_prod/rights_sources.json', encoding='utf-8'))['sources']['platform_generated']
+    committed = json.load(open('PROVIDER_MATRIX.json', encoding='utf-8'))
+    where = {'rights_sources.json': rights['right'],
+             'PROVIDER_MATRIX.json known_limitations': _matrix_row(committed)['known_limitations'],
+             'matrix.build() known_limitations': _matrix_row(matrix.build())['known_limitations']}
+    assert [w for w, text in where.items() if '2(b)' not in text or 'training' not in text] == []
+
+
+def test_only_the_exact_model_id_is_single_output():
+    # N1: startswith() made flux-1.1-pro-ultra (a model nobody priced or approved here) inherit this rule.
+    seen = []
+
+    def transport(req, timeout):
+        seen.append(json.loads(req.data))
+        return io.BytesIO(b'{"id":"p1","status":"starting"}')
+
+    env = replicate_connection.image_environment({'REPLICATE_API_TOKEN': 'test-only-token', **SPEND_ON})
+    env['OMNI_IMAGE_PROVIDER_MODEL'] = MODEL + '-ultra'
+    env['OMNI_IMAGE_PROVIDER_SUBMIT_PATH'] = '/models/' + MODEL + '-ultra/predictions'
+    provider = build_image_provider(env, journal=MemorySubmissionJournal(), urlopen=transport)
+    two = CapabilityRequirement(id='b', key='media.image.generate', purpose='hero', required=True, quantity=2,
+                                constraints={'prompt': 'x'})
+    provider.submit(two, idempotency_key='k3')
+    assert seen[0]['input']['num_outputs'] == 2

@@ -39,7 +39,8 @@
     "tests/test_image_tier_flux_pro.py"
    ],
    "expect_failed": [
-    "test_the_model_has_a_source_backed_price_row"
+    "test_the_model_has_a_source_backed_price_row",
+    "test_the_price_row_starts_on_the_day_the_price_was_read"
    ]
   },
   {
