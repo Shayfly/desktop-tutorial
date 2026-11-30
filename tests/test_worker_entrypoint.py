@@ -12,6 +12,7 @@ import unittest
 from unittest import mock
 
 from omni_prod import worker
+from tests.fake_modules import fake_modules
 
 
 class FakeList:
@@ -101,7 +102,7 @@ class MainTests(unittest.TestCase):
             events.append(("absorb", key))
             return 0
 
-        with mock.patch.dict(sys.modules, {"redis": fake_redis, "rq": fake_rq}), \
+        with fake_modules({"redis": fake_redis, "rq": fake_rq}), \
                 mock.patch.dict("os.environ", {"OMNI_REDIS_URL": "redis://example/0"}, clear=False), \
                 mock.patch.object(worker, "absorb_stale_consumers", absorb), \
                 mock.patch("builtins.print"):

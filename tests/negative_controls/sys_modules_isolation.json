@@ -1,0 +1,63 @@
+{
+ "pr": "sys-modules-isolation",
+ "sha256": [
+  "tests/test_sys_modules_isolation.py",
+  "tests/fake_modules.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the worker entrypoint test goes back to patch.dict on sys.modules (it drops omni_prod.build_incidents for the tests after it)",
+   "mutations": [
+    {
+     "file": "tests/test_worker_entrypoint.py",
+     "old": "fake_modules({\"redis\": fake_redis, \"rq\": fake_rq})",
+     "new": "mock.patch.dict(sys.modules, {\"redis\": fake_redis, \"rq\": fake_rq})"
+    }
+   ],
+   "targets": [
+    "tests/test_sys_modules_isolation.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_entrypoint_tests_then_the_worker_entry_tests_pass_in_one_process",
+    "test_no_test_file_uses_patch_dict_on_sys_modules"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the helper restores the whole sys.modules snapshot like patch.dict (modules imported inside the block are dropped)",
+   "mutations": [
+    {
+     "file": "tests/fake_modules.py",
+     "old": "    sys.modules.update(mapping)\n    try:\n        yield\n    finally:\n",
+     "new": "    snapshot = dict(sys.modules)\n    sys.modules.update(mapping)\n    try:\n        yield\n    finally:\n        sys.modules.clear()\n        sys.modules.update(snapshot)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_sys_modules_isolation.py"
+   ],
+   "expect_failed": [
+    "test_it_restores_only_the_keys_it_set_and_keeps_modules_imported_meanwhile",
+    "test_the_worker_entrypoint_tests_then_the_worker_entry_tests_pass_in_one_process"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the helper leaves a fake in sys.modules after the block",
+   "mutations": [
+    {
+     "file": "tests/fake_modules.py",
+     "old": "            if old is _ABSENT:\n                sys.modules.pop(name, None)\n",
+     "new": "            if old is _ABSENT:\n                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_sys_modules_isolation.py"
+   ],
+   "expect_failed": [
+    "test_it_restores_only_the_keys_it_set_and_keeps_modules_imported_meanwhile",
+    "test_it_restores_when_the_block_raises"
+   ]
+  }
+ ]
+}
