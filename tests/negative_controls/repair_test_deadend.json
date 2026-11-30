@@ -167,7 +167,9 @@
     "tests/test_failing_tests_reported.py"
    ],
    "expect_failed": [
+    "test_an_erroring_test_is_reported_by_itself_and_mixed_with_failures",
     "test_each_failure_names_its_test_and_its_assertion_text",
+    "test_only_errors_and_no_failures_is_not_read_as_nothing_failed",
     "test_only_the_failing_criteria_are_failed",
     "test_the_evidence_is_per_failing_test_not_head_and_tail"
    ]
@@ -186,6 +188,8 @@
     "tests/test_failing_tests_reported.py"
    ],
    "expect_failed": [
+    "test_an_erroring_test_is_reported_by_itself_and_mixed_with_failures",
+    "test_only_errors_and_no_failures_is_not_read_as_nothing_failed",
     "test_the_evidence_is_per_failing_test_not_head_and_tail"
    ]
   },
@@ -195,7 +199,7 @@
    "mutations": [
     {
      "file": "omni_prod/sandbox_executor.py",
-     "old": "    if summary and int(summary[-1]) != len(tests):",
+     "old": "    if (nf or ne) and counted != len(tests):",
      "new": "    if False:"
     }
    ],
@@ -203,7 +207,8 @@
     "tests/test_failing_tests_reported.py"
    ],
    "expect_failed": [
-    "test_a_count_that_does_not_match_fails_every_criterion_loudly"
+    "test_a_count_that_does_not_match_fails_every_criterion_loudly",
+    "test_a_failure_next_to_a_collection_error_is_not_trusted_alone"
    ]
   },
   {
@@ -238,6 +243,7 @@
    ],
    "expect_failed": [
     "test_a_package_and_a_tests_module_also_shadow",
+    "test_a_tests_package_makes_its_modules_package_local_not_shadows",
     "test_site_py_is_named_in_plain_words",
     "test_the_engine_asks_the_repairer_before_the_first_check"
    ]
@@ -467,6 +473,58 @@
     "test_two_different_loops_each_fixed_once_do_not_escalate_but_the_same_loop_twice_does"
    ],
    "id": "NC25"
+  },
+  {
+   "what": "an `ERROR at setup of test_x` section is not read as a failing test",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_executor.py",
+     "old": "        em = _ERROR_HEAD.match(header)",
+     "new": "        em = None"
+    }
+   ],
+   "targets": [
+    "tests/test_failing_tests_reported.py"
+   ],
+   "expect_failed": [
+    "test_an_erroring_test_is_reported_by_itself_and_mixed_with_failures"
+   ],
+   "id": "NC26"
+  },
+  {
+   "what": "pytest's \"N error\" count is not compared with the tests that could be read",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_executor.py",
+     "old": "(_ERROR_COUNT.findall(last[-1]) if last else [])",
+     "new": "[]"
+    }
+   ],
+   "targets": [
+    "tests/test_failing_tests_reported.py"
+   ],
+   "expect_failed": [
+    "test_a_failure_next_to_a_collection_error_is_not_trusted_alone",
+    "test_an_erroring_test_is_reported_by_itself_and_mixed_with_failures"
+   ],
+   "id": "NC27"
+  },
+  {
+   "what": "tests/ modules are flagged as stdlib shadows even when tests/__init__.py makes them package-local",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "    dirs = ('',) if 'tests/__init__.py' in repository else _PRODUCT_DIRS",
+     "new": "    dirs = _PRODUCT_DIRS"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_preflight_shadow.py"
+   ],
+   "expect_failed": [
+    "test_a_tests_package_makes_its_modules_package_local_not_shadows"
+   ],
+   "id": "NC28"
   }
  ]
 }

@@ -106,6 +106,54 @@ class EveryFailingTestIsReported(unittest.TestCase):
         self.assertIn('name no acceptance criterion', next(f for f in report.failures if f.acceptance_id == 'A1').evidence)
 
 
+ERRORING = SITE_TEST.replace('def test_a2_phone():', 'import pytest\n\n\n@pytest.fixture\ndef phone():\n    raise RuntimeError("no phone")\n\n\ndef test_a2_phone(phone):')
+
+
+class ErroringTestsAreReported(unittest.TestCase):
+    """Review of #617: pytest counts a fixture error as "N error", not "N failed", and names it `ERROR at setup of`."""
+
+    def test_an_erroring_test_is_reported_by_itself_and_mixed_with_failures(self):
+        report = _remote().execute(repository=_repo(ERRORING), spec=BIG_SPEC)
+        self.assertEqual(sorted(f.acceptance_id for f in report.failures), ['A2', 'A3', 'A7', 'A9'])
+        by = {f.acceptance_id: f for f in report.failures}
+        self.assertIn('### test_a2_phone (error at setup)', by['A2'].evidence)
+        self.assertIn('no phone', by['A2'].message)
+        self.assertIn('raise RuntimeError', by['A2'].evidence)       # the section's own traceback, not only the summary line
+        self.assertNotIn('name no acceptance criterion', by['A3'].evidence)
+
+    def test_only_errors_and_no_failures_is_not_read_as_nothing_failed(self):
+        only = ('=== ERRORS ===\n___ ERROR at setup of test_a2_phone ___\nE   RuntimeError: no phone\n'
+                'tests/test_site.py:9: RuntimeError\n=== short test summary info ===\n'
+                'ERROR tests/test_site.py::test_a2_phone - RuntimeError: no phone\n=== 1 error in 0.1s ===\n')
+        got = self._per('unit tests', only)
+        self.assertEqual([f.acceptance_id for f in got], ['A2'])
+        self.assertIn('error at setup', got[0].evidence)
+
+    def test_a_collection_error_marks_every_criterion_failed(self):
+        out = ('=== ERRORS ===\n___ ERROR collecting tests/test_site.py ___\nE   SyntaxError: bad\n'
+               '=== short test summary info ===\nERROR tests/test_site.py - SyntaxError: bad\n=== 1 error in 0.1s ===\n')
+        self.assertEqual([f.acceptance_id for f in self._per('unit tests', out)], ['A1', 'A2', 'A3'])
+
+    def test_a_crash_marks_every_criterion_failed(self):
+        out = 'INTERNALERROR> Traceback (most recent call last):\nINTERNALERROR> KeyError: x\n'
+        self.assertEqual([f.acceptance_id for f in self._per('unit tests', out)], ['A1', 'A2', 'A3'])
+
+    def test_a_failure_next_to_a_collection_error_is_not_trusted_alone(self):
+        out = ('=== FAILURES ===\n___ test_a3_x ___\nE   AssertionError: one\ntests/test_site.py:5: AssertionError\n'
+               '=== ERRORS ===\n___ ERROR collecting tests/test_b.py ___\nE   SyntaxError: bad\n'
+               '=== short test summary info ===\nFAILED tests/test_site.py::test_a3_x - AssertionError: one\n'
+               'ERROR tests/test_b.py - SyntaxError: bad\n=== 1 failed, 1 error in 0.1s ===\n')
+        got = self._per('unit tests', out)
+        self.assertEqual([f.acceptance_id for f in got], ['A1', 'A2', 'A3'])
+        self.assertIn('1 tests failed and 1 errored but 1 could be read', got[0].evidence)
+
+    @staticmethod
+    def _per(name, out):
+        from omni_prod.sandbox_executor import per_test_failures
+        return per_test_failures(name, ('python', '-m', 'pytest'), 1, out, acceptance_ids=('A1', 'A2', 'A3'),
+                                 known={'tests/test_site.py'}, prefix='verification failed')
+
+
 class PartlyReadReportKeepsTheWideBehaviour(unittest.TestCase):
     def test_a_count_that_does_not_match_fails_every_criterion_loudly(self):
         from omni_prod.sandbox_executor import per_test_failures

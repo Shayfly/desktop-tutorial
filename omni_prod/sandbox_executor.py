@@ -56,7 +56,13 @@ def _window(text: str, *, head: int = 1500, tail: int = 1500) -> str:
 # bld_c64120ec (2026-11-30): three wrong assertions of the model's own tests were reported as ONE failure at the last
 # failing frame, with every acceptance criterion A1..A14 marked failed and the evidence cut to its first and last
 # 1500 characters. The repairer could not see which test failed or why. These helpers read every failing test.
-_FAILED_LINE = re.compile(r'^FAILED\s+(\S+?)::(\S+?)(?:\s+-\s+(.*))?$', re.M)
+_FAILED_LINE = re.compile(r'^(?:FAILED|ERROR)\s+(\S+?)::(\S+?)(?:\s+-\s+(.*))?$', re.M)
+# review of #617: a test that errors (a fixture that raises, a missing fixture) is reported as `ERROR at setup of NAME`
+# and counted as "N error", not "N failed"; it is as much a failing test as an assertion error is.
+_ERROR_HEAD = re.compile(r'^ERROR at (setup|teardown) of (.+)$')
+_ERROR_COUNT = re.compile(r'\b(\d+) errors?\b')
+_SUMMARY_TIME = re.compile(r'\bin \d+(?:\.\d+)?s\b')
+_SUMMARY_WORD = re.compile(r'\b\d+ (?:failed|errors?|passed|skipped|deselected|warnings?|xfailed|xpassed)\b')
 _SECTION = re.compile(r'^_{3,}\s+(.+?)\s+_{3,}\s*$', re.M)
 _E_LINE = re.compile(r'^E\s{1,}(.*)$', re.M)
 _ACCEPTANCE_TEST = re.compile(r'test_a(\d+)(?:_|\b)', re.I)
@@ -80,29 +86,35 @@ def failing_tests(output: str, known: set | None = None) -> list[dict]:
     for i, m in enumerate(heads):
         end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
         body = text[m.end():end]
-        cut = re.search(r'^=+ .*?(?:short test summary info|\d+ (?:passed|failed)).*$', body, re.M)
+        cut = re.search(r'^=+ .*?(?:short test summary info|\d+ (?:passed|failed|errors?)).*$', body, re.M)
         if cut:
             body = body[:cut.start()]
-        name = _test_name(m.group(1))
+        header, phase = m.group(1).strip(), ''
+        em = _ERROR_HEAD.match(header)
+        if em:
+            phase, header = em.group(1), em.group(2)
+        name = _test_name(header)
         if not name.startswith('test'):
             continue
         es = [e.strip() for e in _E_LINE.findall(body)]
         found.append({'name': name, 'body': body.strip(), 'assertion': ' | '.join(es)[:400],
-                      'pointer': _pointer(body, known or set()) or ''})
+                      'pointer': _pointer(body, known or set()) or '', 'error_at': phase})
     by_name = {f['name']: f for f in found}
     out = []
     for m in _FAILED_LINE.finditer(text):
         name = _test_name(m.group(2))
         f = by_name.get(name)
         if f is None:
-            f = {'name': name, 'body': '', 'assertion': (m.group(3) or '')[:400], 'pointer': ''}
+            f = {'name': name, 'body': '', 'assertion': (m.group(3) or '')[:400], 'pointer': '',
+                 'error_at': 'setup' if m.group(0).startswith('ERROR') else ''}
             found.append(f)
             by_name[name] = f
         f['file'] = m.group(1)
     for f in found:
         f.setdefault('file', '')
         block = f['body'] or f['assertion']
-        f['evidence'] = f'### {f["name"]}\n' + _window(block, head=700, tail=900)
+        where = f' (error at {f["error_at"]})' if f.get('error_at') else ''
+        f['evidence'] = f'### {f["name"]}{where}\n' + _window(block, head=700, tail=900)
         out.append({k: v for k, v in f.items() if k != 'body'})
     return out
 
@@ -128,9 +140,15 @@ def per_test_failures(check_name: str, argv, returncode: int, output: str, *, ac
 
     if not tests:
         return whole('')
-    summary = _FAILED_COUNT.findall(output or '')
-    if summary and int(summary[-1]) != len(tests):
-        return whole(f'{summary[-1]} tests failed but {len(tests)} could be read: every criterion of this check is marked failed')
+    # pytest's own count: "N failed" and "N error(s)" of its final summary line (the whole output when it has none)
+    last = [ln for ln in (output or '').splitlines() if _SUMMARY_TIME.search(ln) and _SUMMARY_WORD.search(ln)]
+    scope = last[-1] if last else (output or '')
+    nf, ne = _FAILED_COUNT.findall(scope), (_ERROR_COUNT.findall(last[-1]) if last else [])
+    counted = (int(nf[-1]) if nf else 0) + (int(ne[-1]) if ne else 0)
+    if (nf or ne) and counted != len(tests):
+        what = (f'{nf[-1]} tests failed' if nf else '') + (' and ' if nf and ne else '') + \
+               (f'{ne[-1]} errored' if ne else '')
+        return whole(f'{what} but {len(tests)} could be read: every criterion of this check is marked failed')
     wanted = {a.upper(): a for a in ids}
     mapped: dict[str, list[dict]] = {}
     unmapped = []

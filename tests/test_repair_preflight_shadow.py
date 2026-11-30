@@ -38,6 +38,10 @@ class StdlibShadowIsSeen(unittest.TestCase):
         repo = {'types/__init__.py': '', 'tests/string.py': '', 'tests/test_types.py': '', 'app.py': ''}
         self.assertEqual({e['module'] for e in stdlib_shadows(repo)}, {'types', 'string'})
 
+    def test_a_tests_package_makes_its_modules_package_local_not_shadows(self):
+        repo = {'tests/__init__.py': '', 'tests/string.py': '', 'tests/test_types.py': '', 'app.py': '', 'types.py': ''}
+        self.assertEqual([e['file'] for e in stdlib_shadows(repo)], ['types.py'])      # the root module still shadows
+
     def test_the_engine_asks_the_repairer_before_the_first_check(self):
         calls = []
 

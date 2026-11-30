@@ -125,8 +125,11 @@ _PRODUCT_DIRS = ('', 'tests/')
 def stdlib_shadows(repository: dict[str, str]) -> list[dict]:
     """Product modules (`name.py` or `name/__init__.py` at the root or in tests/) named like a standard-library module."""
     out = []
+    # with tests/__init__.py pytest imports tests/x.py as tests.x (it puts the ROOT on sys.path, not tests/), so a
+    # tests/ module named like a standard module shadows nothing; without it, tests/ itself is put first on sys.path
+    dirs = ('',) if 'tests/__init__.py' in repository else _PRODUCT_DIRS
     for path in sorted(repository):
-        for prefix in _PRODUCT_DIRS:
+        for prefix in dirs:
             if not path.startswith(prefix) or (prefix == '' and path.startswith('tests/')):
                 continue
             rest = path[len(prefix):]
