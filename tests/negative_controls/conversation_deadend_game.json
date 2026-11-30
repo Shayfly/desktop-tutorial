@@ -1,0 +1,33 @@
+{
+ "pr": "conversation-deadend-game",
+ "sha256": ["tests/test_site_brief_is_not_a_game.py"],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the unified planner adds game3d again when the word for a game appears anywhere",
+   "mutations": [
+    {"file": "omni_prod/unified_engine.py", "old": "if is_game_request(clean):", "new": "if _contains(clean, '3d', 'game', 'unreal', 'unity', 'godot', 'תלת', 'משחק'):"}
+   ],
+   "targets": ["tests/test_site_brief_is_not_a_game.py"],
+   "expect_failed": ["test_site_brief_has_no_game_target", "test_site_brief_plans_no_game_assets"]
+  },
+  {
+   "id": "NC2",
+   "what": "the creative director plans 3D, texture and audio when the word for a game appears anywhere",
+   "mutations": [
+    {"file": "omni_prod/media_pipeline.py", "old": "game = is_game_request(prompt) or 'game3d' in targets", "new": "game = any(t in low for t in ('game', '3d', 'unreal', 'unity', 'godot', 'משחק', 'תלת')) or 'game3d' in targets"}
+   ],
+   "targets": ["tests/test_site_brief_is_not_a_game.py"],
+   "expect_failed": ["test_site_brief_plans_no_game_assets"]
+  },
+  {
+   "id": "NC3",
+   "what": "a real game request no longer counts as a game",
+   "mutations": [
+    {"file": "omni_prod/intake/families.py", "old": "if family in ('game', '3d_experience'):\n        return True", "new": "if family in ('3d_experience',):\n        return True"}
+   ],
+   "targets": ["tests/test_site_brief_is_not_a_game.py"],
+   "expect_failed": ["test_real_game_request_is_still_a_game"]
+  }
+ ]
+}
