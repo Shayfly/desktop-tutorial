@@ -51,6 +51,7 @@ ENV = (os.getenv('NC_ENV') or '').strip()      # '' (v24-ci, no Postgres) | 'pg'
 JOBS = int(os.getenv('NC_JOBS') or '1')        # not a number -> ValueError at start, never a silent default
 RUNNER_SETTINGS = ('NC_JOBS', 'NC_DB_URL', 'NC_REDIS_URL', 'NC_SCOPE')
 RUNNER_SETTINGS += ('NC_SHARD',)               # 2026-11-26: the shard (parse_shard below) never reaches a test either
+RUNNER_SETTINGS += ('NC_COSTS',)               # 2026-11-30: nor does the cost table (CUSTOM_COSTS below)
 if JOBS < 1:
     raise ValueError(f'NC_JOBS must be at least 1, not {JOBS}')
 # NC_SCOPE (2026-11-22): 'all' runs every control that may run in this environment (v24-ci, and the default);
@@ -88,7 +89,12 @@ def work(spec: dict) -> int:
     return sum(1 for c in spec['controls'] if runs_here(c))
 
 
-COSTS_FILE = ROOT / 'scripts' / 'nc_spec_costs.json'
+# NC_COSTS (2026-11-30): a cost table measured in THIS job's own environment, relative to the repository (browser-python:
+# scripts/nc_browser_costs.json, seconds of the controls that run there, measured on main with NC_JOBS=2). Unset: v24-ci's table.
+# The v24-ci table counts only the controls that run in v24-ci, so in a browser job it would weigh a spec by controls that
+# do not run there; a table of the job's own seconds is used as measured, not scaled (cost() below).
+CUSTOM_COSTS = (os.getenv('NC_COSTS') or '').strip()
+COSTS_FILE = ROOT / (CUSTOM_COSTS or 'scripts/nc_spec_costs.json')
 SECONDS_PER_CONTROL = 1.57         # a spec the table does not list: the table's mean (3,101 s over 1,973 controls, run 46238870336)
 
 
@@ -112,6 +118,8 @@ def cost(path, spec: dict, costs: dict) -> float:
     environment or scope (the pg job: NC_SCOPE=declared) only some of a spec's controls run, so its measured seconds are
     scaled by the share that does (2026-11-29: unscaled, the 94 controls of the pg job were spread by the seconds of
     specs that run nothing there, and one shard of four held most of them)."""
+    if CUSTOM_COSTS and path.name in costs:
+        return float(costs[path.name])
     if path.name not in costs or measured_work(spec) == 0:
         return float(work(spec) * SECONDS_PER_CONTROL)
     if (ENV, SCOPE) == ('', 'all'):
