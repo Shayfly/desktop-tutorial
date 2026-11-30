@@ -164,12 +164,12 @@
   },
   {
    "id": "NC10",
-   "what": "the phone given to the model is the last number stated (the WhatsApp mobile), not the landline",
+   "what": "the phone given to the model is the WhatsApp mobile instead of the landline",
    "mutations": [
     {
      "file": "omni_prod/intake/interpreter.py",
-     "old": "    main, _ = phones.choose_main(phones.entries(text, build_canon(text)))",
-     "new": "    main = next(iter(reversed(phones.entries(text, build_canon(text)))), None)"
+     "old": "    main, _ = phones.choose_main(real)",
+     "new": "    main = next(iter(sorted(phones.entries(text, build_canon(text)), key=lambda e: e.as_phone)), None)"
     }
    ],
    "targets": [
@@ -253,8 +253,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "(?:(?:בלי|ללא|אין|לא)\\s+(?:צורך\\s+ב|צריך\\s+|צריכה\\s+|צריכים\\s+)?(?:התחברות|סיסמה|סיסמא))",
-     "new": "(?:(?:בלי|ללא|אין)\\s+(?:צורך\\s+ב)?התחברות)"
+     "old": "r'|(?:לא\\s+(?:צורך",
+     "new": "r'|(?:QQ\\s+(?:צורך"
     }
    ],
    "targets": [
