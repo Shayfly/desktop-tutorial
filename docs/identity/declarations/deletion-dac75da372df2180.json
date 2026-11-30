@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/worker_tasks.py",
  "deleted_sha256": "5e2462b781b17cfd5bb8eed6cafc53500523ed85b676ebec567df8592d673159",
- "reason": "Nightly self-test review S2 (#594): two call sites that asked the worker's env flag alone (founder_no_build_limit) now ask worker_tasks.quote_owner_unlimited (the flag AND the quote's founder_no_build_limit marker); the replaced lines only narrow when the owner's safety bounds apply, never widen",
+ "reason": "Nightly self-test review S2 (#594): two call sites that asked the worker's env flag alone (founder_no_build_limit) now ask worker_tasks.quote_owner_unlimited, which gives the same answer for every owner build (flag on and the owner's account) and narrows ONLY a quote that carries nightly_selftest: true, written by the admission inside the self-test container (owner 2026-11-30: his own builds have no limit, the limit applies to Claude's self-test builds)",
  "pr": "594",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-11-30",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes a money-limit gap (a build quoted at the $2 per-build cap got the 25 capability ceiling and the 400 call limit on the worker) and only ever narrows when the owner's no-limit bounds apply."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes a money-limit gap (a self-test build quoted at the $2 per-build cap got the 25 capability ceiling and the 400 call limit on the worker) while every normal owner build, games included, keeps exactly its unbounded behaviour."
 }

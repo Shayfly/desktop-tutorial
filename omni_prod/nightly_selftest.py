@@ -604,6 +604,8 @@ def _platform_build(argv: list[str], env) -> int:
     (SELFTEST_REQUEST, SELFTEST_ANSWERS); it takes no account id. Prints one `NIGHTLY_BUILD {json}` line, never the token."""
     import time
     try:
+        if env.get('OMNI_NIGHTLY_SELFTEST') != '1':      # without the marker the owner's build would be unbounded (pricing.nightly_selftest_build)
+            raise SelftestError('OMNI_NIGHTLY_SELFTEST=1 is required: it is what bounds a self-test build at the per-build cap')
         kind = _arg(argv, '--kind')
         try:
             answers = json.loads(env.get('SELFTEST_ANSWERS', ''))

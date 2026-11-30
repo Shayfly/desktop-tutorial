@@ -2,7 +2,9 @@
   "pr": "nightly-selftest-review",
   "sha256": [
     ".github/workflows/golden-rehearsal.yml",
+    "omni_prod/investor_app.py",
     "omni_prod/nightly_selftest.py",
+    "omni_prod/pricing.py",
     "omni_prod/worker_tasks.py",
     "tests/test_nightly_selftest_review.py"
   ],
@@ -293,59 +295,6 @@
       ]
     },
     {
-      "id": "R2a",
-      "what": "the worker follows its own environment flag only: a $2 quote admitted with the flag at 0 gets the safety bounds on the worker (call limit 400)",
-      "mutations": [
-        {
-          "file": "omni_prod/worker_tasks.py",
-          "old": "    return enabled and components.get('founder_no_build_limit') is True",
-          "new": "    return enabled  # NEGATIVE CONTROL"
-        }
-      ],
-      "targets": [
-        "tests/test_nightly_selftest_review.py"
-      ],
-      "expect_failed": [
-        "test_a_quote_admitted_with_the_flag_at_zero_stays_limited_on_a_worker_whose_flag_is_on"
-      ]
-    },
-    {
-      "id": "R2b",
-      "what": "the capability ceiling is lifted to the safety bound whatever the quote says",
-      "mutations": [
-        {
-          "file": "omni_prod/worker_tasks.py",
-          "old": "    if components.get('founder_test') and quote_owner_unlimited(request):",
-          "new": "    if components.get('founder_test'):  # NEGATIVE CONTROL"
-        }
-      ],
-      "targets": [
-        "tests/test_nightly_selftest_review.py"
-      ],
-      "expect_failed": [
-        "test_a_quote_admitted_with_the_flag_at_zero_stays_limited_on_a_worker_whose_flag_is_on",
-        "test_the_marker_alone_grants_nothing_to_another_account",
-        "test_the_worker_flag_at_zero_still_limits_a_marked_quote"
-      ]
-    },
-    {
-      "id": "R2c",
-      "what": "the workflow no longer sets OMNI_FOUNDER_NO_BUILD_LIMIT=0 on the build container",
-      "mutations": [
-        {
-          "file": ".github/workflows/golden-rehearsal.yml",
-          "old": " -e OMNI_FOUNDER_NO_BUILD_LIMIT=0 \\\n",
-          "new": " \\\n"
-        }
-      ],
-      "targets": [
-        "tests/test_nightly_selftest_review.py"
-      ],
-      "expect_failed": [
-        "test_the_workflow_sets_the_flag_to_zero_on_the_build_container_and_says_what_it_does"
-      ]
-    },
-    {
       "id": "R5a",
       "what": "the nightly step carries the rehearsal step name again: critical-path freshness counts it as the rehearsal",
       "mutations": [
@@ -531,6 +480,113 @@
       ],
       "expect_failed": [
         "test_the_smoke_container_is_named_and_removed_when_the_timeout_kills_its_client"
+      ]
+    },
+    {
+      "id": "R2a",
+      "what": "the worker follows its own flag only: the nightly's $2 quote gets the safety bounds on the worker",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "    return enabled and components.get('nightly_selftest') is not True",
+          "new": "    return enabled  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_nightly_quote_stays_capped_on_a_worker_whose_flag_is_on",
+        "test_the_owners_game_build_keeps_the_safety_bounds_and_a_nightly_game_is_capped"
+      ]
+    },
+    {
+      "id": "R2b",
+      "what": "the worker narrows EVERY owner build (the owner's normal and game builds lose their no-limit rule)",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "    return enabled and components.get('nightly_selftest') is not True",
+          "new": "    return False  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_owners_game_build_keeps_the_safety_bounds_and_a_nightly_game_is_capped",
+        "test_the_owners_normal_build_is_unbounded_as_before"
+      ]
+    },
+    {
+      "id": "R2c",
+      "what": "the workflow no longer marks the build container as the self-test",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": " -e OMNI_NIGHTLY_SELFTEST=1 \\\n",
+          "new": " \\\n"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_workflow_marks_the_build_container_as_the_self_test_and_says_what_it_does"
+      ]
+    },
+    {
+      "id": "R2d",
+      "what": "the admission writes no nightly_selftest marker into the quote",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "            components = {**components, 'nightly_selftest': True}",
+          "new": "            pass  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_nightly_quote_stays_capped_on_a_worker_whose_flag_is_on",
+        "test_the_owners_game_build_keeps_the_safety_bounds_and_a_nightly_game_is_capped"
+      ]
+    },
+    {
+      "id": "R2e",
+      "what": "the marker is on by default: every owner build is treated as the self-test",
+      "mutations": [
+        {
+          "file": "omni_prod/pricing.py",
+          "old": "    raw = os.getenv('OMNI_NIGHTLY_SELFTEST', '0').strip() or '0'",
+          "new": "    raw = os.getenv('OMNI_NIGHTLY_SELFTEST', '1').strip() or '1'"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_marker_is_never_set_by_default_and_a_bad_value_raises",
+        "test_the_owners_game_build_keeps_the_safety_bounds_and_a_nightly_game_is_capped",
+        "test_the_owners_normal_build_is_unbounded_as_before"
+      ]
+    },
+    {
+      "id": "R2f",
+      "what": "the platform-build command starts without the marker (an unbounded owner build)",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "        if env.get('OMNI_NIGHTLY_SELFTEST') != '1':",
+          "new": "        if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_platform_build_refuses_to_start_without_the_marker"
       ]
     }
   ]

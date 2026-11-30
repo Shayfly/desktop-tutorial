@@ -35,62 +35,100 @@ def build_command() -> str:
 
 
 class S2WorkerFollowsTheQuote(unittest.TestCase):
-    """The nightly API runs with OMNI_FOUNDER_NO_BUILD_LIMIT=0 but the worker, a separate long-running process, keeps
-    the flag on: it lifted the capability ceiling to 25 and the call limit to 400 for the $2 build."""
+    """The owner, 2026-11-30: his own builds have no limit; the limit applies only to Claude's self-test builds. The worker is
+    a separate long-running process with the flag on, so it follows the quote: only a quote the nightly container admitted
+    (`nightly_selftest: True`, from OMNI_NIGHTLY_SELFTEST=1) is capped there; every other owner build is as before."""
 
     @staticmethod
-    def admitted(flag: str) -> dict:
+    def admitted(nightly: bool) -> dict:
         from omni_prod import investor_app
         from omni_prod.pricing import PLAN_CATALOG, PlanCode
-        with mock.patch.dict(os.environ, {'OMNI_FOUNDER_NO_BUILD_LIMIT': flag}):
+        env = {'OMNI_NIGHTLY_SELFTEST': '1'} if nightly else {}
+        with mock.patch.dict(os.environ, {k: v for k, v in os.environ.items() if not k.startswith(('OMNI_NIGHTLY', 'OMNI_FOUNDER'))}, clear=True):
+            os.environ.update(env)
             _quote, components = investor_app._m5_build_economics_quote(
                 PLAN_CATALOG[PlanCode.BASIC], credits=60, with_components=True, founder=True)
         return {'user_id': OWNER, 'economics_quote': {'components': components}}
 
-    def test_a_quote_admitted_with_the_flag_at_zero_stays_limited_on_a_worker_whose_flag_is_on(self):
+    def worker_binding(self, request):
         from omni_prod.worker_tasks import bind_model_budget_to_reservation, capability_ceiling_for
         from tests.test_worker_budget_binding import _gw
-        request = self.admitted('0')
-        self.assertNotIn('founder_no_build_limit', request['economics_quote']['components'])
-        with mock.patch.dict(os.environ, {'OMNI_FOUNDER_NO_BUILD_LIMIT': '1'}):        # the worker process
+        gateway = _gw('0.5')
+        with mock.patch.dict(os.environ, {k: v for k, v in os.environ.items() if not k.startswith('OMNI_FOUNDER')}, clear=True):   # the worker: flag on
             ceiling = capability_ceiling_for(request)
-            gateway = _gw('0.5')
             evidence = bind_model_budget_to_reservation(gateway, request)
+        return ceiling, gateway, evidence
+
+    def test_the_nightly_quote_stays_capped_on_a_worker_whose_flag_is_on(self):
+        request = self.admitted(True)
+        self.assertIs(request['economics_quote']['components']['nightly_selftest'], True)
+        self.assertNotIn('founder_no_build_limit', request['economics_quote']['components'])
+        ceiling, gateway, evidence = self.worker_binding(request)
         self.assertEqual(ceiling, Decimal('0'), 'the capability ceiling is the quoted slice, not the safety bound of 25')
         self.assertEqual(evidence['effective_budget_usd'], '2.00')
         self.assertEqual(gateway.policy.max_external_calls_per_build, 50, 'the call limit is not lifted to 400')
         self.assertNotIn('founder_no_build_limit', evidence)
 
-    def test_a_quote_admitted_with_the_flag_on_keeps_the_owners_safety_bounds(self):
+    def test_the_owners_normal_build_is_unbounded_as_before(self):
         from omni_prod.pricing import FOUNDER_SAFETY_BUILD_USD, FOUNDER_SAFETY_CALLS_PER_BUILD
-        from omni_prod.worker_tasks import bind_model_budget_to_reservation, capability_ceiling_for
-        from tests.test_worker_budget_binding import _gw
-        request = self.admitted('1')
-        with mock.patch.dict(os.environ, {'OMNI_FOUNDER_NO_BUILD_LIMIT': '1'}):
-            ceiling = capability_ceiling_for(request)
-            gateway = _gw('0.5')
-            evidence = bind_model_budget_to_reservation(gateway, request)
+        request = self.admitted(False)
+        self.assertNotIn('nightly_selftest', request['economics_quote']['components'])
+        self.assertIs(request['economics_quote']['components']['founder_no_build_limit'], True)
+        ceiling, gateway, evidence = self.worker_binding(request)
         self.assertEqual(ceiling, FOUNDER_SAFETY_BUILD_USD)
         self.assertEqual(gateway.policy.max_external_calls_per_build, FOUNDER_SAFETY_CALLS_PER_BUILD)
         self.assertTrue(evidence['founder_no_build_limit'])
 
-    def test_the_worker_flag_at_zero_still_limits_a_marked_quote(self):
-        from omni_prod.worker_tasks import capability_ceiling_for
-        request = self.admitted('1')
-        with mock.patch.dict(os.environ, {'OMNI_FOUNDER_NO_BUILD_LIMIT': '0'}):
-            self.assertEqual(capability_ceiling_for(request), Decimal('0'))
+    def test_the_owners_game_build_keeps_the_safety_bounds_and_a_nightly_game_is_capped(self):
+        """#613's game path uses the same admission as every build."""
+        from omni_prod.pricing import FOUNDER_SAFETY_BUILD_USD, FOUNDER_SAFETY_CALLS_PER_BUILD
+        from tests.test_game_build_bounds import AGameBuildsModelCallsAreBounded as Game, gateway
+        from tests.test_game_owner_id import env
+        play = Game('test_the_per_build_call_cap_stops_the_game_build').play
+        with env():
+            owner_game, nightly_game = self.admitted(False), self.admitted(True)
+            gw = gateway(calls=3, budget='0.50')
+            play(gw, owner_game)
+            self.assertEqual(gw.policy.max_external_calls_per_build, FOUNDER_SAFETY_CALLS_PER_BUILD)
+            self.assertEqual(gw.policy.external_budget_usd, FOUNDER_SAFETY_BUILD_USD)
+            gw = gateway(calls=3, budget='0.50')
+            with self.assertRaisesRegex(Exception, 'call limit exceeded'):
+                play(gw, nightly_game)
+            self.assertEqual(gw.policy.max_external_calls_per_build, 3)
 
-    def test_the_marker_alone_grants_nothing_to_another_account(self):
+    def test_the_marker_is_never_set_by_default_and_a_bad_value_raises(self):
+        from omni_prod.pricing import nightly_selftest_build
+        with mock.patch.dict(os.environ, {k: v for k, v in os.environ.items() if k != 'OMNI_NIGHTLY_SELFTEST'}, clear=True):
+            self.assertFalse(nightly_selftest_build())
+        for value, want in (('0', False), ('1', True)):
+            with mock.patch.dict(os.environ, {'OMNI_NIGHTLY_SELFTEST': value}):
+                self.assertIs(nightly_selftest_build(), want)
+        with mock.patch.dict(os.environ, {'OMNI_NIGHTLY_SELFTEST': 'yes'}):
+            with self.assertRaises(ValueError):
+                nightly_selftest_build()
+
+    def test_another_account_is_not_unlimited_whatever_the_quote_says(self):
         from omni_prod.worker_tasks import capability_ceiling_for
-        request = self.admitted('1')
+        request = self.admitted(False)
         request['user_id'] = 'usr_someone_else'
         with mock.patch.dict(os.environ, {'OMNI_FOUNDER_NO_BUILD_LIMIT': '1'}):
             self.assertEqual(capability_ceiling_for(request), Decimal('0'))
 
-    def test_the_workflow_sets_the_flag_to_zero_on_the_build_container_and_says_what_it_does(self):
+    def test_the_platform_build_refuses_to_start_without_the_marker(self):
+        buf, old = io.StringIO(), sys.stdout
+        sys.stdout = buf
+        try:
+            rc = N.main(['platform-build', '--kind', 'web_app'], env={'SELFTEST_REQUEST': 'x', 'SELFTEST_ANSWERS': '{}'})
+        finally:
+            sys.stdout = old
+        self.assertEqual(rc, 1)
+        self.assertIn('OMNI_NIGHTLY_SELFTEST=1 is required', buf.getvalue())
+
+    def test_the_workflow_marks_the_build_container_as_the_self_test_and_says_what_it_does(self):
         script = nightly_script()
-        self.assertIn('-e OMNI_FOUNDER_NO_BUILD_LIMIT=0', build_command())
-        self.assertIn('quote_owner_unlimited', script)           # the comment names the code that makes the worker follow the quote
+        self.assertIn('-e OMNI_NIGHTLY_SELFTEST=1', build_command())
+        self.assertNotIn('OMNI_FOUNDER_NO_BUILD_LIMIT=0', script)     # no flag the owner's normal builds could ever share
+        self.assertIn('quote_owner_unlimited', script)
         self.assertNotIn('applies the per-build cap to this', script)
 
 

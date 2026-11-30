@@ -784,16 +784,16 @@ def bind_founder_change_request(gateway, request: dict) -> dict | None:
 
 
 def quote_owner_unlimited(request: dict) -> bool:
-    """The owner's no-limit rule for ONE build, decided by the quote the build was admitted with, not by the worker's
-    environment alone. The admission (investor_app) writes `founder_no_build_limit: True` into the quote only when the
-    API process ran with OMNI_FOUNDER_NO_BUILD_LIMIT on. The nightly self-test runs its API with it at 0 (a $2 quote)
-    while the long-running worker keeps the flag on, and the worker used to lift the capability ceiling to 25 and the
-    call limit to 400 for that $2 build (review of #594, 2026-11-30). Both must say yes: the worker flag (an unknown
-    value raises) AND the quote. A quote without the marker is a limited build, whatever the worker's flag."""
+    """The owner's no-limit rule (2026-11-26) for ONE build. The owner, 2026-11-30: "my user has no limit on builds at all
+    ... the limit applies only to you, in your builds". So the default is the rule as it always was (the worker flag and
+    the owner's account: normal sessions and games are unbounded). The one exception is a build the nightly self-test
+    admitted: its quote carries `nightly_selftest: True`, written by the admission only inside the self-test's container
+    (pricing.nightly_selftest_build). That build keeps its $2 per-build budget, the quoted capability ceiling and the
+    worker's own call limit, though the long-running worker's flag is on. Nothing else narrows it."""
     from .pricing import founder_no_build_limit
     enabled = founder_no_build_limit((request or {}).get('user_id'))
     components = ((request or {}).get('economics_quote') or {}).get('components') or {}
-    return enabled and components.get('founder_no_build_limit') is True
+    return enabled and components.get('nightly_selftest') is not True
 
 
 def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
