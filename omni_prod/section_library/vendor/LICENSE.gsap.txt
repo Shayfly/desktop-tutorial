@@ -1,0 +1,43 @@
+Standard "No Charge" GSAP License -- copied from https://gsap.com/standard-license on 2026-11-30
+(effective April 30, 2025; last modified May 30, 2025; Copyright (c) 2025, Webflow). The package gsap@3.15.1 ships no
+LICENSE file; its package.json says: "Standard 'no charge' license: https://gsap.com/standard-license".
+
+I. DEFINITIONS
+ "GSAP License" means the terms and conditions of this GSAP Software License Agreement.
+ "GSAP Products" means any Software made available at gsap.com or any successor sites, including but not limited to
+  the GSAP animation library and related plugins, tools, or extensions.
+ "Permitted Uses" means the implementation and/or use of GSAP Products on any website, web application, or digital
+  interface by any person or entity (which may include, for clarity, those of companies that compete with Webflow in
+  other areas of business).
+ "Prohibited Uses" means any implementation and/or use of GSAP Products in tools that allow users to build visual
+  animations without code that encourages, induces, or materially assists in creating a solution that competes with
+  Webflow's visual animation building capabilities.
+ "Competitive Products" means any software, tool, or service that enables users to create, edit, or manage animations
+  through a visual interface or builder similar to Webflow.
+
+II. GRANT OF LICENSE
+ Subject to the terms and conditions of this GSAP License, Webflow grants you a non-exclusive, worldwide license to use,
+ reproduce, display, and implement GSAP Products solely for Permitted Uses.
+
+III. RESTRICTIONS
+ You may not: 1. Use any GSAP Products for any Prohibited Uses without prior written consent; 2. Reverse engineer any
+ GSAP Products for the purpose of creating Competitive Products; 3. Remove or alter any proprietary notices or branding
+ from GSAP Products.
+
+IV. OWNERSHIP AND INTELLECTUAL PROPERTY
+ All intellectual property rights in GSAP Products ... remain the exclusive property of Webflow.
+
+V. TERMINATION
+ Webflow may terminate this GSAP License and revoke your access in its discretion if you fail to comply with any of
+ these terms and conditions.
+
+VI. MISCELLANEOUS -- Amendments: Webflow may update this licence by posting the revised terms.
+
+FAQ (same page): "Is it acceptable for AI tools like ChatGPT, Cursor, Lovable, Webstudio, etc. to generate GSAP code?
+Absolutely! AI-generated code is not a 'Prohibited Use'." "Can I really use GSAP in commercial projects without paying
+anything? Yes, really! Commercial usage is covered under the standard license. All of GSAP including the plugins that
+were formerly 'members-only' ... can be used in commercial projects at no charge."
+
+148AI's reading (not a legal review): the sites 148AI writes use GSAP's ScrollTrigger for fixed scroll effects chosen by
+the platform; no customer builds animations in a visual tool, so this is a Permitted Use. The notices in gsap.min.js
+and ScrollTrigger.min.js are kept as shipped (restriction 3).
