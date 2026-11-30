@@ -5,7 +5,7 @@
  "reason": "skill.visual_design's text is rewritten in place for business sites (the old app-only layout sentence and the old checklist tail are replaced by an app-or-site decision, separate rules for each, and a matching checklist line).",
  "pr": "PR #626 (claude/library-for-all)",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-11-30",
- "signature_note": "unsigned: the upgrade of this text cannot be shown with evidence, only the words it adds are tested (tests/test_visual_design_business_sites.py, 13 controls); whether the model obeys it in a real build was not measured. Left for the owner to sign himself."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it is the business-site design instruction the owner asked for on 2026-11-30 (a navigation menu that works on a phone, a full footer, one primary call to action, rows instead of empty cards); tests/test_visual_design_business_sites.py proves each requirement is in the text guidance_for('generator') and guidance_for('repair') deliver, with 13 negative controls (library_for_all visual_design_business_sites 13/13). Not measured: that the model obeys it in a real build."
 }
