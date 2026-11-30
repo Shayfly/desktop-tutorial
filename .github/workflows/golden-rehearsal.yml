@@ -6,8 +6,8 @@ name: Golden build rehearsal
 # (OMNI_EXTERNAL_BUDGET_USD, default 0.50 here) bounds spend. Publishes the
 # outcome as annotations. Push trigger: registers the workflow once.
 #
-# 2026-11-29 (the owner: "no Sentry. Instead, an automatic self-test"): the job `nightly-selftest` below runs this same
-# rehearsal once a day for one build kind (the daily cap of $3 funds one; the kind rotates) derived from the output_profile registry, under a hard daily cap
+# 2026-11-29 (the owner: "no Sentry. Instead, an automatic self-test"): the job `nightly-selftest` below runs one real
+# build of the platform on the owner's account once a day (2026-11-30, see DECISIONS.md), no longer the rehearsal engine, for one build kind (the daily cap of $3 funds one; the kind rotates) derived from the output_profile registry, under a hard daily cap
 # (omni_prod/nightly_selftest.py). It is the one scheduled run; the dispatch of one prompt is unchanged.
 on:
   schedule:
@@ -58,7 +58,7 @@ jobs:
   nightly-selftest:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly_selftest == 'run')
     runs-on: [self-hosted, omni-worker]
-    timeout-minutes: 170                    # one build per night at $3 (the room is kept for a larger cap), each stops itself at 17 minutes, plus the ledger and the artifact
+    timeout-minutes: 170                    # one build per night at $3: the wait for the build is at most 25 minutes, plus the ledger and the artifact
     permissions:
       contents: read
       actions: read                         # reads today's nightly-selftest-result artifacts: the daily cap's ledger
@@ -92,17 +92,31 @@ jobs:
           n=$(tail -n1 "$STATE/plan.out"); . "$STATE/limits.env"
           overall=0
           cd /home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial/infra/worker-host   # the worker's own compose and .env, as the rehearsal does
+          IMG=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q worker)") || { echo "::error title=selftest::the worker image could not be found; no build was started"; exit 1; }
+          # Free smoke checks first (no build; one cheap conversation turn): one mark and one Hebrew reason per check.
+          SANDBOX_HEALTH=$(docker compose exec -T worker python -c "import urllib.request;print(urllib.request.urlopen('http://sandbox-runner:8010/health',timeout=5).status)" 2>/dev/null || echo down)
+          timeout 600 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e SANDBOX_HEALTH="$SANDBOX_HEALTH" \
+            "$IMG" python -m omni_prod.nightly_selftest smoke 2>&1 \
+            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_SMOKE |Traceback|[A-Za-z]+Error)' > "$STATE/smoke.out"
+          src=${PIPESTATUS[0]}
+          st smoke-record --state "$STATE" --output "$STATE/smoke.out" --rc "$src" || overall=1
           for i in $(seq 1 "$n"); do
             kind=$(cat "$STATE/$i.kind")
             st gate --state "$STATE" && grc=0 || grc=$?
-            if [ "$grc" -ne 0 ]; then overall=1; break; fi          # the cap (3) or a ledger that cannot be read (1): stop spending
+            if [ "$grc" -eq 4 ]; then break; fi                    # builds ran and the budget no longer covers another: planned, not a failure
+            if [ "$grc" -ne 0 ]; then overall=1; break; fi          # the cap with nothing built (3) or a ledger that cannot be read (1): stop spending
             docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
-            timeout "$BUILD_TIMEOUT_SECONDS" docker compose run --rm --no-deps -T --name "selftest-${GITHUB_RUN_ID}-$i" \
-              -e REHEARSAL_IMAGE= -e REHEARSAL_ACCOUNT= -e REHEARSAL_TIME_BUDGET= \
-              -e OMNI_EXTERNAL_BUDGET_USD="$PER_BUILD_USD" -e OMNI_EXTERNAL_CALLS_PER_BUILD="$CALLS_PER_BUILD" \
-              -e GITHUB_RUN_ID="${GITHUB_RUN_ID}-$i" -e PROMPT="$(cat "$STATE/$i.request")" -e ANSWERS="$(cat "$STATE/$i.answers")" worker \
-              python -c 'import os, sys; from omni_prod.rehearsal import main; sys.exit(main([os.environ["PROMPT"], os.environ["ANSWERS"]]))' 2>&1 \
-              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' > "$STATE/$i.out" && rc=0 || rc=$?
+            # The build is made INSIDE the platform, as the owner (the owner 2026-11-30: "1 תבנה את זה בתוך הפלטפורמה", "2 אני
+            # איתך"), the way postdeploy-checks.yml runs its paid stage: the worker image, its .env, the production database
+            # and queue; the running worker picks the build up. The token is issued inside the container by
+            # nightly_selftest.owner_token (owner account only, an hour at most) and is never in this log: only the
+            # NIGHTLY_BUILD payload and annotation lines pass the filter. OMNI_FOUNDER_NO_BUILD_LIMIT=0 applies the per-build cap to this
+            # one process (stricter for the owner's account, never an exemption added to any account).
+            timeout "$BUILD_TIMEOUT_SECONDS" docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e OMNI_FOUNDER_NO_BUILD_LIMIT=0 \
+              --name "selftest-${GITHUB_RUN_ID}-$i" -e SELFTEST_REQUEST="$(cat "$STATE/$i.request")" -e SELFTEST_ANSWERS="$(cat "$STATE/$i.answers")" \
+              "$IMG" python -m omni_prod.nightly_selftest platform-build --kind "$kind" 2>&1 \
+              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_BUILD |Traceback|[A-Za-z]+Error)' > "$STATE/$i.out"
+            rc=${PIPESTATUS[0]}
             [ "$rc" -eq 124 ] && docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
             st record --state "$STATE" --kind "$kind" --index "$i" --output "$STATE/$i.out" --rc "$rc" --run-id "$GITHUB_RUN_ID" || overall=1
           done
@@ -114,7 +128,7 @@ jobs:
         if: always()
         with:
           name: nightly-selftest-result-${{ github.run_id }}-${{ github.run_attempt }}   # unique per attempt: a re-run's spend reaches the ledger
-          path: ${{ runner.temp }}/selftest/result.json
+          path: ${{ runner.temp }}/selftest/result.json   # the one summary file the main session reads each morning
           if-no-files-found: warn
           retention-days: 30
 

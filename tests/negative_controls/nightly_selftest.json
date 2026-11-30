@@ -1,9 +1,11 @@
 {
   "pr": "nightly-selftest",
   "sha256": [
-    "omni_prod/nightly_selftest.py",
-    "omni_prod/selftest_briefs.json",
     ".github/workflows/golden-rehearsal.yml",
+    "omni_prod/identity_lifecycle.py",
+    "omni_prod/nightly_selftest.py",
+    "omni_prod/nightly_smoke.py",
+    "omni_prod/selftest_briefs.json",
     "tests/test_nightly_selftest.py",
     "tests/test_worker_runner_checkout_safe.py"
   ],
@@ -22,7 +24,10 @@
         "tests/test_nightly_selftest.py"
       ],
       "expect_failed": [
-        "test_a_second_build_after_a_two_dollar_build_stops_loudly_with_the_cap_in_the_line",
+        "test_a_budget_stop_after_builds_ends_the_night_green_and_names_the_unrun_kind",
+        "test_a_one_dollar_build_is_followed_by_a_second_build_and_a_one_fifty_remainder_stops_the_night",
+        "test_a_one_dollar_build_leaves_room_for_a_second_one_and_a_dollar_fifty_remainder_does_not",
+        "test_a_second_build_after_a_two_dollar_build_stops_with_the_reason_and_is_not_a_failure",
         "test_the_cap_stops_the_build_that_may_not_fit",
         "test_the_gate_stops_at_the_cap_loudly_and_finish_fails",
         "test_this_runs_own_builds_count_toward_the_cap"
@@ -61,6 +66,7 @@
       ],
       "expect_failed": [
         "test_a_failed_build_fails_the_run",
+        "test_a_failed_smoke_check_fails_the_run_and_missing_smoke_does_too",
         "test_the_gate_stops_at_the_cap_loudly_and_finish_fails"
       ]
     },
@@ -95,6 +101,7 @@
         "tests/test_nightly_selftest.py"
       ],
       "expect_failed": [
+        "test_a_night_plans_three_kinds_and_every_kind_comes_first_once_in_len_nights",
         "test_every_brief_makes_a_complete_approved_brief_on_the_real_path",
         "test_every_kind_has_a_brief_and_every_brief_is_a_kind",
         "test_kinds_are_derived_from_the_output_profile_registry"
@@ -102,19 +109,19 @@
     },
     {
       "id": "NC6",
-      "what": "a ready report with a nonzero container exit counts as ready",
+      "what": "a ready payload with a nonzero container exit counts as ready",
       "mutations": [
         {
           "file": "omni_prod/nightly_selftest.py",
-          "old": "    ok = report is not None and rc == 0 and ready(report)",
-          "new": "    ok = report is not None and ready(report)  # NEGATIVE CONTROL"
+          "old": "    ok = (payload is not None and rc == 0 and payload.get('status') == READY and not over",
+          "new": "    ok = (payload is not None and payload.get('status') == READY and not over  # NEGATIVE CONTROL"
         }
       ],
       "targets": [
         "tests/test_nightly_selftest.py"
       ],
       "expect_failed": [
-        "test_a_ready_report_with_a_nonzero_exit_is_a_failure"
+        "test_a_ready_payload_with_a_nonzero_exit_is_a_failure"
       ]
     },
     {
@@ -255,40 +262,41 @@
         "tests/test_nightly_selftest.py"
       ],
       "expect_failed": [
-        "test_a_second_build_after_a_two_dollar_build_stops_loudly_with_the_cap_in_the_line",
+        "test_a_budget_stop_after_builds_ends_the_night_green_and_names_the_unrun_kind",
+        "test_a_one_dollar_build_is_followed_by_a_second_build_and_a_one_fifty_remainder_stops_the_night",
+        "test_a_one_dollar_build_leaves_room_for_a_second_one_and_a_dollar_fifty_remainder_does_not",
+        "test_a_second_build_after_a_two_dollar_build_stops_with_the_reason_and_is_not_a_failure",
         "test_the_cap_stops_the_build_that_may_not_fit",
         "test_the_gate_stops_at_the_cap_loudly_and_finish_fails",
         "test_the_owners_numbers",
-        "test_the_plan_is_one_build",
-        "test_the_three_dollar_cap_runs_one_build_a_night_and_rotates_through_every_kind",
+        "test_the_summary_file_has_the_smoke_the_budget_and_every_build_with_title_status_cost_and_link",
         "test_this_runs_own_builds_count_toward_the_cap"
       ]
     },
     {
       "id": "NC15",
-      "what": "a night runs two builds instead of the one the $3 cap funds",
+      "what": "a night plans one kind instead of the three the budget may fund",
       "mutations": [
         {
           "file": "omni_prod/nightly_selftest.py",
-          "old": "    n = int(cap // per_build)\n",
-          "new": "    n = int(cap // per_build) + 1  # NEGATIVE CONTROL\n"
+          "old": "    n = count\n",
+          "new": "    n = 1  # NEGATIVE CONTROL\n"
         }
       ],
       "targets": [
         "tests/test_nightly_selftest.py"
       ],
       "expect_failed": [
-        "test_the_three_dollar_cap_runs_one_build_a_night_and_rotates_through_every_kind",
-        "test_the_plan_is_one_build"
+        "test_a_night_plans_three_kinds_and_every_kind_comes_first_once_in_len_nights"
       ]
     },
     {
       "id": "NC16",
-      "what": "the per-build notice no longer carries the preview URL: the owner sees no link",
+      "what": "the per-build notice no longer carries the link to open the build",
       "mutations": [
         {
           "file": "omni_prod/nightly_selftest.py",
-          "old": "f\"preview_url={result.get('preview_url') or NO_PREVIEW}\")",
+          "old": "f\"open={result.get('link') or 'none'}\")",
           "new": "f\"\")  # NEGATIVE CONTROL"
         }
       ],
@@ -296,25 +304,166 @@
         "tests/test_nightly_selftest.py"
       ],
       "expect_failed": [
-        "test_the_notice_carries_the_preview_url_when_the_report_has_one",
-        "test_a_ready_build_with_no_preview_url_says_so_and_is_not_given_a_made_up_one"
+        "test_the_notice_carries_status_cost_ids_and_the_link_to_open_it"
       ]
     },
     {
       "id": "NC17",
-      "what": "a preview URL that is not https is passed through into the notice",
+      "what": "a link that is not https is accepted, and a build starts without one",
       "mutations": [
         {
           "file": "omni_prod/nightly_selftest.py",
-          "old": "    if not isinstance(raw, str) or not re.fullmatch(",
-          "new": "    if False and not re.fullmatch(  # NEGATIVE CONTROL\n        "
+          "old": "    if not re.fullmatch(r'https://[^\\s<>\"\\']+', base):",
+          "new": "    if False:  # NEGATIVE CONTROL"
         }
       ],
       "targets": [
         "tests/test_nightly_selftest.py"
       ],
       "expect_failed": [
-        "test_a_preview_url_that_is_not_https_raises"
+        "test_the_link_must_be_an_https_address_before_anything_is_built",
+        "test_no_link_means_no_token_and_no_build"
+      ]
+    },
+    {
+      "id": "NC18",
+      "what": "the owner lock is gone: the self-test token can be issued for any account",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "    if user_id is not None and user_id != OWNER_ACCOUNT_ID:",
+          "new": "    if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_any_other_account_id_is_refused"
+      ]
+    },
+    {
+      "id": "NC19",
+      "what": "a purpose session may live longer than an hour",
+      "mutations": [
+        {
+          "file": "omni_prod/identity_lifecycle.py",
+          "old": "        if not 1 <= ttl_seconds <= self.PURPOSE_SESSION_MAX_SECONDS:",
+          "new": "        if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_the_identity_service_refuses_a_longer_session_or_a_missing_account"
+      ]
+    },
+    {
+      "id": "NC20",
+      "what": "the session id no longer records the purpose: the token cannot be audited",
+      "mutations": [
+        {
+          "file": "omni_prod/identity_lifecycle.py",
+          "old": "        session_id = \"ses_\" + (purpose + \"_\" if purpose else \"\") + secrets.token_urlsafe(18)",
+          "new": "        session_id = \"ses_\" + secrets.token_urlsafe(18)  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_the_session_carries_the_purpose_for_the_audit"
+      ]
+    },
+    {
+      "id": "NC21",
+      "what": "a budget that is used up after a build counts as a failure of the night",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "                if builds:       # this run already built",
+          "new": "                if False:       # NEGATIVE CONTROL: this run already built"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_budget_stop_after_builds_ends_the_night_green_and_names_the_unrun_kind",
+        "test_a_one_dollar_build_is_followed_by_a_second_build_and_a_one_fifty_remainder_stops_the_night",
+        "test_a_second_build_after_a_two_dollar_build_stops_with_the_reason_and_is_not_a_failure",
+        "test_this_runs_own_builds_count_toward_the_cap"
+      ]
+    },
+    {
+      "id": "NC22",
+      "what": "a $1 build does not leave room for a second build (boundary off by one)",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "    if spent + per_build > cap:",
+          "new": "    if spent + per_build >= cap:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_one_dollar_build_is_followed_by_a_second_build_and_a_one_fifty_remainder_stops_the_night",
+        "test_a_one_dollar_build_leaves_room_for_a_second_one_and_a_dollar_fifty_remainder_does_not",
+        "test_the_cap_stops_the_build_that_may_not_fit"
+      ]
+    },
+    {
+      "id": "NC23",
+      "what": "a smoke check that raises counts as a pass",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_smoke.py",
+          "old": "            ok, reason = False, f'הבדיקה עצמה נכשלה",
+          "new": "            ok, reason = True, f'הבדיקה עצמה נכשלה"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_check_that_raises_is_a_failure_not_silence"
+      ]
+    },
+    {
+      "id": "NC24",
+      "what": "a night with no smoke result is not a failure",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": " or bool(self.smoke_failed) or self.smoke is None)",
+          "new": " or bool(self.smoke_failed))  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_failed_smoke_check_fails_the_run_and_missing_smoke_does_too"
+      ]
+    },
+    {
+      "id": "NC25",
+      "what": "the smoke result is never read: the workflow does not record it",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "          st smoke-record --state \"$STATE\" --output \"$STATE/smoke.out\" --rc \"$src\" || overall=1\n",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_the_loop_checks_the_cap_before_each_build_and_fails_the_job"
       ]
     }
   ]
