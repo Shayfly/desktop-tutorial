@@ -366,11 +366,13 @@
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_a_listing_is_read_page_by_page_and_stops_at_a_short_page",
-    "test_a_single_short_page_is_one_listing_request",
-    "test_every_attempt_of_every_run_counts_and_other_artifacts_are_ignored",
-    "test_no_earlier_run_is_a_prior_spend_of_zero",
-    "test_prior_spend_sums_every_earlier_ledger_and_never_sends_the_token_to_the_blob_host"
+    "test_a_single_short_page_is_one_run_listing_request",
+    "test_both_hops_of_the_ledger_read_are_bounded_before_the_size_check",
+    "test_every_run_of_the_workflow_is_read_for_its_ledgers",
+    "test_other_artifacts_in_a_run_are_ignored",
+    "test_prior_spend_sums_every_earlier_ledger_and_never_sends_the_token_to_the_blob_host",
+    "test_the_repo_wide_listing_is_never_used",
+    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page"
    ]
   },
   {
@@ -478,19 +480,19 @@
   },
   {
    "id": "NC28",
-   "what": "A listing that never ends is accepted.",
+   "what": "A run listing that never ends is accepted.",
    "mutations": [
     {
      "file": "omni_prod/image_bakeoff.py",
-     "old": "        else:\n            raise PriorSpendUnreadable(f'the artifact listing did not end in {MAX_ARTIFACT_PAGES} pages')",
-     "new": "        else:\n            pass"
+     "old": "        else:\n            raise PriorSpendUnreadable(f'the run listing did not end",
+     "new": "        else:\n            pass\n            (f'the run listing did not end"
     }
    ],
    "targets": [
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_a_listing_that_never_ends_is_refused"
+    "test_a_run_listing_that_never_ends_is_refused"
    ]
   },
   {
@@ -507,7 +509,7 @@
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_a_non_expired_flag_is_required_to_be_present",
+    "test_a_missing_expired_flag_is_refused",
     "test_prior_spend_fails_closed"
    ]
   },
@@ -594,10 +596,8 @@
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_a_listing_is_read_page_by_page_and_stops_at_a_short_page",
-    "test_a_listing_that_never_ends_is_refused",
-    "test_every_attempt_of_every_run_counts_and_other_artifacts_are_ignored",
-    "test_reading_the_ledgers_is_time_limited"
+    "test_an_artifact_listing_of_one_run_that_never_ends_is_refused",
+    "test_other_artifacts_in_a_run_are_ignored"
    ]
   },
   {
@@ -619,36 +619,36 @@
   },
   {
    "id": "NC36",
-   "what": "The time limit is not checked before each ledger download.",
+   "what": "The time limit is not checked before a request.",
    "mutations": [
     {
      "file": "omni_prod/image_bakeoff.py",
-     "old": "                if clock() - started > PRIOR_FETCH_LIMIT_S:\n                    raise PriorSpendUnreadable('reading the earlier ledgers took too long')\n                total +=",
-     "new": "                total +="
+     "old": "        if clock() - started > PRIOR_FETCH_LIMIT_S:\n            raise PriorSpendUnreadable('reading the earlier ledgers took too long')\n        return _gh_get(url, token, urlopen)",
+     "new": "        return _gh_get(url, token, urlopen)"
     }
    ],
    "targets": [
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_reading_the_ledgers_is_time_limited"
+    "test_reading_the_ledgers_is_time_limited_before_every_request"
    ]
   },
   {
    "id": "NC37",
-   "what": "The time limit is not checked before each listing page.",
+   "what": "The listing names another workflow file than the one that runs.",
    "mutations": [
     {
      "file": "omni_prod/image_bakeoff.py",
-     "old": "            if clock() - started > PRIOR_FETCH_LIMIT_S:\n                raise PriorSpendUnreadable('reading the earlier ledgers took too long')\n            listing",
-     "new": "            listing"
+     "old": "WORKFLOW_FILE = 'image-bakeoff.yml'",
+     "new": "WORKFLOW_FILE = 'image-bakeoff-x.yml'"
     }
    ],
    "targets": [
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_reading_the_ledgers_is_time_limited"
+    "test_the_repo_wide_listing_is_never_used"
    ]
   },
   {
@@ -682,7 +682,8 @@
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_the_ledger_upload_matches_what_the_module_reads"
+    "test_the_ledger_upload_matches_what_the_module_reads",
+    "test_the_mount_the_out_dir_and_the_upload_path_agree"
    ]
   },
   {
@@ -699,7 +700,8 @@
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_the_ledger_upload_matches_what_the_module_reads"
+    "test_the_ledger_upload_matches_what_the_module_reads",
+    "test_the_mount_the_out_dir_and_the_upload_path_agree"
    ]
   },
   {
@@ -734,6 +736,7 @@
    ],
    "expect_failed": [
     "test_the_time_bounds_fit_the_job_timeout",
+    "test_the_workflow_is_manual_only_with_read_permissions",
     "test_the_workflow_reads_the_prior_spend_and_hands_the_container_what_it_needs"
    ]
   },
@@ -820,6 +823,237 @@
    ],
    "expect_failed": [
     "test_the_workflow_reads_the_prior_spend_and_hands_the_container_what_it_needs"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "The artifact listing of one run that never ends is accepted.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "            else:\n                raise PriorSpendUnreadable(f'the artifact listing of run",
+     "new": "            else:\n                pass\n                (f'the artifact listing of run"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_an_artifact_listing_of_one_run_that_never_ends_is_refused"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "The run listing does not stop at a short page.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "            if len(runs) < LIST_PER_PAGE:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_redirect_that_is_not_https_is_refused",
+    "test_a_single_short_page_is_one_run_listing_request",
+    "test_an_artifact_listing_of_one_run_that_never_ends_is_refused",
+    "test_both_hops_of_the_ledger_read_are_bounded_before_the_size_check",
+    "test_every_run_of_the_workflow_is_read_for_its_ledgers",
+    "test_no_earlier_run_is_a_prior_spend_of_zero",
+    "test_other_artifacts_in_a_run_are_ignored",
+    "test_prior_spend_fails_closed",
+    "test_prior_spend_sums_every_earlier_ledger_and_never_sends_the_token_to_the_blob_host",
+    "test_the_repo_wide_listing_is_never_used",
+    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "A negative prior spend is accepted by the ledger.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "        if prior < 0:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_negative_prior_spend_is_refused_by_the_ledger"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "The ledger name pattern makes the attempt optional.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "re.compile(r'image-bakeoff-ledger-\\d+-\\d+')",
+     "new": "re.compile(r'image-bakeoff-ledger-\\d+(-\\d+)?')"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_name_pattern_needs_a_run_and_an_attempt"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "The second hop of the artifact download is read without a bound.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "no Authorization: another host\n        return resp.read(MAX_LEDGER_ZIP_BYTES + 1)",
+     "new": "no Authorization: another host\n        return resp.read()"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_both_hops_of_the_ledger_read_are_bounded_before_the_size_check"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "The first hop of a GitHub read is read without a bound.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "            return resp.read(MAX_LEDGER_ZIP_BYTES + 1)\n    except error.HTTPError as exc:\n        where = exc.headers.get('Location') if exc.code in REDIRECTS and exc.headers else None\n        if not where:\n            raise PriorSpendUnreadable",
+     "new": "            return resp.read()\n    except error.HTTPError as exc:\n        where = exc.headers.get('Location') if exc.code in REDIRECTS and exc.headers else None\n        if not where:\n            raise PriorSpendUnreadable"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_both_hops_of_the_ledger_read_are_bounded_before_the_size_check"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "The container mount no longer matches --out.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "-v \"$PWD/bakeoff-out:/out\"",
+     "new": "-v \"$PWD/bakeoff-out:/outx\""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_mount_the_out_dir_and_the_upload_path_agree"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "--out points away from the mount.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "--out /out --prior-spend",
+     "new": "--out /tmp/o --prior-spend"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_mount_the_out_dir_and_the_upload_path_agree"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "The step runs in another directory than the upload path assumes.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "      - name: Bake-off\n        working-directory: infra/worker-host",
+     "new": "      - name: Bake-off\n        working-directory: infra"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_mount_the_out_dir_and_the_upload_path_agree"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "The step's exit code is swallowed (|| rc=$? removed).",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": " || rc=$?",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_step_keeps_the_real_exit_code"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "The step always exits 0.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "          exit $rc\n",
+     "new": "          exit 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_step_keeps_the_real_exit_code"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "The workflow gets a second trigger.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "on:\n  workflow_dispatch:\n",
+     "new": "on:\n  push:\n  workflow_dispatch:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_is_manual_only_with_read_permissions"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "The workflow gets write access to contents.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "  contents: read\n  actions: read\n",
+     "new": "  contents: write\n  actions: read\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_is_manual_only_with_read_permissions"
    ]
   }
  ]

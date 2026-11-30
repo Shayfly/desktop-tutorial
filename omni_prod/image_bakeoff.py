@@ -53,8 +53,10 @@ PRIOR_WORST_S = PRIOR_FETCH_LIMIT_S + HTTP_TIMEOUT_S
 GITHUB_API = 'https://api.github.com'
 LEDGER_PREFIX = 'image-bakeoff-ledger-'          # the workflow names each ledger <prefix><run id>-<run attempt>
 LEDGER_NAME_RE = re.compile(r'image-bakeoff-ledger-\d+-\d+')
+WORKFLOW_FILE = 'image-bakeoff.yml'              # the one workflow whose runs hold ledgers (the repo has thousands of artifacts)
 LIST_PER_PAGE = 100
-MAX_ARTIFACT_PAGES = 20
+MAX_RUN_PAGES = 3                                # at most 300 runs of this manual workflow, else refuse
+MAX_RUN_ARTIFACT_PAGES = 3                       # at most 300 artifacts in one run, else refuse
 MAX_LEDGER_ZIP_BYTES = 1024 * 1024
 REDIRECTS = (301, 302, 303, 307, 308)
 
@@ -344,38 +346,54 @@ def _ledger_from_zip(raw: bytes) -> Decimal:
 
 
 def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic) -> Decimal:
-    """The sum of run_spend_usd over every earlier `image-bakeoff-ledger-<run>-<attempt>` artifact of this repository
-    (the listing API filters by exact name only, so the whole listing is read and filtered here). Any failure to read
-    it, an expired artifact or a listing that does not end included, raises PriorSpendUnreadable: the run is refused."""
+    """The sum of run_spend_usd over every earlier `image-bakeoff-ledger-<run>-<attempt>` artifact. The runs of THIS
+    workflow are listed (a repo-wide artifact listing is thousands of entries long), then each run's artifacts, then the
+    ledger-named ones are read. Any failure to read it, an expired artifact or a listing that does not end included,
+    raises PriorSpendUnreadable: the run is refused."""
     if not re.fullmatch(r'[\w.-]+/[\w.-]+', repo or ''):
         raise PriorSpendUnreadable('GITHUB_REPOSITORY is missing or malformed')
     if not token:
         raise PriorSpendUnreadable('GITHUB_TOKEN is not set')
     started, total = clock(), Decimal('0')
+
+    def fetch(url: str) -> bytes:
+        if clock() - started > PRIOR_FETCH_LIMIT_S:
+            raise PriorSpendUnreadable('reading the earlier ledgers took too long')
+        return _gh_get(url, token, urlopen)
+
+    def listing(url: str, key: str) -> list:
+        items = json.loads(fetch(url).decode('utf-8'))[key]
+        if not isinstance(items, list):
+            raise PriorSpendUnreadable(f'the {key} listing is malformed')
+        return items
+
     try:
-        for page in range(1, MAX_ARTIFACT_PAGES + 1):
-            if clock() - started > PRIOR_FETCH_LIMIT_S:
-                raise PriorSpendUnreadable('reading the earlier ledgers took too long')
-            listing = json.loads(_gh_get(f'{GITHUB_API}/repos/{repo}/actions/artifacts?per_page={LIST_PER_PAGE}'
-                                         f'&page={page}', token, urlopen).decode('utf-8'))
-            arts = listing['artifacts']
-            if not isinstance(arts, list):
-                raise PriorSpendUnreadable('the artifact listing is malformed')
-            for art in arts:
-                name = art['name']
-                if not name.startswith(LEDGER_PREFIX):
-                    continue                                   # another workflow's artifact
-                if not LEDGER_NAME_RE.fullmatch(name):
-                    raise PriorSpendUnreadable(f'a ledger artifact has an unexpected name: {name[:60]!r}')
-                if art['expired']:
-                    raise PriorSpendUnreadable(f'ledger artifact {name} has expired: the earlier spend is unknown')
-                if clock() - started > PRIOR_FETCH_LIMIT_S:
-                    raise PriorSpendUnreadable('reading the earlier ledgers took too long')
-                total += _ledger_from_zip(_gh_get(str(art['archive_download_url']), token, urlopen))
-            if len(arts) < LIST_PER_PAGE:
+        run_ids = []
+        for page in range(1, MAX_RUN_PAGES + 1):
+            runs = listing(f'{GITHUB_API}/repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs'
+                           f'?per_page={LIST_PER_PAGE}&page={page}', 'workflow_runs')
+            run_ids += [int(r['id']) for r in runs]
+            if len(runs) < LIST_PER_PAGE:
                 break                                          # the last page
         else:
-            raise PriorSpendUnreadable(f'the artifact listing did not end in {MAX_ARTIFACT_PAGES} pages')
+            raise PriorSpendUnreadable(f'the run listing did not end in {MAX_RUN_PAGES} pages')
+        for run_id in run_ids:
+            for page in range(1, MAX_RUN_ARTIFACT_PAGES + 1):
+                arts = listing(f'{GITHUB_API}/repos/{repo}/actions/runs/{run_id}/artifacts'
+                               f'?per_page={LIST_PER_PAGE}&page={page}', 'artifacts')
+                for art in arts:
+                    name = art['name']
+                    if not name.startswith(LEDGER_PREFIX):
+                        continue                               # the images artifact
+                    if not LEDGER_NAME_RE.fullmatch(name):
+                        raise PriorSpendUnreadable(f'a ledger artifact has an unexpected name: {name[:60]!r}')
+                    if art['expired']:
+                        raise PriorSpendUnreadable(f'ledger artifact {name} has expired: the earlier spend is unknown')
+                    total += _ledger_from_zip(fetch(str(art['archive_download_url'])))
+                if len(arts) < LIST_PER_PAGE:
+                    break
+            else:
+                raise PriorSpendUnreadable(f'the artifact listing of run {run_id} did not end in {MAX_RUN_ARTIFACT_PAGES} pages')
     except PriorSpendUnreadable:
         raise
     except Exception as exc:   # noqa: BLE001 - every other failure is the same answer: unreadable, refuse
