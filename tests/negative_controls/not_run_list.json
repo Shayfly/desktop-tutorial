@@ -74,8 +74,13 @@
    "mutations": [
     {
      "file": "omni_prod/remote_sandbox.py",
-     "old": "                failures.extend(AcceptanceFailure(aid,verify_failure_message(check.name,check.argv,r['returncode'],'remote verification failed')+(f' at {p}' if p else ''),_window(out)) for aid in check.acceptance_ids)",
-     "new": "                failures.extend(AcceptanceFailure(aid,verify_failure_message(check.name,check.argv,r['returncode'],'remote verification failed')+(f' at {p}' if p else ''),_window(out)) for aid in valid)  # NEGATIVE CONTROL"
+     "old": "                failures.extend(per_test_failures(check.name,check.argv,r['returncode'],out,acceptance_ids=check.acceptance_ids,",
+     "new": "                failures.extend(per_test_failures(check.name,check.argv,r['returncode'],out,acceptance_ids=valid,"
+    },
+    {
+     "file": "omni_prod/sandbox_executor.py",
+     "old": "        aid = wanted.get(f'A{int(m.group(1))}') if m else None",
+     "new": "        aid = None"
     }
    ],
    "targets": [

@@ -1,0 +1,269 @@
+{
+ "pr": "repair-test-deadend",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a for-loop tuple edit is never allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "            if lx and ly:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_loop_edit_that_is_allowed_passes_the_build",
+    "test_a_refused_only_change_is_not_reported_as_unchanged",
+    "test_adding_a_literal_is_allowed",
+    "test_removing_a_literal_that_matches_inside_another_word_is_allowed_and_counted"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an emptied tuple is allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "                if not ly[2]:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_only_change_is_not_reported_as_unchanged",
+    "test_emptying_the_tuple_is_refused"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a tuple with a call in it counts as literals",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if re.sub(r'[\\s,]', '', rest):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_tuple_that_is_no_longer_literals_is_refused"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a loop that no longer asserts on its variable is allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "                if not _loop_feeds_assert(b, j1 + k, ly[1]):",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_loop_that_never_asserts_on_its_variable_is_refused"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a customer fact in a loop tuple is editable",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "                fact = facts.found_in(x) or facts.found_in(y)",
+     "new": "                fact = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_customer_fact_in_the_loop_is_never_edited"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a refused-only change is reported as unchanged again",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            if refused_tests and candidate == repo:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_only_change_is_not_reported_as_unchanged",
+    "test_the_extra_round_can_fix_the_product_and_pass"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the extra round after a refused test edit is unbounded",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                if test_refusals >= 1 or rounds >= self.max_repair_rounds:",
+     "new": "                if rounds >= self.max_repair_rounds:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_test_deadend.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_only_change_is_not_reported_as_unchanged"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a failing test no longer maps to its acceptance criterion",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_executor.py",
+     "old": "        aid = wanted.get(f'A{int(m.group(1))}') if m else None",
+     "new": "        aid = None"
+    }
+   ],
+   "targets": [
+    "tests/test_failing_tests_reported.py"
+   ],
+   "expect_failed": [
+    "test_each_failure_names_its_test_and_its_assertion_text",
+    "test_only_the_failing_criteria_are_failed",
+    "test_the_evidence_is_per_failing_test_not_head_and_tail"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the evidence is the whole output again, not per failing test",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_executor.py",
+     "old": "            '\\n'.join(t['evidence'] for t in group[:MAX_TESTS_IN_EVIDENCE])[:MAX_EVIDENCE_CHARS]))",
+     "new": "            _window(output)))"
+    }
+   ],
+   "targets": [
+    "tests/test_failing_tests_reported.py"
+   ],
+   "expect_failed": [
+    "test_the_evidence_is_per_failing_test_not_head_and_tail"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a partly read report marks only some criteria failed",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_executor.py",
+     "old": "    if summary and int(summary[-1]) != len(tests):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_failing_tests_reported.py"
+   ],
+   "expect_failed": [
+    "test_a_count_that_does_not_match_fails_every_criterion_loudly"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the progress log shows the raw English failure",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "    return plain if plain else message[:180]",
+     "new": "    return message[:180]"
+    }
+   ],
+   "targets": [
+    "tests/test_failing_tests_reported.py"
+   ],
+   "expect_failed": [
+    "test_the_progress_log_does_not_show_the_raw_english_failure"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a module named like a standard module is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "            if name in _STDLIB and not name.startswith('test'):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_preflight_shadow.py"
+   ],
+   "expect_failed": [
+    "test_a_package_and_a_tests_module_also_shadow",
+    "test_site_py_is_named_in_plain_words",
+    "test_the_engine_asks_the_repairer_before_the_first_check"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the pre-flight does not run the stdlib-shadow check",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "('preflight_stdlib_shadow', lambda r: pf.stdlib_shadows(r),",
+     "new": "('preflight_stdlib_shadow', lambda r: [],"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_preflight_shadow.py"
+   ],
+   "expect_failed": [
+    "test_the_engine_asks_the_repairer_before_the_first_check"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the test-writing rule about var() is not in the prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/dependency_policy.py",
+     "old": "'literal, for example font-weight: var(--weight-bold).'",
+     "new": "'literal.'"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_preflight_shadow.py"
+   ],
+   "expect_failed": [
+    "test_the_generation_constraints_carry_the_three_rules"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the new stop reason has no customer words in Hebrew",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": " test_edit_refused:'התיקון האוטומטי נעצר: התיקון ניסה לשנות בדיקה בדרך שאינה מותרת, והשינוי בוטל, ולכן הבנייה הועברה לבדיקה ידנית.',",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_repair_stop_reason_ui.py"
+   ],
+   "expect_failed": [
+    "test_every_reason_the_engines_can_emit_has_words_in_both_languages"
+   ]
+  }
+ ]
+}

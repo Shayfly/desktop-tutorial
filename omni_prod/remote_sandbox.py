@@ -79,7 +79,7 @@ class RemoteSandboxRepositoryExecutor:
                 # 'failed: at …' -- the colon keeps the taxonomy key remote_build_failed (founder 2026-11-01 18:59)
                 return ExecutionReport(False,tuple(AcceptanceFailure(a.id,'remote build failed'+(f': at {p}' if p else ''),_window(out)) for a in spec.acceptance),'\n'.join(logs)[-10000:])
         from .sandbox_executor import (NO_TEST_EXECUTED_MESSAGE, _is_fake_verification, executed_tests,
-                                       verify_failure_message)
+                                       per_test_failures, verify_failure_message)
         executed=None     # tests that actually ran (audit 2026-11-02 finding 2)
         for check in manifest.verify:
             if _is_fake_verification(tuple(check.argv)):
@@ -100,7 +100,7 @@ class RemoteSandboxRepositoryExecutor:
                 continue
             if int(r['returncode'])!=0:
                 out=str(r.get('stdout') or '')+'\n'+str(r.get('stderr') or '')
-                p=_pointer(out, set(repository))
-                failures.extend(AcceptanceFailure(aid,verify_failure_message(check.name,check.argv,r['returncode'],'remote verification failed')+(f' at {p}' if p else ''),_window(out)) for aid in check.acceptance_ids)
+                failures.extend(per_test_failures(check.name,check.argv,r['returncode'],out,acceptance_ids=check.acceptance_ids,
+                                                  known=set(repository),prefix='remote verification failed'))
         failures.extend(uncovered_acceptance_failures(manifest, spec))
         return ExecutionReport(not failures,tuple(failures),'\n'.join(logs)[-10000:],tests_executed=executed)
