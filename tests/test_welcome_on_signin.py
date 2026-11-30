@@ -81,5 +81,19 @@ class TheBrowserTestRunsInCI(unittest.TestCase):
             self.assertRegex(src, r'\n  ' + scenario + r': \[')
 
 
+class SkipLinkAndArchive(unittest.TestCase):
+    def test_the_skip_link_does_not_replace_the_project_in_the_address(self):
+        self.assertIn("e.preventDefault(); const m = $('main');", APP)
+
+    def test_archiving_the_open_project_lands_on_the_welcome_not_on_another_project(self):
+        self.assertIn("S.projectId = ''; writeProjectLink('');                 // an archived project hands over to the welcome", APP)
+        self.assertIn("await loadProjects({ entering: true });          // the link is cleared", APP)
+
+    def test_the_browser_test_has_the_four_new_scenarios(self):
+        src = (ROOT / 'tests' / 'welcome_on_signin_browser.cjs').read_text(encoding='utf-8')
+        for scenario in ('W6', 'W7', 'W8', 'W9'):
+            self.assertRegex(src, r'\n  ' + scenario + r': \[')
+
+
 if __name__ == '__main__':
     unittest.main()

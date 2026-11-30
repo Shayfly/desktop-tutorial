@@ -1,96 +1,130 @@
 {
- "pr": "welcome-on-signin",
- "sha256": [
-  "tests/test_welcome_on_signin.py",
-  "tests/welcome_on_signin_browser.cjs",
-  "omni_prod/assets/app.js",
-  ".github/workflows/v24-ci.yml"
- ],
- "controls": [
-  {
-   "id": "NC1",
-   "what": "sign-in opens the first project again (the auto-open the owner objected to on 2026-11-29)",
-   "mutations": [
+  "pr": "welcome-on-signin",
+  "sha256": [
+    "tests/test_welcome_on_signin.py",
+    "tests/welcome_on_signin_browser.cjs",
+    "omni_prod/assets/app.js",
+    ".github/workflows/v24-ci.yml"
+  ],
+  "controls": [
     {
-     "file": "omni_prod/assets/app.js",
-     "old": "S.projectId = entering ? '' : (S.projects[0] ? S.projects[0].id : '')",
-     "new": "S.projectId = S.projects[0] ? S.projects[0].id : ''  /* NEGATIVE CONTROL */"
-    }
-   ],
-   "targets": [
-    "tests/test_welcome_on_signin.py"
-   ],
-   "expect_failed": [
-    "test_entering_selects_only_an_explicit_link_and_never_the_first_project"
-   ]
-  },
-  {
-   "id": "NC2",
-   "what": "the last project is remembered in the browser and read back on entry",
-   "mutations": [
+      "id": "NC1",
+      "what": "sign-in opens the first project again (the auto-open the owner objected to on 2026-11-29)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "S.projectId = entering ? '' : (S.projects[0] ? S.projects[0].id : '')",
+          "new": "S.projectId = S.projects[0] ? S.projects[0].id : ''  /* NEGATIVE CONTROL */"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_on_signin.py"
+      ],
+      "expect_failed": [
+        "test_entering_selects_only_an_explicit_link_and_never_the_first_project"
+      ]
+    },
     {
-     "file": "omni_prod/assets/app.js",
-     "old": "S.projectId = id || ''; writeProjectLink(S.projectId);",
-     "new": "S.projectId = id || ''; writeProjectLink(S.projectId); localStorage.setItem('148ai_project', S.projectId);  /* NEGATIVE CONTROL */"
-    }
-   ],
-   "targets": [
-    "tests/test_welcome_on_signin.py"
-   ],
-   "expect_failed": [
-    "test_the_last_project_is_remembered_nowhere"
-   ]
-  },
-  {
-   "id": "NC3",
-   "what": "the greeting is built from the start of the e-mail address when the account has no name (a fake name)",
-   "mutations": [
+      "id": "NC2",
+      "what": "the last project is remembered in the browser and read back on entry",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "S.projectId = id || ''; writeProjectLink(S.projectId);",
+          "new": "S.projectId = id || ''; writeProjectLink(S.projectId); localStorage.setItem('148ai_project', S.projectId);  /* NEGATIVE CONTROL */"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_on_signin.py"
+      ],
+      "expect_failed": [
+        "test_the_last_project_is_remembered_nowhere"
+      ]
+    },
     {
-     "file": "omni_prod/assets/app.js",
-     "old": "  return full ? full.split(/\\s+/)[0] : '';",
-     "new": "  return full ? full.split(/\\s+/)[0] : String(S.me?.email || '').split('@')[0];  /* NEGATIVE CONTROL */"
-    }
-   ],
-   "targets": [
-    "tests/test_welcome_on_signin.py"
-   ],
-   "expect_failed": [
-    "test_the_name_is_the_accounts_own_display_name_and_never_guessed_from_the_email"
-   ]
-  },
-  {
-   "id": "NC4",
-   "what": "sign-in no longer enters as entering, so the explicit-link rule is bypassed",
-   "mutations": [
+      "id": "NC3",
+      "what": "the greeting is built from the start of the e-mail address when the account has no name (a fake name)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "  return full ? full.split(/\\s+/)[0] : '';",
+          "new": "  return full ? full.split(/\\s+/)[0] : String(S.me?.email || '').split('@')[0];  /* NEGATIVE CONTROL */"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_on_signin.py"
+      ],
+      "expect_failed": [
+        "test_the_name_is_the_accounts_own_display_name_and_never_guessed_from_the_email"
+      ]
+    },
     {
-     "file": "omni_prod/assets/app.js",
-     "old": "await loadProjects({ entering: true });",
-     "new": "await loadProjects();  /* NEGATIVE CONTROL */"
-    }
-   ],
-   "targets": [
-    "tests/test_welcome_on_signin.py"
-   ],
-   "expect_failed": [
-    "test_sign_in_enters_as_entering"
-   ]
-  },
-  {
-   "id": "NC5",
-   "what": "the browser test is no longer run by CI",
-   "mutations": [
+      "id": "NC4",
+      "what": "sign-in no longer enters as entering, so the explicit-link rule is bypassed",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "  await loadProjects({ entering: true });\n",
+          "new": "  await loadProjects();  /* NEGATIVE CONTROL */\n"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_on_signin.py"
+      ],
+      "expect_failed": [
+        "test_sign_in_enters_as_entering"
+      ]
+    },
     {
-     "file": ".github/workflows/v24-ci.yml",
-     "old": "      - run: node tests/welcome_on_signin_browser.cjs\n",
-     "new": "      - run: echo skipped  # NEGATIVE CONTROL\n"
+      "id": "NC5",
+      "what": "the browser test is no longer run by CI",
+      "mutations": [
+        {
+          "file": ".github/workflows/v24-ci.yml",
+          "old": "      - run: node tests/welcome_on_signin_browser.cjs\n",
+          "new": "      - run: echo skipped  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_on_signin.py"
+      ],
+      "expect_failed": [
+        "test_the_syntax_check_and_the_run_are_steps_of_the_browser_job"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "the skip link goes back to href=#main and replaces #project=<id>",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "e.preventDefault(); const m = $('main');",
+          "new": "const m = $('main');  /* NEGATIVE CONTROL */"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_on_signin.py"
+      ],
+      "expect_failed": [
+        "test_the_skip_link_does_not_replace_the_project_in_the_address"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "archiving the open project opens the first other project again",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "await loadProjects({ entering: true });          // the link is cleared",
+          "new": "await loadProjects();  /* NEGATIVE CONTROL */ // the link is cleared"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_on_signin.py"
+      ],
+      "expect_failed": [
+        "test_archiving_the_open_project_lands_on_the_welcome_not_on_another_project"
+      ]
     }
-   ],
-   "targets": [
-    "tests/test_welcome_on_signin.py"
-   ],
-   "expect_failed": [
-    "test_the_syntax_check_and_the_run_are_steps_of_the_browser_job"
-   ]
-  }
- ]
+  ]
 }

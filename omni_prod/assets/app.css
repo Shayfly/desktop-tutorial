@@ -898,3 +898,4 @@ body.signed-out .topbar .brand b{background:none;color:var(--v-yellow);padding:0
 .welcomeChat .welcomeHi{margin:0 0 4px;font-size:1.125rem;font-weight:600;color:var(--v-ink,var(--ink))}
 .welcomeChat .welcomeBuild{margin:10px 0}
 .welcomeChat .linkBtn{background:none;border:0;padding:0;min-height:24px;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+main:focus{outline:none}

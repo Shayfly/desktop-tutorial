@@ -12,6 +12,10 @@
  *   W3  an account without a display name is greeted without a name, and never by the start of its e-mail address
  *   W4  an explicit link (#project=<id>) opens that project on entry: a reload during a build returns to its track
  *   W5  a build still running is offered on the welcome as a link that opens it
+ *   W6  the skip link moves focus to the content and keeps #project=<id> in the address
+ *   W7  a hostile display name is shown as text: no element is made from it and no dialog fires
+ *   W8  an address naming a project that is not in the account's list falls back to the welcome
+ *   W9  signing out clears the project from the address
  */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -31,6 +35,11 @@ const OLD = {
   W3: ["  return full ? full.split(/\\s+/)[0] : '';", "  return full ? full.split(/\\s+/)[0] : (S.me?.email || '').split('@')[0];"],
   W4: ['  if (entering) S.projectId = linkedProject();\n', ''],
   W5: ["  if (!running) return null;\n", "  return null;\n"],
+  W6: ["e.preventDefault(); const m = $('main');", "const m = $('main');"],
+  W7: ["  return h('p', { class: 'welcomeHi', dir: 'auto' }, S.lang === 'ar' ? hi.replace(', ', '، ') : hi);   // the Arabic comma",
+       "  const el = h('p', { class: 'welcomeHi', dir: 'auto' }); el.innerHTML = name ? `${t('welcomeHi')}, ${name}` : t('welcomeHi'); return el;"],
+  W8: ["  if (!S.projects.find(p => p.id === S.projectId)) S.projectId = entering ? '' : (S.projects[0] ? S.projects[0].id : '');\n", ""],
+  W9: ["S.signedIn = false; S.me = null; S.projectId = ''; writeProjectLink('');", "S.signedIn = false; S.me = null; S.projectId = '';"],
 };
 for (const [id, [now]] of Object.entries(OLD)) assert.equal(APP.split(now).length, 2, `${id}: the line is in app.js exactly once`);
 
@@ -42,9 +51,10 @@ const PROJECTS = [
 ];
 const LAST_CHAT = 'הטקסט האחרון בשיחה של חנות הפרחים';
 
-async function open(browser, mutation, { me = { id: 'usr_1', email: 'itzik.cohen@example.test', display_name: 'איציק כהן' }, hash = '', builds = {}, preseed = true } = {}) {
+async function open(browser, mutation, { me = { id: 'usr_1', email: 'itzik.cohen@example.test', display_name: 'איציק כהן' }, hash = '', builds = {}, preseed = true, onPage = null } = {}) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = []; const conversationReads = [];
+  if (onPage) onPage(page);
   page.on('pageerror', e => errors.push(String(e)));
   await page.addInitScript(([seed]) => {
     try { localStorage.setItem('148ai_lang', 'he'); if (seed) localStorage.setItem('148ai_project', 'p_last'); } catch (e) { /* private mode */ }
@@ -130,6 +140,49 @@ const SCENARIOS = {
     const project = await page.evaluate(() => S.projectId);
     await page.close();
     assert.equal(project, 'p_old', 'the link opens the project that is building');
+    assert.deepEqual(errors, []);
+  },
+  async W6(browser, mutation) {
+    const { page, errors } = await open(browser, mutation, { hash: '#project=p_old', preseed: false });
+    await page.focus('a.skip');
+    await page.keyboard.press('Enter');
+    await settle(page);
+    const state = await page.evaluate(() => ({ hash: location.hash, project: S.projectId, focus: document.activeElement && document.activeElement.id }));
+    await page.close();
+    assert.equal(state.hash, '#project=p_old', `the skip link keeps the project in the address (now: ${state.hash})`);
+    assert.equal(state.project, 'p_old');
+    assert.equal(state.focus, 'main', 'focus moved to the content');
+    assert.deepEqual(errors, []);
+  },
+  async W7(browser, mutation) {
+    const HOSTILE = '<img/src=x/onerror=alert(1)>';
+    const me = { id: 'usr_3', email: 'x@example.test', display_name: HOSTILE };
+    const dialogs = [];
+    const { page, errors } = await open(browser, mutation, { me, onPage: p => p.on('dialog', d => { dialogs.push(d.message()); d.dismiss(); }) });
+    await settle(page);
+    const state = await page.evaluate(() => ({ imgs: document.querySelectorAll('.welcomeHi img, .welcomeChat img').length, hi: document.querySelector('.welcomeHi')?.textContent }));
+    await page.close();
+    assert.equal(state.imgs, 0, `no element is made from the display name (img elements: ${state.imgs})`);
+    assert.ok(state.hi && state.hi.includes(HOSTILE), 'the name is shown as text');
+    assert.deepEqual(dialogs, [], 'no dialog fired');
+    assert.deepEqual(errors, []);
+  },
+  async W8(browser, mutation) {
+    const { page, errors, conversationReads } = await open(browser, mutation, { hash: '#project=p_foreign', preseed: false });
+    const state = await page.evaluate(() => ({ project: S.projectId, welcome: !!document.querySelector('.welcomeChat') }));
+    await page.close();
+    assert.equal(state.project, '', `a project that is not the account's is not opened (opened: ${state.project})`);
+    assert.equal(state.welcome, true);
+    assert.deepEqual(conversationReads, []);
+    assert.deepEqual(errors, []);
+  },
+  async W9(browser, mutation) {
+    const { page, errors } = await open(browser, mutation, { hash: '#project=p_old', preseed: false });
+    await page.evaluate(() => document.getElementById('logoutBtn').click());
+    await settle(page);
+    const hash = await page.evaluate(() => location.hash);
+    await page.close();
+    assert.equal(hash, '', `signing out clears the project from the address (now: ${hash})`);
     assert.deepEqual(errors, []);
   },
 };

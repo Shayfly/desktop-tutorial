@@ -3010,7 +3010,8 @@ function firstName() {
 function welcomeGreeting() {
   if (S.projectId || !S.me) return null;                     // the greeting belongs to the new conversation, not to a project
   const name = firstName();
-  return h('p', { class: 'welcomeHi', dir: 'auto' }, name ? `${t('welcomeHi')}, ${name}` : t('welcomeHi'));
+  const hi = name ? `${t('welcomeHi')}, ${name}` : t('welcomeHi');
+  return h('p', { class: 'welcomeHi', dir: 'auto' }, S.lang === 'ar' ? hi.replace(', ', '، ') : hi);   // the Arabic comma
 }
 // Landing on the welcome no longer opens the last project, so a build still running is offered here, as a link.
 function welcomeRunningBuild() {
@@ -3366,6 +3367,8 @@ function wireWorkspace() {
   syncSidebar();
   $('sbScrim').addEventListener('click', closeSidebarMobile);
   $('langBtn2').addEventListener('change', e => { $('langBtn').value = e.target.value; $('langBtn').dispatchEvent(new Event('change')); });
+  // the skip link moves focus to the content; its default (href="#main") would replace #project=<id> and a reload would lose the project
+  document.querySelector('a.skip')?.addEventListener('click', e => { e.preventDefault(); const m = $('main'); m.setAttribute('tabindex', '-1'); m.focus(); });
   $('logoutBtn2').addEventListener('click', logout);
   $('togglePreviewBtn').addEventListener('click', () => {
     if (matchMedia('(max-width:900px)').matches) ws.classList.toggle('stage-mobile');
@@ -3425,7 +3428,8 @@ function wire() {
   }, 'renamed'));
   $('archiveBtn').addEventListener('click', () => dialogAction(async () => {
     await api(`/api/v28/projects/${pid()}/archive`, { method: 'POST' });
-    await loadProjects();
+    S.projectId = ''; writeProjectLink('');                 // an archived project hands over to the welcome, not to another project
+    await loadProjects({ entering: true });          // the link is cleared, so this enters on the welcome
   }, 'archived'));
   $('newProjectBtn').addEventListener('click', () => dialogAction(async () => {
     await createProject($('newProjectInput').value.trim());
