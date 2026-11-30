@@ -56,6 +56,13 @@ def is_default_hero(asset) -> bool:
     return asset.kind == AssetKind.IMAGE and str(asset.prompt).endswith(DEFAULT_HERO_PROMPT)
 
 
+# The owner, 2026-11-30 (a bakery that never asked for a voice was told "הקראה קולית עדיין לא זמין אצלנו"): the old test was a
+# substring match on 'קול' and 'voice', so "קולינרי", "קולקציה", "אקולוגי" and "invoice" each planned a narration. A word is
+# matched whole (with a Hebrew one-letter prefix), and the Hebrew word for a voice stands only as a voice.
+_WANTS_VOICE = re.compile(r'(?<![\w\u0590-\u05ff])(?:voice(?:[ -]?over)?|narrat(?:ion|or)|[הובלמכש]?קריינ(?:ות|ים|ית|י)?'
+                          r'|[הובלמכש]?קול(?:ית|י|יים)?)(?![\w\u0590-\u05ff])')
+
+
 class CreativeDirector:
     """Plans multimodal assets without pretending generation occurred.
 
@@ -93,7 +100,7 @@ class CreativeDirector:
             add(AssetKind.MUSIC,'adaptive soundtrack','Create original loopable adaptive music; no imitation of living artists.',False)
         if any(t in low for t in ('video','reel','movie','סרט','וידאו')):
             add(AssetKind.VIDEO,'video sequence','Create an original shot plan/video asset with captions and safe-area variants.')
-        if any(t in low for t in ('voice','narration','קריינ','קול')):
+        if _WANTS_VOICE.search(low):
             add(AssetKind.VOICE,'voice/narration','Generate neutral synthetic narration; never impersonate a real person without authorization.')
         return CreativePlan(tuple(req),{'alt_text_required':True,'captions_for_video':True,'transcripts_for_voice':True},
             {'original_or_licensed_only':True,'trademark_review':True,'music_rights_review':True,'real_person_consent_required':True})

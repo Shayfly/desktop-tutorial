@@ -99,7 +99,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                if c['field'] in asked_fields:\n",
+     "old": "                if c['field'] in asked_fields and not agent_on:\n",
      "new": "                if True:\n"
     }
    ],
@@ -116,8 +116,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "if agent.enabled() and turn.questions and not res.conflicts and not card_limited:",
-     "new": "if False and agent.enabled() and turn.questions and not res.conflicts and not card_limited:"
+     "old": "if agent.enabled() and turn.questions and not stands_alone and not card_limited:",
+     "new": "if False and agent.enabled() and turn.questions and not stands_alone and not card_limited:"
     }
    ],
    "targets": [
@@ -244,7 +244,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "'confirm_sensitive': 'יש שאלה אחת שחייבים לענות עליה כדי להמשיך (לגבי {field}).',",
+     "old": "'confirm_sensitive': 'יש שאלה אחת שחייבים לענות עליה כדי להמשיך.',",
      "new": "'confirm_sensitive': 'זה נושא רגיש ({field}), אז אני צריך אישור.',"
     }
    ],

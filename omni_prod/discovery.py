@@ -237,7 +237,7 @@ QUESTIONS: tuple[Question, ...] = (
              recommended='heebo', ask_if=lambda v: not fonts_by_platform(v)),
     Question('logo', 'logo', 'design', 'לוגו?', 'Logo?', 'אפשר להתחיל בלוגו טקסטואלי ולהחליף אחר כך.',
              'A text logo now can be replaced later.',
-             options=(_o('text', 'לוגו טקסטואלי עם שם המוצר', 'Text logo with the product name'), _o('none', 'בלי לוגו', 'No logo'),
+             options=(_o('text', 'שם העסק בכתב יפה, במקום לוגו', 'The business name in nice lettering, instead of a logo'), _o('none', 'בלי לוגו', 'No logo'),
                       _o('uploaded', 'הלוגו שהעליתם', 'The logo you uploaded'),
                       _o('later', 'יש לי לוגו — אעלה אחר כך', 'I have one — will upload later')), recommended='text'),
     # 77 (Michael 2026-11-11): a capability with no price never blocks silently. When the platform finds one before

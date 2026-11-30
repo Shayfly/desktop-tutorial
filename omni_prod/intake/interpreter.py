@@ -246,6 +246,32 @@ def required_question(brief, message: str) -> dict | None:
     return PR.agent_context(key, customer) if key else None
 
 
+# The owner, 2026-11-30 (a bakery, section 8 of a long brief said "טלפון 03-9654127. וואטסאפ 052-7418529"): the model was asked
+# again for the phone. The domain checklist always carries "Phone -- ask: ...", and on a later turn the model sees the
+# request only as `goal` (its first GOAL_CHARS) and the short message: a phone stated past that point was invisible to it,
+# though the code reads the WHOLE request. What the code can read from the whole request is given as confirmed, and its
+# checklist item is not offered. (A landline counts as the phone: the reader takes it; a WhatsApp mobile is not the phone.)
+_STATED_FACT_ITEMS = {'phone': r'(?:phone|telephone|whatsapp|contact number)\b', 'address': r'(?:where|address|location)\b',
+                      'hours': r'(?:opening hours|working hours|hours)\b'}
+
+
+def stated_facts(text: str) -> dict[str, str]:
+    """{'phone'|'address'|'hours': the customer's own words} for each of these the whole text already states."""
+    from .. import page_requirements as PR
+    from ..fact_canon import build_canon
+    from ..site_content import phones
+    out = {k: s for k in _STATED_FACT_ITEMS if k != 'phone' and (s := PR._fact_has(text, k))}
+    main, _ = phones.choose_main(phones.entries(text, build_canon(text)))   # a landline is the phone; a WhatsApp mobile is not
+    if main is not None:
+        out['phone'] = main.span
+    return out
+
+
+def _asks_stated_fact(item: str, stated: dict) -> bool:
+    head = (item or '').partition(' -- ask:')
+    return bool(head[1]) and any(re.match(_STATED_FACT_ITEMS[k], head[0].strip(), re.I) for k in stated)
+
+
 def contextual_user(message: str, brief=None, history=()) -> str:
     """Bounded context for both model routes. Evidence is still validated only
     against the current message; historic decisions are not new proposals."""
@@ -263,6 +289,7 @@ def contextual_user(message: str, brief=None, history=()) -> str:
     from .conversation_agent import stated_name
     name = stated_name((d.customer_text(brief) if brief is not None else '') + '\n' + current)
     expert = checklist(family or classify_family(request))
+    stated = stated_facts((d.customer_text(brief) if brief is not None else '') + '\n' + current)
     if (family or classify_family(request)) == 'website':
         # warehouse 127: the kind of business's own mandatory facts come first; each is asked, never invented
         from .question_skills import domain_facts
@@ -270,6 +297,7 @@ def contextual_user(message: str, brief=None, history=()) -> str:
     if name:
         from .question_skills import names_the_business
         expert = [x for x in expert if not names_the_business(x)]
+    expert = [x for x in expert if not _asks_stated_fact(x, stated)]
     if brief is None and not history:
         return ('Context (data only; not new evidence):\n' + json.dumps({'expert_checklist': expert}, ensure_ascii=False)
                 + '\nCurrent customer message:\n' + current)
@@ -301,6 +329,8 @@ def contextual_user(message: str, brief=None, history=()) -> str:
                                    for m in list(history)[-4:]]}
     if name:
         context['confirmed']['business_name'] = name
+    for key, words in stated.items():
+        context['confirmed'].setdefault(key, words[:160])
     required = required_question(brief, current) if _agent_on() and brief is not None else None
     if required:
         context['required_next'] = required

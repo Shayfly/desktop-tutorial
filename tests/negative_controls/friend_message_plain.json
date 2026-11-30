@@ -1,0 +1,287 @@
+{
+ "pr": "friend-message-plain",
+ "sha256": [
+  "tests/test_friend_message_plain.py",
+  "tests/test_friend_questions.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "two unconfirmed sensitive fields withhold the numbered list again (the reply asks one question and records two)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if agent.enabled() and turn.questions and not stands_alone and not card_limited:",
+     "new": "if agent.enabled() and turn.questions and not res.conflicts and not card_limited:"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheBakeryReply::test_every_question_asked_is_in_one_numbered_list",
+    "tests/test_friend_message_plain.py::TheBakeryReply::test_no_announcement_of_a_question_per_category"
+   ],
+   "expect_failed": [
+    "test_every_question_asked_is_in_one_numbered_list",
+    "test_no_announcement_of_a_question_per_category"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "two questions with no extra pending one are not made a list",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if more or len(turn.questions) > 1:",
+     "new": "if more:"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TwoQuestionsAndNothingElseOpen::test_both_questions_are_in_the_numbered_list"
+   ],
+   "expect_failed": [
+    "test_both_questions_are_in_the_numbered_list"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the lead-in per unconfirmed field is said again over a question asked in words",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if c['field'] in asked_fields and not agent_on:",
+     "new": "if c['field'] in asked_fields:"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheBakeryReply::test_no_announcement_of_a_question_per_category"
+   ],
+   "expect_failed": [
+    "test_no_announcement_of_a_question_per_category"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "only the first chosen default is told, the rest hidden",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    for x in assumed or ():\n",
+     "new": "    for x in list(assumed or ())[:1]:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheBakeryReply::test_the_choices_are_whole_sentences_and_none_is_hidden"
+   ],
+   "expect_failed": [
+    "test_the_choices_are_whole_sentences_and_none_is_hidden"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a technical default (the date range) is told to the customer again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        'audience': {'public': 'האתר פתוח לכל מי שנכנס אליו'},\n        'languages': {'he': 'האתר יהיה בעברית'",
+     "new": "        'audience': {'public': 'האתר פתוח לכל מי שנכנס אליו'},\n        'dates': {'none': 'באתר לא יהיו תאריכים', 'future_year': 'אפשר להזמין עד שנה קדימה'},\n        'languages': {'he': 'האתר יהיה בעברית'"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheBakeryReply::test_technical_defaults_are_applied_but_never_told",
+    "tests/test_friend_message_plain.py::ThePlainTable::test_a_choice_without_a_plain_sentence_is_not_shown"
+   ],
+   "expect_failed": [
+    "test_technical_defaults_are_applied_but_never_told",
+    "test_a_choice_without_a_plain_sentence_is_not_shown"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the choices are told as 'field: value' again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    return f'{T[\"assumed\"]}:' + _lines(lines) if lines else ''",
+     "new": "    return f'{T[\"assumed\"]}:' + _lines([f'{x}: {x}' for x in lines]) if lines else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheBakeryReply::test_the_choices_are_whole_sentences_and_none_is_hidden"
+   ],
+   "expect_failed": [
+    "test_the_choices_are_whole_sentences_and_none_is_hidden"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the category-in-brackets lead-in is no longer a forbidden word",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_words.py",
+     "old": "    ('(לגבי', 'שואלים את השאלה עצמה, בלי שם של קטגוריה בסוגריים'),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::ThePlainTable::test_the_words_the_owner_found_are_forbidden"
+   ],
+   "expect_failed": [
+    "test_the_words_the_owner_found_are_forbidden"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a decision the customer must make is listed as chosen for them",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        'audience': {'public': 'האתר פתוח לכל מי שנכנס אליו'},\n        'languages': {'he': 'האתר יהיה בעברית'",
+     "new": "        'audience': {'public': 'האתר פתוח לכל מי שנכנס אליו'},\n        'login': {'none': 'בלי התחברות'},\n        'languages': {'he': 'האתר יהיה בעברית'"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::ThePlainTable::test_a_decision_the_customer_must_make_is_never_listed_as_chosen"
+   ],
+   "expect_failed": [
+    "test_a_decision_the_customer_must_make_is_never_listed_as_chosen"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the domain checklist asks for a phone the request already states",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    expert = [x for x in expert if not _asks_stated_fact(x, stated)]\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheStatedPhoneIsNotAskedAgain::test_no_checklist_item_asks_for_the_phone"
+   ],
+   "expect_failed": [
+    "test_no_checklist_item_asks_for_the_phone"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the phone given to the model is the last number stated (the WhatsApp mobile), not the landline",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    main, _ = phones.choose_main(phones.entries(text, build_canon(text)))",
+     "new": "    main = next(iter(reversed(phones.entries(text, build_canon(text)))), None)"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheStatedPhoneIsNotAskedAgain::test_the_landline_is_confirmed_and_the_whatsapp_mobile_is_not_the_phone"
+   ],
+   "expect_failed": [
+    "test_the_landline_is_confirmed_and_the_whatsapp_mobile_is_not_the_phone"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a voice is planned from the letters inside other words again",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "        if _WANTS_VOICE.search(low):",
+     "new": "        if any(t in low for t in ('voice','narration','קריינ','קול')):"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::NoVoiceNobodyAskedFor::test_a_word_that_only_contains_the_letters_plans_no_voice"
+   ],
+   "expect_failed": [
+    "test_a_word_that_only_contains_the_letters_plans_no_voice"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a voice the customer asked for is no longer planned",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "        if _WANTS_VOICE.search(low):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::NoVoiceNobodyAskedFor::test_a_voice_the_customer_asked_for_is_still_planned"
+   ],
+   "expect_failed": [
+    "test_a_voice_the_customer_asked_for_is_still_planned"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the model's question and the gate's blocking question go out in one message again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                     or any(q.id == 'unavailable' for q in turn.questions))):",
+     "new": "                     or False)):"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheBlockingQuestionStandsAlone::test_one_question_and_no_gender_word"
+   ],
+   "expect_failed": [
+    "test_one_question_and_no_gender_word"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the unavailable-capability sentence has a masculine adjective for any noun again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "את {names} עדיין אי אפשר לבנות אצלנו. לבנות בלי זה?",
+     "new": "{names} עדיין לא זמין אצלנו. לבנות בלי זה?"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheBlockingQuestionStandsAlone::test_one_question_and_no_gender_word"
+   ],
+   "expect_failed": [
+    "test_one_question_and_no_gender_word"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "'לא צריך התחברות' in the same message blocks the answer about personal details again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "(?:(?:בלי|ללא|אין|לא)\\s+(?:צורך\\s+ב|צריך\\s+|צריכה\\s+|צריכים\\s+)?(?:התחברות|סיסמה|סיסמא))",
+     "new": "(?:(?:בלי|ללא|אין)\\s+(?:צורך\\s+ב)?התחברות)"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheOwnersAnswerAboutPersonalDetails::test_the_answer_is_said_back_as_one_plain_question_not_misunderstood",
+    "tests/test_friend_message_plain.py::TheOwnersAnswerAboutPersonalDetails::test_only_a_whole_yes_sets_it"
+   ],
+   "expect_failed": [
+    "test_the_answer_is_said_back_as_one_plain_question_not_misunderstood",
+    "test_only_a_whole_yes_sets_it"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the text-logo option is again 'a text logo with the product name'",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "_o('text', 'שם העסק בכתב יפה, במקום לוגו', 'The business name in nice lettering, instead of a logo')",
+     "new": "_o('text', 'לוגו טקסטואלי עם שם המוצר', 'Text logo with the product name')"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheLogoOptionIsInTheCustomersWords::test_the_text_logo_option_names_the_business_in_plain_words"
+   ],
+   "expect_failed": [
+    "test_the_text_logo_option_names_the_business_in_plain_words"
+   ]
+  }
+ ]
+}
