@@ -618,6 +618,30 @@
       "omni_prod/site_content/__init__.py": "e8151efec024895b35647149ac1246224b943feefde049639c527d0b48f50bc3",
       "omni_prod/worker_tasks.py": "0c4bb0bc674eab78a0bd66feddd7b043fd94e1c5e2bbdc2b89b1e8bf73ac58f0"
     }
+  },
+  {
+      "id": "repair-test-deadend-2026-11-30",
+      "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+      "to_digest": "969f8bfcf2920f2b849e8ec12396aff927edb02a9c65bc73986f61cf33b8e9d5",
+      "added": [],
+      "removed": [],
+      "changed": [
+          "omni_prod/autonomous_core.py",
+          "omni_prod/build_control.py",
+          "omni_prod/dependency_policy.py",
+          "omni_prod/remote_sandbox.py",
+          "omni_prod/round_preflight.py",
+          "omni_prod/sandbox_executor.py",
+          "omni_prod/test_edit_guard.py"
+      ],
+      "data_changed": [
+          "omni_prod/assets/app.js"
+      ],
+      "reason": "bld_c64120ec (the owner's bakery site, 2026-11-30): repair dead end. The test-edit guard may edit the literals of a for-loop tuple feeding asserts; a refused test edit is named (test_edit_refused) and gets one more round; every failing test is reported with its assertion and mapped to its own criterion; the progress log is plain Hebrew; the pre-flight names a module shadowing a standard module; GENERATION_CONSTRAINTS gains three test-writing rules (the prompt is what moves the digest).",
+      "author": "claude",
+      "reviewer": "shai",
+      "reviewed_at": "2026-11-30",
+      "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: a correct test fix was refused and reported as 'model changed nothing' in a production build; the change removes that dead end, with tests and 15 negative controls that prove a real weakening is still refused."
   }
  ]
 }
