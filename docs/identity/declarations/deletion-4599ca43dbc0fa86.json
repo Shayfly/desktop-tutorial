@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_browser_python.py",
+ "deleted_sha256": "9647941bce64fb5646f17102391d3269720620a8231a538f598c84fbbc54fe20",
+ "reason": "the job tests follow the four shards: steps of one shard fit the cap, the guard step condition names the shard, the controls test checks every spec runs once across shards (stronger).",
+ "pr": "claude/nc-shards-balance (#621)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: browser-python's 'Browser tests' (4 min) and 'Negative controls (browser)' (20 min) timed out on #620 on the private repository's 2-vCPU runners; the work is now sharded by measured seconds with step limits sized for 2 cores, every control still runs once."
+}
