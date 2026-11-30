@@ -1,0 +1,45 @@
+{
+ "pr": "confirmation-positive",
+ "sha256": [
+  "tests/test_confirmation_is_positive.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the confirmation of \"nothing is kept\" is the double negative of tonight again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "        'no': ('רק לוודא: האתר אנונימי לגמרי. המבקרים משתמשים בו, וכל פרט שלהם (שם, טלפון, מייל) נשאר אצלם. נכון? (כן / לא)',",
+     "new": "        'no': ('רק לוודא: האתר לא שומר שום פרטים של אנשים. נכון? (כן / לא)',"
+    }
+   ],
+   "targets": [
+    "tests/test_confirmation_is_positive.py"
+   ],
+   "expect_failed": [
+    "test_every_confirmation_in_both_languages_states_its_fact_without_a_negator",
+    "test_the_answers_of_tonight_never_loop_back_to_the_same_negative_sentence",
+    "test_the_conversation_says_the_fact_back_positively_and_sets_nothing_yet",
+    "test_the_fact_the_owner_meant_is_said_as_an_affirmation"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the sign-in confirmation says its fact with a negator again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "'none': ('רק לוודא: כל אחד פותח את האתר ומשתמש בו ישר, הכניסה פתוחה לכולם. נכון? (כן / לא)',",
+     "new": "'none': ('רק לוודא: לא צריך שום כניסה עם סיסמה. נכון? (כן / לא)',"
+    }
+   ],
+   "targets": [
+    "tests/test_confirmation_is_positive.py"
+   ],
+   "expect_failed": [
+    "test_every_confirmation_in_both_languages_states_its_fact_without_a_negator"
+   ]
+  }
+ ]
+}
