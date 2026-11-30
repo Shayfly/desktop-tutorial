@@ -513,12 +513,24 @@ PLAIN_CHOICE = {
 }
 
 
+# What the customer handed to us ("תחליטו אתם") about a decision that is theirs is still told, in a plain sentence: the choice is
+# never hidden from them. Only when they delegated it; a default nobody was asked about is not listed.
+PLAIN_DELEGATED = {
+    'he': {'personal_data': {'no': 'האתר לא ישמור פרטים של אנשים', 'yes': 'האתר ישמור פרטים של אנשים (שם, טלפון, מייל)'},
+           'login': {'none': 'אין צורך להתחבר לאתר', 'simple': 'צריך להתחבר לאתר עם סיסמה', 'roles': 'צריך להתחבר, ולכל אחד הרשאות אחרות'}},
+    'en': {'personal_data': {'no': 'the site will not keep details of people', 'yes': 'the site will keep details of people (name, phone, email)'},
+           'login': {'none': 'nobody needs to sign in', 'simple': 'people sign in with a password', 'roles': 'people sign in, with different rights'}},
+}
+
+
 def _chosen_lines(assumed, lang: str) -> list[str]:
     """Every default chosen for the customer that can be said in plain words, one sentence each, in the order chosen."""
     table = PLAIN_CHOICE['he' if lang == 'he' else 'en']
     out = []
     for x in assumed or ():
         sentence = (table.get(x['field']) or {}).get(x['value'])
+        if not sentence and x.get('source') == 'delegated':
+            sentence = (PLAIN_DELEGATED['he' if lang == 'he' else 'en'].get(x['field']) or {}).get(x['value'])
         if sentence and sentence not in out:
             out.append(sentence)
     return out
@@ -1661,7 +1673,8 @@ class ConversationSupervisor:
                                                      + list((gaps or {}).get('held_open') or ())))
         for name, value in ((gaps or {}).get('assumed_now') or {}).items():   # "don't know": the default, shown
             if not any(a['field'] == name for a in res.assumed):
-                res.assumed.append({'field': name, 'value': value, 'why': 'not known by the customer'})
+                res.assumed.append({'field': name, 'value': value, 'why': 'not known by the customer',
+                                    'source': (new_brief.fields.get(name) or {}).get('source', 'default')})
         if gap_q is not None:                    # asked now, so not also announced as "chosen for you" (the stored
             res.assumed = [a for a in res.assumed if a['field'] != gap_q.field]   # default stays until answered)
         held_open = set((gaps or {}).get('held_open') or ())   # held open: the catalog does not re-ask it either

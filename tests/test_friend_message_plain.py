@@ -141,6 +141,11 @@ class ThePlainTable(unittest.TestCase):
                                {'field': 'font', 'value': 'heebo'}, {'field': 'languages', 'value': 'he'}], 'he')
         self.assertEqual(got, ['האתר יהיה בעברית'])
 
+    def test_a_decision_the_customer_handed_over_is_told_in_a_plain_sentence(self):
+        got = S._chosen_lines([{'field': 'personal_data', 'value': 'no', 'source': 'delegated'},
+                               {'field': 'login', 'value': 'none', 'source': 'default'}], 'he')
+        self.assertEqual(got, ['האתר לא ישמור פרטים של אנשים'])
+
     def test_a_choice_without_a_plain_sentence_is_not_shown(self):
         self.assertEqual(S._chosen_block([{'field': 'dates', 'value': 'future_year'}], 'he', S._TXT['he']), '')
 

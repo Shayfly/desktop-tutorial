@@ -282,6 +282,25 @@
    "expect_failed": [
     "test_the_text_logo_option_names_the_business_in_plain_words"
    ]
+  },
+  {
+   "id": "NC17",
+   "what": "a decision the customer handed over ('תחליטו אתם') is hidden from them again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not sentence and x.get('source') == 'delegated':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::ThePlainTable::test_a_decision_the_customer_handed_over_is_told_in_a_plain_sentence",
+    "tests/test_visible_delegation.py::VisibleDelegationTests::test_explicit_delegation_clears_held_field_and_shows_default"
+   ],
+   "expect_failed": [
+    "test_a_decision_the_customer_handed_over_is_told_in_a_plain_sentence",
+    "test_explicit_delegation_clears_held_field_and_shows_default"
+   ]
   }
  ]
 }
