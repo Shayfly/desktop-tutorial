@@ -19,7 +19,8 @@
    ],
    "expect_failed": [
     "test_a_shard_runs_only_its_specs_and_together_they_run_all",
-    "test_every_spec_of_the_repository_is_in_exactly_one_shard"
+    "test_every_spec_of_the_repository_is_in_exactly_one_shard",
+    "test_the_planner_weighs_specs_by_measured_seconds_not_by_control_count"
    ]
   },
   {
@@ -93,12 +94,12 @@
   },
   {
    "id": "NC6",
-   "what": "CI runs three of the four shards (shard 4 dropped)",
+   "what": "CI runs four of the five shards (shard 5 dropped)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4]\n",
-     "new": "        shard: [1, 2, 3]  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5]\n",
+     "new": "        shard: [1, 2, 3, 4]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -114,8 +115,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4]\n",
-     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4]\n"
+     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5]\n",
+     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5]\n"
     }
    ],
    "targets": [
@@ -127,12 +128,12 @@
   },
   {
    "id": "NC8",
-   "what": "review 2026-11-26, finding 5: a matrix exclude drops shard 4",
+   "what": "review 2026-11-26, finding 5: a matrix exclude drops shard 5",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4]\n",
-     "new": "        shard: [1, 2, 3, 4]\n        exclude:\n          - shard: 4  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5]\n",
+     "new": "        shard: [1, 2, 3, 4, 5]\n        exclude:\n          - shard: 5  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -144,12 +145,12 @@
   },
   {
    "id": "NC9",
-   "what": "review 2026-11-26, finding 5: a condition on the controls step skips shard 4",
+   "what": "review 2026-11-26, finding 5: a condition on the controls step skips shard 5",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
      "old": "      - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)\n",
-     "new": "      - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)\n        if: matrix.shard != 4  # NEGATIVE CONTROL\n"
+     "new": "      - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)\n        if: matrix.shard != 5  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -178,7 +179,7 @@
   },
   {
    "id": "NC11",
-   "what": "shards are balanced by the number of controls again (the weights ignore the measured seconds): shard 2 of 4 takes 17.5 minutes",
+   "what": "shards are balanced by the number of controls again (the weights ignore the measured seconds): a shard of 800 s next to one of 30 s on the fixed example",
    "mutations": [
     {
      "file": "scripts/run_negative_controls.py",
@@ -187,11 +188,10 @@
     }
    ],
    "targets": [
-    "tests/test_negative_controls_parallel.py"
+    "tests/test_negative_controls_parallel.py::Shards::test_the_planner_weighs_specs_by_measured_seconds_not_by_control_count"
    ],
    "expect_failed": [
-    "test_every_spec_of_the_repository_is_in_exactly_one_shard",
-    "test_the_four_shards_of_ci_take_the_same_time_within_ten_percent"
+    "test_the_planner_weighs_specs_by_measured_seconds_not_by_control_count"
    ]
   },
   {

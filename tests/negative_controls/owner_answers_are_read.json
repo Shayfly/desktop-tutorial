@@ -24,7 +24,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "    if not hits and question.id in YES_NO_QUESTIONS and re.search(LEADING_NO, t, re.I):",
+     "old": "    if bare and not hits and question.id in YES_NO_QUESTIONS and re.search(LEADING_NO, t, re.I):",
      "new": "    if False:"
     }
    ],
@@ -59,7 +59,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "    if not hits and question.id in YES_NO_QUESTIONS and re.search(LEADING_NO, t, re.I):",
+     "old": "    if bare and not hits and question.id in YES_NO_QUESTIONS and re.search(LEADING_NO, t, re.I):",
      "new": "    if question.id in YES_NO_QUESTIONS and re.search(LEADING_NO, t, re.I):"
     }
    ],

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "d8e1dc7505e92bfe59d9bac0d8ea01a7d98b33f70db51e5ad125f0f8d689bf02",
+ "reason": "PR 615: five negative-control shards; see the note",
+ "pr": "615",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Decision of the coordinator for PR 615 (CI-only, no cost): the negative controls run in FIVE shards (v24-ci matrix 1..5, NC_SHARD x/5) because shards 1 and 2 timed out at 18 minutes three times with four, while main's own shards ran 7 to 18 minutes; the tests and controls that named four shards follow the workflow (the balance test reads the matrix; the controls drop the last shard of five), AGENTS.md law 5 names the five checks, and NC11 now fails by construction on a fixed example (one 30-second spec of 30 controls and four 400-second specs of one control) instead of depending on the live cost table"
+}

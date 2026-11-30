@@ -54,20 +54,20 @@ class TheModelReadsTheWholeMessage(unittest.TestCase):
                           r"max_length=(\d+)\)", source)
         self.assertIsNotNone(limit)
         self.assertEqual(I.MAX_MESSAGE_CHARS, int(limit.group(1)))
-        self.assertEqual(I.MAX_MESSAGE_CHARS, 8000)
+        self.assertEqual(I.MAX_MESSAGE_CHARS, 20000)
 
     def test_a_message_at_the_limit_reaches_the_model_whole(self):
-        message = ('אני רוצה אתר לסטודיו. ' * 400)[:I.MAX_MESSAGE_CHARS - 1] + 'ס'    # 8,000 characters, the last one ס
+        message = ('אני רוצה אתר לסטודיו. ' * 1000)[:19999] + 'ס'    # 20,000 characters, the last one ס
         g = Gateway()
         I.ModelInterpreter(g).interpret(message)
         self.assertTrue(g.seen['user'].endswith(message), g.seen['user'][-80:])
-        self.assertGreater(len(message), 4000)                    # the old bound would have cut it here
+        self.assertEqual(len(message), 20000)                    # the old bound would have cut it here
 
     def test_a_longer_message_from_an_internal_caller_is_noted_and_logged(self):
         with self.assertLogs('omni_prod.intake.interpreter', 'WARNING') as logs:
             out = I.ModelInterpreter(Gateway()).interpret('א' * (I.MAX_MESSAGE_CHARS + 50))
         self.assertTrue(any('INTAKE_MESSAGE_CUT' in line for line in logs.output))
-        self.assertTrue(any('message cut to its first 8000 of 8050 characters' in n for n in out.dropped), out.dropped)
+        self.assertTrue(any('message cut to its first 20000 of 20050 characters' in n for n in out.dropped), out.dropped)
 
 
 class TheModelsOutput(unittest.TestCase):

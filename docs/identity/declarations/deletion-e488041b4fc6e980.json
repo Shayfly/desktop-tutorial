@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "bd4b1738cf8c73ab97f555a7ef7bb76fada2c52863a9260c0c704a5aaac35bd8",
+ "reason": "Owner 2026-11-29 (big spec): the conversation message field max_length 8000 -> 20000 (held equal to the interpreter's by tests/test_silent_cuts.py).",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

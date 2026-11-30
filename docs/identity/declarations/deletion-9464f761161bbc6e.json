@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/conversation_agent_sonnet.json",
+ "deleted_sha256": "2399f401c25df421cb29e169000a490ac370b6fd06244a1f96b7c1babc6bee2f",
+ "reason": "Owner decision 2026-11-29: NC1-NC3, NC13 and NC14 expected test names that were renamed with the model change, and NC13/NC14 mutate the new model list; NC15 (revert to flash-lite first) is added. All 15 controls pass.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}
