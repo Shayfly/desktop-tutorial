@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/nc_spec_costs.json",
+ "deleted_sha256": "5e15da064448e0d28a60f8a6c765ac818e3edd695004fe39308d0831fb057df6",
+ "reason": "PR 615 CI: see the signature note",
+ "pr": "615",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. The table of measured seconds per negative-control spec is replaced by the one measured from the real CI run 46356631657 of this PR (shards of 17.5, 11.9, 12.3 and 18.5 minutes: the old table was stale, and one shard hit the 18-minute limit); the planner now gives four shards of 901 to 902 s each; nc-shards NC11 keeps catching the mutation (count-weighted shards) through the test that really guards the balance, test_the_four_shards_of_ci_take_the_same_time_within_ten_percent, while the other test it used to fail with only fails when the imbalance is larger than the biggest spec weight (now 513 s, evidence_runs)"
+}
