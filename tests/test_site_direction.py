@@ -47,7 +47,7 @@ def cases() -> dict[str, str]:
             "'כחול כהה, לבן'; font 'Heebo', system-ui, sans-serif (load it from Google Fonts with a system "
             "fallback); define these as CSS custom properties.\n", ''),
         'phone_not_one': _with_request('טלפון נוסף: 04-8123456.'),
-        'icon_image': _with_request('אני רוצה גם לוגו למשרד.'),
+        'logo_request': _with_request('אני רוצה גם לוגו למשרד.'),
         'several_pictures': _with_request('אני רוצה 3 תמונות של המשרד.'),
         'not_content_only': PROMPT.replace('Product kind: CONTENT-ONLY website', 'Product kind: web app'),
         # other trades through the same brief: another palette, another art direction, another font pair

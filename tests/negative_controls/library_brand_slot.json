@@ -21,7 +21,7 @@
     "test_an_uploaded_logo_a_logo_request_and_a_generated_icon_take_the_route",
     "test_the_page_with_a_logo_passes_every_gate_that_judges_a_page",
     "test_the_real_logo_check_accepts_the_page_after_the_real_transform",
-    "test_the_uploaded_logo_is_the_headers_first_element_with_the_name_as_alt"
+    "test_the_uploaded_logo_is_the_headers_first_element_decorative_beside_the_name"
    ]
   },
   {
@@ -60,7 +60,7 @@
    ],
    "expect_failed": [
     "test_the_real_logo_check_accepts_the_page_after_the_real_transform",
-    "test_the_uploaded_logo_is_the_headers_first_element_with_the_name_as_alt",
+    "test_the_uploaded_logo_is_the_headers_first_element_decorative_beside_the_name",
     "test_the_uploaded_logo_wins_over_a_generated_icon"
    ]
   },
@@ -97,7 +97,7 @@
    "expect_failed": [
     "test_a_generated_icon_from_the_asset_plan_is_the_same_slot",
     "test_the_real_logo_check_accepts_the_page_after_the_real_transform",
-    "test_the_uploaded_logo_is_the_headers_first_element_with_the_name_as_alt"
+    "test_the_uploaded_logo_is_the_headers_first_element_decorative_beside_the_name"
    ]
   },
   {
@@ -114,7 +114,7 @@
     "tests/test_library_brand_slot.py"
    ],
    "expect_failed": [
-    "test_the_uploaded_logo_is_the_headers_first_element_with_the_name_as_alt",
+    "test_the_uploaded_logo_is_the_headers_first_element_decorative_beside_the_name",
     "test_a_generated_icon_from_the_asset_plan_is_the_same_slot",
     "test_the_real_logo_check_accepts_the_page_after_the_real_transform"
    ]

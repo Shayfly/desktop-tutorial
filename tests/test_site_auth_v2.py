@@ -36,7 +36,10 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # the platform's visually-hidden rule (omni_prod/offscreen.py).
 # 2026-11-30 (repair-test-deadend, declared in docs/identity/allowed-identity-changes.json, signed under the owner's
 # standing approval): GENERATION_CONSTRAINTS gains three test-writing rules; the repair-loop code around it changed.
-BASELINE_DIGEST = '969f8bfcf2920f2b849e8ec12396aff927edb02a9c65bc73986f61cf33b8e9d5'
+# 2026-11-30 (library-for-all-business-sites, declared in docs/identity/allowed-identity-changes.json, prepared; the
+# owner's signature is pending): skill.visual_design's guidance (omni_prod/skills_runtime.py) first asks the model
+# whether it builds an app or a business site, and gives the business site its own rules. The only text that moved.
+BASELINE_DIGEST = '6d58b0579a32bd1cda4e8b3e5bb030958745fdff012eed0d70d8c217eae8e561'
 
 
 def _digest(flag: str) -> str:

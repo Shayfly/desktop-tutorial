@@ -1914,6 +1914,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     evidence['click_flow'] = click_flow_report(engine)        # warehouse 148: the mode, and each promised action's result
     from .a4 import report as asset_plan_report
     evidence['asset_plan'] = asset_plan_report(engine)        # A4: which image is where, and the placement check
+    dropped_icons = getattr(getattr(engine, 'core', engine), 'generated_icons_dropped', None)
+    if dropped_icons:
+        evidence['generated_icons_dropped'] = dropped_icons   # an uploaded logo won over a generated icon (said, not silent)
     from .web_rendition import report as image_weight_report
     evidence['image_weight'] = image_weight_report(engine)    # every image: both digests, bytes, format, size, similarity
     target = BuildStatus.READY if ready else BuildStatus.FAILED

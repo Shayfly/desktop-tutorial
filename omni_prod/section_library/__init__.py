@@ -233,15 +233,18 @@ def _art(name: str | None) -> str:
             f'stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">{ARTS[name]}</svg>')
 
 
-def img(image: dict, *, eager: bool = False, cls: str = '') -> str:
+def img(image: dict, *, eager: bool = False, cls: str = '', decorative: bool = False,
+        priority: bool = True) -> str:
     """A customer image: src, alt (required, said, never empty for content), optional width/height. The first screen's
     image loads eagerly with high priority; every other image is lazy (perf gates)."""
-    if not image.get('alt'):
+    if not image.get('alt') and not decorative:
         raise ValueError(f"an image without alt text: {image.get('src')!r}")
+    alt = '' if decorative else image['alt']      # decorative: the business name is written next to it (header brand)
     size = ''.join(f' {k}="{int(image[k])}"' for k in ('width', 'height') if image.get(k))
-    load = ' loading="eager" fetchpriority="high"' if eager else ' loading="lazy"'
+    load = (' loading="eager"' + (' fetchpriority="high"' if priority else '')) if eager else ' loading="lazy"'
     klass = f' class="{ea(cls)}"' if cls else ''
-    return f'<img{klass} src="{ea(image["src"])}" alt="{ea(image["alt"])}"{size}{load} decoding="async">'
+    hidden = ' aria-hidden="true"' if decorative else ''      # alt="" is accepted by the a11y gate only when marked so
+    return f'<img{klass} src="{ea(image["src"])}" alt="{ea(alt)}"{hidden}{size}{load} decoding="async">'
 
 
 def tel(phone: str) -> str:
@@ -297,7 +300,8 @@ def header(c: dict, rendered: list[str]) -> str:
             if items else '')
     logo = c.get('brand_image')      # the brand slot: an uploaded logo or a generated icon, before the name
     if logo:
-        brand = (f'<a class="brand brand--logo" href="#top">{img(logo, eager=True, cls="brand-logo")}'
+        brand = (f'<a class="brand brand--logo" href="#top">{img(logo, eager=True, cls="brand-logo", decorative=not logo.get('alt'),
+                                 priority=False)}'
                  f'<span class="brand-text"><b>{e(c["name"])}</b>{tagline}</span></a>')
     else:
         brand = f'<a class="brand" href="#top"><b>{e(c["name"])}</b>{tagline}</a>'
@@ -326,7 +330,7 @@ def hero(c: dict, tone: str, direction: str, merge_stats: bool = False) -> str:
     facts = ''.join(f'<div><dt>{e(f[0])}</dt><dd>' + (f'<a href="{ea(f[2])}">{e(f[1])}</a>' if len(f) > 2 else _val(f[1]))
                     + '</dd></div>' for f in h.get('panel_facts', ()))
     art = h.get('art', DEFAULT_ART[direction])
-    visual = img(h['image'], eager=True, cls='panel-photo') if h.get('image') else _art(None if art == 'none' else art)
+    visual = img(h['image'], eager=not c.get('brand_image'), cls='panel-photo') if h.get('image') else _art(None if art == 'none' else art)
     figure = (f'<p class="panel-figure">{e(h["panel_figure"])}</p><p class="panel-caption">{e(h.get("panel_caption", ""))}</p>'
               if h.get('panel_figure') else '')
     if merge_stats:
@@ -804,8 +808,9 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     special = {'hero': lambda: hero(c, '', direction, merge), 'about': lambda: about(c, tone.get('about', ''), kept),
                **{k: (lambda k=k: outline_block(k, tone.get(k, ''), c[k])) for k in outlined if k in rendered}}
     body = ''.join(special[k]() if k in special else fns[k](c, tone.get(k, '')) for k in rendered)
-    if not c['hero'].get('image'):
-        # no hero photo: the page's first image is still the first one the browser meets -- it is not deferred
+    if not c['hero'].get('image') and not c.get('brand_image'):
+        # no hero photo and no brand image: the page's first image is the first one the browser meets -- not deferred.
+        # With a brand image in the header THAT is the first image (eager); G4 allows one, every later one is lazy.
         body = body.replace(' loading="lazy"', ' loading="eager"', 1)
     script, locked = page_fonts(contract)
     if locked is not None:

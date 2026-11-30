@@ -368,6 +368,24 @@ class GeneratedImagesExecutor:
         return ExecutionReport(False, tuple(report.failures) + tuple(problems), report.build_log)
 
 
+def _without_icon_when_logo_uploaded(engine, prompt: str, images: list) -> list:
+    """The customer's uploaded logo is the brand image (it wins over a generated icon). A generated icon is dropped from
+    the build -- the page would otherwise be asked for two brand images, and the checker would fail the one the page
+    does not show -- and the drop is loud: a warning in the log and `core.generated_icons_dropped` in the evidence."""
+    from .uploaded_assets import _BINDING
+    if not _BINDING.search(prompt or ''):
+        return images
+    icons = [i for i in images if _kind(i.purpose) == 'icon']
+    if not icons:
+        return images
+    dropped = [{'marker': i.marker, 'requirement_id': i.requirement_id, 'purpose': i.purpose, 'sha256': i.sha256,
+                'why': 'the customer uploaded a logo, which is the header brand image and wins over a generated icon'}
+               for i in icons]
+    _LOG.warning('GENERATED_ICON_DROPPED_UPLOADED_LOGO count=%s markers=%s', len(dropped), [d['marker'] for d in dropped])
+    getattr(engine, 'core', engine).generated_icons_dropped = dropped
+    return [i for i in images if i not in icons]
+
+
 def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=None) -> str:
     """Bind the plan's verified images into the build. Returns the prompt the engine builds from (unchanged when
     the plan asked for no image).
@@ -376,6 +394,9 @@ def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=N
     the customer asked for (image_match.verify) -- BEFORE any code is generated, so a wrong picture costs one vision
     call, not a build. A mismatch, or a check that cannot run, raises image_match.ImageDoesNotMatch."""
     images = collect(plan=plan, evidence=evidence, store=store, prompt=prompt)
+    if not images:
+        return prompt
+    images = _without_icon_when_logo_uploaded(engine, prompt, images)
     if not images:
         return prompt
     if vision is not None:

@@ -1,7 +1,7 @@
 {
- "captured_from": "origin/main bc7077e (with #551 colour_roles), before the extraction | route stage 1 (2026-11-28): phone_not_one and no_design_contract cases re-captured | 2026-11-30: icon_image case re-captured (a logo or icon is the header's brand slot, no longer a legacy reason)",
+ "captured_from": "origin/main bc7077e (with #551 colour_roles), before the extraction | route stage 1 (2026-11-28): phone_not_one and no_design_contract cases re-captured | 2026-11-30: the icon_image case, now named logo_request, re-captured (a logo or icon is the header's brand slot, no longer a legacy reason)",
  "routes": {
-  "icon_image": {
+  "logo_request": {
    "canon_hash": "ab497057924373f4",
    "category": "lawyers",
    "category_found": "named",
@@ -471,5 +471,5 @@
    "windows": []
   }
  },
- "sha256": "7aa88d91fe50a7ac492e6404a8bac8b71ada6bb26af0f1d0f9c013789c2aa873"
+ "sha256": "f13a9b7c551bfb8fd112f526f679adfd0b2c30312ebeed4c133f11c68e740f4b"
 }

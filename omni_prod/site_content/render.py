@@ -137,7 +137,7 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
                'direction': direction, 'phone': sheet.phone}
     brand = sheet.images.get('icon')
     if brand:       # the header's brand slot: the customer's logo or the generated icon
-        c['brand_image'] = {**brand, 'alt': brand.get('alt') or f'לוגו {name}'}
+        c['brand_image'] = dict(brand)       # an empty alt (the uploaded logo) is decorative: the name is beside it
     if legal:
         c['legal_href'] = LEGAL.HREF
     for key in ('whatsapp', 'email', 'address'):

@@ -29,7 +29,7 @@ PNG = (b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08
 import hashlib  # noqa: E402
 DIGEST = hashlib.sha256(PNG).hexdigest()
 LOGO_LINE = f'Uploaded logo attachment: att_{"a" * 32}; sha256={DIGEST}.'
-ICON_SLOT = [{'place': 'icon', 'source': 'generated', 'index': 1, 'marker': '148ai-asset://generated/1',
+ICON_SLOT = [{'place': 'icon', 'source': 'generated', 'index': 1, 'marker': '148ai-asset://image/1',
               'alt': 'סמל המשרד', 'sha256': 'x', 'bytes': 10, 'why': 'a generated icon belongs in the header'}]
 
 
@@ -61,17 +61,17 @@ class TheLogoOrIconKeepsTheBuildOnTheLibraryRoute(unittest.TestCase):
                 route = SC.decide(prompt, OWNER, year='2026')
                 self.assertEqual((route.route, route.reason), ('section_library', 'all preconditions hold'))
 
-    def test_the_uploaded_logo_is_the_headers_first_element_with_the_name_as_alt(self):
+    def test_the_uploaded_logo_is_the_headers_first_element_decorative_beside_the_name(self):
         sheet, html, _ = page(PROMPT + '\n' + LOGO_LINE)
         head = header_of(html)
         self.assertRegex(head, r'<a class="brand brand--logo" href="#top"><img class="brand-logo" '
-                               r'src="148ai-asset://logo" alt="לוגו [^"]+" loading="eager"')
+                               r'src="148ai-asset://logo" alt="" aria-hidden="true" loading="eager" decoding="async">')
         self.assertIn('<b>כהן ושות׳</b>', head)
 
     def test_a_generated_icon_from_the_asset_plan_is_the_same_slot(self):
         _, html, _ = page(with_request('אני רוצה לוגו למשרד.'), asset_plan=ICON_SLOT,
-                          images=[mock.Mock(marker='148ai-asset://generated/1', width=256, height=256)])
-        self.assertIn('<img class="brand-logo" src="148ai-asset://generated/1" alt="סמל המשרד" width="256" '
+                          images=[mock.Mock(marker='148ai-asset://image/1', width=256, height=256)])
+        self.assertIn('<img class="brand-logo" src="148ai-asset://image/1" alt="סמל המשרד" width="256" '
                       'height="256" loading="eager"', header_of(html))
 
     def test_the_uploaded_logo_wins_over_a_generated_icon(self):

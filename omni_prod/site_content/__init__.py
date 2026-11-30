@@ -389,6 +389,13 @@ def report(engine) -> dict | None:
     out = route.to_dict()
     if route.route == ROUTE:
         from .render import RENDERER_VERSION
+        # 2026-11-30: a logo or icon word no longer sends the build to legacy, so the customer's own word is recorded
+        # here (a "mascot" or a "favicon" the page does not draw is then visible, never silent)
+        from ..media_pipeline import _ICON_TERMS
+        from . import facts as Fx
+        said = ' '.join(Fx.request_text(route.prompt).split()).lower()
+        placed = ((getattr(getattr(core, 'site_sheet', None), 'images', None) or {}).get('icon') or {}).get('src')
+        out['brand_request'] = {'words': [t for t in _ICON_TERMS if t in said], 'header_image': placed}
         repairer = getattr(core, 'repairer', None)
         out.update(renderer=RENDERER_VERSION, headings=f'the display face of font pair {route.font_pair} (warehouse 126)',
                    **{k: v for k, v in (getattr(core, 'site_report', None) or {}).items()},
