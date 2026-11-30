@@ -15,3 +15,34 @@ def _on(name: str) -> bool:
 
 
 SITE_AUTH_V2: bool = _on('OMNI_SITE_AUTH_V2')
+
+
+# ---- output rollout (the owner, 2026-11-27; plan S9.2) ---------------------------------------------------------------
+# One question per output type: may THIS account have it? OMNI_OUTPUT_<TYPE> = off | owner | all. A type whose profile
+# exists but whose rollout excludes the account gets today's "not yet" sentence from the A0 router
+# (omni_prod/output_profile). Only `game` has a rollout. Sites and web apps have none and no variable: they are always
+# through, their behaviour is byte for byte what it was, and asking for their rollout raises (a documented variable that
+# nothing reads would accept `OMNI_OUTPUT_WEBSITE=bogus` silently, F3 of the pre-merge review 2026-11-28). Any other value of
+# OMNI_OUTPUT_GAME raises -- a mistyped rollout is never read as `off` or as `all` (CLAUDE.md section 3).
+OUTPUT_ROLLOUTS = ('off', 'owner', 'all')
+_OUTPUT_DEFAULT = {'game': 'off'}
+
+
+def output_rollout_mode(kind: str) -> str:
+    """The validated mode (off | owner | all) of one output type's rollout; any other value raises."""
+    if kind not in _OUTPUT_DEFAULT:
+        raise ValueError(f'no output rollout is defined for {kind!r}; defined: {sorted(_OUTPUT_DEFAULT)}')
+    mode = (os.getenv(f'OMNI_OUTPUT_{kind.upper()}') or _OUTPUT_DEFAULT[kind]).strip().lower()
+    if mode not in OUTPUT_ROLLOUTS:
+        raise ValueError(f'OMNI_OUTPUT_{kind.upper()} must be one of {list(OUTPUT_ROLLOUTS)}, not {mode!r}')
+    return mode
+
+
+def output_rollout(kind: str, account_id=None) -> bool:
+    mode = output_rollout_mode(kind)
+    if mode == 'all':
+        return True
+    if mode == 'owner':
+        from .pricing import m5_founder_account       # the owner's own account (OMNI_FOUNDER_ACCOUNT_IDS); no one else
+        return m5_founder_account(account_id)
+    return False

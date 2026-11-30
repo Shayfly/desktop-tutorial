@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/typography_126_129.json",
+ "deleted_sha256": "d3e15dc05e9d48ddd799f844f5249a227ff5751d3e7b96e405d1f88e4bc8c6ff",
+ "reason": "warehouse 141: the two expect_failed lists of NC4 and NC5 gain the late-layout font test (it fails under the same mutations); the removed lines are the old last list entries, re-added with a trailing comma.",
+ "pr": "wave1-b-test-stability",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it makes the browser test follow the repo's own convention (skip in non-browser shards, failed on any skip in browser-python) and keeps the control specs exact, so red PRs unblock without hiding a browser failure."
+}

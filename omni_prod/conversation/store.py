@@ -18,6 +18,27 @@ from decimal import Decimal
 REQUIRED_TABLES = ('intake_messages', 'execution_plans', 'provider_health')
 
 
+# A stored message is the customer's whole message (interpreter.MAX_MESSAGE_CHARS, held equal by tests/test_big_spec_handoff.py).
+# It was cut to 8,000 characters here, silently, so a longer brief was stored cut and then carried a second time, whole,
+# into the request (supervisor._request_text) -- found 2026-11-29 by the hand-off test.
+MESSAGE_CONTENT_MAX = 20000
+# What the PostgreSQL column takes: CHECK (length(content) <= 20000), migration 053 (approved by the owner 2026-11-29; it
+# replaced the 8,000 of migration 036). tests/test_big_spec_handoff.py holds this equal to the CHECK of the newest migration.
+# A longer customer message is refused in words (supervisor._turn); a longer one that reaches add_message raises
+# MessageTooLong -- it is never cut.
+DB_CONTENT_MAX = 20000
+
+
+class MessageTooLong(ValueError):
+    """A message longer than the store keeps whole. Stores refuse it; they do not cut it."""
+
+
+def _whole(content, limit):
+    if len(content) > limit:
+        raise MessageTooLong(f'message of {len(content)} characters exceeds the {limit} the store keeps')
+    return content
+
+
 class StorageNotReady(RuntimeError):
     """The database does not have the conversation tables (migration 036)."""
 
@@ -48,6 +69,8 @@ def _gate_suffix(plan) -> str:
 
 
 class MemoryConversationStore:
+    max_message_chars = MESSAGE_CONTENT_MAX
+
     def __init__(self):
         self.messages: list[dict] = []
         self.plans: dict[tuple[str, str], dict] = {}
@@ -59,7 +82,7 @@ class MemoryConversationStore:
             if request_key and m['project_id'] == project_id and m['request_key'] == request_key and m['role'] == role:
                 return m
         row = {'id': len(self.messages) + 1, 'project_id': project_id, 'account_id': account_id, 'role': role,
-               'content': content[:8000], 'brief_revision': brief_revision, 'interpretation': interpretation or {},
+               'content': _whole(content, MESSAGE_CONTENT_MAX), 'brief_revision': brief_revision, 'interpretation': interpretation or {},
                'interpreter': interpreter, 'cost_usd': None if cost_usd is None else str(cost_usd),
                'request_key': request_key, 'created_at': time.time(), 'cost_state': cost_state,
                'reservation_id': reservation_id}
@@ -101,6 +124,8 @@ class MemoryConversationStore:
 
 
 class PostgresConversationStore:
+    max_message_chars = DB_CONTENT_MAX
+
     def __init__(self, pool):
         self.pool = pool
 
@@ -117,6 +142,7 @@ class PostgresConversationStore:
         # The reservation columns (migration 037) are written only for paid turns, which
         # cannot happen without 037; deterministic turns stay compatible with a 036 schema.
         # conn: write inside the caller's open transaction (project creation writes its flow mark that way).
+        _whole(content, self.max_message_chars)        # refused before any connection is taken; never cut
         extra_cols, extra_vals = '', ()
         if cost_state is not None or reservation_id is not None:
             extra_cols, extra_vals = ', cost_state, reservation_id', (cost_state, reservation_id)
@@ -136,7 +162,7 @@ class PostgresConversationStore:
             f'interpreter, cost_usd, request_key{extra_cols}) VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s'
             f'{", %s, %s" if extra_cols else ""}) '
             f'ON CONFLICT (project_id, request_key, role) WHERE request_key IS NOT NULL DO NOTHING RETURNING {self._MSG}',
-            (project_id, account_id, role, content[:8000], brief_revision, json.dumps(interpretation or {}, default=str),
+            (project_id, account_id, role, content, brief_revision, json.dumps(interpretation or {}, default=str),
              interpreter, cost_usd, request_key) + extra_vals).fetchone()
         if r is None:
             r = conn.execute(f'SELECT {self._MSG} FROM intake_messages WHERE project_id = %s AND request_key = %s AND role = %s',

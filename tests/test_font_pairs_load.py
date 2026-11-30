@@ -25,9 +25,26 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = json.loads((ROOT / 'tests' / 'fixtures' / 'site_content_bld_b0eb47a5.json').read_text(encoding='utf-8'))
 PROMPT = FIXTURE['prompt']
 
+# Warehouse 141 (2026-11-29). The first version waited `document.fonts.ready`, slept 50 ms and read `document.fonts`. A face
+# is only requested once the browser has laid out text that uses it, and `fonts.ready` resolves at once when nothing is
+# requested yet, so on a loaded machine (layout late by more than 50 ms) the read ran before the request and saw
+# status 'unloaded': a wall-clock guess decided the result. Now no time is guessed: every (style, weight, family) the
+# page's text actually uses is requested by name with the letters set in it (`document.fonts.load`, the standard way to
+# ask for exactly those faces, wherever layout is), the call is awaited, and a failed request throws, naming the face.
 FACES_JS = '''async () => {
-  await document.fonts.ready;
-  await new Promise(r => setTimeout(r, 50));
+  const wanted = new Map();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.nodeValue.trim();
+    if (!text || !node.parentElement) continue;
+    const cs = getComputedStyle(node.parentElement);
+    const font = cs.fontStyle + ' ' + cs.fontWeight + ' 16px ' + cs.fontFamily;
+    wanted.set(font, (wanted.get(font) || '') + text);
+  }
+  const keys = Array.from(wanted.keys());
+  const settled = await Promise.allSettled(keys.map(k => document.fonts.load(k, Array.from(new Set(wanted.get(k))).join(''))));
+  const refused = keys.filter((k, i) => settled[i].status === 'rejected');
+  if (refused.length) throw new Error('the browser could not load: ' + refused.join(' | '));
   await document.fonts.ready;
   return Array.from(document.fonts).map(f => ({family: f.family.replace(/^["']|["']$/g, ''), weight: String(f.weight),
                                               status: f.status, range: f.unicodeRange}));
@@ -129,6 +146,38 @@ class EveryPairLoads(unittest.TestCase):
         self.assertGreater(len(faces), 0, 'no font face reached the page: fonts.googleapis.com could not be reached')
         self.assertEqual(missing(faces, [(p['display']['family'], int(used['h1'][1]))], used['h1'][2])
                          + missing(faces, [(p['body']['family'], int(used['p'][1]))], used['p'][2]), [])
+
+
+class LayoutArrivesLate(unittest.TestCase):
+    """Warehouse 141: the faces are read after the browser was asked for them, not after a guessed wait.
+
+    The sample text is hidden (display: none, so the browser requests nothing) and shown 300 ms later: layout that
+    arrives late, as it does on a loaded machine, made deterministic. A read after a short wait sees 'unloaded'."""
+
+    def test_a_face_whose_text_is_laid_out_late_is_still_loaded_when_read(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:  # pragma: no cover
+            # The repo's convention for browser tests: the non-browser shards have no Chromium and skip; the browser-python
+            # job runs this file and FAILS on any skip ("No test may be skipped"), so a missing browser cannot pass there.
+            self.skipTest('playwright is required to load the fonts')
+        p = T.pairs('hebrew')[0]
+        doc, wanted, sample = sample_page(p)
+        doc = doc.replace('<body>', '<body><div id="late" style="display:none">', 1).replace(
+            '</body>', '</div><script>setTimeout(() => { document.getElementById("late").style.display = "block"; }, 300);</script></body>')
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.set_default_timeout(30_000)
+                page.set_content(doc, wait_until='load')
+                self.assertEqual(page.evaluate('() => Array.from(document.fonts).filter(f => f.status === "loaded").length'), 0,
+                                 'the page must not have requested a face yet: the premise of this test is gone')
+                faces = page.evaluate(FACES_JS)
+            finally:
+                browser.close()
+        self.assertGreater(len(faces), 0, 'no font face reached the page: fonts.googleapis.com could not be reached')
+        self.assertEqual(missing(faces, wanted, sample), [])
 
 
 if __name__ == '__main__':

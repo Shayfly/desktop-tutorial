@@ -2134,6 +2134,45 @@ ON CONFLICT (name) DO NOTHING;
 
 -- END SOURCE 051_published_sites.sql
 
+-- BEGIN SOURCE 052_preview_build_queue.sql
+-- 052: the build queue of a Preview, in a table (warehouse 82; the owner 2026-11-29, "מאשר לפי ההמלצות שלך").
+-- A Preview has no Redis (OMNI_REDIS_URL is Production-only). Its builds now wait in this table, inside the preview's own
+-- database branch, and a worker (omni_prod/preview_queue_worker.py) claims them with FOR UPDATE SKIP LOCKED and a lease.
+-- One row per build (PRIMARY KEY build_id: a second enqueue is a no-op). A claim expires, so a worker that dies hands the
+-- row to the next one; `attempts` bounds the retries. Production never writes it: the API enqueues here only on
+-- VERCEL_ENV=preview with OMNI_PREVIEW_TABLE_QUEUE=on and no Redis.
+-- A migration: runs with the owner's approval (CLAUDE.md section 5). Rollback: infra/postgres/rollback/052_preview_build_queue.down.sql.
+CREATE TABLE IF NOT EXISTS preview_build_queue (
+    build_id         TEXT        PRIMARY KEY REFERENCES build_requests (build_id),
+    enqueued_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    claimed_by       TEXT,
+    claim_expires_at TIMESTAMPTZ,
+    attempts         INTEGER     NOT NULL DEFAULT 0,
+    finished_at      TIMESTAMPTZ,
+    CONSTRAINT preview_build_queue_claim_pair CHECK ((claimed_by IS NULL) = (claim_expires_at IS NULL)),
+    CONSTRAINT preview_build_queue_attempts CHECK (attempts >= 0)
+);
+CREATE INDEX IF NOT EXISTS preview_build_queue_open ON preview_build_queue (enqueued_at) WHERE finished_at IS NULL;
+
+-- END SOURCE 052_preview_build_queue.sql
+
+-- BEGIN SOURCE 053_intake_message_20000.sql
+-- 053: an intake message may be 20,000 characters (the owner, 2026-11-29, "יש אישור"; PR 614).
+-- The conversation takes a customer's whole message up to 20,000 characters (interpreter.MAX_MESSAGE_CHARS, the owner's
+-- "אני צריך מודל שיודע לקחת גם מפרט גדול"), but intake_messages.content carried CHECK (length(content) <= 8000) from 036,
+-- so the PostgreSQL store refused a longer brief in words (store.DB_CONTENT_MAX). This replaces that CHECK with 20000.
+-- The constraint is the unnamed column CHECK of 036; PostgreSQL named it intake_messages_content_check (a table CHECK on one
+-- column is named <table>_<column>_check). Dropped and recreated under the same name, in this one transaction.
+-- It only WIDENS: every row that satisfied <= 8000 satisfies <= 20000, so no row is read for its content, changed or deleted.
+-- Idempotent: DROP ... IF EXISTS, then ADD; a second run drops and re-adds the same constraint.
+-- A migration: runs only with the owner's explicit approval, given on the PR before merge (CLAUDE.md section 5) -- and it
+-- must be applied in production before the release that raises store.DB_CONTENT_MAX takes effect.
+-- Rollback: infra/postgres/rollback/053_intake_message_20000.down.sql (by hand, owner's approval).
+ALTER TABLE intake_messages DROP CONSTRAINT IF EXISTS intake_messages_content_check;
+ALTER TABLE intake_messages ADD CONSTRAINT intake_messages_content_check CHECK (length(content) <= 20000);
+
+-- END SOURCE 053_intake_message_20000.sql
+
 -- Record exact original migration checksums for the normal migration runner.
 INSERT INTO schema_migrations(version, name, sha256)
 VALUES (1, 'control_plane', encode(sha256(convert_to($source_001$CREATE TABLE IF NOT EXISTS build_jobs (
@@ -4205,6 +4244,43 @@ INSERT INTO site_reserved_names (name, kind) VALUES
     ('l48ai', 'contains'), ('i48ai', 'contains'), ('one48ai', 'contains')
 ON CONFLICT (name) DO NOTHING;
 $source_051$, 'UTF8')), 'hex'));
+
+INSERT INTO schema_migrations(version, name, sha256)
+VALUES (52, 'preview_build_queue', encode(sha256(convert_to($source_052$-- 052: the build queue of a Preview, in a table (warehouse 82; the owner 2026-11-29, "מאשר לפי ההמלצות שלך").
+-- A Preview has no Redis (OMNI_REDIS_URL is Production-only). Its builds now wait in this table, inside the preview's own
+-- database branch, and a worker (omni_prod/preview_queue_worker.py) claims them with FOR UPDATE SKIP LOCKED and a lease.
+-- One row per build (PRIMARY KEY build_id: a second enqueue is a no-op). A claim expires, so a worker that dies hands the
+-- row to the next one; `attempts` bounds the retries. Production never writes it: the API enqueues here only on
+-- VERCEL_ENV=preview with OMNI_PREVIEW_TABLE_QUEUE=on and no Redis.
+-- A migration: runs with the owner's approval (CLAUDE.md section 5). Rollback: infra/postgres/rollback/052_preview_build_queue.down.sql.
+CREATE TABLE IF NOT EXISTS preview_build_queue (
+    build_id         TEXT        PRIMARY KEY REFERENCES build_requests (build_id),
+    enqueued_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    claimed_by       TEXT,
+    claim_expires_at TIMESTAMPTZ,
+    attempts         INTEGER     NOT NULL DEFAULT 0,
+    finished_at      TIMESTAMPTZ,
+    CONSTRAINT preview_build_queue_claim_pair CHECK ((claimed_by IS NULL) = (claim_expires_at IS NULL)),
+    CONSTRAINT preview_build_queue_attempts CHECK (attempts >= 0)
+);
+CREATE INDEX IF NOT EXISTS preview_build_queue_open ON preview_build_queue (enqueued_at) WHERE finished_at IS NULL;
+$source_052$, 'UTF8')), 'hex'));
+
+INSERT INTO schema_migrations(version, name, sha256)
+VALUES (53, 'intake_message_20000', encode(sha256(convert_to($source_053$-- 053: an intake message may be 20,000 characters (the owner, 2026-11-29, "יש אישור"; PR 614).
+-- The conversation takes a customer's whole message up to 20,000 characters (interpreter.MAX_MESSAGE_CHARS, the owner's
+-- "אני צריך מודל שיודע לקחת גם מפרט גדול"), but intake_messages.content carried CHECK (length(content) <= 8000) from 036,
+-- so the PostgreSQL store refused a longer brief in words (store.DB_CONTENT_MAX). This replaces that CHECK with 20000.
+-- The constraint is the unnamed column CHECK of 036; PostgreSQL named it intake_messages_content_check (a table CHECK on one
+-- column is named <table>_<column>_check). Dropped and recreated under the same name, in this one transaction.
+-- It only WIDENS: every row that satisfied <= 8000 satisfies <= 20000, so no row is read for its content, changed or deleted.
+-- Idempotent: DROP ... IF EXISTS, then ADD; a second run drops and re-adds the same constraint.
+-- A migration: runs only with the owner's explicit approval, given on the PR before merge (CLAUDE.md section 5) -- and it
+-- must be applied in production before the release that raises store.DB_CONTENT_MAX takes effect.
+-- Rollback: infra/postgres/rollback/053_intake_message_20000.down.sql (by hand, owner's approval).
+ALTER TABLE intake_messages DROP CONSTRAINT IF EXISTS intake_messages_content_check;
+ALTER TABLE intake_messages ADD CONSTRAINT intake_messages_content_check CHECK (length(content) <= 20000);
+$source_053$, 'UTF8')), 'hex'));
 
 COMMIT;
 

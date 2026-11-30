@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_build_pg.py",
+ "line_sha256": "bc528c1e05bd2519f3f29e3a0abde29c0cfc7c6f4d016f139b9372ec0179e8b5",
+ "count": 1,
+ "reason": "S12.1 (answer 11): the build tests need PostgreSQL AND a Chromium and skip without either (NOT_RUN, said). They run in browser-python's new game-build job (a skip fails it) and in the controls game2d with NC_ENV=game; tests/pg_not_yet_run.txt says why intake-budget-pg does not run them. The file is new: no check that ran before is skipped by this.",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

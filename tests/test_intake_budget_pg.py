@@ -428,7 +428,8 @@ class LifecycleTests(PG):
     def test_output_overrun_is_flagged(self):
         r = self.svc.reserve(idempotency_key=uuid.uuid4().hex, account_id='acct', project_id='over', quote_=real_quote(),
                              caps=B.Caps(Decimal('1'), Decimal('10')), payload=PAYLOAD)
-        RW.execute_reservation(self.pool, r.id, gateway_factory=gateway_with(Transport(output_tokens=5000)))
+        from omni_prod.intake.interpreter import MAX_OUTPUT_TOKENS      # the bound the quote was made with: one over it is an overrun
+        RW.execute_reservation(self.pool, r.id, gateway_factory=gateway_with(Transport(output_tokens=MAX_OUTPUT_TOKENS + 1)))
         detail = self.sql("SELECT detail FROM intake_reservation_events WHERE reservation_id = %s AND to_state = 'SETTLED'",
                           (r.id,))[0][0]
         self.assertTrue(detail['output_overrun'])

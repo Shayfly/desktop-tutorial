@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_intake_message_20000_pg.py",
+ "line_sha256": "1ecfca3a435f35b01cef224529d2a50ee2c26b445226815ca1c728c779211af2",
+ "count": 1,
+ "reason": "The standard gate of every *_pg.py test: skipped without M4D2_DATABASE_URL, run (and a skip fails) in intake-budget-pg, where the file is listed.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner approved the intake_messages 20,000 migration on 2026-11-29 (\"יש אישור\"); this registers its real-PostgreSQL test in the pg job / uses the same skip-without-database gate as every other *_pg.py test, so the migration is proved wherever a database exists."
+}

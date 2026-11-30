@@ -42,7 +42,10 @@ background:rgba(0,0,0,.6);color:#fff;font-size:16px;text-align:center;pointer-ev
 def build_html(defn: dict) -> str:
     validate(defn)
     page_def = dict(defn, dir=direction(defn))
-    data = json.dumps(page_def, ensure_ascii=False).replace('</', '<\\/')
+    # Every '<' of the definition is written as the JSON escape \u003c (JSON.parse gives it back unchanged). Escaping only
+    # '</' left '<!--<script' alive: inside a script block that opens the "double escaped" state, where the real closing tag
+    # no longer ends the block and the page swallows the rest of itself (F5 of the pre-merge review 2026-11-28).
+    data = json.dumps(page_def, ensure_ascii=False).replace('<', '\\u003c')
     title = html.escape(defn['title'])
     return (
         '<!doctype html>\n'

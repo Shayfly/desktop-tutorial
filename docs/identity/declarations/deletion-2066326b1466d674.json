@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/store.py",
+ "deleted_sha256": "3f3234003d31fb19bf9fe0aa3cfaa12eb0f79c6f10e4158a91444c2d85cdee4d",
+ "reason": "Owner 2026-11-29 (big spec): the stored message cut content[:8000] (two places, memory and PostgreSQL) now reads MESSAGE_CONTENT_MAX = 20000; the 8,000 cut duplicated a longer brief into the request.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

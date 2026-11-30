@@ -1,0 +1,26 @@
+{
+  "pr": "font-load-deterministic",
+  "sha256": [
+    "tests/test_font_pairs_load.py"
+  ],
+  "controls": [
+    {
+      "id": "F1",
+      "what": "The read goes back to a guessed 50 ms wait instead of asking the browser for the faces the text uses.",
+      "mutations": [
+        {
+          "file": "tests/test_font_pairs_load.py",
+          "old": "  const settled = await Promise.allSettled(keys.map(k => document.fonts.load(k, Array.from(new Set(wanted.get(k))).join(''))));\n",
+          "new": "  const settled = keys.map(() => ({status: 'fulfilled'})); await new Promise(r => setTimeout(r, 50)); // NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_font_pairs_load.py::LayoutArrivesLate::test_a_face_whose_text_is_laid_out_late_is_still_loaded_when_read"
+      ],
+      "expect_failed": [
+        "test_a_face_whose_text_is_laid_out_late_is_still_loaded_when_read"
+      ],
+      "envs": ["browser"]
+    }
+  ]
+}

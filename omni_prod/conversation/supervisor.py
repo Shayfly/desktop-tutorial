@@ -24,10 +24,13 @@ builds and versions are.
 """
 from __future__ import annotations
 
+import contextvars
+import functools
 import json
 import logging
 import os
 import re
+from types import SimpleNamespace
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -35,8 +38,9 @@ from .. import discovery as d
 from ..intake import agent as intake_agent
 from ..intake import approval_flow as AF      # the buttons' names, said in the texts below exactly as the buttons carry them
 from ..intake import contract as C
+from ..intake.families import ROLLOUT_GATED
 from ..intake import media_reading as MR    # warehouse 128: a file's reading is a draft the customer approves first
-from ..intake.interpreter import DeterministicInterpreter, interpreter_from_env, language_of
+from ..intake.interpreter import MAX_MESSAGE_CHARS, DeterministicInterpreter, interpreter_from_env, language_of
 
 
 class _AtLimit(DeterministicInterpreter):
@@ -55,12 +59,31 @@ from ..planning import feasibility as F
 from ..planning import feasibility_words as FW   # warehouse 132: a finding is said in the customer's words, with its next action
 from ..planning.architect import ChiefArchitect
 
+# The account of the turn being answered (turn / approve_spec set it). The planner and the feasibility check answer
+# "is this family buildable" PER ACCOUNT -- the output rollout (feature_flags.output_rollout) is per account, and the plan
+# must say what A0 and build admission say, never a constant.
+_TURN_ACCOUNT: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_account', default=None)
+# the sensitive value free text only PROPOSED in this turn: (field, value) -- _turn replaces the reply with its confirmation
+_PROPOSAL: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_proposal', default=None)
+
+
+def _for_account(fn):
+    @functools.wraps(fn)
+    def run(self, *args, **kw):
+        token = _TURN_ACCOUNT.set(kw.get('account_id'))
+        try:
+            return fn(self, *args, **kw)
+        finally:
+            _TURN_ACCOUNT.reset(token)
+    return run
+
 # #330 (Michael 2026-11-12 19:45) set a limit on how often the customer-only question was written out; since
 # Michael 2026-11-13 it is never written out (the card asks), so there is no count to keep.
 # Michael 2026-11-13 (#339 condition): a limit on how often the SAME card (question + buttons) is shown unanswered.
 # After CARD_LIMIT shows: a privacy-safe default where one exists (nothing personal is stored), otherwise a block --
 # the card stops repeating, the turn says what is missing, with a direct link to the "Requirements" tab.
 CARD_LIMIT = 3
+LIST_MAX = 5          # the owner, 2026-11-30: one numbered message, never a form -- at most this many things at once
 SAFE_DEFAULT = {'personal_data': 'no', 'access_scope': 'no_personal'}
 SAFE_CONFIDENCE = d.SAFE_DEFAULT_CONFIDENCE
 INTENTS = ('requirements', 'answer', 'missing', 'recommend', 'cost', 'feasibility', 'approve', 'status', 'modify')
@@ -180,6 +203,17 @@ def _picture_notes(brief, lang: str) -> list[str]:
     return out
 
 
+class _ContractAsk:
+    """A question of the build contract (the pictures' items) as one line of the numbered list: the same few fields a
+    catalog question has for that, so the list does not care where a question came from."""
+
+    def __init__(self, q):
+        self.id = self.field = q.id
+        self.he = self.en = q.question
+        self.why_he = self.why_en = ''
+        self.kind, self.options, self.delegable = 'text', (), True
+
+
 @dataclass
 class Turn:
     intent: str
@@ -241,7 +275,8 @@ _TXT = {
            'content_saved': 'שמרתי את התוכן שכתבתם בסיכום הפרויקט, בדיוק כפי שנכתב. האישור הקודם בוטל — צריך לאשר את הגרסה המעודכנת.',
            'ready_again': 'התוכנית מעודכנת ומוכנה. כדי להתחיל לבנות לחצו על "' + AF.APPROVE_BUTTON['he'] + '" — שום חיוב לא מתחיל לפני האישור.',
            'ready': 'יש לי תמונה מלאה. הכנתי תוכנית עבודה — אפשר לעבור עליה ולאשר. שום בנייה ושום חיוב לא מתחילים לפני אישור.',
-           'blocked': 'יש דרישה שאי אפשר לבנות כרגע', 'nothing': 'לא זיהיתי פרטים חדשים. ספרו לי עוד על מה שתרצו, או שאלו "מה חסר?".',
+           'blocked': 'יש משהו שביקשתם שאי אפשר לבנות כרגע', 'too_long': 'ההודעה ארוכה מדי: {n:,} תווים, והמקסימום כרגע הוא {limit:,}. ההודעה לא נשמרה ולא נשלחה לשום מודל. אפשר לשלוח את הבקשה בכמה הודעות, כל אחת עד {limit:,} תווים, ואני אחבר אותן לבקשה אחת.',
+           'nothing': 'לא זיהיתי פרטים חדשים. ספרו לי עוד על מה שתרצו, או שאלו "מה חסר?".',
            # owner 2026-11-18: an overrun stops the conversation and does not crash it -- said as it is, with the way on
            'limit_budget': 'הגענו לתקרת העלות של השיחה עם הסוכן, ולכן הוא לא ממשיך בשיחה החופשית. מה שכתבתם נשמר.',
            'limit_turns': 'הגענו למספר התורות המרבי של השיחה עם הסוכן, ולכן הוא לא ממשיך בשיחה החופשית. מה שכתבתם נשמר.',
@@ -256,11 +291,23 @@ _TXT = {
            'limit_still': 'השיחה עם הסוכן הסתיימה. מה שכתבתם נשמר.',
            'limit_still_alt': 'הסוכן כבר לא עונה בשיחה הזאת, אבל ההודעה נשמרה.',
            'model_unavailable': 'הסוכן לא הספיק לענות הפעם (העומס אצל ספק המודל). מה שכתבתם נשמר — שלחו שוב בעוד רגע, או כתבו עוד פרט על המוצר.',
+           'model_cut': 'הסוכן התחיל לענות, אבל התשובה שלו נקטעה לפני שהסתיימה (ההודעה שלכם ארוכה ומפורטת). זו תקלה אצלנו, לא אצל ספק המודל. מה שכתבתם נשמר — שלחו שוב, או חלקו את ההודעה לשני חלקים.',
+           'model_garbled': 'הסוכן ענה, אבל לא הצלחנו לקרוא את התשובה שלו. זו תקלה אצלנו, לא אצל ספק המודל, ולכן לא הצגנו אותה. מה שכתבתם נשמר — שלחו שוב בעוד רגע.',
            'model_refused': 'הסוכן לא זמין כרגע: ספק המודל סירב לבקשה בגלל החשבון שלנו אצלו, לא בגללכם. מה שכתבתם נשמר, ולא חויב דבר. אפשר להמשיך לפרט כאן, והסוכן יענה כשהחשבון יחודש.',
-           'missing_none': 'לא חסר כלום — אפשר לעבור לסיכום ולאשר.', 'missing': 'חסר לי:', 'contra': 'יש סתירה שצריך להחליט עליה:',
-           'conflict': 'רק לוודא לפני שאני משנה — {field}: {current}, או {proposed}?',
-           'confirm_sensitive': 'זה נושא רגיש ({field}), אז אני צריך אישור מפורש שלכם בכפתור.',
-           'confirm_sensitive_words': 'זה נושא רגיש ({field}), אז אני צריך תשובה מפורשת שלכם, במילים.',
+           'missing_none': 'לא חסר כלום — אפשר לעבור לסיכום ולאשר.', 'missing': 'חסר לי:', 'contra': 'שני דברים שאמרתם לא מסתדרים יחד, ואני צריך שתבחרו:',
+           # the owner, 2026-11-30: a friend in plain words. Each check says what was said, what it sounds like now, and
+           # what answers it. The yes/no form asks the field's own question, so "כן" and "לא" mean what they say.
+           'conflict': 'רק לוודא לפני שאני משנה — {field}: קודם אמרתם "{current}", ועכשיו נשמע ש"{proposed}". מה נכון?',
+           'conflict_yn': 'רק לוודא לפני שאני משנה: {question}? (קודם אמרתם "{current}", ועכשיו נשמע ש"{proposed}"). כן או לא?',
+           'confirm_sensitive': 'יש שאלה אחת שחייבים לענות עליה כדי להמשיך (לגבי {field}).',
+           'confirm_sensitive_words': 'יש שאלה אחת שחייבים לענות עליה כדי להמשיך (לגבי {field}), ואפשר לענות עליה במילים שלכם.',
+           'list_intro': 'אני צריך ממך רק כמה דברים:',
+           'list_help': 'אפשר לענות בכל דרך: במספרים ("1 כך, 2 כך"), במשפט אחד, או רק על מה שאתם יודעים. מה שלא תכתבו ואפשר להחליט בשבילכם, אבחר בעצמי ואגיד לכם מה בחרתי.',
+           'list_chosen': 'בחרתי בשבילכם: {what}. אפשר לשנות בכל רגע, רק תגידו.',
+           'not_caught': 'לא הצלחתי להבין מהתשובה מה מתאים, אז אשאל שוב, בצורה פשוטה יותר.',
+           'reask_opts': 'אפשר לענות במילים שלכם, או לבחור אחת מאלה: {opts}.',
+           'not_caught_more': 'עדיין חסרה לי תשובה. הכי קל: לכתוב מספר ואז את התשובה, למשל "1 רק אנחנו" או "2 שירותים וצוות".',
+           'not_caught_third': 'לא נורא. אפשר גם לענות רק על מה שאתם בטוחים בו, ואשאל שוב על השאר.',
            'corrected': 'עדכנתי',
            'cost': 'הבנייה תוריד {credits} מהיתרה שלכם. שום חיוב לא מתחיל לפני שתאשרו.',
            'canon_ack': 'לפני האישור: כתבו בהודעה את הפרטים החסרים שלמטה, או סמנו את התיבה שמאשרת בנייה בלעדיהם.',
@@ -270,11 +317,11 @@ _TXT = {
            'modify': 'הבנתי שתרצו לשנות את המוצר הקיים. אשרו ואשלח את השינוי לצנרת השינויים (תוצג עלות לפני ביצוע).',
            'feas_yes': '{cap}: אפשר כבר עכשיו.', 'feas_no': '{cap}: לא זמין כרגע — {reason}.{alt}',
            'recommend': 'ההמלצות שלי (כבר בתוך הסיכום, ואפשר לשנות כל אחת):', 'alt': ' חלופה: {x}.',
-           'more': ' עוד {n} החלטות כאלה במסך "דרישות".',
+           'more': ' ועוד {n} דברים קטנים שבחרתי בשבילכם. תגידו לי אם משהו מהם לא מתאים.',
            'ask_one': 'שאלה אחת לפני שממשיכים:', 'decide': 'יש החלטה אחת לפני שממשיכים:',
            'verify': 'רק לוודא — הבנתי מהבקשה: {label}. נכון?',
-           'safe_default': 'לא קיבלתי תשובה על {topic}, אז הפעלתי ברירת מחדל בטוחה: {label}. אפשר לשנות בכל רגע במסך "דרישות".',
-           'card_blocked': 'חסרה החלטה על {topic}, ובלעדיה לא ממשיכים. אפשר לבחור במסך "דרישות".',
+           'safe_default': 'לא קיבלתי תשובה על {topic}, אז הפעלתי ברירת מחדל בטוחה: {label}. תגידו לי בכל רגע אם אתם רוצים אחרת, פשוט בשיחה.',
+           'card_blocked': 'חסרה החלטה על {topic}, ובלעדיה לא ממשיכים. כתבו לי אותה כאן, בשיחה.',
            'image_still': 'עדיין חסרה לי תשובה על {topic} כדי להמשיך. אפשר ללחוץ על אחד הכפתורים, או לכתוב במילים: {opts}.',
            'still_in_words': 'עדיין חסרה לי תשובה על {topic} כדי להמשיך. אפשר לכתוב אחת מאלה, במילים שלכם: {opts}.',
            'image_still_text': 'עדיין חסר לי משפט קצר על התמונה כדי להמשיך — למשל "הדלת של החנות" או "סבא שמעון, הבעלים".',
@@ -296,8 +343,8 @@ _TXT = {
                           'יותר לא נכנסו לבקשה; אם יש בהם משהו חשוב, כתבו אותו שוב.)',
            'request_cut_older': ' (ויש גם הודעות ישנות עוד יותר, מעבר ל-5,000 השורות האחרונות, שלא נקראו.)',
            'images': lambda n: 'תמונה אחת' if n == 1 else f'{n} תמונות'},
-    'en': {'safe_default': 'No answer on {topic}, so I applied a safe default: {label}. You can change it any time in the "Requirements" tab.',
-           'card_blocked': 'A decision on {topic} is missing, and we cannot continue without it. You can choose in the "Requirements" tab.',
+    'en': {'safe_default': 'No answer on {topic}, so I chose the safest option: {label}. Tell me any time if you want it differently.',
+           'card_blocked': 'A decision on {topic} is missing, and we cannot continue without it. Write it to me here.',
            'image_still': 'I still need an answer about {topic} to continue. Press one of the buttons, or write it in words: {opts}.',
            'still_in_words': 'I still need an answer about {topic} to continue. Write one of these, in your own words: {opts}.',
            'image_still_text': 'I still need a short sentence about the image to continue, for example "the shop door" or "Shimon, the owner".',
@@ -308,7 +355,8 @@ _TXT = {
            'content_saved': 'I saved the content you wrote in the project summary, exactly as written. Any earlier approval is cancelled; please approve the updated version.',
            'ready_again': 'The plan is up to date. To start, press "' + AF.APPROVE_BUTTON['en'] + '"; nothing is charged before you approve.',
            'ready': 'I have the full picture and prepared a work plan you can review and approve. Nothing is built or charged before you approve.',
-           'blocked': 'Something you asked for cannot be built right now', 'nothing': 'I did not spot new details. Tell me more, or ask "what is missing?".',
+           'blocked': 'Something you asked for cannot be built right now', 'too_long': 'The message is too long: {n:,} characters, and the limit for now is {limit:,}. It was not saved and not sent to any model. Send the spec in several messages of up to {limit:,} characters each; I will join them into one request.',
+           'nothing': 'I did not spot new details. Tell me more, or ask "what is missing?".',
            'limit_budget': 'This conversation reached its cost limit, so the assistant stops the open conversation here. What you wrote is saved.',
            'limit_turns': 'This conversation reached its maximum number of turns, so the assistant stops the open conversation here. What you wrote is saved.',
            'limit_daily': 'The assistant reached its daily usage limit and will answer again later. What you wrote is saved.',
@@ -322,12 +370,22 @@ _TXT = {
            'limit_still': 'The conversation with the assistant has ended. What you wrote is saved.',
            'limit_still_alt': 'The assistant no longer answers in this conversation, but your message is saved.',
            'model_unavailable': 'The assistant could not answer in time (the model provider is busy). What you wrote is saved; send it again in a moment, or add another detail about the product.',
+           'model_cut': 'The assistant started to answer, but its answer was cut off before it finished (your message is long and detailed). This is a fault on our side, not the model provider\'s. What you wrote is saved; send it again, or split it in two.',
+           'model_garbled': 'The assistant answered, but we could not read its answer. This is a fault on our side, not the model provider\'s, so we did not show it. What you wrote is saved; send it again in a moment.',
            'model_refused': 'The assistant is not available right now: the model provider refused the request because of our account with it, not because of you. What you wrote is saved and nothing was charged. You can keep adding details here; the assistant answers again once the account is renewed.',
            'missing_none': 'Nothing is missing: you can review the summary and approve.', 'missing': 'Still missing:',
-           'contra': 'There is a contradiction to decide:',
-           'conflict': 'Just to check before I change it — {field}: {current}, or {proposed}?',
-           'confirm_sensitive': 'This is sensitive ({field}), so I need your explicit confirmation with the button.',
-           'confirm_sensitive_words': 'This is sensitive ({field}), so I need your explicit answer, in words.',
+           'contra': 'Two things you said do not fit together, and I need you to choose:',
+           'conflict': 'Just to check before I change it — {field}: you said "{current}" before, and now it sounds like "{proposed}". Which is right?',
+           'conflict_yn': 'Just to check before I change it: {question}? (you said "{current}" before, and now it sounds like "{proposed}"). Yes or no?',
+           'confirm_sensitive': 'There is one question we have to answer to go on (about {field}).',
+           'confirm_sensitive_words': 'There is one question we have to answer to go on (about {field}), and you can answer it in your own words.',
+           'list_intro': 'I only need a few things from you:',
+           'list_help': 'Answer any way you like: with numbers ("1 this, 2 that"), in one sentence, or only what you know. For anything I can decide for you and you leave out, I will choose and tell you what I chose.',
+           'list_chosen': 'I chose for you: {what}. You can change it any time, just say.',
+           'not_caught': 'I could not tell from the answer which one fits, so I will ask again, more simply.',
+           'reask_opts': 'You can answer in your own words, or pick one of these: {opts}.',
+           'not_caught_more': 'I still need an answer. The easiest way: write a number and then the answer, for example "1 only us" or "2 services and team".',
+           'not_caught_third': 'No problem. You can also answer only what you are sure of, and I will ask again about the rest.',
            'corrected': 'Updated',
            'cost': 'This build takes {credits} from your balance. Nothing is charged before you approve.',
            'canon_ack': 'Before approving: send the missing details below in a message, or tick the box to build without them.',
@@ -338,7 +396,7 @@ _TXT = {
            'modify': 'You want to change the existing product. Confirm and I will send it to the change pipeline (cost shown before it runs).',
            'feas_yes': '{cap}: available now.', 'feas_no': '{cap}: not available right now — {reason}.{alt}',
            'recommend': 'My recommendations (already in the summary; change any of them):', 'alt': ' Alternative: {x}.',
-           'more': ' {n} more such decisions are in "Requirements".',
+           'more': ' and {n} more small things I chose for you. Tell me if any does not fit.',
            'ask_one': 'One question before we continue:', 'decide': 'One decision before we continue:',
            'verify': 'Just to confirm — from your request I understood: {label}. Right?',
            'why': 'Why I ask: {why}', 'unsure': 'If you are not sure, tap "Choose for me" and I will use {rec}. You can change it later.',
@@ -409,6 +467,24 @@ def _provider_refused(interp) -> str | None:
         if any(r in str(note) for r in _REFUSALS):
             return str(note)[:160]
     return None
+
+
+# 2026-11-29 (production, prj_YM5jpbT 18:07Z): the model answered (2,396 output tokens paid) and the customer was told it was
+# "the provider's load". The reply says what happened, from the notes the interpretation carries (the worker's error line).
+_CUT = ('VeniceOutputTruncated',)
+_GARBLED = ('VeniceOutputInvalid', 'model output malformed')
+
+
+def _model_failure(interp) -> tuple[str, str]:
+    """(kind, note) of this turn's model failure: 'refused' | 'cut' | 'garbled' | 'unavailable'. Only 'unavailable' means the
+    model gave no answer at all (a provider error, or no answer in time); the others mean it answered and we could not use it."""
+    notes = [str(n) for n in getattr(interp, 'dropped', None) or ()]
+    for kind, markers in (('refused', _REFUSALS), ('cut', _CUT), ('garbled', _GARBLED)):
+        for note in notes:
+            if any(m in note for m in markers):
+                return kind, note[:200]
+    return 'unavailable', next((n[:200] for n in notes if n.startswith(('model reply not available', 'model unavailable',
+                                                                       'model not used'))), '')
 
 
 def _short(field_: str, lang: str) -> str:
@@ -622,7 +698,7 @@ class ConversationSupervisor:
     def _feasibility(self, row) -> dict:
         """What can be built from the spec, WITHOUT a plan (gate 1 has not been passed yet)."""
         try:
-            return F.assess(C.build(row.brief)).to_dict()
+            return F.assess(C.build(row.brief), _TURN_ACCOUNT.get()).to_dict()
         except C.ContractInvalid:
             return {}
 
@@ -798,12 +874,13 @@ class ConversationSupervisor:
         except C.ContractInvalid:
             return None, None, None
         plan = self.architect.plan(contract, budget_usd=self.budget_usd,
-                                   status='PROPOSED' if row.complete else 'DRAFT')
+                                   status='PROPOSED' if row.complete else 'DRAFT', account_id=_TURN_ACCOUNT.get())
         saved = self.store.save_plan(project_id=project_id, brief_revision=row.revision,
                                      brief_fingerprint=row.fingerprint, plan=plan) if row.complete else None
         return plan, (saved or {}).get('id'), contract.to_dict()
 
     # --------------------------------------------------------------------- turn
+    @_for_account
     def turn(self, *, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
              request_key: str | None = None, lang: str | None = None, attachments: list | None = None,
              reading: dict | None = None) -> Turn:
@@ -820,7 +897,15 @@ class ConversationSupervisor:
     def _turn(self, *, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
               request_key: str | None = None, lang: str | None = None, attachments: list | None = None,
               reading: dict | None = None) -> Turn:
-        message = (message or '').strip()[:8000]
+        message = (message or '').strip()
+        # a message the store cannot keep whole is refused in words, never cut and never left to a database error: the
+        # PostgreSQL column takes (store.DB_CONTENT_MAX, migration 053)
+        limit = min(MAX_MESSAGE_CHARS, self.store.max_message_chars)
+        if len(message) > limit:
+            lang = lang or language_of(message[:2000])
+            import logging
+            logging.getLogger(__name__).warning('MESSAGE_TOO_LONG project=%s chars=%s limit=%s', project_id, len(message), limit)
+            return Turn('too_long', lang, _TXT['he' if lang == 'he' else 'en']['too_long'].format(n=len(message), limit=limit))
         lang = lang or language_of(message or 'שלום')
         T = _TXT['he' if lang == 'he' else 'en']
         ctx = self.context(project_id) or {}
@@ -874,6 +959,18 @@ class ConversationSupervisor:
             turn.reply = T['attached_only'].format(n=T['images'](len(attachments)))
         elif intent in ('answer', 'requirements'):
             turn = self._requirements(project_id, account_id, row, message, answers or {}, request_key, lang, T, attachments)
+            proposal = _PROPOSAL.get()
+            _PROPOSAL.set(None)
+            if proposal:
+                # fail-closed: the words only PROPOSED a sensitive value; this turn says it back as one question
+                from ..intake import conversation_agent as agent
+                turn.reply = agent.confirm_question(proposal[0], proposal[1], lang)
+                turn.questions, turn.asked_in_words, turn.blocked = [], [], []
+                turn.actions = [a for a in turn.actions if a['type'] not in ('approve_spec', 'show_plan', 'edit_requirements',
+                                                                              'open_requirements')]
+                turn.gate = None
+                turn.interpretation = {**{k: v for k, v in (turn.interpretation or {}).items() if k != 'contract_asked'},
+                                       'confirm': {'field': proposal[0], 'value': proposal[1]}}   # a confirmation asks nothing else
         else:
             turn.brief_row = row
             if row is not None:
@@ -967,6 +1064,7 @@ class ConversationSupervisor:
             logging.getLogger(__name__).error('SKETCH_OFFER_FAILED %s: %s', type(exc).__name__, str(exc)[:200])
 
     # ------------------------------------------------------------- gate 1 -> plan -> verifier -> gate 2
+    @_for_account
     def approve_spec(self, *, project_id: str, account_id: str, brief_fingerprint: str, request_key: str | None = None,
                      lang: str | None = None, canon_ack: bool = False, windows: dict | None = None) -> Turn:
         """Gate 1: the customer approves THIS spec (by fingerprint). Only now is a plan made; the separate verifier
@@ -1050,9 +1148,11 @@ class ConversationSupervisor:
         cached = self.store.plan_for(project_id, row.fingerprint)
 
         def make_plan(corrective=False):
-            if cached is not None and not corrective:
+            # a plan of a rollout-gated family (a game) is made for the rollout of its moment: not reused, asked again
+            if cached is not None and not corrective and cached['plan'].get('product_family') not in ROLLOUT_GATED:
                 return cached['plan']
-            return self.architect.plan(C.build(row.brief), budget_usd=self.budget_usd, status='PROPOSED')
+            return self.architect.plan(C.build(row.brief), budget_usd=self.budget_usd, status='PROPOSED',
+                                       account_id=_TURN_ACCOUNT.get())
         plan, record = AF.verified_plan(make_plan, row.brief, row.fingerprint)
         lo_hi = AF.cost_range(row.brief, self.plan_credits)
         parts = [t['stage2'] + ' —']
@@ -1315,7 +1415,7 @@ class ConversationSupervisor:
             logging.getLogger(__name__).warning('REQUEST_CUT project=%s %s', project_id, self.request_cut)
         return whole
 
-    def _route_output(self, row, message, lang) -> Turn | None:
+    def _route_output(self, row, message, lang, account_id=None) -> Turn | None:
         """A0 (warehouse 69, released 2026-11-15): the output type is decided before the interpreter, the model and
         the brief. A type without an output profile is refused in the customer's words -- "not yet; this, yes" --
         with no default chosen, no question asked, no brief saved and no model called. The exit is the keyboard:
@@ -1329,7 +1429,7 @@ class ConversationSupervisor:
         family = classify_family(message) if row is None else requested_family(message)
         if family is None:
             return None
-        routing = route(family)                  # a family the registry does not know raises here, never defaults
+        routing = route(family, account_id)      # a family the registry does not know raises here, never defaults
         if routing.supported:
             return None
         turn = Turn('requirements', lang, routing.not_yet(lang), row, [])
@@ -1358,7 +1458,7 @@ class ConversationSupervisor:
                     typed, image_defaulted = {asked.id: asked.recommended}, asked.recommended
                 if typed:
                     answers, message = typed, ''
-        refused = self._route_output(row, message, lang)    # A0 (warehouse 69): the output type, before any model
+        refused = self._route_output(row, message, lang, account_id)    # A0 (warehouse 69): the output type, before any model
         if refused is not None:
             return refused
         cls, lane = (self._classify(project_id, row, message) if message else (None, None))
@@ -1376,24 +1476,62 @@ class ConversationSupervisor:
             interp = source.interpret(message, row.brief if row else None)
             self._note_required_asked(row, message, interp)
         from ..intake import conversation_agent as agent
+        _PROPOSAL.set(None)
+        engaged = False        # the customer's words gave a readable value (set, or only proposed): not an ignored question
         if agent.enabled() and row is not None and message and not answers:
             # phase 1 of the conversation agent (the owner, 2026-11-17): no cards, so the customer answers a question
             # by typing. It counts only for the question asked in the previous turn, and only when the words name
             # exactly one option or the model quoted this message for it -- otherwise the question stays open.
-            for qid in self._awaiting(project_id):
-                q = d.BY_ID.get(qid)
-                if q is None or q.kind != 'choice' or q.id in {x.id for x in d.IMAGE_QUESTIONS}:
-                    continue
-                value = agent.typed_choice(q, message) or (agent.model_choice(q, interp) if interp else None)
-                if value is not None:
-                    answers = {q.id: value}
-                    break
+            # the owner, 2026-11-30: one message may ask several questions (a numbered list) and is answered in any
+            # form, so EVERY question asked last turn is read, each in the customer's own words.
+            # FAIL-CLOSED (third review of #615): free text may only PROPOSE a value for a sensitive field; the agent says
+            # the proposal back as one question, and only an explicit yes to THAT question sets it.
+            ids = [qid for qid in self._awaiting_ordered(project_id) if qid in d.BY_ID]
+            awaited = [d.BY_ID[qid] for qid in ids if qid not in {x.id for x in d.IMAGE_QUESTIONS}
+                       and (d.BY_ID[qid].kind == 'choice' or len(ids) > 1)]
+            confirm = self._pending_confirm(project_id)
+            verdict = agent.explicit_yesno(message) if confirm else None
+            shown_lines = len(self._awaiting_ordered(project_id))     # every line the last message showed, any kind
+            got = {}
+            if confirm and verdict == 'yes':
+                got = {confirm['field']: confirm['value']}              # the customer said yes to the one question
+                if interp is not None and (interp.reply or '').strip():
+                    # the model wrote its words before this answer was applied: the question it asks may be the very one
+                    # just answered, so its words are not used; the next open question is asked from the brief
+                    import copy
+                    interp = copy.copy(interp)
+                    interp.reply = ''
+            elif confirm and verdict == 'no':
+                pass                                                    # not that: the original question comes again
+            else:
+                got = agent.read_answers(awaited, message, lines=shown_lines)
+                for qid, value in agent.labelled_answers(message).items():    # "גישה: ..." answers it, asked or not
+                    got.setdefault(qid, value)
+                for q in awaited:
+                    if q.id not in got and q.kind == 'choice' and interp:
+                        value = agent.model_choice(q, interp, message)
+                        if value is not None:
+                            got[q.id] = value
+                engaged = bool(got)
+                got, proposal = self._propose_sensitive(got, awaited, message, shown_lines)
+                if proposal:
+                    _PROPOSAL.set(proposal)
+            if got:
+                answers = got
+            # The sentence that answers (or fails to answer) who may see what visitors leave is about THAT, not about who
+            # the audience is or whether the site has a sign-in: "זה לא כלי פנימי" is not an internal audience, and
+            # "אני לא נכנס עם סיסמה" is not a sign-in (second review of #615). Its audience / login readings are dropped.
+            skip = {f for qid in got for f in agent.ANSWER_COVERS.get(qid, ())}
+            if 'access_scope' in ids and 'access_scope' not in got:
+                skip |= set(agent.ANSWER_COVERS['access_scope']) | {'login'}
+            if skip and interp is not None:
+                interp.proposals = [p for p in interp.proposals if p.field not in skip]
         brief = row.brief if row else d.start(self._whole_request(project_id, message or ''), d.GUIDED)
         request_cut = None if row else self.request_cut      # a new brief: what its request left out, said below
         for qid, value in answers.items():
             brief = intake_agent.answer_question(brief, qid, value)
         sensitive = bool(lane and lane.get('requires_explicit_confirmation'))
-        res = intake_agent.apply(brief, interp, require_confirmation=sensitive) if interp else intake_agent.apply(
+        res = intake_agent.apply(brief, interp, require_confirmation=sensitive, message=message) if interp else intake_agent.apply(
             brief, DeterministicInterpreter().interpret('', brief))
         new_brief = res.brief
         if (agent.enabled() and row is not None and message and not answers
@@ -1419,7 +1557,8 @@ class ConversationSupervisor:
             line = agent.main_phone_line(d.customer_text(new_brief), message)
             if line:
                 new_brief.prompt = (new_brief.prompt.rstrip() + '\n' + line).strip()
-        if row is not None and message and not answers:
+        if row is not None and message and (not answers or self._contract_asked(project_id) in d.PICTURE_QUESTIONS):
+            # (2026-11-30: also when the same reply answered another line of the numbered list)
             # S1: the answer to the contract's picture question is recorded where the planner reads it; after
             # ASK_PICTURE_AT_MOST questions with no answer it can read, the stated default is recorded instead
             # review B1: a reply the interpreter also took as a change of the request is not the answer
@@ -1529,6 +1668,9 @@ class ConversationSupervisor:
             turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
         turn.gaps = gaps
+        if message and (answers or engaged):
+            # the customer answered something this turn (even part of a list, or in words only proposed): not an unanswered show
+            turn.interpretation = {**(turn.interpretation or {}), 'answered_prev': True}
         known_name = agent.stated_name(d.customer_text(row.brief)) if agent.enabled() and d.is_website(row.brief) else None
         if known_name and interp is not None and (interp.reply or '').strip():
             # a name the customer stated is never asked again, in the model's words either: the sentence that asks it
@@ -1570,17 +1712,7 @@ class ConversationSupervisor:
             parts.append(f'{T["got"]}: ' + '; '.join(_label(x['field'], x['value'], lang) for x in stated[:6]) + '.')
         if res.corrected:
             parts.append(f'{T["corrected"]}: ' + '; '.join(_label(c['field'], c['new'], lang) for c in res.corrected[:4]) + '.')
-        for c in res.conflicts[:3]:
-            name = (d.BY_ID[c['field']].he if lang == 'he' else d.BY_ID[c['field']].en) if c['field'] in d.BY_ID else c['field']
-            if c['current'] is None:     # the question itself is the card below: the text names the topic only
-                parts.append(T['confirm_sensitive_words' if agent.enabled() else 'confirm_sensitive'].format(
-                    field=_short(c['field'], lang)))
-            else:
-                # the owner, 2026-11-23: one natural check, not "קודם נקבע ... לא שיניתי — מה נכון?"
-                q_ = d.BY_ID.get(c['field'])
-                val = (lambda v: d._label(q_, v, lang)) if q_ else str
-                parts.append(T['conflict'].format(field=_short(c['field'], lang), current=val(c['current']),
-                                                  proposed=val(c['proposed'])))
+        parts.extend(self._conflict_lines(res.conflicts, res.asked, T, lang, agent.enabled()))
         short = [x for x in res.assumed if d.BY_ID.get(x['field']) and d.BY_ID[x['field']].kind == 'choice']
         if short:
             more = len(res.assumed) - len(short[:3])
@@ -1676,6 +1808,11 @@ class ConversationSupervisor:
             # never be set (production 2026-11-12: content_only held open, the summary unreachable).
             nxt = res.asked or [d.BY_ID[f] for f in (row.brief.open_material or ()) if f in d.BY_ID]
             held = self._customer_only_question(nxt, row.brief)
+            if held is None and res.asked:
+                # the owner, 2026-11-30: a question only the customer can answer never vanishes behind a delegable one
+                # the detector put first (the access question was dropped for a turn, then came back unchanged)
+                held = next((q_ for q_ in (d.BY_ID[f] for f in (row.brief.open_material or ()) if f in d.BY_ID)
+                             if self._customer_only_question([q_], row.brief) is not None), None)
             if held is not None:
                 # Michael 2026-11-13: the question comes from the card only. The model's reply keeps its context
                 # and loses any sentence that asks (it asked the same field in its own words, then the card again)
@@ -1686,12 +1823,19 @@ class ConversationSupervisor:
             # 2026-11-19: a provider that REFUSED the request (no credit, a revoked key) is not "busy" -- sending
             # again changes nothing. Say what happened, and log it loudly for the owner.
             refused = _provider_refused(interp)
-            turn.reply, turn.questions = T['model_refused' if refused else 'model_unavailable'], []
+            fail_kind, fail_note = _model_failure(interp)
+            turn.reply, turn.questions = T[{'refused': 'model_refused', 'cut': 'model_cut', 'garbled': 'model_garbled'}
+                                           .get(fail_kind, 'model_unavailable')], []
             if refused:
                 logging.getLogger(__name__).error('INTAKE_PROVIDER_REFUSED project=%s reason=%s', project_id, refused)
+            # one structured line for every fallback: the cause is in the log, never only in the customer's words (law 6)
+            logging.getLogger(__name__).error('INTAKE_MODEL_FALLBACK project=%s kind=%s reservation=%s note=%s',
+                                              project_id, fail_kind, getattr(interp, 'reservation_id', None), fail_note)
         if kept_said and kept_said not in turn.reply:      # review SF2: the name kept is said, never silently replaced
             turn.reply = (kept_said + ' ' + turn.reply).strip()
+        reply_before_limit = turn.reply
         self._card_limit(project_id, account_id, turn, lang, T, request_key)
+        card_limited = turn.reply != reply_before_limit
         if no_subject and not res.conflicts and not turn.blocked:
             base = _no_question(interp.reply.strip()) if model_reply else ''   # the model's own words, never a card list
             turn.reply = ((base or '') + ' ' + agent.SUBJECT_QUESTION['he' if lang == 'he' else 'en']).strip()
@@ -1699,7 +1843,7 @@ class ConversationSupervisor:
             return turn
         # never over a model failure: "the model refused / is busy" is the truth of this turn (found by
         # tests/test_venice_refusal_is_not_spend.py on this change)
-        model_failed = turn.reply in (T['model_refused'], T['model_unavailable'])
+        model_failed = turn.reply in (T['model_refused'], T['model_unavailable'], T['model_cut'], T['model_garbled'])
         # warehouse 122: a required page field is a gap question that is not a card (it is not in d.BY_ID), so
         # `turn.questions` is empty while its text is in the reply; the name / colour question must not replace that reply
         # (not when the model failed: that reply is already the failure message, and model_failed below guards it)
@@ -1724,6 +1868,38 @@ class ConversationSupervisor:
             turn.reply = ((words or '') + ' ' + agent.COLOUR_QUESTION['he' if lang == 'he' else 'en']).strip()
             turn.asked_in_words = [agent.COLOUR_ID]
             return turn
+        if agent.enabled() and turn.questions and not res.conflicts and not card_limited:
+            # the owner, 2026-11-30: everything still missing is asked in ONE numbered message -- never one question
+            # now and "more such decisions in the Requirements screen" later. The customer answers in any form (read
+            # at the top of this function); what is optional is chosen for them, and said.
+            more = self._still_open(row.brief, turn.questions, held_open)
+            # the owner, 2026-11-30: a question the BUILD waits for (the pictures' items) is in the same list, never
+            # left for the plan panel; its answer is read from the customer's reply in the chat
+            picture = [q for q in self._contract_open(row) if q.id in d.PICTURE_QUESTIONS][:1] if row is not None else []
+            more = more + [_ContractAsk(q) for q in picture]
+            if more:
+                order = {q.id: i for i, q in enumerate(d.QUESTIONS)}      # the catalog's own order: sign-in, then personal details
+                qs = sorted(d.one_question_per_field(list(turn.questions) + more), key=lambda q: order.get(q.id, 99))[:LIST_MAX]
+                chosen = [x for x in res.assumed if d.BY_ID.get(x['field']) and d.BY_ID[x['field']].kind == 'choice'][:3]
+                base = (_no_question(turn.reply.strip().replace(T['ask_one'], '').strip())
+                        if turn.reply.strip() not in (T['ask_one'].strip(), '') else '')
+                lines = [agent.numbered_list(qs, lang, T['list_intro'], T['list_help'])]
+                if {x.id for x in qs} & set(self._awaiting_ordered(project_id)):
+                    # asked a moment ago and not answered: never the same message twice -- it says so, and asks again
+                    n_asked = max(self._times_asked(project_id, x.id) for x in qs)
+                    lines.insert(0, T[('not_caught', 'not_caught_more', 'not_caught_third')[max(n_asked - 1, 0) % 3]])
+                if chosen:
+                    lines.append(T['list_chosen'].format(what='; '.join(
+                        _label(x['field'], x['value'], lang) for x in chosen)))
+                if picture and self._times_contract_asked(project_id, picture[0].id):
+                    # asked before and not answered in words the planner reads: said, as when it is asked alone
+                    words = _PICTURE_NOTES[lang if lang in _PICTURE_NOTES else 'en']
+                    lines.insert(0, words[{'image_items': 'items', 'image_subject': 'subject'}[picture[0].id] + '_again'])
+                turn.reply = '\n'.join(([base] if base else []) + lines)
+                if picture:
+                    # the reply is read as its answer, and the line counts toward the cap of two asks like any ask
+                    turn.interpretation = {**(turn.interpretation or {}), 'contract_asked': picture[0].id}
+                turn.questions = qs          # recorded as asked by the block below, like any question put in words
         if agent.enabled() and turn.questions:
             # no card: the question is part of the reply, in words; it is still recorded as asked, so the next
             # typed message is read against it (see the top of this function)
@@ -1731,6 +1907,7 @@ class ConversationSupervisor:
             if not agent.has_question(turn.reply) or turn.reply.strip() in (T['ask_one'].strip(), ''):
                 base = '' if turn.reply.strip() == T['ask_one'].strip() else turn.reply.strip()
                 turn.reply = (base + ' ' + agent.asked_in_words(q, lang)).strip()
+                turn.reply = self._reask(project_id, q, turn.reply, lang, T)
             turn.asked_in_words = [x.id for x in turn.questions]
             turn.questions = []
         return turn
@@ -1941,12 +2118,36 @@ class ConversationSupervisor:
         log = logging.getLogger(__name__)
         qid = self._contract_asked(project_id)
         if qid not in d.PICTURE_QUESTIONS:
-            return
+            # a reply that is plainly the list the plan waits for ("תמונה לכל אחד מאלה: ...") answers it even when the last
+            # turn asked something else -- the customer never has to wait for the question to come round again
+            head, colon, _ = message.partition(':')
+            if not (colon and re.search(r'תמונ|picture|image|photo|صור', head, re.I)
+                    and read_picture_answer(message, 'image_items')[0] == 'answer'
+                    and any(q.id == 'image_items' for q in self._contract_open(SimpleNamespace(brief=brief, revision=0)))):
+                return
+            qid = 'image_items'
+        # asked as one line of a numbered list: the customer's part for that line is the answer ("1 ..., 2 ...")
+        from ..intake import conversation_agent as agent
+        order = self._awaiting_ordered(project_id)
+        segs = agent.numbered_segments(message, len(order))
+        numbered = qid in order and bool(segs.get(order.index(qid) + 1))
+        if numbered:
+            message = segs[order.index(qid) + 1]
+            edited = ()        # what the interpreter set came from the OTHER parts of the reply, not from this line
+        elif len(order) > 1 and qid in order and not (
+                read_picture_answer(message, qid)[0] == 'answer'
+                and re.search(r'תמונ|picture|image|photo|صور', message.partition(':')[0], re.I) and ':' in message):
+            return       # one line of a list, and this reply is not a labelled list of pictures ("תמונה לכל אחד מאלה: ..."):
+            #              a "no", a "כן", "I don't know" or an answer about another line is not this line's answer
         kind, value = read_picture_answer(message, qid)
         if kind == 'answer' and edited:
             kind, value = 'unread', 'also read as a change of ' + ', '.join(sorted(set(edited)))
         if kind == 'answer':
-            d.record_picture_answer(brief, qid, ' '.join(message.split()))
+            said = ' '.join(message.split())
+            head, colon, listed = said.partition(':')
+            if qid == 'image_items' and colon and re.search(r'תמונ|picture|image|photo|صور', head, re.I):
+                said = listed.strip(' .')       # "תמונה לכל אחד מאלה: ..." -- the summary says the list, not the question again
+            d.record_picture_answer(brief, qid, said)
             log.info('PICTURE_ANSWER_RECORDED project=%s question=%s', project_id, qid)
         elif kind == 'decline':
             d.record_picture_answer(brief, qid, None)
@@ -1986,6 +2187,101 @@ class ConversationSupervisor:
         meta = (last or {}).get('interpretation') or {}
         return set(meta.get('asked') or ()) | set(meta.get('blocked') or ())
 
+    def _reask(self, project_id, q, reply, lang, T) -> str:
+        """`reply` ends with the question in words. When the customer already got it once and their reply named no
+        option, it is never the same sentence again: it says so, simply, and names the ways to answer (the owner's loop,
+        2026-11-30)."""
+        from ..intake import conversation_agent as agent
+        text = agent.asked_in_words(q, lang)
+        if q.id not in self._awaiting_ordered(project_id) or self._times_asked(project_id, q.id) < 1 \
+                or not reply.endswith(text):
+            return reply
+        opts = ' / '.join(o.he if lang == 'he' else o.en for o in q.options)
+        hint = T['reask_opts'].format(opts=opts) if opts and '(1)' not in text else ''
+        note = T[('not_caught', 'not_caught_more', 'not_caught_third')[max(self._times_asked(project_id, q.id) - 1, 0) % 3]]
+        return ' '.join(x for x in (reply[:-len(text)].strip(), note, text, hint) if x)
+
+    @staticmethod
+    def _still_open(brief, shown, held_open=()) -> list:
+        """The other questions only the customer can answer that the brief still waits for (not an image's role, which
+        comes one step at a time, and not one the customer could not settle after an explained repeat)."""
+        have = {q.id for q in shown} | {f for q in shown for f in d.COVERS.get(q.field, ())}
+        images = {x.id for x in d.IMAGE_QUESTIONS}
+        return [q for q in d.pending(brief)
+                if q.id not in have and q.id not in images and q.field not in have and q.id not in set(held_open)
+                and q.field not in set(held_open) and d.needs_customer(q, brief)]
+
+    @staticmethod
+    def _conflict_lines(conflicts, asked, T, lang, agent_on) -> list[str]:
+        """The sentences that say what is being checked. A lead-in belongs to ITS question: the one for a field is said
+        only when the question of that very field is asked in this turn, never glued onto another question (the owner,
+        2026-11-30: the old lead-in about the access topic stood above the question about which items get images). A
+        yes/no field asks its own question, so a plain yes or no means what it says."""
+        asked_fields = {q.field for q in asked}
+        out = []
+        for c in conflicts[:3]:
+            if c['current'] is None:
+                if c['field'] in asked_fields:
+                    out.append(T['confirm_sensitive_words' if agent_on else 'confirm_sensitive'].format(
+                        field=_short(c['field'], lang)))
+                continue
+            # the owner, 2026-11-23: one natural check, not "קודם נקבע ... לא שיניתי — מה נכון?"
+            q_ = d.BY_ID.get(c['field'])
+            val = (lambda v: d._label(q_, v, lang)) if q_ else str
+            yes_no = q_ is not None and {o.value for o in q_.options} == {'yes', 'no'}
+            out.append(T['conflict_yn' if yes_no else 'conflict'].format(
+                field=_short(c['field'], lang), current=val(c['current']), proposed=val(c['proposed']),
+                question=((q_.he if lang == 'he' else q_.en) if q_ else '').rstrip('?')))
+        return out
+
+    def _pending_confirm(self, project_id) -> dict | None:
+        """The sensitive value the last assistant turn said back as one question ({field, value}), or None."""
+        try:
+            prev = self.store.messages_for(project_id, limit=6)
+        except Exception:
+            return None
+        last = next((m for m in reversed(prev) if m.get('role') == 'assistant'), None)
+        c = ((last or {}).get('interpretation') or {}).get('confirm')
+        return c if isinstance(c, dict) and c.get('field') and c.get('value') else None
+
+    @staticmethod
+    def _propose_sensitive(got: dict, awaited, message: str, lines: int | None = None):
+        """(answers that may be set now, the ONE proposal to say back or None). A sensitive field is set directly only by an
+        explicit yes or no to the single question that was asked; any other reading of free text is a proposal, made only
+        when the sentence has no negator, and one at a time (the access question also decides personal details)."""
+        from ..intake import conversation_agent as agent
+        direct, proposals = {}, {}
+        for qid, value in got.items():
+            if qid not in agent.SENSITIVE:
+                direct[qid] = value
+                continue
+            text = agent.source_text(awaited, qid, message)
+            # direct only for an explicit yes/no to the ONE line shown, when that line is itself a yes/no question: for a
+            # question with three answers a bare yes means nothing, whoever proposed the value (fourth review of #615)
+            sole = (max(lines or 0, len(awaited)) == 1 and len(awaited) == 1 and awaited[0].id == qid
+                    and {o.value for o in d.BY_ID[qid].options} == {'yes', 'no'})
+            if sole and agent.explicit_yesno(text) is not None:
+                direct[qid] = value
+            elif agent.may_propose(text):
+                proposals[qid] = value
+        covered = 'access_scope' in proposals or any(q.id == 'access_scope' for q in awaited)
+        if covered:
+            proposals.pop('personal_data', None)           # the access question decides it
+        for qid in agent.SENSITIVE:
+            if qid in proposals:
+                return direct, (qid, proposals[qid])
+        return direct, None
+
+    def _awaiting_ordered(self, project_id) -> list:
+        """The question ids the last assistant turn asked, in the order it asked them (the numbered list's order)."""
+        try:
+            prev = self.store.messages_for(project_id, limit=6)
+        except Exception:
+            return []
+        last = next((m for m in reversed(prev) if m.get('role') == 'assistant'), None)
+        meta = (last or {}).get('interpretation') or {}
+        return list(dict.fromkeys(list(meta.get('asked') or ()) + list(meta.get('blocked') or ())))
+
     def _last_asked(self, project_id) -> str | None:
         """The question id the last assistant turn showed (stored as `asked`), or None."""
         try:
@@ -1996,14 +2292,28 @@ class ConversationSupervisor:
         asked = ((last or {}).get('interpretation') or {}).get('asked') or ()
         return asked[0] if asked else None
 
+    @staticmethod
+    def _default_contradicts(brief, field) -> bool:
+        """The safe default of `field` would say the opposite of an answer the customer gave."""
+        given = brief.fields.get('personal_data') or {}
+        return (field == 'access_scope' and given.get('source') == 'answer' and given.get('value') == 'yes')
+
     def _cards_shown(self, project_id, qid) -> int:
         """How many assistant turns of this conversation already showed this question's card (stored as `asked`)."""
         try:
             prev = self.store.messages_for(project_id, limit=200)
         except Exception:
             return 0
-        return sum(1 for m in prev if m.get('role') == 'assistant'
-                   and qid in ((m.get('interpretation') or {}).get('asked') or ()))
+        shown = 0
+        for m in prev:
+            if m.get('role') != 'assistant':
+                continue
+            meta = m.get('interpretation') or {}
+            if meta.get('answered_prev'):
+                shown = 0       # the reply before this turn answered something: the earlier shows were not ignored
+            if qid in (meta.get('asked') or ()):
+                shown += 1
+        return shown
 
     def _card_limit(self, project_id, account_id, turn, lang, T, request_key):
         """Michael 2026-11-13 (#339): the same unanswered card is shown at most CARD_LIMIT times. Then a privacy-safe
@@ -2014,6 +2324,8 @@ class ConversationSupervisor:
         q = turn.questions[0]
         if not d.needs_customer(q, row.brief) or self._cards_shown(project_id, q.id) < CARD_LIMIT:
             return
+        if (turn.interpretation or {}).get('answered_prev'):
+            return          # this very reply gave a readable value (set, or proposed): no default is chosen over it
         topic = _short(q.field, lang)
         from ..intake import conversation_agent as agent
         if agent.enabled() and q.field not in SAFE_DEFAULT and q.options:
@@ -2029,6 +2341,12 @@ class ConversationSupervisor:
             # and the text says how to answer -- in words or by a button.
             turn.reply = T['image_still'].format(
                 topic=topic, opts=' / '.join(o.he if lang == 'he' else o.en for o in q.options)) if q.options else T['image_still_text']
+            return
+        if q.field in SAFE_DEFAULT and self._default_contradicts(row.brief, q.field):
+            # review of #615: "do not store personal details" is never chosen for a customer who ANSWERED that they are
+            # stored; the question stays asked, in words, with the choices named
+            turn.reply = T['still_in_words'].format(
+                topic=topic, opts=' / '.join(o.he if lang == 'he' else o.en for o in q.options))
             return
         if q.field in SAFE_DEFAULT:
             brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
@@ -2435,7 +2753,7 @@ class ConversationSupervisor:
                 probe = dataclasses.replace(contract, integrations=[{'kind': name, 'detected_from': 'question', 'status': 'probe'}])
             elif name == 'mobile app':
                 probe = dataclasses.replace(contract, product_family='mobile_app')
-            res = F.assess(probe)
+            res = F.assess(probe, _TURN_ACCOUNT.get())
             hit = [f for f in res.findings if name.split()[0] in f.item or (name == 'mobile app' and 'family' in f.item)
                    or (name == 'images' and False)]
             if name == 'publishing':

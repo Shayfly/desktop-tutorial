@@ -201,8 +201,8 @@
    "mutations": [
     {
      "file": "omni_prod/assets/index.html",
-     "old": "<textarea id=\"chatInput\" rows=\"1\" maxlength=\"8000\">",
-     "new": "<textarea id=\"chatInput\" rows=\"1\" maxlength=\"16000\">"
+     "old": "<textarea id=\"chatInput\" rows=\"1\" maxlength=\"20000\">",
+     "new": "<textarea id=\"chatInput\" rows=\"1\" maxlength=\"40000\">"
     }
    ],
    "targets": [

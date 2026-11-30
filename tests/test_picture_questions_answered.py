@@ -63,13 +63,24 @@ class Conversation:
             if any(a['type'] == 'approve_spec' for a in t.actions):
                 break
             asked = list(getattr(t, 'asked_in_words', None) or [])
-            if (t.interpretation or {}).get('contract_asked') in d.PICTURE_QUESTIONS:
+            meta = t.interpretation or {}
+            # since 2026-11-30 the question may also stand as one line of the numbered message; it counts as an ask
+            # either way, and a list is answered by the line's number ("2 ...")
+            shown = meta.get('contract_asked')
+            if meta.get('confirm'):                # a sensitive value said back as one question: the customer says yes
+                t = self.say('כן')
+                continue
+            if shown in d.PICTURE_QUESTIONS:
                 self.picture_asks += 1
                 if not queue:                      # asked and nothing left to answer: the caller goes on from here
                     break
-                t = self.say(queue.pop(0))
+                reply = queue.pop(0)
+                if len(asked) > 1:                 # every line is answered, by its number: the others as the customer would
+                    reply = ' '.join(f'{n} {reply if q == shown else R.TYPED.get(q, "תחליטו אתם על השאר")}'
+                                     for n, q in enumerate(asked, 1))
+                t = self.say(reply)
             else:
-                t = self.say(R.TYPED.get(asked[0], 'תחליטו אתם על השאר') if asked else 'תחליטו אתם על השאר')
+                t = self.say(R.typed_reply({'asked': asked}, 'תחליטו אתם על השאר'))
         self.last = t
 
     def say(self, message):

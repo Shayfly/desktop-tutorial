@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_venice_refusal_is_not_spend.py",
+ "deleted_sha256": "f499d4e89f9adca7caa52b57d01100c2fc2d44c16b9f84db3b185153d0cd495d",
+ "reason": "Owner decision 2026-11-29: the model names in the refusal tests follow the agent's list (Sonnet, Luna); same assertions.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

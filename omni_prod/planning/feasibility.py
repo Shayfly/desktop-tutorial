@@ -58,7 +58,8 @@ class Feasibility:
 _RANK = {FEASIBLE: 0, WITH_CONSTRAINTS: 1, UNKNOWN: 2, BLOCKED: 3, UNSUPPORTED: 4}
 
 
-def assess(contract) -> Feasibility:
+def assess(contract, account_id=None) -> Feasibility:
+    from ..output_profile import executable_for      # lazy: output_profile imports this module for CORE_CHECKS
     snap = R.snapshot()
     if not snap['loaded']:
         return Feasibility(UNKNOWN, [Finding('registries', UNKNOWN, 'generated registries are not readable here')])
@@ -66,7 +67,7 @@ def assess(contract) -> Feasibility:
     for question in contract.unresolved_questions:
         f.append(Finding('unresolved requirement', BLOCKED, question))
     fam = contract.product_family
-    if fam not in EXECUTABLE:
+    if fam not in executable_for(account_id):
         f.append(Finding(f'product family {fam}', UNSUPPORTED,
                          'no verified execution engine for this product family yet (only web apps and websites)',
                          'a web version of the product (runs in the browser on desktop and mobile)'))
