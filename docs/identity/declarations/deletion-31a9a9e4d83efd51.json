@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/media_pipeline.py",
+ "deleted_sha256": "d30b93b253211b0fbd415d9c52bd64559c6df7f23d23724d0d3c5be87951b0f6",
+ "reason": "the old test \"any icon word in the request\" is replaced by badge_icons.product_icon_asked (only the product icon asks the image generator)",
+ "pr": "claude/icons-not-images",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a build of the owner's own ice-cream site (bld_0e1609ea) failed on a vegan badge that was sent to the image generator; the change draws badges as inline SVG and stops a secondary picture from failing a build"
+}

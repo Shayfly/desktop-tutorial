@@ -687,6 +687,38 @@
       "omni_prod/remote_sandbox.py": "86c481a49ecbc09475154983020109e67dab668fa475fa4bcd1a24d6db32ca01",
       "omni_prod/worker_tasks.py": "05730da189820f6667446589da244dc1259c29a2934f86df877db1007c6b9954"
     }
+  },
+  {
+    "id": "icons-not-images-source-only",
+    "kind": "source_only",
+    "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "to_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+    "added": [
+      "omni_prod/badge_icons.py"
+    ],
+    "removed": [],
+    "changed": [
+      "omni_prod/generated_images.py",
+      "omni_prod/image_match.py",
+      "omni_prod/media_pipeline.py",
+      "omni_prod/worker_tasks.py"
+    ],
+    "data_changed": [
+      "omni_prod/assets/app.js"
+    ],
+    "reason": "A small badge (\"אייקון טבעוני\") is drawn as an inline SVG with its label instead of a generated picture, and a secondary picture that does not match is left out instead of failing the build (bld_0e1609ea, 2026-11-30). The behavioural digest is unchanged (same before and after), so this is a source-only change. Bound to the bytes of every changed path.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-11-30",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's own ice-cream build failed because a vegan badge was sent to the image generator; the change fixes the root cause, and the flag-off pipeline is provably unchanged (digest equal).",
+    "content": {
+      "omni_prod/assets/app.js": "1aa849b6fcb656091101b15a9fe9bbf8dce5fa3df82a17a9a0955d72e791988d",
+      "omni_prod/badge_icons.py": "b15f1ac1161edc25af7419c8f29b66a50a12d853d317b75984c953d98d86c3a3",
+      "omni_prod/generated_images.py": "f2fd0e7605f60cf6f9238b1a285b82181750f2a14fcef6dc6fd7be5de065316c",
+      "omni_prod/image_match.py": "1e41a65224c12950609f7cf2208a23823c26ccfda4e32d982ccde1cb6f030025",
+      "omni_prod/media_pipeline.py": "6b4e5391807083d7f2b9c263ec882265e92580d30c45121a11de66695916a351",
+      "omni_prod/worker_tasks.py": "c39e76b1154af60e2db1b581d348a1c1f5d10e2fe852c7eda2140a5062b4dbbf"
+    }
   }
  ]
 }
