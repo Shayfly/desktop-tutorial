@@ -45,13 +45,34 @@ class Helper(unittest.TestCase):
         self.assertNotIn('_fm_raise', sys.modules)
 
 
+_PROBE = """
+import importlib, io, sys, unittest
+sys.path.insert(0, '.')
+import omni_prod
+bad = []
+for name in sys.argv[1:]:
+    unittest.TextTestRunner(stream=io.StringIO()).run(unittest.defaultTestLoader.loadTestsFromName(name))
+    for mod in ('build_incidents', 'secret_redaction', 'worker_tasks'):
+        attr = getattr(omni_prod, mod, None)
+        if attr is not None and sys.modules.get('omni_prod.' + mod) is not attr:
+            bad.append(name + ' left omni_prod.' + mod + ' out of sys.modules while the package still points at it')
+print('\\n'.join(bad))
+sys.exit(1 if bad else 0)
+"""
+
+
 class OrderDependence(unittest.TestCase):
     def test_the_worker_entrypoint_tests_then_the_worker_entry_tests_pass_in_one_process(self):
+        # Each module is loaded just before it runs (as the nested all-modules run does). The polluter must leave
+        # sys.modules and the package attributes in agreement, whatever the victim does about it.
         proc = subprocess.run(
-            [sys.executable, 'scripts/timed_unittest.py', 'tests.test_worker_entrypoint', 'tests.test_game_loud_failures',
-             'tests.test_build_incidents'],   # timed_unittest loads each module just before it runs it, as the nested run does
-            cwd=ROOT, capture_output=True, text=True, timeout=300)
-        self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
+            [sys.executable, '-c', _PROBE, 'tests.test_worker_entrypoint', 'tests.test_game_loud_failures',
+             'tests.test_preview_build_queue'], cwd=ROOT, capture_output=True, text=True, timeout=250)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr[-2000:])
+        victim = subprocess.run(
+            [sys.executable, 'scripts/timed_unittest.py', '--deadline', '200', 'tests.test_worker_entrypoint',
+             'tests.test_build_incidents'], cwd=ROOT, capture_output=True, text=True, timeout=250)
+        self.assertEqual(victim.returncode, 0, victim.stderr[-2000:])
 
     def test_no_test_file_uses_patch_dict_on_sys_modules(self):
         offenders = [f'{p.relative_to(ROOT)}:{n}' for p in sorted((ROOT / 'tests').rglob('*.py')) if p != Path(__file__)
