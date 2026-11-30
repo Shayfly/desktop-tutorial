@@ -57,7 +57,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHA: ${{ github.event.deployment.sha }}
         run: |
-          git fetch --no-tags --quiet origin main "$SHA"
+          # The repository is private since 2026-11-30: the fetch authenticates with this job's token, passed for this one
+          # command only, so no credential is left in .git/config while the verifier runs.
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            fetch --no-tags --quiet origin main "$SHA"
           pip install --quiet 'psycopg[binary]==3.3.6'
           python tools/preview_db_prepare.py --project aged-tree-68103298 --repo "$GITHUB_REPOSITORY" --sha "$SHA"
       - name: Verify deployment

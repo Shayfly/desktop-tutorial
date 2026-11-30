@@ -20,9 +20,22 @@ permissions:
   contents: read
 
 jobs:
+  # 2026-11-30: FOUR shards. The repository went private at about 14:20 UTC and `ubuntu-latest` went from 4 to 2 vCPU. On #620
+  # (run 46438792956, job 141917889986) 'Browser tests' ran into its 4 minutes (main, 4 vCPU: 208 s of 240, run
+  # 46424874224) and 'Negative controls (browser)' into its 20 (main: 700 s; there section_library alone took 1,012 s, 1.9
+  # times its 525 s, and the step was cut after 39 of 43 controls). The one job did 908 s of work at the old speed: about 1,800 s
+  # now, past its steps. The work is shared by measured seconds (scripts/nc_browser_costs.json, NC_COSTS): shard 1 the
+  # browser tests and two small specs, shards 2 to 4 the five parts of section_library (NC_SHARD i/3, every control once) and
+  # shard 4 the typography, repair_converge_offscreen and hero_overlay_stacking specs. At 1.95 times the old seconds every
+  # shard is about 7 to 8 minutes of work; the step limits are 12 to 14 minutes. Each step runs on exactly one shard
+  # (`if: ... matrix.shard == K`); tests/test_ci_browser_python.py proves every unit runs once.
   browser-python:
     runs-on: ubuntu-latest
     timeout-minutes: 34
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,7 +59,9 @@ jobs:
           echo "::error title=playwright install::failed 3 times; the browser tests cannot run"
           exit 1
       - name: Browser tests
-        timeout-minutes: 4
+        if: matrix.shard == 1
+        # 2026-11-30: 12 minutes (was 4): 208 s of the 240 on main with 4 vCPU, so about 410 s with 2 (#620: cut at 4 minutes)
+        timeout-minutes: 12
         # 2026-11-22 (warehouse 126): the font pairs load in a real browser, and the owner's brief builds READY through the
         # real chain with its pair; both files skip without Chromium, so they run here.
         run: >-
@@ -54,7 +69,7 @@ jobs:
           tests/test_section_library_conformance.py tests/test_site_content_engine.py tests/test_library_cookie_banner.py
           tests/test_font_pairs_load.py tests/test_font_pair_on_the_real_chain.py
       - name: No test may be skipped
-        if: always()
+        if: always() && matrix.shard == 1
         run: |
           python - <<'PY'
           import sys, xml.etree.ElementTree as ET
@@ -69,42 +84,59 @@ jobs:
               print(f'::notice title=failed test::{f}')
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
-      - name: Negative controls (browser)
-        if: always()
-        # 2026-11-21 (run 44954125388): 24 controls since the library merge; 21 ran and passed in 6 minutes and the
-        # step was cut at its limit. Measured there: about 16 s a control with 2 workers, so 24 need about 6.5 minutes.
-        # 2026-11-27 (run 45982884969, #549): every control passed and the step was cut at 13 minutes. Measured there:
-        # all 41 controls PASS in about 13.5 minutes (section_library alone about 11 minutes, 24/24; then
-        # library_cookie_banner 9/9, typography 4/4, repair_converge_offscreen 4/4), so the limit is 20 (the job's 27
-        # became 34: 9 + 4 + 20 + 1). No control and no NC_JOBS value changed.
-        timeout-minutes: 20
+      # The browser negative controls, four steps, one per shard (2026-11-30; the history of the single step before it:
+      # 2026-11-21 (run 44954125388): 24 controls, 21 ran in 6 minutes and the step was cut at its limit.
+      # 2026-11-27 (run 45982884969, #549): all 41 controls PASS in about 13.5 minutes (section_library 11 of them), limit 20.
+      # 2026-11-30 (#620): on 2 vCPU the same step passed its 20 minutes after 39 of 43 controls.)
+      # 2026-11-22: the library's cookie banner (DECISIONS 14 b) has 3 browser-only controls of its own (NC7-NC9).
+      # 2026-11-22 (warehouse 126): of typography_126_129 only the 4 controls that need a browser run here
+      # (NC4/NC5 envs browser, NC1/NC16 expect_failed_browser); the other 12 run in v24-ci.
+      # 2026-11-26 (#541): NC1-NC3 and NC6 of repair_converge_offscreen drive Chromium; test_visual_qa takes a free port per
+      # page, so the spec runs on the step's 2 workers.
+      # 2026-11-27 (#558): NC1 of hero_overlay_stacking reads a rendered pixel (envs browser).
+      # 2026-11-29 (warehouse 141): F1 of font_load_deterministic reads the page's fonts in Chromium (envs browser).
+      - name: Negative controls (browser, shard 1)
+        if: always() && matrix.shard == 1
+        timeout-minutes: 5
         env:
           NC_ENV: browser
           NC_JOBS: "2"
-        # 2026-11-22: the library's cookie banner (DECISIONS 14 b) has 3 browser-only controls of its own (NC7-NC9)
-        # 2026-11-22 (warehouse 126): of typography_126_129 only the 4 controls that need a browser run here
-        # (NC4/NC5 envs browser, NC1/NC16 expect_failed_browser); the other 12 run in v24-ci.
+          NC_COSTS: scripts/nc_browser_costs.json
         run: |
-          python scripts/run_negative_controls.py section_library; a=$?
-          python scripts/run_negative_controls.py library_cookie_banner; b=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129; c=$?
-          # 2026-11-26 (#541, run 45855426699): NC1-NC3 and NC6 of repair_converge_offscreen drive Chromium (visual_qa's
-          # viewport and widening-element tests, the focused skip link); v24-ci's shards have none, so they were DID NOT
-          # RUN there. envs browser now: they run here, inside this step's 13 min, on ONE worker: tests/test_visual_qa.py
-          # starts its pages on fixed ports (18731-18739), so two controls of this spec at once refuse each other's page
-          # (run 45860673027: ERR_CONNECTION_REFUSED at 127.0.0.1:18733, an extra failure under NC6).
-          # 2026-11-26: test_visual_qa now takes a free port per page (_free_port), so the spec runs on the step's 2 workers again
-          # (NC_JOBS=1 made this step slower; #545's run timed out at the 13-minute step limit).
-          NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen; d=$?
-          # 2026-11-27 (#558): NC1 of hero_overlay_stacking reads a rendered pixel, so it needs Chromium (envs browser).
-          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking; e=$?
-          # 2026-11-29 (warehouse 141): F1 of font_load_deterministic reads the page's fonts in Chromium (envs browser).
-          NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic; f=$?
-          e=$(( e | f ))
-          d=$(( d | e ))
-          c=$(( c | d ))
-          b=$(( b | c ))
+          python scripts/run_negative_controls.py library_cookie_banner; a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic; b=$?
           exit $(( a | b ))
+      - name: Negative controls (browser, shard 2)
+        if: always() && matrix.shard == 2
+        timeout-minutes: 12
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+          NC_SHARD: "1/3"
+        run: python scripts/run_negative_controls.py section_library
+      - name: Negative controls (browser, shard 3)
+        if: always() && matrix.shard == 3
+        timeout-minutes: 12
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+          NC_SHARD: "2/3"
+        run: python scripts/run_negative_controls.py section_library
+      - name: Negative controls (browser, shard 4)
+        if: always() && matrix.shard == 4
+        timeout-minutes: 14
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+        run: |
+          NC_SHARD=3/3 python scripts/run_negative_controls.py section_library; a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129; b=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen; c=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking; d=$?
+          exit $(( a | b | c | d ))
 
   # visual-s0 / #558 (2026-11-29, run 46221008170, job 141201513539): the hero overlay's rendered-pixel tests
   # (tests/test_hero_overlay_stacking.py) drive Chromium. A job of its own, as game-kit and legal-chain are: the "Browser
