@@ -1,0 +1,113 @@
+{
+ "pr": "conversation-deadend-unbuildable",
+ "sha256": [
+  "tests/test_unbuildable_gate_one_line.py",
+  "tests/test_unpriced_capability.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a game target can no longer be declined by the customer (the dead end returns)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_readiness.py",
+     "old": "'ai.agent.', 'target.game.')) or key in",
+     "new": "'ai.agent.')) or key in"
+    }
+   ],
+   "targets": [
+    "tests/test_unbuildable_gate_one_line.py"
+   ],
+   "expect_failed": [
+    "test_game_and_3d_have_customer_names_and_can_be_declined",
+    "test_first_mention_says_what_why_and_offers_two_ways_on"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the gate asks again about an item the customer already declined",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "keys = [k for k in keys if k not in declined]",
+     "new": "keys = list(keys)"
+    }
+   ],
+   "targets": [
+    "tests/test_unbuildable_gate_one_line.py"
+   ],
+   "expect_failed": [
+    "test_declined_never_blocks_or_repeats"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the 3D game item has no customer name again (shown as 'an extra capability')",
+   "mutations": [
+    {
+     "file": "omni_prod/build_readiness.py",
+     "old": "'target.game.3d': ('משחק תלת־ממדי', 'a 3D game'),",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_unbuildable_gate_one_line.py"
+   ],
+   "expect_failed": [
+    "test_game_and_3d_have_customer_names_and_can_be_declined",
+    "test_first_mention_says_what_why_and_offers_two_ways_on"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the first mention no longer says why it cannot be built",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "עדיין אי אפשר לבנות אצלנו, כי זה חלק שעוד לא קיים במערכת. אפשר להמשיך",
+     "new": "עדיין אי אפשר לבנות אצלנו. אפשר להמשיך"
+    }
+   ],
+   "targets": [
+    "tests/test_unbuildable_gate_one_line.py"
+   ],
+   "expect_failed": [
+    "test_first_mention_says_what_why_and_offers_two_ways_on"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a decline written in the chat is no longer taken as the customer's answer (they must find a button or edit)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if items:\n                answers = {'unavailable'",
+     "new": "            if False:\n                answers = {'unavailable'"
+    }
+   ],
+   "targets": [
+    "tests/test_unbuildable_gate_one_line.py"
+   ],
+   "expect_failed": [
+    "test_declining_in_chat_reaches_the_summary_with_no_repeat"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the second way on (build now, add it later) is gone from the buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "_o('add_later', 'לבנות בלי זה, ולרשום אותו כהמשך', 'Build without it, and note it as a later step')",
+     "new": "_o('wait', 'לא, אחכה', 'No, I will wait')"
+    }
+   ],
+   "targets": [
+    "tests/test_unbuildable_gate_one_line.py"
+   ],
+   "expect_failed": [
+    "test_first_mention_says_what_why_and_offers_two_ways_on"
+   ]
+  }
+ ]
+}

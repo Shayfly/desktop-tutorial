@@ -236,8 +236,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "את {names} עדיין אי אפשר לבנות אצלנו. לבנות בלי זה?",
-     "new": "{names} עדיין לא זמין אצלנו. לבנות בלי זה?"
+     "old": "{names}: עדיין אי אפשר לבנות אצלנו, כי זה חלק",
+     "new": "{names}: עדיין לא זמין אצלנו, כי זה חלק"
     }
    ],
    "targets": [

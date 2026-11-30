@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/platform_for_everyone_browser.cjs",
+ "deleted_sha256": "434a3c244ab9f64d1dc953e2e27b1eb19adbbee11d697ad4fa428df406e66338",
+ "reason": "The removed lines are the '6 example tiles' check and the term_back mutation anchored on the deleted scope sentence; replaced by a check that at least 3 capability chips are offered and a mutation anchored on the new sentence (still caught by the words check). The mocked /me gains output_types.",
+ "pr": "claude/welcome-menu-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the plain-words and first-message checks keep running on the real welcome (chips) instead of on tiles that no longer exist, so the term-back mutation is still caught on the screen customers see."
+}

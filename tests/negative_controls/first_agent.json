@@ -84,7 +84,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        items = [(k, row.brief.fields[k]) for k in SUMMARY_FIELDS if k in row.brief.fields]",
+     "old": "        items = [(k, {**row.brief.fields[k], 'value': shown.get(k, row.brief.fields[k].get('value'))})\n                 for k in SUMMARY_FIELDS if k in row.brief.fields and shown.get(k, row.brief.fields[k].get('value'))]",
      "new": "        items = [(k, v) for k, v in row.brief.fields.items() if k not in ('windows', 'windows_rejected')]"
     }
    ],

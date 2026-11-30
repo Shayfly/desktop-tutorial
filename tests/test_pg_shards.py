@@ -224,12 +224,11 @@ class TheControlsAreBalancedForTheScopeOfTheJob(unittest.TestCase):
     def test_the_real_controls_of_the_pg_job_spread_over_four_shards(self):
         nc = self.load_with('pg', 'declared')
         loaded = [(p, json.loads(p.read_text(encoding='utf-8'))) for p in sorted(nc.SPECS.glob('*.json'))]
-        costs = nc.spec_costs()
-        parts = nc.shards(loaded, 4)
-        self.assertEqual(sorted(i for part in parts for i in part), list(range(len(loaded))))
-        load = [sum(nc.cost(loaded[i][0], loaded[i][1], costs) for i in part) for part in parts]
+        parts = nc.plan(loaded, 4)       # a spec over MAX_UNIT_SECONDS is cut into parts of controls (2026-11-30)
+        self.assertEqual(sorted({u[0] for part in parts for u in part}), list(range(len(loaded))))   # no spec is lost
+        load = [sum(u[4] for u in part) for part in parts]
         self.assertLess(max(load), 1.5 * min(load), load)
-        runs = [sum(nc.work(loaded[i][1]) for i in part) for part in parts]
+        runs = [sum(len(u[3]) for u in part) for part in parts]
         self.assertEqual(sum(runs), sum(nc.work(s) for _p, s in loaded))   # together: every control of the scope, once
 
 

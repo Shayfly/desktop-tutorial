@@ -66,7 +66,8 @@ class AttributionPerCriterion(unittest.TestCase):
             {'name': 'unit tests', 'argv': ['python', '-m', 'pytest', '-q'], 'acceptance_ids': ['A1', 'A2', 'A3']},
         ]))
         self.assertFalse(report.passed)
-        self.assertEqual({f.acceptance_id for f in report.failures}, {'A1', 'A2', 'A3'})   # "1 failed, 1 passed" fails all
+        # bld_c64120ec (2026-11-30): the failing test is test_a2_sub, so only A2 fails; before, "1 failed, 1 passed" failed all
+        self.assertEqual({f.acceptance_id for f in report.failures}, {'A2'})
         self.assertEqual(report.tests_executed, 2)
 
     def test_a_passing_per_criterion_manifest_passes_every_covered_criterion(self):

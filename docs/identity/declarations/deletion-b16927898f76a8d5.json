@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/index.html",
+ "deleted_sha256": "950cfd682b6b9d8ad7d604fbf78d92350536e3e29b0c416ffed827cec65504e6",
+ "reason": "The removed lines are the stale scope paragraph of the entry page, the header options button and the old order of the menu (links, settings, new project), moved into the new order.",
+ "pr": "claude/welcome-menu-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the header button the owner said does nothing clear is gone and its rename/archive function is reachable from the menu (W18 sends the PATCH and the archive POST), and the menu reads new project, search, projects, settings, sign-out as the owner asked."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_pg_shards.py",
+ "deleted_sha256": "245621db68dee8bbe773ab06589c6bac8e83bb4be52121cfbbeab20f880d3ac6",
+ "reason": "the pg shard-spread test reads plan() pieces instead of shards() spec lists (a spec may be cut into parts); every control of the scope still once.",
+ "pr": "claude/nc-shards-headroom",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: ten shards planned 653 s of the test's 720 s budget, so every PR that added negative controls failed validate; fourteen shards on a cost table measured on the 2-vCPU runners plan 466 s, every control still runs once."
+}

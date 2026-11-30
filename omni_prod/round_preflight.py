@@ -13,6 +13,7 @@ Every pre-flight action is a taxonomy record (layer 'preflight', failure_type 'p
 from __future__ import annotations
 
 import json
+import sys
 
 PLAN_PATH = '.omni/project.json'
 MAX_FIXES_PER_ISSUE = 1          # one narrow repairer call per issue per round; then the real round decides
@@ -113,3 +114,56 @@ def plan_failure(gaps: dict) -> dict:
             'evidence': f'Pre-flight: fix ONLY the plan in {PLAN_PATH} (web_saas_acceptance.personas[].steps) so every '
                         'acceptance id and every required kind has at least one step that exercises it over HTTP. '
                         'Do not change the application.'}
+
+
+# bld_c64120ec (2026-11-30, round 1): the generated `site.py` was shadowed by the standard library's own `site`, so
+# `from site import render_page` in app.py failed before any test could say anything useful. Visible by reading the names.
+_STDLIB = frozenset(sys.stdlib_module_names)
+_PRODUCT_DIRS = ('', 'tests/')
+
+
+def stdlib_shadows(repository: dict[str, str]) -> list[dict]:
+    """Product modules (`name.py` or `name/__init__.py` at the root or in tests/) named like a standard-library module."""
+    out = []
+    # with tests/__init__.py pytest imports tests/x.py as tests.x (it puts the ROOT on sys.path, not tests/), so a
+    # tests/ module named like a standard module shadows nothing; without it, tests/ itself is put first on sys.path
+    dirs = ('',) if 'tests/__init__.py' in repository else _PRODUCT_DIRS
+    for path in sorted(repository):
+        for prefix in dirs:
+            if not path.startswith(prefix) or (prefix == '' and path.startswith('tests/')):
+                continue
+            rest = path[len(prefix):]
+            if rest.endswith('/__init__.py') and rest.count('/') == 1:
+                name = rest.split('/', 1)[0]
+            elif rest.endswith('.py') and '/' not in rest:
+                name = rest[:-3]
+            else:
+                continue
+            if name in _STDLIB and not name.startswith('test'):
+                out.append({'file': path, 'module': name})
+    return out
+
+
+class ShadowFixScope:
+    """Which files the narrow fix may touch: any product .py file outside tests/ whose own name is not a standard
+    module (the renamed module is a new path, and its importers change)."""
+
+    def __init__(self, found):
+        self._files = {e['file'] for e in found}
+
+    def __contains__(self, path) -> bool:
+        path = str(path)
+        if path in self._files:
+            return True
+        stem = path.rsplit('/', 1)[-1][:-3]
+        return path.endswith('.py') and not path.startswith('tests/') and stem not in _STDLIB
+
+
+def shadow_failure(found: list[dict]) -> dict:
+    names = ', '.join(f"{e['file']} (the standard module `{e['module']}`)" for e in found[:4])
+    return {'acceptance_id': 'CONSISTENCY',
+            'message': f'consistency (name clash): a file of the product has the name of a Python standard module: {names}. '
+                       'Every import of that name loads the wrong module, so the product cannot start.',
+            'evidence': 'Pre-flight (before any check runs): rename that file to a name that is not a standard module '
+                        '(for example site.py -> site_page.py), change every import of it, and delete the old file. '
+                        'Do not change anything else.'}

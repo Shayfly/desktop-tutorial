@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/run_negative_controls.py",
+ "deleted_sha256": "a582ee542933a2ba6f2daa6cfdd9466cf77b8e9895fd0fa1b4ffa6ed09cf42a5",
+ "reason": "the fallback seconds per control follows the new table (1.57 -> 2.73) and the part count follows what one part may hold (every part under the cap); the lines are rewritten.",
+ "pr": "claude/nc-shards-headroom",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: ten shards planned 653 s of the test's 720 s budget, so every PR that added negative controls failed validate; fourteen shards on a cost table measured on the 2-vCPU runners plan 466 s, every control still runs once."
+}

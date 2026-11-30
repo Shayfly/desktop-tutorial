@@ -620,6 +620,30 @@
     }
   },
   {
+      "id": "repair-test-deadend-2026-11-30",
+      "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
+      "to_digest": "969f8bfcf2920f2b849e8ec12396aff927edb02a9c65bc73986f61cf33b8e9d5",
+      "added": [],
+      "removed": [],
+      "changed": [
+          "omni_prod/autonomous_core.py",
+          "omni_prod/build_control.py",
+          "omni_prod/dependency_policy.py",
+          "omni_prod/remote_sandbox.py",
+          "omni_prod/round_preflight.py",
+          "omni_prod/sandbox_executor.py",
+          "omni_prod/test_edit_guard.py"
+      ],
+      "data_changed": [
+          "omni_prod/assets/app.js"
+      ],
+      "reason": "bld_c64120ec (the owner's bakery site, 2026-11-30): repair dead end. The test-edit guard may edit the literals of a for-loop tuple feeding asserts; a refused test edit is named (test_edit_refused) and gets one more round; every failing test is reported with its assertion and mapped to its own criterion; the progress log is plain Hebrew; the pre-flight names a module shadowing a standard module; GENERATION_CONSTRAINTS gains three test-writing rules (the prompt is what moves the digest).",
+      "author": "claude",
+      "reviewer": "shai",
+      "reviewed_at": "2026-11-30",
+      "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: a correct test fix was refused and reported as 'model changed nothing' in a production build; the change removes that dead end, with tests and 15 negative controls that prove a real weakening is still refused."
+  },
+  {
    "id": "613-game-owner-prod-source-only",
    "kind": "source_only",
    "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
@@ -689,35 +713,30 @@
     }
   },
   {
-    "id": "icons-not-images-source-only",
+    "id": "welcome-menu-v2-source-only",
     "kind": "source_only",
     "from_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
     "to_digest": "fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084",
-    "added": [
-      "omni_prod/badge_icons.py"
-    ],
+    "added": [],
     "removed": [],
     "changed": [
-      "omni_prod/generated_images.py",
-      "omni_prod/image_match.py",
-      "omni_prod/media_pipeline.py",
-      "omni_prod/worker_tasks.py"
+      "omni_prod/investor_app.py"
     ],
     "data_changed": [
-      "omni_prod/assets/app.js"
+      "omni_prod/assets/app.css",
+      "omni_prod/assets/app.js",
+      "omni_prod/assets/index.html"
     ],
-    "reason": "A small badge (\"אייקון טבעוני\") is drawn as an inline SVG with its label instead of a generated picture, and a secondary picture that does not match is left out instead of failing the build (bld_0e1609ea, 2026-11-30). The behavioural digest is unchanged (same before and after), so this is a source-only change. Bound to the bytes of every changed path.",
+    "reason": "Welcome and menu v2 (owner feedback 2026-11-30, phone screenshots): GET /api/v28/me carries output_types and page_types (output_profile.executable_for, a read of the existing rollout, no new flag), and the client (app.js, app.css, index.html) shows the welcome as the chat first message with chips from that answer, a menu with an order and settings, readable status pills, and per-line text direction in chat bubbles. The flag-off pipeline is unchanged (digest equal).",
     "author": "claude",
     "reviewer": "shai",
     "reviewed_at": "2026-11-30",
-    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's own ice-cream build failed because a vegan badge was sent to the image generator; the change fixes the root cause, and the flag-off pipeline is provably unchanged (digest equal).",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it removes the UI the owner rejected on 2026-11-30 and makes the welcome offer only what the real capability source says (a game only for an account the games rollout admits), with tests in a real browser and 13 negative controls (welcome_menu_v2.json); the flag-off pipeline is provably unchanged (digest equal).",
     "content": {
-      "omni_prod/assets/app.js": "1aa849b6fcb656091101b15a9fe9bbf8dce5fa3df82a17a9a0955d72e791988d",
-      "omni_prod/badge_icons.py": "b15f1ac1161edc25af7419c8f29b66a50a12d853d317b75984c953d98d86c3a3",
-      "omni_prod/generated_images.py": "f2fd0e7605f60cf6f9238b1a285b82181750f2a14fcef6dc6fd7be5de065316c",
-      "omni_prod/image_match.py": "1e41a65224c12950609f7cf2208a23823c26ccfda4e32d982ccde1cb6f030025",
-      "omni_prod/media_pipeline.py": "6b4e5391807083d7f2b9c263ec882265e92580d30c45121a11de66695916a351",
-      "omni_prod/worker_tasks.py": "c39e76b1154af60e2db1b581d348a1c1f5d10e2fe852c7eda2140a5062b4dbbf"
+      "omni_prod/assets/app.css": "58bcb3b05584a5b0db90b6863395ac20253054b493cd0b27c12413376346c6e3",
+      "omni_prod/assets/app.js": "060f59d13e19c452052f8170c510634ff817e5c68bafca249a3c99ecddb5e95b",
+      "omni_prod/assets/index.html": "34cc46f94e10444dbb4ef9abc7b399ef8527dd20cce0dac4bf416525c3ecb928",
+      "omni_prod/investor_app.py": "08cff363ace3a86403af5f9b24fec26aef4e64344562f731fc33c8e8ca2fad78"
     }
   }
  ]

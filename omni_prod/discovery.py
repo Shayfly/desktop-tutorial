@@ -20,7 +20,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Callable, Mapping
+from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
 
@@ -244,12 +244,12 @@ QUESTIONS: tuple[Question, ...] = (
     # gate 1 it records the keys in hints['unpriced'] and asks this ONE question. "Build without" binds a customer
     # exclusion into the contract (Customer exclusions v1, read by product_architect); "wait" is said plainly.
     Question('unavailable', 'unavailable', 'purpose',
-             'חלק ממה שביקשת עדיין לא זמין אצלנו. לבנות בלעדיו?',
-             'Part of what you asked for is not available yet. Build without it?',
-             'אם תבחרו לבנות בלעדיו, זה ייכתב בסיכום שתאשרו. אפשר להוסיף אותו אחר כך כשיהיה זמין.',
-             'If you build without it, the summary you approve says so. It can be added later once available.',
-             options=(_o('build_without', 'כן, לבנות בלעדיו', 'Yes, build without it'),
-                      _o('wait', 'לא, אחכה שזה יהיה זמין', 'No, I will wait for it')),
+             'חלק ממה שביקשת עדיין לא קיים אצלנו. איך ממשיכים?',
+             'Part of what you asked for does not exist here yet. How do we go on?',
+             'בשתי הבחירות ממשיכים לסיכום, ורק אחרי שתאשרו אותו מתחילים לבנות. זה ייכתב בסיכום.',
+             'Either way you go on to the summary, and building starts only after you approve it. The summary says so.',
+             options=(_o('build_without', 'לבנות בלי זה', 'Build without it'),
+                      _o('add_later', 'לבנות בלי זה, ולרשום אותו כהמשך', 'Build without it, and note it as a later step')),
              delegable=False, ask_if=lambda v: bool(v.get('_unpriced'))),
     Question('references', 'references', 'design', 'יש אתר שאהבתם את המראה שלו? (קישור או תיאור)',
              'A site whose look you like? (link or description)', 'נשתמש בו כהשראה בלבד, לא נעתיק.',
@@ -307,6 +307,107 @@ def extract_from_message(prompt: str) -> tuple[dict[str, dict], dict[str, str]]:
     return known, hints
 
 
+# ---- what the customer declined must leave the summary ------------------------
+# The owner's live test, 2026-11-30: the customer said no map; the capability was recorded as not required, but the
+# summary's goal and screens still said "מפה". The phrases that NAME each declinable item (a Hebrew word with one-letter
+# prefixes, or an English one). Only the phrase goes, never its clause ("דף יצירת קשר עם מפה" keeps "דף יצירת קשר"), and a
+# phrase that means something else is not in the table ("מפת האתר" is a site map, "תשלום בביט" is not an online payment,
+# "כתובת מייל" shown on a page is not the sending of email). The customer-facing views read it (Brief.shown_values); the
+# build contract keeps the customer's own words and gets a separate "Removed by the customer" line (requirements_text).
+_H = r'(?<![א-ת])[הובלמכש]{0,2}'
+_E = r'(?<![A-Za-zא-ת])'
+_DASH = r'[\s־\-]*'
+_DECLINED_WORDS = {
+    'integration.maps': _H + r'(?:מפה|מפות)(?:\s+אינטראקטיבי(?:ת|ות))?(?![א-ת])|' + _E + r'(?:interactive maps?|maps?|gps)\b',
+    'media.audio.tts': _H + r'(?:הקראה|קריינות)(?:\s+קולית)?(?![א-ת])|' + _E + r'(?:narration|voice-?over|text.to.speech)\b',
+    'media.audio.stt': _H + r'(?:תמלול|זיהוי דיבור)(?![א-ת])|' + _E + r'(?:speech recognition|transcription)\b',
+    'media.audio.realtime_voice': _H + r'(?:שיחה קולית)(?![א-ת])|' + _E + r'(?:live voice)\b',
+    'media.video.generate': (_H + r'(?:יצירת|הפקת) (?:סרטון|סרטונים|וידאו)(?![א-ת])|' + _E +
+                             r'(?:video generation|generated videos?)\b'),
+    'integration.payment': (_H + r'(?:תשלום|תשלומים|סליקה)\s+(?:מקוון|מקוונים|אונליין|באתר|באשראי|דרך האתר)(?![א-ת])|' + _H +
+                            r'סליקת אשראי(?![א-ת])|' + _E + r'(?:online payments?|checkout|credit card payments?)\b'),
+    'integration.email': (_H + r'(?:שליחת|שליחה של) (?:מייל|מיילים|אימייל|אימיילים|דוא״ל|דואר אלקטרוני)(?![א-ת])|' + _H +
+                          r'(?:התראות|עדכונים) במייל(?![א-ת])|' + _H + r'ניוזלטר(?![א-ת])|' + _E +
+                          r'(?:newsletters?|sending emails?|email notifications?)\b'),
+    'integration.messaging': (_H + r'(?:שליחת הודעות|הודעות sms|התראות sms)(?![א-ת])|' + _E +
+                              r'(?:sending (?:messages|sms)|sms notifications?)\b'),
+    'target.game.3d': _H + r'(?:משחק(?:ים)?|תלת' + _DASH + r'(?:ממד|מימד)\w*)(?![א-ת])|' + _E + r'(?:3d|games?)\b',
+    'target.game.2d': _H + r'(?:משחק(?:ים)?)(?![א-ת])|' + _E + r'(?:games?)\b',
+}
+# A whole item that is only the bare word ("תפריט, תשלום"; "Contact (email, phone)") goes when its item is that word.
+_DECLINED_ALONE = {
+    'integration.payment': r'תשלום|תשלומים|payments?',
+    'integration.email': r'מייל|מיילים|דוא״ל|emails?',
+    'integration.messaging': r'הודעות|sms',
+    'media.video.generate': r'סרטון|סרטונים|וידאו|videos?',
+}
+NOTHING_LEFT = {'he': 'מה שתיארתם בבקשה', 'en': 'What you described in your request'}   # shown to the customer only
+_CLAUSE = re.compile(r'(\s*(?:[,;،\n]|\s[+/]\s|\sוגם\s|\sand\s)\s*)', re.I)
+_CONNECTOR = re.compile(r'(?:^|\s)(?:עם|ועם|וגם|וכן|and|with|\+|/)\s*$', re.I)
+_PAGE = r'(?:(?:דף|עמוד|אזור|מסך|page|section)\s+)?'
+
+
+def declined_keys(brief: 'Brief') -> list[str]:
+    """The declinable items the customer said no to: a validated 'not_required' decision (it carries the customer's own
+    quote) or their own "build without it" answer."""
+    keys = [x.get('key') for x in brief.semantic_decisions
+            if isinstance(x, dict) and x.get('decision') == 'not_required' and x.get('key') in _DECLINED_WORDS]
+    keys += [k for k in customer_exclusions(brief) if k in _DECLINED_WORDS]
+    return list(dict.fromkeys(keys))
+
+
+def _strip_one(clause: str, phrase: 're.Pattern', alone: 're.Pattern | None') -> str:
+    """One item with the declined phrase removed: the phrase and its connector when something else stays in the item, the
+    whole item when the phrase is all of it or its head ("להראות מפה של הסניפים")."""
+    if alone is not None and alone.fullmatch(clause.strip()):
+        return ''
+    for _ in range(5):                                          # bounded: a phrase said again is removed again
+        m = phrase.search(clause)
+        if m is None:
+            break
+        left, right = clause[:m.start()], clause[m.end():]
+        had_prefix = m.group(0)[:1] == 'ו'
+        cut = _CONNECTOR.search(left)
+        if cut is not None:
+            left = left[:cut.start()]
+        elif not (had_prefix and left.strip()):
+            return ''                                           # head of the item: the item names only the declined thing
+        clause = (left.rstrip() + ' ' + right.lstrip()).strip() if right.strip() else left.rstrip()
+    return clause.strip()
+
+
+def _strip_list(text: str, phrase, alone) -> str:
+    parts = _CLAUSE.split(text)
+    kept, glue = [], ''
+    for i, part in enumerate(parts):
+        if i % 2:
+            glue = part
+            continue
+        if not part.strip():
+            continue
+        item = _strip_one(part, phrase, alone)
+        if item:
+            kept.append((glue if kept else '') + item)
+    return ''.join(kept).strip()
+
+
+def without_declined(text: str, keys: Sequence[str], *, fallback: str = '') -> str:
+    """`text` without the declined phrases. Brackets are read as their own lists ("Contact (email, phone)" loses only the
+    email); an empty bracket goes with its content."""
+    active = [k for k in keys if k in _DECLINED_WORDS]
+    if not active:
+        return str(text)
+    phrase = re.compile('|'.join(f'(?:{_DECLINED_WORDS[k]})' for k in active), re.I)
+    alone_words = '|'.join(_DECLINED_ALONE[k] for k in active if k in _DECLINED_ALONE)
+    alone = re.compile(_PAGE + '(?:' + alone_words + ')', re.I) if alone_words else None
+
+    def group(m):
+        inner = _strip_list(m.group(1), phrase, alone)
+        return f'({inner})' if inner else ''
+    text = re.sub(r'\(([^()]*)\)', group, str(text))
+    return re.sub(r'\s{2,}', ' ', _strip_list(text, phrase, alone)).strip() or fallback
+
+
 # ---- the brief --------------------------------------------------------------
 
 @dataclass
@@ -327,6 +428,17 @@ class Brief:
 
     def values(self) -> dict[str, str]:
         return {k: v['value'] for k, v in self.fields.items()}
+
+    def shown_values(self) -> dict[str, str]:
+        """What the customer reads back: values() without the phrases of an item they declined (goal, screens). The build
+        contract reads values(): it keeps the customer's own words and says what was removed (requirements_text)."""
+        out = self.values()
+        declined = declined_keys(self)
+        if declined:
+            for fld in ('goal', 'screens'):
+                if isinstance(out.get(fld), str):
+                    out[fld] = without_declined(out[fld], declined)
+        return out
 
     def to_dict(self) -> dict:
         out = {'prompt': self.prompt, 'mode': self.mode, 'fields': self.fields, 'skipped': list(self.skipped),
@@ -456,13 +568,58 @@ def unpriced_keys(brief: 'Brief') -> list[str]:
     return [k for k in str(raw).split(',') if k]
 
 
+def _csv(brief: 'Brief', name: str) -> list[str]:
+    return [k for k in str((brief.hints or {}).get(name) or '').split(',') if k]
+
+
 def customer_exclusions(brief: 'Brief') -> list[str]:
-    """77: what the customer chose to build without -- only their own button answer counts."""
-    f = brief.fields.get('unavailable') or {}
-    if f.get('value') != 'build_without' or f.get('source') != 'answer':
-        return []
+    """77: what the customer chose to build without -- only their own answer counts (the button, or their own words in the
+    chat; both go through answer()). hints['declined'] holds it PER ITEM, so an item asked later never clears an earlier
+    one. A brief stored before that (a button answer and no hints['declined']) means every unpriced item then listed."""
     from .build_readiness import excludable
+    if 'declined' in (brief.hints or {}):
+        return [k for k in dict.fromkeys(_csv(brief, 'declined')) if excludable(k)]
+    f = brief.fields.get('unavailable') or {}
+    if f.get('value') not in ('build_without', 'add_later') or f.get('source') != 'answer':
+        return []
     return [k for k in unpriced_keys(brief) if excludable(k)]
+
+
+def deferred_items(brief: 'Brief') -> list[str]:
+    """What the customer declined for now and asked to have noted as a later step (the 'add it separately later' answer):
+    recorded in the brief, said in the summary they approve, and in the build's text as not part of this build."""
+    declined = customer_exclusions(brief)
+    if 'declined' in (brief.hints or {}):
+        return [k for k in dict.fromkeys(_csv(brief, 'deferred')) if k in declined]
+    return declined if (brief.fields.get('unavailable') or {}).get('value') == 'add_later' else []
+
+
+def pending_unavailable(brief: 'Brief') -> list[str]:
+    """The unpriced items the customer may still decide on: excludable, listed, not declined yet."""
+    from .build_readiness import excludable
+    declined = set(customer_exclusions(brief))
+    return [k for k in unpriced_keys(brief) if excludable(k) and k not in declined]
+
+
+def _record_unavailable(new: 'Brief', raw: str) -> None:
+    """The customer's answer to "how do we go on?": 'build_without' | 'add_later', for every pending item, or only for
+    those named after '@' ("build_without@integration.maps": they said it in the chat about that item). A legacy 'wait'
+    (the old third button) decides nothing: the question stays open."""
+    base, _, named = raw.partition('@')
+    if base == 'wait':
+        return
+    if base not in ('build_without', 'add_later'):
+        raise ValueError('invalid option for unavailable')
+    pending = pending_unavailable(new)
+    keys = [k for k in named.split(',') if k in pending] if named else pending
+    if not keys:
+        return
+    before = customer_exclusions(new)
+    deferred = deferred_items(new)
+    new.hints['declined'] = ','.join(dict.fromkeys(before + keys))
+    new.hints['deferred'] = ','.join(dict.fromkeys(deferred + (keys if base == 'add_later' else [])))
+    # answered: the gate looks again and, when another item is still blocked, names it and asks about it alone
+    new.fields['unavailable'] = {'value': base, 'source': 'answer', 'question_id': 'unavailable', 'confidence': 'confirmed'}
 
 
 UPLOAD_MARKER = '148ai-asset://upload/'
@@ -593,6 +750,9 @@ def answer(brief: Brief, answers: Mapping[str, str]) -> Brief:
         if q is None:
             raise ValueError(f'unknown question {qid}')
         value = (raw or '').strip() if isinstance(raw, str) else raw
+        if qid == 'unavailable' and isinstance(value, str) and value and value != DELEGATE:
+            _record_unavailable(new, value)
+            continue
         if value == DELEGATE:
             if not q.delegable or q.recommended is None:
                 raise ValueError(f'question {qid} needs your own answer')
@@ -1233,6 +1393,13 @@ def requirements_text(brief: Brief) -> str:
     excluded = excluded + image_exclusions(brief)    # the customer's photo shown as is: nothing is generated
     if excluded:   # 77: bound into the fingerprinted contract; product_architect reads only this generated line
         lines.append(CUSTOMER_EXCLUSIONS_PREFIX + json.dumps(sorted(excluded)))
+    from .build_readiness import display_name
+    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief)))
+    if removed:     # the customer's own words above stay as they wrote them; this says what they took out of them
+        lines.append('Removed by the customer (do not build, show or mention): ' + ', '.join(removed) + '.')
+    later = list(dict.fromkeys(display_name(k, 'en') for k in deferred_items(brief)))
+    if later:
+        lines.append('Noted by the customer as a later, separate step (not part of this build): ' + ', '.join(later) + '.')
     from .window_catalog import prompt_lines, rejected_lines   # A2 step 8: the spec of every approved window
     lines.extend(prompt_lines(approved_windows(brief)))
     lines.extend(rejected_lines(rejected_windows(brief)))      # owner 2026-11-16: a rejected window is not built
@@ -1308,6 +1475,7 @@ def request_cut_message(cut: dict | None, lang: str = 'he') -> str | None:
 def summary(brief: Brief, lang: str = 'he') -> dict:
     """Plain-language understanding for the approval screen (§5)."""
     v = brief.values()
+    shown = brief.shown_values()           # without what the customer declined (goal, screens)
     he = lang != 'en'
 
     def item(fld):
@@ -1317,8 +1485,11 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
         if not f:
             return None
         q = BY_ID.get(f.get('question_id') or fld) or BY_ID.get(fld)
+        value = shown.get(fld, f['value'])
+        if not value and fld in ('goal', 'screens'):
+            return None                                 # everything the customer wrote there was declined
         return {'field': fld, 'question': (q.he if he else q.en) if q else fld,
-                'value': _label(q, f['value'], lang) if q else f['value'], 'source': f['source']}
+                'value': _label(q, value, lang) if q else value, 'source': f['source']}
 
     sections = {g: [x for x in (item(q.field) for q in QUESTIONS if q.group == g) if x] for g in GROUPS}
     included, excluded = [], []
@@ -1363,7 +1534,8 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
         for d in brief.semantic_decisions if isinstance(d, dict) and d.get('key') in names
         and d.get('decision') in ('required','not_required','uncertain')
     ]
-    return {'goal': v.get('goal') or brief.prompt[:200], 'sections': sections,
+    goal = shown.get('goal') or (NOTHING_LEFT['he' if he else 'en'] if v.get('goal') else brief.prompt[:200])
+    return {'goal': goal, 'sections': sections,
             'group_titles': {g: GROUP_TITLES[g][0 if he else 1] for g in GROUPS},
             'included': included, 'excluded': excluded, 'assumptions': assumptions,
             'semantic_review': semantic_review,

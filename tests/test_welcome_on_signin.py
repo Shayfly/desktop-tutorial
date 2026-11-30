@@ -47,27 +47,23 @@ class GreetingByName(unittest.TestCase):
         self.assertIn('S.me?.display_name', name)
         self.assertNotIn('email', name)
         self.assertNotIn('split(\'@\')', name)
-        hi = body('welcomeGreeting')
-        self.assertIn("name ? `${t('welcomeHi')}, ${name}` : t('welcomeHi')", hi)
+        hi = body('welcomeBubble')
+        self.assertIn("t('welcomeHello')(firstName())", hi)
 
-    def test_the_welcome_shows_the_greeting_the_running_build_and_the_title(self):
+    def test_the_welcome_shows_the_greeting_bubble_and_the_running_build_not_a_title_card(self):
         chat = body('renderChat')
-        self.assertIn('welcomeGreeting()', chat)
+        self.assertIn('welcomeBubble(chips)', chat)
         self.assertIn('welcomeRunningBuild()', chat)
-        self.assertIn("h('h2', {}, t('chatHelloTitle'))", chat)
+        self.assertNotIn("h('h2'", chat)
 
     def test_every_language_has_the_welcome_words_once_in_the_table_that_wins(self):
-        for key in ('welcomeHi', 'welcomeBuildRunning', 'welcomeBuildOpen'):
+        for key in ('welcomeHello', 'welcomeBuildRunning', 'welcomeBuildOpen'):
             self.assertEqual(len(re.findall(r'\b' + key + r':', APP)), 3, key)
-        self.assertIn("chatHelloTitle: 'מה תרצה לבנות היום?'", APP)
-        self.assertIn("chatHelloTitle: 'What would you like to build today?'", APP)
-        self.assertIn("chatHelloTitle: 'ماذا تريد أن تبني اليوم؟'", APP)
-
-    def test_the_offers_are_the_examples_of_what_is_built_and_the_scope_says_what_is_not(self):
-        # no game, app or video offer: the scope line of the same tables says those are not available yet
-        self.assertIn("h('p', { class: 'hint welcomeScope', dir: 'auto' }, t('scope'))", body('renderChat'))
-        for label in ('אתר לעסק שלי', 'קביעת תורים', 'קטלוג מוצרים'):
-            self.assertIn(label, APP)
+        self.assertIn("welcomeHello: name => name ? `שלום ${name}! מה בונים היום?` : 'שלום! מה בונים היום?'", APP)
+        self.assertIn("`Hi ${name}! What shall we build today?`", APP)
+        self.assertIn("`أهلًا ${name}! ماذا نبني اليوم؟`", APP)
+        for gone in ('welcomeHi:', 'chatHelloTitle', 'chatHello:'):
+            self.assertNotIn(gone, APP)
 
 
 class TheBrowserTestRunsInCI(unittest.TestCase):

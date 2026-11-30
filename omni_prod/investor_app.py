@@ -273,9 +273,12 @@ def _m5_build_economics_quote(plan, *, credits: int, cost_inputs=None, with_comp
             internal_qa=funding == 'internal_qa')
 
     unlimited = False
+    nightly = False
     if founder:   # CEO 2026-11-08: founder test builds, paid by us, measured; never a customer price
         from .pricing import FOUNDER_SAFETY_BUILD_USD, founder_no_build_limit_enabled, m5_founder_build_budget
-        unlimited = founder_no_build_limit_enabled()
+        from .pricing import nightly_selftest_build
+        nightly = nightly_selftest_build()   # explicit: only the self-test container sets OMNI_NIGHTLY_SELFTEST=1
+        unlimited = founder_no_build_limit_enabled() and not nightly
         if unlimited:   # the owner 2026-11-26: no money limit on his builds; the safety bound only (pricing.py)
             provider_budget, budget_basis = FOUNDER_SAFETY_BUILD_USD, 'founder_safety_bound'
         else:
@@ -286,6 +289,8 @@ def _m5_build_economics_quote(plan, *, credits: int, cost_inputs=None, with_comp
                       'llm_class_cap_usd': str(class_cap), 'llm_budget_basis': budget_basis}
     if founder:
         components = {**components, 'founder_test': True}
+        if nightly:   # the owner 2026-11-30: the limit applies only to Claude's own self-test builds; the worker reads this
+            components = {**components, 'nightly_selftest': True}
     if unlimited:
         from .pricing import founder_safety_bounds
         components = {**components, 'founder_no_build_limit': True, 'safety_bounds': founder_safety_bounds()}
@@ -1643,6 +1648,28 @@ def v28_request_account_deletion(request: Request) -> dict:
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
 
+_ME_ROLLOUT_LOGGED: set = set()
+
+
+def _me_outputs(account_id: str) -> dict:
+    """What the welcome may offer THIS account (the owner, 2026-11-30): the output types the engine builds for it
+    (output_profile.executable_for: EXECUTABLE less each rollout-gated family the rollout does not give the account) and
+    the page types of the website profile. The client derives its suggestion chips from this and from nothing else, so a
+    game is offered only to an account the games rollout admits. A mistyped rollout variable makes executable_for raise
+    (CLAUDE.md section 3); sign-in must not break on it, so the answer fails closed to the families that have no rollout
+    and the error is logged."""
+    from .intake.families import ROLLOUT_GATED
+    from .output_profile import PROFILES, executable_for
+    try:
+        families = executable_for(account_id)
+    except ValueError as exc:
+        if str(exc) not in _ME_ROLLOUT_LOGGED:           # once per distinct message, not a traceback on every /me call
+            _ME_ROLLOUT_LOGGED.add(str(exc))
+            logging.getLogger(__name__).error('output rollout is misconfigured (%s); offering only the ungated output types', exc)
+        families = frozenset(f for f in PROFILES if f not in ROLLOUT_GATED)
+    page_types = sorted({pt for f in families for pt in PROFILES[f].page_types})
+    return {'output_types': sorted(families), 'page_types': page_types}
+
 @app.get('/api/v28/me')
 def v28_me(request: Request) -> dict:
     try:
@@ -1652,6 +1679,7 @@ def v28_me(request: Request) -> dict:
         # check names, repair stop reasons -- to the owner's account only. The same check as everywhere (_founder).
         payload = {'id': a.id, 'email': a.email, 'created_at': a.created_at, 'subscription': _v28.subscription(token=token),
                    'is_founder': _founder(a.id)}
+        payload.update(_me_outputs(a.id))
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
             payload.update(identity.account_state(a.id))

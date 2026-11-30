@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "db1231e596cad07fca86d1dac1169091f9e69b11202f6f6999a2f5c8a4344014",
+ "reason": "negative-controls matrix 1..10 becomes 1..14 and NC_SHARD /10 becomes /14 (lines replaced).",
+ "pr": "claude/nc-shards-headroom",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: ten shards planned 653 s of the test's 720 s budget, so every PR that added negative controls failed validate; fourteen shards on a cost table measured on the 2-vCPU runners plan 466 s, every control still runs once."
+}
