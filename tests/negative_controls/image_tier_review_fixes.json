@@ -1,0 +1,151 @@
+{
+ "pr": "image-tier-review-fixes",
+ "sha256": [
+  "tests/test_image_tier_flux_pro.py",
+  "tests/test_replicate_test_page_price.py",
+  "omni_prod/assets/replicate-test.js",
+  "omni_prod/providers/replicate_connection.py",
+  "omni_prod/intelligence/prices.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "S1: the price row loses its effective date and answers for days before the price was read",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/prices.py",
+     "old": "src=REPLICATE_PRICING, frm='2026-11-30', image='0.04'",
+     "new": "src=REPLICATE_PRICING, image='0.04'"
+    }
+   ],
+   "targets": [
+    "tests/test_image_tier_flux_pro.py"
+   ],
+   "expect_failed": [
+    "test_the_price_row_starts_on_the_day_the_price_was_read"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "S2: the licence default drops 'subject to any restrictions' (it is copied into the inventory and the matrix)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/replicate_connection.py",
+     "old": "'subject to any restrictions set forth in these Terms or applicable law')",
+     "new": "'for any purpose')"
+    }
+   ],
+   "targets": [
+    "tests/test_image_tier_flux_pro.py"
+   ],
+   "expect_failed": [
+    "test_the_licence_qualifier_is_kept_everywhere_the_terms_are_copied"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "S2: the rights registry states the right without its qualifier",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_sources.json",
+     "old": "subject to any restrictions set forth in its Terms or applicable law; ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_tier_flux_pro.py"
+   ],
+   "expect_failed": [
+    "test_the_licence_qualifier_is_kept_everywhere_the_terms_are_copied"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "S2: the section 2(b) training-use caveat is dropped from the matrix limitations",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/replicate_connection.py",
+     "old": "BFL Developer Terms section 2(b) restricts the training use of Outputs",
+     "new": "BFL Developer Terms section restricts the use of Outputs"
+    }
+   ],
+   "targets": [
+    "tests/test_image_tier_flux_pro.py"
+   ],
+   "expect_failed": [
+    "test_the_training_use_caveat_of_section_2b_is_recorded"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "N1: the single-output rule matches by prefix again, so flux-1.1-pro-ultra inherits it",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "if self.config.model in _SINGLE_OUTPUT_MODELS:",
+     "new": "if self.config.model.startswith(_SINGLE_OUTPUT_MODELS):"
+    }
+   ],
+   "targets": [
+    "tests/test_image_tier_flux_pro.py"
+   ],
+   "expect_failed": [
+    "test_only_the_exact_model_id_is_single_output"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "B1: the page states the old price as a literal again",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/replicate-test.html",
+     "old": "מחיר הספק: עד <span class=\"price\">…</span> לתמונה",
+     "new": "מחיר הספק: עד $0.003 לתמונה"
+    }
+   ],
+   "targets": [
+    "tests/test_replicate_test_page_price.py"
+   ],
+   "expect_failed": [
+    "test_no_price_literal_in_the_page_or_its_script"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "B1: the API's NOT_STARTED answer no longer carries the ceiling the page shows",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/replicate_image_test.py",
+     "old": "return {'status': 'NOT_STARTED', 'generation_verified': False, 'maximum_usd': self._maximum_usd()}",
+     "new": "return {'status': 'NOT_STARTED', 'generation_verified': False}"
+    }
+   ],
+   "targets": [
+    "tests/test_replicate_test_page_price.py"
+   ],
+   "expect_failed": [
+    "test_not_started_carries_maximum_usd_from_the_configured_provider",
+    "test_without_a_token_there_is_no_price_not_a_made_up_one"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "B1: the script ignores the server's price and shows a fixed one",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/replicate-test.js",
+     "old": "if (data.maximum_usd) price = String(data.maximum_usd);",
+     "new": "price = '0.003';"
+    }
+   ],
+   "targets": [
+    "tests/test_replicate_test_page_price.py"
+   ],
+   "expect_failed": [
+    "test_the_script_reads_the_price_from_the_response",
+    "test_the_label_shows_the_servers_price_whatever_it_is",
+    "test_no_price_keeps_consent_closed"
+   ]
+  }
+ ]
+}

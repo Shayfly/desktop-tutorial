@@ -190,7 +190,7 @@ BINDINGS: tuple[Binding, ...] = (
                                    'domains: web apps/business systems only'),),
     Binding('visual_creator', ('omni_prod.providers.image_provider:PredictionImageProvider',), 'assets',
             (Requirement(('REPLICATE_API_TOKEN',), 'Replicate authentication live-verified on Preview (STATUS 2026-10-06)'),),
-            (Evidence('unit', 'tests/test_replicate_image_test.py'),), 'about $0.003 per image (FLUX Schnell list price)',
+            (Evidence('unit', 'tests/test_replicate_image_test.py'),), 'about $0.04 per image (FLUX 1.1 [pro] list price, replicate.com/pricing 2026-11-30)',
             ('no image has been generated live yet', 'not on the build path')),
     Binding('registry_auditor', ('omni_prod.registry_audit:audit',), 'platform', (),
             (Evidence('unit', 'tests/test_registry_audit.py'),), '$0', ()),

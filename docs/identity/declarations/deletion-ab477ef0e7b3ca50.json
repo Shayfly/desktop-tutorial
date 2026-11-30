@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_computed_cost_from_usage.py",
+ "deleted_sha256": "28481373a488832bf51a2a07e3c0a9e41134a0eebae444af9f856248e473fe83",
+ "reason": "Product change, owner 2026-11-30 (image model flux-schnell to flux-1.1-pro): the per-output billing test is renamed for flux-pro and asserts the $0.04 unit price and the 2026-11-30 price source",
+ "pr": "none: branch claude/image-tier-up, no PR",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the test pins the computed cost of the default model; its expectations follow the price change, not a loosened check"
+}
