@@ -244,12 +244,12 @@ QUESTIONS: tuple[Question, ...] = (
     # gate 1 it records the keys in hints['unpriced'] and asks this ONE question. "Build without" binds a customer
     # exclusion into the contract (Customer exclusions v1, read by product_architect); "wait" is said plainly.
     Question('unavailable', 'unavailable', 'purpose',
-             'חלק ממה שביקשת עדיין לא זמין אצלנו. לבנות בלעדיו?',
-             'Part of what you asked for is not available yet. Build without it?',
-             'אם תבחרו לבנות בלעדיו, זה ייכתב בסיכום שתאשרו. אפשר להוסיף אותו אחר כך כשיהיה זמין.',
-             'If you build without it, the summary you approve says so. It can be added later once available.',
-             options=(_o('build_without', 'כן, לבנות בלעדיו', 'Yes, build without it'),
-                      _o('wait', 'לא, אחכה שזה יהיה זמין', 'No, I will wait for it')),
+             'חלק ממה שביקשת עדיין לא קיים אצלנו. איך ממשיכים?',
+             'Part of what you asked for does not exist here yet. How do we go on?',
+             'בשתי הבחירות הבנייה מתחילה עכשיו. זה ייכתב בסיכום שתאשרו, והשאר ייבנה כרגיל.',
+             'Either way the build starts now. The summary you approve says so, and the rest is built as usual.',
+             options=(_o('build_without', 'לבנות עכשיו בלי זה', 'Build now without it'),
+                      _o('add_later', 'לבנות עכשיו, ולהוסיף את זה בנפרד אחר כך', 'Build now and add it separately later')),
              delegable=False, ask_if=lambda v: bool(v.get('_unpriced'))),
     Question('references', 'references', 'design', 'יש אתר שאהבתם את המראה שלו? (קישור או תיאור)',
              'A site whose look you like? (link or description)', 'נשתמש בו כהשראה בלבד, לא נעתיק.',
@@ -459,7 +459,7 @@ def unpriced_keys(brief: 'Brief') -> list[str]:
 def customer_exclusions(brief: 'Brief') -> list[str]:
     """77: what the customer chose to build without -- only their own button answer counts."""
     f = brief.fields.get('unavailable') or {}
-    if f.get('value') != 'build_without' or f.get('source') != 'answer':
+    if f.get('value') not in ('build_without', 'add_later') or f.get('source') != 'answer':
         return []
     from .build_readiness import excludable
     return [k for k in unpriced_keys(brief) if excludable(k)]

@@ -630,15 +630,7 @@ class ConversationSupervisor:
             return None
         from .. import build_readiness as R
         he = lang == 'he'
-        f = row.brief.fields.get('unavailable') or {}
         known = d.unpriced_keys(row.brief)
-        if f.get('value') == 'wait' and known:
-            names = ', '.join(dict.fromkeys(R.display_name(k, lang) for k in known))
-            turn.questions = [d.BY_ID['unavailable']]
-            return [(f'בסדר. את {names} עדיין אי אפשר לבנות אצלנו, ולכן אי אפשר להתחיל לבנות את הבקשה כפי שהיא. '
-                     'כשתרצו — בחרו "כן, לבנות בלעדיו", או ערכו את הבקשה.') if he else
-                    (f'OK. {names} is not available yet, so this request cannot be built as it is. '
-                     'Whenever you like, choose "Yes, build without it", or edit the request.')]
         try:
             preview = self.admission(project_id, row, lang) or {}
         except Exception:   # a bug here never silences the conversation; the gate-2 check still stands
@@ -649,6 +641,10 @@ class ConversationSupervisor:
                                   for k in b.get('capability_keys') or []))
         if not keys:
             return None
+        declined = set(d.customer_exclusions(row.brief))      # what the customer already chose to build without
+        keys = [k for k in keys if k not in declined]
+        if not keys:
+            return None                                       # declined once: never blocks and never asked again
         ask = [k for k in keys if R.excludable(k)]
         if ask:
             new = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
@@ -660,14 +656,18 @@ class ConversationSupervisor:
             turn.questions = [d.BY_ID['unavailable']]
             names = ', '.join(dict.fromkeys(R.display_name(k, lang) for k in ask))
             # a noun of either gender: no "זמין/זמינה" to agree with it (the owner, 2026-11-30: "הקראה קולית ... זמין")
-            return [(f'את {names} עדיין אי אפשר לבנות אצלנו. לבנות בלי זה? אם כן, זה ייכתב בסיכום שתאשרו, והשאר ייבנה כרגיל.') if he else
-                    (f'{names} is not available yet. Build without it? If so, the summary you confirm says so and the rest is built as usual.')]
+            # the owner, 2026-11-30: at the FIRST mention, one line -- what cannot be built, why, and the way on (the two
+            # buttons start the build now); the customer never has to ask for it
+            return [(f'{names}: עדיין אי אפשר לבנות אצלנו, כי זה חלק שעוד לא קיים במערכת. אפשר להתחיל עכשיו בלעדיו '
+                     'ולהוסיף אותו בנפרד אחר כך. מה מעדיפים?') if he else
+                    (f'{names}: we cannot build this yet, because that part does not exist in our system. We can start now without it '
+                     'and add it separately later. Which do you prefer?')]
         names = ', '.join(dict.fromkeys(R.display_name(k, lang) for k in keys))
         login = 'auth_session' in keys
         nxt = (('אפשר לבנות בלי התחברות — כתבו "בלי התחברות".' if login else 'ערכו את הבקשה בלעדיו.') if he else
                ('It can be built without sign-in: write "no sign-in".' if login else 'Edit the request without it.'))
-        return [(f'את {names} עדיין אי אפשר לבנות אצלנו, ולכן אי אפשר לבנות את הבקשה כפי שהיא. {nxt}') if he else
-                (f'{names} is not available yet, so this request cannot be built as it is. {nxt}')]
+        return [(f'בלי {names} אי אפשר לבנות את הבקשה הזאת, וזה חלק שעוד לא קיים אצלנו. {nxt}') if he else
+                (f'This request cannot be built without {names}, and that part does not exist in our system yet. {nxt}')]
 
     def _admission_block(self, project_id: str, row, lang: str) -> str | None:
         """79: the sentence the banner shows, when admission refuses -- or None (no admission check, or it allows).
@@ -891,9 +891,12 @@ class ConversationSupervisor:
                              'canon': {k: canon[k] for k in ('status', 'hash', 'facts')},
                              **({'windows': offer} if offer else {})})       # no offer, no key (an app has no windows)
         from .. import build_readiness as R
-        excluded = [(f'את {R.display_name(k, lang)} עדיין אי אפשר לבנות, ולכן האתר ייבנה בלעדיו.' if lang == 'he' else
-                     f'{R.display_name(k, lang)} is not available yet, so it is built without it.')
-                    for k in d.customer_exclusions(row.brief)]      # 77: said in the spec the customer approves
+        later = (row.brief.fields.get('unavailable') or {}).get('value') == 'add_later'
+        excluded = [(f'את {R.display_name(k, lang)} עדיין אי אפשר לבנות, ולכן האתר ייבנה בלעדיו' +
+                     (', ונוסיף אותו בנפרד אחר כך.' if later else '.')) if lang == 'he' else
+                    (f'{R.display_name(k, lang)} is not available yet, so it is built without it' +
+                     (' and added separately later.' if later else '.'))
+                    for k in dict.fromkeys(d.customer_exclusions(row.brief))]      # 77: said in the spec the customer approves
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
         # the owner's example (2026-11-23, "זה מה שנבנה"): the same parts as a card the screen shows in place of one
         # paragraph; the message below stays the record (spec_card.py)
