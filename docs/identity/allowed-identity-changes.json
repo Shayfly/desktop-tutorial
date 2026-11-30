@@ -738,30 +738,6 @@
       "omni_prod/assets/index.html": "34cc46f94e10444dbb4ef9abc7b399ef8527dd20cce0dac4bf416525c3ecb928",
       "omni_prod/investor_app.py": "08cff363ace3a86403af5f9b24fec26aef4e64344562f731fc33c8e8ca2fad78"
     }
-  },
-  {
-    "id": "library-for-all-business-sites-2026-11-30",
-    "from_digest": "969f8bfcf2920f2b849e8ec12396aff927edb02a9c65bc73986f61cf33b8e9d5",
-    "to_digest": "6d58b0579a32bd1cda4e8b3e5bb030958745fdff012eed0d70d8c217eae8e561",
-    "added": [],
-    "removed": [],
-    "changed": [
-      "omni_prod/generated_images.py",
-      "omni_prod/section_library/__init__.py",
-      "omni_prod/site_content/__init__.py",
-      "omni_prod/site_content/facts.py",
-      "omni_prod/site_content/render.py",
-      "omni_prod/skills_runtime.py",
-      "omni_prod/worker_tasks.py"
-    ],
-    "data_changed": [
-      "omni_prod/section_library/library.css"
-    ],
-    "reason": "PR #626 (library-for-all). Root cause of the moved digest, measured: commit 7f38b468 (the logo or icon is a header slot of the section library) leaves the flag-off digest at 969f8bf; the next commit (c8d136e) moves it, and the only text it changes is skill.visual_design in omni_prod/skills_runtime.py: the model is first told to decide whether it builds an app or a business site, and a business site gets its own rules (a navigation menu that works on a phone, compact rows, a footer, a sticky call button, no invented content). The other six changed paths and library.css change behaviour, not a prompt or probe, and do not move the digest. What is proved: the instruction text (tests/test_visual_design_business_sites.py, 13 negative controls). What is NOT proved: that the model obeys it in a real build.",
-    "author": "claude",
-    "reviewer": "pending",
-    "reviewed_at": "",
-    "signature_note": "unsigned: the upgrade of this prompt change cannot be shown with a build, only with the text it adds; left for the owner to sign himself"
   }
  ]
 }
