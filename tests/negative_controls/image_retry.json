@@ -74,8 +74,8 @@
       "mutations": [
         {
           "file": "omni_prod/generated_images.py",
-          "old": "                    raise type(exc)(f'{exc} -- after one retry with the subject clarified',",
-          "new": "                    raise type(exc)(f'{exc}',  # NEGATIVE CONTROL"
+          "old": "raise type(exc)(f'{exc} -- after one retry with the subject clarified', evidence=exc.evidence) from exc",
+          "new": "raise type(exc)(f'{exc}', evidence=exc.evidence) from exc  # NEGATIVE CONTROL"
         }
       ],
       "targets": [

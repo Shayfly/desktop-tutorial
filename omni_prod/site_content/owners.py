@@ -90,6 +90,7 @@ OWNER = {
     'asset-plan': 'platform',
     'asset-marker': 'platform',
     'generated-image': 'platform',
+    'platform-icon': 'platform',
     'uploaded-logo': 'platform',
     'uploaded-main-image': 'platform',
     # the engine's own entries (autonomous_core): a summary line and notes to the repairer carry no defect

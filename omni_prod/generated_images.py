@@ -396,6 +396,23 @@ class GeneratedImagesExecutor:
         return ExecutionReport(False, tuple(report.failures) + tuple(problems), report.build_log)
 
 
+def _verify_saying_retried(verify, retry_rows):
+    """image_match.verify, with what a block says about the retry: both verdicts and the retry rows in its evidence, and
+    its message naming the retry (the owner, 2026-11-30: a second mismatch is reported loudly)."""
+    def checked(vision, images, subjects):
+        try:
+            return verify(vision, images, subjects)
+        except Exception as exc:
+            from .image_retry import annotate
+            if getattr(exc, 'evidence', None) is not None:
+                annotate(exc.evidence.get('image_match') or [], retry_rows)
+                exc.evidence['image_retry'] = retry_rows
+                if any(r.get('status') == 'REGENERATED' for r in retry_rows):
+                    raise type(exc)(f'{exc} -- after one retry with the subject clarified', evidence=exc.evidence) from exc
+            raise
+    return checked
+
+
 def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=None, retrier=None) -> str:
     """Bind the plan's verified images into the build. Returns the prompt the engine builds from (unchanged when
     the plan asked for no image).
@@ -429,16 +446,9 @@ def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=N
         asked_for = [i for i in images if i.requirement_id in wanted and i.requirement_id in main]
         secondary = [i for i in images if i.requirement_id in wanted and i.requirement_id not in main]
         by_default = [i for i in images if i.requirement_id not in wanted]
-        try:
-            verdicts = verify(vision, asked_for, _subjects(plan))
-        except Exception as exc:
-            if retry_rows and getattr(exc, 'evidence', None) is not None:
-                annotate(exc.evidence.get('image_match') or [], retry_rows)
-                exc.evidence['image_retry'] = retry_rows
-                if any(r.get('status') == 'REGENERATED' for r in retry_rows):
-                    raise type(exc)(f'{exc} -- after one retry with the subject clarified',
-                                    evidence=exc.evidence) from exc
-            raise
+        if retry_rows:
+            verify = _verify_saying_retried(verify, retry_rows)
+        verdicts = verify(vision, asked_for, _subjects(plan))
         kept_secondary, secondary_verdicts = check_secondary(vision, secondary, _subjects(plan))
         verdicts = verdicts + secondary_verdicts
         kept, optional_verdicts = check_optional(vision, by_default, _subjects(plan))

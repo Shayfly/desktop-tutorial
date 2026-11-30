@@ -527,6 +527,10 @@ WORDS: dict[str, Entry] = {
         ('תמונה שהכנו לאתר לא מופיעה בעמוד', 'העמוד נראה ריק בלעדיה'),
         ('صورة أعددناها للموقع لا تظهر في الصفحة', 'تبدو الصفحة فارغة بدونها'),
         ('A picture we made for the site is not on the page', 'the page looks empty without it')),
+    'platform-icon': _r(
+        ('כפתור של שירות באתר (למשל וואטסאפ) לא מסומן כמו שצריך', 'מי שמשתמש בקורא מסך לא ידע לאן הוא מוביל'),
+        ('زر خدمة في الموقع (مثل واتساب) غير موسوم كما يجب', 'من يستخدم قارئ الشاشة لن يعرف إلى أين يقود'),
+        ('A service button on the site (for example WhatsApp) is not labelled properly', 'a screen-reader user will not know where it leads')),
     'uploaded-logo': _r(
         ('הלוגו ששלחתם לא מופיע באתר', 'אנשים לא יזהו שזה העסק שלכם'),
         ('الشعار الذي أرسلتموه لا يظهر في الموقع', 'لن يعرف الناس أن هذا عملكم'),
