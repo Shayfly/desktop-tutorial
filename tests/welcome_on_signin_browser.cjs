@@ -25,6 +25,11 @@
  *   W12 settings hold language, text size and light or dark; the theme is kept; the header has no "options" button
  *   W13 a chip fills the input, and on the empty conversation the input is the large one
  *   W14 an account the server says nothing about is offered nothing (no guess)
+ *   W15 a Hebrew numbered list: each number at the right edge, each item on its own line
+ *   W16 a phone number, a price, a range and a time range stay whole on one line
+ *   W17 a message of 20000 digits (and of 20000 commas) renders in well under a second: the run pattern is bounded
+ *   W18 on a phone, menu -> "שינוי שם או ארכוב" -> the dialog opens -> rename sends its PATCH and archive its POST; with the
+ *       settings open the project list is not squeezed; on the welcome the disabled button says why
  */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -61,6 +66,10 @@ const OLD = {
   W15: ["messageBody(m.content));", "m.content);"],
   // a phone number that may break after its hyphen
   W16: ['.bubble .ltrRun{white-space:nowrap;unicode-bidi:isolate}', '.bubble .ltrRun{unicode-bidi:isolate}', 'app.css'],
+  // the price pattern without its bounds: quadratic on a long line of digits
+  W17: ['\\d[\\d,.]{0,15}(?:\\s?[-–]\\s?\\d[\\d,.]{0,15})?\\s?(?:₪|ש"ח|\\$|€)|', '\\d[\\d,.]*\\s?(?:₪|ש"ח|\\$|€)|'],
+  // the menu entry is not wired to its dialog
+  W18: ["  $('projectMenuBtn').addEventListener('click', openProjectDialog);", ''],
   // a guess when the server said nothing: every chip is offered
   W14: ["  if (!S.me || !Array.isArray(S.me.output_types)) return [];", "  if (!S.me) return [];\n  if (!Array.isArray(S.me.output_types)) S.me.output_types = ['website', 'web_app', 'game'];\n  if (!Array.isArray(S.me.page_types)) S.me.page_types = ['business', 'landing'];"],
 };
@@ -90,7 +99,7 @@ const SIX_TILES = ['אתר לעסק שלי', 'קביעת תורים', 'הזמנ�
 
 async function open(browser, mutation, { me = ME, hash = '', builds = {}, preseed = true, onPage = null, projects = PROJECTS, listMessage = null, thread = null, viewport = { width: 1440, height: 900 } } = {}) {
   const page = await browser.newPage({ viewport });
-  const errors = []; const conversationReads = [];
+  const errors = []; const conversationReads = []; const calls = [];
   if (onPage) onPage(page);
   page.on('pageerror', e => errors.push(String(e)));
   await page.addInitScript(([seed]) => {
@@ -114,13 +123,17 @@ async function open(browser, mutation, { me = ME, hash = '', builds = {}, presee
     }
     m = /^\/api\/v28\/projects\/([^/]+)\/builds\/latest$/.exec(u.pathname);
     if (m) return json(route, { build: builds[m[1]] || null });
+    if (['PATCH', 'POST'].includes(route.request().method()) && /^\/api\/v28\/projects\/[^/]+(\/archive)?$/.test(u.pathname)) {
+      calls.push(`${route.request().method()} ${u.pathname} ${route.request().postData() || ''}`.trim());
+      return json(route, { ok: true });
+    }
     if (u.pathname.startsWith('/api/')) return json(route, { projects: [], messages: [], versions: [], history: [], turn: { actions: [] } });
     return route.fulfill({ status: 404, body: '' });
   });
   await page.goto('http://platform.test/fixture' + hash);
   await page.waitForFunction(() => typeof S === 'object' && S.signedIn === true);
   await settle(page);
-  return { page, errors, conversationReads };
+  return { page, errors, conversationReads, calls };
 }
 
 const SCENARIOS = {
@@ -368,7 +381,7 @@ Object.assign(SCENARIOS, {
   async W16(browser, mutation) {
     // the owner's phone: "03-" at the end of one line and "5551234" on the next. The same sentence is written with 0 to 13
     // filler words before the number, so for some of them the number falls exactly where a line ends on a 390px screen.
-    const RUNS = ['03-5551234', '052-1234567', '16 ₪', '12:00-23:00'];
+    const RUNS = ['03-5551234', '052-1234567', '16 ₪', '12:00-23:00', '100-200 ₪'];
     const filler = n => Array.from({ length: n }, (_, i) => ['מילה', 'ארוכה', 'כאן', 'בצ׳אט'][i % 4]).join(' ');
     const messages = [];
     for (const run of RUNS) for (let n = 0; n < 14; n++) messages.push({ role: 'assistant', content: `${filler(n)} אפשר להתקשר אלינו בטלפון ${run} בכל יום.` });
@@ -386,6 +399,58 @@ Object.assign(SCENARIOS, {
       assert.equal(f.dir, 'ltr');
       assert.equal(f.boxes, 1, `message ${i}: "${f.text}" is on one line, not split across two (${f.boxes} boxes)`);
     }
+    assert.deepEqual(errors, []);
+  },
+  async W17(browser, mutation) {
+    const { page, errors } = await open(browser, mutation, { viewport: IPHONE });
+    const took = await page.evaluate(() => {
+      const time = text => { const t0 = performance.now(); messageBody(text); return performance.now() - t0; };
+      return { digits: time('7'.repeat(20000)), commas: time('1,'.repeat(10000)), rendered: messageBody('בין 100-200 ₪ לחודש').querySelectorAll('bdi.ltrRun').length };
+    });
+    await page.close();
+    // the unbounded pattern took about a second for 20000 digits (six for 60000) in Chromium; the bounded one a few milliseconds
+    assert.ok(took.digits < 200, `20000 digits render in ${took.digits.toFixed(0)} ms (limit 200)`);
+    assert.ok(took.commas < 200, `20000 characters of digits and commas render in ${took.commas.toFixed(0)} ms (limit 200)`);
+    assert.equal(took.rendered, 1, 'a range is one run');
+    assert.deepEqual(errors, []);
+  },
+  async W18(browser, mutation) {
+    const { page, errors, calls } = await open(browser, mutation, { viewport: IPHONE });
+    // on the welcome there is no open project: the button is off, and the menu says why
+    await page.locator('#mobileMenuBtn').click();
+    const welcome = await page.evaluate(() => ({ disabled: document.getElementById('projectMenuBtn').disabled,
+      hint: !document.getElementById('renameHint').hidden && document.getElementById('renameHint').getBoundingClientRect().height > 0,
+      described: document.getElementById('projectMenuBtn').getAttribute('aria-describedby') }));
+    assert.equal(welcome.disabled, true);
+    assert.equal(welcome.hint, true, 'the disabled button says why');
+    assert.equal(welcome.described, 'renameHint');
+    // open a project from the menu, then the settings: the list is not squeezed
+    await page.locator('#sbProjects button[data-project="p_old"]').click();
+    await settle(page);
+    await page.locator('#mobileMenuBtn').click();
+    await page.locator('#sbSettings summary').click();
+    await settle(page);
+    const shown = await page.evaluate(() => {
+      const list = document.getElementById('sbProjects').getBoundingClientRect();
+      const rows = [...document.querySelectorAll('#sbProjects button')].map(b => ({ h: b.getBoundingClientRect().height, pill: (() => { const p = b.querySelector('.sbStatus').getBoundingClientRect(), r = b.getBoundingClientRect(); return p.top >= r.top - 1 && p.bottom <= r.bottom + 1; })() }));
+      return { listHeight: list.height, rows, hint: document.getElementById('renameHint').hidden };
+    });
+    assert.equal(shown.hint, true, 'with a project open the hint is gone');
+    assert.ok(shown.rows.length === 2 && shown.rows.every(r => r.h >= 44 && r.pill), `both rows keep their height and their pills (${JSON.stringify(shown.rows)})`);
+    assert.ok(shown.listHeight >= 88, `the project list keeps its height with the settings open (${shown.listHeight}px)`);
+    await page.locator('#sbSettings summary').click();
+    // the dialog
+    await page.locator('#projectMenuBtn').click();
+    await settle(page);
+    assert.equal(await page.evaluate(() => document.getElementById('projectDialog').open), true, 'the dialog opens');
+    await page.locator('#renameInput').fill('שם חדש');
+    await page.locator('#renameBtn').click();
+    await settle(page);
+    assert.ok(calls.some(c => c.startsWith('PATCH /api/v28/projects/p_old') && c.includes('שם חדש')), `rename sent its PATCH (calls: ${JSON.stringify(calls)})`);
+    await page.locator('#archiveBtn').click();
+    await settle(page);
+    assert.ok(calls.some(c => c === 'POST /api/v28/projects/p_old/archive'), `archive sent its POST (calls: ${JSON.stringify(calls)})`);
+    await page.close();
     assert.deepEqual(errors, []);
   },
   async W14(browser, mutation) {

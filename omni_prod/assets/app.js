@@ -861,7 +861,7 @@ Object.assign(T.he, {
     { id: 'game', label: 'משחק', prompt: 'אני רוצה משחק קטן שאפשר לשחק בו בטלפון ובמחשב.' },
     { id: 'app', label: 'אפליקציה', prompt: 'אני רוצה אפליקציה שנפתחת בטלפון ובמחשב, בלי להתקין כלום, שבה לקוחות קובעים תור.' },
   ],
-  renameArchive: 'שינוי שם או ארכוב', settingLanguage: 'שפה', settingTheme: 'מראה',
+  renameArchive: 'שינוי שם או ארכוב', renameNeedsProject: 'זמין כשפרויקט פתוח.', settingLanguage: 'שפה', settingTheme: 'מראה',
   themeOptions: { auto: 'לפי המכשיר', light: 'בהיר', dark: 'כהה' },
   welcomeBuildRunning: 'בנייה בתהליך',
   welcomeBuildOpen: title => `חזרה לבנייה של ״${title}״`,
@@ -905,7 +905,7 @@ Object.assign(T.en, {
     { id: 'game', label: 'A game', prompt: 'I want a small game I can play on my phone and computer.' },
     { id: 'app', label: 'An app', prompt: 'I want an app that opens on the phone and the computer, nothing to install, where customers book appointments.' },
   ],
-  renameArchive: 'Rename or archive', settingLanguage: 'Language', settingTheme: 'Appearance',
+  renameArchive: 'Rename or archive', renameNeedsProject: 'Available when a project is open.', settingLanguage: 'Language', settingTheme: 'Appearance',
   themeOptions: { auto: 'Match my device', light: 'Light', dark: 'Dark' },
   welcomeBuildRunning: 'A build in progress',
   welcomeBuildOpen: title => `Back to the build of "${title}"`,
@@ -949,7 +949,7 @@ Object.assign(T.ar, {
     { id: 'landing', label: 'صفحة هبوط', prompt: 'أريد صفحة هبوط تقدّم عرضًا وتتيح ترك البيانات.' },
     { id: 'app', label: 'تطبيق', prompt: 'أريد تطبيقًا يُفتح على الهاتف والحاسوب دون تثبيت أي شيء، يحجز فيه العملاء مواعيد.' },
   ],
-  renameArchive: 'تغيير الاسم أو الأرشفة', settingLanguage: 'اللغة', settingTheme: 'المظهر',
+  renameArchive: 'تغيير الاسم أو الأرشفة', renameNeedsProject: 'متاح عند فتح مشروع.', settingLanguage: 'اللغة', settingTheme: 'المظهر',
   themeOptions: { auto: 'حسب جهازي', light: 'فاتح', dark: 'داكن' },
   welcomeBuildRunning: 'عملية بناء جارية',
   welcomeBuildOpen: title => `العودة إلى بناء «${title}»`,
@@ -1071,7 +1071,10 @@ let currentTextSize = (() => {
 })();
 function applyTextSize() {
   document.documentElement.dataset.text = currentTextSize;
-  for (const b of [$('textSizeBtn'), $('textSizeBtn2')]) if (b) b.textContent = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  if ($('textSizeBtn')) $('textSizeBtn').textContent = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  if ($('textSizeBtn2')) $('textSizeBtn2').textContent = t('textSizes')[currentTextSize];   // in the settings the row's own label says "text size"
+  const tsLabel = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  if ($('textSizeBtn2')) { $('textSizeBtn2').setAttribute('aria-label', tsLabel); }
 }
 function nextTextSize() {
   currentTextSize = TEXT_SIZES[(TEXT_SIZES.indexOf(currentTextSize) + 1) % TEXT_SIZES.length];
@@ -1221,6 +1224,7 @@ function renderProjects() {
   // the owner, 2026-11-22: nobody is asked to name a project before saying what they want. The conversation box is
   // always there; the first message creates the project and names it (submitChat, titleFrom).
   $('projectMenuBtn').disabled = !S.projectId;
+  $('renameHint').hidden = Boolean(S.projectId);                // said, not just greyed out
   renderSidebarProjects();
   const cur = S.projects.find(p => p.id === S.projectId);
   const title = cur ? (cur.title || t('untitled')) : S.projects.length ? t('newProject') : '148AI';
@@ -3058,7 +3062,8 @@ const NUMBERED_ITEM = /^\s*(\d{1,3}[.)])\s+(.*)$/;
 /* Runs that read left to right inside a right-to-left line (the owner, 2026-11-30, phone: "03-" ended one line and
    "5551234" began the next). A phone number, a time range ("12:00-23:00") and a price ("16 ₪", "$5") are each wrapped in
    <bdi dir="ltr"> that does not break, so the run keeps its order and stays on one line. */
-const LTR_RUN = /(?:\+\d{1,3}[-\s])?0?\d{1,2}[-\s]?\d{3}[-\s]?\d{4}(?!\w)|\d{1,2}:\d{2}(?:\s?[-–]\s?\d{1,2}:\d{2})?|\d[\d,.]*\s?(?:₪|ש"ח|\$|€)|(?:₪|\$|€)\s?\d[\d,.]*/g;
+// Each number is bounded ({0,15}): an unbounded run of digits made the pattern quadratic (a 20000-digit message took a second).
+const LTR_RUN = /(?:\+\d{1,3}[-\s])?0?\d{1,2}[-\s]?\d{3}[-\s]?\d{4}(?!\w)|\d{1,2}:\d{2}(?:\s?[-–]\s?\d{1,2}:\d{2})?|\d[\d,.]{0,15}(?:\s?[-–]\s?\d[\d,.]{0,15})?\s?(?:₪|ש"ח|\$|€)|(?:₪|\$|€)\s?\d[\d,.]{0,15}(?:\s?[-–]\s?\d[\d,.]{0,15})?/g;
 function withLtrRuns(line) {
   const out = []; let at = 0;
   for (const m of line.matchAll(LTR_RUN)) {
@@ -3483,6 +3488,8 @@ function wire() {
   $('projectMenuBtn').addEventListener('click', openProjectDialog);
   for (const b of [$('textSizeBtn'), $('textSizeBtn2')]) b.addEventListener('click', nextTextSize);
   $('themePick').addEventListener('change', e => chooseTheme(e.target.value));
+  // opening the settings pushes the menu down and brings them into view (the menu scrolls; the project list keeps its height)
+  $('sbSettings').addEventListener('toggle', () => { if ($('sbSettings').open) $('sbSettings').scrollIntoView({ block: 'end' }); });
   wireWorkspace();
   $('renameBtn').addEventListener('click', () => dialogAction(async () => {
     await api(`/api/v28/projects/${pid()}`, { method: 'PATCH', body: { title: $('renameInput').value.trim() } });

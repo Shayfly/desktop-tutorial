@@ -968,10 +968,13 @@ main:focus{outline:none}
    the whole chat column and used to sit over the lower half of the menu: with the links lower in the menu, a tap on
    "כל הפרויקטים" while the panel was open landed on the panel (tests/workspace_sidebar_local.cjs found it). */
 @media (max-width:900px){
-  .sidebar{z-index:80;overflow:hidden}
+  .sidebar{z-index:80;overflow-y:auto}
   .workspace.sb-open .sbScrim{z-index:79}
-  /* the account block (settings, sign-out) stays at the bottom of the screen; the project list is what scrolls */
-  .sidebar .sbScroll{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;grid-auto-rows:max-content}
+  /* The whole menu scrolls as one. The project list keeps room for several rows with their pills; the account block
+     (settings, sign-out) is pinned to the bottom while the settings are closed, and pushes the content down, in the
+     flow, while they are open, so nothing is squeezed or clipped. */
+  .sidebar .sbScroll{flex:1 0 auto;min-height:16rem;overflow:visible;grid-auto-rows:max-content}
   .sidebar .sbScroll>*{min-height:auto}
-  .sidebar .sbFoot{max-height:60%;overflow-y:auto}
+  .sidebar .sbFoot:not(:has(#sbSettings[open])){position:sticky;bottom:0;background:var(--nav-bg);padding-block-end:max(8px,env(safe-area-inset-bottom))}
 }
+.sidebar .sbHint{margin:0;padding-inline:12px;color:var(--nav-meta)}

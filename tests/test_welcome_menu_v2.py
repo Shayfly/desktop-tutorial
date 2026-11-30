@@ -149,9 +149,14 @@ class TheServerDecidesWhoMayHaveAGame(unittest.TestCase):
         self.assertNotIn('game', self.outputs({'OMNI_OUTPUT_GAME': 'off'}, OWNER_ACCOUNT_ID)['output_types'])
 
     def test_a_mistyped_rollout_never_opens_the_game_and_never_breaks_sign_in(self):
-        with self.assertLogs('omni_prod.investor_app', level='ERROR'):
+        from omni_prod import investor_app
+        investor_app._ME_ROLLOUT_LOGGED.clear()
+        with self.assertLogs('omni_prod.investor_app', level='ERROR') as logs:
             got = self.outputs({'OMNI_OUTPUT_GAME': 'yes please'}, 'usr_someone')
+            self.outputs({'OMNI_OUTPUT_GAME': 'yes please'}, 'usr_someone_else')
         self.assertEqual(got['output_types'], ['web_app', 'website'])
+        self.assertEqual(len(logs.records), 1, 'the mistake is logged once, not on every /me call')
+        self.assertIsNone(logs.records[0].exc_info, 'one line, not a traceback')
 
     def test_me_carries_the_offer_for_the_signed_in_account(self):
         from fastapi.testclient import TestClient
@@ -195,6 +200,23 @@ class TheMenuHasAnOrderAndSettings(unittest.TestCase):
         order = [side.index(x) for x in ('id="newProjectTopBtn"', 'id="sbSearch"', 'id="sbProjects"', 'id="sbAll"',
                                          'id="sbSettings"', 'id="logoutBtn2"')]
         self.assertEqual(order, sorted(order), order)
+
+    def test_the_disabled_rename_button_says_why_on_the_welcome(self):
+        side = HTML[HTML.index('<aside class="sidebar"'):HTML.index('</aside>')]
+        self.assertIn('aria-describedby="renameHint"', side)
+        self.assertIn('id="renameHint"', side)
+        self.assertIn("$('renameHint').hidden = Boolean(S.projectId);", body('renderProjects'))
+        for lang in ('he', 'en', 'ar'):
+            self.assertEqual(len(re.findall(r'\brenameNeedsProject:', lang_block(lang))), 1, lang)
+
+    def test_the_text_size_row_is_labelled_once(self):
+        size = body('applyTextSize')
+        self.assertIn("$('textSizeBtn2').textContent = t('textSizes')[currentTextSize];", size)
+
+    def test_opening_the_settings_pushes_the_menu_and_the_list_keeps_its_height(self):
+        self.assertIn(".sidebar .sbScroll{flex:1 0 auto;min-height:16rem;overflow:visible;", CSS)
+        self.assertIn(".sidebar .sbFoot:not(:has(#sbSettings[open])){position:sticky;bottom:0;", CSS)
+        self.assertIn("$('sbSettings').scrollIntoView({ block: 'end' })", APP)
 
     def test_settings_hold_language_text_size_and_theme(self):
         side = HTML[HTML.index('<aside class="sidebar"'):HTML.index('</aside>')]
@@ -286,6 +308,15 @@ class MessagesKeepTheirDirection(unittest.TestCase):
         for text in ('03-5551234', '052-1234567', '052-123-4567', '0521234567', '+972-52-123-4567', '16 ₪', '₪16', '$5', '12:00-23:00', '9:30'):
             self.assertEqual(rx.search(f'התקשרו {text} בכל יום').group(0), text, text)
         self.assertIsNone(rx.search('1. מה שם העסק'))              # the list number is not a phone number
+        for rng in ('100-200 ₪', '100 - 200 ₪', '₪100-200', '16-18 $'):
+            self.assertEqual(rx.search(f'המחיר בין {rng} לחודש').group(0), rng, rng)         # a range is one run, not two
+
+    def test_the_run_pattern_is_bounded_so_a_long_digit_line_renders_in_linear_time(self):
+        # review 2026-11-30: `\d[\d,.]*` made a 20000-digit message take a second (60000: six). Every number is bounded.
+        pattern = re.search(r'const LTR_RUN = /(.*)/g;', APP).group(1)
+        self.assertNotIn('*', pattern)
+        self.assertNotIn('+', pattern.replace('\\+', ''))
+        self.assertEqual(pattern.count('{0,15}'), 4)
 
     def test_the_css_gives_each_line_its_bidi_and_puts_the_number_at_the_start(self):
         self.assertIn('.bubble .msgLine{margin:0;white-space:pre-wrap;unicode-bidi:plaintext;text-align:start;', CSS)

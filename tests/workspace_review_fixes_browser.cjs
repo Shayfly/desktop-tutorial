@@ -100,8 +100,9 @@ const SCENARIOS = {
     await page.evaluate(() => { S.projectId = 'p'; S.chat = { messages: [{ role: 'customer', content: 'אתר למספרה' }, { role: 'assistant', content: 'איך קוראים לעסק?' }] }; renderChat(); });
     const heard = await page.locator('#thread').ariaSnapshot();
     await page.close();
-    assert.match(heard, /אתם:?[\s\S]*אתר למספרה/, `the customer is named (heard: ${heard})`);
-    assert.match(heard, /148AI:?[\s\S]*איך קוראים לעסק/, 'the assistant is named');
+    // the speaker label, then the paragraph of the message: nothing else may stand between them
+    assert.match(heard, /- text: "אתם:"\n\s*- paragraph: אתר למספרה/, `the customer is named (heard: ${heard})`);
+    assert.match(heard, /- text: "148AI:"\n\s*- paragraph: איך קוראים לעסק\?/, 'the assistant is named');
   },
   async F5(browser, fix) {
     let release;

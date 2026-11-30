@@ -15,8 +15,8 @@
       "mutations": [
         {
           "file": "omni_prod/assets/app.js",
-          "old": "  renameArchive: 'שינוי שם או ארכוב', settingLanguage: 'שפה',",
-          "new": "  workspaceExamples: [['אתר לעסק שלי','x']], renameArchive: 'שינוי שם או ארכוב', settingLanguage: 'שפה',  /* NEGATIVE CONTROL */"
+          "old": "  renameArchive: 'שינוי שם או ארכוב', renameNeedsProject:",
+          "new": "  workspaceExamples: [['אתר לעסק שלי','x']], renameArchive: 'שינוי שם או ארכוב', renameNeedsProject:"
         }
       ],
       "targets": [
@@ -231,6 +231,58 @@
       ],
       "expect_failed": [
         "test_the_sentence_lists_exactly_the_chips_that_are_shown"
+      ]
+    },
+    {
+      "id": "NC14",
+      "what": "the price run is unbounded again (a 20000-digit message takes a second)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "\\d[\\d,.]{0,15}(?:\\s?[-–]\\s?\\d[\\d,.]{0,15})?\\s?(?:₪|ש\"ח|\\$|€)|",
+          "new": "\\d[\\d,.]*\\s?(?:₪|ש\"ח|\\$|€)|"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_the_run_pattern_takes_the_owners_numbers_whole",
+        "test_the_run_pattern_is_bounded_so_a_long_digit_line_renders_in_linear_time"
+      ]
+    },
+    {
+      "id": "NC15",
+      "what": "the disabled rename button no longer says why on the welcome",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "  $('renameHint').hidden = Boolean(S.projectId);",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_the_disabled_rename_button_says_why_on_the_welcome"
+      ]
+    },
+    {
+      "id": "NC16",
+      "what": "the settings squeeze the project list again (a capped, clipped scroll area)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.css",
+          "old": ".sidebar .sbScroll{flex:1 0 auto;min-height:16rem;overflow:visible;",
+          "new": ".sidebar .sbScroll{flex:1 1 0;min-height:0;overflow:hidden;"
+        }
+      ],
+      "targets": [
+        "tests/test_welcome_menu_v2.py"
+      ],
+      "expect_failed": [
+        "test_opening_the_settings_pushes_the_menu_and_the_list_keeps_its_height"
       ]
     }
   ]

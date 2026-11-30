@@ -1643,6 +1643,9 @@ def v28_request_account_deletion(request: Request) -> dict:
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
 
+_ME_ROLLOUT_LOGGED: set = set()
+
+
 def _me_outputs(account_id: str) -> dict:
     """What the welcome may offer THIS account (the owner, 2026-11-30): the output types the engine builds for it
     (output_profile.executable_for: EXECUTABLE less each rollout-gated family the rollout does not give the account) and
@@ -1654,8 +1657,10 @@ def _me_outputs(account_id: str) -> dict:
     from .output_profile import PROFILES, executable_for
     try:
         families = executable_for(account_id)
-    except ValueError:
-        logging.getLogger(__name__).exception('output rollout is misconfigured; offering only the ungated output types')
+    except ValueError as exc:
+        if str(exc) not in _ME_ROLLOUT_LOGGED:           # once per distinct message, not a traceback on every /me call
+            _ME_ROLLOUT_LOGGED.add(str(exc))
+            logging.getLogger(__name__).error('output rollout is misconfigured (%s); offering only the ungated output types', exc)
         families = frozenset(f for f in PROFILES if f not in ROLLOUT_GATED)
     page_types = sorted({pt for f in families for pt in PROFILES[f].page_types})
     return {'output_types': sorted(families), 'page_types': page_types}
