@@ -85,6 +85,7 @@ def collects(html: str) -> dict:
     if unknown:
         raise LegalNotBuilt(f'the contact form has fields the legal page has no words for: {unknown}')
     return {'form': form is not None, 'form_fields': fields, 'cookie_window': 'data-148-window="cookie_banner"' in html,
+            'osm_map': 'class="map-canvas"' in html,
             'google_fonts': 'fonts.googleapis.com' in html or 'fonts.gstatic.com' in html}
 
 
@@ -135,6 +136,9 @@ def document(domain: dict, c: dict, html: str, *, script: str = 'hebrew') -> dic
     if seen['google_fonts']:
         paragraphs.append('האתר הזה טוען גופנים משירות Google Fonts. לכן בכל ביקור הדפדפן פונה לשרתים של Google, וכתובת '
                           'הרשת של המבקר נשלחת אליהם. מה שנעשה בנתון הזה אצל Google נקבע על ידי Google.')
+    if seen['osm_map']:
+        paragraphs.append('באתר הזה יש מפה. היא נטענת רק אחרי שהמבקר לוחץ על כפתור הצגת המפה, ואז הדפדפן פונה לשרתי '
+                          'OpenStreetMap, וכתובת הרשת של המבקר נשלחת אליהם. מה שנעשה בנתון הזה אצל OpenStreetMap נקבע על ידם.')
     paragraphs.append('השרת של האתר הזה רושם כל בקשה אליו ביומן טכני, כולל כתובת הרשת של המבקר. כמה זמן היומן נשמר נקבע '
                       'אצל מי שמארח את האתר.')
     from ..skill_units import gate

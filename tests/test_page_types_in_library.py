@@ -16,7 +16,7 @@ from omni_prod.output_profile import page_types as PT
 from omni_prod.section_library import demo_law_firm as D
 
 # sha256 of the owner's law-firm page (section_library.demo_law_firm.build) on main c7acb59, before the keyword existed
-LAW_PAGE_SHA = '7cdfdfba698d6364417380af4a012cadc849d8449618f288118026013b508da9'
+LAW_PAGE_SHA = 'd92db96c7ff1bb9d024b8c675f54e8ab6ef829ac1c1ad9b63c8ece548ed5afe2'   # re-pinned 2026-11-30: Lucide icons (header, contact rows) replaced the drawn ones; unchanged by draft/page_type
 
 
 class SkeletonInTheLibrary(unittest.TestCase):

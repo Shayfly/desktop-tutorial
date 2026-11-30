@@ -679,7 +679,7 @@ class ContentSiteGenerator:
     def _render(self, doc, sheet, route):
         return R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                         year=route.year, outline_titles=route.outline_titles, legal=route.domain is not None,
-                        order=route.order, windows=route.windows)
+                        placement=route.placement, order=route.order, windows=route.windows)
 
 
 # ---- after a failed round -------------------------------------------------------------------------------------------------
@@ -779,7 +779,7 @@ class ContentSiteRepairer:
                 raise SiteContentInvalid('the repair rewrite made the document invalid', problems)
             html, _ = R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                                year=route.year, outline_titles=route.outline_titles, order=route.order,
-                               windows=route.windows, legal=route.domain is not None)
+                               windows=route.windows, legal=route.domain is not None, placement=route.placement)
             # the legal page depends on what the home page collects (a form, a cookie window), not on its copy: a
             # copy repair leaves it as it is (it has also been through the repository transform), and re-writes it
             # only when what the page collects changed or the page is not there
