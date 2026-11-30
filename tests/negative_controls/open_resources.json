@@ -7,7 +7,8 @@
   "omni_prod/section_library/library.css",
   "omni_prod/rights_sources.py",
   "omni_prod/site_content/render.py",
-  "omni_prod/vertical_palettes.py"
+  "omni_prod/vertical_palettes.py",
+  "omni_prod/part_ledger.py"
  ],
  "controls": [
   {
@@ -238,6 +239,23 @@
    ],
    "expect_failed": [
     "test_a_library_without_its_basis_is_refused"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the parts ledger claims a library file whatever its text (an altered GSAP is attributed to the platform)",
+   "mutations": [
+    {
+     "file": "omni_prod/part_ledger.py",
+     "old": "        if isinstance(text, str) and hashlib.sha256(text.encode('utf-8')).hexdigest() == entry['sha256']:",
+     "new": "        if isinstance(text, str):"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_claims_the_vendored_files_as_the_platforms_and_says_so_of_an_altered_one"
    ]
   }
  ]

@@ -213,7 +213,7 @@ def _icon(name: str) -> str:
         body = ''.join('<' + tag + ''.join(f' {k}="{v}"' for k, v in attrs.items()) + '/>' for tag, attrs in ICONS[_LUCIDE[name]])
     else:
         raise KeyError(f'no icon {name!r}; one of {sorted(_LUCIDE) + ["whatsapp"]}')
-    return (f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+    return (f'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
             f'stroke-linejoin="round" aria-hidden="true" focusable="false">{body}</svg>')
 
 

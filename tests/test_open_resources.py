@@ -247,8 +247,11 @@ class ThePageAndItsGates(unittest.TestCase):
         self.assertNotIn('map.js', html)
 
     def test_the_legal_page_discloses_the_map_request_only_when_there_is_a_map(self):
-        self.assertTrue(LEGAL.collects(self.by['full'][0])['osm_map'])
-        self.assertFalse(LEGAL.collects(render_page(placement='split')[0])['osm_map'])
+        from omni_prod.domain_registry import domain_by_slug
+        domain = domain_by_slug('restaurant')
+        text = lambda html: json.dumps(LEGAL.document(domain, {'name': 'כהן ושות׳'}, html), ensure_ascii=False)
+        self.assertIn('OpenStreetMap, וכתובת הרשת', text(self.by['full'][0]))
+        self.assertNotIn('OpenStreetMap, וכתובת הרשת', text(render_page(placement='split')[0]))
 
 
 class TheMotion(unittest.TestCase):
@@ -365,6 +368,33 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(R.renderer_version(), before)
 
 
+class TheLedgerAndThePublisher(unittest.TestCase):
+    """The two places that read every file of a built site: the parts ledger (who wrote each file) and the publisher's
+    snapshot (what is served). The route's motion files are claimed and served; an altered copy is neither."""
+
+    def test_the_ledger_claims_the_vendored_files_as_the_platforms_and_says_so_of_an_altered_one(self):
+        from omni_prod import part_ledger as PL
+        repo = {**fixed_repository(), **OR.site_files(render_page(motion='scroll')[0])}
+        led = PL.ledger(repo)
+        assets = lambda L: [u['path'] for u in L['unresolved'] if u['path'].startswith('public/assets/')]   # (the facts need a brief)
+        self.assertEqual(assets(led), [])
+        claimed = {f['path']: f for f in led['files']}
+        for name in OR.MOTION:
+            self.assertIn('public/assets/' + name, claimed)
+        altered = dict(repo, **{'public/assets/gsap.min.js': repo['public/assets/gsap.min.js'] + ' '})
+        self.assertEqual(assets(PL.ledger(altered)), ['public/assets/gsap.min.js'])
+
+    def test_the_publisher_serves_the_assets_as_the_approved_bytes_and_refuses_none_of_the_library_files(self):
+        from omni_prod.site_publish import snapshot
+        repo = {**fixed_repository(), **OR.site_files(render_page(motion='scroll', map={'lat': 1.0, 'lng': 2.0})[0])}
+        snap = snapshot.build(repo, version_id='v1', repository_sha256='a' * 64)
+        for name in OR.FILES:
+            self.assertEqual(snap.files['/assets/' + name], OR.read(name).encode('utf-8'), name)
+        types = {e['path']: e['content_type'] for e in snap.manifest['files']}
+        self.assertEqual(types['/assets/leaflet.css'], 'text/css; charset=utf-8')
+        self.assertEqual(types['/assets/motion.js'], 'text/javascript; charset=utf-8')
+
+
 class TheIconsAndTheColours(unittest.TestCase):
     def test_every_icon_is_lucide_inline_svg_and_an_unknown_one_raises(self):
         from omni_prod import section_library as L
@@ -372,7 +402,7 @@ class TheIconsAndTheColours(unittest.TestCase):
         self.assertEqual(data['version'], '1.84.0')
         for name in L._LUCIDE:
             svg = L._icon(name)
-            self.assertTrue(svg.startswith('<svg viewBox="0 0 24 24"') and 'aria-hidden="true"' in svg, name)
+            self.assertTrue(svg.startswith('<svg width="24" height="24" viewBox="0 0 24 24"') and 'aria-hidden="true"' in svg, name)
             self.assertNotIn('<script', svg)
         self.assertIn('M13.832 16.568', L._icon('phone'))                         # the phone is Lucide's, not the old drawing
         with self.assertRaises(KeyError):
