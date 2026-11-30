@@ -1,0 +1,32 @@
+"""A site brief that only MENTIONS a game is no game request (the owner's live test, 2026-11-30, a content site for
+"גלידה של מאיה"): no game target, no 3D model, no texture, no audio. A real game request still is one."""
+from omni_prod.intake.families import is_game_request
+from omni_prod.media_pipeline import AssetKind
+from omni_prod.universal_brain import OmniUniversalBrain
+from omni_prod.unified_engine import UnifiedPromptPlanner
+
+SITE = ("תבנה לי אתר תדמית לגלידה של מאיה.\nפעולה ראשית: כפתור '🎮 שחקו אצלנו' שמוביל לעמוד המשחק. "
+        "הקישור יתווסף אחרי שהמשחק ייבנה.\nשעות: 10:00-22:00")
+GAME_KINDS = {AssetKind.MODEL3D, AssetKind.TEXTURE, AssetKind.AUDIO}
+
+
+def _kinds(decision):
+    return {r.kind for r in decision.creative.requests}
+
+
+def test_site_brief_has_no_game_target():
+    assert 'game3d' not in UnifiedPromptPlanner().plan(SITE).targets
+    assert not is_game_request(SITE)
+
+
+def test_site_brief_plans_no_game_assets():
+    d = OmniUniversalBrain().decide(SITE)
+    assert not (_kinds(d) & GAME_KINDS)
+    assert 'target.game.3d' not in d.capabilities.target_keys
+
+
+def test_real_game_request_is_still_a_game():
+    msg = 'תבנה לי משחק פלטפורמה לילדים'
+    assert is_game_request(msg)
+    assert 'game3d' in UnifiedPromptPlanner().plan(msg).targets
+    assert GAME_KINDS <= _kinds(OmniUniversalBrain().decide(msg))

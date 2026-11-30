@@ -46,26 +46,26 @@ class Flow(unittest.TestCase):
     def test_one_question_then_an_explicit_exclusion_in_the_spec(self):
         t = self.to_complete()
         self.assertEqual([q.id for q in t.questions], ['unavailable'])
-        self.assertIn('את מפה אינטראקטיבית עדיין אי אפשר לבנות אצלנו. לבנות בלי זה?', t.reply)
+        self.assertIn('מפה אינטראקטיבית: עדיין אי אפשר לבנות אצלנו, כי זה חלק שעוד לא קיים במערכת.', t.reply)
         self.assertNotIn('approve_spec', [a['type'] for a in t.actions])        # no gate 1 over an unpriced item
         self.assertNotIn('integration.', t.reply)                                # never the internal key
         self.assertFalse(t.brief_row.complete)
         t2 = self.sup.turn(project_id='p1', account_id='a1', answers={'unavailable': 'build_without'}, lang='he')
         self.assertIn('approve_spec', [a['type'] for a in t2.actions])
-        self.assertIn('את מפה אינטראקטיבית עדיין אי אפשר לבנות, ולכן האתר ייבנה בלעדיו.', t2.reply)
+        self.assertIn('את מפה אינטראקטיבית עדיין אי אפשר לבנות, ולכן זה ייבנה בלעדיו.', t2.reply)
         self.assertIn('Customer exclusions v1: ["integration.maps"]', d.requirements_text(t2.brief_row.brief))
 
-    def test_wait_is_said_plainly_with_no_approve_button(self):
+    def test_add_later_builds_now_and_says_it_in_the_spec(self):
         self.to_complete()
-        t = self.sup.turn(project_id='p1', account_id='a1', answers={'unavailable': 'wait'}, lang='he')
-        self.assertIn('עדיין אי אפשר לבנות אצלנו, ולכן אי אפשר להתחיל לבנות', t.reply)
-        self.assertNotIn('approve_spec', [a['type'] for a in t.actions])
-        self.assertEqual([q.id for q in t.questions], ['unavailable'])
+        t = self.sup.turn(project_id='p1', account_id='a1', answers={'unavailable': 'add_later'}, lang='he')
+        self.assertIn('approve_spec', [a['type'] for a in t.actions])
+        self.assertIn('ונרשם אצלנו כהמשך נפרד', t.reply)
+        self.assertIn('Customer exclusions v1: ["integration.maps"]', d.requirements_text(t.brief_row.brief))
 
     def test_infrastructure_cannot_be_left_out_and_is_named(self):
         self.sup.admission = lambda pid, row, lang: unknown('auth_session')
         t = self.to_complete()
-        self.assertIn('את התחברות עדיין אי אפשר לבנות אצלנו', t.reply)
+        self.assertIn('בלי התחברות אי אפשר לבנות את הבקשה הזאת, וזה חלק שעוד לא קיים אצלנו', t.reply)
         self.assertIn('בלי התחברות', t.reply)
         self.assertNotIn('approve_spec', [a['type'] for a in t.actions])
         self.assertEqual(t.questions, [])
