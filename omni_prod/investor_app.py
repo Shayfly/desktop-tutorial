@@ -2127,7 +2127,7 @@ def v28_discovery_answer(project_id: str, req: V28DiscoveryAnswers, request: Req
 # ---- Wave A: one continuous conversation (Unified Conversation OS) ---------
 
 class V28ConversationMessage(BaseModel):
-    message: str = Field(default='', max_length=8000)
+    message: str = Field(default='', max_length=20000)
     answers: dict[str, str] = Field(default_factory=dict)
     request_key: str | None = Field(default=None, max_length=80)
     attachment_ids: list[str] = Field(default_factory=list, max_length=20)   # = attachments.MAX_PER_MESSAGE
@@ -2652,6 +2652,27 @@ def v28_project_memory(project_id: str, request: Request) -> dict:
     return snapshot(_v28_pool, project_id=project_id, internal_key=key, store=_conversation_store(), briefs=_brief_repo())
 
 
+def _require_output_family(row, build_contract) -> None:
+    """The family the customer approved must be the one the build contract carries to the worker. A game's m5 contract
+    keeps a WEB infrastructure profile in `product_family`; the game is in `output_family` (build_contract.py), compiled
+    from the approved prompt's own block. A rollout-gated family whose contract does not carry it is refused here, loudly:
+    it would be built as a website (warehouse 69 forbids that silent fallback). A contract that carries a gated family the
+    approved brief does not classify to is refused too (a hand-made block in the customer's own text)."""
+    from .intake import contract as C
+    from .intake.families import ROLLOUT_GATED
+    try:
+        family = C.build(row.brief).product_family
+    except C.ContractInvalid:
+        return                                   # _bind_execution_plan refuses it as requirements_invalid
+    expected = family if family in ROLLOUT_GATED else ''
+    carried = getattr(build_contract, 'output_family', '') or ''
+    if carried != expected:
+        raise HTTPException(409, detail={
+            'error': 'output_family_not_carried', 'expected': expected, 'carried': carried,
+            'message': 'This kind of product is not built yet: the approved plan does not carry it to the build. '
+                       'Nothing was started.'})
+
+
 def _capability_block_message(findings) -> str:
     """Explain the existing refusal, preserving each named item and its remedy."""
     rows = []
@@ -2666,9 +2687,15 @@ def _capability_block_message(findings) -> str:
     return 'The build did not start. ' + (' '.join(rows) or 'Review the unsupported requirements or contact support.')
 
 
-def _bind_execution_plan(project_id: str, brief_fingerprint: str, founder: bool = False) -> dict | None:
+def _bind_execution_plan(project_id: str, brief_fingerprint: str, founder: bool = False, account_id=None,
+                        build_contract=None) -> dict | None:
     """At build admission: the Chief Architect's plan for the approved brief,
-    gated by feasibility. Deterministic and free; stored once per fingerprint."""
+    gated by feasibility. Deterministic and free; stored once per fingerprint.
+
+    `account_id` is the account the build is for: whether a family is buildable at all can depend on the output rollout
+    (families.ROLLOUT_GATED; a game), which is per account. The planner answers with the same rollout A0 uses.
+    `build_contract`, when given (the build route), must carry the family the approved brief classifies to
+    (_require_output_family); it is checked after the feasibility gate, so a closed rollout answers as main always did."""
     from .intake import contract as C
     from .planning.architect import ChiefArchitect
     from .conversation.store import schema_ready
@@ -2717,9 +2744,27 @@ def _bind_execution_plan(project_id: str, brief_fingerprint: str, founder: bool 
             raise HTTPException(409, detail={'error': 'requirements_invalid', 'problems': exc.problems}) from exc
         plan = ChiefArchitect().plan(contract,
                                      budget_usd=Decimal(os.getenv('OMNI_EXTERNAL_BUDGET_USD', '0.50') or '0.50'),
-                                     status='PROPOSED')
+                                     status='PROPOSED', account_id=account_id)
         saved = store.save_plan(project_id=project_id, brief_revision=row.revision, brief_fingerprint=brief_fingerprint, plan=plan)
     plan = saved['plan']
+    from .intake.families import ROLLOUT_GATED
+    if plan.get('product_family') in ROLLOUT_GATED:
+        # A saved plan is per fingerprint, not per account or per moment: it was made while the rollout said what it
+        # said then. Admission asks again, in BOTH directions: a rollout now closed to this account is main's answer, not
+        # the stored one; a rollout opened since is not held back by a stale refusal.
+        fresh = ChiefArchitect().plan(C.build(row.brief),
+                                      budget_usd=Decimal(os.getenv('OMNI_EXTERNAL_BUDGET_USD', '0.50') or '0.50'),
+                                      status='PROPOSED', account_id=account_id)
+        if bool(plan.get('executable')) != bool(fresh.get('executable')):
+            if two_gate and fresh.get('executable'):
+                # the verifier checked the OLD graph (a gap graph); the new one is not verified: the spec is approved again
+                raise HTTPException(409, detail={'error': 'plan_stale',
+                                                 'message': 'The plan was made before this kind of product was available; '
+                                                            'approve the spec again.'})
+            plan = fresh
+            if fresh.get('executable'):
+                saved = store.save_plan(project_id=project_id, brief_revision=row.revision,
+                                        brief_fingerprint=brief_fingerprint, plan=fresh)
     if os.getenv('OMNI_FEASIBILITY_GATE', 'enforce') == 'enforce' and not plan.get('executable'):
         blocked = [f for f in plan['feasibility']['findings'] if f['outcome'] not in ('FEASIBLE', 'FEASIBLE_WITH_CONSTRAINTS')]
         findings = blocked or plan.get('graph_problems') or []
@@ -2732,6 +2777,8 @@ def _bind_execution_plan(project_id: str, brief_fingerprint: str, founder: bool 
                                          **({'message': _capability_block_message(findings)} if founder else
                                             {'message': FW.reply(findings, 'en'),
                                              'messages': {lang: FW.reply(findings, lang) for lang in FW.LANGS}})})
+    if build_contract is not None:
+        _require_output_family(row, build_contract)
     return {'plan_id': saved['id'], 'graph': plan['execution_graph'], 'graph_fingerprint': plan['graph_fingerprint'],
             'feasibility': plan['feasibility']['outcome'], 'status': 'APPROVED',
             # G3: the approved criteria travel with the plan; plan-governed builds test against them.
@@ -2830,11 +2877,11 @@ def _plan_in_customer_language(preview: dict, brief, lang: str) -> None:
                 q['question'], q['reason'] = he
 
 
-def _apply_execution_plan_gate(preview: dict, project_id: str, row, founder: bool = False) -> None:
+def _apply_execution_plan_gate(preview: dict, project_id: str, row, founder: bool = False, account_id=None) -> None:
     """Expose the build-admission gate before showing an approval button.
     Deterministic/free; does not reserve credits or start a build."""
     try:
-        _bind_execution_plan(project_id, row.fingerprint, founder)
+        _bind_execution_plan(project_id, row.fingerprint, founder, account_id)
     except HTTPException as exc:
         detail = exc.detail if isinstance(exc.detail, dict) else {}
         if exc.status_code != 409 or detail.get('error') not in {'capability_not_feasible', 'requirements_invalid',
@@ -2855,7 +2902,7 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
     from .brief_repository import ApprovalError
     account = _discovery_account(request, project_id)
     _, row = _brief_prompt(project_id, req.brief_revision)
-    _bind_execution_plan(project_id, row.fingerprint, _founder(account.id))
+    _bind_execution_plan(project_id, row.fingerprint, _founder(account.id), account.id)
     contracts = PostgresBuildContractRepository(_v28_pool)
     try:
         contract = contracts.get(req.build_contract_id, project_id=project_id)
@@ -2878,6 +2925,7 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
     except PermissionError as exc:
         # One code for one meaning (2026-10-30): the same refusal as POST .../builds and the plan preview.
         raise HTTPException(402, detail={'error': 'plan_cannot_authorize_cost', 'message': _PLAN_NOT_INCLUDED}) from exc
+    _require_output_family(row, contract)
     try:
         return _brief_repo().create_approval(
             project_id=project_id, account_id=account.id, brief_row=row, build_contract_id=contract.id,
@@ -2925,7 +2973,7 @@ def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, re
         infrastructure_readiness=managed_web_saas_readiness(), image_readiness=image_provider_readiness(),
     )
     if brief_row is not None:
-        _apply_execution_plan_gate(preview, project_id, brief_row, _founder(account_id))
+        _apply_execution_plan_gate(preview, project_id, brief_row, _founder(account_id), account_id)
         _plan_in_customer_language(preview, brief_row.brief, lang)
         preview['brief_fingerprint'] = brief_row.fingerprint   # the spec the approval button approves
     from .build_readiness import primary_blocker
@@ -3122,7 +3170,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                             # Wave A: the approved brief's execution plan is bound to the build;
                             # an infeasible plan refuses the build (rolls back this transaction).
                             plan_binding = _bind_execution_plan(project_id, economics_evidence['approval'].get('brief_fingerprint'),
-                                                                _founder(account.id))
+                                                                _founder(account.id), account.id, build_contract)
                         else:
                             # Durable paid builds always require a consumed approval.
                             # OMNI_REQUIRE_APPROVAL=0 remains available for legacy

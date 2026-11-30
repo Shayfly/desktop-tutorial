@@ -37,6 +37,7 @@ from omni_prod.product_spec import ProductSpec
 from omni_prod.repository_patch import parse_patch
 from omni_prod.spec_repository import PostgresSpecRepository, SpecNotFound
 from omni_prod.workspace import MemoryProjectWorkspace
+from scripts import browser_job_modules
 
 SPEC = {
     'title': 'Todo', 'summary': 'Todo app', 'stack': ['python'],
@@ -643,7 +644,7 @@ class AcceptanceV(unittest.TestCase):
 # W -- all existing regression tests remain green
 # ===========================================================================
 
-_NON_FASTAPI_TEST_MODULES = [
+_W_ALL_NON_FASTAPI_MODULES = [
     f'tests.{p.stem}' for p in __import__('pathlib').Path(__file__).parent.glob('test_*.py')
     if p.stem not in {
         'test_v23_investor_grade', 'test_v24_auth', 'test_v24_international', 'test_v24_native_remote',
@@ -651,6 +652,21 @@ _NON_FASTAPI_TEST_MODULES = [
         'test_v28_148ai_launch',  # these 8 need fastapi (ModuleNotFoundError at import), unrelated to M4
     }
 ]
+
+# 2026-11-29 (AGENTS.md law 9: no duplicate work). The browser modules (test_rtl_verify alone 281-296 s) already run in
+# .github/workflows/browser-python.yml, whole and with a skipped test failing the job, so W ran them twice and timed out on a
+# loaded runner (main f9a47d5, shard 1). W leaves out exactly the modules scripts/browser_job_modules.py PROVES a browser job
+# runs from that workflow (never a hand list); total coverage is unchanged. tests/test_w_browser_dedupe.py fails if W leaves out
+# a module that no browser job runs, and a derivation that cannot be read raises here instead of silently running less.
+_W_LEFT_TO_BROWSER_JOBS = set(browser_job_modules.proven_modules())
+_NON_FASTAPI_TEST_MODULES = [m for m in _W_ALL_NON_FASTAPI_MODULES if m not in _W_LEFT_TO_BROWSER_JOBS]
+
+
+_W_WORKERS = max(1, min(4, os.cpu_count() or 1))   # modules are taken from one queue by this many processes (the CI runner has 4 CPUs)
+_W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its module; the subprocess backstop stays at the owner's 600
+
+
+_W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its module; the subprocess backstop stays at the owner's 600
 
 
 class AcceptanceW(unittest.TestCase):
@@ -670,20 +686,36 @@ class AcceptanceW(unittest.TestCase):
         if any(find_spec(module) is None for module in ('fastapi', 'psycopg', 'boto3')):
             # Reuse the repository's measured dependency exclusions. unittest
             # cannot apply the manifest's per-test selection.
-            offline = subprocess.run(
-                [sys.executable, '-m', 'pytest', '-q', 'tests', '-m', 'not needs_env'],
-                cwd=repo_root, env=env, capture_output=True, text=True, timeout=600,
-            )
+            try:
+                offline = subprocess.run(
+                    [sys.executable, '-m', 'pytest', '-q', 'tests', '-m', 'not needs_env'],
+                    cwd=repo_root, env=env, capture_output=True, text=True, timeout=600,
+                )
+            except subprocess.TimeoutExpired as exc:   # warehouse 166: say where it was, not only "timed out"
+                partial = exc.stdout.decode('utf-8', 'replace') if isinstance(exc.stdout, bytes) else (exc.stdout or '')
+                self.fail('offline regression suite passed 600 s; the last output (pytest -q prints one line per file, '
+                          'so the file it was in is the last one named):\n' + partial[-3000:])
             self.assertEqual(offline.returncode, 0,
                              f'offline regression suite failed:\n{offline.stdout[-4000:]}\n{offline.stderr[-3000:]}')
             return
+        # Warehouse 166 (2026-11-29). This re-runs EVERY module, so it costs what the whole suite costs. Measured on main
+        # 6b21021, 4 cores at load 5-15 (other agents): the non-browser pytest suite alone took 758 s for 6405 tests, with no
+        # module dominating (largest test_site_auth_v2 112 s; the five largest 42 %); this unittest run adds the browser
+        # modules (test_rtl_verify 296 s, test_domain_legal_chain_127 88 s, test_hero_overlay_stacking 62 s, test_game_kit
+        # 59 s in one measured run). The ceiling stays 600 s (CI's own job limit still holds): it was not raised. What
+        # changed is that an overrun is no longer anonymous: scripts/timed_unittest.py prints each module's seconds and,
+        # at the deadline, names the module it was in and the five slowest finished. One process, as before: splitting
+        # the modules over three processes was tried the same day and exposed order-dependence between modules (a
+        # Playwright "Event loop is closed" error and a legal-page parity failure that a single process does not meet),
+        # so the split is NOT made here (warehouse 166, "what is not done").
         proc = subprocess.run(
-            [sys.executable, '-m', 'unittest', *_NON_FASTAPI_TEST_MODULES],
-            # 2026-11-22: 300 s was the edge -- the same tree passed on 0d68dae and timed out on 1d33ae9 (run 44987201227),
-            # whose only change was a workflow file. The ceiling the owner named for AcceptanceW is 600 s; the CI job's
-            # own limit (20 min) still holds with it.
+            [sys.executable, 'scripts/timed_unittest.py', '--workers', str(_W_WORKERS), '--deadline', str(_W_DEADLINE), *_NON_FASTAPI_TEST_MODULES],
             cwd=repo_root, env=env, capture_output=True, text=True, timeout=600,
         )
+        if proc.returncode == 124:
+            named = [l for l in proc.stderr.splitlines() if 'DEADLINE_EXCEEDED' in l or l.startswith('SLOWEST_FINISHED')]
+            self.fail('the regression suite passed its ' + str(_W_DEADLINE) + ' s deadline; the module it was running is named:\n'
+                      + '\n'.join(named))
         self.assertEqual(proc.returncode, 0,
                          f'regression suite failed:\nSTDOUT:\n{proc.stdout[-3000:]}\nSTDERR:\n{proc.stderr[-3000:]}')
         tail = proc.stderr[-200:] + proc.stdout[-200:]

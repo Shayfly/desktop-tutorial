@@ -21,14 +21,19 @@ EXIT_WITHIN_SECONDS = 30
 READ_WITHIN_SECONDS = 30
 
 CHILD = textwrap.dedent('''
-    import sys, signal, types
+    import os, sys, signal, types
     # Observe the real handler, without replacing its behavior. The parent waits
     # for delivery before releasing the mid-pass barrier: no timed sleeps/races.
+    # The marker is written with os.write on the raw descriptor, never with print(): a Python signal handler can run in
+    # the middle of the main thread's own print() on the same buffered stdout, and a second print() there raises
+    # "RuntimeError: reentrant call inside <_io.BufferedWriter name='<stdout>'>" -- which was the CI failure of #615
+    # (tests-shard (3), job 141660011910: stderr "intake maintain failed: RuntimeError: reentrant call ..."). The code
+    # under test (reservation_worker._on_term) only sets an Event and never writes from signal context.
     register_signal = signal.signal
     def observe_signal(signum, handler):
         def observed(sig, frame):
             handler(sig, frame)
-            print('signal handled', flush=True)
+            os.write(1, b'signal handled\\n')
         return register_signal(signum, observed)
     signal.signal = observe_signal
     db = types.ModuleType('omni_prod.db')
@@ -83,12 +88,31 @@ class SigtermTests(unittest.TestCase):
     def _stop(self, p, *, release_pass=False):
         t0 = time.monotonic()
         p.send_signal(signal.SIGTERM)
-        self.assertEqual(self._line(p), 'signal handled')
+        # Read until the observer's own "signal handled" (bounded, within the deadline of _line). Any other line the child
+        # printed on the way is kept in order and still checked below; when the marker never comes, the failure shows
+        # everything the child said on stdout and stderr, not only the first line (CI of #615: tests-shard (3), a line
+        # "intake maintain: stop signal received, exiting" arrived where "signal handled" was expected, twice).
+        before = []
+        for _ in range(20):
+            try:
+                line = self._line(p)
+            except AssertionError as exc:
+                rest_out, rest_err = p.communicate(timeout=EXIT_WITHIN_SECONDS + 5)
+                self.fail(f'{exc}; stdout before: {before!r}, then {rest_out.decode()!r}; stderr: {rest_err.decode()!r}')
+            if line == 'signal handled':
+                break
+            before.append(line)
+        else:
+            self.fail(f'no "signal handled" within 20 lines: {before!r}')
         if release_pass:
             p.stdin.write(b'release\n')
             p.stdin.flush()
         out, err = p.communicate(timeout=EXIT_WITHIN_SECONDS + 5)
-        return time.monotonic() - t0, out.decode(), err.decode()
+        out = ''.join(f'{x}\n' for x in before) + out.decode()
+        if before:                                    # the order the child printed in is part of what is asserted
+            self.assertEqual(before, [x for x in before if x.startswith('intake maintain:') or x == 'pass done'],
+                             f'unexpected lines before "signal handled": {before!r}; stderr: {err.decode()!r}')
+        return time.monotonic() - t0, out, err.decode()
 
     def test_sigterm_during_the_sleep_exits_0_within_seconds(self):
         p = self._start('sleep')

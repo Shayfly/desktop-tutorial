@@ -180,8 +180,12 @@ QUESTIONS: tuple[Question, ...] = (
                          'The site stores visitors\' details (e.g. a contact form)')),
              delegable=False, ask_if=lambda v: bool(v.get('_storage_conflict'))),
     Question('access_scope', 'access_scope', 'access',
-             'ביקשתם בלי התחברות, אבל יישמרו פרטים אישיים ואנשים מבחוץ ישתמשו. איך להמשיך?',
-             'No sign-in, personal data and outside users: how should we proceed?',
+             'האתר ישמור פרטים של אנשים, ובלי סיסמה כל מי שיש לו את הקישור יוכל לראות אותם. מה מתאים לכם? '
+             '(1) רק אתם רואים אותם, זה כלי פנימי; (2) אתם נכנסים עם סיסמה, והמבקרים רק ממלאים טופס; '
+             '(3) לא לשמור פרטים של אנשים.',
+             'The site will keep people\'s details, and without a password anyone with the link could see them. '
+             'What suits you? (1) Only you see them, it is an internal tool; (2) you sign in with a password and visitors '
+             'only fill a form; (3) do not keep people\'s details.',
              'בלי התחברות, כל מי שמגיע לקישור יראה את הפרטים של כולם. זו החלטה שלכם, לא שלנו.',
              'Without sign-in anyone with the link sees everyone\'s details. This is your decision.',
              options=(_o('internal_link', 'זה כלי פנימי — רק אנחנו נקבל את הקישור', 'Internal tool: only we get the link'),
@@ -1120,6 +1124,13 @@ def requirements_text(brief: Brief) -> str:
     hence the approval, is bound to this exact revision."""
     v = brief.values()
     lines = ['', BRIEF_MARKER + ' (binding; fingerprint ' + brief.fingerprint()[:16] + ') ---']
+    from .intake.families import classify_family, output_type_line
+    family = classify_family(brief.prompt)
+    from .feature_flags import output_rollout_mode
+    # a game only, and only while OMNI_OUTPUT_GAME is not `off`: with the flag off the approved prompt is byte for byte main's
+    family_line = output_type_line(family) if family != 'game' or output_rollout_mode('game') != 'off' else None
+    if family_line:
+        lines.append(family_line)
     facts = list((brief.assets.get('facts') or {}).get('spans') or ())
     if facts:   # #335: the customer's own words for phone / e-mail / address / hours, from every message
         lines.append(CUSTOMER_FACTS_PREFIX + ' | '.join(facts))

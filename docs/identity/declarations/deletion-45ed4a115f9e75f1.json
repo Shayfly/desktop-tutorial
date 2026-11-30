@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "86e0790fc82e15c7e60981b37ed83a6aa6005ce5bddee7dec04a4e91b6b33c95",
+ "reason": "answer 11: the A0 router is asked WHOSE request it is (route(family, account_id)), because a game is a rollout question per account (feature_flags.output_rollout). Three lines rewritten to carry the account: the signature of _route_output, its route() call and the call site. | F1 (pre-merge review of #570, 2026-11-28): the conversation's feasibility, plan and approve_spec calls pass the account of the turn (a context variable set by turn and approve_spec) so the planner answers with the same rollout as A0: three call lines gain account_id and the A0 call line follows the _route_output signature already declared. No behaviour changes for a site or an app. Second review (I3): make_plan does not reuse a cached plan of a rollout-gated family (the `if cached is not None and not corrective:` line gains a condition).",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

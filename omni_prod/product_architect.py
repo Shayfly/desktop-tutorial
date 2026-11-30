@@ -423,6 +423,10 @@ class ProductArchitect:
             "agents_registry_version": self.agents.version,
         }
         provisional.update(persistence_fields(resolved))
+        from .intake.families import read_output_type
+        output_family = read_output_type(prompt)        # the approved prompt's own block; '' for everything but a game
+        if output_family:
+            provisional["output_family"] = output_family
         contract_fingerprint = sha256_fingerprint(provisional)
         contract_id = "bc_" + sha256(
             f"{project_id}:{contract_version}:{contract_fingerprint}".encode("utf-8")
@@ -458,6 +462,7 @@ class ProductArchitect:
             persistence=resolved.persistence,
             persistence_source=resolved.source,
             storing_capabilities=resolved.storing_capabilities,
+            output_family=output_family,
         )
 
     @staticmethod

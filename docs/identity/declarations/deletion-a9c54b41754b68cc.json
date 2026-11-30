@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/probe.py",
+ "deleted_sha256": "43530b31246916ed2d1a9018fb8d472126cac203362a69d77078382f49f64841",
+ "reason": "S12.3: probe_html takes the game's other files (its art) and, when it has any, serves the page over HTTP -- a file:// page's images are cross-origin and taint the canvas the probe reads. The lines of the browser loop are re-indented under the try/finally that stops the server, and the file:// address stays the one a game with no art opens. No check is removed.",
+ "pr": "570",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "Signed by the owner's instruction (standing grant 2026-11-16; 'I approve declarations', 2026-11-25). The reviewer field was typed by the author (claude) on that instruction."
+}

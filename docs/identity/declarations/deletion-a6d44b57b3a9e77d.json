@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "ac01c5fbea3df7ca14d263b1a6c0801a2b13a7336a5f8ca096531279edff8929",
+ "reason": "Owner 2026-11-29 (big spec): the turn's message cut [:8000] is replaced by a refusal in words above the store's limit and a cut at the one constant MAX_MESSAGE_CHARS; the import line gains it. (Replaces the earlier record of this PR, whose digest changed with the refusal.)",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

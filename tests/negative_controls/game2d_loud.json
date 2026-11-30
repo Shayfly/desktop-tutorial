@@ -1,0 +1,45 @@
+{
+ "pr": "game2d-loud",
+ "sha256": [
+  "tests/test_game_loud_failures.py",
+  "omni_prod/worker_tasks.py",
+  "omni_prod/discovery.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "provider art with no provider configured falls back silently to procedural art",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art\n            raise RuntimeError('OMNI_GAME_ART=provider but no image provider is configured; refusing to fall back to procedural art')\n        source = ProviderImageSource(provider, build_id=build_id)\n",
+     "new": "        source = ProviderImageSource(provider, build_id=build_id) if provider is not None else None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_loud_failures.py"
+   ],
+   "expect_failed": [
+    "test_no_provider_configured_raises_instead_of_procedural_art"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a game prompt gets the Output type line with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "family_line = output_type_line(family) if family != 'game' or output_rollout_mode('game') != 'off' else None",
+     "new": "family_line = output_type_line(family)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_loud_failures.py"
+   ],
+   "expect_failed": [
+    "test_game_prompt_flag_off_has_no_output_type_line",
+    "test_a_mistyped_flag_raises_for_a_game_prompt"
+   ]
+  }
+ ]
+}
