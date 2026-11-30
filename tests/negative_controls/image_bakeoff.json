@@ -354,19 +354,23 @@
   },
   {
    "id": "NC21",
-   "what": "A ledger listing that was not read in full is accepted.",
+   "what": "The pagination stops reading at a short page: the break is gone.",
    "mutations": [
     {
      "file": "omni_prod/image_bakeoff.py",
-     "old": "    if seen < count:\n",
-     "new": "    if False:\n"
+     "old": "            if len(arts) < LIST_PER_PAGE:\n",
+     "new": "            if False:\n"
     }
    ],
    "targets": [
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_prior_spend_fails_closed"
+    "test_a_listing_is_read_page_by_page_and_stops_at_a_short_page",
+    "test_a_single_short_page_is_one_listing_request",
+    "test_every_attempt_of_every_run_counts_and_other_artifacts_are_ignored",
+    "test_no_earlier_run_is_a_prior_spend_of_zero",
+    "test_prior_spend_sums_every_earlier_ledger_and_never_sends_the_token_to_the_blob_host"
    ]
   },
   {
@@ -470,6 +474,352 @@
    ],
    "expect_failed": [
     "test_provider_text_is_cleaned_for_workflow_commands"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "A listing that never ends is accepted.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "        else:\n            raise PriorSpendUnreadable(f'the artifact listing did not end in {MAX_ARTIFACT_PAGES} pages')",
+     "new": "        else:\n            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_listing_that_never_ends_is_refused"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "The catch-all in prior_spend answers 0 instead of refusing.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "        raise PriorSpendUnreadable(f'could not read the earlier spend: {type(exc).__name__}') from None\n    return total",
+     "new": "        return Decimal('0')\n    return total"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_non_expired_flag_is_required_to_be_present",
+    "test_prior_spend_fails_closed"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "The GitHub token is sent to any url, not only api.github.com.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if not url.startswith(GITHUB_API + '/'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_prior_spend_fails_closed",
+    "test_the_foreign_archive_url_never_receives_the_token"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "NaN and Infinity are accepted as a spend.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if not amount.is_finite() or amount < 0:",
+     "new": "    if amount < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_prior_spend_fails_closed"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "The ledger zip size cap is gone.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if len(raw) > MAX_LEDGER_ZIP_BYTES:\n        raise PriorSpendUnreadable('a ledger artifact is larger",
+     "new": "    if False:\n        raise PriorSpendUnreadable('a ledger artifact is larger"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_prior_spend_fails_closed"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "A ledger name that does not fit the pattern is accepted.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "                if not LEDGER_NAME_RE.fullmatch(name):",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_ledger_name_that_does_not_fit_the_pattern_is_refused"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "Artifacts of other workflows are read as ledgers.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "                if not name.startswith(LEDGER_PREFIX):",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_listing_is_read_page_by_page_and_stops_at_a_short_page",
+    "test_a_listing_that_never_ends_is_refused",
+    "test_every_attempt_of_every_run_counts_and_other_artifacts_are_ignored",
+    "test_reading_the_ledgers_is_time_limited"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "A non-https artifact redirect is followed.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if parse.urlsplit(target).scheme != 'https':",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_redirect_that_is_not_https_is_refused"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "The time limit is not checked before each ledger download.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "                if clock() - started > PRIOR_FETCH_LIMIT_S:\n                    raise PriorSpendUnreadable('reading the earlier ledgers took too long')\n                total +=",
+     "new": "                total +="
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_reading_the_ledgers_is_time_limited"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "The time limit is not checked before each listing page.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "            if clock() - started > PRIOR_FETCH_LIMIT_S:\n                raise PriorSpendUnreadable('reading the earlier ledgers took too long')\n            listing",
+     "new": "            listing"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_reading_the_ledgers_is_time_limited"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "The workflow passes a fixed prior spend instead of reading it.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "--prior-spend github >",
+     "new": "--prior-spend 0 >"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_reads_the_prior_spend_and_hands_the_container_what_it_needs"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "The ledger artifact is renamed, so the next run does not see it (fails open).",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "image-bakeoff-ledger-${{ github.run_id",
+     "new": "image-bakeoff-ledgr-${{ github.run_id"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_upload_matches_what_the_module_reads"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "The ledger upload points at another file.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "path: infra/worker-host/bakeoff-out/ledger.json",
+     "new": "path: infra/worker-host/bakeoff-out/results.json"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_upload_matches_what_the_module_reads"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "The container is not given the GitHub token and repository.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "-e GITHUB_TOKEN -e GITHUB_REPOSITORY ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_reads_the_prior_spend_and_hands_the_container_what_it_needs"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "The workflow loses actions: read.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "  actions: read\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_time_bounds_fit_the_job_timeout",
+    "test_the_workflow_reads_the_prior_spend_and_hands_the_container_what_it_needs"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "A missing ledger file no longer fails the upload step.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "bakeoff-out/ledger.json\n          if-no-files-found: error",
+     "new": "bakeoff-out/ledger.json\n          if-no-files-found: ignore"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_upload_matches_what_the_module_reads"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "The ledger artifact name has no run attempt: a re-run collides.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "-${{ github.run_attempt }}\n          path: infra/worker-host/bakeoff-out/ledger.json",
+     "new": "\n          path: infra/worker-host/bakeoff-out/ledger.json"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_upload_matches_what_the_module_reads"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "The images artifact name has no run attempt: a re-run collides.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "name: image-bakeoff-${{ github.run_attempt }}",
+     "new": "name: image-bakeoff"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_upload_matches_what_the_module_reads"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "The ledger upload no longer runs after a failure.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "(read by the next run)\n        if: always()\n",
+     "new": "(read by the next run)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_upload_matches_what_the_module_reads"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "The step gets no GITHUB_TOKEN.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "          GITHUB_TOKEN: ${{ github.token }}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_reads_the_prior_spend_and_hands_the_container_what_it_needs"
    ]
   }
  ]

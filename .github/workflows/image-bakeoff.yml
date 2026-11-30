@@ -2,9 +2,10 @@ name: Image bake-off
 # Owner 2026-11-30: pick the primary and backup image model for customer sites; US$2 total, the script stops at US$1.90
 # (omni_prod/image_bakeoff.py: 4 prompts x 5 Replicate models, planned US$0.692). Runs on the worker host, which holds
 # REPLICATE_API_TOKEN (the same write-env.sh step as vision-probe). Manual only. Each result line is its own annotation;
-# the images, results.json and the index.html contact sheet are the artifact `image-bakeoff`.
-# The US$1.90 cap is TOTAL across runs: this run's spend goes into the small artifact `image-bakeoff-ledger`
-# (ledger.json) and the next run reads all of them through the Actions API (actions: read) before it calls anything;
+# the images, results.json and the index.html contact sheet are the artifact `image-bakeoff-<run attempt>`.
+# The US$1.90 cap is TOTAL across runs: this run's spend goes into the small artifact
+# `image-bakeoff-ledger-<run id>-<run attempt>` (ledger.json; the attempt keeps "re-run failed jobs" from colliding on
+# a name) and the next run reads every artifact with that prefix through the Actions API (actions: read) before it calls anything;
 # if it cannot read them (error, expired artifact) it refuses to start. Spend of a run whose artifact upload itself
 # failed is the one thing this cannot see: check the run page before a re-run.
 # DEPLOY ORDER: the script lives in the worker image (omni_prod/image_bakeoff.py), so a `[release]` deploy of the
@@ -56,7 +57,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: image-bakeoff-ledger
+          name: image-bakeoff-ledger-${{ github.run_id }}-${{ github.run_attempt }}
           path: infra/worker-host/bakeoff-out/ledger.json
           if-no-files-found: error
           retention-days: 90
@@ -64,6 +65,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: image-bakeoff
+          name: image-bakeoff-${{ github.run_attempt }}
           path: infra/worker-host/bakeoff-out
           if-no-files-found: error

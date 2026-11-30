@@ -390,21 +390,29 @@ class ImageBakeoffTests(unittest.TestCase):
             z.writestr('ledger.json', json.dumps({'run_spend_usd': amount}))
         return buf.getvalue()
 
-    def _gh(self, ledgers, expired=False, total=None):
+    def _art(self, i, name=None, expired=False, url=None):
+        return {'id': i, 'name': name or f'{bo.LEDGER_PREFIX}{1000 + i}-1', 'expired': expired,
+                'archive_download_url': url or f'{bo.GITHUB_API}/repos/o/r/actions/artifacts/{i}/zip'}
+
+    def _gh(self, ledgers, expired=False, extra=(), pages=None, zips=None, clock_jump=None):
+        """A fake GitHub: the listing (paged by per_page=100), a 302 on the archive and a blob host with the zips."""
         calls = []
-        arts = [{'id': i, 'name': bo.LEDGER_ARTIFACT, 'expired': expired,
-                 'archive_download_url': f'{bo.GITHUB_API}/repos/o/r/actions/artifacts/{i}/zip'} for i in range(len(ledgers))]
+        arts = [self._art(i, expired=expired) for i in range(len(ledgers))] + list(extra)
+        raw = zips or {i: self._zip(a) for i, a in enumerate(ledgers)}
 
         def make(req):
             calls.append(req)
             url = req.full_url
+            if clock_jump:
+                clock_jump()
             if '/actions/artifacts?' in url:
-                page = arts if url.endswith('&page=1') else []
-                return _Resp(json.dumps({'total_count': len(arts) if total is None else total, 'artifacts': page}).encode())
+                page = int(url.rsplit('page=', 1)[1])
+                body = pages[page - 1] if pages is not None else (arts if page == 1 else [])
+                return _Resp(json.dumps({'total_count': 9999, 'artifacts': body}).encode())
             if url.startswith(bo.GITHUB_API):
                 i = int(url.split('/artifacts/')[1].split('/')[0])
                 raise http_error(302, b'', {'Location': f'https://blob.example/{i}'})
-            return _Resp(self._zip(ledgers[int(url.rsplit('/', 1)[1])]))
+            return _Resp(raw[int(url.rsplit('/', 1)[1])])
         return Raising(make), calls
 
     def test_prior_spend_sums_every_earlier_ledger_and_never_sends_the_token_to_the_blob_host(self):
@@ -420,22 +428,156 @@ class ImageBakeoffTests(unittest.TestCase):
         http, _ = self._gh([])
         self.assertEqual(bo.prior_spend('o/r', GH_TOKEN, http), ZERO)
 
+    def test_every_attempt_of_every_run_counts_and_other_artifacts_are_ignored(self):
+        other = self._art(50, name='system-map', url='https://never.example/zip')    # never downloaded
+        images = self._art(51, name='image-bakeoff-1', url='https://never.example/zip')
+        http, calls = self._gh(['0.1'], extra=[other, images, self._art(0, name=f'{bo.LEDGER_PREFIX}77-2')])
+        self.assertEqual(bo.prior_spend('o/r', GH_TOKEN, http), Decimal('0.2'))      # attempt 1 and attempt 2 of other runs
+        self.assertFalse([c for c in calls if 'never.example' in c.full_url])
+
+    def test_a_ledger_name_that_does_not_fit_the_pattern_is_refused(self):
+        http, _ = self._gh([], extra=[self._art(3, name=bo.LEDGER_PREFIX + 'x')], zips={3: self._zip('0.1')})   # readable, so only the name refuses it
+        with self.assertRaises(bo.PriorSpendUnreadable):
+            bo.prior_spend('o/r', GH_TOKEN, http)
+
+    def test_a_listing_is_read_page_by_page_and_stops_at_a_short_page(self):
+        full = [self._art(i, name=f'other-{i}', url='https://never.example/z') for i in range(bo.LIST_PER_PAGE)]
+        http, calls = self._gh([], pages=[full, [self._art(0)], []], zips={0: self._zip('0.3')})
+        self.assertEqual(bo.prior_spend('o/r', GH_TOKEN, http), Decimal('0.3'))
+        self.assertEqual(len([c for c in calls if '/actions/artifacts?' in c.full_url]), 2)   # the short page ended it
+
+    def test_a_single_short_page_is_one_listing_request(self):
+        http, calls = self._gh(['0.1'])
+        bo.prior_spend('o/r', GH_TOKEN, http)
+        self.assertEqual(len([c for c in calls if '/actions/artifacts?' in c.full_url]), 1)
+
+    def test_a_listing_that_never_ends_is_refused(self):
+        full = [self._art(i, name=f'other-{i}', url='https://never.example/z') for i in range(bo.LIST_PER_PAGE)]
+        http, calls = self._gh([], pages=[full] * (bo.MAX_ARTIFACT_PAGES + 3))
+        with self.assertRaises(bo.PriorSpendUnreadable) as cm:
+            bo.prior_spend('o/r', GH_TOKEN, http)
+        self.assertIn('did not end', str(cm.exception))
+        self.assertEqual(len(calls), bo.MAX_ARTIFACT_PAGES)
+
     def test_prior_spend_fails_closed(self):
+        big = io.BytesIO()
+        with zipfile.ZipFile(big, 'w') as z:
+            z.writestr('ledger.json', json.dumps({'run_spend_usd': '0.1'}))
+            z.writestr('pad', b'0' * (bo.MAX_LEDGER_ZIP_BYTES + 10))
+        no_file = io.BytesIO()
+        with zipfile.ZipFile(no_file, 'w') as z:
+            z.writestr('other.json', '{}')
+        malformed = self._gh([])[0]
+        malformed.make = lambda r: _Resp(b'{"no_artifacts_key": 1}')
+        not_list = self._gh([])[0]
+        not_list.make = lambda r: _Resp(b'{"artifacts": "x"}')
         cases = {
-            'expired artifact': self._gh(['0.1'], expired=True)[0],
-            'listing shows more than was read': self._gh(['0.1'], total=3)[0],
-            'api error': Raising(lambda r: (_ for _ in ()).throw(http_error(403))),
-            'impossible ledger': self._gh(['-1'])[0],
+            'expired artifact': (self._gh(['0.1'], expired=True)[0], None),
+            'api error': (Raising(lambda r: (_ for _ in ()).throw(http_error(403))), None),
+            'network error': (Raising(lambda r: (_ for _ in ()).throw(error.URLError('down'))), None),
+            'listing without artifacts': (malformed, None),
+            'listing artifacts is not a list': (not_list, None),
+            'impossible ledger': (self._gh(['-1'])[0], None),
+            'NaN ledger': (self._gh(['NaN'])[0], None),
+            'Infinity ledger': (self._gh(['Infinity'])[0], None),
+            'not a number': (self._gh(['abc'])[0], None),
+            'bad zip': (self._gh(['0.1'], zips={0: b'this is not a zip'})[0], None),
+            'zip without ledger.json': (self._gh(['0.1'], zips={0: no_file.getvalue()})[0], None),
+            'oversized zip': (self._gh(['0.1'], zips={0: big.getvalue()})[0], 'larger than expected'),
+            'foreign archive url': (self._gh([], extra=[self._art(9, url='https://evil.example/zip')])[0], 'outside api.github.com'),
+            'lookalike archive host': (self._gh([], extra=[self._art(9, url='https://api.github.com.evil.example/zip')])[0],
+                                       'outside api.github.com'),
         }
-        for name, http in cases.items():
+        for name, (http, text) in cases.items():
             with self.subTest(case=name):
                 with self.assertRaises(bo.PriorSpendUnreadable) as cm:
                     bo.prior_spend('o/r', GH_TOKEN, http)
                 self.assertNotIn(GH_TOKEN, str(cm.exception))
+                if text:
+                    self.assertIn(text, str(cm.exception))
         with self.assertRaises(bo.PriorSpendUnreadable):
             bo.prior_spend('', GH_TOKEN, Raising(lambda r: None))
         with self.assertRaises(bo.PriorSpendUnreadable):
             bo.prior_spend('o/r', '', Raising(lambda r: None))
+
+    def test_the_foreign_archive_url_never_receives_the_token(self):
+        http, calls = self._gh([], extra=[self._art(9, url='https://evil.example/zip')])
+        with self.assertRaises(bo.PriorSpendUnreadable):
+            bo.prior_spend('o/r', GH_TOKEN, http)
+        self.assertFalse([c for c in calls if 'evil.example' in c.full_url])
+
+    def test_a_redirect_that_is_not_https_is_refused(self):
+        def make(req):
+            if '/actions/artifacts?' in req.full_url:
+                return _Resp(json.dumps({'artifacts': [self._art(1)]}).encode())
+            if req.full_url.startswith(bo.GITHUB_API):
+                raise http_error(302, b'', {'Location': 'http://blob.example/1'})
+            raise AssertionError('followed a plain-http redirect')
+        with self.assertRaises(bo.PriorSpendUnreadable) as cm:
+            bo.prior_spend('o/r', GH_TOKEN, Raising(make))
+        self.assertIn('not https', str(cm.exception))
+
+    def test_reading_the_ledgers_is_time_limited(self):
+        for where in ('artifact loop', 'page loop'):
+            clk = Clock()
+
+            def jump(clk=clk):
+                clk.t += bo.PRIOR_FETCH_LIMIT_S + 1
+            if where == 'artifact loop':          # the clock jumps during the first listing; the download must not follow
+                http, calls = self._gh(['0.1'], clock_jump=jump)
+            else:                                 # a full first page, then the clock jumps: the second page must not be read
+                full = [self._art(i, name=f'other-{i}', url='https://never.example/z') for i in range(bo.LIST_PER_PAGE)]
+                http, calls = self._gh([], pages=[full, [], []], clock_jump=jump)
+            with self.subTest(where=where):
+                with self.assertRaises(bo.PriorSpendUnreadable) as cm:
+                    bo.prior_spend('o/r', GH_TOKEN, http, clock=clk)
+                self.assertIn('took too long', str(cm.exception))
+                self.assertEqual(len(calls), 1)
+
+    def test_a_non_expired_flag_is_required_to_be_present(self):
+        art = self._art(1); del art['expired']
+        http, _ = self._gh([], extra=[art])
+        with self.assertRaises(bo.PriorSpendUnreadable):
+            bo.prior_spend('o/r', GH_TOKEN, http)
+
+    # ---- the workflow is bound to the module -----------------------------------------------------------------
+    def _wf(self):
+        import yaml
+        return yaml.safe_load((ROOT / '.github' / 'workflows' / 'image-bakeoff.yml').read_text(encoding='utf-8'))
+
+    def _steps(self):
+        return self._wf()['jobs']['bakeoff']['steps']
+
+    def test_the_workflow_reads_the_prior_spend_and_hands_the_container_what_it_needs(self):
+        runs = [st for st in self._steps() if 'omni_prod.image_bakeoff' in str(st.get('run', ''))]
+        self.assertEqual(len(runs), 1)
+        cmd = runs[0]['run']
+        self.assertIn('--prior-spend github', cmd)
+        self.assertNotRegex(cmd, r'--prior-spend (?!github)')
+        self.assertIn('-e GITHUB_TOKEN -e GITHUB_REPOSITORY', cmd)
+        self.assertEqual(runs[0]['env']['GITHUB_REPOSITORY'], '${{ github.repository }}')
+        self.assertEqual(runs[0]['env']['GITHUB_TOKEN'], '${{ github.token }}')
+        self.assertEqual(self._wf()['permissions'].get('actions'), 'read')
+
+    def test_the_ledger_upload_matches_what_the_module_reads(self):
+        ups = [st for st in self._steps() if str(st.get('uses', '')).startswith('actions/upload-artifact')]
+        ledger = [u for u in ups if 'ledger' in u['with']['name']]
+        self.assertEqual(len(ledger), 1)
+        w = ledger[0]['with']
+        rendered = w['name'].replace('${{ github.run_id }}', '123').replace('${{ github.run_attempt }}', '2')
+        self.assertRegex(rendered, bo.LEDGER_NAME_RE.pattern)       # the name the module will accept
+        self.assertTrue(w['name'].startswith(bo.LEDGER_PREFIX))
+        self.assertIn('github.run_id', w['name'])
+        self.assertIn('github.run_attempt', w['name'])
+        self.assertTrue(w['path'].endswith('/ledger.json'))
+        self.assertEqual(w['if-no-files-found'], 'error')           # an unseen spend must be loud
+        self.assertEqual(ledger[0]['if'], 'always()')
+        images = [u for u in ups if u is not ledger[0]]
+        self.assertEqual(len(images), 1)
+        self.assertIn('github.run_attempt', images[0]['with']['name'])     # a re-run of failed jobs must not collide
+        self.assertFalse(images[0]['with']['name'].startswith(bo.LEDGER_PREFIX))
+        # and the module writes the file the step uploads
+        self.assertEqual(Path(w['path']).name, 'ledger.json')
 
     def test_main_refuses_when_the_prior_spend_cannot_be_read(self):
         import os
