@@ -102,8 +102,21 @@ def spec_costs() -> dict:
     return costs
 
 
+def measured_work(spec: dict) -> int:
+    """The controls of a spec that ran where scripts/nc_spec_costs.json was measured: v24-ci (no NC_ENV, every scope)."""
+    return sum(1 for c in spec['controls'] if not c.get('envs') or '' in c['envs'])
+
+
 def cost(path, spec: dict, costs: dict) -> float:
-    return float(costs.get(path.name, work(spec) * SECONDS_PER_CONTROL))
+    """Seconds a spec adds to its shard. The table is v24-ci's, where every control without `envs` runs. In another
+    environment or scope (the pg job: NC_SCOPE=declared) only some of a spec's controls run, so its measured seconds are
+    scaled by the share that does (2026-11-29: unscaled, the 94 controls of the pg job were spread by the seconds of
+    specs that run nothing there, and one shard of four held most of them)."""
+    if path.name not in costs or measured_work(spec) == 0:
+        return float(work(spec) * SECONDS_PER_CONTROL)
+    if (ENV, SCOPE) == ('', 'all'):
+        return float(costs[path.name])
+    return max(0.01, float(costs[path.name]) * min(1.0, work(spec) / measured_work(spec)))
 
 
 def shards(loaded: list, n: int) -> list[list[int]]:

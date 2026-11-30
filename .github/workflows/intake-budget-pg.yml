@@ -39,11 +39,19 @@ jobs:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python scripts/ci_scope.py
+  # 2026-11-29: four parallel shards, each with its own Postgres and Redis service (scripts/pg_shard.py splits the test
+  # files by measured seconds; NC_SHARD splits the negative controls). One job took 17 min 59 s on main 6b21021 (run
+  # 46265898822) and was cancelled at 20:00 on #591 (job 141361759124). `pg` below keeps its name (the required check) and
+  # fails unless every shard succeeded. tests/test_pg_shards.py pins that no shard can be dropped or skipped.
   pg-tests:
     needs: changes
     if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:16
@@ -72,12 +80,15 @@ jobs:
         env:
           OMNI_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
         run: python -m omni_prod.migrate
-      - name: Focused PostgreSQL, Redis and build-idempotency regressions
-        timeout-minutes: 12
-        env:
-          OMNI_EVIDENCE_NOTICES: ${{ github.workspace }}/evidence-notices.txt
+      # 2026-11-29: scripts/pg_shard.py takes every PostgreSQL test file of the job, in one list, and says which of them this
+      # shard runs. `focused` is one pytest process (the files that leak state between each other must stay together, and
+      # its process is the same as before); every file after --each runs in its own process. Before it prints anything it
+      # computes all four shards and exits 2 unless together they run each listed file exactly once.
+      - name: Shard plan (every listed test file runs in exactly one of the four shards, or this step fails)
+        id: plan
         run: |
-          python -m pytest -q -rs --junitxml=intake-pg.xml \
+          python scripts/pg_shard.py ${{ matrix.shard }}/4 --github-output \
+            --group focused \
             tests/test_intake_budget_pg.py tests/test_intake_complexity.py tests/test_venice_in_conversation.py \
             tests/test_intake_requirements_preservation.py tests/test_intake_worker_route.py \
             tests/test_intake_assistant_he.py tests/test_plan_driven_execution.py tests/test_no_repeat_questions.py \
@@ -90,39 +101,57 @@ jobs:
             tests/test_evidence_export.py tests/test_real_docker_drain_recovery.py \
             tests/integration/test_m5_build_economics_postgres.py tests/test_intake_approve_and_goal.py \
             tests/test_discovery_and_approval.py::LiveBriefAndApprovalTests::test_approval_is_consumed_once \
-            tests/test_discovery_and_approval.py::LiveBriefAndApprovalTests::test_one_approval_never_starts_two_builds
+            tests/test_discovery_and_approval.py::LiveBriefAndApprovalTests::test_one_approval_never_starts_two_builds \
+            --each \
+            tests/test_actual_cost_settlement.py \
+            tests/test_agent_os.py \
+            tests/test_build_cancel_and_log.py \
+            tests/test_build_state_machine.py \
+            tests/test_conversation_turn_cap_pg.py \
+            tests/test_rate_limits_pg.py \
+            tests/test_direction_sketch_money_pg.py \
+            tests/test_direction_sketch_funding_pg.py \
+            tests/test_media_infra_pg.py \
+            tests/test_owner_costs_pg.py \
+            tests/test_contract_scope_lineage_pg.py \
+            tests/test_media_reading_128_pg.py \
+            tests/test_shot_fix_pg.py \
+            tests/test_shot_fix_routes_pg.py \
+            tests/test_crash_recovery_and_change_parity.py \
+            tests/test_golden_mod_path_live_postgres.py \
+            tests/test_crash_resume_pg.py \
+            tests/test_intelligence_plane.py \
+            tests/test_janitor_redispatch.py \
+            tests/test_m4d2_live_fastapi_redis.py \
+            tests/test_m4d2_live_postgres.py \
+            tests/test_tenant_isolation_pg.py \
+            tests/test_direction_sketch_routes_pg.py \
+            tests/test_site_publish_pg.py \
+            tests/test_site_publish_routes_pg.py \
+            tests/test_site_publish_migration_pg.py \
+            tests/test_preview_build_queue_pg.py \
+            tests/test_maintenance_live_postgres.py \
+            tests/test_preview_access.py \
+            tests/test_release_policy.py
+      - name: Focused PostgreSQL, Redis and build-idempotency regressions
+        if: steps.plan.outputs.focused != ''
+        timeout-minutes: 12
+        env:
+          OMNI_EVIDENCE_NOTICES: ${{ github.workspace }}/evidence-notices.txt
+        run: python -m pytest -q -rs --durations=15 --junitxml=intake-pg.xml ${{ steps.plan.outputs.focused }}
       # Warehouse 112 (owner 2026-11-16): the PostgreSQL test files no job ran before. In the focused list above they
       # broke three files that ran there before (module and environment state leaked between files: the interpreter
       # label read 'model-via-worker', the API answered 500), so each runs in its own process. A skip is a failure here.
       # A file that cannot run yet is in tests/pg_not_yet_run.txt with its reason (scripts/ci_test_coverage.py).
       - name: PostgreSQL files no job ran before (warehouse 112), each in its own process
-        if: always()
+        if: always() && steps.plan.outputs.isolated != ''
         timeout-minutes: 12
         env:
           # S4.5: the tenant-isolation evidence (one line per route, the schema md5) reaches the next step's printout
           OMNI_EVIDENCE_NOTICES: ${{ github.workspace }}/evidence-notices.txt
         run: |
           fail=0
-          for f in tests/test_actual_cost_settlement.py tests/test_agent_os.py tests/test_build_cancel_and_log.py \
-                   tests/test_build_state_machine.py \
-                   tests/test_conversation_turn_cap_pg.py \
-                   tests/test_rate_limits_pg.py \
-                   tests/test_direction_sketch_money_pg.py \
-                   tests/test_direction_sketch_funding_pg.py \
-                   tests/test_media_infra_pg.py \
-                   tests/test_owner_costs_pg.py \
-                   tests/test_contract_scope_lineage_pg.py \
-                   tests/test_media_reading_128_pg.py \
-                   tests/test_shot_fix_pg.py \
-                   tests/test_shot_fix_routes_pg.py \
-                   tests/test_crash_recovery_and_change_parity.py tests/test_golden_mod_path_live_postgres.py \
-                   tests/test_crash_resume_pg.py \
-                   tests/test_intelligence_plane.py tests/test_janitor_redispatch.py tests/test_m4d2_live_fastapi_redis.py \
-                   tests/test_m4d2_live_postgres.py \
-                   tests/test_tenant_isolation_pg.py \
-                   tests/test_direction_sketch_routes_pg.py \
-                   tests/test_site_publish_pg.py tests/test_site_publish_routes_pg.py tests/test_site_publish_migration_pg.py tests/test_preview_build_queue_pg.py \
-                   tests/test_maintenance_live_postgres.py tests/test_preview_access.py tests/test_release_policy.py; do
+          for f in ${{ steps.plan.outputs.isolated }}; do
             n=$(basename "$f" .py)
             if python -m pytest -q -rs -p no:cacheprovider --junitxml="pg112-$n.xml" "$f"; then
               echo "::notice title=pg 112::PASS $f"
@@ -158,14 +187,22 @@ jobs:
           # 2026-11-22: #499 ran out at 14:00 with every control PASS. v24-ci runs every control; here only the ones a
           # real database changes: envs names pg, expect_failed_pg, or a target test reaches Postgres/Redis (94 of 876).
           NC_SCOPE: declared
+          # 2026-11-29: this shard's share of the controls (balanced by measured seconds, scaled to the controls that run
+          # here, scripts/nc_spec_costs.json); the four shards together run every control of the scope once.
+          NC_SHARD: ${{ matrix.shard }}/4
           NC_DB_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
           NC_REDIS_URL: redis://127.0.0.1:6379/0
         run: python scripts/run_negative_controls.py
       - name: No test may be skipped
         if: always()
+        env:
+          FOCUSED_OWNED: ${{ steps.plan.outputs.focused != '' }}   # the shard that owns the focused process must have its report
         run: |
           python - <<'PY'
-          import sys, xml.etree.ElementTree as ET
+          import os, sys, xml.etree.ElementTree as ET
+          if os.environ['FOCUSED_OWNED'] != 'true':
+              print('::notice title=pg skipped::this shard does not run the focused process (the per-file step checks its own reports)')
+              sys.exit(0)
           cases = list(ET.parse('intake-pg.xml').getroot().iter('testcase'))
           skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
           print(f'{len(cases)} test cases, {len(skipped)} skipped')
@@ -179,11 +216,16 @@ jobs:
       # SMELLS.md, #150); its OOM assertion is not touched here.
       - name: Failed tests as annotations (one ::notice per failed test)
         if: always()
+        env:
+          FOCUSED_OWNED: ${{ steps.plan.outputs.focused != '' }}
         run: |
           python - <<'PY'
           import os, xml.etree.ElementTree as ET
           if not os.path.exists('intake-pg.xml'):
-              print('::notice title=pg failed test::no junit report was written (pytest did not finish)')
+              if os.environ['FOCUSED_OWNED'] != 'true':
+                  print('::notice title=pg failed test::this shard does not run the focused process, so it writes no intake-pg.xml (the per-file step reports its own failures)')
+              else:
+                  print('::notice title=pg failed test::no junit report was written (pytest did not finish)')
               raise SystemExit(0)
           failed = 0
           for c in ET.parse('intake-pg.xml').getroot().iter('testcase'):
@@ -199,7 +241,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: intake-pg-junit
+          name: intake-pg-junit-${{ matrix.shard }}
           path: intake-pg.xml
           if-no-files-found: warn
           retention-days: 14
