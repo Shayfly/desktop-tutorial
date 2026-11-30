@@ -411,6 +411,20 @@ def _escape(text: str) -> str:
     return redact(text).replace('%', '%25').replace('\r', '').replace('\n', '%0A')
 
 
+def redact_json(value):
+    """Every string of a JSON-shaped value (dict keys and values, list items, at any depth) through the platform's one
+    redactor, omni_prod.secret_redaction. result.json is uploaded as an artifact and read from other runs, so nothing
+    free text (an error message, a failure taxonomy item, a smoke reason) may reach it raw (review of #594, 2026-11-30)."""
+    from .secret_redaction import redact
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {(redact(k) if isinstance(k, str) else k): redact_json(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_json(v) for v in value]
+    return value
+
+
 # ---- the run ---------------------------------------------------------------------------------------------------
 
 @dataclass
@@ -435,15 +449,17 @@ class Summary:
     def to_dict(self) -> dict:
         """The one machine-readable summary the main session reads each morning (uploaded as the workflow artifact)."""
         charged_usd = sum((charged(b) for b in self.builds), Decimal('0'))
-        return {'schema': 'omni_prod.nightly_selftest_result/2', 'date': self.day, 'ok': not self.failed,
-                'smoke': self.smoke, 'builds': [
-                    {k: b.get(k) for k in ('kind', 'project_title', 'status', 'stage', 'error_code', 'cost_usd', 'cost_known',
-                                           'link', 'project_id', 'build_id', 'message', 'seconds')} for b in self.builds],
-                'not_run_today': self.skipped_today, 'unsupported': self.unsupported, 'cap_reached': self.cap_reached,
-                'budget_stop': self.budget_stop,
-                'budget': {'cap_usd': str(DAILY_CAP_USD), 'per_build_cap_usd': str(PER_BUILD_CAP_USD),
-                           'charged_this_run_usd': str(charged_usd), 'remaining_usd': str(DAILY_CAP_USD - charged_usd)},
-                'charged_usd': str(charged_usd)}
+        return redact_json({   # free text (messages, taxonomy, smoke reasons) never reaches the artifact raw
+            'schema': 'omni_prod.nightly_selftest_result/2', 'date': self.day, 'ok': not self.failed,
+            'smoke': self.smoke, 'builds': [
+                {k: b.get(k) for k in ('kind', 'project_title', 'status', 'stage', 'error_code', 'cost_usd', 'cost_known',
+                                       'link', 'project_id', 'build_id', 'message', 'seconds', 'failure_taxonomy')}
+                for b in self.builds],
+            'not_run_today': self.skipped_today, 'unsupported': self.unsupported, 'cap_reached': self.cap_reached,
+            'budget_stop': self.budget_stop,
+            'budget': {'cap_usd': str(DAILY_CAP_USD), 'per_build_cap_usd': str(PER_BUILD_CAP_USD),
+                       'charged_this_run_usd': str(charged_usd), 'remaining_usd': str(DAILY_CAP_USD - charged_usd)},
+            'charged_usd': str(charged_usd)})
 
 
 def finish_lines(summary: Summary) -> list[str]:

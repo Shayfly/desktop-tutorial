@@ -17,7 +17,9 @@
           "new": "  group: golden-rehearsal-${{ github.run_id }}\n"
         }
       ],
-      "targets": ["tests/test_nightly_selftest_review.py"],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
       "expect_failed": [
         "test_every_run_shares_the_one_concurrency_group_and_never_cancels_a_running_build"
       ]
@@ -32,7 +34,9 @@
           "new": "        with:\n          name: nightly-selftest-result-"
         }
       ],
-      "targets": ["tests/test_nightly_selftest_review.py"],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
       "expect_failed": [
         "test_the_result_is_uploaded_even_when_the_step_failed_or_the_run_was_cancelled"
       ]
@@ -47,7 +51,9 @@
           "new": "            docker run --rm"
         }
       ],
-      "targets": ["tests/test_nightly_selftest_review.py"],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
       "expect_failed": [
         "test_the_build_container_has_a_hard_timeout_that_fits_the_step"
       ]
@@ -62,7 +68,9 @@
           "new": "--rc \"$rc\" --run-id \"$GITHUB_RUN_ID\"\n"
         }
       ],
-      "targets": ["tests/test_nightly_selftest_review.py"],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
       "expect_failed": [
         "test_a_failed_record_fails_the_night"
       ]
@@ -77,7 +85,9 @@
           "new": ""
         }
       ],
-      "targets": ["tests/test_nightly_selftest_review.py"],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
       "expect_failed": [
         "test_the_workflow_writes_the_provisional_entry_before_the_container_and_stops_when_it_cannot"
       ]
@@ -92,7 +102,9 @@
           "new": "            'cost_usd': '0', 'cost_known': False,\n            'cost_basis': 'provisional"
         }
       ],
-      "targets": ["tests/test_nightly_selftest_review.py"],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
       "expect_failed": [
         "test_a_run_that_died_leaves_a_ledger_that_the_next_run_counts",
         "test_the_gate_of_the_same_run_counts_a_provisional_entry",
@@ -109,9 +121,70 @@
           "new": "            return builds + [result]  # NEGATIVE CONTROL"
         }
       ],
-      "targets": ["tests/test_nightly_selftest_review.py"],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
       "expect_failed": [
         "test_record_replaces_the_provisional_entry_with_the_real_result"
+      ]
+    },
+    {
+      "id": "R3a",
+      "what": "Summary.to_dict writes the build message and the taxonomy raw (no redaction)",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "        return redact_json({   # free text",
+          "new": "        return ({  # NEGATIVE CONTROL: free text"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_smoke_reason_is_redacted",
+        "test_no_secret_reaches_result_json_from_a_message_or_a_taxonomy_item",
+        "test_the_summary_written_after_every_record_is_redacted_too"
+      ]
+    },
+    {
+      "id": "R3b",
+      "what": "the redactor does not walk dicts: a taxonomy item keeps its secret",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "        return {(redact(k) if isinstance(k, str) else k): redact_json(v) for k, v in value.items()}",
+          "new": "        return value  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_smoke_reason_is_redacted",
+        "test_no_secret_reaches_result_json_from_a_message_or_a_taxonomy_item",
+        "test_redact_json_walks_keys_values_lists_and_leaves_numbers_alone",
+        "test_the_summary_written_after_every_record_is_redacted_too"
+      ]
+    },
+    {
+      "id": "R3c",
+      "what": "the redactor does not walk lists: a nested taxonomy note keeps its secret",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "        return [redact_json(v) for v in value]",
+          "new": "        return list(value)  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_smoke_reason_is_redacted",
+        "test_no_secret_reaches_result_json_from_a_message_or_a_taxonomy_item",
+        "test_redact_json_walks_keys_values_lists_and_leaves_numbers_alone",
+        "test_the_summary_written_after_every_record_is_redacted_too"
       ]
     },
     {
@@ -124,7 +197,9 @@
           "new": "    return enabled  # NEGATIVE CONTROL"
         }
       ],
-      "targets": ["tests/test_nightly_selftest_review.py"],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
       "expect_failed": [
         "test_a_quote_admitted_with_the_flag_at_zero_stays_limited_on_a_worker_whose_flag_is_on"
       ]
@@ -139,7 +214,9 @@
           "new": "    if components.get('founder_test'):  # NEGATIVE CONTROL"
         }
       ],
-      "targets": ["tests/test_nightly_selftest_review.py"],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
       "expect_failed": [
         "test_a_quote_admitted_with_the_flag_at_zero_stays_limited_on_a_worker_whose_flag_is_on",
         "test_the_marker_alone_grants_nothing_to_another_account",
@@ -156,7 +233,9 @@
           "new": " \\\n"
         }
       ],
-      "targets": ["tests/test_nightly_selftest_review.py"],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
       "expect_failed": [
         "test_the_workflow_sets_the_flag_to_zero_on_the_build_container_and_says_what_it_does"
       ]

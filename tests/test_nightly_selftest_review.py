@@ -201,5 +201,55 @@ class S1TheWorkflowKeepsTheCapDurable(unittest.TestCase):
         self.assertTrue(record.rstrip().endswith('|| overall=1'), record)
 
 
+PG_URL = 'postgresql://app_user:Sup3rS3cretPw@db.internal:5432/omni'
+GH_TOKEN = 'ghp_' + 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789'
+JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c3JfMSIsImV4cCI6OTl9.c2lnbmF0dXJlLXBhcnQ'
+SECRETS = ('Sup3rS3cretPw', GH_TOKEN, JWT)
+
+
+class S3ResultJsonIsRedacted(StateCase):
+    """Summary.to_dict copied the build's message into result.json (an artifact) as it came from the container."""
+
+    def failed_payload(self):
+        return out(ready_report(
+            status='failed', error_code='DatabaseError', cost_usd='0.3',
+            message=f'could not connect to {PG_URL}; header Authorization: Bearer {GH_TOKEN} and cookie value {JWT}',
+            failure_taxonomy=[{'layer': 'build', 'round_index': 0, 'failure_type': 'x', 'detail': f'dsn={PG_URL} token={JWT}'},
+                              {'layer': 'preview', 'round_index': 1, 'nested': {'note': [f'saw {GH_TOKEN}']}}]))
+
+    def test_no_secret_reaches_result_json_from_a_message_or_a_taxonomy_item(self):
+        self.assertEqual(self.record(1, self.failed_payload())[0], 0)
+        self.cli('finish')
+        text = (self.state / 'result.json').read_text(encoding='utf-8')
+        for secret in SECRETS:
+            self.assertNotIn(secret, text)
+        result = json.loads(text)
+        self.assertIn('[REDACTED]', result['builds'][0]['message'])
+        self.assertIn('[REDACTED]', json.dumps(result['builds'][0]['failure_taxonomy']))
+        self.assertEqual(result['builds'][0]['failure_taxonomy'][1]['layer'], 'preview')       # structure and non-secrets kept
+
+    def test_the_summary_written_after_every_record_is_redacted_too(self):
+        self.record(1, self.failed_payload())
+        text = (self.state / 'result.json').read_text(encoding='utf-8')
+        for secret in SECRETS:
+            self.assertNotIn(secret, text)
+
+    def test_a_smoke_reason_is_redacted(self):
+        (self.state / 'smoke.json').write_text(json.dumps([{'name': 'a', 'ok': False, 'mark': '✗', 'reason': f'dsn {PG_URL}'}]))
+        self.record(1, out(ready_report()))
+        self.record(2, out(ready_report(kind='game')), kind='game')
+        self.cli('finish')
+        text = (self.state / 'result.json').read_text(encoding='utf-8')
+        self.assertIn('"reason"', text)
+        self.assertNotIn('Sup3rS3cretPw', text)
+
+    def test_redact_json_walks_keys_values_lists_and_leaves_numbers_alone(self):
+        value = N.redact_json({'a': [PG_URL, {'b': GH_TOKEN}], f'{JWT}': 1, 'n': 2.5, 'ok': True, 'none': None})
+        text = json.dumps(value)
+        for secret in SECRETS:
+            self.assertNotIn(secret, text)
+        self.assertEqual((value['n'], value['ok'], value['none']), (2.5, True, None))
+
+
 if __name__ == '__main__':
     unittest.main()
