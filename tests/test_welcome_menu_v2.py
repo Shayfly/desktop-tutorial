@@ -28,7 +28,6 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
 CSS = (ROOT / 'omni_prod' / 'assets' / 'app.css').read_text(encoding='utf-8')
 HTML = (ROOT / 'omni_prod' / 'assets' / 'index.html').read_text(encoding='utf-8')
-HAS_FASTAPI = __import__('importlib').util.find_spec('fastapi') is not None
 
 SIX_TILES = ('אתר לעסק שלי', 'קביעת תורים', 'הזמנה לאירוע', 'תיק עבודות', 'קטלוג מוצרים', 'דף למבצע')
 STALE_HE = 'משחקים, וידאו ומוזיקה עוד לא'
@@ -128,7 +127,6 @@ class TheOfferIsWhatTheServerSays(unittest.TestCase):
             self.assertRegex(lang_block(lang), r'themeOptions: \{ auto: [^}]*light: [^}]*dark: [^}]*\}')
 
 
-@unittest.skipUnless(HAS_FASTAPI, 'fastapi is not installed here; CI has it')
 class TheServerDecidesWhoMayHaveAGame(unittest.TestCase):
     def outputs(self, env, account):
         from omni_prod import investor_app
