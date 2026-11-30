@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/intake-budget-pg.yml",
+ "deleted_sha256": "708a79dfdcca3189277ee74d5f5042e6944fea86945f8163a09b081f9e589792",
+ "reason": "One line of the pg job's file list is rewritten to add tests/test_intake_message_20000_pg.py after test_build_incidents_pg.py; nothing is removed from the list.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner approved the intake_messages 20,000 migration on 2026-11-29 (\"יש אישור\"); this registers its real-PostgreSQL test in the pg job / uses the same skip-without-database gate as every other *_pg.py test, so the migration is proved wherever a database exists."
+}

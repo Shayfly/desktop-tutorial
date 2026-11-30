@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_conversation_turn_cap.py",
+ "deleted_sha256": "f785a0d1dfe4917539899d2db90baccd4fd197108ff12fe993996024ee4a097a",
+ "reason": "Owner 2026-11-29 (\"Raise to $0.50\"): the removed lines are the global budget of the test environment (0.15 -> 0.50) and the check that a raised global cap leaves the agent at 0.15; it now raises the global to 0.80 and expects the agent at 0.50 while other accounts follow 0.80. Same assertion, new numbers.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

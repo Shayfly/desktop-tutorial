@@ -28,10 +28,14 @@ MAX_QUESTION_CHARS = 400
 # conversation (about 390 messages at that conversation's measured cost) and the daily budget, which pauses until the
 # next day and closes nothing. None = no cap (budget.Caps.project_turns).
 MAX_TURNS = None
-# ... and at most $0.15 per conversation: the agent's own cap, never above the global OMNI_INTAKE_MODEL_BUDGET_USD (it is
-# the smaller of the two), so raising the global cap for other accounts never raises the agent's (D10 review).
+# ... and at most $0.50 per conversation (was $0.15): the agent's own cap, never above the global OMNI_INTAKE_MODEL_BUDGET_USD
+# (it is the smaller of the two, so the global value must be at least this one for the agent to get all of it), and
+# raising the global cap for other accounts never raises the agent's (D10 review).
+# The owner, 2026-11-29 ~19:22Z, asked whether to raise it from $0.15 to $0.50 so that late turns on a huge spec are not
+# refused (a 20,000-character Hebrew message is quoted at $0.145 on its own turn, $0.163 with the context), verbatim:
+# "Raise to $0.50".
 from decimal import Decimal as _D
-MAX_COST_USD = _D('0.15')
+MAX_COST_USD = _D('0.50')
 # The owner, 2026-11-18: Sonnet for the conversation agent in production only; decision 10 (2026-11-17): when it is not
 # available, the regular model, never below 70. On Venice that is an ordered list -- the first model Venice offers
 # within the ceiling wins, chosen before any request (a reservation is one call, so this is not a second call). Both are
@@ -50,8 +54,16 @@ MAX_COST_USD = _D('0.15')
 # the 16 turns (turns 1 and 4 of that conversation). Haiku 3/3 passed in 15 turns, $0.0059, no failed call
 # (run 45702519795). The owner chose this order after the numbers ("א נבדוק אותו", 21:31 UTC).
 # Recorded Venice prices, not direct Google prices; the ceiling is Flash-Lite's, above Haiku's ('0.10', '0.50').
-VENICE_MODELS = ('gemini-3-5-flash-lite', 'claude-haiku-5-5')
-VENICE_CEILING_USD_PER_M = ('0.38', '3.13')
+# Owner 2026-11-29 (~19:02Z), after the production incidents of that day (18:07Z, 18:08Z, 18:57Z: English reasoning in a
+# Hebrew reply, a failed answer to a long brief), verbatim: "אם לונה עושה את העבודה ויודע לפרט אין לי בעיה איתו גם סונט
+# מעולה והיקו אתה מחליט אני חושב שלפי עלויות לונה טוב אבל אם סונט נותן תפוקה לעניין כמו שצריך בהרבה יותר מלונה אז סונט
+# אם אין הבדל אז לונה". Claude Code's reading (the owner left the choice to it): reliability first, then cost -- Sonnet
+# first, Luna when Venice does not offer Sonnet. The owner, 2026-11-29 ~19:08Z, on whether to measure Luna against
+# Sonnet first, verbatim: "לא צריך להשוות בין לונה לסונט תשאיר את זה ככה" -- no comparison; the order stays as it is.
+# Prices are the recorded Venice list prices (docs/venice_prices_snapshot.md, claude-sonnet-5-5 $2.00 / $10.00; the
+# comment of 2026-11-18 above). The ceiling is Sonnet's, above Luna's ('0.10', '0.50'), so neither is refused.
+VENICE_MODELS = ('claude-sonnet-5-5', 'openai-gpt-6-luna')
+VENICE_CEILING_USD_PER_M = ('2.00', '10.00')
 
 
 def venice_profile() -> dict:
@@ -80,6 +92,7 @@ CANDIDATES = {
     'qwen3-235b-a22b-instruct-2507': ('0.15', '0.75'),
     'openai-gpt-6-luna': ('0.10', '0.50'),
     'claude-haiku-5-5': ('0.10', '0.50'),
+    'claude-sonnet-5-5': ('2.00', '10.00'),     # docs/venice_prices_snapshot.md; the agent's primary since 2026-11-29
 }
 
 
@@ -133,13 +146,16 @@ WORDS: dict[str, dict[str, str]] = {
               'simple': r'כניסה (?:פשוטה|עם סיסמה)|התחברות פשוטה|משתמש אחד|simple (?:login|sign-?in)',
               'roles': r'הרשאות|מנהל ועובד|תפקידים|roles'},
     'audience': {'internal': r'צוות|עובדים|פנימי|רק אני|internal|staff',
-                 'public': r'לקוחות|ציבור|כולם|מבקרים|גולשים|public|customers|visitors',
+                 'public': r'לקוחות|ציבור|כולם|כל אחד|כל מי ש|מבקרים|גולשים|public|customers|visitors|anyone|everyone',
                  'both': r'שניהם|גם וגם|both'},
     'storage_intent': {'business': r'רק פרטי העסק|פרטי העסק|הטלפון שלי|לא נשמר|business',
                        'visitors': r'פרטים של (?:מבקרים|לקוחות|גולשים)|טופס|לשמור פרטים|visitors|form'},
-    'access_scope': {'internal_link': r'כלי פנימי|רק אנחנו|פנימי|internal',
+    'access_scope': {'internal_link': r'כלי פנימי|רק אנחנו|רק אנו|פנימי|internal',
                      'add_login': r'(?:להוסיף )?התחברות למנהל|כניסה למנהל|add (?:a )?login',
                      'no_personal': r'לא לשמור פרטים|בלי פרטים אישיים|no personal'},
+    'logo': {'none': r'אין (?:לי )?לוגו|בלי לוגו|ללא לוגו|no logo|don\'?t have a logo',
+             'text': r'לוגו טקסטואלי|לוגו טקסט|text logo',
+             'later': r'יש לי לוגו|אעלה (?:אותו )?אחר כך|אעלה לוגו|have a logo'},
     'unavailable': {'build_without': r'בלי זה|לבנות בלי|לוותר|build without',
                     'wait': r'לחכות|נחכה|wait'},
 }
@@ -167,28 +183,318 @@ LEADING_NO = r'^\s*(?:לא(?!\s+(?:יודע|יודעת|בטוח|בטוחה|הב�
 YES_NO_QUESTIONS = {'login': 'none'}
 
 
-def typed_choice(question, text: str) -> str | None:
-    """The option a typed message names for this question, or None (none named, or two different ones)."""
+# What a sentence is ABOUT. A bare "לא" in "לא צריך התחברות" answers the sign-in question, not the one about personal
+# details (the owner's real conversation, 2026-11-30: that "לא" was recorded on personal_data, and the check "personal
+# details: no, or yes?" then came back every turn). A yes or no that sits in a sentence about ANOTHER topic is that
+# topic's answer; it is never read as this question's bare yes or no.
+TOPICS = {'login': r'התחברות|להתחבר|סיסמה|סיסמא|(?:log-?in|sign-?in)',
+          'personal_data': r'פרטים אישיים|פרטי(?:ם)? (?:של )?(?:מבקרים|לקוחות|אנשים)|personal (?:data|details)',
+          'content_only': r'תוכן בלבד|אתר תוכן|content[- ]only'}
+OTHER_TOPICS = {'personal_data': ('login',), 'login': ('personal_data',), 'content_only': ('login', 'personal_data'),
+                'access_scope': ()}
+_BARE = re.compile(r'(?:^|(?<=\W))(?:כן|נכון|בטח|ודאי|כמובן|לא|שניהם|גם וגם|שתיהן|yes|yep|sure|correct|no|nope|both|neither)(?=\W|$)', re.I)
+
+
+def _about_another_topic(question_id: str, t: str) -> bool:
+    own = TOPICS.get(question_id)
+    if own and re.search(own, t, re.I):
+        return False
+    return any(re.search(TOPICS[o], t, re.I) for o in OTHER_TOPICS.get(question_id, ()))
+
+
+# Who may see what the visitors leave -- read from the customer's own words (the owner, 2026-11-30: "האתר פתוח לכולם
+# לצפייה, בלי התחברות. הפניות מהטופס נשמרות במערכת ורק אני רואה אותן" = a PUBLIC site with no visitor sign-in, the form's
+# inquiries seen by him alone). That is `add_login` ("a sign-in for the manager, the public only fills a form"), not
+# `internal_link` ("an internal tool, only we get the link"). A sensitive answer is decided only by a CLEAN phrase: when the
+# words contradict themselves (a password for me, and no password) or negate the very thing, nothing is decided and the
+# question is asked again (review of #615).
+_OWNER_SEES = (r'(?:ורק|רק) (?:אני|המנהל|בעל העסק|הבעלים|אנחנו) (?:רואה|רואים|יכול|יכולים|יראה|יראו|אראה|אקבל|מקבל|מקבלים)'
+               r'|only (?:i|me|the owner|the admin)(?: can)? (?:see|view|read|get)|only (?:i|the owner) (?:will )?(?:see|view)')
+_VISITORS_NO_LOGIN = r'(?:(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות|(?:without|no)\s+(?:a\s+)?(?:log-?in|sign-?in)(?:\s+for\s+visitors)?)'
+_NO_PASSWORD = r'(?:בלי|ללא|אין|לא צריך|לא צריכים)\s+(?:צורך\s+ב)?(?:סיסמה|סיסמא|סיסמאות|כניסה)'
+_OWNER_SIGNS_IN = (r'(?:אני|אנחנו) נכנס(?:ים)?(?: עם סיסמה)?|(?:עם|אחרי|דרך)\s+(?:כניסה\s+)?(?:עם\s+)?סיסמה'
+                   r'|(?:התחברות|כניסה) למנהל|i (?:log|sign) in|with a password|admin (?:log-?in|sign-?in)')
+_FORM_ONLY = (r'(?:ממלאים|ימלאו|מילוי) טופס|(?:הפניות|ההודעות|הלידים) (?:מהטופס|מגיעות|נשמרות)'
+              r'|(?:fill|fills|submit|submits) (?:in )?(?:a |the )?form|form submissions')
+_INTERNAL = r'כלי פנימי|רק אנחנו|רק אנו|רק (?:העובדים|הצוות)|(?:לשימוש|שימוש) פנימי|internal (?:tool|use)|only us'
+_NO_PERSONAL = (r'(?:לא|בלי|אל)\s+(?:ל|ת|י)?(?:שמור|שומר|שומרים|נשמר|נשמרים|ישמרו|יישמרו|נשמור|תשמרו)\s+(?:שום\s+)?'
+                r'(?:פרטים|מידע|כלום)|בלי פרטים אישיים|שלא (?:ישמרו|יישמרו|נשמר)'
+                r"|(?:do not|don't|dont|never) (?:store|keep|save) (?:any )?(?:personal )?(?:details|data|information)?"
+                r'|no personal (?:data|details)')
+
+
+_NEGATION = r'(?<![\w֐-׿])(?:לא|בלי|ללא|אין|שלא)(?![\w֐-׿])'
+_CLAUSE_END = ',.;!?\n'
+
+
+def _negated(t: str, rx: str) -> bool:
+    """Does a negation word (לא / בלי / ללא / אין / שלא, also "לא צריך", "לא רוצה") stand in front of a match of `rx` in the same
+    clause? "זה לא כלי פנימי", "אני לא נכנס עם סיסמה", "לא צריך שרק אני אראה". The phrases that are themselves a
+    negation ("בלי התחברות", "בלי סיסמה") are taken out first: they belong to their own word, not to the next one."""
+    plain = re.sub(_NO_PASSWORD, ' ', re.sub(_VISITORS_NO_LOGIN, ' ', t))
+    for m in re.finditer(rx, plain):
+        start = max(plain.rfind(c, 0, m.start()) for c in _CLAUSE_END) + 1
+        if re.search(_NEGATION, plain[start:m.start()]):
+            return True
+    return False
+
+
+def access_scope_choice(text: str) -> str | None:
+    """'add_login' | 'internal_link' | 'no_personal' | None. None for anything that is not one clean answer: a negation
+    that governs the thing named (or a contradiction) decides nothing and the question is asked again."""
+    t = (text or '').lower()
+    has = lambda rx: bool(re.search(rx, t))
+    if any(_negated(t, rx) for rx in (_OWNER_SEES, _OWNER_SIGNS_IN, _INTERNAL, _FORM_ONLY)):
+        return None
+    owner, form, signs_in = has(_OWNER_SEES), has(_FORM_ONLY), has(_OWNER_SIGNS_IN)
+    no_login, no_pass, internal, no_personal = (has(_VISITORS_NO_LOGIN), has(_NO_PASSWORD), has(_INTERNAL),
+                                                has(_NO_PERSONAL))
+    if no_pass and (owner or form or signs_in or internal):
+        return None                                  # "no password" with "I sign in" / "only I see": it contradicts itself
+    if no_personal:
+        return 'no_personal' if not (owner or form or signs_in or internal) else None
+    if internal:
+        return 'internal_link' if not (owner or form or signs_in) else None
+    if (owner or form) and (no_login or signs_in or form and owner):
+        return 'add_login'                           # the public fills a form, the manager alone sees what arrives
+    if signs_in and (form or owner):
+        return 'add_login'
+    return None
+
+
+# ---- FAIL-CLOSED for the sensitive fields (third review of #615, 2026-11-30)
+# What is kept about people, who may sign in, who may see what they leave: free text can only PROPOSE a value for these. The
+# agent then asks ONE short question that says the proposal back in plain words, and only an explicit yes (or the button)
+# sets the field, with source "answer". A "no" asks the original question again. Any negator in the sentence -- a word list
+# can never be complete -- makes no proposal at all. So a phrase the readers misjudge costs one question, never a wrong value.
+SENSITIVE = ('access_scope', 'personal_data', 'login')        # + payments: no payments question exists yet
+_YES_WORDS = frozenset('כן נכון בדיוק בטח ודאי כמובן בהחלט אוקי אוקיי סבבה yes yep yeah correct right sure ok okay'.split())
+_NO_WORDS = frozenset('לא no nope nah'.split())
+_POLITE = frozenset('תודה בבקשה רב thanks thank you please'.split())
+_NEGATORS = (r"(?<![\w֐-׿])(?:ו?לא|ו?בלי|ו?ללא|ו?אל|אינו|אינה|אינם|אינן|אינני|איני|איננו|איננה|אין|ואין|שלא|מה פתאום"
+             r"|not|no|nor|none|don'?t|doesn'?t|didn'?t|won'?t|never|without)(?![\w֐-׿])")
+# negations that ARE an answer, taken out before the scan ("no sign-in for the visitors", "do not keep personal details")
+_OWN_NEGATIONS = (r'(?:(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות)|(?:(?:without|no)\s+(?:a\s+)?(?:log-?in|sign-?in))')
+
+
+def explicit_yesno(text: str) -> str | None:
+    """'yes' | 'no' | None: the WHOLE message is a yes or a no (a polite word may stand with it), nothing else."""
+    if '?' in (text or '') or '؟' in (text or ''):
+        return None                                  # "כן?" is a question back, not a yes (fourth review of #615)
+    tokens = [t for t in re.sub(r'[^\w֐-׿\s]', ' ', (text or '').lower()).split() if t not in _POLITE]
+    if not tokens:
+        return None
+    if tokens == ['לא', 'נכון']:
+        return 'no'
+    if all(t in _YES_WORDS for t in tokens):
+        return 'yes'
+    if all(t in _NO_WORDS for t in tokens):
+        return 'no'
+    return None
+
+
+def may_propose(text: str) -> bool:
+    """May this free text suggest a value for a sensitive field? Not when any negator stands anywhere in it (after the
+    negations that are themselves an answer are taken out); a bare yes or no is explicit, so it may."""
+    if explicit_yesno(text) is not None:
+        return True
+    plain = re.sub(_NO_PERSONAL, ' ', re.sub(_OWN_NEGATIONS, ' ', (text or '').lower()))
+    return not re.search(_NEGATORS, plain)
+
+
+def source_text(questions, qid: str, message: str) -> str:
+    """The words that gave line `qid` its value: its numbered part of the reply, else the whole message."""
+    ids = [q.id for q in questions]
+    segs = numbered_segments(message, len(ids))
+    if qid in ids and segs.get(ids.index(qid) + 1):
+        return segs[ids.index(qid) + 1]
+    return message
+
+
+CONFIRM = {
+    'access_scope': {
+        'add_login': ('רק לוודא: האתר פתוח לכולם לצפייה, הפניות מהטופס נשמרות, ורק אתם רואים אותן אחרי כניסה עם סיסמה. נכון? (כן / לא)',
+                      'Just to check: the site is open to everyone to look at, the form inquiries are saved, and only you see them after signing in with a password. Right? (yes / no)'),
+        'internal_link': ('רק לוודא: זה כלי פנימי, הקישור נשאר אצלכם בלבד, ואף אחד מבחוץ לא משתמש בו. פרטים של אנשים כן נשמרים בו. נכון? (כן / לא)',
+                          'Just to check: this is an internal tool, the link stays with you only and nobody outside uses it. People\'s details are kept in it. Right? (yes / no)'),
+        'no_personal': ('רק לוודא: האתר לא שומר שום פרטים של אנשים. נכון? (כן / לא)',
+                        'Just to check: the site keeps no details of people at all. Right? (yes / no)')},
+    'personal_data': {
+        'yes': ('רק לוודא: האתר ישמור פרטים של אנשים (שם, טלפון, מייל). נכון? (כן / לא)',
+                'Just to check: the site will keep details of people (name, phone, email). Right? (yes / no)'),
+        'no': ('רק לוודא: האתר לא ישמור שום פרטים של אנשים. נכון? (כן / לא)',
+               'Just to check: the site will not keep any details of people. Right? (yes / no)')},
+    'login': {
+        'none': ('רק לוודא: לא צריך שום כניסה עם סיסמה. נכון? (כן / לא)', 'Just to check: no sign-in with a password is needed. Right? (yes / no)'),
+        'simple': ('רק לוודא: צריך כניסה פשוטה עם סיסמה, אותן הרשאות לכולם. נכון? (כן / לא)',
+                   'Just to check: a simple sign-in with a password, the same rights for everyone. Right? (yes / no)'),
+        'roles': ('רק לוודא: צריך כניסה עם הרשאות שונות, למשל מנהל ועובד. נכון? (כן / לא)',
+                  'Just to check: a sign-in with different rights, for example manager and staff. Right? (yes / no)')},
+}
+
+
+def confirm_question(field_: str, value: str, lang: str = 'he') -> str:
+    """The one short question that says a proposed sensitive value back, in plain words."""
+    pair = CONFIRM.get(field_, {}).get(value)
+    if pair is None:
+        raise ValueError(f'no confirmation is written for {field_}={value!r}')
+    return pair[0 if lang == 'he' else 1]
+
+
+def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
+    """The option a typed message names for this question, or None (none named, or two different ones).
+    `bare` False: a plain "כן" / "לא" is not an answer to this question (it belongs to the first question asked, or to
+    nobody); only words that name an option are."""
     words = WORDS.get(getattr(question, 'id', ''))
     t = (text or '').strip().lower()
     if not words or not t:
         return None
+    if question.id == 'access_scope':
+        return access_scope_choice(t)
     deciding = [value for value, rx in DECIDING.get(question.id, ()) if re.search(rx, t, re.I)]
     if len(set(deciding)) == 1:
         return deciding[0]
+    if not bare:
+        t = _BARE.sub(' ', t)
     hits = {value for value, rx in words.items() if re.search(rx, t, re.I)}
+    only_bare = hits <= {'yes', 'no'} and bool(hits) or (not hits and question.id in YES_NO_QUESTIONS)
+    if only_bare and _about_another_topic(question.id, t if bare else (text or '').lower()):
+        return None                                    # "לא צריך התחברות" is the sign-in answer, not this one's
     if len(hits) == 2 and {'yes', 'no'} <= hits:
         return None                                    # "כן... לא" -- not an answer
-    if not hits and question.id in YES_NO_QUESTIONS and re.search(LEADING_NO, t, re.I):
+    if bare and not hits and question.id in YES_NO_QUESTIONS and re.search(LEADING_NO, t, re.I):
         return YES_NO_QUESTIONS[question.id]
     return hits.pop() if len(hits) == 1 else None
 
 
-def model_choice(question, interp) -> str | None:
-    """The model's high-confidence proposal for this question's field, with an evidence quote from this message."""
+# ---- free answers to several questions at once (the owner, 2026-11-30)
+# One message lists what is missing, numbered. The customer answers in ANY form -- "1 כל אחד, 2 למייל, אין לוגו" -- and
+# each answer is mapped to the question it answers. A number marks an answer only inside a run 1, 2, 3 ... that starts
+# at 1 ("6 השירותים, 4 אנשי הצוות" is a count, not an answer).
+_MARK = re.compile(r'(?:(?<=\s)|^)(\d{1,2})\s*[).:\-–]?\s+(?=\S)')
+
+
+def numbered_segments(text: str, lines: int = 0) -> dict[int, str]:
+    """{1: 'first answer', 2: 'second'} when `text` numbers its answers 1, 2, ...; {} when it does not. A reply that
+    answers one line only ("2 שירותים, צוות") is read the same when `lines` (how many lines the list had) says that
+    number is one of them and the reply starts with it."""
+    marks = [(m.start(), m.end(), int(m.group(1))) for m in _MARK.finditer(text or '')]
+    chain, want = [], 1
+    for start, end, n in marks:
+        if n == want:
+            chain.append((start, end, n))
+            want += 1
+    if len(chain) < 2:
+        first = marks[0] if marks else None
+        if not chain and first and lines and first[0] == 0 and 1 <= first[2] <= lines:   # "2 שירותים, צוות"
+            return {first[2]: text[first[1]:].strip(' ,;\n')}
+        if len(chain) == 1 and lines and chain[0][0] == 0 and chain[0][2] <= lines:
+            return {chain[0][2]: text[chain[0][1]:].strip(' ,;\n')}
+        return {}
+    out = {}
+    for i, (start, end, n) in enumerate(chain):
+        stop = chain[i + 1][0] if i + 1 < len(chain) else len(text)
+        out[n] = text[end:stop].strip(' ,;\n')
+    return out
+
+
+def read_answers(questions, text: str, lines: int | None = None) -> dict[str, str]:
+    """{question id: value} for the questions this message answers, read in the customer's own words.
+
+    * numbered ("1 ... 2 ..."): the n-th part answers the n-th question (a text question takes its words as they are);
+    * not numbered: each choice question is read against the whole message, and a bare "כן"/"לא" belongs to the FIRST
+      question only (it cannot answer two);
+    * words left over after a numbered part ("..., אין לוגו") are read against the questions still open.
+    A question whose answer the words do not name stays open: nothing is guessed."""
+    questions = list(questions or ())
+    out: dict[str, str] = {}
+    if len(questions) == 1 and getattr(questions[0], 'options', None):
+        n = re.fullmatch(r'\s*\(?([1-9])\)?\s*[.):]?\s*', text or '')      # "2": the option the question itself numbered
+        if n and int(n.group(1)) <= len(questions[0].options):
+            return {questions[0].id: questions[0].options[int(n.group(1)) - 1].value}
+    segs = numbered_segments(text, len(questions)) if len(questions) >= 2 else {}
+    for i, q in enumerate(questions, 1):
+        seg = segs.get(i)
+        if seg:
+            v = typed_choice(q, seg)
+            if v is None and getattr(q, 'kind', 'choice') == 'text':
+                # its own words, minus a clause that answers ANOTHER question of the list ("..., אין לוגו")
+                others = [o for o in questions if o is not q and getattr(o, 'kind', 'choice') == 'choice']
+                clauses = [c for c in re.split(r'\s*[,;]\s*', seg) if c.strip()]
+                v = ', '.join(c for c in clauses if not any(typed_choice(o, c, bare=False) for o in others))[:300] or None
+            if v is not None:
+                out[q.id] = v
+    # With two or more open lines a generic "כן", "לא, תודה", "בטח", "ודאי" names none of them: only numbering or words that
+    # name an option of a line answer it (review of #615: guessing a sensitive line is worse than asking again). A lone
+    # question takes the generic yes or no.
+    for q in questions:
+        if q.id in out or getattr(q, 'kind', 'choice') != 'choice':
+            continue
+        v = typed_choice(q, text, bare=(max(lines or 0, len(questions)) == 1))
+        if v is not None:
+            out[q.id] = v
+    return out
+
+
+# The customer's own habit, in the owner's conversation: "גישה: ..." and "פרטים אישיים: כן" -- the topic, a colon, the answer.
+# It answers that question whether or not it was the one asked last (an answer the customer volunteers is an answer).
+LABELS = {'access_scope': 'גישה', 'personal_data': 'פרטים אישיים', 'login': 'התחברות', 'audience': 'קהל',
+          'content_only': 'אתר תוכן'}
+_LABEL_RX = '|'.join(f'(?:{v})' for v in LABELS.values())
+
+
+def labelled_answers(text: str) -> dict[str, str]:
+    """{question id: value} for each "<topic>: <answer>" in the message whose answer names one option of that question."""
+    from .. import discovery as d
+    out: dict[str, str] = {}
+    text = text or ''
+    for qid, label in LABELS.items():
+        m = re.search(r'(?:^|[.\n]\s*)' + label + r'\s*:\s*(.+?)(?=(?:[.\n]\s*(?:' + _LABEL_RX + r')\s*:)|$)', text, re.S)
+        if m and qid in d.BY_ID:
+            v = typed_choice(d.BY_ID[qid], m.group(1))
+            if v is not None:
+                out[qid] = v
+    return out
+
+
+# An answer to one question that already says the answer to another: the sentence "רק אני רואה אותן" that answers who sees
+# the details is not also a statement that the audience is internal.
+ANSWER_COVERS = {'access_scope': ('audience',)}
+
+
+LIST_LINES = {   # the question in a list: short, plain, and with its own reason in the same line
+    'access_scope': (
+        'מי יכול לראות את הפרטים שאנשים משאירים באתר: רק אתם, אתם עם סיסמה והמבקרים רק ממלאים טופס, או שלא נשמור פרטים בכלל? '
+        '(בלי סיסמה, כל מי שיש לו את הקישור יכול לראות אותם)',
+        'Who can see the details people leave on the site: only you, you with a password while visitors only fill a form, '
+        'or should we not keep details at all? (without a password anyone with the link can see them)'),
+}
+
+
+def list_line(question, lang: str) -> str:
+    """One question as one line of the numbered list: its own words, then why it matters."""
+    he = lang == 'he'
+    if question.id in LIST_LINES:
+        return LIST_LINES[question.id][0 if he else 1]
+    text = (question.he if he else question.en).strip()
+    why = ((question.why_he if he else question.why_en) or '').strip().rstrip('.')
+    return f'{text} ({why})' if why and why not in text else text
+
+
+def numbered_list(questions, lang: str, intro: str, help_: str = '') -> str:
+    """The one message that asks everything missing: "I only need a few things from you: 1... 2... 3...". """
+    lines = [f'{n}. {list_line(q, lang)}' for n, q in enumerate(questions, 1)]
+    return '\n'.join([intro, *lines] + ([help_] if help_ else []))
+
+
+def model_choice(question, interp, message: str | None = None) -> str | None:
+    """The model's high-confidence proposal for this question's field, with an evidence quote from this message. With
+    `message` the quote must really stand in it (fourth review of #615: a made-up quote is no evidence)."""
     allowed = {o.value for o in getattr(question, 'options', ()) or ()}
     for p in getattr(interp, 'proposals', ()) or ():
         if p.field == question.field and p.confidence == 'high' and (p.evidence or '').strip() and p.value in allowed:
+            if message is not None and ' '.join(p.evidence.split()).lower() not in ' '.join(message.split()).lower():
+                continue
             return p.value
     return None
 

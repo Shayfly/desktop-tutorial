@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/worker_route.py",
+ "deleted_sha256": "40699193bfbbd48b4d2b33734ddcfc85c4976e5d8ef0a2beb7922d1c20300fdf",
+ "reason": "In ReservedWorkerInterpreter.interpret the call `model, _ = validate_model_output(...)` and its dropped note 'model output malformed; deterministic result used' discarded the reason an answer was rejected; they now keep it (`reply rejected: ...`) so the supervisor and the log name the true cause. The note keeps its old prefix, which the supervisor matches.",
+ "pr": "long-brief-real-answer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes production failures in which the owner's own briefs got a false 'provider load' answer, the model's checklist, or its reasoning mixed into the question (law 6, law 8); every removed line is the cause or is replaced by its fix, and 17 negative controls prove the tests catch each."
+}

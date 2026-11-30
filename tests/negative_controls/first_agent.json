@@ -119,7 +119,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "'conflict': 'רק לוודא לפני שאני משנה — {field}: {current}, או {proposed}?',",
+     "old": "'conflict': 'רק לוודא לפני שאני משנה — {field}: קודם אמרתם \"{current}\", ועכשיו נשמע ש\"{proposed}\". מה נכון?',",
      "new": "'conflict': 'קודם נקבע: {current}. עכשיו הבנתי: {proposed}. לא שיניתי — מה נכון?',"
     }
    ],

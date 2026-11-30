@@ -58,12 +58,12 @@
   },
   {
    "id": "NC4",
-   "what": "a slow model is told as a refusal",
+   "what": "a slow model is told as a refusal (the classifier _model_failure, which decides the shown message since #608)",
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if any(r in str(note) for r in _REFUSALS):\n",
-     "new": "        if True:  # NEGATIVE CONTROL\n"
+     "old": "            if any(m in note for m in markers):\n",
+     "new": "            if True:  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/index.html",
+ "deleted_sha256": "dc430aacd7109f3226db234b480982b55e704ca36914c840f3667e3cf6605f8c",
+ "reason": "Owner 2026-11-29 (big spec): the chat box maxlength 8000 -> 20000 (tests/test_ui_notices_542.py holds it equal to the route's limit).",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

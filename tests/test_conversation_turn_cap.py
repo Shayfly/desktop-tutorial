@@ -24,7 +24,7 @@ from test_conversation_os import MemoryBriefs                 # noqa: E402
 from test_intake_worker_route import FakeService, interp as worker_interp   # noqa: E402
 
 HE = _TXT['he']
-AUTH = {'OMNI_INTAKE_MODEL': '1', 'OMNI_INTAKE_VIA_WORKER': '1', 'OMNI_INTAKE_MODEL_BUDGET_USD': '0.15',
+AUTH = {'OMNI_INTAKE_MODEL': '1', 'OMNI_INTAKE_VIA_WORKER': '1', 'OMNI_INTAKE_MODEL_BUDGET_USD': '0.50',
         'OMNI_INTAKE_DAILY_BUDGET_USD': '1.00', 'OMNI_INTAKE_AGENT': 'accounts', 'OMNI_INTAKE_AGENT_ACCOUNTS': 'owner'}
 
 
@@ -64,14 +64,15 @@ class TheCapIsTheAgents(unittest.TestCase):
         self.assertIsNone(agent.MAX_TURNS)
         self.assertIsNone(self.interpreter_caps('owner').project_turns)
         self.assertEqual(self.interpreter_caps('owner').project_usd, agent.MAX_COST_USD)
+        self.assertEqual(agent.MAX_COST_USD, Decimal('0.50'))      # the owner, 2026-11-29: "Raise to $0.50"
 
     def test_the_agent_cost_cap_never_follows_a_raised_global_cap(self):
         global AUTH
         saved = AUTH
         try:
-            AUTH = {**saved, 'OMNI_INTAKE_MODEL_BUDGET_USD': '0.50'}
-            self.assertEqual(self.interpreter_caps('owner').project_usd, Decimal('0.15'))
-            self.assertEqual(self.interpreter_caps('someone-else').project_usd, Decimal('0.50'))
+            AUTH = {**saved, 'OMNI_INTAKE_MODEL_BUDGET_USD': '0.80'}
+            self.assertEqual(self.interpreter_caps('owner').project_usd, Decimal('0.50'))
+            self.assertEqual(self.interpreter_caps('someone-else').project_usd, Decimal('0.80'))
         finally:
             AUTH = saved
 

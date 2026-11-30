@@ -17,6 +17,36 @@
   Browser tests that relied on the auto-open now open their project by the explicit link (`phone_chat`, `direction_sketch`,
   `feasibility_words`, `image_failure_words`, `shell_133`, `shot_fix`, `spec_card`, `test_modification_failure_screen`); all pass.
   Not run locally: `platform_a11y_browser.cjs` (axe-core is not installed here); left to CI.
+# 2026-11-29 — CI cancels superseded PR runs (Claude Code; branch `claude/ci-cancel-superseded`, PR #612, not merged)
+
+- **Root cause:** 8 PR workflows had no concurrency block, so runs for old heads kept running; 7 cancelled unconditionally, so a push to main also cancelled the previous main run.
+- **Change:** every PR-triggered workflow has group `workflow-PRnumber|ref` and `cancel-in-progress` only for `pull_request` events. Non-PR workflows never cancel (deploy-worker and the rollback workflow are not edited).
+- **Evidence:** `pytest tests/test_ci_concurrency.py tests/test_ci_workflow_concurrency.py` 11 passed, 110 subtests; `scripts/run_negative_controls.py ci_cancel` 4/4 PASS; `deletions_declared.py origin/main` and `weakening_declared.py origin/main` exit 0 (7 deletions declared in files, signed under the 2026-11-28 standing approval).
+- **Not verified:** the effect on the runner queue (visible only after merge); CI on the head SHA not yet seen.
+# 2026-11-29 — Conversation agent: Sonnet first, Luna fallback; a big spec is not cut (Claude Code; branch `feat/conversation-sonnet-first`, PR #614, not merged, no paid call)
+
+- **Model:** `VENICE_MODELS = ('claude-sonnet-5-5', 'openai-gpt-6-luna')`, ceiling 2.00/10.00 (docs/venice_prices_snapshot.md). The owner's words are in
+  `omni_prod/intake/conversation_agent.py` and DECISIONS. No comparison run (owner: "לא צריך להשוות ... תשאיר את זה ככה"). Controls NC13-NC15: 15/15.
+- **Big spec:** message limit 20,000 (route, box, supervisor, interpreter); the store cut a stored message to 8,000 (it then carried a longer brief twice
+  into the request); later turns saw 600 characters of the brief. tests/test_big_spec_handoff.py: 10 passed; controls `big_spec_handoff` 4/4.
+- **Worst-case quote of one turn** (budget.quote, real code): short message 0.040 (2,400 output tokens) / 0.066 (5,000, #608); 20,000-character Hebrew message
+  0.119 / 0.145; the same with a 5,000-character context 0.137 / 0.163 > the 0.15 cap (that turn is refused loudly as `budget`).
+- **Cap (owner, ~19:22Z, "Raise to $0.50"):** `MAX_COST_USD = 0.50`, so a 20,000-character turn with context (0.163$) is no longer refused. The agent's cap is
+  min(global, 0.50): the global `OMNI_INTAKE_MODEL_BUDGET_USD` must be >= 0.50 for the agent to get all of it.
+- **Until the migration is approved:** the PostgreSQL store takes 8,000 characters (`store.DB_CONTENT_MAX`); a longer customer message is refused in words, before any
+  store or model call (`supervisor._turn`, `tests/test_big_spec_handoff.py`, controls NC5-NC6). The migration is NOT included and NOT approved.
+- **Open:** `intake_messages.content` CHECK (length <= 8000) in infra/postgres/036: a message of 8,001-20,000 characters fails at insert until a migration
+  (owner approval, backup first). The contract (`intake/contract.py:166,216`) cuts the goal to 2,000 characters; the full request travels in the build prompt
+  (discovery.build_prompt, bound 64,000) and is bound by the contract's fingerprint. Not run: the full suite (the main session runs it).
+# 2026-11-29 — A long brief gets a real answer; a failed answer is told as what it was (Claude Code; branch `fix/long-brief-conversation`; no paid call, not deployed)
+
+- **Production failure:** the owner's yoga-studio brief (conversation `prj_YM5jpbT_25cqEQ`, 18:07Z) got "הסוכן לא הספיק לענות (העומס אצל ספק המודל)" although `gemini-3-5-flash-lite` answered (2,396 output tokens paid, $0.0085).
+- **Root cause, from the reservation row `irs_ec8e992f...` (read-only SELECT on `intake_reservations`):** `result = {"ok": false, "error": "VeniceOutputInvalid: Venice answer is JSON but not an object"}`. The model wrote a numbered checklist before the JSON; `parse_json_object` decoded the first JSON value of the text (the number `1`) and took it as the whole answer; the supervisor then printed the "provider load" text for every failure. The retry at 18:08Z (`irs_26c4a198...`, `ok: true`) shows the second bug: the worker's rule "text that does not start with `{` is the reply" put the model's own checklist ("ONLY JSON? Yes. ... Generating JSON.{") in the chat bubble. Both runs were near the 2,400-token output limit.
+- **Fix:** the parser tries every `{` and takes the object that carries the envelope keys; `finish_reason` is returned by the Venice client and a cut answer is `VeniceOutputTruncated`; the worker never uses unparsed text as a reply and rejects a salvaged reply that reads as reasoning; `MAX_OUTPUT_TOKENS` 2400 -> 5000; the prompt says the answer starts with `{` (`intake-prompt/8-json-first`); the supervisor tells a cut answer, an unreadable answer and no answer apart and logs `INTAKE_MODEL_FALLBACK kind=...` and `INTAKE_MODEL_OUTPUT_FAILED`.
+- **Evidence (local):** `tests/test_long_brief_gets_a_real_answer.py` 18 passed (the owner's brief reconstructed from his description, about 2,200 characters, and a fixture of about twice that, on the real gateway, parser, worker helpers and supervisor); controls `long_brief_real_answer` 7/7; 180 passed in the neighbouring files (`test_venice_in_conversation`, `test_build_reliability_20261108`, `test_venice_refusal_is_not_spend`, `test_conversation_agent_sonnet`, `test_conversation_limit`, `test_silent_cuts`, `test_model_json_parsing`, ...).
+- **Review of #608 (2026-11-29), 4 should-fix items fixed:** the first complete envelope is the answer (a stray one-key object in a preamble is not one, a quoted object after the answer never replaces it); `execute_reservation` on the failure path is tested; controls NC8-NC12 (12/12). The CEO rule of 2026-11-08 "plain text IS the reply" is reversed: pure prose now gets `model_garbled` and a retry.
+- **Reply guard (2026-11-29 18:57Z, a barbershop brief):** the parsed reply held the model's reasoning inside the Hebrew question. `interpreter.reply_problem` is the one guard of a customer's reply (internal keys and backticked identifiers; markdown lists, numbered items and reasoning words; a mostly-Latin reply in a Hebrew conversation, with brand names, URLs and emails allowed); `validate_model_output` and the salvage path both use it; a rejected reply rejects the answer and the customer reads `model_garbled`. The customer's own handles, file names, terms and names are never judged (the reviewer's false positives): `reply_problem` takes the customer's message on the normal and the salvage path. Controls NC13-NC20 (8/8; the first spec 11/11). No automatic second call was added (see the pull request).
+- **Not done:** the full suite against main (the main session runs it); no provider JSON mode (`response_format`) was added because Venice's support per model is unverified and no paid call was allowed; nothing was measured on the live model.
 
 # 2026-11-27 — 2D games on the product route, behind a flag, with generated art (Claude Code; branch `claude/practical-hopper-oi3qj2-game2d`, pushed, PR #570, NOT dispatched, no paid call)
 

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/ui_notices_542.json",
+ "deleted_sha256": "c4ce987b120e84360d3ddbfcaf0c287ad2930e5c0286fa0dbe508ec35068b03c",
+ "reason": "Owner 2026-11-29 (big spec): the control mutates the number the code now carries (message limit 20000, box maxlength 20000); the mutated value still differs from the real one, so it still fails the same tests.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

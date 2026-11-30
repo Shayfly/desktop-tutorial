@@ -16,7 +16,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/interpreter.py",
-     "old": "MAX_MESSAGE_CHARS = 8000\n",
+     "old": "MAX_MESSAGE_CHARS = 20000\n",
      "new": "MAX_MESSAGE_CHARS = 4000\n"
     }
    ],

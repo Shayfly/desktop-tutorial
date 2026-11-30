@@ -189,7 +189,8 @@ class GatewayTests(unittest.TestCase):
 
     def test_the_json_object_is_found_and_plain_text_is_kept(self):
         # 2026-11-08: Claude Haiku via Venice put text around the JSON. The object is the answer; text without
-        # any object is not JSON, but it is kept on the error so the worker can use it as the reply.
+        # any object is not JSON, and it is kept on the error for the log only: since 2026-11-29 it is never the
+        # customer's reply (tests/test_long_brief_gets_a_real_answer.py).
         body = json.dumps(ANSWER, ensure_ascii=False)
         self.assertEqual(V.parse_json_object('```json\n' + body + '\n```'), ANSWER)
         for ok in (body + '\nאגב, הוספתי גם סליקה.', 'הנה: ' + body):
