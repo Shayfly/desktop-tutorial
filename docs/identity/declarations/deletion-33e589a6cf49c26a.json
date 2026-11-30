@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "a2e57507d5e6c56931604e8bffdcb4cabc4b9c82c3eca8ae39f906aa4db8c79c",
+ "reason": "the controls NC1, NC6-NC9 and NC11 follow the renamed planner lines and the ten-shard matrix (same breakages, new target text); NC15-NC18 are added.",
+ "pr": "claude/nc-shards-balance (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: negative controls on the private repository's 2-vCPU runners timed out at 18 minutes on #617 and #620; this change shards them by measured seconds so every control still runs once and the required checks stop timing out."
+}

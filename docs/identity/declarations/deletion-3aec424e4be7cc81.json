@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "0c6b2e48bc66f9b12576d2f2bd57a6d663c1a37aa85b7daf11511741545e5548",
+ "reason": "negative-controls: the shard list 1..5 becomes 1..10 and NC_SHARD /5 becomes /10 (the lines are replaced, none dropped).",
+ "pr": "claude/nc-shards-balance (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: negative controls on the private repository's 2-vCPU runners timed out at 18 minutes on #617 and #620; this change shards them by measured seconds so every control still runs once and the required checks stop timing out."
+}
