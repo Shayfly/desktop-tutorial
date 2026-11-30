@@ -78,8 +78,8 @@ class Chat(unittest.TestCase):
 
 class TheOwnersConversationReplay(Chat):
     def replay(self):
-        for text in (BRIEF, NO_LOGIN, 'לא', 'כן', 'פרטים אישיים: כן, יישמרו שם וטלפון של מטופלים', IMAGES, ACCESS_FINAL):
-            self.say(text)
+        for text in (BRIEF, NO_LOGIN, 'לא', 'כן', 'פרטים אישיים: כן, יישמרו שם וטלפון של מטופלים', IMAGES, ACCESS_FINAL, 'כן'):
+            self.say(text)           # ... and the "כן" answers the ONE confirmation the agent says back
 
     def test_a_no_about_the_sign_in_is_not_an_answer_about_personal_details(self):
         self.say(BRIEF)
@@ -103,23 +103,48 @@ class TheOwnersConversationReplay(Chat):
         # the public only fills a form" -- never "an internal tool" (review of #615)
         self.assertEqual(self.field('access_scope'), ('add_login', 'answer'))
         self.assertEqual(self.field('personal_data'), ('yes', 'answer'))                # the safe default never undid it
+        # fail-closed: the sensitive value came from ONE confirmation, said back in plain words, not from his sentence
+        confirmations = [m for m in self.store.messages_for('p') if (m.get('interpretation') or {}).get('confirm')]
+        self.assertEqual(len(confirmations), 1)
+        self.assertEqual(confirmations[0]['interpretation']['confirm'], {'field': 'access_scope', 'value': 'add_login'})
         history = [(m.get('interpretation') or {}).get('asked') or [] for m in self.store.messages_for('p')
                    if m.get('role') == 'assistant']
         self.assertEqual(history[-1], [])                                   # the final answer closes it: nothing is asked
         self.assertEqual(sum('access_scope' in a for a in history), 5, history)   # and it never came back after the answer
+        self.assertIn('התחברות', self.turns[-1].reply)                       # the platform's honest limit, said once
 
     def test_the_safe_default_never_undoes_an_answer_the_customer_gave(self):
         # review of #615: after three shows the access question took "do not store personal details" -- for a customer who
         # had just answered "personal details: yes". A list they replied to (even in part) is not an ignored show.
         for text in (BRIEF, NO_LOGIN, 'לא', 'כן', 'פרטים אישיים: כן, יישמרו שם וטלפון של מטופלים'):
             t = self.say(text)
-        self.assertEqual(self.field('personal_data'), ('yes', 'answer'))
+        self.assertEqual(self.field('personal_data'), ('yes', 'message'))      # his words do not turn into an answer
         self.assertNotEqual(self.field('access_scope')[1], 'default')
         self.assertNotIn('ברירת מחדל', t.reply)
         self.assertIn('access_scope', self.asked())                           # still asked, in words, not decided for them
         # the same answer given before the third show: the count starts again
         shown = self.sup._cards_shown('p', 'access_scope')
         self.assertLess(shown, 4)
+
+    def test_a_safe_default_is_never_chosen_against_a_button_answer(self):
+        # personal details answered "yes" with the button; the access question then stays unanswered through three shows
+        self.say(BRIEF)
+        self.sup.turn(project_id='p', account_id='a', answers={'personal_data': 'yes'}, lang='he')
+        self.say(NO_LOGIN)
+        for text in ('לא', 'כן', 'כן, תודה', 'ודאי', 'לא'):
+            t = self.say(text)
+        self.assertEqual(self.field('personal_data'), ('yes', 'answer'))
+        self.assertNotEqual(self.field('access_scope'), ('no_personal', 'default'))
+        self.assertNotIn('ברירת מחדל', t.reply)
+
+    def test_the_pictures_list_is_read_after_a_confirmation_turn_too(self):
+        # the confirmation asks nothing else, so the turn before the pictures answer did not ask the pictures question
+        self.say(BRIEF)
+        self.say(NO_LOGIN)
+        self.say(ACCESS_FINAL)                                                # -> one confirmation
+        self.assertTrue((self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm'))
+        self.say(IMAGES)
+        self.assertEqual([q.id for q in self.sup._contract_open(self.briefs.latest('p')) if q.id in d.PICTURE_QUESTIONS], [])
 
     def test_a_non_answer_is_asked_again_in_other_words_not_the_same_sentence(self):
         self.say(BRIEF)
@@ -154,9 +179,14 @@ class FreeFormAnswersToTheList(Chat):
         self.say(BRIEF)
         self.say(NO_LOGIN)
         t = self.say('1 רק אנחנו, זה כלי פנימי, 2 שירותים, צוות, גלריה')
-        self.assertEqual(self.field('access_scope'), ('internal_link', 'answer'))
         self.assertEqual([q.id for q in self.sup._contract_open(self.briefs.latest('p')) if q.id in d.PICTURE_QUESTIONS], [])
         self.assertNotIn('כמה דברים', t.reply)                               # nothing of it is asked again
+        # the pictures line is closed; the access line is only PROPOSED, said back as one question, then set by the "yes"
+        self.assertIsNone(self.briefs.latest('p').brief.fields.get('access_scope'))
+        self.assertEqual((self.store.messages_for('p')[-1]['interpretation']).get('confirm'),
+                         {'field': 'access_scope', 'value': 'internal_link'})
+        self.say('כן')
+        self.assertEqual(self.field('access_scope'), ('internal_link', 'answer'))
 
     def test_the_one_question_left_is_put_in_words_not_only_recorded(self):
         self.say(BRIEF)
@@ -255,6 +285,129 @@ class TheAccessAnswerAskedBackInTheRealSupervisor(Chat):
                 self.assertIn('access_scope', self.asked())
 
 
+class ModelProposesAccess(RestatingModel):
+    """A model that proposes the access value (high, with a quote from the message) whenever the message names one."""
+
+    def interpret(self, message, brief=None):
+        base = super().interpret(message, brief)
+        if 'כלי פנימי' in message:
+            base.proposals.append(Proposal('access_scope', 'internal_link', 'high', 'כלי פנימי', 'model'))
+        return base
+
+
+# every phrasing the three reviews of #615 found (and the coordinator's), to the ONE access line of the numbered list
+NEGATED_OR_CONTRADICTORY = (
+    'בלי סיסמה, רק אני רואה', 'לא צריך סיסמה, והפניות מהטופס רק אני רואה', 'לא צריך סיסמה',
+    'כלי פנימי ורק אני רואה אחרי כניסה עם סיסמה',
+    'זה לא כלי פנימי', 'לא רוצה שום כלי פנימי', 'אני לא נכנס עם סיסמה, ורק אני רואה',
+    'לא צריך שרק אני אראה את הפניות מהטופס',
+    'אל תבנו כלי פנימי', 'זה אינו כלי פנימי', 'אנחנו איננו כלי פנימי', 'ולא כלי פנימי', 'ובלי סיסמה, רק אני רואה',
+    'מה פתאום כלי פנימי', 'כלי פנימי? לא', 'רק אנחנו? לא!', 'it is not an internal tool', "don't build an internal tool",
+    'אין', 'בלי', 'אין לוגו', 'not sure', 'כן', 'לא', 'כן, תודה', 'ודאי')
+
+
+class FailClosedForSensitiveValues(Chat):
+    """Third review of #615: a word list is never complete, so a sensitive value (what is kept, who signs in, who sees what
+    people leave) is never SET by free text. Words only propose; the agent says the proposal back as one question; only an
+    explicit yes (or the button) sets it. Every phrasing the reviews found sets nothing."""
+
+    def fresh(self, model=None):
+        self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()
+        self.sup = ConversationSupervisor(briefs=self.briefs, store=self.store, worker_interpreter=(model or self.model)())
+        self.say(BRIEF)
+        self.say(NO_LOGIN)                                                 # the numbered message: access + the pictures
+
+    def confirm(self):
+        return (self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm')
+
+    def test_no_phrasing_found_by_the_reviews_sets_the_access_value(self):
+        for text in NEGATED_OR_CONTRADICTORY:
+            for model in (RestatingModel, ModelProposesAccess):
+                with self.subTest(text=text, model=model.__name__):
+                    self.fresh(model)
+                    self.say(text)
+                    self.assertIsNone(self.briefs.latest('p').brief.fields.get('access_scope'))
+                    if model is RestatingModel:                               # the reader proposes nothing: it is asked again
+                        self.assertIsNone(self.confirm())
+                    # a MODEL may propose a value for it; then it is said back as one question and still not set
+
+    def test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes(self):
+        for text, value in ((ACCESS_FINAL, 'add_login'), ('כלי פנימי, רק אנחנו', 'internal_link'),
+                            ('לא לשמור פרטים בכלל', 'no_personal'),
+                            ('only I can see the form submissions, the site is open to everyone without a sign-in', 'add_login')):
+            for model in (RestatingModel, ModelProposesAccess):
+                with self.subTest(text=text, model=model.__name__):
+                    self.fresh(model)
+                    self.say(text)
+                    self.assertIsNone(self.briefs.latest('p').brief.fields.get('access_scope'))
+                    self.assertEqual(self.confirm(), {'field': 'access_scope', 'value': value})
+                    self.say('כן')
+                    if value == 'no_personal':       # "keep nothing" makes the access question moot: the answer lands on both
+                        self.assertEqual(self.field('personal_data'), ('no', 'answer'))
+                    else:
+                        self.assertEqual(self.field('access_scope'), (value, 'answer'))
+
+    def test_a_no_to_the_confirmation_asks_the_original_question_again(self):
+        self.fresh()
+        self.say(ACCESS_FINAL)
+        self.assertTrue(self.confirm())
+        t = self.say('לא')
+        self.assertIsNone(self.briefs.latest('p').brief.fields.get('access_scope'))
+        self.assertIn('access_scope', self.asked())
+        self.assertNotIn('נכון? (כן / לא)', t.reply)
+
+    def test_only_a_whole_yes_confirms(self):
+        for answer in ('כן אבל בלי סיסמה', 'כן, ורק אני רואה', 'אולי', 'לא בטוח'):
+            with self.subTest(answer):
+                self.fresh()
+                self.say(ACCESS_FINAL)
+                self.say(answer)
+                self.assertNotEqual(self.field('access_scope')[1], 'answer')
+
+    def test_a_proposal_and_its_confirmation_are_the_only_extra_question(self):
+        # the whole owner sequence: at most ONE confirmation for access + personal details, then the platform's honest message
+        for text in (BRIEF, NO_LOGIN, 'לא', 'כן', 'פרטים אישיים: כן, יישמרו שם וטלפון של מטופלים', IMAGES, ACCESS_FINAL, 'כן'):
+            self.say(text)
+        confirmations = [m for m in self.store.messages_for('p') if (m.get('interpretation') or {}).get('confirm')]
+        self.assertEqual(len(confirmations), 1)
+
+
+class FailClosedOnTheOtherSensitiveLines(unittest.TestCase):
+    """The same on a list of yes/no lines (what is kept about people, content only): a bare or negated word names none."""
+    REQUEST = TheRealSupervisorAsksAgain.REQUEST
+
+    def setUp(self):
+        p = mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_words_that_are_not_a_whole_yes_or_no_set_no_sensitive_line(self):
+        for text in ('אין', 'בלי', 'אין לוגו', 'not sure', 'לא, תודה', 'כן, תודה', 'ודאי', 'בטח', 'שניהם', 'both'):
+            with self.subTest(text):
+                briefs, store = MemoryBriefs(), MemoryConversationStore()
+                sup = ConversationSupervisor(briefs=briefs, store=store, credits=10, context=lambda p: {})
+                sup.turn(project_id='p', account_id='a', message=self.REQUEST, lang='he')
+                asked = (store.messages_for('p')[-1].get('interpretation') or {}).get('asked') or []
+                self.assertGreaterEqual(len(asked), 2, asked)
+                sup.turn(project_id='p', account_id='a', message=text, lang='he')
+                fields = briefs.latest('p').brief.fields
+                for qid in ('personal_data', 'login', 'access_scope', 'audience'):
+                    self.assertNotEqual((fields.get(qid) or {}).get('source'), 'answer', (text, qid))
+
+    def test_a_numbered_yes_or_no_is_a_proposal_said_back(self):
+        briefs, store = MemoryBriefs(), MemoryConversationStore()
+        sup = ConversationSupervisor(briefs=briefs, store=store, credits=10, context=lambda p: {})
+        sup.turn(project_id='p', account_id='a', message=self.REQUEST, lang='he')
+        asked = (store.messages_for('p')[-1].get('interpretation') or {}).get('asked') or []
+        line = asked.index('personal_data') + 1
+        sup.turn(project_id='p', account_id='a', message=f'{line} לא', lang='he')
+        self.assertEqual((store.messages_for('p')[-1].get('interpretation') or {}).get('confirm'),
+                         {'field': 'personal_data', 'value': 'no'})
+        self.assertNotEqual((briefs.latest('p').brief.fields.get('personal_data') or {}).get('source'), 'answer')
+        sup.turn(project_id='p', account_id='a', message='כן', lang='he')
+        self.assertEqual((briefs.latest('p').brief.fields.get('personal_data') or {}).get('source'), 'answer')
+
+
 class OneYesOrNoClosesACheck(Chat):
     """The customer ANSWERED a question; the model keeps restating the request's old words (no new fact) -- that never
     reopens it. The model quoting the customer's NEW words is asked back once, as a yes/no question that means what it
@@ -275,9 +428,13 @@ class OneYesOrNoClosesACheck(Chat):
 
     model = Model
 
+    def answered(self, value):
+        """The customer answers the personal-details question with its button (the other way to set a sensitive value)."""
+        self.sup.turn(project_id='p', account_id='a', answers={'personal_data': value}, lang='he')
+
     def test_a_restatement_never_reopens_an_answer(self):
         self.say('אתר למרפאה "פיזיו" בחיפה, מטופלים משאירים שם וטלפון. טלפון 03-5551234')
-        self.say('פרטים אישיים: לא')
+        self.answered('no')
         self.assertEqual(self.field('personal_data'), ('no', 'answer'))
         for text in ('יש עוד משהו', 'עוד משהו קטן'):
             t = self.say(text)
@@ -287,7 +444,7 @@ class OneYesOrNoClosesACheck(Chat):
 
     def test_the_check_is_yes_or_no_and_a_yes_closes_it_for_good(self):
         self.say('אתר למרפאה "פיזיו" בחיפה, מטופלים משאירים שם וטלפון. טלפון 03-5551234')
-        self.say('פרטים אישיים: לא')
+        self.answered('no')
         t = self.say('נשמור גם שם וטלפון של מטופלים')
         self.assertIn('כן או לא', t.reply)
         self.assertIn('personal_data', self.asked())

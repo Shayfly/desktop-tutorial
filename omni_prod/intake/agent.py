@@ -166,6 +166,12 @@ def apply(brief: d.Brief, interp: Interpretation, *, infer_defaults: bool = True
         q = d.BY_ID.get(p.field)
         if q is None:
             continue
+        if p.field == 'access_scope' and not (getattr(p, 'origin', 'deterministic') == 'model' and require_confirmation):
+            # fail-closed (third review of #615): who may see what people leave is never SET by an interpretation of free
+            # words, whoever made it; it stays a pre-selection, said back to the customer as one question. (On a sensitive
+            # turn the rule below does the same and also raises the confirmation.)
+            new.hints[p.field] = p.value
+            continue
         _old = new.fields.get(p.field)
         if (message is not None and getattr(p, 'origin', 'deterministic') == 'model' and _old
                 and _old.get('source') == 'answer' and _old['value'] != p.value and material(p.field, new.values())

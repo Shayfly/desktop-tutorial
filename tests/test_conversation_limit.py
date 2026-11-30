@@ -54,8 +54,10 @@ def _reach_approval(sup, project, lines):
         if any(a['type'] == 'approve_spec' for a in t.actions):
             return n
         meta = sup.store.messages_for(project)[-1].get('interpretation') or {}
-        asked = [x for x in meta.get('asked') or [] if x in R.TYPED]
-        msg = R.TYPED[asked[0]] if asked else (lines.pop(0) if lines else 'תחליטו אתם על השאר')
+        if meta.get('confirm') or [x for x in meta.get('asked') or [] if x in R.TYPED]:
+            msg = R.typed_reply(meta, '')                 # a sensitive value is said back and confirmed; a list is numbered
+        else:
+            msg = lines.pop(0) if lines else 'תחליטו אתם על השאר'
     raise AssertionError('the scenario never reached the approval')
 
 

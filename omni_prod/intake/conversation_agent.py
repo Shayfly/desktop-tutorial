@@ -192,7 +192,7 @@ TOPICS = {'login': r'התחברות|להתחבר|סיסמה|סיסמא|(?:log-?i
           'content_only': r'תוכן בלבד|אתר תוכן|content[- ]only'}
 OTHER_TOPICS = {'personal_data': ('login',), 'login': ('personal_data',), 'content_only': ('login', 'personal_data'),
                 'access_scope': ()}
-_BARE = re.compile(r'(?:^|(?<=\W))(?:כן|נכון|בטח|ודאי|כמובן|לא|yes|yep|sure|correct|no|nope)(?=\W|$)', re.I)
+_BARE = re.compile(r'(?:^|(?<=\W))(?:כן|נכון|בטח|ודאי|כמובן|לא|שניהם|גם וגם|שתיהן|yes|yep|sure|correct|no|nope|both|neither)(?=\W|$)', re.I)
 
 
 def _about_another_topic(question_id: str, t: str) -> bool:
@@ -208,15 +208,19 @@ def _about_another_topic(question_id: str, t: str) -> bool:
 # `internal_link` ("an internal tool, only we get the link"). A sensitive answer is decided only by a CLEAN phrase: when the
 # words contradict themselves (a password for me, and no password) or negate the very thing, nothing is decided and the
 # question is asked again (review of #615).
-_OWNER_SEES = (r'(?:ורק|רק) (?:אני|המנהל|בעל העסק|הבעלים|אנחנו) (?:רואה|רואים|יכול|יכולים|יראה|יראו|אראה|אקבל|מקבל|מקבלים)')
-_VISITORS_NO_LOGIN = r'(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות'
+_OWNER_SEES = (r'(?:ורק|רק) (?:אני|המנהל|בעל העסק|הבעלים|אנחנו) (?:רואה|רואים|יכול|יכולים|יראה|יראו|אראה|אקבל|מקבל|מקבלים)'
+               r'|only (?:i|me|the owner|the admin)(?: can)? (?:see|view|read|get)|only (?:i|the owner) (?:will )?(?:see|view)')
+_VISITORS_NO_LOGIN = r'(?:(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות|(?:without|no)\s+(?:a\s+)?(?:log-?in|sign-?in)(?:\s+for\s+visitors)?)'
 _NO_PASSWORD = r'(?:בלי|ללא|אין|לא צריך|לא צריכים)\s+(?:צורך\s+ב)?(?:סיסמה|סיסמא|סיסמאות|כניסה)'
 _OWNER_SIGNS_IN = (r'(?:אני|אנחנו) נכנס(?:ים)?(?: עם סיסמה)?|(?:עם|אחרי|דרך)\s+(?:כניסה\s+)?(?:עם\s+)?סיסמה'
-                   r'|(?:התחברות|כניסה) למנהל')
-_FORM_ONLY = r'(?:ממלאים|ימלאו|מילוי) טופס|(?:הפניות|ההודעות|הלידים) (?:מהטופס|מגיעות|נשמרות)'
-_INTERNAL = r'כלי פנימי|רק אנחנו|רק אנו|רק (?:העובדים|הצוות)|(?:לשימוש|שימוש) פנימי'
+                   r'|(?:התחברות|כניסה) למנהל|i (?:log|sign) in|with a password|admin (?:log-?in|sign-?in)')
+_FORM_ONLY = (r'(?:ממלאים|ימלאו|מילוי) טופס|(?:הפניות|ההודעות|הלידים) (?:מהטופס|מגיעות|נשמרות)'
+              r'|(?:fill|fills|submit|submits) (?:in )?(?:a |the )?form|form submissions')
+_INTERNAL = r'כלי פנימי|רק אנחנו|רק אנו|רק (?:העובדים|הצוות)|(?:לשימוש|שימוש) פנימי|internal (?:tool|use)|only us'
 _NO_PERSONAL = (r'(?:לא|בלי|אל)\s+(?:ל|ת|י)?(?:שמור|שומר|שומרים|נשמר|נשמרים|ישמרו|יישמרו|נשמור|תשמרו)\s+(?:שום\s+)?'
-                r'(?:פרטים|מידע|כלום)|בלי פרטים אישיים|שלא (?:ישמרו|יישמרו|נשמר)')
+                r'(?:פרטים|מידע|כלום)|בלי פרטים אישיים|שלא (?:ישמרו|יישמרו|נשמר)'
+                r"|(?:do not|don't|dont|never) (?:store|keep|save) (?:any )?(?:personal )?(?:details|data|information)?"
+                r'|no personal (?:data|details)')
 
 
 _NEGATION = r'(?<![\w֐-׿])(?:לא|בלי|ללא|אין|שלא)(?![\w֐-׿])'
@@ -256,6 +260,83 @@ def access_scope_choice(text: str) -> str | None:
     if signs_in and (form or owner):
         return 'add_login'
     return None
+
+
+# ---- FAIL-CLOSED for the sensitive fields (third review of #615, 2026-11-30)
+# What is kept about people, who may sign in, who may see what they leave: free text can only PROPOSE a value for these. The
+# agent then asks ONE short question that says the proposal back in plain words, and only an explicit yes (or the button)
+# sets the field, with source "answer". A "no" asks the original question again. Any negator in the sentence -- a word list
+# can never be complete -- makes no proposal at all. So a phrase the readers misjudge costs one question, never a wrong value.
+SENSITIVE = ('access_scope', 'personal_data', 'login')        # + payments: no payments question exists yet
+_YES_WORDS = frozenset('כן נכון בדיוק בטח ודאי כמובן בהחלט אוקי אוקיי סבבה yes yep yeah correct right sure ok okay'.split())
+_NO_WORDS = frozenset('לא no nope nah'.split())
+_POLITE = frozenset('תודה בבקשה רב thanks thank you please'.split())
+_NEGATORS = (r"(?<![\w֐-׿])(?:ו?לא|ו?בלי|ו?ללא|ו?אל|אינו|אינה|אינם|אינן|אינני|איני|איננו|איננה|אין|ואין|שלא|מה פתאום"
+             r"|not|no|nor|none|don'?t|doesn'?t|didn'?t|won'?t|never|without)(?![\w֐-׿])")
+# negations that ARE an answer, taken out before the scan ("no sign-in for the visitors", "do not keep personal details")
+_OWN_NEGATIONS = (r'(?:(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות)|(?:(?:without|no)\s+(?:a\s+)?(?:log-?in|sign-?in))')
+
+
+def explicit_yesno(text: str) -> str | None:
+    """'yes' | 'no' | None: the WHOLE message is a yes or a no (a polite word may stand with it), nothing else."""
+    tokens = [t for t in re.sub(r'[^\w֐-׿\s]', ' ', (text or '').lower()).split() if t not in _POLITE]
+    if not tokens:
+        return None
+    if tokens == ['לא', 'נכון']:
+        return 'no'
+    if all(t in _YES_WORDS for t in tokens):
+        return 'yes'
+    if all(t in _NO_WORDS for t in tokens):
+        return 'no'
+    return None
+
+
+def may_propose(text: str) -> bool:
+    """May this free text suggest a value for a sensitive field? Not when any negator stands anywhere in it (after the
+    negations that are themselves an answer are taken out); a bare yes or no is explicit, so it may."""
+    if explicit_yesno(text) is not None:
+        return True
+    plain = re.sub(_NO_PERSONAL, ' ', re.sub(_OWN_NEGATIONS, ' ', (text or '').lower()))
+    return not re.search(_NEGATORS, plain)
+
+
+def source_text(questions, qid: str, message: str) -> str:
+    """The words that gave line `qid` its value: its numbered part of the reply, else the whole message."""
+    ids = [q.id for q in questions]
+    segs = numbered_segments(message, len(ids))
+    if qid in ids and segs.get(ids.index(qid) + 1):
+        return segs[ids.index(qid) + 1]
+    return message
+
+
+CONFIRM = {
+    'access_scope': {
+        'add_login': ('רק לוודא: האתר פתוח לכולם לצפייה, הפניות מהטופס נשמרות, ורק אתם רואים אותן אחרי כניסה עם סיסמה. נכון? (כן / לא)',
+                      'Just to check: the site is open to everyone to look at, the form inquiries are saved, and only you see them after signing in with a password. Right? (yes / no)'),
+        'internal_link': ('רק לוודא: זה כלי פנימי, הקישור נשאר אצלכם בלבד ואף אחד מבחוץ לא משתמש בו. נכון? (כן / לא)',
+                          'Just to check: this is an internal tool, the link stays with you only and nobody outside uses it. Right? (yes / no)'),
+        'no_personal': ('רק לוודא: האתר לא שומר שום פרטים של אנשים. נכון? (כן / לא)',
+                        'Just to check: the site keeps no details of people at all. Right? (yes / no)')},
+    'personal_data': {
+        'yes': ('רק לוודא: האתר ישמור פרטים של אנשים (שם, טלפון, מייל). נכון? (כן / לא)',
+                'Just to check: the site will keep details of people (name, phone, email). Right? (yes / no)'),
+        'no': ('רק לוודא: האתר לא ישמור שום פרטים של אנשים. נכון? (כן / לא)',
+               'Just to check: the site will not keep any details of people. Right? (yes / no)')},
+    'login': {
+        'none': ('רק לוודא: לא צריך שום כניסה עם סיסמה. נכון? (כן / לא)', 'Just to check: no sign-in with a password is needed. Right? (yes / no)'),
+        'simple': ('רק לוודא: צריך כניסה פשוטה עם סיסמה, אותן הרשאות לכולם. נכון? (כן / לא)',
+                   'Just to check: a simple sign-in with a password, the same rights for everyone. Right? (yes / no)'),
+        'roles': ('רק לוודא: צריך כניסה עם הרשאות שונות, למשל מנהל ועובד. נכון? (כן / לא)',
+                  'Just to check: a sign-in with different rights, for example manager and staff. Right? (yes / no)')},
+}
+
+
+def confirm_question(field_: str, value: str, lang: str = 'he') -> str:
+    """The one short question that says a proposed sensitive value back, in plain words."""
+    pair = CONFIRM.get(field_, {}).get(value)
+    if pair is None:
+        raise ValueError(f'no confirmation is written for {field_}={value!r}')
+    return pair[0 if lang == 'he' else 1]
 
 
 def typed_choice(question, text: str, *, bare: bool = True) -> str | None:

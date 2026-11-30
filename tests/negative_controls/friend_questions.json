@@ -36,12 +36,14 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
+    "test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
     "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again",
+    "test_a_no_to_the_confirmation_asks_the_original_question_again",
+    "test_a_proposal_and_its_confirmation_are_the_only_extra_question",
     "test_an_answer_inside_a_sentence_counts",
-    "test_no_reply_repeats_and_no_internal_word_reaches_the_customer",
     "test_numbered_answers_close_both_lines_of_the_list",
     "test_the_access_question_is_answered_once_and_never_returns",
-    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show"
+    "test_the_pictures_list_is_read_after_a_confirmation_turn_too"
    ]
   },
   {
@@ -111,9 +113,11 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
+    "test_a_numbered_yes_or_no_is_a_proposal_said_back",
     "test_every_open_question_that_blocks_the_build_is_in_one_numbered_message",
     "test_generic_assent_to_a_list_sets_nothing",
-    "test_numbered_answers_close_both_lines_of_the_list"
+    "test_numbered_answers_close_both_lines_of_the_list",
+    "test_words_that_are_not_a_whole_yes_or_no_set_no_sensitive_line"
    ]
   },
   {
@@ -130,7 +134,8 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
-    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show"
+    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show",
+    "test_the_pictures_list_is_read_after_a_confirmation_turn_too"
    ]
   },
   {
@@ -147,9 +152,7 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
-    "test_a_restatement_never_reopens_an_answer",
     "test_the_access_question_is_answered_once_and_never_returns",
-    "test_the_check_is_yes_or_no_and_a_yes_closes_it_for_good",
     "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show",
     "test_the_safe_default_never_undoes_an_answer_the_customer_gave"
    ]
@@ -170,6 +173,7 @@
    "expect_failed": [
     "test_a_bare_yes_belongs_to_one_question_only",
     "test_a_generic_assent_names_no_line_of_a_list",
+    "test_a_numbered_yes_or_no_is_a_proposal_said_back",
     "test_the_words_of_one_answer_are_mapped_to_the_right_questions"
    ]
   },
@@ -296,6 +300,7 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
+    "test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
     "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again",
     "test_an_answer_inside_a_sentence_counts",
     "test_the_access_question_is_answered_once_and_never_returns"
@@ -334,8 +339,7 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
-    "test_the_access_question_is_answered_once_and_never_returns",
-    "test_the_safe_default_never_undoes_an_answer_the_customer_gave"
+    "test_a_safe_default_is_never_chosen_against_a_button_answer"
    ]
   },
   {
@@ -352,7 +356,8 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
-    "test_no_reply_repeats_and_no_internal_word_reaches_the_customer",
+    "test_the_access_question_is_answered_once_and_never_returns",
+    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show",
     "test_the_safe_default_never_undoes_an_answer_the_customer_gave"
    ]
   },
@@ -370,7 +375,7 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
-    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show"
+    "test_the_pictures_list_is_read_after_a_confirmation_turn_too"
    ]
   },
   {
@@ -405,8 +410,7 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
-    "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again",
-    "test_a_negated_phrase_records_nothing_and_asks_again"
+    "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again"
    ]
   },
   {
@@ -423,7 +427,12 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
-    "test_a_negated_phrase_records_nothing_and_asks_again"
+    "test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
+    "test_a_negated_phrase_records_nothing_and_asks_again",
+    "test_a_no_to_the_confirmation_asks_the_original_question_again",
+    "test_the_access_question_is_answered_once_and_never_returns",
+    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show",
+    "test_the_pictures_list_is_read_after_a_confirmation_turn_too"
    ]
   },
   {
@@ -441,6 +450,125 @@
    ],
    "expect_failed": [
     "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a sensitive value read from free text is SET again, without being said back (every phrasing of the three reviews)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            elif agent.may_propose(text):\n                proposals[qid] = value",
+     "new": "            elif agent.may_propose(text):\n                direct[qid] = value"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
+    "test_a_no_to_the_confirmation_asks_the_original_question_again",
+    "test_a_numbered_yes_or_no_is_a_proposal_said_back",
+    "test_a_proposal_and_its_confirmation_are_the_only_extra_question",
+    "test_no_phrasing_found_by_the_reviews_sets_the_access_value",
+    "test_numbered_answers_close_both_lines_of_the_list",
+    "test_only_a_whole_yes_confirms",
+    "test_the_access_question_is_answered_once_and_never_returns",
+    "test_the_pictures_list_is_read_after_a_confirmation_turn_too",
+    "test_the_safe_default_never_undoes_an_answer_the_customer_gave"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a sentence with a negator anywhere still proposes a sensitive value",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    return not re.search(_NEGATORS, plain)",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_no_phrasing_found_by_the_reviews_sets_the_access_value"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a yes that is only part of the message (\"כן אבל בלי סיסמה\") confirms",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if all(t in _YES_WORDS for t in tokens):",
+     "new": "    if any(t in _YES_WORDS for t in tokens):"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_only_a_whole_yes_confirms"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "anything that is not a no confirms the proposal",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if confirm and verdict == 'yes':",
+     "new": "            if confirm and verdict != 'no':"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_only_a_whole_yes_confirms",
+    "test_the_pictures_list_is_read_after_a_confirmation_turn_too"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "the interpretation of free words sets the access value again (a model's high-confidence proposal)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/agent.py",
+     "old": "        if p.field == 'access_scope' and not (getattr(p, 'origin', 'deterministic') == 'model' and require_confirmation):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_no_phrasing_found_by_the_reviews_sets_the_access_value"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a bare \"כן\" or a negated sentence sets the one sensitive line asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if sole and agent.explicit_yesno(text) is not None:",
+     "new": "            if sole:"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_clean_phrase_is_proposed_said_back_and_set_only_by_the_yes",
+    "test_a_no_to_the_confirmation_asks_the_original_question_again",
+    "test_a_proposal_and_its_confirmation_are_the_only_extra_question",
+    "test_no_phrasing_found_by_the_reviews_sets_the_access_value",
+    "test_numbered_answers_close_both_lines_of_the_list",
+    "test_only_a_whole_yes_confirms",
+    "test_the_access_question_is_answered_once_and_never_returns",
+    "test_the_pictures_list_is_read_after_a_confirmation_turn_too"
    ]
   }
  ]

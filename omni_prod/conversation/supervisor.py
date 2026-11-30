@@ -63,6 +63,8 @@ from ..planning.architect import ChiefArchitect
 # "is this family buildable" PER ACCOUNT -- the output rollout (feature_flags.output_rollout) is per account, and the plan
 # must say what A0 and build admission say, never a constant.
 _TURN_ACCOUNT: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_account', default=None)
+# the sensitive value free text only PROPOSED in this turn: (field, value) -- _turn replaces the reply with its confirmation
+_PROPOSAL: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_proposal', default=None)
 
 
 def _for_account(fn):
@@ -305,6 +307,7 @@ _TXT = {
            'not_caught': 'לא הצלחתי להבין מהתשובה מה מתאים, אז אשאל שוב, בצורה פשוטה יותר.',
            'reask_opts': 'אפשר לענות במילים שלכם, או לבחור אחת מאלה: {opts}.',
            'not_caught_more': 'עדיין חסרה לי תשובה. הכי קל: לכתוב מספר ואז את התשובה, למשל "1 רק אנחנו" או "2 שירותים וצוות".',
+           'not_caught_third': 'לא נורא. אפשר גם לענות רק על מה שאתם בטוחים בו, ואשאל שוב על השאר.',
            'corrected': 'עדכנתי',
            'cost': 'הבנייה תוריד {credits} מהיתרה שלכם. שום חיוב לא מתחיל לפני שתאשרו.',
            'canon_ack': 'לפני האישור: כתבו בהודעה את הפרטים החסרים שלמטה, או סמנו את התיבה שמאשרת בנייה בלעדיהם.',
@@ -382,6 +385,7 @@ _TXT = {
            'not_caught': 'I could not tell from the answer which one fits, so I will ask again, more simply.',
            'reask_opts': 'You can answer in your own words, or pick one of these: {opts}.',
            'not_caught_more': 'I still need an answer. The easiest way: write a number and then the answer, for example "1 only us" or "2 services and team".',
+           'not_caught_third': 'No problem. You can also answer only what you are sure of, and I will ask again about the rest.',
            'corrected': 'Updated',
            'cost': 'This build takes {credits} from your balance. Nothing is charged before you approve.',
            'canon_ack': 'Before approving: send the missing details below in a message, or tick the box to build without them.',
@@ -955,6 +959,18 @@ class ConversationSupervisor:
             turn.reply = T['attached_only'].format(n=T['images'](len(attachments)))
         elif intent in ('answer', 'requirements'):
             turn = self._requirements(project_id, account_id, row, message, answers or {}, request_key, lang, T, attachments)
+            proposal = _PROPOSAL.get()
+            _PROPOSAL.set(None)
+            if proposal:
+                # fail-closed: the words only PROPOSED a sensitive value; this turn says it back as one question
+                from ..intake import conversation_agent as agent
+                turn.reply = agent.confirm_question(proposal[0], proposal[1], lang)
+                turn.questions, turn.asked_in_words, turn.blocked = [], [], []
+                turn.actions = [a for a in turn.actions if a['type'] not in ('approve_spec', 'show_plan', 'edit_requirements',
+                                                                              'open_requirements')]
+                turn.gate = None
+                turn.interpretation = {**{k: v for k, v in (turn.interpretation or {}).items() if k != 'contract_asked'},
+                                       'confirm': {'field': proposal[0], 'value': proposal[1]}}   # a confirmation asks nothing else
         else:
             turn.brief_row = row
             if row is not None:
@@ -1460,23 +1476,45 @@ class ConversationSupervisor:
             interp = source.interpret(message, row.brief if row else None)
             self._note_required_asked(row, message, interp)
         from ..intake import conversation_agent as agent
+        _PROPOSAL.set(None)
+        engaged = False        # the customer's words gave a readable value (set, or only proposed): not an ignored question
         if agent.enabled() and row is not None and message and not answers:
             # phase 1 of the conversation agent (the owner, 2026-11-17): no cards, so the customer answers a question
             # by typing. It counts only for the question asked in the previous turn, and only when the words name
             # exactly one option or the model quoted this message for it -- otherwise the question stays open.
             # the owner, 2026-11-30: one message may ask several questions (a numbered list) and is answered in any
-            # form, so EVERY question asked last turn is read, each in the customer's own words
+            # form, so EVERY question asked last turn is read, each in the customer's own words.
+            # FAIL-CLOSED (third review of #615): free text may only PROPOSE a value for a sensitive field; the agent says
+            # the proposal back as one question, and only an explicit yes to THAT question sets it.
             ids = [qid for qid in self._awaiting_ordered(project_id) if qid in d.BY_ID]
             awaited = [d.BY_ID[qid] for qid in ids if qid not in {x.id for x in d.IMAGE_QUESTIONS}
                        and (d.BY_ID[qid].kind == 'choice' or len(ids) > 1)]
-            got = agent.read_answers(awaited, message)
-            for qid, value in agent.labelled_answers(message).items():    # "גישה: ..." answers it, asked or not
-                got.setdefault(qid, value)
-            for q in awaited:
-                if q.id not in got and q.kind == 'choice' and interp:
-                    value = agent.model_choice(q, interp)
-                    if value is not None:
-                        got[q.id] = value
+            confirm = self._pending_confirm(project_id)
+            verdict = agent.explicit_yesno(message) if confirm else None
+            got = {}
+            if confirm and verdict == 'yes':
+                got = {confirm['field']: confirm['value']}              # the customer said yes to the one question
+                if interp is not None and (interp.reply or '').strip():
+                    # the model wrote its words before this answer was applied: the question it asks may be the very one
+                    # just answered, so its words are not used; the next open question is asked from the brief
+                    import copy
+                    interp = copy.copy(interp)
+                    interp.reply = ''
+            elif confirm and verdict == 'no':
+                pass                                                    # not that: the original question comes again
+            else:
+                got = agent.read_answers(awaited, message)
+                for qid, value in agent.labelled_answers(message).items():    # "גישה: ..." answers it, asked or not
+                    got.setdefault(qid, value)
+                for q in awaited:
+                    if q.id not in got and q.kind == 'choice' and interp:
+                        value = agent.model_choice(q, interp)
+                        if value is not None:
+                            got[q.id] = value
+                engaged = bool(got)
+                got, proposal = self._propose_sensitive(got, awaited, message)
+                if proposal:
+                    _PROPOSAL.set(proposal)
             if got:
                 answers = got
             # The sentence that answers (or fails to answer) who may see what visitors leave is about THAT, not about who
@@ -1629,8 +1667,8 @@ class ConversationSupervisor:
             turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
         turn.gaps = gaps
-        if message and answers:
-            # the customer answered something this turn (even part of a list): progress, not an unanswered show
+        if message and (answers or engaged):
+            # the customer answered something this turn (even part of a list, or in words only proposed): not an unanswered show
             turn.interpretation = {**(turn.interpretation or {}), 'answered_prev': True}
         known_name = agent.stated_name(d.customer_text(row.brief)) if agent.enabled() and d.is_website(row.brief) else None
         if known_name and interp is not None and (interp.reply or '').strip():
@@ -1847,8 +1885,8 @@ class ConversationSupervisor:
                 lines = [agent.numbered_list(qs, lang, T['list_intro'], T['list_help'])]
                 if {x.id for x in qs} & set(self._awaiting_ordered(project_id)):
                     # asked a moment ago and not answered: never the same message twice -- it says so, and asks again
-                    lines.insert(0, T['not_caught'] if max(self._times_asked(project_id, x.id) for x in qs) < 2
-                                 else T['not_caught_more'])
+                    n_asked = max(self._times_asked(project_id, x.id) for x in qs)
+                    lines.insert(0, T[('not_caught', 'not_caught_more', 'not_caught_third')[max(n_asked - 1, 0) % 3]])
                 if chosen:
                     lines.append(T['list_chosen'].format(what='; '.join(
                         _label(x['field'], x['value'], lang) for x in chosen)))
@@ -2159,7 +2197,7 @@ class ConversationSupervisor:
             return reply
         opts = ' / '.join(o.he if lang == 'he' else o.en for o in q.options)
         hint = T['reask_opts'].format(opts=opts) if opts and '(1)' not in text else ''
-        note = T['not_caught'] if self._times_asked(project_id, q.id) < 2 else T['not_caught_more']
+        note = T[('not_caught', 'not_caught_more', 'not_caught_third')[max(self._times_asked(project_id, q.id) - 1, 0) % 3]]
         return ' '.join(x for x in (reply[:-len(text)].strip(), note, text, hint) if x)
 
     @staticmethod
@@ -2194,6 +2232,41 @@ class ConversationSupervisor:
                 field=_short(c['field'], lang), current=val(c['current']), proposed=val(c['proposed']),
                 question=((q_.he if lang == 'he' else q_.en) if q_ else '').rstrip('?')))
         return out
+
+    def _pending_confirm(self, project_id) -> dict | None:
+        """The sensitive value the last assistant turn said back as one question ({field, value}), or None."""
+        try:
+            prev = self.store.messages_for(project_id, limit=6)
+        except Exception:
+            return None
+        last = next((m for m in reversed(prev) if m.get('role') == 'assistant'), None)
+        c = ((last or {}).get('interpretation') or {}).get('confirm')
+        return c if isinstance(c, dict) and c.get('field') and c.get('value') else None
+
+    @staticmethod
+    def _propose_sensitive(got: dict, awaited, message: str):
+        """(answers that may be set now, the ONE proposal to say back or None). A sensitive field is set directly only by an
+        explicit yes or no to the single question that was asked; any other reading of free text is a proposal, made only
+        when the sentence has no negator, and one at a time (the access question also decides personal details)."""
+        from ..intake import conversation_agent as agent
+        direct, proposals = {}, {}
+        for qid, value in got.items():
+            if qid not in agent.SENSITIVE:
+                direct[qid] = value
+                continue
+            text = agent.source_text(awaited, qid, message)
+            sole = len(awaited) == 1 and awaited[0].id == qid
+            if sole and agent.explicit_yesno(text) is not None:
+                direct[qid] = value
+            elif agent.may_propose(text):
+                proposals[qid] = value
+        covered = 'access_scope' in proposals or any(q.id == 'access_scope' for q in awaited)
+        if covered:
+            proposals.pop('personal_data', None)           # the access question decides it
+        for qid in agent.SENSITIVE:
+            if qid in proposals:
+                return direct, (qid, proposals[qid])
+        return direct, None
 
     def _awaiting_ordered(self, project_id) -> list:
         """The question ids the last assistant turn asked, in the order it asked them (the numbered list's order)."""
@@ -2247,6 +2320,8 @@ class ConversationSupervisor:
         q = turn.questions[0]
         if not d.needs_customer(q, row.brief) or self._cards_shown(project_id, q.id) < CARD_LIMIT:
             return
+        if (turn.interpretation or {}).get('answered_prev'):
+            return          # this very reply gave a readable value (set, or proposed): no default is chosen over it
         topic = _short(q.field, lang)
         from ..intake import conversation_agent as agent
         if agent.enabled() and q.field not in SAFE_DEFAULT and q.options:

@@ -15,7 +15,7 @@ from tests.test_conversation_os import MemoryBriefs
 REQUEST = 'אתר תדמית לחברת דלתות "148 דלתות" באשקלון, טלפון 050-345-6723. התקנת דלתות ממד ודלתות פנים.'
 # what a customer types to each question, in their own words
 TYPED = {'content_only': 'כן, רק להציג מידע ומחירים', 'audience': 'לקוחות שלי, בעלי דירות באזור',
-         'personal_data': 'לא, רק הטלפון שלי מופיע', 'login': 'בלי התחברות',
+         'personal_data': 'רק הטלפון שלי מופיע', 'login': 'בלי התחברות',
          'storage_intent': 'רק פרטי העסק', 'access_scope': 'לא לשמור פרטים'}
 
 
@@ -36,9 +36,15 @@ class NoCards(unittest.TestCase):
             t = turns[-1]
             if any(a['type'] == 'approve_spec' for a in t.actions):
                 break
-            asked = (self.store.messages_for('p')[-1].get('interpretation') or {}).get('asked') or []
+            meta = self.store.messages_for('p')[-1].get('interpretation') or {}
+            asked = meta.get('asked') or []
             qid = next((x for x in asked if x in TYPED), None)
-            turns.append(self.say(TYPED[qid] if qid else 'תחליטו אתם'))
+            if meta.get('confirm'):                    # a sensitive value is said back as one question (2026-11-30)
+                turns.append(self.say('כן'))
+            elif qid and len(asked) > 1:               # a list is answered by the number of its line
+                turns.append(self.say(f'{asked.index(qid) + 1} {TYPED[qid]}'))
+            else:
+                turns.append(self.say(TYPED[qid] if qid else 'תחליטו אתם'))
         return turns
 
     def test_the_whole_conversation_has_no_card_and_reaches_the_approval(self):
@@ -76,6 +82,9 @@ class NoCards(unittest.TestCase):
             other.turn(project_id='p', account_id='a', message=REQUEST, lang='he')
             mine = next(x for x in asked if x in TYPED)
             other.turn(project_id='p', account_id='a', message=TYPED[mine], lang='he')
+            if mine in A.SENSITIVE:        # what is kept about people is only PROPOSED by words: said back, then "yes" sets it
+                self.assertTrue((other.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm'))
+                other.turn(project_id='p', account_id='a', message='כן', lang='he')
             got = other.briefs.latest('p').brief.fields.get(d.BY_ID[mine].field) or {}
             self.assertEqual(got.get('source'), 'answer')
 
