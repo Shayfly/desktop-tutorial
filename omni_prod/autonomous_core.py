@@ -487,13 +487,14 @@ class AutonomousProductEngine:
         # that its last answer changed nothing, before the loop gives up. 0 (the default) is the old behaviour.
         chances = int(getattr(self, 'no_progress_retries', 0) or 0) if loop is None else int(loop['chances'])
         progress_note = notes.get('progress')
+        test_refusals = int(notes.get('test_refusals') or 0)      # bld_c64120ec: one more round after a refused test edit
 
         def loop_state() -> dict:
             """Everything the repair loop decides the next round with (S4.2: a checkpoint carries it, JSON only)."""
             return {'version': LOOP_STATE_VERSION, 'rounds': rounds, 'max_repair_rounds': self.max_repair_rounds,
                     'report': report_to_dict(report), 'seen': sorted(seen), 'stop_reason': stop_reason,
                     'notes': {'discarded': discarded_note, 'plan': plan_note, 'progress': progress_note,
-                              'test': test_note},
+                              'test': test_note, 'test_refusals': test_refusals},
                     'floor': floor, 'test_edits': edit_ledger_to_dict(self.test_edits), 'chances': chances,
                     'trace': [dict(t) for t in self.trace],
                     'taxonomy': [[i, [failure_to_dict(f) for f in fs]] for i, fs in self._taxonomy_rounds],
@@ -627,6 +628,22 @@ class AutonomousProductEngine:
                 stop_reason = 'test_value_fixed_twice'
                 self.trace.append({'round': rounds + 1, 'escalated': self.test_edits.escalate})
                 break
+            if refused_tests and candidate == repo:
+                # bld_c64120ec (2026-11-30): the model's only change was a test edit the guard reverted, so the
+                # candidate equals the repository -- that is "the guard refused", not "the model changed nothing".
+                # One more round, told exactly which edit was refused and why; a second refusal stops, by its own name.
+                self.trace.append({'round': rounds, 'test_edit_refused': refused_tests[0][:300]})
+                if test_refusals >= 1 or rounds >= self.max_repair_rounds:
+                    stop_reason = 'test_edit_refused'
+                    break
+                test_refusals += 1
+                test_note = {'acceptance_id': 'TEST_EDIT_REFUSED',
+                             'message': ('Your whole answer was one change to a test, and it was reverted: '
+                                         + ' '.join(refused_tests)[:1200] + ' Nothing else changed, so nothing was '
+                                         'checked. Change the product code, or edit that test only inside what is '
+                                         'allowed (an expected value, or the literals of a for-loop tuple).'),
+                             'evidence': ''}
+                continue
             # Before the fingerprint: a repair that only cut the plan is then "unchanged", not a new state to verify.
             candidate, plan_lost = plan_floor.enforce(candidate, floor, repo)
             self.trace.append({

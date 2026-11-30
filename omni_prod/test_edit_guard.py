@@ -7,6 +7,10 @@ normalised; the repairer was told never to touch tests, so three rounds burned. 
    repairer: the customer's words are the truth, so the code changes, not the test.
 2. Any other edit to a test the builder wrote IN THIS BUILD may only change an EXPECTED VALUE: the same assert line
    with different literals. No assert is removed, added or rewritten; no other line of the test changes.
+2b. (2026-11-30, bld_c64120ec) One more allowed edit: a `for X in (<literals only>):` line that feeds asserts may gain or
+   lose literals, when the loop body is untouched and still asserts on X, the tuple keeps at least one literal, and no
+   literal is a customer fact. An emptied tuple, a tuple that is no longer literals, another loop variable, or a loop
+   whose asserts are gone is refused as before.
 3. Every allowed edit is counted in the build report (`test_edits`).
 4. The same expected value fixed twice in one build escalates: the loop stops (`test_value_fixed_twice`).
 
@@ -77,6 +81,34 @@ def customer_facts(text: str) -> CustomerFacts:
     return facts
 
 
+_FOR_LITERALS = re.compile(r'^(\s*)for\s+(\w+)\s+in\s+([(\[])(.*)([)\]])\s*:\s*(?:#.*)?$')
+
+
+def _loop_literals(line: str):
+    """(indent, variable, literals) of `for X in (<string/number literals only>):`, or None for any other line."""
+    m = _FOR_LITERALS.match(line)
+    if not m:
+        return None
+    inner = m.group(4)
+    lits = _STRING.findall(inner) + _NUMBER.findall(_STRING.sub('S', inner))
+    # only literals, commas and spaces may be left: a call, a name or a comprehension is not a tuple of literals
+    rest = _NUMBER.sub('', _STRING.sub('', inner))
+    if re.sub(r'[\s,]', '', rest):
+        return None
+    return m.group(1), m.group(2), tuple(lits)
+
+
+def _loop_feeds_assert(lines: list, idx: int, var: str) -> bool:
+    """Does the body of the `for` at lines[idx] still hold an assert that uses `var`?"""
+    base = len(lines[idx]) - len(lines[idx].lstrip())
+    for line in lines[idx + 1:]:
+        if line.strip() and len(line) - len(line.lstrip()) <= base:
+            break
+        if _ASSERTS.match(line) and re.search(rf'\b{re.escape(var)}\b', line):
+            return True
+    return False
+
+
 def _skeleton(line: str) -> str:
     return _NUMBER.sub('N', _STRING.sub('S', line)).strip()
 
@@ -101,7 +133,20 @@ def judge(old: str, new: str, facts: CustomerFacts) -> Verdict:
             continue
         if tag != 'replace' or (i2 - i1) != (j2 - j1):
             return Verdict(False, 'a line of the test was added or removed; only an expected value may change')
-        for x, y in zip(a[i1:i2], b[j1:j2]):
+        for k, (x, y) in enumerate(zip(a[i1:i2], b[j1:j2])):
+            lx, ly = _loop_literals(x), _loop_literals(y)
+            if lx and ly:
+                if lx[:2] != ly[:2]:
+                    return Verdict(False, f'the loop of the test was rewritten, not just its values: {x.strip()[:80]}')
+                if not ly[2]:
+                    return Verdict(False, f'the loop of the test was emptied: {x.strip()[:80]}')
+                if not _loop_feeds_assert(b, j1 + k, ly[1]):
+                    return Verdict(False, f'the loop no longer asserts on {ly[1]}: {x.strip()[:80]}')
+                fact = facts.found_in(x) or facts.found_in(y)
+                if fact:
+                    return Verdict(False, f'the loop checks the customer\'s {fact}; the code must show it as given')
+                edits.append((f'for {lx[1]} in (...)', lx[2], ly[2]))
+                continue
             if not _ASSERTS.match(x):
                 return Verdict(False, f'a non-assert line changed: {x.strip()[:80]}')
             if _skeleton(x) != _skeleton(y):
