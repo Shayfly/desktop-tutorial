@@ -148,7 +148,8 @@ class ReplayVision:
 
     def __init__(self, verdicts, questions, fallback=None, asked: list | None = None):
         # the verdict rows image_match wrote after a real answer, in the order the questions were sent
-        answered = [dict(v) for v in (verdicts or ()) if isinstance(v, dict) and str(v.get('subject') or '').strip()]
+        answered = [dict(v) for v in (verdicts or ()) if isinstance(v, dict) and str(v.get('subject') or '').strip()
+                    and not v.get('named_by')]      # a picture the check named itself (no subject) asked no question
         questions = [dict(q) for q in (questions or ()) if isinstance(q, dict)]
         self.pairs = list(zip(questions, answered)) if len(questions) == len(answered) else []
         self.fallback, self.asked = fallback, asked if asked is not None else []

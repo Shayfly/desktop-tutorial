@@ -22,7 +22,9 @@ import json
 import logging
 
 from .capability_worker import CapabilityStageBlocked
+from .build_control import BuildDeadline
 from .intake.budget import BudgetError
+from .model_policy import ModelPolicyViolation
 
 _SYSTEM = (
     'You check a generated image against what a customer asked to see. You get ONE image and the customer\'s own '
@@ -95,8 +97,8 @@ def check_optional(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
             continue
         try:
             data = _ask(gateway, img, subject)
-        except BudgetError:
-            raise                          # the build's money limit is never an image verdict: it stops the build
+        except (BudgetError, ModelPolicyViolation, BuildDeadline):
+            raise                          # a limit of the build (money, calls, time) is never an image verdict
         except Exception as exc:
             logging.getLogger(__name__).warning('IMAGE_MATCH_OPTIONAL_NOT_RUN requirement=%s: %s',
                                                 img.requirement_id, exc)
@@ -133,6 +135,7 @@ def check_secondary(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
             row['left_out'] = True
             if row.get('why') == 'no_subject':
                 row['subject'] = names[row['requirement_id']]
+                row['named_by'] = 'alt_or_purpose'      # not the customer's subject: no question was asked about it
                 row['reason'] = 'no subject recorded: this picture cannot be checked, so it is left out'
     return keep, verdicts
 

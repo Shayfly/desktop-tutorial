@@ -94,11 +94,17 @@ def _has_word(low: str, word: str) -> bool:
 
 
 def _label_follows(sentence: str, match: re.Match) -> bool:
-    """A badge label (vegan, gluten, kosher...) among the first words after the icon word, or just before it
-    ("a vegan icon")."""
-    after = sentence[match.end():].lower().split()[:_LABEL_WINDOW]
-    before = sentence[:match.start()].lower().split()[-_LABEL_WINDOW:]
-    near = ' '.join(before + after)
+    """A badge label (vegan, gluten, kosher...) among the first words after the icon word, or just before it ("a vegan
+    icon"), inside the icon's OWN clause: the window stops at the neighbouring icon word, and on the after side at the
+    first product word -- a label inside a product noun ("אייקון לחנות סוכריות") is not the icon's label."""
+    previous = [m for m in _ICON_ONLY.finditer(sentence) if m.end() <= match.start()]
+    following = _ICON_ONLY.search(sentence, match.end())
+    left = sentence[(previous[-1].end() if previous else 0):match.start()]
+    right = sentence[match.end():(following.start() if following else len(sentence))]
+    product = _PRODUCT_WORDS.search(right)
+    if product:
+        right = right[:product.start()]
+    near = ' '.join(left.lower().split()[-_LABEL_WINDOW:] + right.lower().split()[:_LABEL_WINDOW])
     return any(_has_word(near, w) for names, _ in GLYPHS for w in names if w not in _AMBIGUOUS)
 
 
@@ -120,14 +126,15 @@ def product_icon_asked(text: str) -> bool:
     return False
 
 
-def is_badge_at(line: str, start: int) -> bool:
-    """True when the icon word at `start` of `line` (the term generated_images.describe found) belongs to a badge or UI
-    icon: the sentence around it does not name the product, or a badge label follows it."""
+def is_badge_at(line: str, start: int, length: int = 1) -> bool:
+    """True when the icon word found at `start` of `line` (a term of `length` characters, as generated_images.describe
+    found it) belongs to a badge or UI icon: judged at the term's OWN position, never at a later icon word of the
+    sentence ("Add a favicon and a vegan icon" judges "favicon" as no icon word at all)."""
     for s, e in _spans(line):
         if s <= start < e:
             sentence = line[s:e]
             for match in _ICON_ONLY.finditer(sentence):
-                if match.end() > start - s:
+                if match.end() > start - s and match.start() < start - s + length:
                     return not _is_product_icon(sentence, match)
             return False
     return False

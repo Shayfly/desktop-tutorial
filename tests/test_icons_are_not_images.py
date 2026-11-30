@@ -297,16 +297,24 @@ class TheNits(unittest.TestCase):
         self.assertEqual([v['status'] for v in core.image_match], ['MATCH', 'DROPPED'])
 
     def test_the_budget_limit_is_never_an_image_verdict(self):
+        from omni_prod.build_control import BuildDeadline
         from omni_prod.intake.budget import LimitReached
+        from omni_prod.model_policy import ModelPolicyViolation
 
-        class OutOfBudget:
-            def complete_json(self, **kw):
-                raise LimitReached('call limit')
+        def refusing(exc):
+            class Gateway:
+                def complete_json(self, **kw):
+                    raise exc
+            return Gateway()
         img = SimpleNamespace(requirement_id='cap-x', sha256='0', data=png(8, 8), alt='a', purpose='p')
-        for check in (M.check_optional, M.check_secondary):
-            with self.subTest(check=check.__name__):
-                with self.assertRaises(LimitReached):
-                    check(OutOfBudget(), [img], {'cap-x': 'subject'})
+        # the real limits of a build: the intake budget, the model policy's two ('external model budget exceeded',
+        # 'external call limit exceeded', model_policy.py) and the build's time limit (build_control.BuildDeadline)
+        for exc in (LimitReached('call limit'), ModelPolicyViolation('external model budget exceeded'),
+                    ModelPolicyViolation('external call limit exceeded'), BuildDeadline('time')):
+            for check in (M.check_optional, M.check_secondary):
+                with self.subTest(check=check.__name__, exc=str(exc)):
+                    with self.assertRaises(type(exc)):
+                        check(refusing(exc), [img], {'cap-x': 'subject'})
 
 
 class ASecondaryPictureIsNeverLeftOutInSilence(unittest.TestCase):
@@ -371,6 +379,60 @@ class TheLeftOutLineIsWired(unittest.TestCase):
         ready = body[body.index("if (status === 'ready')"):body.index("else if (status === 'cancelled')")]
         self.assertIn('leftOutImageLines(b.evidence)', ready)
         self.assertIn('msg.append', ready)
+
+
+class TheTermsAreWholeWordsAndJudgedWhereTheyStand(unittest.TestCase):
+    """Re-review of a104bfc: 'icon' matched inside 'iconic', 'Silicon' and 'favicon', and the badge test looked at a LATER
+    icon word of the sentence instead of the term's own."""
+
+    def test_an_icon_term_is_a_whole_word(self):
+        for text in ('an iconic look for the shop', 'Silicon valley shop'):
+            with self.subTest(text=text):
+                self.assertIsNone(G.describe(text, 'product icon'))
+
+    def test_a_favicon_beside_a_vegan_icon_is_the_favicon_and_the_contract_is_ready(self):
+        from omni_prod.build_contract import BuildContractStatus
+        text = 'Add a favicon and a vegan icon'
+        self.assertTrue(G.describe(text, 'product icon').startswith('favicon'))        # was: None (the later "vegan icon")
+        contract = ProductArchitect().compile(f'{CAFE} {text}', project_id='prj_f', contract_version=1)
+        self.assertEqual(contract.status, BuildContractStatus.READY)                    # was: NEEDS_CLARIFICATION
+        self.assertEqual(len([r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY]), 1)
+        # judged at the term's own position: the favicon is no icon word at all, whatever icon word comes later
+        self.assertFalse(B.is_badge_at(text, text.index('favicon'), len('favicon')))
+        self.assertTrue(B.is_badge_at(text, text.index('vegan icon') + 6, len('icon')))
+
+    def test_a_label_inside_a_product_noun_is_not_the_icons_label(self):
+        for text in ('אייקון לחנות סוכריות', 'אייקון לחנות חלב ודבש'):
+            with self.subTest(text=text):
+                self.assertTrue(B.product_icon_asked(text))
+                self.assertEqual(B.badges(text), [])
+
+    def test_the_label_window_ends_at_the_next_icon_word(self):
+        text = 'אייקון לאתר, ואייקון טבעוני לתות'
+        self.assertTrue(B.product_icon_asked(text))                                       # the first icon is the site's
+        self.assertEqual([b['label'] for b in B.badges(text)], ['טבעוני לתות'])           # the second one is a badge
+        self.assertFalse(B.is_badge_at(text, 0, len('אייקון')))
+        # no product word in the first clause: the neighbouring clause's label does not make it a badge
+        crossing = 'אייקון עגול ואייקון טבעוני לאתר'
+        self.assertTrue(B.product_icon_asked(crossing))
+        self.assertEqual([b['label'] for b in B.badges(crossing)], ['טבעוני לאתר'])
+        self.assertTrue(B.is_badge_at(text, text.index('ואייקון') + 1, len('אייקון')))
+
+
+class AReplayedCheckpointStillPairsItsQuestions(unittest.TestCase):
+    """Re-review N4: a picture the check named itself (no subject recorded) asked no question, so its row must not shift the
+    pairing of the others (build_checkpoint.ReplayVision pairs the questions with the answered rows in order)."""
+
+    def test_a_named_by_row_is_not_an_answered_question(self):
+        from omni_prod.build_checkpoint import ReplayVision
+        questions = [{'subject': MAIN, 'sha256': 'a'}, {'subject': 'פיסטוק', 'sha256': 'b'}]
+        rows = [{'subject': MAIN, 'status': 'MATCH', 'shows': MAIN, 'reason': ''},
+                {'requirement_id': 'cap-x', 'subject': 'תמונה', 'status': 'DROPPED', 'left_out': True,
+                 'named_by': 'alt_or_purpose', 'why': 'no_subject'},
+                {'subject': 'פיסטוק', 'status': 'MATCH', 'shows': 'פיסטוק', 'reason': ''}]
+        replay = ReplayVision(rows, questions)
+        self.assertEqual(len(replay.pairs), 2)
+        self.assertEqual([v['subject'] for _, v in replay.pairs], [MAIN, 'פיסטוק'])
 
 
 if __name__ == '__main__':

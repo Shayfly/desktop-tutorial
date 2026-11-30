@@ -35,7 +35,7 @@
       "mutations": [
         {
           "file": "omni_prod/generated_images.py",
-          "old": "            if icon and _is_icon_word(term) and is_badge_at(text, start):\n",
+          "old": "            if icon and _is_icon_word(term) and is_badge_at(text, start, len(term)):\n",
           "new": "            if False:  # NEGATIVE CONTROL\n"
         }
       ],
@@ -200,8 +200,10 @@
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
+        "test_a_label_inside_a_product_noun_is_not_the_icons_label",
         "test_a_word_between_the_icon_and_the_product_does_not_make_it_a_badge",
         "test_the_contract_is_ready_for_every_one_of_them",
+        "test_the_label_window_ends_at_the_next_icon_word",
         "test_the_product_icon_and_the_logo_are_still_generated"
       ]
     },
@@ -219,6 +221,7 @@
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
+        "test_a_favicon_beside_a_vegan_icon_is_the_favicon_and_the_contract_is_ready",
         "test_a_word_that_merely_contains_logo_is_not_a_logo",
         "test_the_product_icon_and_the_logo_are_still_generated"
       ]
@@ -242,11 +245,11 @@
     },
     {
       "id": "NC13",
-      "what": "the build's money limit is read as an image verdict again",
+      "what": "a limit of the build (the intake budget, the model policy's budget and call limit, the build deadline) is read as an image verdict again",
       "mutations": [
         {
           "file": "omni_prod/image_match.py",
-          "old": "        except BudgetError:\n            raise                          # the build's money limit is never an image verdict: it stops the build\n",
+          "old": "        except (BudgetError, ModelPolicyViolation, BuildDeadline):\n            raise                          # a limit of the build (money, calls, time) is never an image verdict\n",
           "new": "        except ZeroDivisionError:  # NEGATIVE CONTROL\n            raise\n"
         }
       ],
@@ -323,7 +326,93 @@
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
+        "test_the_label_window_ends_at_the_next_icon_word",
         "test_two_badges_in_one_sentence_are_two_badges"
+      ]
+    },
+    {
+      "id": "NC18",
+      "what": "'icon' matches inside 'iconic' / 'Silicon' again (substring match in describe)",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "        found = re.search(r'(?<![\\w])' + re.escape(t) + r'(?![\\w])', low)\n        return found.start() if found else -1\n",
+          "new": "        return low.find(t)  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_an_icon_term_is_a_whole_word"
+      ]
+    },
+    {
+      "id": "NC19",
+      "what": "the badge test judges a LATER icon word of the sentence, not the term found: a favicon beside a vegan icon asks a question",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "                if match.end() > start - s and match.start() < start - s + length:\n",
+          "new": "                if match.end() > start - s:  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_favicon_beside_a_vegan_icon_is_the_favicon_and_the_contract_is_ready"
+      ]
+    },
+    {
+      "id": "NC20",
+      "what": "a label inside a product noun (\"חנות סוכריות\") flips the icon to a badge",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "    product = _PRODUCT_WORDS.search(right)\n    if product:\n        right = right[:product.start()]\n",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_label_inside_a_product_noun_is_not_the_icons_label"
+      ]
+    },
+    {
+      "id": "NC21",
+      "what": "the label window crosses into the next icon clause",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "    right = sentence[match.end():(following.start() if following else len(sentence))]\n",
+          "new": "    right = sentence[match.end():]  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_label_window_ends_at_the_next_icon_word"
+      ]
+    },
+    {
+      "id": "NC22",
+      "what": "a row the check named itself shifts the pairing of a replayed checkpoint",
+      "mutations": [
+        {
+          "file": "omni_prod/build_checkpoint.py",
+          "old": "                    and not v.get('named_by')]      # a picture the check named itself (no subject) asked no question\n",
+          "new": "                    ]  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_named_by_row_is_not_an_answered_question"
       ]
     }
   ]

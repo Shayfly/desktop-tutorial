@@ -112,7 +112,18 @@ def _request_text(prompt: str) -> str:
 
 
 def _is_icon_word(term: str) -> bool:
-    return 'icon' in term.lower() or 'אייקונ' in term or 'אייקון' in term
+    """The terms that are a bare or qualified icon word ('icon', 'company icon', 'אייקונ'); not 'favicon'."""
+    return term.lower().endswith(' icon') or term.lower() == 'icon' or 'אייקונ' in term or 'אייקון' in term
+
+
+def _find_term(low: str, term: str) -> int:
+    """Where `term` stands in `low`: an English term as a whole word ('icon' is not in 'iconic', 'Silicon' or 'favicon'),
+    a Hebrew one as the text it is (a prefix letter or a plural ending is part of the word)."""
+    t = term.lower()
+    if t.isascii():
+        found = re.search(r'(?<![\w])' + re.escape(t) + r'(?![\w])', low)
+        return found.start() if found else -1
+    return low.find(t)
 
 
 def describe(prompt: str, purpose: str) -> str | None:
@@ -128,11 +139,11 @@ def describe(prompt: str, purpose: str) -> str | None:
     for line in _request_text(prompt).splitlines():           # a line break always ends a description
         text = ' '.join(line.split())
         low = text.lower()
-        starts = sorted({(low.find(t.lower()), t) for t in terms if t.lower() in low})
+        starts = sorted({(at, t) for t in terms for at in [_find_term(low, t)] if at >= 0})
         for start, term in starts:
             # a badge ("אייקון טבעוני") is never the subject of the PRODUCT's icon (badge_icons, 2026-11-30): judged by
             # its whole sentence, so "אייקון עגול לאתר" is the product's icon and "אייקון טבעוני" is not
-            if icon and _is_icon_word(term) and is_badge_at(text, start):
+            if icon and _is_icon_word(term) and is_badge_at(text, start, len(term)):
                 continue
             end = re.search(r'[,.;:!?]|\s-\s|\s—\s', text[start:])
             clause = text[start:start + end.start()] if end else text[start:]
