@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/builder.py",
+ "deleted_sha256": "c4c3bdebcafee29aeecf6853cf9b5c91bbda6676166b40ecb06bf5e7a2418cf4",
+ "reason": "GameProbeExecutor: its docstring and __init__ signature are replaced by ones that also take the sandbox runner; game_engine gains the sandbox argument and passes it on; the local-browser path is unchanged. (The follow-up commit adds a time guard before each sandbox attempt; no further line is deleted.)",
+ "pr": "game-owner-prod (follow-up of 570)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes the pre-merge review's gaps so the owner can build games in production with no widening to any other account, and the probe runs where the worker has a browser and never starts a browser run the build has no time left for."
+}

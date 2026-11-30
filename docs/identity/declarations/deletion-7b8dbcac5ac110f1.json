@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/run_negative_controls.py",
+ "deleted_sha256": "fd63c3edab902540308ffaaf4a2b8b09aded1714a315a6467e2aa5636bb213e0",
+ "reason": "pg-tests sharding: one function body of scripts/run_negative_controls.py is reworded, the cost function of the negative-control shards (it now scales a spec's measured seconds to the share of its controls that run in the pg scope, so specs that run nothing there no longer weigh their v24-ci seconds). No test, check or control is removed: tests/negative_controls/pg_shards.json NC4 fails if the scaling is dropped, and every control still runs in exactly one shard.",
+ "pr": "593",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the pg job reached 17 min 59 s of its 20-minute limit and was cancelled on #591; four parallel shards remove that wall for every PR that adds pg tests, with a cover check that fails loudly if a file is dropped."
+}

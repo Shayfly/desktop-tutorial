@@ -149,17 +149,14 @@ class DecisionsOnePerLine(unittest.TestCase):
         with mock.patch.dict(os.environ, {'OMNI_INTAKE_MODEL': '0'}):
             t = s.turn(project_id='p', account_id='a', lang='he',
                        message='אני רוצה מערכת תורים למספרה, בלי התחברות, הלקוחות ישאירו טלפון')
-        head, _, rest = t.reply.partition('בחרתי עבורכם (אפשר לשנות בכל רגע):\n')
+        head, _, rest = t.reply.partition('בחרתי בשבילכם, ואפשר לשנות בכל רגע:\n')
         self.assertTrue(rest, t.reply)
         lines = [x for x in rest.split('\n') if x.startswith('• ')]
         self.assertGreaterEqual(len(lines), 1)
         for line in lines:
-            self.assertEqual(line.count(': '), 1, line)                             # one key, one value
-            key, value = line[2:].split(': ')
-            self.assertTrue(key.strip() and value.strip(), line)                    # never a key without a value
+            self.assertNotIn(': ', line)                                            # a sentence, never "key: value"
             self.assertNotIn(';', line)
-        keys = [x[2:].split(': ')[0] for x in lines]
-        self.assertEqual(len(keys), len(set(keys)))                                 # no duplicate key
+        self.assertEqual(len(lines), len(set(lines)))                               # no duplicate line
         self.assertIsNone(re.search(r'\n ', t.reply))                               # no stray indentation
 
 

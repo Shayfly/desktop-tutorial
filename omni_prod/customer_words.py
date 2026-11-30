@@ -36,6 +36,9 @@ HE = (
     ('שדה', 'הפרט, בשמו ("הטלפון", "הצבע")'),
     ('דרישה', 'מה שביקשתם'),
     ('סתירה', 'שני דברים שלא מסתדרים יחד (אומרים אותם במילים פשוטות)'),
+    # the owner, 2026-11-30 (a bakery's reply): a question is never announced by a category in brackets, and a default is
+    # never told as "field: value"
+    ('(לגבי', 'שואלים את השאלה עצמה, בלי שם של קטגוריה בסוגריים'),
 )
 EN = (
     ('spec', 'what I understood you want'),

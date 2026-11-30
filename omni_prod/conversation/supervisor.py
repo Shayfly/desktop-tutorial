@@ -271,7 +271,7 @@ class BlockedPart(str):
 
 
 _TXT = {
-    'he': {'got': 'הבנתי', 'assumed': 'בחרתי עבורכם (אפשר לשנות בכל רגע)', 'ask': 'כדי להמשיך אני צריך תשובה אחת קטנה',
+    'he': {'got': 'הבנתי', 'assumed': 'בחרתי בשבילכם, ואפשר לשנות בכל רגע', 'ask': 'כדי להמשיך אני צריך תשובה אחת קטנה',
            'content_saved': 'שמרתי את התוכן שכתבתם בסיכום הפרויקט, בדיוק כפי שנכתב. האישור הקודם בוטל — צריך לאשר את הגרסה המעודכנת.',
            'ready_again': 'התוכנית מעודכנת ומוכנה. כדי להתחיל לבנות לחצו על "' + AF.APPROVE_BUTTON['he'] + '" — שום חיוב לא מתחיל לפני האישור.',
            'ready': 'יש לי תמונה מלאה. הכנתי תוכנית עבודה — אפשר לעבור עליה ולאשר. שום בנייה ושום חיוב לא מתחילים לפני אישור.',
@@ -299,12 +299,11 @@ _TXT = {
            # what answers it. The yes/no form asks the field's own question, so "כן" and "לא" mean what they say.
            'conflict': 'רק לוודא לפני שאני משנה — {field}: קודם אמרתם "{current}", ועכשיו נשמע ש"{proposed}". מה נכון?',
            'conflict_yn': 'רק לוודא לפני שאני משנה: {question}? (קודם אמרתם "{current}", ועכשיו נשמע ש"{proposed}"). כן או לא?',
-           'confirm_sensitive': 'יש שאלה אחת שחייבים לענות עליה כדי להמשיך (לגבי {field}).',
-           'confirm_sensitive_words': 'יש שאלה אחת שחייבים לענות עליה כדי להמשיך (לגבי {field}), ואפשר לענות עליה במילים שלכם.',
+           # a card carries the question when the agent is off: this line only says one answer is needed, no category named
+           'confirm_sensitive': 'יש שאלה אחת שחייבים לענות עליה כדי להמשיך.',
            'list_intro': 'אני צריך ממך רק כמה דברים:',
            'list_help': 'אפשר לענות בכל דרך: במספרים ("1 כך, 2 כך"), במשפט אחד, או רק על מה שאתם יודעים. מה שלא תכתבו ואפשר להחליט בשבילכם, אבחר בעצמי ואגיד לכם מה בחרתי.',
-           'list_chosen': 'בחרתי בשבילכם: {what}. אפשר לשנות בכל רגע, רק תגידו.',
-           'not_caught': 'לא הצלחתי להבין מהתשובה מה מתאים, אז אשאל שוב, בצורה פשוטה יותר.',
+           'not_caught': 'לא בטוח שהבנתי אתכם, אז אשאל שוב בקצרה.',
            'reask_opts': 'אפשר לענות במילים שלכם, או לבחור אחת מאלה: {opts}.',
            'not_caught_more': 'עדיין חסרה לי תשובה. הכי קל: לכתוב מספר ואז את התשובה, למשל "1 רק אנחנו" או "2 שירותים וצוות".',
            'not_caught_third': 'לא נורא. אפשר גם לענות רק על מה שאתם בטוחים בו, ואשאל שוב על השאר.',
@@ -317,7 +316,6 @@ _TXT = {
            'modify': 'הבנתי שתרצו לשנות את המוצר הקיים. אשרו ואשלח את השינוי לצנרת השינויים (תוצג עלות לפני ביצוע).',
            'feas_yes': '{cap}: אפשר כבר עכשיו.', 'feas_no': '{cap}: לא זמין כרגע — {reason}.{alt}',
            'recommend': 'ההמלצות שלי (כבר בתוך הסיכום, ואפשר לשנות כל אחת):', 'alt': ' חלופה: {x}.',
-           'more': ' ועוד {n} דברים קטנים שבחרתי בשבילכם. תגידו לי אם משהו מהם לא מתאים.',
            'ask_one': 'שאלה אחת לפני שממשיכים:', 'decide': 'יש החלטה אחת לפני שממשיכים:',
            'verify': 'רק לוודא — הבנתי מהבקשה: {label}. נכון?',
            'safe_default': 'לא קיבלתי תשובה על {topic}, אז הפעלתי ברירת מחדל בטוחה: {label}. תגידו לי בכל רגע אם אתם רוצים אחרת, פשוט בשיחה.',
@@ -351,7 +349,7 @@ _TXT = {
            'rephrase_q': 'I have not had an answer to this question yet. Press one of the options below, or write it in words.',
            'rephrase': 'I did not see anything new since the last message. Tell me what to change or add, or ask "what is missing?".',
            'safe_suffix': ' (safe default)',
-           'got': 'Got it', 'assumed': 'I chose for you (change anything any time)', 'ask': 'To continue I need one short answer',
+           'got': 'Got it', 'assumed': 'I chose these for you, and you can change any of them any time', 'ask': 'To continue I need one short answer',
            'content_saved': 'I saved the content you wrote in the project summary, exactly as written. Any earlier approval is cancelled; please approve the updated version.',
            'ready_again': 'The plan is up to date. To start, press "' + AF.APPROVE_BUTTON['en'] + '"; nothing is charged before you approve.',
            'ready': 'I have the full picture and prepared a work plan you can review and approve. Nothing is built or charged before you approve.',
@@ -377,11 +375,9 @@ _TXT = {
            'contra': 'Two things you said do not fit together, and I need you to choose:',
            'conflict': 'Just to check before I change it — {field}: you said "{current}" before, and now it sounds like "{proposed}". Which is right?',
            'conflict_yn': 'Just to check before I change it: {question}? (you said "{current}" before, and now it sounds like "{proposed}"). Yes or no?',
-           'confirm_sensitive': 'There is one question we have to answer to go on (about {field}).',
-           'confirm_sensitive_words': 'There is one question we have to answer to go on (about {field}), and you can answer it in your own words.',
+           'confirm_sensitive': 'There is one question we have to answer to go on.',
            'list_intro': 'I only need a few things from you:',
            'list_help': 'Answer any way you like: with numbers ("1 this, 2 that"), in one sentence, or only what you know. For anything I can decide for you and you leave out, I will choose and tell you what I chose.',
-           'list_chosen': 'I chose for you: {what}. You can change it any time, just say.',
            'not_caught': 'I could not tell from the answer which one fits, so I will ask again, more simply.',
            'reask_opts': 'You can answer in your own words, or pick one of these: {opts}.',
            'not_caught_more': 'I still need an answer. The easiest way: write a number and then the answer, for example "1 only us" or "2 services and team".',
@@ -396,7 +392,6 @@ _TXT = {
            'modify': 'You want to change the existing product. Confirm and I will send it to the change pipeline (cost shown before it runs).',
            'feas_yes': '{cap}: available now.', 'feas_no': '{cap}: not available right now — {reason}.{alt}',
            'recommend': 'My recommendations (already in the summary; change any of them):', 'alt': ' Alternative: {x}.',
-           'more': ' and {n} more small things I chose for you. Tell me if any does not fit.',
            'ask_one': 'One question before we continue:', 'decide': 'One decision before we continue:',
            'verify': 'Just to confirm — from your request I understood: {label}. Right?',
            'why': 'Why I ask: {why}', 'unsure': 'If you are not sure, tap "Choose for me" and I will use {rec}. You can change it later.',
@@ -493,6 +488,62 @@ def _short(field_: str, lang: str) -> str:
     return name or ((q.he if lang == 'he' else q.en) if q else field_)
 
 
+# The owner, 2026-11-30 (a bakery's reply: "תאריכים: תאריכים עתידיים עד שנה קדימה", "כפילויות: לאפשר", "ועוד 2 דברים"): what
+# was chosen for the customer is said as a whole sentence in their words, never as "field: value", and ALL of it is said. A
+# choice with no sentence here is not shown. Only what a business owner would naturally decide about their own business is
+# told (the language, the look, the logo); technical defaults (a date range, repeated entries, the font) are applied, not told
+# (the owner, 2026-11-30). The decisions the
+# customer must make themselves (sign-in, personal details, who sees what) have no entry: they are asked, never told as chosen.
+PLAIN_CHOICE = {
+    'he': {
+        'audience': {'public': 'האתר פתוח לכל מי שנכנס אליו'},
+        'languages': {'he': 'האתר יהיה בעברית', 'he_en': 'האתר יהיה בעברית ובאנגלית', 'en': 'האתר יהיה באנגלית'},
+        'style': {'clean': 'העיצוב יהיה נקי ומודרני', 'warm': 'העיצוב יהיה חם ומזמין', 'formal': 'העיצוב יהיה עסקי ורשמי',
+                  'playful': 'העיצוב יהיה צבעוני ושמח'},
+        'logo': {'text': 'במקום לוגו יופיע שם העסק בכתב יפה', 'none': 'בלי לוגו'},
+    },
+    'en': {
+        'audience': {'public': 'the site is open to anyone who visits'},
+        'languages': {'he': 'the site will be in Hebrew', 'he_en': 'the site will be in Hebrew and English',
+                      'en': 'the site will be in English'},
+        'style': {'clean': 'the look will be clean and modern', 'warm': 'the look will be warm and welcoming',
+                  'formal': 'the look will be formal and businesslike', 'playful': 'the look will be colourful and cheerful'},
+        'logo': {'text': 'instead of a logo, the business name will appear in nice lettering', 'none': 'no logo'},
+    },
+}
+
+
+# What the customer handed to us ("תחליטו אתם") about a decision that is theirs is still told, in a plain sentence: the choice is
+# never hidden from them. Only when they delegated it; a default nobody was asked about is not listed.
+PLAIN_DELEGATED = {
+    'he': {'personal_data': {'no': 'האתר לא ישמור פרטים של אנשים', 'yes': 'האתר ישמור פרטים של אנשים (שם, טלפון, מייל)'},
+           'content_only': {'yes': 'האתר רק מציג מידע ולא שומר כלום מהמבקרים', 'no': 'האתר שומר פרטים או נתונים מהמבקרים'},
+           'login': {'none': 'אין צורך להתחבר לאתר', 'simple': 'צריך להתחבר לאתר עם סיסמה', 'roles': 'צריך להתחבר, ולכל אחד הרשאות אחרות'}},
+    'en': {'personal_data': {'no': 'the site will not keep details of people', 'yes': 'the site will keep details of people (name, phone, email)'},
+           'content_only': {'yes': 'the site only shows information and keeps nothing from visitors', 'no': 'the site keeps details or data from visitors'},
+           'login': {'none': 'nobody needs to sign in', 'simple': 'people sign in with a password', 'roles': 'people sign in, with different rights'}},
+}
+
+
+def _chosen_lines(assumed, lang: str) -> list[str]:
+    """Every default chosen for the customer that can be said in plain words, one sentence each, in the order chosen."""
+    table = PLAIN_CHOICE['he' if lang == 'he' else 'en']
+    out = []
+    for x in assumed or ():
+        sentence = (table.get(x['field']) or {}).get(x['value'])
+        if not sentence and x.get('source') == 'delegated':
+            sentence = (PLAIN_DELEGATED['he' if lang == 'he' else 'en'].get(x['field']) or {}).get(x['value'])
+        if sentence and sentence not in out:
+            out.append(sentence)
+    return out
+
+
+def _chosen_block(assumed, lang: str, T) -> str:
+    """"I chose for you, and you can change any of them any time:" and ALL the sentences; empty when none can be said."""
+    lines = _chosen_lines(assumed, lang)
+    return f'{T["assumed"]}:' + _lines(lines) if lines else ''
+
+
 def _lines(items) -> str:
     """Decisions one per line (Michael 2026-11-13): a wrapped "key: value; key: value" line in an RTL bubble read as
     a swapped label and value, a duplicate key and a key without a value."""
@@ -584,7 +635,7 @@ class ConversationSupervisor:
         if f.get('value') == 'wait' and known:
             names = ', '.join(dict.fromkeys(R.display_name(k, lang) for k in known))
             turn.questions = [d.BY_ID['unavailable']]
-            return [(f'בסדר. {names} עדיין לא זמין אצלנו, ולכן אי אפשר להתחיל לבנות את הבקשה כפי שהיא. '
+            return [(f'בסדר. את {names} עדיין אי אפשר לבנות אצלנו, ולכן אי אפשר להתחיל לבנות את הבקשה כפי שהיא. '
                      'כשתרצו — בחרו "כן, לבנות בלעדיו", או ערכו את הבקשה.') if he else
                     (f'OK. {names} is not available yet, so this request cannot be built as it is. '
                      'Whenever you like, choose "Yes, build without it", or edit the request.')]
@@ -608,13 +659,14 @@ class ConversationSupervisor:
             turn.brief_row = saved
             turn.questions = [d.BY_ID['unavailable']]
             names = ', '.join(dict.fromkeys(R.display_name(k, lang) for k in ask))
-            return [(f'{names} עדיין לא זמין אצלנו. לבנות בלעדיו? אם כן, זה ייכתב בסיכום שתאשרו, והשאר ייבנה כרגיל.') if he else
+            # a noun of either gender: no "זמין/זמינה" to agree with it (the owner, 2026-11-30: "הקראה קולית ... זמין")
+            return [(f'את {names} עדיין אי אפשר לבנות אצלנו. לבנות בלי זה? אם כן, זה ייכתב בסיכום שתאשרו, והשאר ייבנה כרגיל.') if he else
                     (f'{names} is not available yet. Build without it? If so, the summary you confirm says so and the rest is built as usual.')]
         names = ', '.join(dict.fromkeys(R.display_name(k, lang) for k in keys))
         login = 'auth_session' in keys
         nxt = (('אפשר לבנות בלי התחברות — כתבו "בלי התחברות".' if login else 'ערכו את הבקשה בלעדיו.') if he else
                ('It can be built without sign-in: write "no sign-in".' if login else 'Edit the request without it.'))
-        return [(f'{names} עדיין לא זמין אצלנו, ולכן אי אפשר לבנות את הבקשה כפי שהיא. {nxt}') if he else
+        return [(f'את {names} עדיין אי אפשר לבנות אצלנו, ולכן אי אפשר לבנות את הבקשה כפי שהיא. {nxt}') if he else
                 (f'{names} is not available yet, so this request cannot be built as it is. {nxt}')]
 
     def _admission_block(self, project_id: str, row, lang: str) -> str | None:
@@ -839,7 +891,7 @@ class ConversationSupervisor:
                              'canon': {k: canon[k] for k in ('status', 'hash', 'facts')},
                              **({'windows': offer} if offer else {})})       # no offer, no key (an app has no windows)
         from .. import build_readiness as R
-        excluded = [(f'{R.display_name(k, lang)} עדיין לא זמין, ולכן ייבנה בלעדיו.' if lang == 'he' else
+        excluded = [(f'את {R.display_name(k, lang)} עדיין אי אפשר לבנות, ולכן האתר ייבנה בלעדיו.' if lang == 'he' else
                      f'{R.display_name(k, lang)} is not available yet, so it is built without it.')
                     for k in d.customer_exclusions(row.brief)]      # 77: said in the spec the customer approves
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
@@ -1623,7 +1675,8 @@ class ConversationSupervisor:
                                                      + list((gaps or {}).get('held_open') or ())))
         for name, value in ((gaps or {}).get('assumed_now') or {}).items():   # "don't know": the default, shown
             if not any(a['field'] == name for a in res.assumed):
-                res.assumed.append({'field': name, 'value': value, 'why': 'not known by the customer'})
+                res.assumed.append({'field': name, 'value': value, 'why': 'not known by the customer',
+                                    'source': (new_brief.fields.get(name) or {}).get('source', 'default')})
         if gap_q is not None:                    # asked now, so not also announced as "chosen for you" (the stored
             res.assumed = [a for a in res.assumed if a['field'] != gap_q.field]   # default stays until answered)
         held_open = set((gaps or {}).get('held_open') or ())   # held open: the catalog does not re-ask it either
@@ -1713,11 +1766,10 @@ class ConversationSupervisor:
         if res.corrected:
             parts.append(f'{T["corrected"]}: ' + '; '.join(_label(c['field'], c['new'], lang) for c in res.corrected[:4]) + '.')
         parts.extend(self._conflict_lines(res.conflicts, res.asked, T, lang, agent.enabled()))
-        short = [x for x in res.assumed if d.BY_ID.get(x['field']) and d.BY_ID[x['field']].kind == 'choice']
-        if short:
-            more = len(res.assumed) - len(short[:3])
-            parts.append(f'{T["assumed"]}:' + _lines(_label(x['field'], x['value'], lang) for x in short[:3])
-                         + (T['more'].format(n=more).lstrip() + '\n' if more > 0 else ''))
+        chosen_block = _chosen_block([x for x in res.assumed if d.BY_ID.get(x['field']) and d.BY_ID[x['field']].kind == 'choice'],
+                                     lang, T)
+        if chosen_block:
+            parts.append(chosen_block)
         unsure = bool(message and re.search(_UNSURE_RX, message.strip().lower(), re.I))
         # the conversation agent asks what the product is about before anything else, and never offers the approval
         # of a request that does not say it (rehearsal 44126201300: "אתר" alone reached the approval in three turns)
@@ -1781,7 +1833,10 @@ class ConversationSupervisor:
             return self._closing_turn(project_id, turn, row, limit, parts, lang, T)
         if (interp is not None and (interp.reply or '').strip()
                 and (any(a.get('type') == 'approve_spec' for a in turn.actions)
-                     or (turn.interpretation or {}).get('contract_asked'))):
+                     or (turn.interpretation or {}).get('contract_asked')
+                     # the owner, 2026-11-30: the model asked about allergens AND the gate asked "build without it?" in one
+                     # unnumbered message, so a bare "כן" answered neither. The blocking question is the only one asked.
+                     or any(q.id == 'unavailable' for q in turn.questions))):
             # one message never both asks and shows the summary. The summary comes when nothing is left to ask, so the
             # model's question goes and its other words stay (rehearsals 45702506669 / 45702519795: "...האם תרצו שנתחיל
             # להכין את הסיכום? שלב 1 מתוך 2 — ..." asked a question and showed the summary in one message)
@@ -1868,7 +1923,11 @@ class ConversationSupervisor:
             turn.reply = ((words or '') + ' ' + agent.COLOUR_QUESTION['he' if lang == 'he' else 'en']).strip()
             turn.asked_in_words = [agent.COLOUR_ID]
             return turn
-        if agent.enabled() and turn.questions and not res.conflicts and not card_limited:
+        # a sensitive value the customer has not confirmed is only a question to ask (its field is in `res.asked`); it is no
+        # reason to withhold the list. Only a check against a value already set ("you said X, now it sounds like Y") is
+        # said in its own sentence, and it stands alone (the owner, 2026-11-30: a bakery got two lead-ins, one question)
+        stands_alone = [c for c in res.conflicts if c['current'] is not None]
+        if agent.enabled() and turn.questions and not stands_alone and not card_limited:
             # the owner, 2026-11-30: everything still missing is asked in ONE numbered message -- never one question
             # now and "more such decisions in the Requirements screen" later. The customer answers in any form (read
             # at the top of this function); what is optional is chosen for them, and said.
@@ -1877,20 +1936,22 @@ class ConversationSupervisor:
             # left for the plan panel; its answer is read from the customer's reply in the chat
             picture = [q for q in self._contract_open(row) if q.id in d.PICTURE_QUESTIONS][:1] if row is not None else []
             more = more + [_ContractAsk(q) for q in picture]
-            if more:
+            if more or len(turn.questions) > 1:
                 order = {q.id: i for i, q in enumerate(d.QUESTIONS)}      # the catalog's own order: sign-in, then personal details
                 qs = sorted(d.one_question_per_field(list(turn.questions) + more), key=lambda q: order.get(q.id, 99))[:LIST_MAX]
-                chosen = [x for x in res.assumed if d.BY_ID.get(x['field']) and d.BY_ID[x['field']].kind == 'choice'][:3]
-                base = (_no_question(turn.reply.strip().replace(T['ask_one'], '').strip())
-                        if turn.reply.strip() not in (T['ask_one'].strip(), '') else '')
+                said = turn.reply
+                for leftover in (chosen_block.strip(), T['ask_one'], T['ask'] + ':', T['decide']):
+                    if leftover:
+                        said = said.replace(leftover, '')       # the list below says the questions, then what was chosen, once
+                said = re.sub(r'\s*\n\s*', '\n', said).strip()
+                base = _no_question(said) if said else ''
                 lines = [agent.numbered_list(qs, lang, T['list_intro'], T['list_help'])]
                 if {x.id for x in qs} & set(self._awaiting_ordered(project_id)):
                     # asked a moment ago and not answered: never the same message twice -- it says so, and asks again
                     n_asked = max(self._times_asked(project_id, x.id) for x in qs)
                     lines.insert(0, T[('not_caught', 'not_caught_more', 'not_caught_third')[max(n_asked - 1, 0) % 3]])
-                if chosen:
-                    lines.append(T['list_chosen'].format(what='; '.join(
-                        _label(x['field'], x['value'], lang) for x in chosen)))
+                if chosen_block:
+                    lines.append(chosen_block.strip())
                 if picture and self._times_contract_asked(project_id, picture[0].id):
                     # asked before and not answered in words the planner reads: said, as when it is asked alone
                     words = _PICTURE_NOTES[lang if lang in _PICTURE_NOTES else 'en']
@@ -2216,14 +2277,15 @@ class ConversationSupervisor:
         """The sentences that say what is being checked. A lead-in belongs to ITS question: the one for a field is said
         only when the question of that very field is asked in this turn, never glued onto another question (the owner,
         2026-11-30: the old lead-in about the access topic stood above the question about which items get images). A
-        yes/no field asks its own question, so a plain yes or no means what it says."""
+        yes/no field asks its own question, so a plain yes or no means what it says. A value not yet confirmed has NO
+        lead-in when the agent asks in words: "one question we must answer (about X)" announced a question per field, and
+        the reply asked one (a bakery, 2026-11-30). Only a card (agent off) gets one plain line, naming no category."""
         asked_fields = {q.field for q in asked}
         out = []
         for c in conflicts[:3]:
             if c['current'] is None:
-                if c['field'] in asked_fields:
-                    out.append(T['confirm_sensitive_words' if agent_on else 'confirm_sensitive'].format(
-                        field=_short(c['field'], lang)))
+                if c['field'] in asked_fields and not agent_on:
+                    out.append(T['confirm_sensitive'])
                 continue
             # the owner, 2026-11-23: one natural check, not "קודם נקבע ... לא שיניתי — מה נכון?"
             q_ = d.BY_ID.get(c['field'])

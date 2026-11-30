@@ -153,7 +153,7 @@ class TheOwnersConversationReplay(Chat):
         again = self.say('כן')                                              # names no option
         self.assertIn('access_scope', self.asked())
         self.assertNotEqual(again.reply, first.reply)
-        self.assertIn('לא הצלחתי להבין', again.reply)
+        self.assertIn('לא בטוח שהבנתי', again.reply)
 
     def test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show(self):
         self.replay()
@@ -643,8 +643,12 @@ class TheLeadInBelongsToItsQuestion(unittest.TestCase):
 
     def test_the_lead_in_is_said_only_over_its_own_question(self):
         c = [{'field': 'access_scope', 'current': None, 'proposed': 'internal_link'}]
-        self.assertEqual(len(self.lines(c, ['access_scope'])), 1)
-        self.assertEqual(self.lines(c, ['image_kind']), [])                  # the images question carries none
+        # 2026-11-30 (a bakery): in words, an unconfirmed value has no lead-in -- the question itself is what is read
+        self.assertEqual(self.lines(c, ['access_scope']), [])
+        card = S.ConversationSupervisor._conflict_lines(c, [d.BY_ID['access_scope']], self.T, 'he', False)
+        self.assertEqual(len(card), 1)                                       # a card has one plain line, no category
+        self.assertNotIn('(', card[0])
+        self.assertEqual(self.lines(c, ['image_kind']), [])
 
     def test_a_yes_no_field_asks_its_own_question(self):
         c = [{'field': 'personal_data', 'current': 'no', 'proposed': 'yes'}]

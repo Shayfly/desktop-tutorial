@@ -49,7 +49,7 @@ async function run(browser, lang, width, app, options = {}) {
     if (p.startsWith('/api/')) return j({});
     return route.fulfill({ status: 404, body: '' });
   });
-  await page.goto('http://platform.test/fixture');
+  await page.goto('http://platform.test/fixture#project=p1');   // sign-in opens no project (2026-11-29): the explicit link does
   await page.waitForFunction(() => typeof S === 'object' && S.signedIn && S.chat && S.arch);
   const out = { lang, width, problems: [], text: '', items: [], details: -1, block: '' };
   const bad = m => out.problems.push(m);
