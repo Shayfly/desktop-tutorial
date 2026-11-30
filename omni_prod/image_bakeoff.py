@@ -11,7 +11,12 @@ Rules that make the cost safe:
     that would take the total above the cap raises BudgetExceeded and ends the run non-zero. The cap can be lowered
     with --cap, never raised above HARD_CAP_USD;
   * the whole plan is priced before the first call and refused if it does not fit;
-  * every wait is bounded (POLL_LIMIT_S), every download is capped (MAX_IMAGE_BYTES) and only from the output hosts.
+  * every wait is bounded (POLL_LIMIT_S), every download is capped (MAX_IMAGE_BYTES) and only from the output hosts;
+  * the cap is TOTAL across runs (owner: US$2 in all): --prior-spend github reads the ledger.json of every earlier
+    `image-bakeoff-ledger` artifact through the Actions API and refuses to start if prior + plan passes the cap. If the
+    prior spend cannot be read (API error, expired artifact, bad file) the run is refused: fail closed;
+  * authenticated calls use an opener that refuses redirects, so a token can never follow a redirect to another host;
+  * the whole run stops starting new images after RUN_BUDGET_S, so the job timeout (workflow: 40 min) always holds.
 
     python -m omni_prod.image_bakeoff --out /out          # on the worker host (it holds REPLICATE_API_TOKEN)
 """
@@ -19,10 +24,13 @@ from __future__ import annotations
 
 import argparse
 import html
+import io
 import json
 import os
+import re
 import sys
 import time
+import zipfile
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -37,10 +45,28 @@ POLL_LIMIT_S = 180
 POLL_EVERY_S = 2
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
 HTTP_TIMEOUT_S = 90
+# Time budget (the workflow's timeout-minutes must cover all three, a test ties them together):
+RUN_BUDGET_S = 1200                                          # no new image starts after this
+PER_IMAGE_WORST_S = POLL_LIMIT_S + 3 * HTTP_TIMEOUT_S         # submit + last poll + download, after the poll limit
+PRIOR_FETCH_LIMIT_S = 300                                    # reading the earlier ledgers
+PRIOR_WORST_S = PRIOR_FETCH_LIMIT_S + HTTP_TIMEOUT_S
+GITHUB_API = 'https://api.github.com'
+LEDGER_ARTIFACT = 'image-bakeoff-ledger'
+MAX_ARTIFACT_PAGES = 5
+MAX_LEDGER_ZIP_BYTES = 1024 * 1024
+REDIRECTS = (301, 302, 303, 307, 308)
 
 
 class UnknownModel(ValueError):
     """A model that is not in MODELS: refused before any call."""
+
+
+class DuplicateModel(ValueError):
+    """The same model twice in --models: it would be called, and charged, twice."""
+
+
+class PriorSpendUnreadable(RuntimeError):
+    """The spend of earlier runs could not be read: the run is refused (fail closed)."""
 
 
 class BudgetExceeded(RuntimeError):
@@ -110,6 +136,9 @@ PROMPTS = (
 def plan(models, prompts=PROMPTS):
     """Every (model, prompt) pair the run will call, in order. Unknown models are refused here."""
     chosen = []
+    dupes = sorted({s for s in models if list(models).count(s) > 1})
+    if dupes:
+        raise DuplicateModel(f'duplicate model in the list: {", ".join(dupes)}')
     for slug in models:
         if slug not in MODELS:
             note = ABSENT.get(slug, 'not in the bake-off list')
@@ -125,10 +154,16 @@ def plan_cost(pairs) -> Decimal:
 class Ledger:
     """The running spend. charge() is called BEFORE the call and is never refunded: a failed call stays counted."""
 
-    def __init__(self, cap: Decimal = HARD_CAP_USD) -> None:
+    def __init__(self, cap: Decimal = HARD_CAP_USD, prior: Decimal = Decimal('0')) -> None:
         if cap <= 0 or cap > HARD_CAP_USD:
             raise ValueError(f'cap must be in (0, {HARD_CAP_USD}], got {cap}')
-        self.cap, self.spent = cap, Decimal('0')
+        if prior < 0:
+            raise ValueError(f'prior spend cannot be negative, got {prior}')
+        self.cap, self.prior, self.spent = cap, prior, prior    # spent counts the earlier runs too
+
+    @property
+    def run_spend(self) -> Decimal:
+        return self.spent - self.prior
 
     def charge(self, amount: Decimal, label: str) -> Decimal:
         if self.spent + amount > self.cap:
@@ -145,6 +180,24 @@ def _host_ok(url: str) -> bool:
     return host in OUTPUT_EXACT_HOSTS or any(host == h or host.endswith('.' + h) for h in OUTPUT_HOSTS)
 
 
+class _NoRedirect(request.HTTPRedirectHandler):
+    """Refuses every redirect: the 3xx surfaces as an HTTPError, so an Authorization header is never re-sent elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPEN = request.build_opener(_NoRedirect).open
+
+
+def _clean(text: str, secrets=()) -> str:
+    """Provider text on its way into a log line, a workflow command or the HTML: no secret, no newline, no '::'."""
+    for sec in secrets:
+        if sec:
+            text = text.replace(sec, '[redacted]')
+    return re.sub(r'::+', ' ', text.replace('\r', ' ').replace('\n', ' '))
+
+
 def _api(method: str, url: str, token: str, body: dict | None = None, prefer_wait: bool = False, urlopen=None) -> dict:
     if not url.startswith(API + '/'):
         raise RuntimeError('refusing a request outside api.replicate.com/v1')
@@ -153,10 +206,11 @@ def _api(method: str, url: str, token: str, body: dict | None = None, prefer_wai
         headers['Prefer'] = 'wait=60'
     req = request.Request(url, data=json.dumps(body).encode() if body is not None else None, headers=headers, method=method)
     try:
-        with (urlopen or request.urlopen)(req, timeout=HTTP_TIMEOUT_S) as resp:
+        with (urlopen or _OPEN)(req, timeout=HTTP_TIMEOUT_S) as resp:
             return json.loads(resp.read().decode('utf-8'))
     except error.HTTPError as exc:   # the body is Replicate's own error text, never our headers; cut it short
-        raise RuntimeError(f'HTTP {exc.code} from replicate: {exc.read(300).decode("utf-8", "replace")!r}') from None
+        text = _clean(exc.read(300).decode('utf-8', 'replace'), (token,))
+        raise RuntimeError(f'HTTP {exc.code} from replicate: {text!r}') from None
     except (error.URLError, TimeoutError, OSError) as exc:
         raise RuntimeError(f'network error: {type(exc).__name__}') from None
 
@@ -177,6 +231,23 @@ def _first_url(output) -> str:
     return output
 
 
+def _download(url: str, urlopen=None) -> bytes:
+    """GET an output image WITHOUT credentials. A redirect is followed (at most 3) only to another allow-listed https host."""
+    opener = urlopen or _OPEN
+    for _ in range(4):
+        try:
+            with opener(request.Request(url), timeout=HTTP_TIMEOUT_S) as resp:
+                return resp.read(MAX_IMAGE_BYTES + 1)
+        except error.HTTPError as exc:
+            where = exc.headers.get('Location') if exc.code in REDIRECTS and exc.headers else None
+            if not where:
+                raise RuntimeError(f'download failed: HTTP {exc.code}') from None
+            url = parse.urljoin(url, where)
+            if not _host_ok(url):
+                raise RuntimeError('redirect to a host that is not on the allow-list: ' + (parse.urlsplit(url).hostname or '?')) from None
+    raise RuntimeError('too many redirects')
+
+
 def run_one(model: Model, prompt: tuple, token: str, urlopen=None, sleep=time.sleep, clock=time.monotonic) -> dict:
     """One prediction: submit, wait (bounded), download. Returns the output bytes and the latency; raises on failure."""
     started = clock()
@@ -193,8 +264,7 @@ def run_one(model: Model, prompt: tuple, token: str, urlopen=None, sleep=time.sl
     url = _first_url(pred.get('output'))
     if not _host_ok(url):
         raise RuntimeError('output host is not on the allow-list: ' + (parse.urlsplit(url).hostname or '?'))
-    with (urlopen or request.urlopen)(request.Request(url), timeout=HTTP_TIMEOUT_S) as resp:
-        data = resp.read(MAX_IMAGE_BYTES + 1)
+    data = _download(url, urlopen)
     if len(data) > MAX_IMAGE_BYTES:
         raise RuntimeError('image larger than the cap')
     if not data:
@@ -237,21 +307,108 @@ def contact_sheet(rows: list[dict], models: list[Model], spent: Decimal, cap: De
     return ''.join(out)
 
 
-def run(models: list[str], out_dir: Path, cap: Decimal, token: str, urlopen=None, sleep=time.sleep) -> int:
-    pairs = plan(models)                      # unknown model: raises before anything is called
-    ledger = Ledger(cap)
+def _gh_get(url: str, token: str, urlopen=None) -> bytes:
+    """GET on api.github.com with the token; a redirect (the artifact download) is followed ONCE, without the token."""
+    if not url.startswith(GITHUB_API + '/'):
+        raise PriorSpendUnreadable('refusing a request outside api.github.com')
+    opener = urlopen or _OPEN
+    headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+               'X-GitHub-Api-Version': '2022-11-28'}
+    try:
+        with opener(request.Request(url, headers=headers), timeout=HTTP_TIMEOUT_S) as resp:
+            return resp.read(MAX_LEDGER_ZIP_BYTES + 1)
+    except error.HTTPError as exc:
+        where = exc.headers.get('Location') if exc.code in REDIRECTS and exc.headers else None
+        if not where:
+            raise PriorSpendUnreadable(f'GitHub answered HTTP {exc.code}') from None
+    target = parse.urljoin(url, where)
+    if parse.urlsplit(target).scheme != 'https':
+        raise PriorSpendUnreadable('the artifact redirect is not https')
+    with opener(request.Request(target), timeout=HTTP_TIMEOUT_S) as resp:     # no Authorization: another host
+        return resp.read(MAX_LEDGER_ZIP_BYTES + 1)
+
+
+def _ledger_from_zip(raw: bytes) -> Decimal:
+    if len(raw) > MAX_LEDGER_ZIP_BYTES:
+        raise PriorSpendUnreadable('a ledger artifact is larger than expected')
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        if 'ledger.json' not in z.namelist():
+            raise PriorSpendUnreadable('a ledger artifact has no ledger.json')
+        data = json.loads(z.read('ledger.json')[:65536].decode('utf-8'))
+    amount = Decimal(str(data['run_spend_usd']))
+    if not amount.is_finite() or amount < 0:
+        raise PriorSpendUnreadable(f'a ledger holds an impossible spend: {amount}')
+    return amount
+
+
+def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic) -> Decimal:
+    """The sum of run_spend_usd over every earlier `image-bakeoff-ledger` artifact of this repository. Any failure to
+    read it, an expired artifact included, raises PriorSpendUnreadable: the run is then refused."""
+    if not re.fullmatch(r'[\w.-]+/[\w.-]+', repo or ''):
+        raise PriorSpendUnreadable('GITHUB_REPOSITORY is missing or malformed')
+    if not token:
+        raise PriorSpendUnreadable('GITHUB_TOKEN is not set')
+    started, total, seen, count = clock(), Decimal('0'), 0, 0
+    try:
+        for page in range(1, MAX_ARTIFACT_PAGES + 1):
+            if clock() - started > PRIOR_FETCH_LIMIT_S:
+                raise PriorSpendUnreadable('reading the earlier ledgers took too long')
+            listing = json.loads(_gh_get(f'{GITHUB_API}/repos/{repo}/actions/artifacts?name={LEDGER_ARTIFACT}'
+                                         f'&per_page=100&page={page}', token, urlopen).decode('utf-8'))
+            count = int(listing['total_count'])
+            arts = listing['artifacts']
+            for art in arts:
+                if art['name'] != LEDGER_ARTIFACT:
+                    raise PriorSpendUnreadable('the artifact listing holds another name')
+                if art['expired']:
+                    raise PriorSpendUnreadable(f'ledger artifact {art["id"]} has expired: the earlier spend is unknown')
+                if clock() - started > PRIOR_FETCH_LIMIT_S:
+                    raise PriorSpendUnreadable('reading the earlier ledgers took too long')
+                total += _ledger_from_zip(_gh_get(str(art['archive_download_url']), token, urlopen))
+                seen += 1
+            if not arts or seen >= count:
+                break
+    except PriorSpendUnreadable:
+        raise
+    except Exception as exc:   # noqa: BLE001 - every other failure is the same answer: unreadable, refuse
+        raise PriorSpendUnreadable(f'could not read the earlier spend: {type(exc).__name__}') from None
+    if seen < count:
+        raise PriorSpendUnreadable(f'read {seen} of {count} ledger artifacts')
+    return total
+
+
+def _flush(out_dir: Path, ledger: Ledger, rows: list[dict], models: list[Model]) -> None:
+    """Written after every charge and every image, so a crash or a timeout leaves the true spend in the artifact."""
+    (out_dir / 'results.json').write_text(json.dumps(
+        {'cap_usd': str(ledger.cap), 'prior_spend_usd': str(ledger.prior), 'spent_usd': str(ledger.run_spend),
+         'total_usd': str(ledger.spent), 'absent': ABSENT, 'rows': rows}, indent=1, ensure_ascii=False), encoding='utf-8')
+    (out_dir / 'ledger.json').write_text(json.dumps({'run_spend_usd': str(ledger.run_spend)}), encoding='utf-8')
+    (out_dir / 'index.html').write_text(contact_sheet(rows, models, ledger.spent, ledger.cap), encoding='utf-8')
+
+
+def run(models: list[str], out_dir: Path, cap: Decimal, token: str, prior: Decimal, urlopen=None, sleep=time.sleep,
+        clock=time.monotonic) -> int:
+    pairs = plan(models)                      # unknown or duplicate model: raises before anything is called
+    ledger = Ledger(cap, prior)
     total = plan_cost(pairs)
-    if total > ledger.cap:
-        raise BudgetExceeded(f'the plan costs {total}, over the cap {ledger.cap}; nothing was called')
-    print(f'::notice title=bakeoff plan::{len(pairs)} images, planned US${total}, cap US${ledger.cap}')
+    if ledger.prior + total > ledger.cap:
+        raise BudgetExceeded(f'earlier runs {ledger.prior} + this plan {total} is over the cap {ledger.cap}; nothing was called')
+    print(f'::notice title=bakeoff plan::{len(pairs)} images, planned US${total}, earlier runs US${ledger.prior}, cap US${ledger.cap}')
     for slug, why in ABSENT.items():
         print(f'::notice title=bakeoff {slug}::{why}')
     (out_dir / 'images').mkdir(parents=True, exist_ok=True)
-    rows, failed, stopped = [], 0, False
+    done = [MODELS[s] for s in models]
+    rows, failed, stopped, t0 = [], 0, False, clock()
+    _flush(out_dir, ledger, rows, done)
     for model, prompt in pairs:
         label = f'{model.slug} {prompt[0]}'
         row = {'model': model.slug, 'prompt': prompt[0], 'price_usd': str(model.price_usd), 'price_quote': model.price_quote,
                'price_source': model.price_source, 'license': model.license}
+        if clock() - t0 > RUN_BUDGET_S:
+            row.update(status='not run: time stop', error=f'the run budget of {RUN_BUDGET_S}s is used up')
+            rows.append(row); stopped = True
+            print(f'::error title=bakeoff time stop::{RUN_BUDGET_S}s used up before {label}')
+            break
         try:
             ledger.charge(model.price_usd, label)
         except BudgetExceeded as exc:
@@ -259,40 +416,48 @@ def run(models: list[str], out_dir: Path, cap: Decimal, token: str, urlopen=None
             rows.append(row); stopped = True
             print(f'::error title=bakeoff budget stop::{exc}')
             break
+        _flush(out_dir, ledger, rows + [dict(row, status='in flight')], done)     # the charge is on disk before the call
         try:
-            res = run_one(model, prompt, token, urlopen=urlopen, sleep=sleep)
+            res = run_one(model, prompt, token, urlopen=urlopen, sleep=sleep, clock=clock)
             name = f'images/{model.slug.replace("/", "__")}__{prompt[0]}.{res["ext"]}'
             (out_dir / name).write_bytes(res['bytes'])
             row.update(status='ok', file=name, latency_s=res['latency_s'], predict_time_s=res['predict_time_s'],
                        prediction_id=res['prediction_id'])
-            print(f'::notice title=bakeoff {label}::ok {res["latency_s"]}s file={name} spent=US${ledger.spent}')
+            print(f'::notice title=bakeoff {label}::ok {res["latency_s"]}s file={name} spent=US${ledger.run_spend}')
         except Exception as exc:   # one image failing is a result, not the end; the exit code reports it
             failed += 1
-            row.update(status='failed', error=str(exc)[:200])
-            print(f'::error title=bakeoff {label}::failed {str(exc)[:200]} spent=US${ledger.spent}')
+            msg = _clean(str(exc), (token,))[:200]
+            row.update(status='failed', error=msg)
+            print(f'::error title=bakeoff {label}::failed {msg} spent=US${ledger.run_spend}')
         rows.append(row)
-    done = [MODELS[s] for s in models]
-    (out_dir / 'results.json').write_text(json.dumps({'cap_usd': str(ledger.cap), 'spent_usd': str(ledger.spent),
-                                                      'absent': ABSENT, 'rows': rows}, indent=1, ensure_ascii=False), encoding='utf-8')
-    (out_dir / 'index.html').write_text(contact_sheet(rows, done, ledger.spent, ledger.cap), encoding='utf-8')
-    print(f'::notice title=bakeoff spend::US${ledger.spent} of US${ledger.cap}; {len(rows) - failed} ok, {failed} failed')
+        _flush(out_dir, ledger, rows, done)
+    _flush(out_dir, ledger, rows, done)
+    print(f'::notice title=bakeoff spend::this run US${ledger.run_spend}, all runs US${ledger.spent} of US${ledger.cap}; '
+          f'{len([r for r in rows if r["status"] == "ok"])} ok, {failed} failed')
     return 1 if (failed or stopped) else 0
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--out', required=True, help='directory for images/, results.json and index.html')
-    ap.add_argument('--models', default=','.join(MODELS), help='comma list; an unknown name is an error')
-    ap.add_argument('--cap', default=str(HARD_CAP_USD), help=f'US$ cap, at most {HARD_CAP_USD}')
+    ap.add_argument('--out', required=True, help='directory for images/, results.json, ledger.json and index.html')
+    ap.add_argument('--models', default=','.join(MODELS), help='comma list; an unknown or repeated name is an error')
+    ap.add_argument('--cap', default=str(HARD_CAP_USD), help=f'US$ cap over ALL runs, at most {HARD_CAP_USD}')
+    ap.add_argument('--prior-spend', required=True,
+                    help='"github": read every earlier ledger artifact (GITHUB_REPOSITORY, GITHUB_TOKEN); or a US$ amount')
     args = ap.parse_args(argv)
     token = os.environ.get('REPLICATE_API_TOKEN', '').strip()
+    gh_token = os.environ.get('GITHUB_TOKEN', '').strip()
     if not token:
         print('::error title=bakeoff::REPLICATE_API_TOKEN is not set (no key was requested or printed)')
         return 2
     try:
-        return run([s.strip() for s in args.models.split(',') if s.strip()], Path(args.out), Decimal(args.cap), token)
-    except (UnknownModel, BudgetExceeded, ValueError, ArithmeticError) as exc:
-        print(f'::error title=bakeoff refused::{exc}')
+        if args.prior_spend == 'github':
+            prior = prior_spend(os.environ.get('GITHUB_REPOSITORY', ''), gh_token)
+        else:
+            prior = Decimal(args.prior_spend)
+        return run([s.strip() for s in args.models.split(',') if s.strip()], Path(args.out), Decimal(args.cap), token, prior)
+    except (UnknownModel, DuplicateModel, BudgetExceeded, PriorSpendUnreadable, ValueError, ArithmeticError) as exc:
+        print(f'::error title=bakeoff refused::{_clean(str(exc), (token, gh_token))}')
         return 2
 
 

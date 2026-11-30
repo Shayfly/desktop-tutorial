@@ -8,46 +8,469 @@
    "id": "NC1",
    "what": "The ledger lets a call through that would cross the cap.",
    "mutations": [
-    {"file": "omni_prod/image_bakeoff.py", "old": "if self.spent + amount > self.cap:", "new": "if False:"}
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if self.spent + amount > self.cap:",
+     "new": "if False:"
+    }
    ],
-   "targets": ["tests/test_image_bakeoff.py"],
-   "expect_failed": ["test_ledger_stops_the_call_that_would_cross_the_cap", "test_mid_run_stop_when_a_failure_keeps_its_charge"]
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_ledger_allows_a_charge_that_lands_exactly_on_the_cap",
+    "test_ledger_stops_the_call_that_would_cross_the_cap",
+    "test_mid_run_stop_when_a_failure_keeps_its_charge"
+   ]
   },
   {
    "id": "NC2",
    "what": "An unknown model is not refused (it is skipped instead).",
    "mutations": [
-    {"file": "omni_prod/image_bakeoff.py", "old": "        if slug not in MODELS:\n", "new": "        if False:\n"}
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "        if slug not in MODELS:\n",
+     "new": "        if False:\n"
+    }
    ],
-   "targets": ["tests/test_image_bakeoff.py"],
-   "expect_failed": ["test_unknown_model_refused_before_any_call", "test_imagen_is_named_as_not_tested_not_guessed"]
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_unknown_model_refused_before_any_call",
+    "test_imagen_is_named_as_not_tested_not_guessed"
+   ]
   },
   {
    "id": "NC3",
    "what": "The cap can be raised above the hard stop.",
    "mutations": [
-    {"file": "omni_prod/image_bakeoff.py", "old": "if cap <= 0 or cap > HARD_CAP_USD:", "new": "if cap <= 0:"}
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if cap <= 0 or cap > HARD_CAP_USD:",
+     "new": "if cap <= 0:"
+    }
    ],
-   "targets": ["tests/test_image_bakeoff.py"],
-   "expect_failed": ["test_cap_cannot_be_raised_above_the_hard_stop"]
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_cap_cannot_be_raised_above_the_hard_stop"
+   ]
   },
   {
    "id": "NC4",
    "what": "A failed call is refunded, so failures are not counted in the spend.",
    "mutations": [
-    {"file": "omni_prod/image_bakeoff.py", "old": "            failed += 1\n", "new": "            failed += 1\n            ledger.spent -= model.price_usd\n"}
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "            failed += 1\n",
+     "new": "            failed += 1\n            ledger.spent -= model.price_usd\n"
+    }
    ],
-   "targets": ["tests/test_image_bakeoff.py"],
-   "expect_failed": ["test_failed_call_stays_charged_and_exit_is_red"]
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_failed_call_stays_charged_and_exit_is_red"
+   ]
   },
   {
    "id": "NC5",
    "what": "The whole-plan price check before the first call is removed.",
    "mutations": [
-    {"file": "omni_prod/image_bakeoff.py", "old": "    if total > ledger.cap:\n", "new": "    if False:\n"}
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if ledger.prior + total > ledger.cap:\n",
+     "new": "    if False:\n"
+    }
    ],
-   "targets": ["tests/test_image_bakeoff.py"],
-   "expect_failed": ["test_run_stops_mid_run_and_the_next_call_is_never_made"]
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_plan_over_the_cap_is_refused_before_any_call",
+    "test_prior_spend_counts_against_the_cap"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "num_outputs asks for more than one image.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "(('num_outputs', 1), ('go_fast', True))",
+     "new": "(('num_outputs', 4), ('go_fast', True))"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_every_request_asks_for_exactly_one_image"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "run_one downloads without checking the output host.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if not _host_ok(url):\n        raise RuntimeError('output host",
+     "new": "    if False:\n        raise RuntimeError('output host"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_run_one_checks_the_output_host_before_downloading"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "The polling limit is gone (a prediction that never ends is polled forever).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "        if clock() - started > POLL_LIMIT_S:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_polling_is_bounded_when_the_prediction_never_finishes"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "The image size cap is not enforced.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if len(data) > MAX_IMAGE_BYTES:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_image_size_cap_is_enforced_and_the_read_is_bounded"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "The image read is unbounded.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "return resp.read(MAX_IMAGE_BYTES + 1)\n        except error.HTTPError as exc:\n            where = exc.headers.get('Location') if exc.code in REDIRECTS and exc.headers else None\n            if not where:\n                raise RuntimeError(f'download",
+     "new": "return resp.read()\n        except error.HTTPError as exc:\n            where = exc.headers.get('Location') if exc.code in REDIRECTS and exc.headers else None\n            if not where:\n                raise RuntimeError(f'download"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_image_size_cap_is_enforced_and_the_read_is_bounded"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "The provider's HTTP error text goes through uncleaned (token, newline, '::').",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "text = _clean(exc.read(300).decode('utf-8', 'replace'), (token,))",
+     "new": "text = exc.read(300).decode('utf-8', 'replace')"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_http_error_leaks_no_headers_no_token_no_newline"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "A failure notice is written without scrubbing the token.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "msg = _clean(str(exc), (token,))[:200]",
+     "new": "msg = str(exc)[:200]"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_token_inside_any_other_failure_is_scrubbed_from_every_output"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "The error text is put into the contact sheet unescaped.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "{e(r[\"status\"])}: {e(r.get(\"error\", \"\"))}",
+     "new": "{e(r[\"status\"])}: {r.get(\"error\", \"\")}"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_error_text_is_escaped_in_the_contact_sheet"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "The ledger refuses a charge that lands exactly on the cap.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if self.spent + amount > self.cap:",
+     "new": "if self.spent + amount >= self.cap:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_costs_exactly_the_cap_runs",
+    "test_ledger_allows_a_charge_that_lands_exactly_on_the_cap",
+    "test_prior_spend_counts_against_the_cap"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "The whole-plan check refuses a plan that costs exactly the room left.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if ledger.prior + total > ledger.cap:",
+     "new": "if ledger.prior + total >= ledger.cap:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_costs_exactly_the_cap_runs",
+    "test_mid_run_stop_when_a_failure_keeps_its_charge",
+    "test_prior_spend_counts_against_the_cap"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "A typed price no longer matches its quoted text.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "'Turbo: fastest and cheapest at $0.03/image'",
+     "new": "'Turbo: fastest and cheapest at $0.04/image'"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_each_typed_price_is_tied_to_its_quoted_text"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "Authenticated calls follow redirects again.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "_OPEN = request.build_opener(_NoRedirect).open",
+     "new": "_OPEN = request.build_opener().open"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_authenticated_calls_use_an_opener_that_refuses_redirects"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "An image redirect to a host outside the allow-list is followed.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "            if not _host_ok(url):\n                raise RuntimeError('redirect",
+     "new": "            if False:\n                raise RuntimeError('redirect"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_image_redirect_to_another_host_is_refused_and_carries_no_token"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "The GitHub token is sent to the artifact blob host.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "with opener(request.Request(target), timeout=HTTP_TIMEOUT_S) as resp:",
+     "new": "with opener(request.Request(target, headers=headers), timeout=HTTP_TIMEOUT_S) as resp:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_prior_spend_sums_every_earlier_ledger_and_never_sends_the_token_to_the_blob_host"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "An expired ledger artifact is skipped instead of refusing the run.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if art['expired']:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_prior_spend_fails_closed"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "A ledger listing that was not read in full is accepted.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if seen < count:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_prior_spend_fails_closed"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "Duplicate models are accepted.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if dupes:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_duplicate_models_are_refused",
+    "test_main_rejects_duplicate_models"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "The charge is not written to disk before the call.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "        _flush(out_dir, ledger, rows + [dict(row, status='in flight')], done)",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_results_are_written_after_every_charge_and_image"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "The run keeps starting images after the time budget.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if clock() - t0 > RUN_BUDGET_S:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_run_stops_starting_images_after_the_time_budget"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "The earlier runs' spend is dropped from the ledger.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "self.cap, self.prior, self.spent = cap, prior, prior",
+     "new": "self.cap, self.prior, self.spent = cap, prior, Decimal('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_prior_spend_counts_against_the_cap"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "An unreadable prior spend crashes instead of refusing.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "BudgetExceeded, PriorSpendUnreadable, ValueError",
+     "new": "BudgetExceeded, ValueError"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_main_refuses_when_the_prior_spend_cannot_be_read"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "Newlines survive in provider text.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "text.replace('\\r', ' ').replace('\\n', ' ')",
+     "new": "text"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_provider_text_is_cleaned_for_workflow_commands"
+   ]
   }
  ]
 }
