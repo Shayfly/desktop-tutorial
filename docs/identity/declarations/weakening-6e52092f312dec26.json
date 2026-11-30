@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_logo_picker.py",
+ "line_sha256": "9ce295fff473b3177eeddf4c0ed1f560ff0da4dea4933c6a2365847c7ae3f947",
+ "count": 1,
+ "reason": "TheRoutes calls investor_app, which imports fastapi; an image without it still runs the rest of the file (the sketches, the choice, the build). The class is skipped, reported, only where fastapi is absent; no negative control is needed for the skip itself, and controls NC10, NC11 and NC12 target these route tests in the job that has fastapi.",
+ "pr": "claude/wire-logo-photos (no PR yet; bundled)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. The class that calls the real investor_app routes skips only where fastapi is absent (the same pattern the owner's merged tests/test_unsplash_picker.py declares); the required test job and the browser job install fastapi, so the routes run there, and tests/logo_photos_browser.cjs serves the real app in CI."
+}
