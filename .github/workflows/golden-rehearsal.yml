@@ -110,8 +110,12 @@ jobs:
             # איתך"), the way postdeploy-checks.yml runs its paid stage: the worker image, its .env, the production database
             # and queue; the running worker picks the build up. The token is issued inside the container by
             # nightly_selftest.owner_token (owner account only, an hour at most) and is never in this log: only the
-            # NIGHTLY_BUILD payload and annotation lines pass the filter. OMNI_FOUNDER_NO_BUILD_LIMIT=0 applies the per-build cap to this
-            # one process (stricter for the owner's account, never an exemption added to any account).
+            # NIGHTLY_BUILD payload and annotation lines pass the filter. OMNI_FOUNDER_NO_BUILD_LIMIT=0 is set on THIS container's API only:
+            # admission then quotes the build at the $2 per-build cap and writes no `founder_no_build_limit` marker into the
+            # quote. The long-running worker keeps its own flag on, so the worker follows the quote
+            # (worker_tasks.quote_owner_unlimited: flag AND marker): the $2 budget, the quoted capability ceiling and the
+            # worker's own call limit apply to this build, not the 25 and 400 of the owner's safety bounds. Stricter for the
+            # owner's account, never an exemption added to any account.
             timeout "$BUILD_TIMEOUT_SECONDS" docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e OMNI_FOUNDER_NO_BUILD_LIMIT=0 \
               --name "selftest-${GITHUB_RUN_ID}-$i" -e SELFTEST_REQUEST="$(cat "$STATE/$i.request")" -e SELFTEST_ANSWERS="$(cat "$STATE/$i.answers")" \
               "$IMG" python -m omni_prod.nightly_selftest platform-build --kind "$kind" 2>&1 \

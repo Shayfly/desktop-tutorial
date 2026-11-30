@@ -115,6 +115,7 @@ class BudgetBindingTests(unittest.TestCase):
         from omni_prod.pricing import FOUNDER_SAFETY_BUILD_USD, FOUNDER_SAFETY_CALLS_PER_BUILD
         req = {"user_id": "usr_GCWlMxENgr9vpwph", "economics_quote": {"components": {
             "llm_maximum_usd": "25", "cost_class": "heavy", "founder_test": True}}}
+        req["economics_quote"]["components"]["founder_no_build_limit"] = True   # what the admission writes with the flag on
         gw = _gw("0.5")
         ev = bind_model_budget_to_reservation(gw, req)
         self.assertEqual(ev["effective_budget_usd"], "25")

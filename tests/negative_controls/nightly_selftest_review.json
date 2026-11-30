@@ -1,0 +1,58 @@
+{
+  "pr": "nightly-selftest-review",
+  "sha256": [
+    ".github/workflows/golden-rehearsal.yml",
+    "omni_prod/nightly_selftest.py",
+    "omni_prod/worker_tasks.py",
+    "tests/test_nightly_selftest_review.py"
+  ],
+  "controls": [
+    {
+      "id": "R2a",
+      "what": "the worker follows its own environment flag only: a $2 quote admitted with the flag at 0 gets the safety bounds on the worker (call limit 400)",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "    return enabled and components.get('founder_no_build_limit') is True",
+          "new": "    return enabled  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_review.py"],
+      "expect_failed": [
+        "test_a_quote_admitted_with_the_flag_at_zero_stays_limited_on_a_worker_whose_flag_is_on"
+      ]
+    },
+    {
+      "id": "R2b",
+      "what": "the capability ceiling is lifted to the safety bound whatever the quote says",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "    if components.get('founder_test') and quote_owner_unlimited(request):",
+          "new": "    if components.get('founder_test'):  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_review.py"],
+      "expect_failed": [
+        "test_a_quote_admitted_with_the_flag_at_zero_stays_limited_on_a_worker_whose_flag_is_on",
+        "test_the_marker_alone_grants_nothing_to_another_account",
+        "test_the_worker_flag_at_zero_still_limits_a_marked_quote"
+      ]
+    },
+    {
+      "id": "R2c",
+      "what": "the workflow no longer sets OMNI_FOUNDER_NO_BUILD_LIMIT=0 on the build container",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": " -e OMNI_FOUNDER_NO_BUILD_LIMIT=0 \\\n",
+          "new": " \\\n"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_review.py"],
+      "expect_failed": [
+        "test_the_workflow_sets_the_flag_to_zero_on_the_build_container_and_says_what_it_does"
+      ]
+    }
+  ]
+}
