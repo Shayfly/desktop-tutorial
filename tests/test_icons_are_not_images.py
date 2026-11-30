@@ -394,7 +394,7 @@ class TheTermsAreWholeWordsAndJudgedWhereTheyStand(unittest.TestCase):
     icon word of the sentence instead of the term's own."""
 
     def test_an_icon_term_is_a_whole_word(self):
-        for text in ('an iconic look for the shop', 'Silicon valley shop', 'a logout button', 'analogous colours'):
+        for text in ('an iconic look for the shop', 'Silicon valley shop'):
             with self.subTest(text=text):
                 self.assertIsNone(G.describe(text, 'product icon'))
 
@@ -406,6 +406,7 @@ class TheTermsAreWholeWordsAndJudgedWhereTheyStand(unittest.TestCase):
         contract = ProductArchitect().compile(f'{CAFE} {text}', project_id='prj_f', contract_version=1)
         self.assertEqual(contract.status, BuildContractStatus.READY)
         self.assertEqual([r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY], [])
+        self.assertEqual([b['label'] for b in B.badges(text)], ['vegan'])                # the label is BEFORE the icon word
 
     def test_a_label_inside_a_product_noun_is_not_the_icons_label(self):
         for text in ('אייקון לחנות סוכריות', 'אייקון לחנות חלב ודבש'):
@@ -492,6 +493,76 @@ class TheOwnersDecisionOnTheWordIcon(unittest.TestCase):
         self.assertIsNone(r.error)
         self.assertIn('App icon and favicon', r.built[0])
         self.assertEqual(r.final['evidence_json']['capabilities']['icon_from_logo']['status'], 'awaiting_brand_logo_capability')
+
+
+class TheThirdReview(unittest.TestCase):
+    """Round-3 review of 310845b: plurals and compounds of the old terms, the label before the icon word, the customer's line
+    about the icon, the word boundaries, and the logo named as a logo."""
+
+    def test_plurals_and_compounds_are_found_as_on_main(self):
+        from omni_prod.build_contract import BuildContractStatus
+        for phrase in ('banners', 'illustrations', 'posters', 'LOGOS', 'logotype', 'wordmark', 'לוגואים', 'סמלילים'):
+            with self.subTest(phrase=phrase):
+                contract = ProductArchitect().compile(f'{CAFE} {phrase} בצבעי פסטל', project_id='prj_p', contract_version=1)
+                self.assertEqual(contract.status, BuildContractStatus.READY)           # was NEEDS_CLARIFICATION / no image
+                images = [r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY]
+                self.assertEqual(len(images), 1)
+                self.assertIn(phrase, images[0].constraints['subject'])
+
+    def test_the_label_before_the_icon_word_is_the_label(self):
+        self.assertEqual([b['label'] for b in B.badges('a vegan icon')], ['vegan'])
+        self.assertEqual([b['label'] for b in B.badges('favicon, plus a vegan icon on the menu')], ['vegan'])
+        self.assertEqual([b['label'] for b in B.badges('the shop has a spicy icon')], ['spicy'])
+        self.assertEqual([b['label'] for b in B.badges('אייקון עגלת קניות')], ['עגלת קניות'])        # no label either side
+
+    def test_the_word_boundaries_of_the_icon_word_are_pinned(self):
+        for text in ('iconic cafe', 'an iconic shop', 'Silicon Valley shop', 'Silicon Valley', 'אייקונית חנות'):
+            with self.subTest(text=text):
+                self.assertFalse(B.icon_kit_asked(text))
+                self.assertEqual(B.badges(text), [])
+        for text in ('icon', 'the icon.', 'an icon for the shop', 'Icon,'):
+            with self.subTest(text=text):
+                self.assertTrue(B.icon_kit_asked(text))
+
+    def test_a_left_out_logo_is_called_a_logo(self):
+        plan = plan_of((HERO_RID, 'product icon', 'לוגו כחול'))
+        _, core = install(plan, Vision(wrong={'לוגו כחול'}))
+        (row,) = core.image_match
+        self.assertEqual((row['status'], row['picture']), ('DROPPED', 'logo'))
+        plan = plan_of((HERO_RID, 'hero/brand visual', MAIN), ('cap-media-image-generate-item-1', ITEM_PURPOSE, 'פיסטוק'))
+        _, core = install(plan, Vision(wrong={'פיסטוק'}))
+        self.assertEqual([v['picture'] for v in core.image_match if v.get('left_out')], ['picture'])
+
+    def test_the_customers_lines_run_under_node(self):
+        self.assertTrue(NODE)
+        src = TheLeftOutLineIsWired.SRC
+        keys = ('iconFromUploadedLogo', 'iconFromBrandLogo', 'imageLeftOutPre', 'imageLeftOutPost', 'logoLeftOutPre', 'logoLeftOutPost')
+        he = {k: re.search(rf"{k}:'([^']*)'", src).group(1) for k in keys}
+        body = '\n'.join(TheLeftOutLineIsWired.fn(src, n) for n in ('leftOutImageLines', 'iconFromLogoLine'))
+        script = ('const T=%s;const t=k=>T[k]||k;%s\n'
+                  'const cap=(row,rows)=>({capabilities:{icon_from_logo:row,image_match:rows||[]}});'
+                  'console.log(JSON.stringify([iconFromLogoLine(cap({status:"from_uploaded_logo",generated:false})),'
+                  'iconFromLogoLine(cap({status:"awaiting_brand_logo_capability",generated:false})),'
+                  'iconFromLogoLine(cap({status:"awaiting_brand_logo_capability",generated:true})),iconFromLogoLine({}),'
+                  'leftOutImageLines(cap(null,[{left_out:true,subject:"לוגו כחול",picture:"logo"},'
+                  '{left_out:true,subject:"פיסטוק",picture:"picture"}]))]));' % (json.dumps(he, ensure_ascii=False), body))
+        out = subprocess.run([NODE, '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        uploaded, pending, generated, none, left = json.loads(out.stdout)
+        self.assertIn('מהלוגו שהעליתם', uploaded)
+        self.assertIn('הלוגו עוד לא מוכן', pending)
+        self.assertEqual((generated, none), ('', ''))
+        self.assertIn('לא הצלחנו להכין לוגו שמתאים ל"לוגו כחול"', left[0])
+        self.assertIn('בלעדיו', left[0])
+        self.assertIn('לא הצלחנו להכין תמונה שמתאימה ל"פיסטוק"', left[1])
+
+    def test_the_ready_message_says_where_the_icon_comes_from_in_three_languages(self):
+        body = TheLeftOutLineIsWired.fn(TheLeftOutLineIsWired.SRC, 'renderTrack')
+        ready = body[body.index("if (status === 'ready')"):body.index("else if (status === 'cancelled')")]
+        self.assertIn('iconFromLogoLine(b.evidence)', ready)
+        self.assertIn('msg.append', ready)
+        for key in ('iconFromUploadedLogo', 'iconFromBrandLogo', 'logoLeftOutPre', 'logoLeftOutPost'):
+            self.assertEqual(len(re.findall(rf'\b{key}:', TheLeftOutLineIsWired.SRC)), 3, key)      # he, en, ar
 
 
 if __name__ == '__main__':

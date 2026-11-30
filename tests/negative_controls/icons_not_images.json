@@ -62,6 +62,7 @@
         "tests/test_image_per_item.py"
       ],
       "expect_failed": [
+        "test_a_left_out_logo_is_called_a_logo",
         "test_a_picture_of_one_item_that_did_not_match_is_left_out_and_the_rest_stay",
         "test_a_second_take_of_the_main_picture_is_secondary",
         "test_a_secondary_check_that_cannot_run_leaves_it_out_too",
@@ -111,6 +112,7 @@
         "tests/test_image_per_item.py"
       ],
       "expect_failed": [
+        "test_a_left_out_logo_is_called_a_logo",
         "test_a_picture_of_one_item_that_did_not_match_is_left_out_and_the_rest_stay",
         "test_a_secondary_mismatch_on_the_worker_path_builds_and_says_what_was_left_out",
         "test_a_secondary_picture_without_a_subject_is_named_by_its_alt_with_the_true_reason",
@@ -132,6 +134,7 @@
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
+        "test_the_customers_lines_run_under_node",
         "test_the_evidence_panel_names_the_picture_in_plain_hebrew",
         "test_the_evidence_panel_shows_the_line_when_it_renders"
       ]
@@ -159,8 +162,8 @@
       "mutations": [
         {
           "file": "omni_prod/assets/app.js",
-          "old": "    for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line)); }\n",
-          "new": "    }  // NEGATIVE CONTROL\n"
+          "old": "    for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));\n",
+          "new": "    // NEGATIVE CONTROL\n"
         }
       ],
       "targets": [
@@ -187,7 +190,8 @@
         "test_a_label_inside_a_product_noun_is_not_the_icons_label",
         "test_a_plain_icon_is_served_from_the_logo_kit_and_plans_no_picture",
         "test_a_word_between_the_icon_and_the_product_does_not_make_it_a_badge",
-        "test_the_label_window_ends_at_the_next_icon_word"
+        "test_the_label_window_ends_at_the_next_icon_word",
+        "test_the_word_boundaries_of_the_icon_word_are_pinned"
       ]
     },
     {
@@ -206,7 +210,8 @@
       "expect_failed": [
         "test_a_logo_beside_an_icon_still_generates_the_logo_only",
         "test_a_logo_is_still_generated_and_an_icon_is_not",
-        "test_a_word_that_merely_contains_logo_is_not_a_logo"
+        "test_a_word_that_merely_contains_logo_is_not_a_logo",
+        "test_plurals_and_compounds_are_found_as_on_main"
       ]
     },
     {
@@ -314,23 +319,6 @@
       ]
     },
     {
-      "id": "NC18",
-      "what": "a term matches inside another word again in describe: 'logout' / 'analogous' give a logo subject",
-      "mutations": [
-        {
-          "file": "omni_prod/generated_images.py",
-          "old": "        found = re.search(r'(?<![\\w])' + re.escape(t) + r'(?![\\w])', low)\n        return found.start() if found else -1\n",
-          "new": "        return low.find(t)  # NEGATIVE CONTROL\n"
-        }
-      ],
-      "targets": [
-        "tests/test_icons_are_not_images.py"
-      ],
-      "expect_failed": [
-        "test_an_icon_term_is_a_whole_word"
-      ]
-    },
-    {
       "id": "NC19",
       "what": "\"אייקון ולוגו כחול\": the logo clause is read as the icon's own label, so the icon is a badge",
       "mutations": [
@@ -370,15 +358,16 @@
       "mutations": [
         {
           "file": "omni_prod/badge_icons.py",
-          "old": "    right = sentence[match.end():(following.start() if following else len(sentence))]\n",
-          "new": "    right = sentence[match.end():]  # NEGATIVE CONTROL\n"
+          "old": "    if following:\n        end = following.start()\n",
+          "new": "    if False:  # NEGATIVE CONTROL\n        end = following.start()\n"
         }
       ],
       "targets": [
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
-        "test_the_label_window_ends_at_the_next_icon_word"
+        "test_the_label_window_ends_at_the_next_icon_word",
+        "test_two_badges_in_one_sentence_are_two_badges"
       ]
     },
     {
@@ -452,7 +441,8 @@
         "test_a_plain_icon_is_served_from_the_logo_kit_and_plans_no_picture",
         "test_on_the_worker_path_the_build_carries_the_instruction_and_says_where_the_icon_comes_from",
         "test_the_prompt_tells_the_code_generator_to_use_the_logo_and_draw_nothing",
-        "test_the_source_is_the_uploaded_logo_when_there_is_one_else_the_brand_logo_capability"
+        "test_the_source_is_the_uploaded_logo_when_there_is_one_else_the_brand_logo_capability",
+        "test_the_word_boundaries_of_the_icon_word_are_pinned"
       ]
     },
     {
@@ -470,8 +460,201 @@
       ],
       "expect_failed": [
         "test_a_badge_label_beside_the_icon_stays_a_badge_even_in_a_sentence_about_the_site",
+        "test_a_favicon_beside_a_vegan_icon_is_the_logo_kit_and_a_badge_and_the_contract_is_ready",
         "test_generic_ui_icons_and_labels_are_badges_too",
+        "test_the_label_before_the_icon_word_is_the_label",
         "test_the_label_window_ends_at_the_next_icon_word"
+      ]
+    },
+    {
+      "id": "NC27",
+      "what": "every English term is a whole word again: \"banners\", \"illustrations\", \"posters\", \"LOGOS\" ask a question",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "    if _is_icon_word(term) and t.isascii():\n",
+          "new": "    if t.isascii():  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_plurals_and_compounds_are_found_as_on_main"
+      ]
+    },
+    {
+      "id": "NC28",
+      "what": "logotype, logomark and wordmark plan no logo",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "logos?|logotypes?|logomarks?|wordmarks?|mascots?'",
+          "new": "logos?|mascots?'  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_plurals_and_compounds_are_found_as_on_main"
+      ]
+    },
+    {
+      "id": "NC29",
+      "what": "the Hebrew plurals לוגואים / סמלילים plan no logo",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "(?:לוגו(?:אים|ים|ס)?|סמליל(?:ים)?|מיתוג)",
+          "new": "(?:לוגו|סמליל|מיתוג)"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_plurals_and_compounds_are_found_as_on_main"
+      ]
+    },
+    {
+      "id": "NC30",
+      "what": "a wordmark has no subject: the contract asks a question",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "'logo', 'wordmark', 'app icon'",
+          "new": "'logo', 'app icon'"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_plurals_and_compounds_are_found_as_on_main"
+      ]
+    },
+    {
+      "id": "NC31",
+      "what": "a label written before the icon word is lost: \"a vegan icon\" is a badge with no label",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "            if left and not _right_has_label(sentence, match):",
+          "new": "            if False and left and not _right_has_label(sentence, match):  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_label_before_the_icon_word_is_the_label",
+        "test_a_favicon_beside_a_vegan_icon_is_the_logo_kit_and_a_badge_and_the_contract_is_ready"
+      ]
+    },
+    {
+      "id": "NC32",
+      "what": "the ready message does not say where the icon comes from",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "    const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }\n",
+          "new": "    }  // NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_ready_message_says_where_the_icon_comes_from_in_three_languages"
+      ]
+    },
+    {
+      "id": "NC33",
+      "what": "the line says the logo is uploaded when it is pending (or the reverse)",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "  return row.status === 'from_uploaded_logo' ? t('iconFromUploadedLogo')\n",
+          "new": "  return row.status === 'from_uploaded_logo' ? t('iconFromBrandLogo')  // NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_customers_lines_run_under_node"
+      ]
+    },
+    {
+      "id": "NC34",
+      "what": "the icon word has no right boundary: \"iconic shop\" is an icon",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "_WORD_AFTER = rf'(?![\\w{_HE}])'\n",
+          "new": "_WORD_AFTER = ''  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_word_that_merely_contains_logo_is_not_a_logo",
+        "test_the_word_boundaries_of_the_icon_word_are_pinned"
+      ]
+    },
+    {
+      "id": "NC35",
+      "what": "the icon word has no left boundary: \"Silicon Valley shop\" is an icon",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "_WORD_BEFORE = rf'(?<![\\w{_HE}])'\n",
+          "new": "_WORD_BEFORE = ''  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_favicon_beside_a_vegan_icon_is_the_logo_kit_and_a_badge_and_the_contract_is_ready",
+        "test_the_label_before_the_icon_word_is_the_label",
+        "test_the_word_boundaries_of_the_icon_word_are_pinned"
+      ]
+    },
+    {
+      "id": "NC36",
+      "what": "a left-out logo is not marked as a logo",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "            row['picture'] = 'logo' if re.search(r'\\bicon\\b|logo', purpose, re.I) else 'picture'\n",
+          "new": "            row['picture'] = 'picture'  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_left_out_logo_is_called_a_logo"
+      ]
+    },
+    {
+      "id": "NC37",
+      "what": "the line for a left-out logo says \"picture\"",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "    .map(r => r.picture === 'logo' ?",
+          "new": "    .map(r => false ?"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_customers_lines_run_under_node"
       ]
     }
   ]

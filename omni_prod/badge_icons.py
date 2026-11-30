@@ -40,7 +40,8 @@ _PRODUCT_WORDS = re.compile(
     rf'|apps?|applications?|sites?|websites?|shops?|stores?|brands?|compan(?:y|ies)|business(?:es)?){_WORD_AFTER}', re.I)
 # the business LOGO, whatever else the text says (these were always generated); whole words
 _BRAND_WORDS = re.compile(
-    rf'{_WORD_BEFORE}(?:{_PREFIX}(?:לוגו|סמליל|מיתוג)|logos?|mascots?|branding|brand identity){_WORD_AFTER}', re.I)
+    rf'{_WORD_BEFORE}(?:{_PREFIX}(?:לוגו(?:אים|ים|ס)?|סמליל(?:ים)?|מיתוג)|logos?|logotypes?|logomarks?|wordmarks?|mascots?'
+    rf'|branding|brand identity){_WORD_AFTER}', re.I)
 # the favicon is the logo kit's square icon too
 _FAVICON = re.compile(rf'{_WORD_BEFORE}favicons?{_WORD_AFTER}', re.I)
 
@@ -105,15 +106,32 @@ def _label_follows(sentence: str, match: re.Match) -> bool:
     """A badge label (vegan, gluten, kosher...) among the first words after the icon word, or just before it ("a vegan
     icon"), inside the icon's OWN clause: the window stops at the neighbouring icon word, and on the after side at the
     first product word -- a label inside a product noun ("אייקון לחנות סוכריות") is not the icon's label."""
-    previous = [m for m in _ICON_ONLY.finditer(sentence) if m.end() <= match.start()]
-    following = _ICON_ONLY.search(sentence, match.end())
-    left = sentence[(previous[-1].end() if previous else 0):match.start()]
-    right = sentence[match.end():(following.start() if following else len(sentence))]
+    return _left_label(sentence, match) is not None or _right_has_label(sentence, match)
+
+
+def _is_label_word_in(words: list[str]) -> bool:
+    near = ' '.join(words).lower()
+    return any(_has_word(near, w) for names, _ in GLYPHS for w in names if w not in _AMBIGUOUS)
+
+
+def _right_has_label(sentence: str, match: re.Match) -> bool:
+    right = _own_clause(sentence, match)
     product = _PRODUCT_WORDS.search(right)
     if product:
         right = right[:product.start()]
-    near = ' '.join(left.lower().split()[-_LABEL_WINDOW:] + right.lower().split()[:_LABEL_WINDOW])
-    return any(_has_word(near, w) for names, _ in GLYPHS for w in names if w not in _AMBIGUOUS)
+    return _is_label_word_in(right.split()[:_LABEL_WINDOW])
+
+
+def _left_label(sentence: str, match: re.Match) -> str | None:
+    """The label written BEFORE the icon word ("a vegan icon"): the words from the label word up to the icon, inside the
+    icon's own clause (after the previous icon word and the last comma)."""
+    previous = [m for m in _ICON_ONLY.finditer(sentence) if m.end() <= match.start()]
+    left = sentence[(previous[-1].end() if previous else 0):match.start()]
+    words = re.split(r'[,;]', left)[-1].split()[-_LABEL_WINDOW:]
+    for i in range(len(words)):
+        if _is_label_word_in(words[i:i + 1]):
+            return ' '.join(words[i:])
+    return None
 
 
 def _is_product_icon(sentence: str, match: re.Match) -> bool:
@@ -186,6 +204,9 @@ def badges(text: str) -> list[dict]:
             if _is_product_icon(sentence, match):
                 continue
             label = _own_clause(sentence, match).strip(' "\'-:,.!?;')
+            left = _left_label(sentence, match)
+            if left and not _right_has_label(sentence, match):      # "a vegan icon on the menu": the label is before it
+                label = left
             label = re.sub(r'^של\s+', '', label)
             if not label or label in seen:
                 continue

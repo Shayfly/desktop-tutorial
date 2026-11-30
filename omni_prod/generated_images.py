@@ -41,7 +41,7 @@ ACCEPTANCE_ID = 'generated-image'
 # The request's own words for each kind of image (media_pipeline's triggers): the alt is the clause that holds them.
 _HERO_TERMS = ('תמונה ראשית', 'תמונת הירו', 'תמונת רקע', 'באנר', 'איור', 'פוסטר', 'hero image', 'hero visual',
                'hero banner', 'cover image', 'illustration', 'banner', 'poster', 'artwork', 'key art')
-_ICON_TERMS = ('לוגו', 'סמליל', 'אייקון', 'logo', 'app icon', 'favicon', 'mascot')
+_ICON_TERMS = ('לוגו', 'סמליל', 'אייקון', 'logo', 'wordmark', 'app icon', 'favicon', 'mascot')
 _PURPOSE_HE = {'hero': 'תמונה ראשית', 'icon': 'סמל המוצר'}
 _PURPOSE_EN = {'hero': 'Main image', 'icon': 'Product icon'}
 _BRIEF_SPLIT = '--- Approved project brief'
@@ -114,10 +114,11 @@ def _is_icon_word(term: str) -> bool:
 
 
 def _find_term(low: str, term: str) -> int:
-    """Where `term` stands in `low`: an English term as a whole word ('icon' is not in 'iconic', 'Silicon' or 'favicon'),
-    a Hebrew one as the text it is (a prefix letter or a plural ending is part of the word)."""
+    """Where `term` stands in `low`. A term is the text it is, so a plural or a compound is found as on main ('banners',
+    'LOGOS', 'logotype', 'לוגואים', 'סמלילים'); only the app-icon words are whole words ('app icon' is not in 'zapp iconic').
+    There is no bare 'icon' term: an icon word never describes a logo (describe skips it)."""
     t = term.lower()
-    if t.isascii():
+    if _is_icon_word(term) and t.isascii():
         found = re.search(r'(?<![\w])' + re.escape(t) + r'(?![\w])', low)
         return found.start() if found else -1
     return low.find(t)

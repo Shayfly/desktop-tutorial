@@ -173,6 +173,8 @@ const T = {
     charsAtLimit:n=>`ההודעה הגיעה למקסימום של ${n} תווים, ולא ייכנס בה עוד טקסט. אפשר לשלוח את ההמשך בהודעה נוספת.`,
     loadEarlier:'טעינת הודעות קודמות', loadingEarlier:'טוענים הודעות קודמות…',
     tokensNotMeasured:'לא נמדד במלואו',
+    iconFromUploadedLogo:'האייקון של האתר (לדפדפן ולאפליקציה) ייווצר מהלוגו שהעליתם.', iconFromBrandLogo:'האייקון של האתר ייווצר מהלוגו של העסק. הלוגו עוד לא מוכן, ולכן האייקון יחכה לשלב הלוגו.',
+    logoLeftOutPre:'לא הצלחנו להכין לוגו שמתאים ל', logoLeftOutPost:', ולכן בנינו את האתר בלעדיו. אפשר לבקש אותו שוב בבקשת שינוי.',
     imagesLeftOut:'תמונות שהושארו בחוץ', imageLeftOutPre:'לא הצלחנו להכין תמונה שמתאימה ל', imageLeftOutPost:', ולכן בנינו את האתר בלעדיה. אפשר לבקש אותה שוב בבקשת שינוי.',
     legalQuestions:'שאלות לעורך הדין שלך (לא נבדקו מול שום חוק)',
     chatPlaceholder:'כתבו מה תרצו לבנות או לשנות…', you:'אתם', assistant:'148AI', language:'שפה', docTitle:'148AI · סביבת יצירה',
@@ -347,6 +349,8 @@ const T = {
     charsAtLimit:n=>`This message is at its limit of ${n} characters, and no more text will fit. You can send the rest in another message.`,
     loadEarlier:'Load earlier messages', loadingEarlier:'Loading earlier messages…',
     tokensNotMeasured:'Not fully measured',
+    iconFromUploadedLogo:'The icon of the site (for the browser and the app) will be made from the logo you uploaded.', iconFromBrandLogo:'The icon of the site will be made from the business logo. The logo is not ready yet, so the icon waits for the logo step.',
+    logoLeftOutPre:'We could not make a logo that matches ', logoLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
     imagesLeftOut:'Pictures left out', imageLeftOutPre:'We could not make a picture that matches ', imageLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
     legalQuestions:'Questions for your lawyer (not checked against any law)',
     chatPlaceholder:'Describe what you want to build or change…', you:'You', assistant:'148AI', language:'Language', docTitle:'148AI · Creator workspace',
@@ -664,6 +668,8 @@ const T = {
     loadEarlier: "تحميل الرسائل السابقة",
     loadingEarlier: "جارٍ تحميل الرسائل السابقة…",
     tokensNotMeasured: "لم يُقَس بالكامل",
+    iconFromUploadedLogo: "ستُصنع أيقونة الموقع (للمتصفح وللتطبيق) من الشعار الذي رفعتموه.", iconFromBrandLogo: "ستُصنع أيقونة الموقع من شعار النشاط. الشعار ليس جاهزًا بعد، لذلك ستنتظر الأيقونة مرحلة الشعار.",
+    logoLeftOutPre: "لم ننجح في إنشاء شعار يطابق ", logoLeftOutPost: "، لذلك بنينا الموقع بدونه. يمكنكم طلبه مرة أخرى في طلب تغيير.",
     imagesLeftOut: "صور تُركت خارج الموقع", imageLeftOutPre: "لم ننجح في إنشاء صورة تطابق ", imageLeftOutPost: "، لذلك بنينا الموقع بدونها. يمكنكم طلبها مرة أخرى في طلب تغيير.",
     legalQuestions: "أسئلة لمحاميك (لم تُفحص مقابل أي قانون)",
     chatPlaceholder: "اكتبوا ما تريدون بناءه أو تغييره…",
@@ -2046,7 +2052,8 @@ function renderTrack() {
   renderControls(); renderLog();
   const msg = $('buildMsg'); msg.className = 'msg';
   if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr));
-    for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line)); }
+    for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
+    const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
   else if (status === 'cancelled') { msg.textContent = t('buildCancelled'); }
   else if (status === 'failed') {
     // Plain words (owner 2026-11-21): what happened, what happened to the money, and the one action -- as a button.
@@ -2524,7 +2531,16 @@ function contentUsageRows(ev) {
 function leftOutImageLines(ev) {
   const rows = ev && ev.capabilities && Array.isArray(ev.capabilities.image_match) ? ev.capabilities.image_match : [];
   return rows.filter(r => r && r.left_out === true && r.subject)
-    .map(r => `${t('imageLeftOutPre')}"${r.subject}"${t('imageLeftOutPost')}`);
+    .map(r => r.picture === 'logo' ? `${t('logoLeftOutPre')}"${r.subject}"${t('logoLeftOutPost')}`
+      : `${t('imageLeftOutPre')}"${r.subject}"${t('imageLeftOutPost')}`);
+}
+// Where the app-style icon of the site comes from (the owner, 2026-11-30: a plain "אייקון" is the logo kit's icon). Said in
+// plain words in the ready message: from the logo the customer uploaded, or from the brand logo that is not ready yet.
+function iconFromLogoLine(ev) {
+  const row = ev && ev.capabilities && ev.capabilities.icon_from_logo;
+  if (!row || row.generated !== false) return '';
+  return row.status === 'from_uploaded_logo' ? t('iconFromUploadedLogo')
+    : row.status === 'awaiting_brand_logo_capability' ? t('iconFromBrandLogo') : '';
 }
 function leftOutImageRows(ev) {
   const lines = leftOutImageLines(ev);

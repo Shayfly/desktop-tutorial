@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from .capability_worker import CapabilityStageBlocked
 from .build_control import BuildDeadline
@@ -137,6 +138,8 @@ def check_secondary(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
                 row['subject'] = names[row['requirement_id']]
                 row['named_by'] = 'alt_or_purpose'      # not the customer's subject: no question was asked about it
                 row['reason'] = 'no subject recorded: this picture cannot be checked, so it is left out'
+            purpose = str(next((getattr(i, 'purpose', '') for i in images if i.requirement_id == row['requirement_id']), ''))
+            row['picture'] = 'logo' if re.search(r'\bicon\b|logo', purpose, re.I) else 'picture'
     return keep, verdicts
 
 
