@@ -26,9 +26,9 @@
      "148ai-asset://image/"
     ]
    },
-   "right": "generated for this build by the platform's image model, black-forest-labs/flux-schnell on Replicate, released under Apache-2.0",
-   "basis": "https://replicate.com/black-forest-labs/flux-schnell -- \"Released under the apache-2.0 licence, the model can be used for personal, scientific, and commercial purposes.\"",
-   "read_on": "2026-11-16",
+   "right": "generated for this build by the platform's image model, black-forest-labs/flux-1.1-pro on Replicate; Black Forest Labs claims no ownership of the output and allows its personal or commercial use, subject to any restrictions set forth in its Terms or applicable law; section 2(b) of those terms restricts the training use of Outputs (not read by the agent that recorded this: read it before any use of an output as training data)",
+   "basis": "https://replicate.com/black-forest-labs/flux-1.1-pro, whose licence section points to the Black Forest Labs terms: https://bfl.ai/legal/developer-terms-of-service (Developer Terms of Service, which the FLUX API Service Terms at https://docs.bfl.ml/agreement/ incorporate; Replicate: \"By using FLUX.1 [pro] through Replicate you agree to the Black Forest Labs API agreement and the Black Forest Labs Terms of Service\") -- \"As between you and us, we claim no ownership rights in and to your Output ... You and your End Users may use Outputs for your or their own personal or commercial purposes, subject to any restrictions set forth in these Terms or applicable law.\"",
+   "read_on": "2026-11-30",
    "legal_review": "none"
   },
   "authored_svg": {

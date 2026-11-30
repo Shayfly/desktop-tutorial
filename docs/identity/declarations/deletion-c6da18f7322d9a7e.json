@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/replicate-test.js",
+ "deleted_sha256": "5b59711dc87fe5c548100d7fe7c021068c4c0754828f75ab0b9bff951d4e6f8b",
+ "reason": "Product change, owner 2026-11-30 (image model flux-schnell to flux-1.1-pro): the start-button and consent logic is rewritten to depend on the server's price, and the success message no longer states $0.003",
+ "pr": "none: branch claude/image-tier-up, no PR",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: review B1: the page must not enable a paid call before it shows the price it is asking consent for"
+}

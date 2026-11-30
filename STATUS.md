@@ -2209,7 +2209,7 @@ The owner, 2026-11-22 evening: the platform UI moves to Claude Code, "continue d
 - **Implemented:**
   - `omni_prod/rights_sources.json` is the registry of known sources, a data file. Each source states its right, the
     basis it rests on and the date the basis was read. A source without a basis is refused at load. Six sources:
-    - the customer's upload, and the image the platform generates (flux-schnell on Replicate, Apache-2.0);
+    - the customer's upload, and the image the platform generates (flux-1.1-pro on Replicate, Black Forest Labs Developer Terms, read 2026-11-30: personal or commercial use "subject to any restrictions set forth in these Terms or applicable law"; section 2(b) restricts the training use of Outputs and has not been read);
     - an SVG the build draws, and a path the build serves itself;
     - Google Fonts, and a Google map embedded in a frame.
   - `omni_prod/rights_sources.py` reads every asset reference of one served file and judges it.
@@ -2243,7 +2243,7 @@ The owner, 2026-11-22 evening: the platform UI moves to Claude Code, "continue d
   "148 דלתות" production contract, and the logo, right-to-left, a generated image and the photo chained in the
   worker's order. Negative controls `skill_gate_rights.json` 20/20.
 - **The bases were read on 2026-11-16, and no lawyer reviewed them:** the Google Fonts FAQ, the Replicate model page
-  of flux-schnell, and the Google Maps Embed API pages.
+  of flux-schnell (replaced on 2026-11-30 by the Black Forest Labs terms of flux-1.1-pro), and the Google Maps Embed API pages.
 - **What a static reading cannot see (said, not assumed):**
   - an address a script builds at run time from pieces, and what an external script loads;
   - a font only named in `font-family` (a system font; nothing is loaded);
