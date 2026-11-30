@@ -43,7 +43,7 @@
    "right": "drawn as code in this build (an inline SVG, an SVG data URI or an .svg file of the build)",
    "basis": "the generated repository is text only; an SVG in it was written by the build, not copied from a file",
    "read_on": "2026-11-16",
-   "legal_review": "none; a drawing can still copy a protected mark, and no static check reads that"
+   "legal_review": "none; a drawing can still copy a protected mark, and no static check reads that. Platform icons the customer asks for (WhatsApp, Facebook, Instagram, TikTok, YouTube, X, LinkedIn, Telegram, Waze, Google Maps) are inlined from Simple Icons (CC0 code, https://github.com/simple-icons/simple-icons); the trademarks remain the platforms' own and are used only to link to them, per each brand's guidelines"
   },
   "google_fonts": {
    "kinds": [

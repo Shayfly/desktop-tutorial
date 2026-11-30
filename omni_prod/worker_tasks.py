@@ -1534,6 +1534,21 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 setattr(getattr(engine, 'core', engine), 'image_match', image_match)
             if image_match:
                 capability_evidence = {**capability_evidence, 'image_match': image_match}
+        # The owner, 2026-11-30 (bld_0e1609ea): a small badge or UI icon the customer asked for ("אייקון טבעוני") is an
+        # inline SVG with its label, and the app-style icon ("אייקון", "אייקון לאתר") is the logo kit's, never a generated
+        # picture (badge_icons)
+        from .badge_icons import install as install_badge_icons
+        build_prompt, badge_rows, icon_row, platform_rows = install_badge_icons(build_prompt, source=prompt)
+        if badge_rows:
+            setattr(getattr(engine, 'core', engine), 'badge_icons', badge_rows)
+        if icon_row:
+            setattr(getattr(engine, 'core', engine), 'icon_from_logo', icon_row)
+        if platform_rows:
+            setattr(getattr(engine, 'core', engine), 'platform_icons', platform_rows)
+        if capability_evidence is not None:
+            capability_evidence = {**capability_evidence, **({'badge_icons': badge_rows} if badge_rows else {}),
+                                   **({'icon_from_logo': icon_row} if icon_row else {}),
+                                   **({'platform_icons': platform_rows} if platform_rows else {})}
         # 2026-11-15 ("סבא שמעון"): the customer's own photo, chosen as the main image as is, goes in unchanged
         from .uploaded_assets import install_main_image
         from .window_catalog import install as install_window_gate   # A2 step 9: approved windows gate the build
@@ -1646,6 +1661,15 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             verdicts = getattr(getattr(engine, 'core', engine), 'image_match', None)
             if verdicts:                                   # lens 11: the image check stays in the build's evidence
                 capability_evidence = {**capability_evidence, 'image_match': verdicts}
+            badge_rows = getattr(getattr(engine, 'core', engine), 'badge_icons', None)
+            if badge_rows:                                 # the badges drawn as SVG stay in the build's evidence
+                capability_evidence = {**capability_evidence, 'badge_icons': badge_rows}
+            icon_row = getattr(getattr(engine, 'core', engine), 'icon_from_logo', None)
+            if icon_row:                                   # and so does where the app-style icon comes from
+                capability_evidence = {**capability_evidence, 'icon_from_logo': icon_row}
+            platform_rows = getattr(getattr(engine, 'core', engine), 'platform_icons', None)
+            if platform_rows:                              # and the platform icons (ready-made, never generated)
+                capability_evidence = {**capability_evidence, 'platform_icons': platform_rows}
         capability_ready = True if capability_stage is None else bool(capability_evidence.get('required_ready'))
         ready = core_ready and capability_ready
         gate_waste = _gate_waste(engine, None, result.repair_rounds)
