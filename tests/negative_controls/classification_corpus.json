@@ -29,7 +29,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "            if family == 'game' and _asks_for_an_app(t):\n                continue ",
+     "old": "            if family == 'game' and _asks_for_an_app(t) and not _plays_like_a_game(t):\n                continue ",
      "new": "            if False:\n                continue "
     }
    ],

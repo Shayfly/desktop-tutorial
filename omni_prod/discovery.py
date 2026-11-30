@@ -1576,8 +1576,8 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
     if _content_only(v, 'none' if login == 'none' else 'x'):
         excluded.append('שמירת נתונים מהמבקרים (אתר תוכן בלבד)' if he else 'Visitor data storage (content-only site)')
     if is_game(brief):
-        excluded.append('שמירת נתונים בשרת — המשחק הוא דף אחד, בלי שרת ובלי פרטים של אנשים' if he
-                        else 'Server-side storage: the game is one page, with no server and no details of people')
+        excluded.append('שמירת נתונים ופרטים של אנשים — המשחק הוא דף אחד שנפתח ומשחקים בו, והוא לא שומר כלום' if he
+                        else 'Stored data and details of people: the game is one page that opens and plays, and it stores nothing')
     excluded += (['פרסום לכתובת קבועה (בשלב זה: תצוגה מקדימה וקוד להורדה)'] if he
                  else ['Publishing to a permanent address (for now: preview and downloadable code)'])
     excluded += (['שמירת נתונים לאורך זמן — הנתונים בתצוגה המקדימה זמניים'] if he
