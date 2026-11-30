@@ -97,20 +97,19 @@
   },
   {
    "id": "NC6",
-   "what": "CI runs nine of the ten shards (shard 10 dropped)",
+   "what": "CI runs thirteen of the fourteen shards (shard 14 dropped)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_ci_runs_every_shard",
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_ci_runs_every_shard"
    ]
   },
   {
@@ -119,8 +118,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n",
-     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n"
+     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]\n",
+     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]\n"
     }
    ],
    "targets": [
@@ -132,12 +131,12 @@
   },
   {
    "id": "NC8",
-   "what": "review 2026-11-26, finding 5: a matrix exclude drops shard 10",
+   "what": "review 2026-11-26, finding 5: a matrix exclude drops shard 14",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n        exclude:\n          - shard: 10  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]\n        exclude:\n          - shard: 14  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -149,12 +148,12 @@
   },
   {
    "id": "NC9",
-   "what": "review 2026-11-26, finding 5: a condition on the controls step skips shard 10",
+   "what": "review 2026-11-26, finding 5: a condition on the controls step skips shard 14",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
      "old": "      - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)\n",
-     "new": "      - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)\n        if: matrix.shard != 10  # NEGATIVE CONTROL\n"
+     "new": "      - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)\n        if: matrix.shard != 14  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -298,12 +297,12 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n",
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]\n",
      "new": "        shard: [1, 2, 3, 4, 5]  # NEGATIVE CONTROL\n"
     },
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "NC_SHARD: \"${{ matrix.shard }}/10\"",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/14\"",
      "new": "NC_SHARD: \"${{ matrix.shard }}/5\""
     }
    ],
@@ -330,6 +329,23 @@
    ],
    "expect_failed": [
     "test_a_shard_runs_its_parts_of_a_cut_spec_and_together_they_run_every_control_once"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the number of parts is rounded from the spec seconds, not from what one part may hold: uneven parts pass the 120-second cap (124.6 s on the real table)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        parts = math.ceil(len(here) / max(1, int(MAX_UNIT_SECONDS // per))) if here and per > 0 else 1\n",
+     "new": "        parts = max(1, min(len(here), math.ceil(seconds / MAX_UNIT_SECONDS))) if here else 1  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
    ]
   }
  ]
