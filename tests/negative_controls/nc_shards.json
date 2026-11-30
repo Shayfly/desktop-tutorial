@@ -190,7 +190,6 @@
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_every_spec_of_the_repository_is_in_exactly_one_shard",
     "test_the_four_shards_of_ci_take_the_same_time_within_ten_percent"
    ]
   },
