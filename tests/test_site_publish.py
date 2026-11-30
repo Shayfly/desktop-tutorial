@@ -4,10 +4,14 @@ eligibility, the customer's sentences, the flag, the live check and the unconfig
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import sys
 import unittest
 
-from site_publish_fixture import content_repository
+# the fixture sits beside this file: a run that does not put tests/ on the path (the one-process W run) must still find it
+sys.path.insert(0, os.path.dirname(__file__))
+from site_publish_fixture import content_repository  # noqa: E402
 
 from omni_prod.site_publish import config as C
 from omni_prod.site_publish import live, names, snapshot

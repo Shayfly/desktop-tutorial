@@ -264,6 +264,23 @@
    "expect_failed": [
     "test_every_reason_the_engines_can_emit_has_words_in_both_languages"
    ]
+  },
+  {
+   "id": "NC16",
+   "what": "test_site_publish depends on another module having put tests/ on the path again",
+   "mutations": [
+    {
+     "file": "tests/test_site_publish.py",
+     "old": "sys.path.insert(0, os.path.dirname(__file__))\nfrom site_publish_fixture",
+     "new": "from site_publish_fixture"
+    }
+   ],
+   "targets": [
+    "tests/test_module_finds_its_fixture_alone.py"
+   ],
+   "expect_failed": [
+    "test_test_site_publish_imports_its_fixture_when_run_alone"
+   ]
   }
  ]
 }
