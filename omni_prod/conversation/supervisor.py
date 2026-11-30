@@ -599,6 +599,22 @@ _PRIVACY_ROW = {'he': ('מידע מהמבקרים', 'האתר לא שומר שו
                 'ar': ('بيانات الزوار', 'الموقع لا يحفظ أي معلومات من الزوار', False)}
 
 
+_DECLINE_RX = re.compile(r'(?<![א-ת])(?:בלי|ללא|בלעדי(?:ו|ה|הם)|תוותרו?|וותרו?|תורידו?|לא צריך|אין צורך|לא חייב)(?![א-ת])|'
+                         r'\b(?:without|skip|drop|remove|no need)\b', re.I)
+_LATER_RX = re.compile(r'אחר כך|אחר-כך|בנפרד|מאוחר יותר|\blater\b|\bseparately\b', re.I)
+
+
+def _declines_unbuildable(row, message: str) -> bool:
+    """True when the gate waits on an excludable unbuildable item the customer has not decided on, and this short message
+    declines it ("בלי זה"): it needs no edit of the request."""
+    from .. import build_readiness as R
+    from .. import discovery as d
+    pending = [k for k in d.unpriced_keys(row.brief) if R.excludable(k)]
+    if not pending or d.customer_exclusions(row.brief) or len(message) > 90 or '?' in message:
+        return False
+    return bool(_DECLINE_RX.search(message))
+
+
 class ConversationSupervisor:
     def __init__(self, *, briefs, store, gateway=None, architect: ChiefArchitect | None = None, credits: int | None = None,
                  budget_usd: Decimal = Decimal('0.50'), context=None, worker_interpreter=None,
@@ -876,7 +892,9 @@ class ConversationSupervisor:
         # The owner, 2026-11-23 ("סוכן ... להפוך את המלל לתוצאה מעולה"): the summary leads with what the customer cares
         # about -- what the site is for, its parts, its content (the packages, the prices, "about us"), its look -- and
         # not with "font: Heebo", "dates: none" or "login: none", which stay in the brief and in the build.
-        items = [(k, row.brief.fields[k]) for k in SUMMARY_FIELDS if k in row.brief.fields]
+        shown = row.brief.values()           # without what the customer declined (goal, screens)
+        items = [(k, {**row.brief.fields[k], 'value': shown.get(k, row.brief.fields[k].get('value'))})
+                 for k in SUMMARY_FIELDS if k in row.brief.fields]
         if row.brief.values().get('content_only') == 'yes':
             items.append(('content_only', row.brief.fields['content_only']))
         turn.gate = 'spec'
@@ -1004,6 +1022,12 @@ class ConversationSupervisor:
             if last_blocked and len(blockers) == 1 and blockers[0]['item'].startswith('sign-in'):
                 answers = {'login': 'none'}
                 intent = 'answer'
+        # the owner's live test, 2026-11-30: a customer who answers the "can't be built" question IN CHAT ("בלי זה", "תבנו בלי
+        # המפה") gets the same effect as the button -- the chat is the editor, nothing to edit. It is recorded as the
+        # customer's own answer for the item(s) the gate named, and the summary that follows says it.
+        if row and not answers and message and _declines_unbuildable(row, message):
+            answers = {'unavailable': 'add_later' if _LATER_RX.search(message) else 'build_without'}
+            intent = 'answer'
         if attachments and not message and not answers:
             intent = 'attachment'
         if intent == 'attachment' and row is not None and not ctx.get('latest_version_id') and _bindable_images(attachments):

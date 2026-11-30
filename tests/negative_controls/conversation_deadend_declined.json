@@ -1,0 +1,42 @@
+{
+ "pr": "conversation-deadend-declined",
+ "sha256": ["tests/test_declined_item_leaves_the_summary.py"],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "Brief.values() no longer drops a declined item from goal and screens",
+   "mutations": [
+    {"file": "omni_prod/discovery.py", "old": "        if declined:          # what the customer declined never stays in the summary (goal, screens)", "new": "        if False:          # what the customer declined never stays in the summary (goal, screens)"}
+   ],
+   "targets": ["tests/test_declined_item_leaves_the_summary.py"],
+   "expect_failed": ["test_a_declined_map_leaves_goal_and_screens_in_the_summary", "test_a_declined_item_by_the_customers_own_button_leaves_too", "test_when_every_goal_clause_was_declined_the_goal_is_still_present", "test_the_gate1_card_and_message_do_not_list_it"]
+  },
+  {
+   "id": "NC2",
+   "what": "the approval screen's summary reads the raw field again",
+   "mutations": [
+    {"file": "omni_prod/discovery.py", "old": "'value': _label(q, v.get(fld, f['value']), lang) if q else v.get(fld, f['value']), 'source': f['source']}", "new": "'value': _label(q, f['value'], lang) if q else f['value'], 'source': f['source']}"}
+   ],
+   "targets": ["tests/test_declined_item_leaves_the_summary.py"],
+   "expect_failed": ["test_a_declined_map_leaves_goal_and_screens_in_the_summary"]
+  },
+  {
+   "id": "NC3",
+   "what": "the gate-1 card and message read the raw goal and screens again",
+   "mutations": [
+    {"file": "omni_prod/conversation/supervisor.py", "old": "{**row.brief.fields[k], 'value': shown.get(k, row.brief.fields[k].get('value'))}", "new": "row.brief.fields[k]"}
+   ],
+   "targets": ["tests/test_declined_item_leaves_the_summary.py"],
+   "expect_failed": ["test_the_gate1_card_and_message_do_not_list_it"]
+  },
+  {
+   "id": "NC4",
+   "what": "a word that only contains the letters of a declined word is cut too",
+   "mutations": [
+    {"file": "omni_prod/discovery.py", "old": "_H + r'(?:מפה|מפות|מפת)(?![א-ת])|'", "new": "r'(?:מפה|מפות|מפת)|'"}
+   ],
+   "targets": ["tests/test_declined_item_leaves_the_summary.py"],
+   "expect_failed": ["test_a_word_that_only_contains_the_letters_stays"]
+  }
+ ]
+}

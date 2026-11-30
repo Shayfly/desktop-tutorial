@@ -64,6 +64,27 @@ class Flow(unittest.TestCase):
                 self.assertIn('approve_spec', [a['type'] for a in t.actions])
                 self.assertIn(said, t.reply)
 
+    def test_declining_in_chat_reaches_the_summary_with_no_repeat(self):
+        for words, said in (('בלי זה, תבנו עכשיו', 'ייבנה בלעדיו'), ('תבנו בלי, ונוסיף אחר כך', 'ונוסיף אותו בנפרד אחר כך')):
+            with self.subTest(words=words):
+                self.setUp()
+                self.to_complete()
+                self.blocked_always = False
+                t = self.sup.turn(project_id='p1', account_id='a1', message=words, lang='he')
+                self.assertIn('approve_spec', [a['type'] for a in t.actions])
+                self.assertIn(said, t.reply)
+                self.assertIn('Customer exclusions v1', d.requirements_text(t.brief_row.brief))
+                self.assertNotIn('unavailable', [q.id for q in t.questions])
+                self.assertNotIn('עדיין אי אפשר לבנות', t.reply.replace('עדיין אי אפשר לבנות, ולכן', ''))
+
+    def test_a_decline_with_nothing_pending_is_not_taken_as_an_answer(self):
+        self.sup.admission = lambda pid, row, lang: {'can_build': False, 'blockers': [{'code': 'spec_not_approved'}]}
+        self.to_complete()
+        t = self.sup.turn(project_id='p1', account_id='a1', message='בלי התחברות', lang='he')
+        self.assertNotIn('Customer exclusions v1', d.requirements_text(t.brief_row.brief))
+        self.assertNotIn('unavailable', t.brief_row.brief.fields)
+        self.assertNotEqual(t.intent, 'answer')            # the message stays a message: it is read as a requirement
+
     def test_declined_never_blocks_or_repeats(self):
         self.to_complete()
         self.blocked_always = True

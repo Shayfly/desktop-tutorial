@@ -20,7 +20,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Callable, Mapping
+from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
 
@@ -307,6 +307,51 @@ def extract_from_message(prompt: str) -> tuple[dict[str, dict], dict[str, str]]:
     return known, hints
 
 
+# ---- what the customer declined must leave the summary ------------------------
+# The owner's live test, 2026-11-30: the customer said no map; the capability was recorded as not required, but the
+# summary's goal and screens still said "מפה". The words that name each declinable item (a Hebrew word with one-letter
+# prefixes, or an English word); a clause of goal/screens that names a declined item is not shown.
+_H = r'(?<![א-ת])[הובלמכש]{0,2}'
+_E = r'(?<![A-Za-z\u05d0-\u05ea])'
+_DECLINED_WORDS = {
+    'integration.maps': _H + r'(?:מפה|מפות|מפת)(?![א-ת])|' + _E + r'(?:maps?|gps)\b',
+    'media.audio.tts': _H + r'(?:הקראה|קריינות|קריין)(?![א-ת])|' + _E + r'(?:narration|voice-?over|text.to.speech)\b',
+    'media.audio.stt': _H + r'(?:תמלול)(?![א-ת])|' + _E + r'(?:speech recognition|transcription)\b',
+    'media.audio.realtime_voice': _H + r'(?:שיחה קולית)(?![א-ת])|' + _E + r'(?:live voice)\b',
+    'media.video.generate': _H + r'(?:סרטון|סרטונים|וידאו)(?![א-ת])|' + _E + r'(?:videos?)\b',
+    'integration.payment': _H + r'(?:תשלום|תשלומים|סליקה)(?![א-ת])|' + _E + r'(?:payments?|checkout)\b',
+    'integration.email': _H + r'(?:מייל|מיילים|דוא״ל)(?![א-ת])|' + _E + r'(?:emails?)\b',
+    'integration.messaging': _H + r'(?:וואטסאפ|ווטסאפ|הודעות sms)(?![א-ת])|' + _E + r'(?:whatsapp|sms)\b',
+    'target.game.3d': _H + r'(?:תלת[- ]?מימד(?:י|ית)?|משחק)(?![א-ת])|' + _E + r'(?:3d|game)\b',
+    'target.game.2d': _H + r'(?:משחק)(?![א-ת])|' + _E + r'(?:game)\b',
+}
+NOTHING_LEFT = 'מה שתיארתם בבקשה'
+_CLAUSE = re.compile(r'(\s*(?:[,;،\n]|\s[+/]\s|\sוגם\s|\sand\s)\s*)', re.I)
+
+
+def declined_keys(brief: 'Brief') -> list[str]:
+    """The declinable items the customer said no to: a validated 'not_required' decision (it carries the customer's own
+    quote) or their own "build without it" button answer."""
+    keys = [x.get('key') for x in brief.semantic_decisions
+            if isinstance(x, dict) and x.get('decision') == 'not_required' and x.get('key') in _DECLINED_WORDS]
+    keys += [k for k in customer_exclusions(brief) if k in _DECLINED_WORDS]
+    return list(dict.fromkeys(keys))
+
+
+def without_declined(text: str, keys: Sequence[str], *, fallback: str = '') -> str:
+    """`text` without the clauses (split at commas, semicolons, lines, "+", "/", "וגם", "and") that name a declined item."""
+    pattern = re.compile('|'.join(f'(?:{_DECLINED_WORDS[k]})' for k in keys if k in _DECLINED_WORDS), re.I)
+    parts = _CLAUSE.split(str(text))
+    kept, glue = [], ''
+    for i, part in enumerate(parts):
+        if i % 2:
+            glue = part
+            continue
+        if part.strip() and not pattern.search(part):
+            kept.append((glue if kept else '') + part)
+    return ''.join(kept).strip() or fallback
+
+
 # ---- the brief --------------------------------------------------------------
 
 @dataclass
@@ -326,7 +371,13 @@ class Brief:
     structure: list[dict] = field(default_factory=list)  # first agent (2026-11-15): the approved structure cards
 
     def values(self) -> dict[str, str]:
-        return {k: v['value'] for k, v in self.fields.items()}
+        out = {k: v['value'] for k, v in self.fields.items()}
+        declined = declined_keys(self)
+        if declined:          # what the customer declined never stays in the summary (goal, screens)
+            for fld in ('goal', 'screens'):
+                if isinstance(out.get(fld), str):
+                    out[fld] = without_declined(out[fld], declined, fallback=NOTHING_LEFT if fld == 'goal' else '')
+        return out
 
     def to_dict(self) -> dict:
         out = {'prompt': self.prompt, 'mode': self.mode, 'fields': self.fields, 'skipped': list(self.skipped),
@@ -1318,7 +1369,7 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
             return None
         q = BY_ID.get(f.get('question_id') or fld) or BY_ID.get(fld)
         return {'field': fld, 'question': (q.he if he else q.en) if q else fld,
-                'value': _label(q, f['value'], lang) if q else f['value'], 'source': f['source']}
+                'value': _label(q, v.get(fld, f['value']), lang) if q else v.get(fld, f['value']), 'source': f['source']}
 
     sections = {g: [x for x in (item(q.field) for q in QUESTIONS if q.group == g) if x] for g in GROUPS}
     included, excluded = [], []
