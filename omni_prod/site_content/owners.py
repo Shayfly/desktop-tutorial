@@ -90,6 +90,7 @@ OWNER = {
     'asset-plan': 'platform',
     'asset-marker': 'platform',
     'generated-image': 'platform',
+    'badge-table': 'platform',            # a badge on the wrong item (badge_icons): the page is the library's to fix, no paid round
     'uploaded-logo': 'platform',
     'uploaded-main-image': 'platform',
     # the engine's own entries (autonomous_core): a summary line and notes to the repairer carry no defect

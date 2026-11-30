@@ -736,6 +736,7 @@
       "omni_prod/image_match.py",
       "omni_prod/media_pipeline.py",
       "omni_prod/rtl_verify.py",
+      "omni_prod/site_content/owners.py",
       "omni_prod/skills_runtime.py",
       "omni_prod/worker_tasks.py"
     ],
