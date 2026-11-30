@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/discovery.py",
+ "deleted_sha256": "5a265a3fca0855b496978a2493e9912e5b7c5ec7211e89d8d893e0b862eb75b4",
+ "reason": "The text-logo option label 'לוגו טקסטואלי עם שם המוצר' becomes 'שם העסק בכתב יפה, במקום לוגו'.",
+ "pr": "616",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It replaces internal field names and a lead-in per category in the customer's reply with one numbered list in plain words, a bug the owner reported live on 2026-11-30."
+}

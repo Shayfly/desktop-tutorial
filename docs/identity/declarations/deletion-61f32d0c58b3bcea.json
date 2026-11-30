@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/conversation_agent.py",
+ "deleted_sha256": "30afbc1e6c81b738253b1f78e4ab93e52bc17ef320dae88a86732b150688baa1",
+ "reason": "The own-negation pattern now also covers 'לא צריך התחברות' (one line replaced) and the logo words gain the new label (one line replaced).",
+ "pr": "616",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It replaces internal field names and a lead-in per category in the customer's reply with one numbered list in plain words, a bug the owner reported live on 2026-11-30."
+}
