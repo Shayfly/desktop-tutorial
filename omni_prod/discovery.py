@@ -19,7 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
@@ -260,6 +260,36 @@ QUESTIONS: tuple[Question, ...] = (
     # only then what to do with it. Never delegated, never assumed; the role goes into the alt and the canon.
     *IMAGE_QUESTIONS,
 )
+# A game (the owner, 2026-11-30, production prj_1OUkjJ1E02UHlQ): the conversation asked a platformer's author whether the SITE
+# stores personal data and whether it is a content site, because every question here was a web product's. A game asks
+# none of the questions that are about records, sign-in, dates or a site's brand (nor "who will use the SYSTEM"; a game is
+# played by anyone with the link); it asks what a game needs (below).
+_WEB_ONLY = ('audience', 'login', 'personal_data', 'content_only', 'storage_intent', 'access_scope', 'dates', 'duplicates', 'font',
+             'logo', 'references')
+
+
+def _not_a_game(ask_if):
+    return lambda v: not v.get('_game') and ask_if(v)
+
+
+GAME_QUESTIONS: tuple[Question, ...] = (
+    Question('game_play', 'game_play', 'purpose', 'מה השחקן עושה במשחק, איך מנצחים ואיך מפסידים?',
+             'What does the player do in the game, how do they win and how do they lose?',
+             'זה הלב של המשחק: ממנו נקבעים החוקים, והבדיקה משחקת אותו מההתחלה ועד הסוף.',
+             'This is the heart of the game: the rules come from it, and the check plays it from start to end.',
+             kind='text', delegable=False, ask_if=lambda v: bool(v.get('_game'))),
+    Question('game_levels', 'game_levels', 'rules', 'כמה שלבים יש, ואיך הקושי עולה (חיים, זמן, אויבים)?',
+             'How many levels are there, and how does the difficulty grow (lives, time, enemies)?',
+             'מספר השלבים והקושי נכתבים בהגדרת המשחק ונבדקים.',
+             'The number of levels and the difficulty are written into the game definition and checked.',
+             kind='text', delegable=False, ask_if=lambda v: bool(v.get('_game'))),
+    Question('game_controls', 'game_controls', 'rules', 'איך שולטים במשחק: מקלדת, מגע בטלפון או עכבר?',
+             'How is the game controlled: keyboard, touch on a phone or mouse?',
+             'כך נבנים הכפתורים והמקשים, והבדיקה לוחצת עליהם.',
+             'This decides the buttons and keys, and the check presses them.',
+             kind='text', delegable=False, ask_if=lambda v: bool(v.get('_game'))),
+)
+QUESTIONS = tuple(replace(q, ask_if=_not_a_game(q.ask_if)) if q.id in _WEB_ONLY else q for q in QUESTIONS) + GAME_QUESTIONS
 BY_ID = {q.id: q for q in QUESTIONS}
 
 # ---- what the request already says (source = message) ----------------------
@@ -285,6 +315,35 @@ _RULES: tuple[tuple[str, str, str, str], ...] = (
 )
 
 
+_SENTENCE = re.compile(r'[^.\n!?]+[.!?]?')
+_GAME_WIN = re.compile(r'המטרה|מטרת|לנצח|ניצחון|מנצח|ניצחת|להגיע ל|לאסוף|goal|win\b|reach|collect', re.I)
+_GAME_LOSE = re.compile(r'מפסיד|הפסד|נפסל|נגמר|מורידה לב|לבבות|חיים\b|game over|lose|lives|hearts?|die', re.I)
+_GAME_LEVELS = re.compile(r'\d+\s*(?:שלבים|רמות|levels?)|(?:שלב|רמה)\s+(?:ראשון|שני|שלישי)|שלבים|levels?', re.I)
+_GAME_CONTROLS = re.compile(r'שליטה|חצים|wasd|מקשים|מקלדת|מגע|עכבר|כפתורים על המסך|controls?|keyboard|touch|arrow keys', re.I)
+
+
+def _game_facts(prompt: str) -> dict[str, dict]:
+    """The three game answers a request already states, in the customer's own words (never paraphrased, never invented):
+    what the player does and how they win AND lose, the levels, the controls. A part the text does not state is left out,
+    and the conversation asks it."""
+    from .intake.families import classify_family
+    if classify_family(prompt or '') != 'game':
+        return {}
+    sentences = [x.strip() for x in _SENTENCE.findall(prompt or '') if x.strip()]
+
+    def said(*patterns) -> str:
+        return ' '.join(x for x in sentences if any(p.search(x) for p in patterns))[:600]
+    out = {}
+    win, lose = said(_GAME_WIN), said(_GAME_LOSE)
+    if win and lose:                       # one without the other is half an answer: asked, with what was said kept
+        out['game_play'] = ' '.join(dict.fromkeys(x for x in sentences if _GAME_WIN.search(x) or _GAME_LOSE.search(x)))[:600]
+    if _GAME_LEVELS.search(prompt or ''):
+        out['game_levels'] = said(_GAME_LEVELS)
+    if _GAME_CONTROLS.search(prompt or ''):
+        out['game_controls'] = said(_GAME_CONTROLS)
+    return {k: {'value': v, 'source': 'message', 'question_id': k, 'confidence': 'stated'} for k, v in out.items() if v}
+
+
 def extract_from_message(prompt: str) -> tuple[dict[str, dict], dict[str, str]]:
     """(known fields, hints). Known = stated outright in the request."""
     known: dict[str, dict] = {}
@@ -298,6 +357,7 @@ def extract_from_message(prompt: str) -> tuple[dict[str, dict], dict[str, str]]:
             hints[fld] = value
     if re.search(r'(לקוחות|ציבור)', prompt or '') and re.search(r'(צוות|עובדים|מנהל)', prompt or ''):
         hints['audience'] = 'both'
+    known.update(_game_facts(prompt))
     palette = colour_palette(prompt)
     if palette:
         if len(palette) > 1:
@@ -506,10 +566,16 @@ def is_website(brief: 'Brief') -> bool:
     return classify_family(brief.prompt) == 'website'
 
 
+def is_game(brief: 'Brief') -> bool:
+    from .intake.families import classify_family
+    return classify_family(brief.prompt) == 'game'
+
+
 def _ctx(brief: 'Brief') -> dict:
     """What a question's ask_if may look at: the brief's values plus the platform's family classification."""
     v = brief.values()
     v['_family'] = 'website' if is_website(brief) else 'other'
+    v['_game'] = is_game(brief)                                # a game asks game questions, none of a site's
     from .persistence import strong_cues
     v['_strong'] = bool(strong_cues(brief.prompt))           # R1/8.1, read by the persistence question
     v['_stale'] = brief.hints.get('persistence_stale') == 'yes'
@@ -1333,7 +1399,14 @@ def requirements_text(brief: Brief) -> str:
         lines.append(_decision_line(_P_NONE))
     elif v.get('content_only') == 'no' or stores_by_own_answer(brief):
         lines.append(_decision_line(_P_RECORDS))
+    if family == 'game':
+        # a game keeps nothing on a server: canvas_game_v1 is one page, so the persistence decision is the platform's fact,
+        # and the approval summary says it to the customer in words (summary(): `excluded`)
+        lines.append(_decision_line(_P_NONE))
+        lines.append('Do not store personal or contact details of people.')
     for fld, label in (('audience', 'Audience'), ('goal', 'Main action'), ('screens', 'Screens'), ('content', 'Initial content'),
+                       ('game_play', 'Game (what the player does; how they win and lose)'),
+                       ('game_levels', 'Levels and difficulty'), ('game_controls', 'Controls'),
                        ('references', 'Visual references (inspiration only)')):
         if v.get(fld):
             lines.append(f'{label}: {_label(BY_ID[fld], v[fld], "en")}')
@@ -1502,6 +1575,9 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
         excluded.append('שמירת פרטים אישיים' if he else 'Personal details')
     if _content_only(v, 'none' if login == 'none' else 'x'):
         excluded.append('שמירת נתונים מהמבקרים (אתר תוכן בלבד)' if he else 'Visitor data storage (content-only site)')
+    if is_game(brief):
+        excluded.append('שמירת נתונים בשרת — המשחק הוא דף אחד, בלי שרת ובלי פרטים של אנשים' if he
+                        else 'Server-side storage: the game is one page, with no server and no details of people')
     excluded += (['פרסום לכתובת קבועה (בשלב זה: תצוגה מקדימה וקוד להורדה)'] if he
                  else ['Publishing to a permanent address (for now: preview and downloadable code)'])
     excluded += (['שמירת נתונים לאורך זמן — הנתונים בתצוגה המקדימה זמניים'] if he
