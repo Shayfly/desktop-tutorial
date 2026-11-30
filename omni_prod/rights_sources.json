@@ -93,6 +93,20 @@
    "basis": "https://developers.google.com/maps/documentation/embed/get-started -- \"Place an interactive map or Street View panorama on your web page with Maps Embed API\"; https://developers.google.com/maps/documentation/embed/usage-and-billing -- \"Maps Embed usage is available at no charge\"",
    "read_on": "2026-11-16",
    "legal_review": "none; the Google Maps Platform Terms of Service were not read"
+  },
+  "unsplash": {
+   "kinds": [
+    "image"
+   ],
+   "match": {
+    "hosts": [
+     "images.unsplash.com"
+    ]
+   },
+   "right": "a photo the customer chose from Unsplash in the platform's picker and shown hotlinked from images.unsplash.com: free use, commercial use included, without permission from or attribution of the photographer (the platform credits the photographer anyway: \"Photo by X on Unsplash\" with links); the licence does not allow compiling the photos to replicate a similar or competing service, and the API guidelines do not allow selling unaltered photos",
+   "basis": "https://unsplash.com/license -- \"Unsplash grants you an irrevocable, nonexclusive, worldwide copyright license to download, copy, modify, distribute, perform, and use images from Unsplash for free, including for commercial purposes, without permission from or attributing the photographer or Unsplash. This license does not include the right to compile images from Unsplash to replicate a similar or competing service.\"; https://help.unsplash.com/en/articles/2511245-unsplash-api-guidelines -- use the hotlinked URLs of photo.urls; request links.download_location when a user chooses a photo; attribute Unsplash and the photographer with a link to the photographer's profile, links with utm_source and utm_medium=referral; the API is for non-automated experiences, so the customer chooses (omni_prod/photo_picker.py)",
+   "read_on": "2026-11-30",
+   "legal_review": "none; the licence and the API guidelines were read on the date given, and the application is in demo mode (50 requests an hour)"
   }
  }
 }
