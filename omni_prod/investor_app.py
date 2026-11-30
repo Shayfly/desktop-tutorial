@@ -4252,7 +4252,7 @@ def v28_replicate_image_test_start(req: ReplicateImageTestRequest, request: Requ
     if request.headers.get('origin') != str(request.base_url).rstrip('/'):
         raise HTTPException(403, 'Same-origin confirmation required')
     if not req.confirmed:
-        raise HTTPException(400, 'Confirm the $0.003 maximum first')
+        raise HTTPException(400, 'Confirm the per-image maximum first')
     try:
         storage_check = service.check_storage(account_id)
         if not storage_check['verified']:

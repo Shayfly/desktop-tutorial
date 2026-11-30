@@ -55,7 +55,7 @@ Skills in the §9 catalog (137): VERIFIED 5, STALE 31, TESTED 17, IMPLEMENTED 7,
 | Agent | Status | Implementation | Configuration | Verification | Blocked | Evidence | Cost | Remaining gap |
 |---|---|---|---|---|---|---|---|---|
 | Asset Planner | DEFINED | — | — | not verified | — | — | — | not implemented |
-| Visual Creator | CONNECTED | PredictionImageProvider | REPLICATE_API_TOKEN: ok (Replicate authentication live-verified on Preview (STATUS 2026-10-06)) | unit tests only | — | tests/test_replicate_image_test.py | about $0.003 per image (FLUX Schnell list price) | no image has been generated live yet; not on the build path |
+| Visual Creator | CONNECTED | PredictionImageProvider | REPLICATE_API_TOKEN: ok (Replicate authentication live-verified on Preview (STATUS 2026-10-06)) | unit tests only | — | tests/test_replicate_image_test.py | about $0.04 per image (FLUX 1.1 [pro] list price, replicate.com/pricing 2026-11-30) | no image has been generated live yet; not on the build path |
 | Consistency Director | DEFINED | — | — | not verified | — | — | — | not implemented |
 | Asset QA | DEFINED | — | — | not verified | — | — | — | not implemented |
 | Asset Librarian | DEFINED | — | — | not verified | — | — | — | not implemented |

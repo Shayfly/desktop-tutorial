@@ -58,6 +58,8 @@ from ..safe_fetch import SafeFetcher, UnsafeURL
 CAPABILITY_KEY = "media.image.generate"
 OPTIONAL_MEDIA_KEYS = ("media.audio.tts", "media.audio.sfx", "media.audio.music", "media.3d.mesh.generate")
 _FORMATS = {"png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg", "webp": "image/webp"}
+# Replicate models whose input has no num_outputs (one image per prediction).
+_SINGLE_OUTPUT_MODELS = ("black-forest-labs/flux-1.1-pro",)
 _EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 
 
@@ -104,7 +106,7 @@ class ImageProviderConfig:
     estimated_usd_per_image: Decimal | None = None
     maximum_usd_per_image: Decimal | None = None
     price_source: str = ""
-    # Michael 2026-11-13: "output" when the model is billed per output image (FLUX schnell), anything else when not.
+    # Michael 2026-11-13: "output" when the model is billed per output image (FLUX), anything else when not.
     # Only an "output" model gets a computed_from_usage cost (measured outputs x the versioned price) -- never actual.
     billing_unit: str = ""
     max_bytes: int = 20 * 1024 * 1024
@@ -436,8 +438,15 @@ class PredictionImageProvider:
                 f"{self.name}: a previous submit for {idempotency_key} may have reached the provider and the "
                 "provider has no declared idempotency header; manual reconciliation required")
         body: dict[str, Any] = {"input": {"prompt": self._prompt(requirement),
-                                          "output_format": self.config.output_format,
-                                          "num_outputs": int(requirement.quantity)}}
+                                          "output_format": self.config.output_format}}
+        if self.config.model.startswith(_SINGLE_OUTPUT_MODELS):
+            # FLUX 1.1 [pro] makes one image per prediction and takes no num_outputs: a quantity above 1 would be
+            # paid for once and delivered once, so it is refused here, before any request.
+            if int(requirement.quantity) != 1:
+                self.journal.clear(idempotency_key)
+                raise ValueError(f"{self.config.model} makes one image per request; quantity {requirement.quantity}")
+        else:
+            body["input"]["num_outputs"] = int(requirement.quantity)
         ratio = str(requirement.constraints.get("aspect_ratio") or "")
         if ratio and self.config.base_url.rstrip("/") == "https://api.replicate.com/v1":
             body["input"]["aspect_ratio"] = ratio      # #324: the proportions its page purpose needs

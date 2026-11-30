@@ -20,7 +20,8 @@ from decimal import Decimal
 GOOGLE = 'https://ai.google.dev/gemini-api/docs/pricing'
 OPENAI = 'https://developers.openai.com/api/docs/pricing'
 ANTHROPIC = 'https://platform.claude.com/docs/en/about-claude/pricing'
-REPLICATE_FLUX = 'https://replicate.com/black-forest-labs/flux-schnell'
+REPLICATE_FLUX = 'https://replicate.com/black-forest-labs/flux-1.1-pro'
+REPLICATE_PRICING = 'https://replicate.com/pricing'
 VERIFIED = '2026-10-11'
 
 
@@ -63,9 +64,9 @@ def _d(x) -> Decimal | None:
 
 
 def _row(provider, model, *, src, frm='2026-10-01', until=None, tier='paid standard', inp=None, cached=None, out=None,
-         image=None, audio_s=None, video_s=None, song=None, minute=None, note='', reasoning='billed as output tokens'):
+         image=None, audio_s=None, video_s=None, song=None, minute=None, note='', reasoning='billed as output tokens', verified=None):
     return PriceRow(provider=provider, model=model, effective_from=date.fromisoformat(frm),
-                    effective_until=date.fromisoformat(until) if until else None, source_url=src, verified_at=VERIFIED,
+                    effective_until=date.fromisoformat(until) if until else None, source_url=src, verified_at=verified or VERIFIED,
                     applicable_tier=tier, input_per_million=_d(inp), cached_input_per_million=_d(cached),
                     output_per_million=_d(out), per_image=_d(image), per_audio_second=_d(audio_s),
                     per_video_second=_d(video_s), per_song=_d(song), per_transcription_minute=_d(minute),
@@ -105,6 +106,10 @@ SCHEDULE: tuple[PriceRow, ...] = (
     _row('openai', 'gpt-6-astra', src=OPENAI, inp='10.00', cached='1.00', out='50.00'),
     _row('openai', 'gpt-image-2.5-flare', src=OPENAI, inp='5.00', out='30.00', note='text input $5, image output $30 per 1M tokens'),
     _row('openai', 'gpt-transcribe', src=OPENAI, minute='0.0045'),
+    # -- Replicate image (owner 2026-11-30: the professional tier). replicate.com/pricing, read 2026-11-30:
+    # "black-forest-labs/flux-1.1-pro ... $0.04/ output image". Billed per output image.
+    _row('replicate', 'black-forest-labs/flux-1.1-pro', src=REPLICATE_PRICING, image='0.04', verified='2026-11-30',
+         note='per output image; flux-1.1-pro-ultra is $0.06 and flux-dev $0.025 on the same page'),
     # -- Anthropic (prompts up to 100k tokens for Haiku)
     _row('anthropic', 'claude-sonnet-5-5', src=ANTHROPIC, inp='2.00', cached='0.10', out='10.00'),
     _row('anthropic', 'claude-haiku-5-5', src=ANTHROPIC, inp='0.10', cached='0.01', out='0.50', note='<=100k prompt tokens'),
