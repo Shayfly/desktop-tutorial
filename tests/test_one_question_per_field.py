@@ -60,7 +60,7 @@ class OneFieldOneQuestion(unittest.TestCase):
         self.assertEqual(len(fields(t)), len(set(fields(t))))                       # never two for one field
         self.assertEqual(fields(t), ['access_scope'])                                # the covering question wins
         self.assertNotIn(d.BY_ID['personal_data'].he, t.reply)
-        self.assertEqual(t.reply.count('זה נושא רגיש'), 1)                         # one confirmation line ...
+        self.assertEqual(t.reply.count('שחייבים לענות עליה'), 1)                # one lead-in line ...
         self.assertNotIn('?', t.reply)                                              # ... naming the topic, not asking
 
     def test_the_covering_answer_settles_the_covered_field(self):

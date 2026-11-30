@@ -30,6 +30,12 @@ HE = (
     ('מודלים', '(לא נאמר ללקוח)'),
     ('מסד נתונים', 'המקום שבו נשמרים הפרטים'),
     ('פריסה', 'העלאה לאוויר'),
+    # the owner, 2026-11-30: the agent talks like a friend, in the words of a child or an elderly person
+    ('נושא רגיש', 'שאלה שחשוב לענות עליה (ולהגיד למה)'),
+    ('רגיש (', 'שאלה אחת שחייבים לענות עליה כדי להמשיך (ולהגיד למה)'),
+    ('שדה', 'הפרט, בשמו ("הטלפון", "הצבע")'),
+    ('דרישה', 'מה שביקשתם'),
+    ('סתירה', 'שני דברים שלא מסתדרים יחד (אומרים אותם במילים פשוטות)'),
 )
 EN = (
     ('spec', 'what I understood you want'),
@@ -42,6 +48,11 @@ EN = (
     ('webhook', '(never shown)'),
     ('deploy', 'put it online'),
     ('database', 'where the details are kept'),
+    ('sensitive topic', 'a question that matters (say why)'),
+    ('sensitive (', 'one question we must answer to go on (say why)'),
+    ('field', 'the detail, by its name ("the phone", "the colour")'),
+    ('requirement', 'what you asked for'),
+    ('contradiction', 'two things that do not fit together (say them in plain words)'),
 )
 
 _PREFIX = r'(?:(?<=^)|(?<=[^\w֐-׿]))[הובלמכש]?'

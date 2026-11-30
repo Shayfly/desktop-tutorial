@@ -43,15 +43,15 @@ class AsksWhatItIsAbout(unittest.TestCase):
 
     def test_no_approval_without_a_subject(self):
         sup = R._Supervisor(Scripted())
-        for m in ['אתר', 'כן, רק להציג מידע ומחירים, לא שומרים כלום מהמבקרים', 'לא, רק הטלפון שלי מופיע באתר',
-                  'תחליטו אתם על השאר', 'תחליטו אתם על השאר', 'תחליטו אתם על השאר',
-                  # 2026-11-22: a website is also asked its name (twice at most) and, for a business we do not know,
-                  # its colours (once) -- enough turns that, without the subject question, the approval WOULD appear
-                  'תחליטו אתם על השאר', 'תחליטו אתם על השאר', 'תחליטו אתם על השאר', 'תחליטו אתם על השאר']:
-            t = sup.turn(project_id='q', account_id='a', message=m, lang='he')
+        # 2026-11-30: the questions only the customer can answer (what is kept, content only) are answered by their buttons,
+        # which add nothing to the request; then plain "כן" replies, which name no subject. Without the subject question
+        # the approval WOULD appear (a website is also asked its name twice and its colours once -- enough turns).
+        steps = [('אתר', None), ('', {'content_only': 'yes'}), ('', {'personal_data': 'no'})] + [('כן', None)] * 8
+        for m, answers in steps:
+            t = sup.turn(project_id='q', account_id='a', message=m, answers=answers, lang='he')
             if agent.names_a_subject(sup.briefs.latest('q').brief.prompt):
                 break
-            self.assertFalse(any(a['type'] == 'approve_spec' for a in t.actions), m)
+            self.assertFalse(any(a['type'] == 'approve_spec' for a in t.actions), (m, answers))
 
     def test_a_named_business_is_not_asked(self):
         r = R.run_scenario('butcher', Scripted())

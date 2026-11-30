@@ -203,7 +203,7 @@ class OnTheRealPath(unittest.TestCase):
                 self.assertIn('"הקצב של חיפה"', t.reply)
                 t = say('בשר השכונה')
             else:
-                t = say(R.TYPED.get(asked[0], 'תחליטו אתם על השאר') if asked else 'תחליטו אתם על השאר')
+                t = say(R.typed_reply({'confirm': (t.interpretation or {}).get('confirm'), 'asked': asked}, 'תחליטו אתם על השאר'))
         self.assertEqual(asked_which, 1, replies)
         self.assertTrue(any(a['type'] == 'approve_spec' for a in t.actions), replies)
         self.assertIn('שם: בשר השכונה', t.reply)
@@ -258,7 +258,7 @@ class APagePartIsNotTheName(unittest.TestCase):
                 name_asks += 1
                 t = say('השם שלנו הוא "השף הקטן"')
             else:
-                t = say(R.TYPED.get(asked[0], 'תחליטו אתם על השאר') if asked else 'תחליטו אתם על השאר')
+                t = say(R.typed_reply({'confirm': (t.interpretation or {}).get('confirm'), 'asked': asked}, 'תחליטו אתם על השאר'))
         self.assertEqual(name_asks, 1, replies)
         self.assertTrue(any(a['type'] == 'approve_spec' for a in t.actions), replies)
         self.assertIn('שם: השף הקטן', t.reply)

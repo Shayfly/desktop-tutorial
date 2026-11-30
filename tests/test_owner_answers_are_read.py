@@ -46,21 +46,32 @@ class ALeadingNoAnswersTheLoginQuestion(unittest.TestCase):
     def test_a_no_that_names_an_option_answers_with_that_option(self):
         self.assertEqual(agent.typed_choice(d.BY_ID['login'], 'לא, צריך הרשאות למנהל ועובד'), 'roles')
 
+    def reach_the_login_question(self):
+        sup = R._Supervisor(Scripted())
+        message = 'מערכת לניהול תורים למספרה שלי "תספורת טובה" בחולון'
+        for _ in range(4):
+            sup.turn(project_id='p', account_id='a', message=message, lang='he')
+            asked = (sup.store.messages_for('p')[-1].get('interpretation') or {}).get('asked', [])
+            if 'login' in asked:
+                return sup, asked.index('login') + 1
+            message = 'תחליטו אתם על השאר'
+        self.fail('the login question was never asked')
+
     def test_on_the_real_path(self):
+        # 2026-11-30 (third review of #615), FAIL-CLOSED: who signs in is a sensitive value, so free words only PROPOSE it.
+        # The owner's sentence has a negator, so it proposes nothing; "לא" with the number of the sign-in line proposes
+        # "no sign-in", the agent says it back as one question, and "כן" sets it.
         with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}):
-            sup = R._Supervisor(Scripted())
-            message = 'מערכת לניהול תורים למספרה שלי "תספורת טובה" בחולון'
-            for _ in range(4):
-                sup.turn(project_id='p', account_id='a', message=message, lang='he')
-                if 'login' in (sup.store.messages_for('p')[-1].get('interpretation') or {}).get('asked', []):
-                    break
-                message = 'תחליטו אתם על השאר'
-            else:
-                self.fail('the login question was never asked')
-            sup.turn(project_id='p', account_id='a', message='לא אני משנה את האתר דרך כאן בעתיד', lang='he')
+            sup, line = self.reach_the_login_question()
+            sup.turn(project_id='p', account_id='a', message=f'{line} לא אני משנה את האתר דרך כאן בעתיד', lang='he')
+            self.assertNotEqual((sup.briefs.latest('p').brief.fields.get('login') or {}).get('source'), 'answer')
+            sup, line = self.reach_the_login_question()
+            t = sup.turn(project_id='p', account_id='a', message=f'{line} לא', lang='he')
+            self.assertTrue((sup.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm'), t.reply)
+            self.assertNotEqual((sup.briefs.latest('p').brief.fields.get('login') or {}).get('source'), 'answer')
+            sup.turn(project_id='p', account_id='a', message='כן', lang='he')
             login = sup.briefs.latest('p').brief.fields.get('login') or {}
             self.assertEqual((login.get('value'), login.get('source')), ('none', 'answer'))
-
 
 if __name__ == '__main__':
     unittest.main()
