@@ -8,6 +8,113 @@
   ],
   "controls": [
     {
+      "id": "R1a",
+      "what": "the concurrency group is per run: two nightly runs can spend at the same time",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "  group: golden-rehearsal\n",
+          "new": "  group: golden-rehearsal-${{ github.run_id }}\n"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_review.py"],
+      "expect_failed": [
+        "test_every_run_shares_the_one_concurrency_group_and_never_cancels_a_running_build"
+      ]
+    },
+    {
+      "id": "R1b",
+      "what": "the result artifact is uploaded only when the step succeeded (no if: always())",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "        if: always()\n        with:\n          name: nightly-selftest-result-",
+          "new": "        with:\n          name: nightly-selftest-result-"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_review.py"],
+      "expect_failed": [
+        "test_the_result_is_uploaded_even_when_the_step_failed_or_the_run_was_cancelled"
+      ]
+    },
+    {
+      "id": "R1c",
+      "what": "the build container has no timeout: a hung build holds the runner and the ledger",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "            timeout \"$BUILD_TIMEOUT_SECONDS\" docker run --rm",
+          "new": "            docker run --rm"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_review.py"],
+      "expect_failed": [
+        "test_the_build_container_has_a_hard_timeout_that_fits_the_step"
+      ]
+    },
+    {
+      "id": "R1d",
+      "what": "a failed record no longer fails the night (|| overall=1 removed)",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "--rc \"$rc\" --run-id \"$GITHUB_RUN_ID\" || overall=1\n",
+          "new": "--rc \"$rc\" --run-id \"$GITHUB_RUN_ID\"\n"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_review.py"],
+      "expect_failed": [
+        "test_a_failed_record_fails_the_night"
+      ]
+    },
+    {
+      "id": "R1e",
+      "what": "the workflow never writes the provisional entry before the build container",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "            st provisional --state \"$STATE\" --kind \"$kind\" --index \"$i\" --run-id \"$GITHUB_RUN_ID\" || { overall=1; break; }\n",
+          "new": ""
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_review.py"],
+      "expect_failed": [
+        "test_the_workflow_writes_the_provisional_entry_before_the_container_and_stops_when_it_cannot"
+      ]
+    },
+    {
+      "id": "R1f",
+      "what": "the provisional entry is written with a cost of zero",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "            'cost_usd': str(PER_BUILD_CAP_USD), 'cost_known': False,\n            'cost_basis': 'provisional",
+          "new": "            'cost_usd': '0', 'cost_known': False,\n            'cost_basis': 'provisional"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_review.py"],
+      "expect_failed": [
+        "test_a_run_that_died_leaves_a_ledger_that_the_next_run_counts",
+        "test_the_gate_of_the_same_run_counts_a_provisional_entry",
+        "test_the_two_dollars_are_in_result_json_before_the_build_container_starts"
+      ]
+    },
+    {
+      "id": "R1g",
+      "what": "record appends instead of replacing the provisional entry: the build is counted twice",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "            return builds[:i] + [result] + builds[i + 1:]",
+          "new": "            return builds + [result]  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_review.py"],
+      "expect_failed": [
+        "test_record_replaces_the_provisional_entry_with_the_real_result"
+      ]
+    },
+    {
       "id": "R2a",
       "what": "the worker follows its own environment flag only: a $2 quote admitted with the flag at 0 gets the safety bounds on the worker (call limit 400)",
       "mutations": [

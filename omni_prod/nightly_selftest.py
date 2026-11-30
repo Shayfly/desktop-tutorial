@@ -354,6 +354,30 @@ def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str) -
     }
 
 
+def provisional_result(kind: str, index: int, run_id: str) -> dict:
+    """The entry written to the ledger BEFORE a build's container starts (review of #594, 2026-11-30): charged the whole
+    per-build cap and failed, so a run that dies, is cancelled or times out while the build runs still leaves its
+    spend in result.json, which the workflow uploads even then. `record` replaces it with the real result."""
+    return {'kind': kind, 'index': index, 'build_id': f'nightly-{run_id}-{index}', 'project_id': None, 'project_title': None,
+            'link': None, 'status': FAILED, 'stage': 'in_flight', 'error_code': 'build_not_recorded',
+            'cost_usd': str(PER_BUILD_CAP_USD), 'cost_known': False,
+            'cost_basis': 'provisional, written before the build started: counted as the per-build cap',
+            'seconds': None, 'exit_code': None, 'provisional': True,
+            'message': 'the build was started and no result was recorded for it (the run died, was cancelled or timed out)',
+            'failure_taxonomy': []}
+
+
+def put_result(builds: list, result: dict) -> list:
+    """`result` replaces the provisional entry of the same index, else it is appended. A recorded (non-provisional)
+    result is never replaced: a second result for one index raises."""
+    for i, old in enumerate(builds):
+        if old.get('index') == result['index']:
+            if not old.get('provisional'):
+                raise SelftestError(f"build {result['index']} already has a recorded result")
+            return builds[:i] + [result] + builds[i + 1:]
+    return builds + [result]
+
+
 def record_incident(result: dict, build_incidents=None) -> dict:
     """A failed build as a build incident RECORD (omni_prod.build_incidents, PR #585, mode `record`): scrubbed, signed,
     with no account and no GitHub issue. Where that module is not on this commit the result says so; the failure is
@@ -561,13 +585,14 @@ def main(argv: list[str] | None = None, env=None) -> int:
     """plan --state D: print how many builds run today (N); write N.kind, N.request, N.answers and the ledger of today
     (the GITHUB_REPOSITORY and GITHUB_TOKEN of the environment read the artifacts).
     gate --state D: exit 3, loudly, when the next build may not fit under the daily cap.
+    provisional --state D --kind K --index N --run-id I: write the build's $2 entry to result.json BEFORE it starts.
     record --state D --kind K --index N --output F --rc C --run-id I: append one result, print its notice.
     finish --state D: print the summary, write result.json, exit 1 when anything failed."""
     import os
     argv = list(sys.argv[1:] if argv is None else argv)
     env = os.environ if env is None else env
-    if not argv or argv[0] not in ('plan', 'gate', 'record', 'finish', 'platform-build', 'smoke', 'smoke-record'):
-        print('usage: python -m omni_prod.nightly_selftest plan|gate|record|finish --state DIR ... | platform-build --kind K', file=sys.stderr)
+    if not argv or argv[0] not in ('plan', 'gate', 'record', 'finish', 'platform-build', 'smoke', 'smoke-record', 'provisional'):
+        print('usage: python -m omni_prod.nightly_selftest plan|gate|provisional|record|finish --state DIR ... | platform-build --kind K', file=sys.stderr)
         return 2
     if argv[0] == 'platform-build':
         return _platform_build(argv, env)
@@ -624,6 +649,13 @@ def main(argv: list[str] | None = None, env=None) -> int:
                 print(f'::error title=selftest daily cap::{_escape(str(exc))}')
                 return 3
             return 0
+        if cmd == 'provisional':
+            kind, index = _arg(argv, '--kind'), int(_arg(argv, '--index'))
+            builds = put_result(builds, provisional_result(kind, index, _arg(argv, '--run-id')))
+            results.write_text(json.dumps(builds, ensure_ascii=False))
+            (state / 'result.json').write_text(json.dumps(   # on disk BEFORE the container starts: the artifact has it even if the run dies
+                _summary(state, builds, today_file).to_dict(), ensure_ascii=False, indent=1))
+            return 0
         if cmd == 'record':
             kind, index = _arg(argv, '--kind'), int(_arg(argv, '--index'))
             text = Path(_arg(argv, '--output')).read_text(encoding='utf-8', errors='replace')
@@ -632,7 +664,7 @@ def main(argv: list[str] | None = None, env=None) -> int:
                 result['incident'] = record_incident(result)
                 if result['incident']['state'] != 'recorded':
                     print(f"::warning title=selftest incident::{result['incident']['reason']}")
-            builds.append(result)
+            builds = put_result(builds, result)
             results.write_text(json.dumps(builds, ensure_ascii=False))
             (state / 'result.json').write_text(json.dumps(   # result.json after EVERY build: a run that dies keeps its spend
                 _summary(state, builds, today_file).to_dict(), ensure_ascii=False, indent=1))

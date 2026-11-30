@@ -105,6 +105,10 @@ jobs:
             st gate --state "$STATE" && grc=0 || grc=$?
             if [ "$grc" -eq 4 ]; then break; fi                    # builds ran and the budget no longer covers another: planned, not a failure
             if [ "$grc" -ne 0 ]; then overall=1; break; fi          # the cap with nothing built (3) or a ledger that cannot be read (1): stop spending
+            # The $3 cap must survive a run that dies mid-build (review of #594): the build's $2 goes into result.json BEFORE its
+            # container starts, `record` replaces it with the real cost, and the artifact upload below runs even then. If the
+            # entry cannot be written, nothing is spent.
+            st provisional --state "$STATE" --kind "$kind" --index "$i" --run-id "$GITHUB_RUN_ID" || { overall=1; break; }
             docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
             # The build is made INSIDE the platform, as the owner (the owner 2026-11-30: "1 תבנה את זה בתוך הפלטפורמה", "2 אני
             # איתך"), the way postdeploy-checks.yml runs its paid stage: the worker image, its .env, the production database
