@@ -61,15 +61,18 @@ class TheTableIsReadFromTheCustomersWords(unittest.TestCase):
         self.assertEqual(B.table_block(B.badge_table('אתר עם אייקון טבעוני')), '')
 
     def test_the_table_reaches_the_generator_as_a_fact(self):
-        prompt, rows = B.install(CUSTOMER + BRIEF)
+        prompt, rows, _icon, _platforms = B.install(CUSTOMER + BRIEF)
         self.assertEqual(len(rows), 2)
         self.assertIn('Badge table (binding', prompt)
         self.assertIn('- קרמל מלוח: no badge; must NOT show "טבעוני", "ללא גלוטן"', prompt)
         self.assertIn('- שוקולד: "ללא גלוטן"; must NOT show "טבעוני"', prompt)
 
     def test_the_words_of_an_english_request(self):
+        # The label of an English request sits BEFORE the icon word ("Vegan icon"), so the badge is "Vegan" and the items
+        # that follow are not read as its binding: the table is empty and nothing is bound (open: English item binding).
         table = B.badge_table('A gelato shop. Vegan icon for mint and strawberry.')
-        self.assertEqual(row_of(table)['mint'][0], ['Vegan'][:0] or row_of(table)['mint'][0])
+        self.assertEqual(table['rows'], [])
+        self.assertEqual([b['label'] for b in B.badges('A gelato shop. Vegan icon for mint and strawberry.')], ['Vegan'])
 
 
 class TheFinishedPageIsComparedToTheTable(unittest.TestCase):
