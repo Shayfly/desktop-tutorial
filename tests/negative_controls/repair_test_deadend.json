@@ -281,6 +281,43 @@
    "expect_failed": [
     "test_test_site_publish_imports_its_fixture_when_run_alone"
    ]
+  },
+  {
+   "what": "the rehearsal's trace kinds forget test_edit_refused (the failure report crashed on it)",
+   "mutations": [
+    {
+     "file": "omni_prod/rehearsal.py",
+     "old": "'escalated', 'test_edit_refused')",
+     "new": "'escalated')"
+    }
+   ],
+   "targets": [
+    "tests/test_rehearsal_failure_report.py"
+   ],
+   "expect_failed": [
+    "test_annotations_do_not_crash_on_a_trace_of_every_kind",
+    "test_every_kind_the_core_writes_is_in_trace_kinds_and_has_a_real_trace_here",
+    "test_every_kind_the_core_writes_is_named_and_printed"
+   ],
+   "id": "NC17"
+  },
+  {
+   "what": "trace_line has no line for test_edit_refused and falls through to the escalated line",
+   "mutations": [
+    {
+     "file": "omni_prod/rehearsal.py",
+     "old": "    if kind == 'test_edit_refused':\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rehearsal_failure_report.py"
+   ],
+   "expect_failed": [
+    "test_annotations_do_not_crash_on_a_trace_of_every_kind",
+    "test_every_kind_the_core_writes_is_named_and_printed"
+   ],
+   "id": "NC18"
   }
  ]
 }

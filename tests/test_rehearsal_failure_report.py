@@ -78,6 +78,32 @@ def escalated_trace():
     return eng.trace
 
 
+def refused_trace():
+    """bld_c64120ec: the repairer's whole answer is one test edit the guard reverts -> the `test_edit_refused` entry."""
+    emptied = TEST.replace('assert app.TITLE == "Butcher"', 'assert app.TITLE == ""')
+
+    class Architect:
+        def create_spec(self, prompt): return 'spec'
+
+    class Generator:
+        def generate(self, spec):
+            return parse_patch({'files': [{'path': 'app.py', 'content': 'TITLE = "x"'},
+                                          {'path': 'tests/test_app.py', 'content': TEST}]})
+
+    class Repairer:
+        def repair(self, **kw):
+            return parse_patch({'files': [{'path': 'tests/test_app.py', 'content': emptied}]})
+
+    class Executor:
+        def execute(self, *, repository, spec): return ExecutionReport(False, FAILS)
+
+    eng = AutonomousProductEngine(architect=Architect(), generator=Generator(), repairer=Repairer(), executor=Executor(),
+                                  max_repair_rounds=4)
+    result = eng.build(PROMPT)
+    assert result.stop_reason == 'test_edit_refused', result.stop_reason
+    return eng.trace
+
+
 def built(repair):
     eng = real_engine(repair)
     eng.build('p')
@@ -89,6 +115,7 @@ class TheRealTraceShapes(unittest.TestCase):
         traces = {'failing': built(patch).trace, 'repair_declined': built(declined).trace,
                   'repair_model_unavailable': built(no_route).trace}
         traces['escalated'] = escalated_trace()
+        traces['test_edit_refused'] = refused_trace()
         for kind, trace in traces.items():
             self.assertIn(kind, {R.trace_kind(t) for t in trace}, kind)
         entries = [t for tr in traces.values() for t in tr]
@@ -97,10 +124,27 @@ class TheRealTraceShapes(unittest.TestCase):
         self.assertIn('repair declined (platform_render_defect, paid_call=True)', text)
         self.assertIn('no model route answered the repair', text)
         self.assertIn('escalated', text)
+        self.assertIn('השומר דחה', text)
+
+    def test_every_kind_the_core_writes_is_in_trace_kinds_and_has_a_real_trace_here(self):
+        """Derived from the core's own source, so a new `self.trace.append({'round': ..., '<kind>': ...})` cannot be
+        missed again (it was: `test_edit_refused` crashed the rehearsal's failure report)."""
+        import inspect
+        import re
+        from omni_prod import autonomous_core
+        written = set(re.findall(r"trace\.append\(\{\s*'round':[^,]+,\s*'(\w+)'", inspect.getsource(autonomous_core)))
+        self.assertGreaterEqual(len(written), 5, written)
+        self.assertEqual(written, set(R.TRACE_KINDS))
+        real = {'failing': built(patch).trace, 'repair_declined': built(declined).trace,
+                'repair_model_unavailable': built(no_route).trace, 'escalated': escalated_trace(),
+                'test_edit_refused': refused_trace()}
+        self.assertEqual(set(real), written)
+        for kind, trace in real.items():
+            self.assertIn(kind, {R.trace_kind(t) for t in trace}, kind)
 
     def test_annotations_do_not_crash_on_a_trace_of_every_kind(self):
         trace = built(patch).trace + built(declined).trace + built(no_route).trace
-        report = {'outcome': 'failed', 'trace': trace + escalated_trace()}
+        report = {'outcome': 'failed', 'trace': trace + escalated_trace() + refused_trace()}
         line = [l for l in R.annotations(report) if 'title=repair rounds::' in l][0]
         self.assertIn("failing ['A1', 'VISUAL']", line)
 
