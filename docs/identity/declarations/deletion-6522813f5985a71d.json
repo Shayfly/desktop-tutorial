@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "tests/negative_controls/default_hero_never_fatal.json",
- "deleted_sha256": "78392e02711263ca4158fef0b74c52ddf590fe1df07b3c7e3d27e66e5f25f4d7",
- "reason": "the mutation of NC1 follows the changed install() lines (same control, same expected failing tests)",
+ "deleted_sha256": "af9d1dbb51bbffd27bb211866b22caaa66bbafbc5073ce84285488d99014acd0",
+ "reason": "the mutation texts of NC1, NC3 and NC4 follow the changed install() and check_optional lines (same controls, same expected failing tests)",
  "pr": "claude/icons-not-images",
  "author": "claude",
  "reviewer": "shai",

@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
- "path": "omni_prod/generated_images.py",
- "deleted_sha256": "6719962ac5eb9d8ee9bdbd717c486a8ef9a1794b29b75ddbb0b6f909f97829a9",
- "reason": "describe() rewritten to try every icon term of a line and skip a badge clause, and install() splits the main picture from secondary ones (check_secondary); the replaced lines are the old single-term loop and the old all-required-block selection",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "fd46c39c4492faa5087f3c74ff65f23266bbbf821e34295b0b63f024b7230d19",
+ "reason": "the ready message of the build also shows the pictures that were left out (one replaced line: the closing of the ready branch moves after the new loop)",
  "pr": "claude/icons-not-images",
  "author": "claude",
  "reviewer": "shai",
