@@ -97,7 +97,7 @@ jobs:
           SANDBOX_HEALTH=$(docker compose exec -T worker python -c "import urllib.request;print(urllib.request.urlopen('http://sandbox-runner:8010/health',timeout=5).status)" 2>/dev/null) || SANDBOX_HEALTH=down
           timeout 600 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e SANDBOX_HEALTH="$SANDBOX_HEALTH" \
             "$IMG" python -m omni_prod.nightly_selftest smoke 2>&1 \
-            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_SMOKE |Traceback|[A-Za-z]+Error)' > "$STATE/smoke.out"
+            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_SMOKE |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/smoke.out"
           src=${PIPESTATUS[0]}
           st smoke-record --state "$STATE" --output "$STATE/smoke.out" --rc "$src" || overall=1
           for i in $(seq 1 "$n"); do
@@ -123,7 +123,7 @@ jobs:
             timeout "$BUILD_TIMEOUT_SECONDS" docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e OMNI_FOUNDER_NO_BUILD_LIMIT=0 \
               --name "selftest-${GITHUB_RUN_ID}-$i" -e SELFTEST_REQUEST="$(cat "$STATE/$i.request")" -e SELFTEST_ANSWERS="$(cat "$STATE/$i.answers")" \
               "$IMG" python -m omni_prod.nightly_selftest platform-build --kind "$kind" 2>&1 \
-              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_BUILD |Traceback|[A-Za-z]+Error)' > "$STATE/$i.out"
+              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_BUILD |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/$i.out"
             rc=${PIPESTATUS[0]}
             [ "$rc" -eq 124 ] && docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
             st record --state "$STATE" --kind "$kind" --index "$i" --output "$STATE/$i.out" --rc "$rc" --run-id "$GITHUB_RUN_ID" || overall=1

@@ -251,5 +251,67 @@ class S3ResultJsonIsRedacted(StateCase):
         self.assertEqual((value['n'], value['ok'], value['none']), (2.5, True, None))
 
 
+MODULE_LINE = "/usr/local/bin/python: No module named omni_prod.nightly_selftest"
+CRASH = ('Traceback (most recent call last):\n  File "x.py", line 3, in <module>\n'
+         f'psycopg.OperationalError: connection to {PG_URL} refused\n{MODULE_LINE}\n'
+         '::error title=selftest::OMNI_PUBLIC_BASE_URL must be set to the platform\'s https address\n::notice title=x::noise\n')
+
+
+class S4TheFailureCauseIsKept(StateCase):
+    """A build container that died left `exit code 1 and no payload` and nothing else: the cause was filtered out of the
+    log and never reached result.json."""
+
+    def test_a_crash_without_a_payload_keeps_the_traceback_error_and_module_lines_redacted(self):
+        result = N.result_from_output('web_app', 1, CRASH, 1, '9')
+        cause = result['cause']
+        self.assertIn(MODULE_LINE, cause)
+        self.assertTrue(any(l.startswith('Traceback (most recent call last)') for l in cause))
+        self.assertTrue(any(l.startswith('psycopg.OperationalError') for l in cause))
+        self.assertTrue(any('OMNI_PUBLIC_BASE_URL' in l for l in cause))
+        self.assertFalse(any('noise' in l for l in cause))
+        self.assertNotIn('Sup3rS3cretPw', ' '.join(cause))
+        self.assertIn('[REDACTED]', ' '.join(cause))
+
+    def test_the_cause_reaches_result_json_and_the_log_of_a_recorded_failure(self):
+        rc, text = self.record(1, CRASH, rc=1)
+        self.assertEqual(rc, 0)
+        self.assertIn('::error title=selftest cause::/usr/local/bin/python: No module named omni_prod.nightly_selftest', text)
+        self.assertNotIn('Sup3rS3cretPw', text)
+        built = json.loads((self.state / 'result.json').read_text(encoding='utf-8'))['builds'][0]
+        self.assertIn(MODULE_LINE, built['cause'])
+
+    def test_the_cause_is_bounded_to_the_last_lines_and_short_lines(self):
+        noisy = '\n'.join(f'ValueError: line {i} ' + 'x' * 500 for i in range(40))
+        cause = N.cause_lines(noisy)
+        self.assertEqual(len(cause), N.MAX_CAUSE_LINES)
+        self.assertTrue(cause[-1].startswith('ValueError: line 39'))
+        self.assertTrue(all(len(l) <= N.MAX_CAUSE_LINE_CHARS for l in cause))
+
+    def test_a_ready_build_carries_no_cause_and_a_payload_line_is_never_a_cause(self):
+        ok = N.result_from_output('web_app', 1, out(ready_report()) + 'ValueError: stray\n', 0, '9')
+        self.assertEqual(ok['cause'], [])
+        failed = N.result_from_output('web_app', 1, out(ready_report(status='failed', error_code='X', message='m')), 1, '9')
+        self.assertFalse(any(l.startswith('NIGHTLY_BUILD') for l in failed['cause']))
+
+    def test_a_smoke_container_that_died_says_why(self):
+        f = self.state / 's.out'
+        f.write_text(CRASH)
+        rc, text = self.cli('smoke-record', '--output', str(f), '--rc', '1')
+        self.assertEqual(rc, 0)
+        self.assertIn('::error title=selftest cause::/usr/local/bin/python: No module named', text)
+        self.assertNotIn('Sup3rS3cretPw', text)
+        saved = json.loads((self.state / 'smoke.json').read_text(encoding='utf-8'))
+        self.assertIn(MODULE_LINE, saved[0]['cause'])
+
+    def test_the_workflow_filters_keep_the_no_module_named_line_of_python_dash_m(self):
+        import subprocess
+        script = nightly_script()
+        patterns = re.findall(r"grep -E '([^']+)'", script)
+        self.assertEqual(len(patterns), 2, patterns)                      # the smoke filter and the build filter
+        for pattern in patterns:
+            kept = subprocess.run(['grep', '-E', pattern], input=CRASH, capture_output=True, text=True).stdout
+            self.assertIn(MODULE_LINE, kept, pattern)
+
+
 if __name__ == '__main__':
     unittest.main()

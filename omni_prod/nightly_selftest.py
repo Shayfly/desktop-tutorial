@@ -315,6 +315,28 @@ def parse_platform(text: str) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
+MAX_CAUSE_LINES = 12
+MAX_CAUSE_LINE_CHARS = 300
+_CAUSE = re.compile(r'(?:::(?:error|warning)\b|Traceback \(|[A-Za-z_][\w.]*(?:Error|Exception)\b)')
+
+
+def cause_lines(text: str) -> list[str]:
+    """Why a container failed, from the filtered lines the workflow keeps of its output (`$i.out`, `smoke.out`): the error and
+    warning annotations, the traceback header and every `XxxError: ...` line, and any line saying `No module named` (a
+    worker image that predates this module). The payload lines are not causes. Every line is redacted and cut, the last
+    MAX_CAUSE_LINES are kept (a traceback ends with its cause). Before this the result said only `exit code 1 and no
+    payload`, and the cause was thrown away (review of #594, 2026-11-30)."""
+    from .secret_redaction import redact
+    found = []
+    for raw in (text or '').splitlines():
+        line = raw.strip()
+        if not line or line.startswith(('NIGHTLY_BUILD ', 'NIGHTLY_SMOKE ')):
+            continue
+        if _CAUSE.match(line) or 'No module named' in line:
+            found.append(redact(line)[:MAX_CAUSE_LINE_CHARS])
+    return found[-MAX_CAUSE_LINES:]
+
+
 def failure_stage(taxonomy) -> str:
     """The deepest verification layer of the build's failure taxonomy; 'platform_build' when it records none."""
     best, best_round = '', -1
@@ -351,6 +373,7 @@ def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str) -
         'cost_basis': 'credit reservation of the build' if known else 'not captured: counted as the per-build cap',
         'seconds': (payload or {}).get('seconds'), 'exit_code': rc,
         'message': message if not ok else '', 'failure_taxonomy': ((payload or {}).get('failure_taxonomy') or [])[:20],
+        'cause': [] if ok else cause_lines(text),
     }
 
 
@@ -406,6 +429,11 @@ def notice_line(result: dict) -> str:
     return f"::{'notice' if ok else 'error'} title=selftest build::{body}"
 
 
+def cause_notices(result: dict) -> list[str]:
+    """One `::error title=selftest cause::` line per cause line of a failed build, so the log says why, not only that."""
+    return [f"::error title=selftest cause::{_escape(line)}" for line in result.get('cause') or []]
+
+
 def _escape(text: str) -> str:
     from .secret_redaction import redact
     return redact(text).replace('%', '%25').replace('\r', '').replace('\n', '%0A')
@@ -453,7 +481,7 @@ class Summary:
             'schema': 'omni_prod.nightly_selftest_result/2', 'date': self.day, 'ok': not self.failed,
             'smoke': self.smoke, 'builds': [
                 {k: b.get(k) for k in ('kind', 'project_title', 'status', 'stage', 'error_code', 'cost_usd', 'cost_known',
-                                       'link', 'project_id', 'build_id', 'message', 'seconds', 'failure_taxonomy')}
+                                       'link', 'project_id', 'build_id', 'message', 'seconds', 'failure_taxonomy', 'cause')}
                 for b in self.builds],
             'not_run_today': self.skipped_today, 'unsupported': self.unsupported, 'cap_reached': self.cap_reached,
             'budget_stop': self.budget_stop,
@@ -644,11 +672,13 @@ def main(argv: list[str] | None = None, env=None) -> int:
                         payload = json.loads(line[len('NIGHTLY_SMOKE '):])
                     except json.JSONDecodeError:
                         payload = None
+            causes: list[str] = []
             if not isinstance(payload, list) or not payload:           # the container died: one loud failed line, never a pass
+                causes = cause_lines(text)
                 payload = [{'name': 'בדיקות העשן', 'ok': False, 'mark': nightly_smoke.FAIL,
-                            'reason': f'בדיקות העשן לא רצו עד הסוף (קוד יציאה {rc}).'}]
+                            'reason': f'בדיקות העשן לא רצו עד הסוף (קוד יציאה {rc}).', 'cause': causes}]
             (state / 'smoke.json').write_text(json.dumps(payload, ensure_ascii=False))
-            print('\n'.join(nightly_smoke.notice_lines(payload)))
+            print('\n'.join([*nightly_smoke.notice_lines(payload), *cause_notices({'cause': causes})]))
             return 0
         builds = json.loads(results.read_text())
         if cmd == 'gate':
@@ -684,7 +714,7 @@ def main(argv: list[str] | None = None, env=None) -> int:
             results.write_text(json.dumps(builds, ensure_ascii=False))
             (state / 'result.json').write_text(json.dumps(   # result.json after EVERY build: a run that dies keeps its spend
                 _summary(state, builds, today_file).to_dict(), ensure_ascii=False, indent=1))
-            print(notice_line(result))
+            print('\n'.join([notice_line(result), *cause_notices(result)]))
             return 0
         summary = _summary(state, builds, today_file)
         planned = len(json.loads(today_file.read_text())['kinds'])

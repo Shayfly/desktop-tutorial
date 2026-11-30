@@ -188,6 +188,111 @@
       ]
     },
     {
+      "id": "R4a",
+      "what": "a failed build's result drops the filtered output lines (the cause)",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "        'cause': [] if ok else cause_lines(text),",
+          "new": "        'cause': [],  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_crash_without_a_payload_keeps_the_traceback_error_and_module_lines_redacted",
+        "test_the_cause_reaches_result_json_and_the_log_of_a_recorded_failure"
+      ]
+    },
+    {
+      "id": "R4b",
+      "what": "the `No module named` line (a worker image without the module) is not kept as a cause",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "        if _CAUSE.match(line) or 'No module named' in line:",
+          "new": "        if _CAUSE.match(line):  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_crash_without_a_payload_keeps_the_traceback_error_and_module_lines_redacted",
+        "test_a_smoke_container_that_died_says_why",
+        "test_the_cause_reaches_result_json_and_the_log_of_a_recorded_failure"
+      ]
+    },
+    {
+      "id": "R4c",
+      "what": "the cause lines are stored without redaction",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "            found.append(redact(line)[:MAX_CAUSE_LINE_CHARS])",
+          "new": "            found.append(line[:MAX_CAUSE_LINE_CHARS])  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_crash_without_a_payload_keeps_the_traceback_error_and_module_lines_redacted"
+      ]
+    },
+    {
+      "id": "R4d",
+      "what": "the build output filter of the workflow drops the `No module named` line",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "[A-Za-z]+Error|.*No module named)' > \"$STATE/$i.out\"",
+          "new": "[A-Za-z]+Error)' > \"$STATE/$i.out\""
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_workflow_filters_keep_the_no_module_named_line_of_python_dash_m"
+      ]
+    },
+    {
+      "id": "R4e",
+      "what": "a dead smoke container leaves no cause in smoke.json",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "                causes = cause_lines(text)",
+          "new": "                causes = []  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_smoke_container_that_died_says_why"
+      ]
+    },
+    {
+      "id": "R4f",
+      "what": "the log of a failed build carries no cause line",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "            print('\\n'.join([notice_line(result), *cause_notices(result)]))",
+          "new": "            print(notice_line(result))  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_cause_reaches_result_json_and_the_log_of_a_recorded_failure"
+      ]
+    },
+    {
       "id": "R2a",
       "what": "the worker follows its own environment flag only: a $2 quote admitted with the flag at 0 gets the safety bounds on the worker (call limit 400)",
       "mutations": [
