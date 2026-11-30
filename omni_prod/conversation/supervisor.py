@@ -1479,9 +1479,14 @@ class ConversationSupervisor:
                         got[q.id] = value
             if got:
                 answers = got
-                skip = {f for qid in got for f in agent.ANSWER_COVERS.get(qid, ())}
-                if skip and interp is not None:
-                    interp.proposals = [p for p in interp.proposals if p.field not in skip]
+            # The sentence that answers (or fails to answer) who may see what visitors leave is about THAT, not about who
+            # the audience is or whether the site has a sign-in: "זה לא כלי פנימי" is not an internal audience, and
+            # "אני לא נכנס עם סיסמה" is not a sign-in (second review of #615). Its audience / login readings are dropped.
+            skip = {f for qid in got for f in agent.ANSWER_COVERS.get(qid, ())}
+            if 'access_scope' in ids and 'access_scope' not in got:
+                skip |= set(agent.ANSWER_COVERS['access_scope']) | {'login'}
+            if skip and interp is not None:
+                interp.proposals = [p for p in interp.proposals if p.field not in skip]
         brief = row.brief if row else d.start(self._whole_request(project_id, message or ''), d.GUIDED)
         request_cut = None if row else self.request_cut      # a new brief: what its request left out, said below
         for qid, value in answers.items():

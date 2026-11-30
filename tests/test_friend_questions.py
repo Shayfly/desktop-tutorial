@@ -177,8 +177,18 @@ class FreeFormAnswersToTheList(Chat):
         qs = [d.BY_ID['login'], d.BY_ID['personal_data']]
         self.assertEqual(A.read_answers(qs, 'לא'), {})                       # a bare no to a LIST belongs to no line
         self.assertEqual(A.read_answers(qs, 'כן'), {})
-        self.assertEqual(A.read_answers(qs, 'לא אני משנה את האתר דרך כאן בעתיד'), {'login': 'none'})   # a sentence is read
+        # nor does a sentence that only STARTS with one: it needs its line's number (second review of #615)
+        self.assertEqual(A.read_answers(qs, 'לא אני משנה את האתר דרך כאן בעתיד'), {})
+        self.assertEqual(A.read_answers(qs, '1 לא אני משנה את האתר דרך כאן בעתיד'), {'login': 'none'})
         self.assertEqual(A.read_answers([d.BY_ID['personal_data']], 'לא'), {'personal_data': 'no'})   # the only open question
+
+    def test_a_generic_assent_names_no_line_of_a_list(self):
+        qs = [d.BY_ID['login'], d.BY_ID['personal_data'], d.BY_ID['access_scope']]
+        for text in ('כן', 'לא', 'כן, תודה', 'לא, תודה', 'בטח', 'ודאי', 'כמובן', 'yes', 'no thanks'):
+            with self.subTest(text):
+                self.assertEqual(A.read_answers(qs, text), {})
+        self.assertEqual(A.read_answers([d.BY_ID['personal_data']], 'כן, תודה'), {'personal_data': 'yes'})   # one question
+        self.assertEqual(A.read_answers(qs, '1 לא, 2 כן'), {'login': 'none', 'personal_data': 'yes'})        # numbered
 
     def test_an_answer_inside_a_sentence_counts(self):
         self.assertIsNone(A.typed_choice(d.BY_ID['personal_data'], NO_LOGIN))
@@ -194,9 +204,55 @@ class FreeFormAnswersToTheList(Chat):
                      'כלי פנימי ורק אני רואה אחרי כניסה עם סיסמה'):
             with self.subTest(text):
                 self.assertIsNone(A.typed_choice(q, text))
+        # a negation that governs the thing named decides nothing either (second review of #615)
+        for text in ('זה לא כלי פנימי', 'לא רוצה שום כלי פנימי', 'אני לא נכנס עם סיסמה, ורק אני רואה',
+                     'לא צריך שרק אני אראה את הפניות מהטופס'):
+            with self.subTest(text):
+                self.assertIsNone(A.typed_choice(q, text))
+        # but "בלי התחברות" for the visitors is not a negation of what follows it
+        self.assertEqual(A.typed_choice(q, 'בלי התחברות ורק אני רואה את הפניות מהטופס'), 'add_login')
         # a password for HIM is a password for him, whatever the visitors need
         self.assertEqual(A.typed_choice(q, 'בלי התחברות לגולשים, ורק אני רואה אחרי כניסה עם סיסמה'), 'add_login')
         self.assertEqual(A.typed_choice(q, 'כלי פנימי, רק אנחנו'), 'internal_link')
+
+
+class TheRealSupervisorAsksAgain(unittest.TestCase):
+    """Second review of #615, on the production supervisor: a negated or generic reply to a list sets no sensitive field."""
+    REQUEST = 'אתר תדמית לחברת דלתות "148 דלתות" באשקלון, טלפון 050-345-6723. התקנת דלתות ממד ודלתות פנים.'
+
+    def setUp(self):
+        p = mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'})
+        p.start()
+        self.addCleanup(p.stop)
+        self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()
+        self.sup = ConversationSupervisor(briefs=self.briefs, store=self.store, credits=10, context=lambda p: {})
+
+    def fields(self):
+        return self.briefs.latest('p').brief.fields
+
+    def test_generic_assent_to_a_list_sets_nothing(self):
+        for text in ('כן, תודה', 'לא, תודה', 'בטח', 'ודאי'):
+            with self.subTest(text):
+                self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()
+                self.sup = ConversationSupervisor(briefs=self.briefs, store=self.store, credits=10, context=lambda p: {})
+                self.sup.turn(project_id='p', account_id='a', message=self.REQUEST, lang='he')
+                asked = (self.store.messages_for('p')[-1].get('interpretation') or {}).get('asked') or []
+                self.assertGreaterEqual(len(asked), 2, asked)               # a list: personal details and content only
+                self.sup.turn(project_id='p', account_id='a', message=text, lang='he')
+                self.assertFalse(any(f.get('source') == 'answer' for k, f in self.fields().items() if k in asked), text)
+
+
+class TheAccessAnswerAskedBackInTheRealSupervisor(Chat):
+    def test_a_negated_phrase_records_nothing_and_asks_again(self):
+        for text in ('זה לא כלי פנימי', 'אני לא נכנס עם סיסמה, ורק אני רואה', 'לא צריך שרק אני אראה את הפניות מהטופס'):
+            with self.subTest(text):
+                self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()      # a fresh conversation each
+                self.sup = ConversationSupervisor(briefs=self.briefs, store=self.store, worker_interpreter=self.model())
+                self.say(BRIEF)
+                self.say(NO_LOGIN)
+                t = self.say(text)
+                self.assertIsNone(self.briefs.latest('p').brief.fields.get('access_scope'), t.reply)
+                self.assertIn('access_scope', self.asked())
 
 
 class OneYesOrNoClosesACheck(Chat):

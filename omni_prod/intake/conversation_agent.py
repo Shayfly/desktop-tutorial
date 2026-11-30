@@ -219,10 +219,29 @@ _NO_PERSONAL = (r'(?:לא|בלי|אל)\s+(?:ל|ת|י)?(?:שמור|שומר|שו�
                 r'(?:פרטים|מידע|כלום)|בלי פרטים אישיים|שלא (?:ישמרו|יישמרו|נשמר)')
 
 
+_NEGATION = r'(?<![\w֐-׿])(?:לא|בלי|ללא|אין|שלא)(?![\w֐-׿])'
+_CLAUSE_END = ',.;!?\n'
+
+
+def _negated(t: str, rx: str) -> bool:
+    """Does a negation word (לא / בלי / ללא / אין / שלא, also "לא צריך", "לא רוצה") stand in front of a match of `rx` in the same
+    clause? "זה לא כלי פנימי", "אני לא נכנס עם סיסמה", "לא צריך שרק אני אראה". The phrases that are themselves a
+    negation ("בלי התחברות", "בלי סיסמה") are taken out first: they belong to their own word, not to the next one."""
+    plain = re.sub(_NO_PASSWORD, ' ', re.sub(_VISITORS_NO_LOGIN, ' ', t))
+    for m in re.finditer(rx, plain):
+        start = max(plain.rfind(c, 0, m.start()) for c in _CLAUSE_END) + 1
+        if re.search(_NEGATION, plain[start:m.start()]):
+            return True
+    return False
+
+
 def access_scope_choice(text: str) -> str | None:
-    """'add_login' | 'internal_link' | 'no_personal' | None. None for anything that is not one clean answer."""
+    """'add_login' | 'internal_link' | 'no_personal' | None. None for anything that is not one clean answer: a negation
+    that governs the thing named (or a contradiction) decides nothing and the question is asked again."""
     t = (text or '').lower()
     has = lambda rx: bool(re.search(rx, t))
+    if any(_negated(t, rx) for rx in (_OWNER_SEES, _OWNER_SIGNS_IN, _INTERNAL, _FORM_ONLY)):
+        return None
     owner, form, signs_in = has(_OWNER_SEES), has(_FORM_ONLY), has(_OWNER_SIGNS_IN)
     no_login, no_pass, internal, no_personal = (has(_VISITORS_NO_LOGIN), has(_NO_PASSWORD), has(_INTERNAL),
                                                 has(_NO_PERSONAL))
@@ -310,8 +329,6 @@ def read_answers(questions, text: str) -> dict[str, str]:
         n = re.fullmatch(r'\s*\(?([1-9])\)?\s*[.):]?\s*', text or '')      # "2": the option the question itself numbered
         if n and int(n.group(1)) <= len(questions[0].options):
             return {questions[0].id: questions[0].options[int(n.group(1)) - 1].value}
-    if len(questions) >= 2 and re.fullmatch(r'\W*(?:כן|לא|נכון|yes|yep|no|nope)\W*', (text or '').strip(), re.I):
-        return {}      # a bare yes or no to a LIST belongs to no line of it: asking again is safe, guessing is not (review of #615)
     segs = numbered_segments(text, len(questions)) if len(questions) >= 2 else {}
     for i, q in enumerate(questions, 1):
         seg = segs.get(i)
@@ -324,13 +341,13 @@ def read_answers(questions, text: str) -> dict[str, str]:
                 v = ', '.join(c for c in clauses if not any(typed_choice(o, c, bare=False) for o in others))[:300] or None
             if v is not None:
                 out[q.id] = v
-    # a plain "כן"/"לא" belongs to the first question that a yes or a no can answer -- one answer, one question
-    first_yes_no = next((q.id for q in questions if q.id in YES_NO_QUESTIONS
-                         or {'yes', 'no'} <= set(WORDS.get(q.id, {}))), None)
+    # With two or more open lines a generic "כן", "לא, תודה", "בטח", "ודאי" names none of them: only numbering or words that
+    # name an option of a line answer it (review of #615: guessing a sensitive line is worse than asking again). A lone
+    # question takes the generic yes or no.
     for q in questions:
         if q.id in out or getattr(q, 'kind', 'choice') != 'choice':
             continue
-        v = typed_choice(q, text, bare=(q.id == first_yes_no and not segs))
+        v = typed_choice(q, text, bare=(len(questions) == 1))
         if v is not None:
             out[q.id] = v
     return out

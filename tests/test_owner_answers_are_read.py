@@ -57,7 +57,10 @@ class ALeadingNoAnswersTheLoginQuestion(unittest.TestCase):
                 message = 'תחליטו אתם על השאר'
             else:
                 self.fail('the login question was never asked')
-            sup.turn(project_id='p', account_id='a', message='לא אני משנה את האתר דרך כאן בעתיד', lang='he')
+            # 2026-11-30 (review of #615): the question comes in a numbered list now, and a "לא" with no number names no line
+            # of a list; the owner's same words, with the number of the sign-in line, are its answer
+            line = (sup.store.messages_for('p')[-1].get('interpretation') or {}).get('asked', []).index('login') + 1
+            sup.turn(project_id='p', account_id='a', message=f'{line} לא אני משנה את האתר דרך כאן בעתיד', lang='he')
             login = sup.briefs.latest('p').brief.fields.get('login') or {}
             self.assertEqual((login.get('value'), login.get('source')), ('none', 'answer'))
 

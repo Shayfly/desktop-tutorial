@@ -38,6 +38,7 @@
    "expect_failed": [
     "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again",
     "test_an_answer_inside_a_sentence_counts",
+    "test_no_reply_repeats_and_no_internal_word_reaches_the_customer",
     "test_numbered_answers_close_both_lines_of_the_list",
     "test_the_access_question_is_answered_once_and_never_returns",
     "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show"
@@ -111,6 +112,7 @@
    ],
    "expect_failed": [
     "test_every_open_question_that_blocks_the_build_is_in_one_numbered_message",
+    "test_generic_assent_to_a_list_sets_nothing",
     "test_numbered_answers_close_both_lines_of_the_list"
    ]
   },
@@ -166,6 +168,8 @@
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
+    "test_a_bare_yes_belongs_to_one_question_only",
+    "test_a_generic_assent_names_no_line_of_a_list",
     "test_the_words_of_one_answer_are_mapped_to_the_right_questions"
    ]
   },
@@ -299,19 +303,21 @@
   },
   {
    "id": "NC17",
-   "what": "a bare yes or no to a list is given to the first line of it again",
+   "what": "a generic yes or no (even \"כן, תודה\", \"בטח\") to a list is given to a line of it again",
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "    if len(questions) >= 2 and re.fullmatch(",
-     "new": "    if False and re.fullmatch("
+     "old": "        v = typed_choice(q, text, bare=(len(questions) == 1))",
+     "new": "        v = typed_choice(q, text, bare=True)"
     }
    ],
    "targets": [
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
-    "test_a_bare_yes_belongs_to_one_question_only"
+    "test_a_bare_yes_belongs_to_one_question_only",
+    "test_a_generic_assent_names_no_line_of_a_list",
+    "test_generic_assent_to_a_list_sets_nothing"
    ]
   },
   {
@@ -383,6 +389,58 @@
    "expect_failed": [
     "test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again",
     "test_no_answer_is_asked_twice_then_the_stated_default"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a negation in front of the thing named (a \"not an internal tool\", \"I do not sign in\") decides the access question again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if any(_negated(t, rx) for rx in (_OWNER_SEES, _OWNER_SIGNS_IN, _INTERNAL, _FORM_ONLY)):\n        return None",
+     "new": "    if False:\n        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again",
+    "test_a_negated_phrase_records_nothing_and_asks_again"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the audience and sign-in readings of the access sentence are kept when it is not an answer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                skip |= set(agent.ANSWER_COVERS['access_scope']) | {'login'}",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_negated_phrase_records_nothing_and_asks_again"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the negation of a phrase that is itself a negation (\"בלי התחברות\") leaks onto the word after it",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    plain = re.sub(_NO_PASSWORD, ' ', re.sub(_VISITORS_NO_LOGIN, ' ', t))",
+     "new": "    plain = t"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again"
    ]
   }
  ]
