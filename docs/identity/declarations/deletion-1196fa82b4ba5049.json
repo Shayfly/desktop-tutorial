@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_conversation_agent_sonnet.py",
+ "deleted_sha256": "a0f069fdf8b99dc09263ea2eb0f8809965c47cceeb8400ce1b0c3501257e8a8b",
+ "reason": "Owner decision 2026-11-29: assertions that pinned flash-lite first and haiku second now pin Sonnet first and Luna second (same checks, new models); a test that flash-lite is never the agent's model again is added.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

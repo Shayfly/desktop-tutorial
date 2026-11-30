@@ -1,0 +1,71 @@
+{
+ "pr": "intake-message-20000",
+ "sha256": [
+  "tests/test_intake_message_20000_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "PG1",
+   "what": "migration 053 leaves the 8,000 limit in place (the column still refuses a 20,000-character brief)",
+   "mutations": [
+    {
+     "file": "infra/postgres/053_intake_message_20000.sql",
+     "old": "CHECK (length(content) <= 20000);",
+     "new": "CHECK (length(content) <= 8000);"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_message_20000_pg.py"
+   ],
+   "expect_failed": [
+    "test_1_053_widens_to_20000_and_keeps_every_row",
+    "test_2_the_sql_is_idempotent",
+    "test_3_the_postgres_store_keeps_a_message_of_its_limit_whole",
+    "test_4_the_rollback_file_restores_8000_only_when_nothing_is_longer"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PG2",
+   "what": "migration 053 drops the CHECK and adds none (the column takes any length)",
+   "mutations": [
+    {
+     "file": "infra/postgres/053_intake_message_20000.sql",
+     "old": "ALTER TABLE intake_messages ADD CONSTRAINT intake_messages_content_check CHECK (length(content) <= 20000);",
+     "new": "SELECT 1;"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_message_20000_pg.py"
+   ],
+   "expect_failed": [
+    "test_1_053_widens_to_20000_and_keeps_every_row"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PG3",
+   "what": "migration 053 is not idempotent (the DROP loses its IF EXISTS guard)",
+   "mutations": [
+    {
+     "file": "infra/postgres/053_intake_message_20000.sql",
+     "old": "DROP CONSTRAINT IF EXISTS intake_messages_content_check;",
+     "new": "DROP CONSTRAINT intake_messages_content_check;"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_message_20000_pg.py"
+   ],
+   "expect_failed": [
+    "test_2_the_sql_is_idempotent"
+   ],
+   "envs": [
+    "pg"
+   ]
+  }
+ ]
+}

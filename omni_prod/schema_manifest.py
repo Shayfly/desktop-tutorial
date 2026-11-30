@@ -39,6 +39,11 @@ EXPECTED_VERSIONS = tuple(sorted(EXPECTED_VERSIONS + (52,)))
 if REQUIRED_MIGRATION < 52:
     REQUIRED_MIGRATION, REQUIRED_MIGRATION_NAME = 52, '052_preview_build_queue'
 
+# 053 (intake message length 20,000, 2026-11-29, PR 614), again on lines of its own; the newest migration is the one required.
+EXPECTED_VERSIONS = tuple(sorted(EXPECTED_VERSIONS + (53,)))
+if REQUIRED_MIGRATION < 53:
+    REQUIRED_MIGRATION, REQUIRED_MIGRATION_NAME = 53, '053_intake_message_20000'
+
 # 054 (creator profiles, 2026-11-29; the owner approved it as 054 on 2026-11-30, 053 being the intake message length), again on lines of its own; the newest migration is the one required.
 EXPECTED_VERSIONS = tuple(sorted(EXPECTED_VERSIONS + (54,)))
 if REQUIRED_MIGRATION < 54:

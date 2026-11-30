@@ -228,9 +228,10 @@ class TheContextStaysValid(unittest.TestCase):
         self.assertTrue(data['expert_checklist'][0].startswith('domain fact 0'))   # the first items stay
 
     def test_a_context_that_cannot_fit_is_still_valid_and_keeps_its_facts(self):
-        from omni_prod.intake.interpreter import fit_context
-        ctx = {'goal': '', 'expert_checklist': [], 'confirmed': {f'f{i}': 'v' * 150 for i in range(30)},
+        from omni_prod.intake.interpreter import CONTEXT_CHARS, fit_context
+        n = CONTEXT_CHARS // 150 + 10                  # always more facts than the limit holds, whatever the limit is
+        ctx = {'goal': '', 'expert_checklist': [], 'confirmed': {f'f{i}': 'v' * 150 for i in range(n)},
                'recent_messages': []}
         with self.assertLogs('omni_prod.intake.interpreter', level='WARNING'):
             data = json.loads(fit_context(ctx))
-        self.assertEqual(len(data['confirmed']), 30)
+        self.assertEqual(len(data['confirmed']), n)

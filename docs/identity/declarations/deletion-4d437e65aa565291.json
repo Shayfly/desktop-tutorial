@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/conversation_agent.py",
+ "deleted_sha256": "8024b0c69d6b21036b2f3dc59f1ba77098a3e6755124e91759458b22cd91cd36",
+ "reason": "Owner decisions 2026-11-29: the removed lines are the VENICE_MODELS and ceiling of 2026-11-24 (flash-lite, haiku; 0.38/3.13) replaced by Sonnet then Luna at 2.00/10.00, and the per-conversation cap MAX_COST_USD 0.15 raised to 0.50 (\"Raise to $0.50\"), with its comment lines. (Replaces the earlier record of this PR, whose digest changed with the cap.)",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the conversation agent moves to the model the owner chose and a customer's big spec is no longer cut silently (owner decisions of 2026-11-29)"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_domain_registry.py",
+ "deleted_sha256": "93f8b9d584bed7a20fb1e332dd857f4752f1138b1de6e84889fbd4f07b1fa2ca",
+ "reason": "The fixture of 30 facts (4,500 characters) no longer exceeds CONTEXT_CHARS 5000, so the over-limit path was not reached; it is now CONTEXT_CHARS // 150 + 10 facts and the assertion checks that same count. The assertions are unchanged in strength: the log CONTEXT_OVER_LIMIT is still required and no fact may be dropped.",
+ "pr": "614",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the fixture is derived from the limit it must exceed, so it cannot silently stop testing the over-limit path when the limit is raised again (the PR raised CONTEXT_CHARS 2400 to 5000)."
+}

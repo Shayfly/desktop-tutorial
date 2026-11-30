@@ -32,9 +32,24 @@ from decimal import Decimal
 
 MAX_TURNS = 14
 TYPED = {'content_only': 'כן, רק להציג מידע ומחירים, לא שומרים כלום מהמבקרים',
-         'audience': 'לקוחות שלי ואנשים מהאזור', 'personal_data': 'לא, רק הטלפון שלי מופיע באתר',
+         'audience': 'לקוחות שלי ואנשים מהאזור', 'personal_data': 'רק הטלפון שלי מופיע באתר',
          'login': 'בלי התחברות', 'storage_intent': 'רק פרטי העסק', 'access_scope': 'לא לשמור פרטים',
          'unavailable': 'לבנות בלי זה'}
+
+
+def typed_reply(meta: dict, fallback: str) -> str:
+    """What the rehearsal customer types next. A sensitive value (what is kept, who signs in, who sees what) is only PROPOSED by
+    free words and said back as one question, so an answer to that question is "כן"; a list is answered by the number of the
+    line, as a customer does (2026-11-30, third review of #615)."""
+    if meta.get('confirm'):
+        return 'כן'
+    shown = list(meta.get('asked') or [])
+    typed = [x for x in shown if x in TYPED]
+    if len(shown) > 1 and typed:
+        return f'{shown.index(typed[0]) + 1} {TYPED[typed[0]]}'
+    return TYPED[typed[0]] if typed else fallback
+
+
 SCENARIOS = {
     'doors': {'lines': ['''שם העסק: 148 דלתות בהנהלת: נסים אוחנה טלפון: 050-345-6723 אזור שירות: אשקלון, אשדוד, קרית גת, שדרות והסביבה
 מה זה: התקנת דלתות ממד פולימריות ודלתות פנים. עבודה עצמאית, בלי קבלן ביניים, אספקה והתקנה באותו יום.
@@ -304,8 +319,10 @@ def run_scenario(name: str, interpreter) -> dict:
         if any(a['type'] == 'approve_spec' for a in t.actions):
             reached = True
             break
-        asked = [x for x in meta.get('asked') or [] if x in TYPED]
-        message = TYPED[asked[0]] if asked else (lines.pop(0) if lines else 'תחליטו אתם על השאר')
+        if meta.get('confirm') or [x for x in meta.get('asked') or [] if x in TYPED]:
+            message = typed_reply(meta, '')
+        else:
+            message = lines.pop(0) if lines else 'תחליטו אתם על השאר'
     row = sup.briefs.latest(name)
     built_from = (row.brief.prompt + '\n' + d.requirements_text(row.brief)) if row else ''
     missing = [f for f in spec['facts'] if f not in built_from]

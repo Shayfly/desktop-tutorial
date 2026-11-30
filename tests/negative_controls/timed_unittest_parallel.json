@@ -1,0 +1,117 @@
+{
+  "pr": "timed-unittest-parallel",
+  "sha256": [
+    "tests/test_timed_unittest_parallel.py",
+    "scripts/timed_unittest.py"
+  ],
+  "controls": [
+    {
+      "id": "P1",
+      "what": "a failing module is no longer counted: the run says OK",
+      "mutations": [
+        {
+          "file": "scripts/timed_unittest.py",
+          "old": "ran, failures, errors = ran + n_run, failures + n_fail, errors + n_err",
+          "new": "ran, failures, errors = ran + n_run, failures, errors"
+        }
+      ],
+      "targets": [
+        "tests/test_timed_unittest_parallel.py"
+      ],
+      "expect_failed": [
+        "test_a_failing_module_fails_the_run_and_is_named",
+        "test_a_module_that_cannot_be_imported_fails_the_run",
+        "test_w_itself_fails_on_a_failing_module_among_passing_ones_with_workers"
+      ]
+    },
+    {
+      "id": "P2",
+      "what": "only the first module is queued: the others are never run (a module nobody ran)",
+      "mutations": [
+        {
+          "file": "scripts/timed_unittest.py",
+          "old": "    for name in args.modules:\n        todo.put(name)",
+          "new": "    for name in args.modules[:1]:\n        todo.put(name)"
+        }
+      ],
+      "targets": [
+        "tests/test_timed_unittest_parallel.py"
+      ],
+      "expect_failed": [
+        "test_a_failing_module_fails_the_run_and_is_named",
+        "test_a_module_that_cannot_be_imported_fails_the_run",
+        "test_every_module_runs_once_and_the_run_is_ok",
+        "test_the_deadline_names_the_modules_that_are_running",
+        "test_the_workers_run_at_the_same_time"
+      ]
+    },
+    {
+      "id": "P3",
+      "what": "a worker that died is not noticed",
+      "mutations": [
+        {
+          "file": "scripts/timed_unittest.py",
+          "old": "if i not in finished_workers and not proc.is_alive() and events.empty():",
+          "new": "if False:"
+        }
+      ],
+      "targets": [
+        "tests/test_timed_unittest_parallel.py"
+      ],
+      "expect_failed": [
+        "test_a_worker_that_dies_fails_the_run_and_names_its_module"
+      ]
+    },
+    {
+      "id": "P4",
+      "what": "the deadline no longer names the running modules",
+      "mutations": [
+        {
+          "file": "scripts/timed_unittest.py",
+          "old": "now = ', '.join(running_now()) or '?'",
+          "new": "now = '?'"
+        }
+      ],
+      "targets": [
+        "tests/test_timed_unittest_parallel.py"
+      ],
+      "expect_failed": [
+        "test_the_deadline_names_the_modules_that_are_running"
+      ]
+    },
+    {
+      "id": "P5",
+      "what": "one worker only: the modules run one after the other again",
+      "mutations": [
+        {
+          "file": "scripts/timed_unittest.py",
+          "old": "count = min(args.workers, len(args.modules))",
+          "new": "count = 1"
+        }
+      ],
+      "targets": [
+        "tests/test_timed_unittest_parallel.py"
+      ],
+      "expect_failed": [
+        "test_the_workers_run_at_the_same_time"
+      ]
+    },
+    {
+      "id": "P6",
+      "what": "W is told to run with one worker again",
+      "mutations": [
+        {
+          "file": "tests/test_m4_acceptance.py",
+          "old": "'--workers', str(_W_WORKERS), ",
+          "new": "'--workers', '1', "
+        }
+      ],
+      "targets": [
+        "tests/test_timed_unittest_parallel.py"
+      ],
+      "expect_failed": [
+        "test_w_runs_with_more_than_one_worker_on_a_multi_cpu_runner"
+      ]
+    }
+  ]
+}

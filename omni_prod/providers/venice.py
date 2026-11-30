@@ -273,10 +273,14 @@ class VeniceClient:
             data = self._request('POST', '/chat/completions', body, idem=idempotency_key or uuid.uuid4().hex, cancel=cancel)
             cost = (data.get('cost') or {}).get('usd')
             actual = None if cost is None else Decimal(str(cost))
-            text = (((data.get('choices') or [{}])[0].get('message') or {}).get('content') or '')
+            choice = (data.get('choices') or [{}])[0]
+            text = ((choice.get('message') or {}).get('content') or '')
             if not text.strip():
                 raise VeniceError('Venice returned an empty answer')
+            # 2026-11-29: whether the answer was cut at max_tokens ('length') is the fact the caller needs to tell a cut
+            # answer from a malformed one (production, project prj_YM5jpbT, 18:07Z).
             return {'text': text, 'dir': text_direction(lang), 'model': model.id, 'tag': truth_tag(model),
-                    'usage': data.get('usage'), 'cost_usd': None if actual is None else str(actual)}
+                    'usage': data.get('usage'), 'cost_usd': None if actual is None else str(actual),
+                    'finish_reason': choice.get('finish_reason')}
         finally:
             self.budget.settle(conversation, worst, actual)
