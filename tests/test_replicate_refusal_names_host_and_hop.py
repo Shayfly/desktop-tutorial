@@ -70,6 +70,7 @@ def status_line(exc):
     def boom(h):
         raise exc
     t.provider = SimpleNamespace(poll=lambda h: SimpleNamespace(status='SUCCEEDED'), collect=boom)
+    t.provider.config = SimpleNamespace(maximum_usd_per_image='0.04')
     with unittest.TestCase().assertLogs('omni_prod.providers.replicate_image_test', level='WARNING') as logs:
         try:
             t.status('acct')
