@@ -975,6 +975,80 @@ Object.assign(T.ar, {
   stepState: { done: 'اكتمل', active: 'يحدث الآن', pending: 'في الانتظار', failed: 'فشل', skipped: 'لم يُنفَّذ' },
 });
 
+/* photos and logo chosen in the chat (the owner, 2026-11-30): the words of the two cards */
+Object.assign(T.he, {
+  pkPhotosTitle: 'תמונות לאתר',
+  pkPhotosIntro: 'אפשר לבחור תמונה אמיתית מ-Unsplash, או לתת לנו ליצור אחת. שם הצלם יופיע באתר.',
+  pkSearchLabel: 'חיפוש חופשי (לא חובה)', pkSearchBtn: 'הציגו תמונות', pkSearchAgain: 'חיפוש מחדש',
+  pkSearching: 'מחפשים תמונות…', pkNone: 'לא נמצאו תמונות. נסו מילים אחרות.',
+  pkPhotoLegend: 'בחרו תמונה', pkPhotoUse: 'בחרתי את התמונה', pkPhotoSkip: 'דלגו, תייצרו לי תמונה',
+  pkPhotoChosen: 'נבחרה תמונה מ-Unsplash.', pkPhotoGenerate: 'התמונה תיווצר עבורכם.', pkPhotoChange: 'לבחור תמונה אחרת',
+  pkLogoTitle: 'לוגו לאתר',
+  pkLogoIntro: 'אפשר להכין לכם שלוש הצעות לוגו, זולות ומהירות. אחרי שתבחרו אחת, נסיים רק אותה, והצבעים של האתר ייקחו ממנה.',
+  pkLogoOffer: 'הציעו לי 3 לוגואים', pkLogoDecline: 'לא צריך, שם העסק בכתב יפה מספיק',
+  pkLogoMaking: 'מכינים שלוש הצעות לוגו. זה לוקח כמה שניות…', pkLogoMakingOne: 'מכינים הצעה אחת מחודשת…',
+  pkLogoFinishing: 'מסיימים את הלוגו שבחרתם…', pkLogoLoading: 'טוענים את ההצעות…',
+  pkLogoLegend: 'בחרו לוגו', pkLogoUse: 'בחרתי את הלוגו',
+  pkLogoChangeLabel: 'רוצים שינוי? תארו במילים, למשל: יותר עגול', pkLogoChangeBtn: 'הציעו שינוי',
+  pkLogoChangeEmpty: 'כתבו מה לשנות.', pkLogoNoMore: 'נגמרו השינויים. אפשר לבחור אחת ההצעות.',
+  pkLogoLeft: n => `נשארו ${n} שינויים`,
+  pkLogoChosen: 'זה הלוגו שבחרתם. הצבעים של האתר נלקחים ממנו, והלוגו והאייקונים יתווספו לאתר.',
+  pkLogoReconfirm: 'שימו לב: הלוגו צויר מחדש כווקטור ועשוי להיות שונה מעט מההצעה. כך הוא ייראה באתר.',
+  pkLogoAnother: 'לבחור הצעה אחרת', pkLogoKeep: 'להשאיר את הלוגו',
+  pkLogoDeclined: 'נשאר לוגו טקסטואלי: שם העסק בכתב יפה.', pkLogoReopen: 'בכל זאת, הציעו לי לוגו',
+  pkLogoChosenAlt: 'הלוגו שנבחר',
+  pkDir_minimal: 'מינימליסטי', pkDir_illustrated: 'מאויר', pkDir_classic: 'קלאסי',
+  pkOptionAlt: (dir, font, n, total) => `הצעה ${n} מתוך ${total}: ${dir}, שם העסק בגופן ${font}`,
+});
+Object.assign(T.en, {
+  pkPhotosTitle: 'Photos for the site',
+  pkPhotosIntro: 'Choose a real photo from Unsplash, or let us create one. The photographer is credited on the site.',
+  pkSearchLabel: 'Your own search words (optional)', pkSearchBtn: 'Show photos', pkSearchAgain: 'Search again',
+  pkSearching: 'Searching for photos…', pkNone: 'No photos found. Try other words.',
+  pkPhotoLegend: 'Choose a photo', pkPhotoUse: 'Use this photo', pkPhotoSkip: 'Skip, create one for me',
+  pkPhotoChosen: 'An Unsplash photo is chosen.', pkPhotoGenerate: 'The photo will be created for you.', pkPhotoChange: 'Choose another photo',
+  pkLogoTitle: 'A logo for the site',
+  pkLogoIntro: 'We can make three quick, low-cost logo options. Once you choose one, only that one is finished, and the site takes its colours from it.',
+  pkLogoOffer: 'Show me 3 logos', pkLogoDecline: 'No need, the name in nice lettering is enough',
+  pkLogoMaking: 'Making three logo options. This takes a few seconds…', pkLogoMakingOne: 'Making one new option…',
+  pkLogoFinishing: 'Finishing the logo you chose…', pkLogoLoading: 'Loading the options…',
+  pkLogoLegend: 'Choose a logo', pkLogoUse: 'Use this logo',
+  pkLogoChangeLabel: 'Want a change? Describe it, for example: rounder', pkLogoChangeBtn: 'Suggest a change',
+  pkLogoChangeEmpty: 'Write what to change.', pkLogoNoMore: 'No more changes left. Choose one of the options.',
+  pkLogoLeft: n => `${n} change${n === 1 ? '' : 's'} left`,
+  pkLogoChosen: 'This is the logo you chose. The site takes its colours from it, and the logo and icons are added to the site.',
+  pkLogoReconfirm: 'Note: the logo was redrawn as a vector and can differ slightly from the option. This is how it will look on the site.',
+  pkLogoAnother: 'Choose another option', pkLogoKeep: 'Keep this logo',
+  pkLogoDeclined: 'The site keeps a text logo: the name in nice lettering.', pkLogoReopen: 'Show me logo options anyway',
+  pkLogoChosenAlt: 'The chosen logo',
+  pkDir_minimal: 'Minimal', pkDir_illustrated: 'Illustrated', pkDir_classic: 'Classic',
+  pkOptionAlt: (dir, font, n, total) => `Option ${n} of ${total}: ${dir}, the business name in ${font}`,
+});
+Object.assign(T.ar, {
+  pkPhotosTitle: 'صور للموقع',
+  pkPhotosIntro: 'اختاروا صورة حقيقية من Unsplash، أو دعونا ننشئ واحدة. يظهر اسم المصوّر في الموقع.',
+  pkSearchLabel: 'كلمات بحث خاصة بكم (اختياري)', pkSearchBtn: 'اعرضوا الصور', pkSearchAgain: 'بحث من جديد',
+  pkSearching: 'نبحث عن صور…', pkNone: 'لم نجد صورًا. جرّبوا كلمات أخرى.',
+  pkPhotoLegend: 'اختاروا صورة', pkPhotoUse: 'اخترتُ هذه الصورة', pkPhotoSkip: 'تخطّوا، أنشئوا لي صورة',
+  pkPhotoChosen: 'تم اختيار صورة من Unsplash.', pkPhotoGenerate: 'ستُنشأ الصورة لكم.', pkPhotoChange: 'اختاروا صورة أخرى',
+  pkLogoTitle: 'شعار للموقع',
+  pkLogoIntro: 'يمكننا تجهيز ثلاثة اقتراحات للشعار بسرعة وبتكلفة قليلة. بعد أن تختاروا واحدًا نُنهي هذا الاقتراح فقط، ويأخذ الموقع ألوانه منه.',
+  pkLogoOffer: 'اعرضوا عليّ 3 شعارات', pkLogoDecline: 'لا حاجة، اسم النشاط بخط جميل يكفي',
+  pkLogoMaking: 'نجهّز ثلاثة اقتراحات للشعار. يستغرق ذلك بضع ثوانٍ…', pkLogoMakingOne: 'نجهّز اقتراحًا واحدًا جديدًا…',
+  pkLogoFinishing: 'نُنهي الشعار الذي اخترتموه…', pkLogoLoading: 'نحمّل الاقتراحات…',
+  pkLogoLegend: 'اختاروا شعارًا', pkLogoUse: 'اخترتُ هذا الشعار',
+  pkLogoChangeLabel: 'تريدون تعديلًا؟ صِفوه بكلمات، مثلًا: أكثر استدارة', pkLogoChangeBtn: 'اقترحوا تعديلًا',
+  pkLogoChangeEmpty: 'اكتبوا ما الذي تريدون تغييره.', pkLogoNoMore: 'انتهت التعديلات. اختاروا أحد الاقتراحات.',
+  pkLogoLeft: n => `بقي ${n} من التعديلات`,
+  pkLogoChosen: 'هذا هو الشعار الذي اخترتموه. يأخذ الموقع ألوانه منه، ويُضاف الشعار والأيقونات إلى الموقع.',
+  pkLogoReconfirm: 'انتبهوا: أُعيد رسم الشعار كمتجه وقد يختلف قليلًا عن الاقتراح. هكذا سيظهر في الموقع.',
+  pkLogoAnother: 'اختاروا اقتراحًا آخر', pkLogoKeep: 'أبقوا هذا الشعار',
+  pkLogoDeclined: 'يبقى الشعار نصيًا: اسم النشاط بخط جميل.', pkLogoReopen: 'اعرضوا عليّ اقتراحات للشعار مع ذلك',
+  pkLogoChosenAlt: 'الشعار المختار',
+  pkDir_minimal: 'بسيط', pkDir_illustrated: 'مرسوم', pkDir_classic: 'كلاسيكي',
+  pkOptionAlt: (dir, font, n, total) => `الاقتراح ${n} من ${total}: ${dir}، اسم النشاط بخط ${font}`,
+});
+
 const $ = id => document.getElementById(id);
 const t = key => (T[S.lang] && T[S.lang][key]) ?? T.en[key] ?? key;
 
@@ -1388,7 +1462,7 @@ async function selectProject(id) {
   S.projectId = id || ''; writeProjectLink(S.projectId);
   S.buildCard = null; S.buildCardKey = '';
   S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
-  S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
+  S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
   if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
   S.lastShownProject = S.projectId;
   $('planPanel').hidden = true; $('progressPanel').hidden = true;
@@ -3084,6 +3158,211 @@ function messageBody(text) {
     return h('p', { class: 'msgLine', dir: 'auto' }, withLtrRuns(line));
   }));
 }
+/* ---------- photos and logo, chosen in the chat (the owner, 2026-11-30) ----------
+   Two cards under the conversation, each a native form: a fieldset of radio inputs (arrow keys, space, focus ring and the
+   screen reader's "n of 9" come from the browser), a button that is disabled until something is chosen, and a button that
+   skips. Nothing is chosen for the customer and nothing is paid by looking: the search and the three sketches start on
+   their own button. The server's words and numbers are shown as the server sent them (omni_prod/photo_picker.py,
+   omni_prod/logo_picker.py); this code only draws them and sends the customer's taps. */
+const pickState = (kind, key = '') => {
+  S.pick = S.pick || {};
+  const id = `${kind}:${key}`;
+  return (S.pick[id] = S.pick[id] || { selected: null, msg: '', busy: false, draft: '' });
+};
+// A tap changes the brief: a new revision. The new view replaces the old, the plan is asked again, nothing else moves.
+function adoptDiscovery(view) {
+  S.disc = view; S.plan = null;
+  renderChat(); renderDiscovery(); renderTabs();
+  if (S.disc.complete && !S.updatingAnswers) requestBriefPlan(false);
+}
+async function pickCall(st, path, body, { then, busy } = {}) {
+  if (st.busy) return;
+  const project = S.projectId;
+  st.busy = busy || true; st.msg = ''; renderChat();
+  try {
+    const out = await api(path, { method: 'POST', body: { revision: S.disc.brief.revision, request_key: newKey(), ...body } });
+    if (!stillOn(project)) return;
+    st.busy = false;
+    await then(out);
+  } catch (e) {
+    if (!stillOn(project)) return;
+    st.busy = false; st.msg = explain(e); renderChat();
+    if (e instanceof ApiError && e.status === 409) restoreConversation();     // another tab moved the brief: read it again
+  }
+}
+// In the grid the two links are not tab stops (tabindex -1; a mouse or a finger still follows them): nine photos would put
+// eighteen of them between the radio group and the button that uses the chosen one. Once chosen, the credit is in the tab order.
+const creditLine = (c, inGrid = false) => h('span', { class: 'photoCredit', lang: 'en', dir: 'ltr' }, 'Photo by ',
+  h('a', { href: c.photographer_url, target: '_blank', rel: 'noopener noreferrer', tabindex: inGrid ? '-1' : null }, c.photographer), ' on ',
+  h('a', { href: 'https://unsplash.com/?utm_source=148ai&utm_medium=referral', target: '_blank', rel: 'noopener noreferrer', tabindex: inGrid ? '-1' : null }, 'Unsplash'));
+
+/* -- photos -- */
+async function photoSearch(place) {
+  const st = pickState('photo', place);
+  if (st.busy) return;
+  const project = S.projectId;
+  st.busy = 'search'; st.msg = ''; st.fk = `photo-${place}-search`; renderChat();
+  try {
+    const out = await api(`/api/v28/projects/${pid()}/photos/search`, { method: 'POST', body: { place, ...(st.draft.trim() ? { query: st.draft.trim() } : {}) } });
+    if (!stillOn(project)) return;
+    st.busy = false; st.candidates = out.candidates || []; st.selected = null;
+    st.msg = st.candidates.length ? '' : t('pkNone');
+    st.fk = st.candidates.length ? `photo-${place}-0` : `photo-${place}-search`;
+  } catch (e) {
+    if (!stillOn(project)) return;
+    st.busy = false; st.msg = explain(e); st.fk = `photo-${place}-search`;
+  }
+  renderChat();
+}
+function photoDone(place) {
+  const st = pickState('photo', place);
+  return out => { st.candidates = null; st.selected = null; st.open = false; st.fk = `photo-${place}-change`; adoptDiscovery(out); };
+}
+function photoSlot(slot, configured) {
+  const place = slot.place, st = pickState('photo', place);
+  const title = h('h4', { id: `photoSlot-${place}` }, slot.label);
+  if (slot.state !== 'pending' && !st.open) {
+    const line = slot.state === 'chosen'
+      ? [h('img', { class: 'photoDone', src: slot.photo.src.replace(/w=\d+/, 'w=240'), alt: slot.photo.alt, width: 96, height: 72 }),
+         h('div', {}, h('p', { class: 'hint' }, t('pkPhotoChosen')), creditLine(slot.photo))]
+      : [h('p', { class: 'hint' }, t('pkPhotoGenerate'))];
+    return h('div', { class: 'pickSlot', role: 'group', 'aria-labelledby': `photoSlot-${place}` }, title,
+      h('div', { class: 'pickDone' }, line),
+      configured ? h('button', { type: 'button', class: 'secondary', 'data-fk': `photo-${place}-change`,
+        onclick: () => { st.open = true; st.fk = `photo-${place}-search`; renderChat(); } }, t('pkPhotoChange')) : null);
+  }
+  if (!configured) return null;
+  const busy = st.busy === 'search';
+  const cands = st.candidates || [];
+  const search = h('div', { class: 'pickSearch' },
+    h('label', { for: `photoQ-${place}` }, h('span', {}, t('pkSearchLabel'))),
+    h('div', { class: 'row' },
+      h('input', { id: `photoQ-${place}`, type: 'text', maxlength: 100, value: st.draft, 'data-fk': `photo-${place}-search`, dir: 'auto',
+        oninput: e => { st.draft = e.target.value; },
+        onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); photoSearch(place); } } }),
+      h('button', { type: 'button', class: 'secondary', disabled: busy || st.busy ? true : null, onclick: () => photoSearch(place) },
+        cands.length ? t('pkSearchAgain') : t('pkSearchBtn'))));
+  const grid = cands.length ? h('fieldset', { class: 'pickGrid photoGrid', disabled: st.busy ? true : null },
+    h('legend', {}, t('pkPhotoLegend')),
+    cands.map((c, i) => h('figure', { class: 'pickOpt photoOpt' },
+      h('label', {}, h('input', { type: 'radio', name: `photo_${place}`, value: c.id, checked: st.selected === c.id ? true : null,
+        'data-fk': `photo-${place}-${i}`,
+        onchange: () => { st.selected = c.id; const b = document.getElementById(`photoUse-${place}`); if (b) b.disabled = false; } }),
+        h('img', { src: c.thumb, alt: c.alt || `${c.photographer}`, loading: 'lazy', decoding: 'async', width: 200, height: 150 })),
+      h('figcaption', {}, creditLine(c, true))))) : null;
+  const actions = h('div', { class: 'row pickActions' },
+    cands.length ? h('button', { type: 'button', id: `photoUse-${place}`, disabled: st.selected && !st.busy ? null : true,
+      onclick: () => pickCall(st, `/api/v28/projects/${pid()}/photos/choice`, { place, photo_id: st.selected }, { then: photoDone(place), busy: 'choose' }) }, t('pkPhotoUse')) : null,
+    h('button', { type: 'button', class: 'ghost', disabled: st.busy ? true : null,
+      onclick: () => pickCall(st, `/api/v28/projects/${pid()}/photos/choice`, { place, generate: true }, { then: photoDone(place), busy: 'choose' }) }, t('pkPhotoSkip')));
+  return h('div', { class: 'pickSlot', role: 'group', 'aria-labelledby': `photoSlot-${place}` }, title, search, grid, actions,
+    h('p', { class: `msg${st.busy ? ' ok' : ''}`, role: 'status' }, st.busy === 'search' ? t('pkSearching') : st.msg));
+}
+function photoCard() {
+  const ph = S.disc && S.disc.photos;
+  if (!ph || !ph.slots || !ph.slots.length) return null;
+  const slots = ph.slots.map(s => photoSlot(s, ph.configured)).filter(Boolean);
+  if (!slots.length) return null;
+  return h('section', { class: 'bubble assistant pickCard', 'aria-labelledby': 'photoCardTitle' },
+    h('span', { class: 'sr' }, `${t('assistant')}: `), h('h3', { id: 'photoCardTitle' }, t('pkPhotosTitle')),
+    h('p', { class: 'hint' }, t('pkPhotosIntro')), slots);
+}
+
+/* -- logo -- */
+const svgSrc = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+async function logoLoad() {
+  const st = pickState('logo');
+  if (st.loading || st.grid) return;
+  const project = S.projectId;
+  st.loading = true;
+  try {
+    const out = await api(`/api/v28/projects/${pid()}/logo`);
+    if (!stillOn(project)) return;
+    st.grid = out; st.svg = out.logo_svg || st.svg;
+  } catch (e) {
+    if (!stillOn(project)) return;
+    st.msg = explain(e);
+  }
+  st.loading = false;
+  renderChat();
+}
+function logoDirection(d) { return t(`pkDir_${d}`); }
+function logoCard() {
+  const lg = S.disc && S.disc.logo;
+  if (!lg || !['available', 'offered', 'chosen', 'declined'].includes(lg.state)) return null;
+  if (lg.state === 'available' && !lg.configured) return null;        // not offered where it cannot be made: no empty promise
+  const st = pickState('logo');
+  const path = tail => `/api/v28/projects/${pid()}/logo/${tail}`;
+  const kids = [h('span', { class: 'sr' }, `${t('assistant')}: `), h('h3', { id: 'logoCardTitle' }, t('pkLogoTitle'))];
+  const status = h('p', { class: `msg${st.busy ? ' ok' : ''}`, role: 'status' },
+    st.busy === 'offer' ? t('pkLogoMaking') : st.busy === 'revise' ? t('pkLogoMakingOne') : st.busy === 'choose' ? t('pkLogoFinishing') : st.msg);
+  const decline = label => h('button', { type: 'button', class: 'ghost', 'data-fk': 'logo-decline', disabled: st.busy ? true : null,
+    onclick: () => pickCall(st, path('choice'), { decline: true }, { busy: 'choose', then: out => { st.grid = null; st.svg = null; st.fk = 'logo-reopen'; adoptDiscovery(out.view); } }) }, label);
+  if (lg.state === 'available') {
+    kids.push(h('p', { class: 'hint' }, t('pkLogoIntro')),
+      h('div', { class: 'row pickActions' },
+        h('button', { type: 'button', 'data-fk': 'logo-offer', disabled: st.busy ? true : null,
+          onclick: () => pickCall(st, path('offer'), {}, { busy: 'offer', then: out => { st.grid = null; st.selected = null; st.fk = 'logo-grid'; adoptDiscovery(out.view); } }) }, t('pkLogoOffer')),
+        decline(t('pkLogoDecline'))), status);
+  } else if (lg.state === 'declined') {
+    kids.push(h('p', { class: 'hint' }, t('pkLogoDeclined')),
+      lg.configured ? h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-reopen', disabled: st.busy ? true : null,
+        onclick: () => pickCall(st, path('offer'), {}, { busy: 'offer', then: out => { st.grid = null; st.fk = 'logo-grid'; adoptDiscovery(out.view); } }) }, t('pkLogoReopen')) : null, status);
+  } else {
+    if (!st.grid && !st.loading) logoLoad();
+    const g = st.grid;
+    const chosen = lg.state === 'chosen' ? lg.chosen : null;
+    if (chosen && st.svg) {
+      kids.push(h('div', { class: 'pickDone logoDone' },
+        h('img', { class: 'logoChosen', src: svgSrc(st.svg), alt: `${t('pkLogoChosenAlt')}: ${lg.name || ''}` }),
+        h('div', {}, h('p', { class: 'hint' }, t('pkLogoChosen')),
+          chosen.reconfirm ? h('p', { class: 'msg', role: 'note' }, t('pkLogoReconfirm')) : null,
+          h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-another', disabled: st.busy ? true : null,
+            onclick: () => { st.again = !st.again; st.fk = 'logo-another'; renderChat(); } }, st.again ? t('pkLogoKeep') : t('pkLogoAnother')))));
+    }
+    if (!g) kids.push(h('p', { class: 'hint', role: 'status' }, t('pkLogoLoading')));
+    if (g && (lg.state === 'offered' || st.again)) {
+      const left = g.remaining ? g.remaining.revisions : 0;
+      kids.push(
+        h('fieldset', { class: 'pickGrid logoGrid', disabled: st.busy ? true : null },
+          h('legend', {}, t('pkLogoLegend')),
+          g.options.map((o, i) => h('div', { class: 'pickOpt logoOpt' },
+            h('label', {}, h('input', { type: 'radio', name: 'logo_pick', value: o.id, checked: st.selected === o.id ? true : null,
+              'data-fk': `logo-opt-${i}`,
+              onchange: () => { st.selected = o.id; for (const id of ['logoUse', 'logoChange']) { const b = document.getElementById(id); if (b) b.disabled = false; } } }),
+              h('img', { src: svgSrc(o.svg), alt: t('pkOptionAlt')(logoDirection(o.direction), o.font, i + 1, g.options.length) }),
+              h('span', { class: 'pickLabel' }, logoDirection(o.direction)))))),
+        h('div', { class: 'row pickActions' },
+          h('button', { type: 'button', id: 'logoUse', disabled: st.selected && !st.busy ? null : true,
+            onclick: () => pickCall(st, path('choice'), { option: st.selected }, { busy: 'choose', then: out => { st.svg = out.logo_svg; st.again = false; st.grid = null; st.fk = 'logo-another'; adoptDiscovery(out.view); } }) }, t('pkLogoUse')),
+          decline(t('pkLogoDecline'))),
+        lg.state === 'offered' ? h('div', { class: 'pickSearch' },
+          h('label', { for: 'logoChangeText' }, h('span', {}, t('pkLogoChangeLabel'))),
+          h('div', { class: 'row' },
+            h('input', { id: 'logoChangeText', type: 'text', maxlength: 120, value: st.draft, dir: 'auto', 'data-fk': 'logo-change-text',
+              disabled: left < 1 ? true : null, oninput: e => { st.draft = e.target.value; } }),
+            h('button', { type: 'button', class: 'secondary', id: 'logoChange', disabled: st.selected && left > 0 && !st.busy ? null : true,
+              onclick: () => { const change = st.draft.trim(); if (!change) { st.msg = t('pkLogoChangeEmpty'); st.fk = 'logo-change-text'; renderChat(); return; }
+                pickCall(st, path('revise'), { option: st.selected, change }, { busy: 'revise', then: out => { st.grid = null; st.selected = null; st.draft = ''; st.fk = 'logo-grid'; adoptDiscovery(out.view); } }); } }, t('pkLogoChangeBtn'))),
+          h('p', { class: 'hint' }, left < 1 ? t('pkLogoNoMore') : t('pkLogoLeft')(left))) : null);
+    }
+    kids.push(status);
+  }
+  return h('section', { class: 'bubble assistant pickCard logoCard', 'aria-labelledby': 'logoCardTitle' }, kids);
+}
+// The card is rebuilt with the conversation; where the customer was (an element carrying data-fk) is found again.
+function pickFocusKey() {
+  const a = document.activeElement;
+  const el = a && a.closest ? a.closest('.pickCard') && a : null;
+  return el && el.dataset ? el.dataset.fk || null : null;
+}
+function pickRestoreFocus(box, key) {
+  const want = (S.pick && Object.values(S.pick).map(s => s && s.fk).find(Boolean)) || key;
+  if (S.pick) for (const s of Object.values(S.pick)) if (s && s.fk) s.fk = null;
+  if (!want) return;
+  const el = box.querySelector(`[data-fk="${want}"]`) || (want.endsWith('-grid') ? box.querySelector('.pickGrid input, .pickGrid') : null);
+  if (el && el.focus) el.focus({ preventScroll: false });
+}
 function renderChat() {
   const box = $('thread'); if (!box) return;
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
@@ -3139,6 +3418,10 @@ function renderChat() {
     }
     kids.push(bubble);
   });
+  if (S.projectId && S.disc && !(S.build && !isTerminal(S.build.status))) {   // 2026-11-30: the photo and the logo are chosen here
+    const cards = [photoCard(), logoCard()].filter(Boolean);
+    kids.push(...cards);
+  }
   const shownBuild = buildCard();                         // warehouse 124: the real build, in the conversation
   if (shownBuild) kids.push(shownBuild);
   // Build/change state lines come from the server records (no invented progress).
@@ -3154,7 +3437,9 @@ function renderChat() {
     S.mod.status === 'READY_FOR_REVIEW' ? t('modReview') : S.mod.status === 'ACCEPTED' ? t('modAccepted') : t('modQueued')));
   const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const heightBefore = box.scrollHeight, topBefore = box.scrollTop;
+  const pickKey = pickFocusKey();
   box.replaceChildren(...kids);
+  pickRestoreFocus(box, pickKey);
   if (S.keepScroll && !olderBusy) { S.keepScroll = false; box.scrollTop = topBefore + (box.scrollHeight - heightBefore); }   // older messages open above; the reader stays where they were
   else if (atEnd || msgs.length < 3 || S.forceScroll) { box.scrollTop = box.scrollHeight; S.forceScroll = false; }
 }
