@@ -885,7 +885,8 @@ LANDING_CONVERSION = Skill(
         'characters, meta description under 160, lang/dir, Open Graph title/description, canonical-friendly clean '
         'URLs, one h1, and structured data (JSON-LD LocalBusiness) when an address or hours were given. It looks '
         'professional, not like a bare page (the owner, 2026-11-19): at least four separate <section> blocks; a hero with '
-        'a visual (the provided image, or an inline SVG / CSS background); services or benefits as a grid of cards, each '
+        'a visual (the image 148AI provides, in an <img>: when one is provided the hero is never an inline SVG or a CSS drawing in '
+        'its place; only when none is provided, an inline SVG / CSS background); services or benefits as a grid of cards, each '
         'with a short title and one line; a numbers or trust strip only from facts the customer gave; a consistent '
         'type scale, generous spacing, and one accent colour used for the actions.'),
     checklist=('The main call to action is visible above the fold on a phone and repeated at the end.',
