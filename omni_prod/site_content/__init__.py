@@ -19,7 +19,7 @@ path, and no fallback to the legacy generator once the route was chosen.
 Slice 1 scope: Hebrew; content_only_approved; one main phone, at most one address and one e-mail; WhatsApp only when the
 customer's own words name it and its number is known; every palette in section_library.DIRECTIONS; no approved
 window the library does not render (it renders section_library.RENDERED_WINDOWS: the cookie banner, DECISIONS.md
-question 14 (b)); no uploaded logo; images only in the hero and story places; the customer's outline only when
+question 14 (b)); the logo or icon is the header's brand slot; other images only in the hero and story places; the customer's outline only when
 every title maps to a library section (OUTLINE_MAP, exact titles, never guessed); no plan-governed approved
 criteria. The fonts are a pair from the font-pair library (omni_prod/typography, warehouse 126), not the Design
 line's one font.
@@ -267,9 +267,9 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
         return Route(LEGACY, 'not_hebrew')
     if plan_governed:
         return Route(LEGACY, 'plan_governed')
-    from ..uploaded_assets import _BINDING, _IMAGE_BINDING
-    if _BINDING.search(prompt or ''):
-        return Route(LEGACY, 'uploaded_logo')
+    from ..uploaded_assets import _IMAGE_BINDING
+    # an uploaded logo or a generated icon is a slot of the library's header (2026-11-30, section_library.header), not a
+    # reason to leave the route
     from ..section_library import RENDERED_WINDOWS
     from ..window_catalog import approved_in_prompt
     approved = approved_in_prompt(prompt)
@@ -285,10 +285,6 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     bad = [p for p in places if p not in ('hero', 'story')] + [p for p in set(places) if places.count(p) > 1]
     if bad:
         return Route(LEGACY, f'image_place_{bad[0]}')
-    from ..media_pipeline import _ICON_TERMS
-    said = ' '.join(request_text.split()).lower()
-    if any(t in said for t in _ICON_TERMS):
-        return Route(LEGACY, 'icon_image')
     from ..a4 import pictures
     if pictures(prompt)['asked'] > 1:
         return Route(LEGACY, 'several_pictures')
@@ -393,6 +389,13 @@ def report(engine) -> dict | None:
     out = route.to_dict()
     if route.route == ROUTE:
         from .render import RENDERER_VERSION
+        # 2026-11-30: a logo or icon word no longer sends the build to legacy, so the customer's own word is recorded
+        # here (a "mascot" or a "favicon" the page does not draw is then visible, never silent)
+        from ..media_pipeline import _ICON_TERMS
+        from . import facts as Fx
+        said = ' '.join(Fx.request_text(route.prompt).split()).lower()
+        placed = ((getattr(getattr(core, 'site_sheet', None), 'images', None) or {}).get('icon') or {}).get('src')
+        out['brand_request'] = {'words': [t for t in _ICON_TERMS if t in said], 'header_image': placed}
         repairer = getattr(core, 'repairer', None)
         out.update(renderer=RENDERER_VERSION, headings=f'the display face of font pair {route.font_pair} (warehouse 126)',
                    **{k: v for k, v in (getattr(core, 'site_report', None) or {}).items()},

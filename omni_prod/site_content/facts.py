@@ -29,6 +29,7 @@ import re
 from dataclasses import dataclass, field
 
 from .. import fact_canon as F
+from ..uploaded_assets import _BINDING     # the uploaded logo's binding line (one definition)
 from . import phones as P
 
 BRIEF_MARKER = '--- Approved project brief'
@@ -346,12 +347,13 @@ def _whatsapp(prompt: str, canon, customer: str) -> tuple[str | None, str | None
 
 
 def _images(asset_plan, images) -> tuple[dict, list[str]]:
-    """{place: {src, alt, width, height}} for the hero and story places; a place the route cannot render is a problem."""
+    """{place: {src, alt, width, height}} for the icon (the header's brand slot), hero and story places; a place the
+    route cannot render is a problem."""
     sizes = {getattr(i, 'marker', None): (getattr(i, 'width', None), getattr(i, 'height', None)) for i in images or ()}
     out, problems = {}, []
     for slot in asset_plan or ():
         place = slot['place']
-        if place not in ('hero', 'story') or place in out:
+        if place not in ('icon', 'hero', 'story') or place in out:
             problems.append(f'image_place_{place}')
             continue
         w, h = sizes.get(slot['marker'], (None, None))
@@ -408,6 +410,10 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
     if len(names) > 1:
         problems.append('name_not_one')
     placed, image_problems = _images(asset_plan, images)
+    logo = _BINDING.search(prompt or '')
+    if logo:        # the customer's uploaded logo is the header's brand image, and wins over a generated icon
+        from ..uploaded_assets import MARKER
+        placed['icon'] = {'src': MARKER, 'alt': ''}      # the alt is the business name, said by the renderer
     prices, withheld = _prices(customer)
     sections = outline(prompt)
     hours = [v for k, v in F.facts_to_show(prompt) if k == 'hours']

@@ -631,14 +631,18 @@ VISUAL_DESIGN = Skill(
     boundaries='Visual presentation only; never removes or hides functionality, never loads code from other sites.',
     roles=(ROLE_GENERATOR, ROLE_REPAIR, ROLE_EVOLUTION, ROLE_REVIEWER),
     guidance=(
-        'Visual design: ship a complete, polished design system in the page (one <style> block or a CSS file served by '
+        'Visual design. First decide what you build from the request: an APP or DASHBOARD (forms, tables, data screens) '
+        'or a BUSINESS or CONTENT SITE (a restaurant, clinic, office, shop, studio, personal brand: pages that present '
+        'a business to visitors). Apply the common rules and the guidance of that kind only. '
+        'Common rules: ship a complete, polished design system in the page (one <style> block or a CSS file served by '
         'the app), never the browser default look. Define tokens on :root: a primary colour chosen to fit the product '
         'domain (e.g. teal for health, deep blue for finance, warm orange for food, green for sport), a darker hover shade, '
         'neutral background (#f6f7f9-like), white surfaces, text and muted-text colours, success/warning/danger colours, '
         'radius 10-14px, a soft shadow, and a spacing scale. Typography: font-family "Assistant", "Rubik", system-ui, '
         'sans-serif (Hebrew-friendly; you may add <link> to Google Fonts for Assistant/Rubik), base 16px, clear heading '
-        'sizes. Layout: a header bar with the product name and a one-line description; content centred with max-width '
-        'about 1100px; each form and list inside a card (surface, radius, shadow, padding 20-24px) with a card title. '
+        'sizes. FOR AN APP OR DASHBOARD, layout: a header bar with the product name and a one-line description; content '
+        'centred with max-width about 1100px; each form and list inside a card (surface, radius, shadow, padding '
+        '20-24px) with a card title. '
         'Forms: labels above inputs, inputs full-width with padding 10-12px, 1px border, radius, visible focus ring in '
         'the primary colour; group fields in a responsive grid. Buttons: primary (filled primary colour, white text), '
         'secondary (outline) and danger (red) styles with hover, focus-visible and disabled states; never unstyled. '
@@ -646,9 +650,35 @@ VISUAL_DESIGN = Skill(
         'phones the table scrolls horizontally inside its card. Status values as coloured pill badges (e.g. open/done, '
         'late). Messages: success/error banners with the semantic colours, not plain text. Responsive: one column under '
         '640px (@media), touch-friendly sizes. Accessibility: contrast at least 4.5:1, focus outlines kept. For RTL, use '
-        'logical properties (margin-inline-start, padding-inline) so the layout mirrors correctly.'),
+        'logical properties (margin-inline-start, padding-inline) so the layout mirrors correctly. '
+        'FOR A BUSINESS OR CONTENT SITE the app layout above (a header bar, a card around every list) does NOT apply; '
+        'instead, every one of these holds. '
+        '(1) Navigation: a sticky header (position: sticky; top: 0) with the business name and 3 to 6 anchor links '
+        '(<a href="#section-id">) to sections that exist on the page; on a phone the links collapse into a hamburger '
+        'button (a real <button>) that carries aria-expanded (false/true, toggled by script), aria-controls and an '
+        'accessible name, and the menu is reachable by keyboard. A site with no nav menu is rejected. '
+        '(2) Type scale: h1 and h2 differ by a ratio of at least 1.4 (e.g. h1 3rem, h2 2rem or less), h1 is at least '
+        '32px on a phone, and the business name (wordmark) is never italic. '
+        '(3) Menu, price list and service items are COMPACT ROWS (name, dotted or thin divider, price; one line each), '
+        'never one big card per item; cards are only for a few (up to 4) feature blocks. An empty card (a box with a '
+        'title and no text or image) is never shipped. '
+        '(4) Calls to action: exactly one filled primary CTA per view (the primary colour, white text); the secondary '
+        'CTA is an outline button (transparent, 1-2px border), never a second filled button. '
+        '(5) A floating button (WhatsApp, call) is small, fixed to a corner with inset-inline-end and bottom spacing, '
+        'and the page keeps bottom padding at least as tall as it, so it never covers text, prices, forms or the '
+        'footer. '
+        '(6) Section rhythm: alternate the section backgrounds (surface, tinted, surface, dark or primary band); never '
+        'three consecutive sections with the same background colour, and give each section 64-96px of vertical space. '
+        '(7) A full footer: the business name, a repeat of the nav links, the address, the phone and e-mail as links '
+        '(tel:, mailto:), opening hours when given, and a copyright line with the year. '
+        '(8) Latin text inside right-to-left copy (an @instagram handle, an e-mail address, a URL, a Latin brand) is '
+        'wrapped in <bdi dir="ltr">...</bdi>, so punctuation and the @ sign do not flip.'),
     checklist=('The page has a coherent colour palette, header, cards, styled inputs/buttons/tables and status badges.',
-               'It works on a phone width (single column, table scrolls), with visible focus and readable contrast.'),
+               'It works on a phone width (single column, table scrolls), with visible focus and readable contrast.',
+               'A business or content site has a sticky header nav of 3-6 anchors with a hamburger (aria-expanded) on '
+               'a phone, an h1:h2 ratio of at least 1.4, compact rows for menu and prices, one filled CTA, a floating '
+               'button that covers nothing, no three equal-background sections in a row, a full footer, and Latin '
+               'handles in <bdi dir="ltr">.'),
     static_checks=(_styled_page,),
 )
 

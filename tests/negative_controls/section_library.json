@@ -239,7 +239,7 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/__init__.py",
-     "old": "    load = ' loading=\"eager\" fetchpriority=\"high\"' if eager else ' loading=\"lazy\"'",
+     "old": "    load = (' loading=\"eager\"' + (' fetchpriority=\"high\"' if priority else '')) if eager else ' loading=\"lazy\"'",
      "new": "    load = ' loading=\"eager\" fetchpriority=\"high\"'"
     }
    ],
