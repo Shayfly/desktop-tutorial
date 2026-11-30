@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_conversation_agent_no_cards.py",
+ "deleted_sha256": "24a7a08434c83aa619af17307c600d917a3e114deb82c0bf58ed4a2b13e7e39b",
+ "reason": "review of PR 615: bare yes to a list",
+ "pr": "615",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. The review of PR 615 required that a bare yes to a LIST belongs to no line of it; the one line of this test that expected the first line to take it is replaced by the list rule plus a stronger check that words naming an option still answer their line (the control NC3 of conversation_agent_phase1 still catches a reader that reads nothing)"
+}
