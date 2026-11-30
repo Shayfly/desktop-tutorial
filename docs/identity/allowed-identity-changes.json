@@ -756,21 +756,23 @@
       "omni_prod/worker_tasks.py"
     ],
     "data_changed": [
-      "omni_prod/assets/app.js"
+      "omni_prod/assets/app.js",
+      "omni_prod/rights_sources.json"
     ],
-    "reason": "Behaviour changed, on the build path and not behind a flag: (1) a small badge or UI icon in the customer's request (\"אייקון טבעוני\") is no longer planned as a generated product icon, and the code generator is told to draw it as an inline SVG with its label (badge_icons); (2) a generated picture that is not the main one (an icon, a picture of one item, a second take) and does not match the request is left out of the page and said so in the evidence, where it used to stop the build (image_match.check_secondary, generated_images.install); the main picture still blocks; (3) the evidence panel and the ready message name a left-out picture; (4) a plain \"אייקון\" is no longer a generated picture: it is the logo kit's app icon, the build records where it comes from (icon_from_logo) and the code generator is told to use the logo for it (owner decision of 2026-11-30). The flag-off pipeline digest (the gates' own closure) is equal before and after, which is why this is a source-only entry and not a to_digest. Bound to the bytes of every changed path.",
+    "reason": "Behaviour changed, on the build path and not behind a flag: (1) a small badge or UI icon in the customer's request (\"אייקון טבעוני\") is no longer planned as a generated product icon, and the code generator is told to draw it as an inline SVG with its label (badge_icons); (2) a generated picture that is not the main one (an icon, a picture of one item, a second take) and does not match the request is left out of the page and said so in the evidence, where it used to stop the build (image_match.check_secondary, generated_images.install); the main picture still blocks; (3) the evidence panel and the ready message name a left-out picture; (4) a plain \"אייקון\" is no longer a generated picture: it is the logo kit's app icon, the build records where it comes from (icon_from_logo) and the code generator is told to use the logo for it (owner decision of 2026-11-30); (5) a known platform icon (\"אייקון וואטסאפ\", \"facebook icon\") is routed to the platform's own ready-made icon as an accessible link button and recorded as platform_icons, never generated and never a badge. The flag-off pipeline digest (the gates' own closure) is equal before and after, which is why this is a source-only entry and not a to_digest. Bound to the bytes of every changed path.",
     "author": "claude",
     "reviewer": "shai",
     "reviewed_at": "2026-11-30",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's own ice-cream build failed because a vegan badge was sent to the image generator and one vision mismatch on it stopped the whole build; the change draws badges as inline SVG and leaves a secondary picture out instead of failing the build. The behaviour DID change (see reason); only the gates' digest did not.",
     "content": {
-      "omni_prod/assets/app.js": "1c4a6b92beb18016d5c49ac7fe3a84bba17cdad8b9118bcbd1baaacf6437cc92",
-      "omni_prod/badge_icons.py": "bca2c252376d3d684fb2dffb2f7140fdc22600ea7b89a6e54dabe6e5febf2bfd",
+      "omni_prod/assets/app.js": "9e027ec045433045ae1cc88bd35425306d262f63083a7e4bbbd19ee8a45c0c74",
+      "omni_prod/badge_icons.py": "07790ec7553604755ae755eb0887c7a5d44cc7e61e060ee6e87ef3bdf234b4f4",
       "omni_prod/build_checkpoint.py": "cf3b3eb4ebe80e143abd89d16132cf82bef33b71aa0998cae99a7c4c520dc893",
-      "omni_prod/generated_images.py": "6fd155fd2756589c1c48ce77cb331c9bd2b13e78e4238e01b0b8f423eb6de3bf",
-      "omni_prod/image_match.py": "e884fb076a105222bd4294e55b6412abfc3a2571e41264b392d4bb10f648c0fa",
+      "omni_prod/generated_images.py": "0c8a2059c9cb43f4cc7f5a1d0ae3ea4412cc7e2033b56e59e79191f79c760733",
+      "omni_prod/image_match.py": "a5a281711488c171914e4f6107307d7ec4f73b11c8c04b59346f416167b221c2",
       "omni_prod/media_pipeline.py": "a8014741438c3646e2aa503fe167d42e5ce4ce29fae22226767d6099f5fb0569",
-      "omni_prod/worker_tasks.py": "e88a3dc7cfa5283d1c6ce49af5ca246ed6949aa2287664fc88c87dde81f95818"
+      "omni_prod/rights_sources.json": "e618fcb77b1b0738603f0ad0122a7331c6f01717fdefc3164f8c6784db1fedc9",
+      "omni_prod/worker_tasks.py": "1b1260d1f532fe31b7383959e70066254de92b2623e21e7a17c4faf0295bffe1"
     }
   }
  ]
