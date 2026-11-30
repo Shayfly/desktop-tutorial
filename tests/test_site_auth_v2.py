@@ -39,7 +39,10 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # 2026-11-30 (library-for-all-business-sites-2026-11-30, declared in docs/identity/allowed-identity-changes.json, signed under
 # the owner's standing approval): skill.visual_design's guidance (omni_prod/skills_runtime.py) first asks the model
 # whether it builds an app or a business site, and gives the business site its own rules. The only text that moved.
-BASELINE_DIGEST = '6d58b0579a32bd1cda4e8b3e5bb030958745fdff012eed0d70d8c217eae8e561'
+# 2026-11-30 (hero-badges-rtl, declared in docs/identity/allowed-identity-changes.json, signed under the owner's standing
+# approval): the landing skill's hero line, the locale rule's handle/email/URL sentence, the per-kind image plan and the
+# badge table that goes to the generator.
+BASELINE_DIGEST = '9e38ccde23bf6b3ac523d5a60e65198a270d35533a1542c2b3ee3651dd5d6fe4'
 
 
 def _digest(flag: str) -> str:

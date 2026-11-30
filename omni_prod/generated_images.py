@@ -42,8 +42,9 @@ ACCEPTANCE_ID = 'generated-image'
 _HERO_TERMS = ('תמונה ראשית', 'תמונת הירו', 'תמונת רקע', 'באנר', 'איור', 'פוסטר', 'hero image', 'hero visual',
                'hero banner', 'cover image', 'illustration', 'banner', 'poster', 'artwork', 'key art')
 _ICON_TERMS = ('לוגו', 'סמליל', 'אייקון', 'logo', 'wordmark', 'app icon', 'favicon', 'mascot')
-_PURPOSE_HE = {'hero': 'תמונה ראשית', 'icon': 'סמל המוצר'}
-_PURPOSE_EN = {'hero': 'Main image', 'icon': 'Product icon'}
+_GALLERY_TERMS = ('גלריה', 'גלריית', 'גלריות', 'gallery', 'galleries')
+_PURPOSE_HE = {'hero': 'תמונה ראשית', 'icon': 'סמל המוצר', 'gallery': 'תמונה בגלריה'}
+_PURPOSE_EN = {'hero': 'Main image', 'icon': 'Product icon', 'gallery': 'Gallery picture'}
 _BRIEF_SPLIT = '--- Approved project brief'
 _LOG = logging.getLogger(__name__)
 
@@ -95,6 +96,10 @@ class GeneratedImage:
 # ------------------------------------------------------------------ condition 3: alt from the brief
 
 def _kind(purpose: str) -> str:
+    """'icon', 'gallery' or 'hero': each is its own requirement with its own count (2026-11-30)."""
+    from .a4 import GALLERY_PURPOSE
+    if purpose == GALLERY_PURPOSE:
+        return 'gallery'
     return 'icon' if re.search(r'\bicon\b|logo', purpose or '', re.I) else 'hero'
 
 
@@ -133,7 +138,7 @@ def describe(prompt: str, purpose: str) -> str | None:
     colon, FLUX got "A large main image at the top of the page." and drew mountains). After a colon the description
     runs to the end of its sentence or line -- commas belong to it."""
     icon = _kind(purpose) == 'icon'
-    terms = _ICON_TERMS if icon else _HERO_TERMS
+    terms = _ICON_TERMS if icon else _GALLERY_TERMS if _kind(purpose) == 'gallery' else _HERO_TERMS
     for line in _request_text(prompt).splitlines():           # a line break always ends a description
         text = ' '.join(line.split())
         low = text.lower()
@@ -371,9 +376,41 @@ def placement(repo: dict, img: GeneratedImage) -> str:
     return 'no_alt' if used else 'missing'
 
 
+_HERO_OPEN = re.compile(r'<(?:header|section|div|figure)\b[^>]*\b(?:class|id)\s*=\s*["\'][^"\']*hero[^"\']*["\'][^>]*>',
+                        re.I | re.S)
+_HERO_END = re.compile(r'</(?:section|header)\s*>|<section\b', re.I)
+_SVG_TAG = re.compile(r'<svg\b([^>]*)>(.*?)</svg\s*>', re.I | re.S)
+_SVG_DRAWING_CHARS = 600           # an inline SVG longer than this, or sized from 200px up, is a drawing, not a glyph
+_SVG_DRAWING_PX = 200
+
+
+def hero_svg_stands_in(repo: dict) -> bool:
+    """True when the page's hero block holds an inline <svg> drawing and no <img>: the code model drew a vector hero
+    where the platform's image belongs (production 2026-11-30, bld_28fdcdc4). A small glyph (a badge, an icon in the
+    hero's own text) is not a drawing: it is told apart by its size, not by its absence."""
+    for path, source in repo.items():
+        if not isinstance(source, str) or not path.lower().endswith(_SOURCES):
+            continue
+        text = _strip_comments(path, source)
+        for opening in _HERO_OPEN.finditer(text):
+            rest = text[opening.end():opening.end() + 8000]
+            end = _HERO_END.search(rest)
+            block = rest[:end.start()] if end else rest
+            if _IMG_TAG.search(block):
+                continue
+            for svg in _SVG_TAG.finditer(block):
+                sizes = [int(n) for n in re.findall(r'(?:width|height)\s*=\s*["\']?(\d{1,4})(?![\d%])', svg.group(1))]
+                box = re.search(r'viewBox\s*=\s*["\'][^"\']*?\s([\d.]+)\s+([\d.]+)["\']', svg.group(1), re.I)
+                if box:
+                    sizes += [int(float(v)) for v in box.groups()] if not sizes else []
+                if len(svg.group(0)) > _SVG_DRAWING_CHARS or any(n >= _SVG_DRAWING_PX for n in sizes):
+                    return True
+    return False
+
+
 class GeneratedImagesExecutor:
-    def __init__(self, inner, images: list[GeneratedImage]):
-        self._inner, self.images = inner, images
+    def __init__(self, inner, images: list[GeneratedImage], main: frozenset = frozenset()):
+        self._inner, self.images, self._main = inner, images, frozenset(main)
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -383,7 +420,13 @@ class GeneratedImagesExecutor:
         problems = []
         for img in self.images:
             state = placement(repository, img)
-            if state == 'missing':
+            if state == 'missing' and img.requirement_id in self._main and hero_svg_stands_in(repository):
+                # a drawn hero in place of the planned image fails the build, never a warning (2026-11-30)
+                problems.append(AcceptanceFailure(ACCEPTANCE_ID, (
+                    f'Generated image {img.index} ({img.purpose}) is not on the page: the hero holds an inline <svg> '
+                    f'drawing in its place. Remove the drawing and add a visible <img src="{img.marker}" '
+                    f'alt="{img.alt}">; an inline SVG is for badges and small icons only.')))
+            elif state == 'missing':
                 problems.append(AcceptanceFailure(ACCEPTANCE_ID, (
                     f'Generated image {img.index} ({img.purpose}) is not on the page. Add a visible <img '
                     f'src="{img.marker}" alt="{img.alt}">; do not draw a replacement.')))
@@ -454,6 +497,6 @@ def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=N
             return prompt
     core = getattr(engine, 'core', engine)
     core.repository_transform = _Transform(getattr(core, 'repository_transform', None), images)
-    core.executor = GeneratedImagesExecutor(core.executor, images)
+    core.executor = GeneratedImagesExecutor(core.executor, images, _main_ids(plan))
     core.generated_images = images
     return f'{prompt}\n\n{prompt_block(images)}'

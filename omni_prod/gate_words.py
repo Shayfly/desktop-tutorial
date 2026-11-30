@@ -360,6 +360,10 @@ WORDS: dict[str, Entry] = {
         ('מילים בעברית ובאנגלית באותה שורה מסודרות בסדר קריאה לא נכון', 'המשפט נקרא בצורה מבולבלת'),
         ('كلمات عبرية أو عربية مع كلمات لاتينية في السطر نفسه مرتبة بترتيب قراءة خاطئ', 'تُقرأ الجملة بصورة مربكة'),
         ('Hebrew or Arabic words and Latin words in the same line are in the wrong reading order', 'the sentence reads in a confusing way')),
+    'gate-RTL-verify:RTL_LATIN_TOKEN': _r(
+        ('כתובת מייל, כינוי באינסטגרם או קישור באנגלית מוצגים הפוך', 'אנשים רואים את הכינוי עם הסימן בקצה השני ולא יודעים למי לפנות'),
+        ('عنوان بريد أو اسم مستخدم أو رابط بالإنجليزية يظهر معكوسا', 'يرى الناس الاسم والعلامة في الطرف الخطأ ولا يعرفون كيف يتواصلون'),
+        ('An email address, a handle or a link in English is shown backwards', 'people see the handle reversed and do not know whom to contact')),
     'gate-RTL-verify:RTL_ICON_MIRROR': _r(
         ('חץ או סמל מצביע לכיוון הלא נכון', 'החץ שאמור להוביל קדימה מצביע אחורה'),
         ('سهم أو رمز يشير إلى الاتجاه الخطأ', 'السهم الذي يفترض أن يقود إلى الأمام يشير إلى الخلف'),
@@ -527,6 +531,10 @@ WORDS: dict[str, Entry] = {
         ('תמונה שהכנו לאתר לא מופיעה בעמוד', 'העמוד נראה ריק בלעדיה'),
         ('صورة أعددناها للموقع لا تظهر في الصفحة', 'تبدو الصفحة فارغة بدونها'),
         ('A picture we made for the site is not on the page', 'the page looks empty without it')),
+    'badge-table': _r(
+        ('סמל קטן באתר מופיע על מנה שלא ביקשתם, או חסר על מנה שביקשתם', 'למשל סימון "ללא גלוטן" על טעם שמכיל גלוטן'),
+        ('رمز صغير في الموقع يظهر على صنف لم تطلبوه، أو ينقص من صنف طلبتموه', 'مثلا علامة "بدون غلوتين" على نكهة تحتوي غلوتين'),
+        ('A small badge on the site is on an item you did not ask for, or missing from one you did', 'for example a "gluten free" mark on a flavour that has gluten')),
     'uploaded-logo': _r(
         ('הלוגו ששלחתם לא מופיע באתר', 'אנשים לא יזהו שזה העסק שלכם'),
         ('الشعار الذي أرسلتموه لا يظهر في الموقع', 'لن يعرف الناس أن هذا عملكم'),

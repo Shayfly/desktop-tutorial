@@ -1,0 +1,61 @@
+{
+ "pr": "hero-svg-fails-build",
+ "sha256": [
+  "tests/test_hero_svg_fails_build.py",
+  "omni_prod/generated_images.py",
+  "omni_prod/skills_runtime.py"
+ ],
+ "controls": [
+  {
+   "id": "HB5",
+   "what": "an inline SVG drawn in place of the planned hero passes as the plain missing-image message (or not at all)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if state == 'missing' and img.requirement_id in self._main and hero_svg_stands_in(repository):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_svg_fails_build.py"
+   ],
+   "expect_failed": [
+    "test_a_vector_hero_without_the_image_fails_and_says_why"
+   ]
+  },
+  {
+   "id": "HB6",
+   "what": "a small glyph in the hero is taken for a drawing (every svg stands in)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if len(svg.group(0)) > _SVG_DRAWING_CHARS or any(n >= _SVG_DRAWING_PX for n in sizes):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_svg_fails_build.py"
+   ],
+   "expect_failed": [
+    "test_a_small_glyph_in_the_hero_is_not_a_drawing"
+   ]
+  },
+  {
+   "id": "HB7",
+   "what": "the skill allows a vector hero beside a provided image again",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "the image 148AI provides, in an <img>: when one is provided the hero is never an inline SVG or a CSS drawing in '\n        'its place; only when none is provided, an inline SVG / CSS background)",
+     "new": "the provided image, or an inline SVG / CSS background)"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_svg_fails_build.py"
+   ],
+   "expect_failed": [
+    "test_the_skill_no_longer_allows_a_vector_hero_beside_a_provided_image"
+   ]
+  }
+ ]
+}

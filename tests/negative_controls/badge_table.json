@@ -1,0 +1,200 @@
+{
+ "pr": "badge-table",
+ "sha256": [
+  "tests/test_badge_table.py",
+  "omni_prod/badge_icons.py",
+  "omni_prod/worker_tasks.py"
+ ],
+ "controls": [
+  {
+   "id": "HB12",
+   "what": "the table forgets what an item must NOT show (a wrong dietary claim passes)",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "        row['forbidden'] = [l for l in labels if",
+     "new": "        row['forbidden'] = [] and [l for l in labels if"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table.py"
+   ],
+   "expect_failed": [
+    "test_a_gluten_free_badge_on_the_salted_caramel_is_a_wrong_claim_and_named",
+    "test_a_vegan_badge_on_the_chocolate_is_a_wrong_claim_too",
+    "test_all_except_and_an_explicit_list_with_the_brief_items",
+    "test_the_name_of_a_longer_item_is_not_the_shorter_item",
+    "test_the_right_page_passes_and_a_wrong_claim_is_an_acceptance_failure",
+    "test_the_table_reaches_the_generator_and_the_evidence",
+    "test_the_table_reaches_the_generator_as_a_fact",
+    "test_without_the_items_list_only_the_named_items_are_bound_and_the_rest_is_said_in_the_customers_words"
+   ]
+  },
+  {
+   "id": "HB13",
+   "what": "\"for all except Y\" binds the badge to nothing: the exception is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "found = _EXCEPT.search(' ' + rest)",
+     "new": "found = None"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table.py"
+   ],
+   "expect_failed": [
+    "test_a_badge_missing_from_its_item_fails",
+    "test_a_gluten_free_badge_on_the_salted_caramel_is_a_wrong_claim_and_named",
+    "test_a_menu_link_beside_the_cards_does_not_count_as_a_card_without_the_badge",
+    "test_all_except_and_an_explicit_list_with_the_brief_items",
+    "test_the_right_page_passes",
+    "test_the_right_page_passes_and_a_wrong_claim_is_an_acceptance_failure",
+    "test_the_table_reaches_the_generator_and_the_evidence",
+    "test_the_table_reaches_the_generator_as_a_fact",
+    "test_without_the_items_list_only_the_named_items_are_bound_and_the_rest_is_said_in_the_customers_words"
+   ]
+  },
+  {
+   "id": "HB14",
+   "what": "the page check never reports a wrong claim",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "        for label in row['forbidden']:\n            if label in shown:",
+     "new": "        for label in row['forbidden']:\n            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table.py"
+   ],
+   "expect_failed": [
+    "test_a_gluten_free_badge_on_the_salted_caramel_is_a_wrong_claim_and_named",
+    "test_a_vegan_badge_on_the_chocolate_is_a_wrong_claim_too",
+    "test_the_name_of_a_longer_item_is_not_the_shorter_item",
+    "test_the_right_page_passes_and_a_wrong_claim_is_an_acceptance_failure"
+   ]
+  },
+  {
+   "id": "HB15",
+   "what": "the page check never reports a badge missing from its item",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "            if label not in shown:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table.py"
+   ],
+   "expect_failed": [
+    "test_a_badge_missing_from_its_item_fails",
+    "test_the_name_of_a_longer_item_is_not_the_shorter_item"
+   ]
+  },
+  {
+   "id": "HB16",
+   "what": "an item that is nowhere on the page passes in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "            problems.append(f'Badge table: the item",
+     "new": "            _ = (f'Badge table: the item"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table.py"
+   ],
+   "expect_failed": [
+    "test_an_item_that_is_nowhere_fails_and_an_item_built_by_a_script_is_said_not_checked"
+   ]
+  },
+  {
+   "id": "HB17",
+   "what": "the table is not given to the generator as a fact",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "    table = table_block(badge_table(prompt if source is None else source, brief_items(prompt)))",
+     "new": "    table = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table.py"
+   ],
+   "expect_failed": [
+    "test_the_table_reaches_the_generator_and_the_evidence",
+    "test_the_table_reaches_the_generator_as_a_fact"
+   ]
+  },
+  {
+   "id": "HB18",
+   "what": "the badge check is not put on the executor: a wrong claim does not fail the build",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "    core.badge_checker = core.executor = BadgeTableExecutor(core.executor, table)",
+     "new": "    core.badge_checker = BadgeTableExecutor(core.executor, table)"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_installed_for_a_request_that_binds_no_badge"
+   ]
+  },
+  {
+   "id": "HB19",
+   "what": "a failing comparison does not fail the report",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "        if not self.last['problems']:\n            return report",
+     "new": "        if True:\n            return report"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table.py"
+   ],
+   "expect_failed": [
+    "test_the_right_page_passes_and_a_wrong_claim_is_an_acceptance_failure"
+   ]
+  },
+  {
+   "id": "HB20",
+   "what": "a longer item name (תות שדה) is read as the shorter item (תות)",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "            if _fold(what) in _fold(o) and _fold(o) != _fold(what):\n                text = text.replace(_fold(o), ' ')",
+     "new": "            if False:\n                text = text.replace(_fold(o), ' ')"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table.py"
+   ],
+   "expect_failed": [
+    "test_the_name_of_a_longer_item_is_not_the_shorter_item"
+   ]
+  },
+  {
+   "id": "HB21",
+   "what": "the worker never installs the badge check",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "if install_acceptance(engine, badge_bindings) and capability_evidence is not None:",
+     "new": "if capability_evidence is not None and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table.py"
+   ],
+   "expect_failed": [
+    "test_the_table_reaches_the_generator_and_the_evidence"
+   ]
+  }
+ ]
+}

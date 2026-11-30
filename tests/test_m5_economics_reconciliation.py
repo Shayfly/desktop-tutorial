@@ -35,8 +35,9 @@ from omni_prod.subscription_store import PostgresSubscriptionService
 
 PROMPT = ("Build a barbershop booking SaaS for admin, barber and customer users. Customers book appointments, "
           "barbers manage their calendar, data in Postgres, require login, file uploads, scheduled reminders "
-          "and outbound email notifications, with a generated logo and hero image.")
-# The product explicitly asks for generated visuals: image generation is a
+          "and outbound email notifications, with a generated hero image.")
+# One generated picture, the hero: the money below is that one picture's (a logo and a hero are two requirements since
+# 2026-11-30, each with its own quote). The product explicitly asks for generated visuals: image generation is a
 # requirement only when the product asks for it (decision 2026-10-07 #28).
 
 D = Decimal

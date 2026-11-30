@@ -97,6 +97,10 @@ class CreativeDirector:
             # the price), unless the customer placed a photo of their own or said "no pictures". Optional: a failed
             # generation never fails the build.
             add(AssetKind.IMAGE,'hero/brand visual',DEFAULT_HERO_PROMPT,False)
+        from .a4 import GALLERY_PURPOSE, gallery_asked
+        if gallery_asked(prompt):
+            # "גלריה של 6 תמונות": the gallery is its own request, its own count (a4.pictures), apart from the hero
+            add(AssetKind.IMAGE,GALLERY_PURPOSE,'Create original, varied pictures for the gallery section, each of a different subject.')
         if game:
             add(AssetKind.MODEL3D,'primary 3D environment','Create an original optimized 3D environment with LOD-ready topology.')
             add(AssetKind.TEXTURE,'PBR material set','Create original PBR texture specifications suitable for realtime rendering.')
