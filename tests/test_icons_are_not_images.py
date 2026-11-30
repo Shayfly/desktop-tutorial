@@ -9,6 +9,10 @@ had two small badges ("אייקון טבעוני ללימון-נענע ולתו�
 read the word "אייקון" as a request for the PRODUCT's icon, so a required picture was planned and generated, and one vision
 mismatch stopped the build.
 
+The owner's decision (2026-11-30, chat) on the word "icon": "לוגו" is the business logo; "אייקון" on its own, or "אייקון
+ל<business>", is the app-style icon of the logo kit (the favicon and the app icon), derived from the logo -- not a separate
+generated picture and not a badge; "אייקון" beside a dietary or attribute label is a text badge.
+
 Real paths here: the real CreativeDirector and ProductArchitect.compile (the plan), the real describe, the real
 generated_images.install with the real lens-11 check, and the worker's own _run_live_build_job. Doubled: the vision model."""
 from __future__ import annotations
@@ -55,11 +59,16 @@ class TheWordIconIsNotARequestForAPicture(unittest.TestCase):
         images = [r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY]
         self.assertEqual(images, [])
 
-    def test_the_product_icon_and_the_logo_are_still_generated(self):
-        for text in ('אייקון לאפליקציה', 'אייקון של המותג', 'אייקון האתר', 'app icon for the shop', 'favicon',
-                     'תעשו לי לוגו', 'icon for the site'):
+    def test_a_logo_is_still_generated_and_an_icon_is_not(self):
+        for text in ('תעשו לי לוגו', 'לוגו כחול', 'a logo for the shop', 'our mascot', 'branding for the shop'):
             with self.subTest(text=text):
+                self.assertTrue(B.logo_asked(text))
                 self.assertEqual(kinds(f'אתר לחנות. {text}'), [AssetKind.ICON])
+        for text in ('אייקון לאפליקציה', 'אייקון של המותג', 'אייקון האתר', 'app icon for the shop', 'favicon', 'icon for the site',
+                     'אייקון', 'אייקון.'):
+            with self.subTest(text=text):
+                self.assertFalse(B.logo_asked(text))
+                self.assertEqual(kinds(f'אתר לחנות. {text}'), [])             # was: [ICON], a standalone generated picture
 
     def test_a_badge_beside_a_logo_does_not_become_the_logos_subject(self):
         text = f'אייקון טבעוני ללימון. לוגו נקי בצבע ירוק'
@@ -69,7 +78,7 @@ class TheWordIconIsNotARequestForAPicture(unittest.TestCase):
     def test_generic_ui_icons_and_labels_are_badges_too(self):
         for text in ('אייקון כשר', 'אייקון חריף', 'אייקון עגלת קניות', 'אייקונים של חיפוש', 'a spicy icon'):
             with self.subTest(text=text):
-                self.assertFalse(B.product_icon_asked(text))
+                self.assertFalse(B.icon_kit_asked(text))
 
 
 class TheBadgesAreDrawnAsSvgWithALabel(unittest.TestCase):
@@ -79,14 +88,14 @@ class TheBadgesAreDrawnAsSvgWithALabel(unittest.TestCase):
         self.assertEqual([b['glyph'] for b in found], ['a leaf', 'a wheat ear with a diagonal strike'])
 
     def test_the_prompt_block_orders_inline_svg_and_no_picture(self):
-        prompt, found = B.install(REQUEST + '\n--- Approved project brief (x) ---\nLanguage: Hebrew', source=REQUEST)
+        prompt, found, icon = B.install(REQUEST + '\n--- Approved project brief (x) ---\nLanguage: Hebrew', source=REQUEST)
         self.assertEqual(len(found), 2)
         for words in ('INLINE <svg>', 'Never an <img>', 'טבעוני ללימון-נענע ולתות', 'visible text label'):
             self.assertIn(words, prompt)
 
     def test_a_request_without_badges_is_left_alone(self):
         text = 'אתר לחנות פרחים'
-        self.assertEqual(B.install(text), (text, []))
+        self.assertEqual(B.install(text), (text, [], None))
 
 
 # --------------------------------------------------------------------------- a secondary mismatch never stops the build
@@ -159,7 +168,7 @@ class ASecondaryMismatchLeavesThePictureOut(unittest.TestCase):
 
 # --------------------------------------------------------------------------- the real worker path
 
-def run_worker(plan, vision, ev_rows):
+def run_worker(plan, vision, ev_rows, request=REQUEST):
     from omni_prod import worker_tasks
     from tests.test_m495_worker_capabilities import FakeJobs, passing_engine, platform_for
     store = MemoryStore()
@@ -175,7 +184,7 @@ def run_worker(plan, vision, ev_rows):
                             finalize_native=lambda **kw: {'required_ready': True, 'status': 'VERIFIED',
                                                           'requirements': ev['requirements']})
     jobs = FakeJobs(plan)
-    jobs.request['prompt'] = REQUEST
+    jobs.request['prompt'] = request
     jobs.request['user_id'] = 'usr_GCWlMxENgr9vpwph'
     workspace = MagicMock()
     workspace.commit.return_value = SimpleNamespace(id='v1', artifact_key='a.zip')
@@ -251,13 +260,14 @@ class AnIconInTheSentenceOfTheProductIsTheProductsIcon(unittest.TestCase):
                      'אייקונים לאתר', 'אני רוצה אייקון מעוגל עם עלה בשביל המותג', 'a round icon for the shop',
                      'Add a company icon.', 'site icon in warm colours', 'an icon in the shape of a star for our app'):
             with self.subTest(text=text):
-                self.assertTrue(B.product_icon_asked(text))
-                self.assertEqual(kinds(f'בקשה: {text}'), [AssetKind.ICON])
+                self.assertTrue(B.icon_kit_asked(text))
+                self.assertEqual(kinds(f'בקשה: {text}'), [])                      # the logo kit's icon: nothing is generated
+                self.assertFalse(B.icon_from_logo(f'בקשה: {text}')['generated'])
 
     def test_a_badge_label_beside_the_icon_stays_a_badge_even_in_a_sentence_about_the_site(self):
         for text in ('אתר לגלידריה, אייקון טבעוני ללימון', 'באתר יהיה אייקון ללא גלוטן', 'the shop has a vegan icon'):
             with self.subTest(text=text):
-                self.assertFalse(B.product_icon_asked(text))
+                self.assertFalse(B.icon_kit_asked(text))
                 self.assertEqual(kinds(text), [])
 
     def test_the_contract_is_ready_for_every_one_of_them(self):
@@ -266,15 +276,13 @@ class AnIconInTheSentenceOfTheProductIsTheProductsIcon(unittest.TestCase):
             with self.subTest(text=text):
                 contract = ProductArchitect().compile(f'{CAFE} {text}', project_id='prj_i', contract_version=1)
                 self.assertEqual(contract.status, BuildContractStatus.READY)      # was NEEDS_CLARIFICATION (English)
-                images = [r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY]
-                self.assertEqual(len(images), 1)
-                self.assertTrue(images[0].constraints.get('subject'))
+                self.assertEqual([r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY], [])
 
 
 class TheNits(unittest.TestCase):
     def test_the_plural_icons_is_a_badge_word_too(self):
         self.assertEqual([b['label'] for b in B.badges('אייקונים כשרים. אייקונים של חיפוש וסל')], ['כשרים', 'חיפוש וסל'])
-        self.assertFalse(B.product_icon_asked('אייקונים כשרים'))
+        self.assertFalse(B.icon_kit_asked('אייקונים כשרים'))
 
     def test_two_badges_in_one_sentence_are_two_badges(self):
         found = B.badges('אייקון כשר ואייקון חריף')
@@ -284,11 +292,11 @@ class TheNits(unittest.TestCase):
     def test_a_word_that_merely_contains_logo_is_not_a_logo(self):
         for text in ('a logout button', 'analogous colours', 'ecologous', 'the catalogue'):
             with self.subTest(text=text):
-                self.assertFalse(B.product_icon_asked(text))
+                self.assertFalse(B.logo_asked(text))
                 self.assertEqual(kinds(f'אתר. {text}'), [])
-        for text in ('make a logo', 'הלוגו שלנו', 'לוגו כחול', 'a favicon', 'our mascot', 'branding'):
+        for text in ('make a logo', 'הלוגו שלנו', 'לוגו כחול', 'our mascot', 'branding'):
             with self.subTest(text=text):
-                self.assertTrue(B.product_icon_asked(text))
+                self.assertTrue(B.logo_asked(text))
 
     def test_a_second_take_of_the_main_picture_is_secondary(self):
         plan = plan_of((HERO_RID, 'hero/brand visual', MAIN), (HERO_RID + '-2', 'hero/brand visual', 'קערה שנייה'))
@@ -386,37 +394,33 @@ class TheTermsAreWholeWordsAndJudgedWhereTheyStand(unittest.TestCase):
     icon word of the sentence instead of the term's own."""
 
     def test_an_icon_term_is_a_whole_word(self):
-        for text in ('an iconic look for the shop', 'Silicon valley shop'):
+        for text in ('an iconic look for the shop', 'Silicon valley shop', 'a logout button', 'analogous colours'):
             with self.subTest(text=text):
                 self.assertIsNone(G.describe(text, 'product icon'))
 
-    def test_a_favicon_beside_a_vegan_icon_is_the_favicon_and_the_contract_is_ready(self):
+    def test_a_favicon_beside_a_vegan_icon_is_the_logo_kit_and_a_badge_and_the_contract_is_ready(self):
         from omni_prod.build_contract import BuildContractStatus
         text = 'Add a favicon and a vegan icon'
-        self.assertTrue(G.describe(text, 'product icon').startswith('favicon'))        # was: None (the later "vegan icon")
+        self.assertTrue(B.icon_kit_asked(text))
+        self.assertIsNone(G.describe(text, 'product icon'))                              # no icon word is a logo's subject
         contract = ProductArchitect().compile(f'{CAFE} {text}', project_id='prj_f', contract_version=1)
-        self.assertEqual(contract.status, BuildContractStatus.READY)                    # was: NEEDS_CLARIFICATION
-        self.assertEqual(len([r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY]), 1)
-        # judged at the term's own position: the favicon is no icon word at all, whatever icon word comes later
-        self.assertFalse(B.is_badge_at(text, text.index('favicon'), len('favicon')))
-        self.assertTrue(B.is_badge_at(text, text.index('vegan icon') + 6, len('icon')))
+        self.assertEqual(contract.status, BuildContractStatus.READY)
+        self.assertEqual([r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY], [])
 
     def test_a_label_inside_a_product_noun_is_not_the_icons_label(self):
         for text in ('אייקון לחנות סוכריות', 'אייקון לחנות חלב ודבש'):
             with self.subTest(text=text):
-                self.assertTrue(B.product_icon_asked(text))
+                self.assertTrue(B.icon_kit_asked(text))
                 self.assertEqual(B.badges(text), [])
 
     def test_the_label_window_ends_at_the_next_icon_word(self):
         text = 'אייקון לאתר, ואייקון טבעוני לתות'
-        self.assertTrue(B.product_icon_asked(text))                                       # the first icon is the site's
+        self.assertTrue(B.icon_kit_asked(text))                                       # the first icon is the site's
         self.assertEqual([b['label'] for b in B.badges(text)], ['טבעוני לתות'])           # the second one is a badge
-        self.assertFalse(B.is_badge_at(text, 0, len('אייקון')))
         # no product word in the first clause: the neighbouring clause's label does not make it a badge
         crossing = 'אייקון עגול ואייקון טבעוני לאתר'
-        self.assertTrue(B.product_icon_asked(crossing))
+        self.assertTrue(B.icon_kit_asked(crossing))
         self.assertEqual([b['label'] for b in B.badges(crossing)], ['טבעוני לאתר'])
-        self.assertTrue(B.is_badge_at(text, text.index('ואייקון') + 1, len('אייקון')))
 
 
 class AReplayedCheckpointStillPairsItsQuestions(unittest.TestCase):
@@ -433,6 +437,61 @@ class AReplayedCheckpointStillPairsItsQuestions(unittest.TestCase):
         replay = ReplayVision(rows, questions)
         self.assertEqual(len(replay.pairs), 2)
         self.assertEqual([v['subject'] for _, v in replay.pairs], [MAIN, 'פיסטוק'])
+
+
+class TheOwnersDecisionOnTheWordIcon(unittest.TestCase):
+    """2026-11-30, chat: a plain "אייקון" (or "אייקון ל<business>") is the app-style icon of the logo kit, derived from the
+    business logo; it is not a generated picture and not a badge. Until claude/brand-logo is merged the build marks where
+    it comes from and generates nothing."""
+
+    def test_a_plain_icon_is_served_from_the_logo_kit_and_plans_no_picture(self):
+        for text in ('אייקון', 'אייקון.', 'אייקון לעסק', 'אייקון לאתר', 'הוסיפו אייקון', 'an icon', 'favicon'):
+            with self.subTest(text=text):
+                full = f'{CAFE} {text}'
+                self.assertEqual(kinds(full), [])
+                self.assertEqual(B.badges(full), [])
+                self.assertIn(B.icon_from_logo(full)['status'], ('awaiting_brand_logo_capability', 'from_uploaded_logo'))
+                from omni_prod.build_contract import BuildContractStatus
+                contract = ProductArchitect().compile(full, project_id='prj_k', contract_version=1)
+                self.assertEqual(contract.status, BuildContractStatus.READY)
+                self.assertEqual([r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY], [])
+
+    def test_the_source_is_the_uploaded_logo_when_there_is_one_else_the_brand_logo_capability(self):
+        plain = B.icon_from_logo('אייקון')
+        self.assertEqual((plain['source'], plain['status'], plain['generated']), ('brand_logo', 'awaiting_brand_logo_capability', False))
+        uploaded = B.icon_from_logo('אייקון\nUploaded logo attachment: att_' + 'a' * 32 + '; sha256=' + 'b' * 64 + '.')
+        self.assertEqual((uploaded['source'], uploaded['status'], uploaded['generated']), ('uploaded_logo', 'from_uploaded_logo', False))
+        self.assertIsNone(B.icon_from_logo('אתר לחנות'))
+
+    def test_a_dietary_or_attribute_label_makes_it_a_badge_not_the_kit_icon(self):
+        for text in ('אייקון טבעוני', 'אייקון ללא גלוטן', 'אייקון חריף', 'אייקון כשר'):
+            with self.subTest(text=text):
+                self.assertIsNone(B.icon_from_logo(text))
+                self.assertEqual(len(B.badges(text)), 1)
+
+    def test_a_logo_beside_an_icon_still_generates_the_logo_only(self):
+        from omni_prod.build_contract import BuildContractStatus
+        text = 'הוסיפו אייקון ולוגו כחול'
+        self.assertEqual(kinds(f'{CAFE} {text}'), [AssetKind.ICON])                      # the LOGO is generated, once
+        self.assertEqual(G.describe(text, 'product icon'), 'לוגו כחול')                  # from its own clause, not the icon's
+        self.assertIsNotNone(B.icon_from_logo(text))                                      # and the icon is the kit's
+        contract = ProductArchitect().compile(f'{CAFE} {text}', project_id='prj_l', contract_version=1)
+        self.assertEqual(contract.status, BuildContractStatus.READY)
+        self.assertEqual(len([r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY]), 1)
+
+    def test_the_prompt_tells_the_code_generator_to_use_the_logo_and_draw_nothing(self):
+        prompt, badges, icon = B.install('אייקון')
+        self.assertIn('App icon and favicon', prompt)
+        self.assertIn('Do NOT generate, draw or invent another picture', prompt)
+        self.assertEqual((badges, icon['generated']), ([], False))
+
+    def test_on_the_worker_path_the_build_carries_the_instruction_and_says_where_the_icon_comes_from(self):
+        request = f'{CAFE} אייקון'
+        plan = ProductArchitect().compile(request, project_id='prj_w', contract_version=1).capability_plan
+        r = run_worker(plan, Vision(), lambda store: [], request=request)
+        self.assertIsNone(r.error)
+        self.assertIn('App icon and favicon', r.built[0])
+        self.assertEqual(r.final['evidence_json']['capabilities']['icon_from_logo']['status'], 'awaiting_brand_logo_capability')
 
 
 if __name__ == '__main__':

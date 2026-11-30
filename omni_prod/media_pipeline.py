@@ -84,8 +84,8 @@ class CreativeDirector:
         said = ' '.join(prompt.split('--- Approved project brief')[0].split()).lower()
         # 2026-11-30 (bld_0e1609ea): "אייקון טבעוני" is a badge, drawn as an inline SVG with its label (badge_icons); only
         # the PRODUCT's own icon, a logo or a brand word asks the image generator for a picture
-        from .badge_icons import product_icon_asked
-        wants_icon = product_icon_asked(prompt)
+        from .badge_icons import logo_asked
+        wants_icon = logo_asked(prompt)        # the owner: "אייקון" is the logo kit's app icon, never a generated picture
         wants_hero = any(t in low for t in _HERO_TERMS)
         if wants_icon or game:
             add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.')

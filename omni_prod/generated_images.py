@@ -33,7 +33,6 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 from .autonomous_core import AcceptanceFailure, ExecutionReport
-from .badge_icons import is_badge_at
 
 IMAGE_CAPABILITY = 'media.image.generate'
 MARKER_PREFIX = '148ai-asset://image/'
@@ -42,9 +41,7 @@ ACCEPTANCE_ID = 'generated-image'
 # The request's own words for each kind of image (media_pipeline's triggers): the alt is the clause that holds them.
 _HERO_TERMS = ('תמונה ראשית', 'תמונת הירו', 'תמונת רקע', 'באנר', 'איור', 'פוסטר', 'hero image', 'hero visual',
                'hero banner', 'cover image', 'illustration', 'banner', 'poster', 'artwork', 'key art')
-# the icon words are longest first within a kind: 'company icon' begins before 'icon', so the clause keeps its qualifier
-_ICON_TERMS = ('לוגו', 'סמליל', 'אייקונ', 'אייקון', 'logo', 'app icon', 'site icon', 'website icon', 'company icon', 'brand icon',
-               'shop icon', 'store icon', 'business icon', 'icon', 'favicon', 'mascot')
+_ICON_TERMS = ('לוגו', 'סמליל', 'אייקון', 'logo', 'app icon', 'favicon', 'mascot')
 _PURPOSE_HE = {'hero': 'תמונה ראשית', 'icon': 'סמל המוצר'}
 _PURPOSE_EN = {'hero': 'Main image', 'icon': 'Product icon'}
 _BRIEF_SPLIT = '--- Approved project brief'
@@ -112,8 +109,8 @@ def _request_text(prompt: str) -> str:
 
 
 def _is_icon_word(term: str) -> bool:
-    """The terms that are a bare or qualified icon word ('icon', 'company icon', 'אייקונ'); not 'favicon'."""
-    return term.lower().endswith(' icon') or term.lower() == 'icon' or 'אייקונ' in term or 'אייקון' in term
+    """The terms that name the logo kit's icon ('app icon', 'favicon', 'אייקון'), never a logo's subject."""
+    return 'icon' in term.lower() or 'אייקון' in term
 
 
 def _find_term(low: str, term: str) -> int:
@@ -141,9 +138,9 @@ def describe(prompt: str, purpose: str) -> str | None:
         low = text.lower()
         starts = sorted({(at, t) for t in terms for at in [_find_term(low, t)] if at >= 0})
         for start, term in starts:
-            # a badge ("אייקון טבעוני") is never the subject of the PRODUCT's icon (badge_icons, 2026-11-30): judged by
-            # its whole sentence, so "אייקון עגול לאתר" is the product's icon and "אייקון טבעוני" is not
-            if icon and _is_icon_word(term) and is_badge_at(text, start, len(term)):
+            # an icon word is never the subject of the LOGO (the owner, 2026-11-30): "אייקון טבעוני" is a badge and a
+            # plain "אייקון" is the logo kit's app icon (badge_icons); neither describes a generated picture
+            if icon and _is_icon_word(term):
                 continue
             end = re.search(r'[,.;:!?]|\s-\s|\s—\s', text[start:])
             clause = text[start:start + end.start()] if end else text[start:]

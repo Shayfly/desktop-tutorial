@@ -9,33 +9,32 @@
   "controls": [
     {
       "id": "NC1",
-      "what": "the word אייקון is a request for the product's icon again: the owner's two badges plan a required generated picture (bld_0e1609ea)",
+      "what": "a plain \"אייקון\" is a generated picture again (the owner: it is the logo kit's app icon, bld_0e1609ea)",
       "mutations": [
         {
           "file": "omni_prod/media_pipeline.py",
-          "old": "        wants_icon = product_icon_asked(prompt)\n",
-          "new": "        wants_icon = any(t in said for t in _ICON_TERMS)  # NEGATIVE CONTROL\n"
+          "old": "        wants_icon = logo_asked(prompt)        # the owner: \"אייקון\" is the logo kit's app icon, never a generated picture\n",
+          "new": "        from .badge_icons import icon_kit_asked  # NEGATIVE CONTROL\n        wants_icon = logo_asked(prompt) or icon_kit_asked(prompt)\n"
         }
       ],
       "targets": [
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
-        "test_a_badge_label_beside_the_icon_stays_a_badge_even_in_a_sentence_about_the_site",
+        "test_a_favicon_beside_a_vegan_icon_is_the_logo_kit_and_a_badge_and_the_contract_is_ready",
+        "test_a_logo_is_still_generated_and_an_icon_is_not",
+        "test_a_plain_icon_is_served_from_the_logo_kit_and_plans_no_picture",
         "test_a_word_between_the_icon_and_the_product_does_not_make_it_a_badge",
-        "test_a_word_that_merely_contains_logo_is_not_a_logo",
-        "test_the_contract_is_ready_for_every_one_of_them",
-        "test_the_owners_two_badges_plan_no_generated_image",
-        "test_the_product_icon_and_the_logo_are_still_generated"
+        "test_the_contract_is_ready_for_every_one_of_them"
       ]
     },
     {
       "id": "NC2",
-      "what": "a badge becomes the subject of the product's icon again",
+      "what": "an icon word becomes the subject of the LOGO again",
       "mutations": [
         {
           "file": "omni_prod/generated_images.py",
-          "old": "            if icon and _is_icon_word(term) and is_badge_at(text, start, len(term)):\n",
+          "old": "            if icon and _is_icon_word(term):\n",
           "new": "            if False:  # NEGATIVE CONTROL\n"
         }
       ],
@@ -43,7 +42,9 @@
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
-        "test_a_badge_beside_a_logo_does_not_become_the_logos_subject"
+        "test_a_badge_beside_a_logo_does_not_become_the_logos_subject",
+        "test_a_favicon_beside_a_vegan_icon_is_the_logo_kit_and_a_badge_and_the_contract_is_ready",
+        "test_a_logo_beside_an_icon_still_generates_the_logo_only"
       ]
     },
     {
@@ -93,23 +94,6 @@
         "test_eggs_for_beef_fails_before_any_code_is_written",
         "test_the_main_picture_the_customer_asked_for_still_stops_the_build",
         "test_the_message_and_the_build_tab_line"
-      ]
-    },
-    {
-      "id": "NC5",
-      "what": "the badge instruction never reaches the code generator: the badges are not drawn at all",
-      "mutations": [
-        {
-          "file": "omni_prod/worker_tasks.py",
-          "old": "        build_prompt, badge_rows = install_badge_icons(build_prompt, source=prompt)\n",
-          "new": "        badge_rows = []  # NEGATIVE CONTROL\n"
-        }
-      ],
-      "targets": [
-        "tests/test_icons_are_not_images.py"
-      ],
-      "expect_failed": [
-        "test_the_badges_reach_the_code_generator_as_svg_instructions_and_the_build_goes_on"
       ]
     },
     {
@@ -188,12 +172,12 @@
     },
     {
       "id": "NC10",
-      "what": "an icon word needs the product word directly after it again: \"אייקון עגול לאתר\" becomes a badge (reviewer finding 1)",
+      "what": "the product word in the sentence no longer makes an icon the kit icon: \"אייקון עגול לאתר\" is a badge again",
       "mutations": [
         {
           "file": "omni_prod/badge_icons.py",
-          "old": "    return _PRODUCT_WORDS.search(sentence) is not None\n",
-          "new": "    return _PRODUCT_WORDS.match(sentence[match.end():]) is not None  # NEGATIVE CONTROL\n"
+          "old": "    return not own or _PRODUCT_WORDS.search(sentence) is not None\n",
+          "new": "    return not own  # NEGATIVE CONTROL\n"
         }
       ],
       "targets": [
@@ -201,29 +185,28 @@
       ],
       "expect_failed": [
         "test_a_label_inside_a_product_noun_is_not_the_icons_label",
+        "test_a_plain_icon_is_served_from_the_logo_kit_and_plans_no_picture",
         "test_a_word_between_the_icon_and_the_product_does_not_make_it_a_badge",
-        "test_the_contract_is_ready_for_every_one_of_them",
-        "test_the_label_window_ends_at_the_next_icon_word",
-        "test_the_product_icon_and_the_logo_are_still_generated"
+        "test_the_label_window_ends_at_the_next_icon_word"
       ]
     },
     {
       "id": "NC11",
-      "what": "the brand words match inside other words again: \"logout\" asks for a logo",
+      "what": "the logo words match inside other words again: \"logout\" asks for a logo",
       "mutations": [
         {
           "file": "omni_prod/badge_icons.py",
-          "old": "    if _BRAND_WORDS.search(said):\n",
-          "new": "    if re.search('logo', said.lower()):  # NEGATIVE CONTROL\n"
+          "old": "    return _BRAND_WORDS.search(customer_text(text)) is not None\n",
+          "new": "    return re.search('logo', customer_text(text).lower()) is not None  # NEGATIVE CONTROL\n"
         }
       ],
       "targets": [
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
-        "test_a_favicon_beside_a_vegan_icon_is_the_favicon_and_the_contract_is_ready",
-        "test_a_word_that_merely_contains_logo_is_not_a_logo",
-        "test_the_product_icon_and_the_logo_are_still_generated"
+        "test_a_logo_beside_an_icon_still_generates_the_logo_only",
+        "test_a_logo_is_still_generated_and_an_icon_is_not",
+        "test_a_word_that_merely_contains_logo_is_not_a_logo"
       ]
     },
     {
@@ -280,19 +263,19 @@
     },
     {
       "id": "NC15",
-      "what": "the English \"company icon\" is planned but its subject is not found: the contract asks a question again (reviewer finding 2)",
+      "what": "the icon is said to come from the brand logo capability even when the customer uploaded a logo",
       "mutations": [
         {
-          "file": "omni_prod/generated_images.py",
-          "old": "'site icon', 'website icon', 'company icon', 'brand icon',\n               'shop icon', 'store icon', 'business icon', 'icon', 'favicon'",
-          "new": "'favicon'"
+          "file": "omni_prod/badge_icons.py",
+          "old": "    if UPLOADED_LOGO in (text or ''):\n",
+          "new": "    if False:  # NEGATIVE CONTROL\n"
         }
       ],
       "targets": [
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
-        "test_the_contract_is_ready_for_every_one_of_them"
+        "test_the_source_is_the_uploaded_logo_when_there_is_one_else_the_brand_logo_capability"
       ]
     },
     {
@@ -332,7 +315,7 @@
     },
     {
       "id": "NC18",
-      "what": "'icon' matches inside 'iconic' / 'Silicon' again (substring match in describe)",
+      "what": "a term matches inside another word again in describe: 'logout' / 'analogous' give a logo subject",
       "mutations": [
         {
           "file": "omni_prod/generated_images.py",
@@ -349,19 +332,19 @@
     },
     {
       "id": "NC19",
-      "what": "the badge test judges a LATER icon word of the sentence, not the term found: a favicon beside a vegan icon asks a question",
+      "what": "\"אייקון ולוגו כחול\": the logo clause is read as the icon's own label, so the icon is a badge",
       "mutations": [
         {
           "file": "omni_prod/badge_icons.py",
-          "old": "                if match.end() > start - s and match.start() < start - s + length:\n",
-          "new": "                if match.end() > start - s:  # NEGATIVE CONTROL\n"
+          "old": "    logo = _BRAND_WORDS.search(sentence, match.end())\n",
+          "new": "    logo = None  # NEGATIVE CONTROL\n"
         }
       ],
       "targets": [
         "tests/test_icons_are_not_images.py"
       ],
       "expect_failed": [
-        "test_a_favicon_beside_a_vegan_icon_is_the_favicon_and_the_contract_is_ready"
+        "test_a_logo_beside_an_icon_still_generates_the_logo_only"
       ]
     },
     {
@@ -413,6 +396,82 @@
       ],
       "expect_failed": [
         "test_a_named_by_row_is_not_an_answered_question"
+      ]
+    },
+    {
+      "id": "NC23",
+      "what": "the worker never gives the code generator the badge and icon instructions",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "        build_prompt, badge_rows, icon_row = install_badge_icons(build_prompt, source=prompt)\n",
+          "new": "        badge_rows, icon_row = [], None  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_on_the_worker_path_the_build_carries_the_instruction_and_says_where_the_icon_comes_from",
+        "test_the_badges_reach_the_code_generator_as_svg_instructions_and_the_build_goes_on"
+      ]
+    },
+    {
+      "id": "NC24",
+      "what": "the prompt block carries no instruction for the app-style icon",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "    icon = icon_from_logo(text)\n    if icon:\n",
+          "new": "    icon = None  # NEGATIVE CONTROL\n    if icon:\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_on_the_worker_path_the_build_carries_the_instruction_and_says_where_the_icon_comes_from",
+        "test_the_prompt_tells_the_code_generator_to_use_the_logo_and_draw_nothing"
+      ]
+    },
+    {
+      "id": "NC25",
+      "what": "a plain \"אייקון\" on its own is not the kit icon: it falls through to nothing",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "    return not own or _PRODUCT_WORDS.search(sentence) is not None\n",
+          "new": "    return _PRODUCT_WORDS.search(sentence) is not None  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_logo_beside_an_icon_still_generates_the_logo_only",
+        "test_a_plain_icon_is_served_from_the_logo_kit_and_plans_no_picture",
+        "test_on_the_worker_path_the_build_carries_the_instruction_and_says_where_the_icon_comes_from",
+        "test_the_prompt_tells_the_code_generator_to_use_the_logo_and_draw_nothing",
+        "test_the_source_is_the_uploaded_logo_when_there_is_one_else_the_brand_logo_capability"
+      ]
+    },
+    {
+      "id": "NC26",
+      "what": "an icon beside a dietary label is the kit icon again, not a badge",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "    if _label_follows(sentence, match):\n        return False\n    own = ",
+          "new": "    own = "
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_a_badge_label_beside_the_icon_stays_a_badge_even_in_a_sentence_about_the_site",
+        "test_generic_ui_icons_and_labels_are_badges_too",
+        "test_the_label_window_ends_at_the_next_icon_word"
       ]
     }
   ]
