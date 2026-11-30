@@ -292,7 +292,9 @@ def prompt_block(text: str) -> str:
                      'the official glyph from Simple Icons (CC0) with the slug below; <a> with the address the customer gave '
                      '(phone, page, profile; never an invented one), aria-label="<platform name>" and a visible text label '
                      'where the customer\'s words need it. Never a generated picture, never the business\'s own icon, never '
-                     'a text badge. The trademarks are the platforms\' own and are used only to link to them.')
+                     'a text badge. The trademarks are the platforms\' own and are used only to link to them. The platform itself puts the '
+                     'official glyph inside each such link after you write it (and replaces any picture or drawing you put '
+                     'there) and checks that the link has its aria-label: write the link, do not draw the icon.')
         lines += [f'- platform "{p["name"]}": Simple Icons slug "{p["platform"]}"' for p in platforms]
     icon = icon_from_logo(text)
     if icon:

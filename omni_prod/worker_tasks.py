@@ -1567,6 +1567,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             setattr(getattr(engine, 'core', engine), 'icon_from_logo', icon_row)
         if platform_rows:
             setattr(getattr(engine, 'core', engine), 'platform_icons', platform_rows)
+            # the glyph is placed by the platform and the link is checked in the page, with no model in either
+            from .platform_icons import install as install_platform_icons
+            install_platform_icons(engine, platform_rows)
         if capability_evidence is not None:
             capability_evidence = {**capability_evidence, **({'badge_icons': badge_rows} if badge_rows else {}),
                                    **({'icon_from_logo': icon_row} if icon_row else {}),
@@ -1695,6 +1698,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             platform_rows = getattr(getattr(engine, 'core', engine), 'platform_icons', None)
             if platform_rows:                              # and the platform icons (ready-made, never generated)
                 capability_evidence = {**capability_evidence, 'platform_icons': platform_rows}
+                core_now = getattr(engine, 'core', engine)     # ...with what the page check found and the platform placed
+                capability_evidence = {**capability_evidence,
+                                       'platform_icon_links': list(getattr(core_now, 'platform_icon_links', None) or []),
+                                       'platform_icon_placed': list(getattr(core_now, 'platform_icon_placed', None) or [])[:40]}
         capability_ready = True if capability_stage is None else bool(capability_evidence.get('required_ready'))
         ready = core_ready and capability_ready
         gate_waste = _gate_waste(engine, None, result.repair_rounds)
