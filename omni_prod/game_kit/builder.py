@@ -169,6 +169,9 @@ def _core(page: str) -> str | None:
     return m.group(0) if m else None
 
 
+BROWSER_PROBE_SECONDS = 150    # one sandbox attempt's limit: the browser profile in sandbox_service (a test pins the two together)
+
+
 class GameProbeExecutor:
     """game_probe as the engine's verification step. Where it plays the page, in this order:
       `probe`    probe.probe_html, injectable only for a test that must not start a browser; production never passes one;
@@ -181,6 +184,19 @@ class GameProbeExecutor:
         self._probe = probe
         self._sandbox = sandbox
         self.last_probe: dict | None = None
+        self.core = None      # the engine, set by game_engine: build_control installs out_of_time / time_left on it (as click_flow)
+
+    def _no_time_for_a_probe(self) -> str:
+        """Why a sandbox probe attempt must not start now, or '' when it may. One attempt runs up to the browser profile's
+        timeout (sandbox_service, 150 s); the hard stop ends a build whatever it is doing (click_flow.check asks the same)."""
+        out_of_time = getattr(self.core, 'out_of_time', None)
+        if callable(out_of_time) and out_of_time():
+            return "the build's time budget is used up"
+        time_left = getattr(self.core, 'time_left', None)
+        need = BROWSER_PROBE_SECONDS
+        if callable(time_left) and time_left() < need:
+            return f'less than {need} s remain before the build\'s hard stop'
+        return ''
 
     def execute(self, *, repository: dict, spec: ProductSpec) -> ExecutionReport:
         def failed(aid, message, evidence=''):
@@ -235,6 +251,10 @@ class GameProbeExecutor:
             files, argv = staged_script(staged, 'game_probe', P.sandbox_script())
             result, out, notes = {}, None, []
             for attempt in range(1, PROBE_ATTEMPTS + 1):
+                why = self._no_time_for_a_probe()
+                if why:
+                    notes.append(f'attempt {attempt}/{PROBE_ATTEMPTS} not started: {why}')
+                    break
                 result = self._sandbox._run(files, argv, 'game-probe', profile=BROWSER_PROFILE)
                 out = P.parse_result(str(result.get('stdout', '')))
                 if out is not None:
@@ -275,6 +295,7 @@ def game_engine(gateway, *, build_id: str, executor_wrapper=None, art_source=Non
         max_repair_rounds=max_repair_rounds, repair_ceiling=max(3, max_repair_rounds))
     engine.no_progress_retries = 1
     engine.game_state = state
+    executor.core = engine
     return engine
 
 

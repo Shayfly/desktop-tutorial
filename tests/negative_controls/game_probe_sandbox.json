@@ -1,7 +1,8 @@
 {
  "pr": "game-probe-sandbox",
  "sha256": [
-  "tests/test_game_probe_sandbox.py"
+  "tests/test_game_probe_sandbox.py",
+  "tests/test_game_probe_time.py"
  ],
  "controls": [
   {
@@ -74,6 +75,60 @@
    ],
    "expect_failed": [
     "test_with_a_runner_url_the_probe_runs_in_the_sandbox"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the game's art is not staged into the sandbox request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        staged.update({path: repository[path] for path in (defn.get('art') or {}).values()})",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_probe_time.py"
+   ],
+   "expect_failed": [
+    "test_every_image_the_definition_names_is_in_the_request_with_its_bytes"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the sandbox probe starts an attempt without asking whether the build has the time for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "                why = self._no_time_for_a_probe()",
+     "new": "                why = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_probe_time.py"
+   ],
+   "expect_failed": [
+    "test_with_less_time_than_a_probe_needs_nothing_is_run_and_it_says_why",
+    "test_a_spent_time_budget_runs_nothing",
+    "test_time_running_out_between_attempts_stops_the_retries",
+    "test_the_real_build_control_installs_the_clock_the_game_probe_reads"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "game_engine does not hand the executor the engine the control installs the clock on",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "    executor.core = engine\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_probe_time.py"
+   ],
+   "expect_failed": [
+    "test_the_real_build_control_installs_the_clock_the_game_probe_reads"
    ]
   }
  ]
