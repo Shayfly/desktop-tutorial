@@ -99,11 +99,16 @@ def from_image(png_or_img) -> dict:
     return from_colours(dominant(img))
 
 
+def colours_clause(palette: dict) -> str:
+    """The colour part of the Design line: four colours, so the brief locks a real design contract (g_apple)."""
+    p = palette
+    return (f"primary colour {p['primary']}; palette {p['primary']}, {p['accent']}, {p['background']}, {p['ink']} "
+            "(primary, accent, background, text: taken from the logo)")
+
+
 def design_line(palette: dict, *, style: str = 'clean', font: str = 'system-ui, sans-serif') -> str:
     """The approved brief's Design line (discovery.requirements_text writes the same shape) with the logo's colours."""
-    p = palette
-    return (f"--- Approved project brief\nDesign: style {style}; primary colour {p['primary']}; palette {p['primary']}, "
-            f"{p['accent']}, {p['background']}, {p['ink']} (primary, accent, background, text: taken from the logo); "
+    return (f"--- Approved project brief\nDesign: style {style}; {colours_clause(palette)}; "
             f"font {font} (load it from Google Fonts with a system fallback)")
 
 

@@ -1424,6 +1424,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .uploaded_assets import install as install_uploaded_assets
         install_uploaded_assets(engine,prompt=prompt,pool=attempt_pool,store=getattr(workspace,'storage',None),
                                 project_id=request.get('public_project_id'),account_id=str(request['user_id']))
+        # 2026-11-30: the logo the customer chose in the chat (logo_picker): its kit's files and markers, by the brief's own hash
+        from .logo_picker import install as install_logo_kit
+        install_logo_kit(engine, prompt=prompt, store=getattr(workspace, 'storage', None),
+                         project_id=request.get('public_project_id'), account_id=str(request['user_id']))
         # CEO 2026-11-09: Hebrew/Arabic pages are right-to-left by construction (after the logo transform).
         from .page_locale import install as install_page_locale
         install_page_locale(engine, prompt)

@@ -29,6 +29,7 @@ from urllib.parse import quote
 
 from .. import channels as CH
 from .. import photo_picker as PP
+from .. import logo_picker as LP
 from .. import typography as T
 
 HERE = Path(__file__).resolve().parent
@@ -292,6 +293,8 @@ def header(c: dict, rendered: list[str]) -> str:
     links = ''.join(f'<a href="#{ea(i)}">{e(t)}</a>' for i, t in items)
     long = len(items) > 5 or sum(len(t) for _, t in items) > _LONG_NAV
     tagline = f'<span>{e(c["tagline"])}</span>' if c.get('tagline') else ''
+    if c.get('brand_kit'):      # the generated logo kit (logo_picker): the lockup image is the brand; the name stays in the text
+        tagline += f'<img class="brand-logo" src="{LP.marker("logo")}" alt="" aria-hidden="true" height="48" decoding="async">'
     nav = f'<nav class="nav" aria-label="ניווט ראשי">{links}</nav>' if items else ''
     menu = (f'<details class="menu"><summary aria-label="ניווט באתר">{_icon("menu")}</summary>'
             f'<nav aria-label="ניווט ראשי בטלפון">{links}</nav></details>'
@@ -820,6 +823,7 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             f'<meta property="og:title" content="{ea(c["title"])}"><meta property="og:description" content="{ea(c["description"])}">'
             f'<meta property="og:type" content="website"><meta property="og:locale" content="{T.script(script)["og_locale"]}">'
             f'{"<meta name=robots content=noindex>" if draft is not None else ""}'
+            f'{LP.head_links() if c.get("brand_kit") else ""}'
             f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}{channel_css}</style>{_schema(c)}')
     doc = (f'<!doctype html><html {T.html_attrs(script)}><head>{head}</head>'
            f'<body data-direction="{direction}" data-148-kit="section-library/{LIBRARY_VERSION}" '

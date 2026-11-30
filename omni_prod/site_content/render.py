@@ -164,6 +164,8 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     if sheet.images.get('hero'):
         hero['image'] = dict(sheet.images['hero'])
     c['hero'] = hero
+    if getattr(sheet, 'logo_kit', False):        # the generated logo kit (logo_picker): header logo, favicons, share image
+        c['brand_kit'] = True
     credits = [dict(i['credit']) for k, i in sheet.images.items() if i.get('credit')]
     if credits:                                  # Unsplash photos: "Photo by X on Unsplash", in the footer
         c['photo_credits'] = credits
@@ -279,30 +281,52 @@ def check_binds(stored: dict, expected: dict) -> None:
 # ---- the repository ---------------------------------------------------------------------------------------------------
 APP_PY = '''"""The site's server (written by 148AI, the same in every build): the standard library only. GET / and
 /index.html serve public/index.html, and /legal.html serves public/legal.html when the build has one; every other
-path is 404; every method that would send data is 405. Nothing a visitor sends is read or stored; the server writes
-nothing. Each request is logged to stderr."""
+path is 404, except the files the build carries under assets/ (the logo kit, the photos): a GET of one of them
+answers with the file and its type, and nothing outside assets/ is ever served; every method that would send data is
+405. Nothing a visitor sends is read or stored; the server writes nothing. Each request is logged to stderr."""
 import os
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PAGES = {"/": "index.html", "/index.html": "index.html", "/legal.html": "legal.html"}
+TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "148ai-site/1"
 
+    def _asset(self, body, path):
+        folder = os.path.realpath(os.path.join(ROOT, "assets"))
+        full = os.path.realpath(os.path.join(ROOT, path.lstrip("/")))
+        kind = TYPES.get(os.path.splitext(full)[1].lower())
+        if kind is None or not full.startswith(folder + os.sep) or not os.path.isfile(full):
+            return self._missing(body)
+        with open(full, "rb") as fh:
+            data = fh.read()
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if body:
+            self.wfile.write(data)
+
+    def _missing(self, body):
+        self.send_response(404)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", "9")
+        self.end_headers()
+        if body:
+            self.wfile.write(b"not found")
+
     def _page(self, body):
         path = self.path.split("?", 1)[0].split("#", 1)[0]
+        if path.startswith("/assets/"):
+            return self._asset(body, path)
         page = os.path.join(ROOT, "public", PAGES.get(path, "-"))
         if path not in PAGES or not os.path.isfile(page):
-            self.send_response(404)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.send_header("Content-Length", "9")
-            self.end_headers()
-            if body:
-                self.wfile.write(b"not found")
-            return
+            return self._missing(body)
         with open(page, "rb") as fh:
             data = fh.read()
         self.send_response(200)
@@ -414,6 +438,19 @@ class Site(unittest.TestCase):
             self.assertIn("זה לא ייעוץ משפטי", visible(legal[1]))
         else:
             self.assertEqual(legal[0], 404)
+
+    def test_the_files_the_build_carries_are_served_as_files_and_nothing_else_is(self):
+        folder = os.path.join(ROOT, "assets")
+        kinds = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
+        for base, _dirs, names in os.walk(folder):
+            for name in names:
+                rel = os.path.relpath(os.path.join(base, name), ROOT).replace(os.sep, "/")
+                with urllib.request.urlopen(self.base + "/" + rel, timeout=10) as r:
+                    self.assertEqual((r.status, r.headers.get("Content-Type")), (200, kinds[os.path.splitext(name)[1]]))
+        for outside in ("/app.py", "/assets/../app.py", "/assets/%2e%2e/app.py", "/content/site.json"):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(self.base + outside, timeout=10)
+            self.assertEqual(caught.exception.code, 404)
 
     def test_nothing_a_visitor_sends_is_accepted(self):
         for method in ("POST", "PUT", "DELETE"):

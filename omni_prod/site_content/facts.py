@@ -117,6 +117,7 @@ class FactSheet:
     channels: list = field(default_factory=list)              # [{id, url, label?}] the customer's own addresses, valid
     channels_rejected: list = field(default_factory=list)     # addresses written and refused ({text, code}), reported
     channels_unresolved: list = field(default_factory=list)   # channels named with no address (ids), reported, never drawn
+    logo_kit: bool = False          # 2026-11-30: the approved brief carries a generated logo kit (logo_picker): the page shows it
 
     def allowed_numbers(self) -> set[str]:
         return {n['value'] for n in self.numbers}
@@ -445,7 +446,12 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
         counts={k: sorted(canon.values(k)) for k in ('reviewCount', 'rating', 'customerCount', 'count')
                 if canon.values(k)}, page=page, phones=[i.to_dict() for i in P.ordered(items, main)],
         phone_basis=phone_basis, channels=channels, channels_rejected=rejected,
-        channels_unresolved=unresolved)
+        channels_unresolved=unresolved, logo_kit=bool(_logo_binding(prompt)))
+
+
+def _logo_binding(prompt: str):
+    from ..logo_picker import binding_from_prompt
+    return binding_from_prompt(prompt)
 
 
 def fingerprint(value) -> str:

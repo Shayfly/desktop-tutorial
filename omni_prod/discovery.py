@@ -1360,12 +1360,14 @@ def requirements_text(brief: Brief) -> str:
     else:   # warehouse 105: no colour from the customer -> the business category's palette (vertical_palettes.json)
         from .vertical_palettes import design_colours
         colours = design_colours(brief.prompt + '\n' + customer_text(brief))
+    from . import logo_picker as _logo                  # 2026-11-30: the logo the customer chose gives the colours (theirs win)
+    colours = _logo.colours_clause(brief) or colours
     font_note = 'load it from Google Fonts with a system fallback'
     if fonts_by_platform(v):          # the owner 2026-11-25: never a customer font on a content-only site
         font, font_note = PLATFORM_FONT, PLATFORM_FONT_NOTE
     lines.append(f'Design: style {style}; {colours}; font {_FONT.get(font, font)} '
                  f'({font_note}); define these as CSS custom properties.')
-    if v.get('logo') == 'text':
+    if v.get('logo') == 'text' and not _logo.active(brief):
         lines.append('Logo: a text logo with the product name in the header.')
     logo = brief.assets.get('logo')
     if logo:
@@ -1381,6 +1383,7 @@ def requirements_text(brief: Brief) -> str:
                      'the marker with the verified image bytes before tests.')
     from .photo_picker import lines as _photo_lines     # 2026-11-30: photos the customer chose from Unsplash, with credit
     lines.extend(_photo_lines(brief))
+    lines.extend(_logo.lines(brief))                    # 2026-11-30: the generated logo kit the customer chose
     for img in brief.assets.get('images') or ():
         if img.get('use') == 'inspiration':
             lines.append(f'Uploaded image {img["id"]}: the customer chose inspiration only. Do not show it on the page.')

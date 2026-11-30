@@ -2081,6 +2081,7 @@ def _discovery_view(row, lang: str) -> dict:
         'progress': {'answered': len(answered), 'remaining': len(d.pending(brief))},
         'summary': d.summary(brief, lang) if row.complete else None,
         'photos': _photo_view(brief, lang),
+        'logo': _logo_view(brief, lang),
     }
 
 
@@ -2250,6 +2251,195 @@ def v28_photos_choice(project_id: str, req: V28PhotoChoice, request: Request) ->
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
     return _discovery_view(row, _lang(request))
+
+
+# ---- the logo: three cheap sketches, the customer picks one (the owner, 2026-11-30; omni_prod/logo_picker.py) ----------
+class V28LogoOffer(BaseModel):
+    revision: int = Field(ge=1)
+    request_key: str | None = Field(default=None, max_length=80)
+
+
+class V28LogoRevise(BaseModel):
+    revision: int = Field(ge=1)
+    option: str = Field(min_length=1, max_length=12)                # one of the options (sk_<n>) of the caller's own brief
+    change: str = Field(min_length=1, max_length=200)               # the customer's own words, in any language
+    request_key: str | None = Field(default=None, max_length=80)
+
+
+class V28LogoChoice(BaseModel):
+    revision: int = Field(ge=1)
+    option: str | None = Field(default=None, max_length=12)         # the option the customer tapped (sk_<n>)
+    decline: bool = False                                           # or: "no thanks, keep the text logo"
+    request_key: str | None = Field(default=None, max_length=80)
+
+
+def _logo_ledger():
+    """The usage ledger of the logo sketches. NOT WIRED, on purpose: provider_usage_events has a foreign key to a build's
+    capability requirement (infra/postgres/017), and a sketch is paid before any build exists. A ledger that fits is a
+    schema decision (the owner's), so until it is made no paid sketch is requested -- loud, never an unrecorded spend."""
+    return None
+
+
+def _logo_ready() -> bool:
+    return _logo_ledger() is not None and bool(os.getenv('REPLICATE_API_TOKEN', '').strip())
+
+
+def _logo_view(brief, lang: str):
+    from . import logo_picker as lp
+    view = lp.view(brief, lang)
+    if view is not None:
+        view['configured'] = _logo_ready()
+    return view
+
+
+def _logo_error(exc) -> HTTPException:
+    from .brand_logo.guard import ScriptToImageModel
+    from .brand_logo.sketcher import LogoCapReached, LogoConfigError, SketchFailed, UploadedLogoWins
+    from .brand_logo.kit import VectorFallbackRefused
+    code = getattr(exc, 'code', None)
+    if isinstance(exc, LogoCapReached):
+        return HTTPException(429, detail={'error': 'logo_cap_reached', 'message': str(exc)})
+    if isinstance(exc, (LogoConfigError, SketchFailed, VectorFallbackRefused)):
+        return HTTPException(503 if isinstance(exc, LogoConfigError) else 502,
+                             detail={'error': type(exc).__name__, 'message': str(exc)})
+    if isinstance(exc, (ScriptToImageModel, UploadedLogoWins)):
+        return HTTPException(422, detail={'error': type(exc).__name__, 'message': str(exc)})
+    status = 502 if (code or '').startswith('translation') or code == 'integrity' else 422
+    return HTTPException(status, detail={'error': code or 'logo_error', 'message': str(exc)})
+
+
+def _logo_parts(project_id: str, account, *, paid: bool):
+    """(store, provider, ledger) of one logo request. A paid step needs all three; each missing one is a named 503."""
+    from . import logo_picker as lp
+    storage = getattr(_v28.engine.workspace, 'storage', None)
+    if storage is None:
+        raise HTTPException(503, detail={'error': 'logo_storage_unavailable', 'message': 'the logo needs durable object storage'})
+    store = lp.LogoStore(storage, account.id, project_id)
+    if not paid:
+        return store, None, None
+    ledger = _logo_ledger()
+    if ledger is None:
+        raise HTTPException(503, detail={'error': 'logo_ledger_not_wired',
+                                         'message': 'logo sketches are paid and no usage ledger is wired before a build exists'})
+    from .brand_logo.sketcher import build_provider
+    from .providers.image_provider import PostgresSubmissionJournal
+    if _v28_pool is None:
+        raise HTTPException(503, detail={'error': 'durable_backend_required'})
+    return store, build_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool)), ledger
+
+
+def _logo_translate():
+    gateway = _model_gateway_and_executor()[0]
+
+    def translate(text: str) -> str:
+        from . import logo_picker as lp
+        from .photo_picker import PickerError
+        try:
+            return gateway.complete(system=lp.SYSTEM_FIELD, user=text, temperature=0.0, max_tokens=30, task='general')
+        except Exception as exc:
+            raise PickerError('translation_failed', f'the words could not be translated ({type(exc).__name__})') from None
+    return translate
+
+
+def _logo_limit():
+    from .rate_limits import HOUR, Limit
+    return Limit('logo_sketch_account', 6, HOUR, 'account',
+                 'Three sketches and a few changes are what one customer needs to choose a logo; 6 paid steps an hour per '
+                 'account keeps one account from spending the platform\'s image budget.')
+
+
+@app.get('/api/v28/projects/{project_id}/logo')
+def v28_logo_get(project_id: str, request: Request) -> dict:
+    """What the card shows: the three options (the pick grid), or the chosen logo. Reads the stored sketches; asks no model."""
+    from . import logo_picker as lp
+    account = _discovery_account(request, project_id)
+    row = _brief_repo().latest(project_id)
+    if row is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    store, _, _ = _logo_parts(project_id, account, paid=False)
+    rec = row.brief.assets.get(lp.KEY) or {}
+    try:
+        if rec.get('status') == 'chosen':
+            return {'state': 'chosen', 'logo_svg': lp.chosen_logo_svg(row.brief, store), 'chosen': rec['chosen'],
+                    **lp.grid(row.brief, store)}      # the options too: the customer may still pick another one
+        if rec.get('status') == 'offered':
+            return {'state': 'offered', **lp.grid(row.brief, store)}
+    except lp.LogoError as exc:
+        raise _logo_error(exc) from exc
+    raise HTTPException(404, detail={'error': 'nothing_offered'})
+
+
+def _logo_step(project_id: str, request: Request, revision: int, request_key, fn, *, paid: bool):
+    """One step on the latest brief: owner check, compare-and-set on the revision, the step, a new brief revision."""
+    from . import logo_picker as lp
+    from .brief_repository import StaleBrief
+    from .photo_picker import PickerError
+    from .brand_logo import guard, kit, sketcher
+    account = _discovery_account(request, project_id)
+    repo = _brief_repo()
+    current = repo.latest(project_id)
+    if current is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    if current.revision != revision:
+        raise HTTPException(409, detail={'error': 'brief_stale', 'revision': current.revision,
+                                         'message': 'The request was changed elsewhere. Reload to continue.'})
+    if paid:
+        try:
+            _rate_limiter.enforce(request, _logo_limit())
+        except _RateLimited as exc:
+            raise HTTPException(429, detail={'error': 'rate_limited'}, headers={'Retry-After': str(exc.verdict.retry_after)}) from exc
+    store, provider, ledger = _logo_parts(project_id, account, paid=paid)
+    brief = type(current.brief).from_dict(current.brief.to_dict())
+    known = (lp.LogoError, PickerError, guard.ScriptToImageModel, sketcher.LogoCapReached, sketcher.LogoConfigError,
+             sketcher.SketchFailed, sketcher.UploadedLogoWins, kit.VectorFallbackRefused)
+    try:
+        out = fn(brief, store, provider, ledger)
+    except known as exc:
+        raise _logo_error(lp.LogoError(exc.code, str(exc)) if isinstance(exc, PickerError) else exc) from exc
+    try:
+        row = repo.save(project_id=project_id, account_id=account.id, brief=brief, expected_revision=current.revision,
+                        request_key=request_key)
+    except StaleBrief as exc:
+        raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
+    return {'view': _discovery_view(row, _lang(request)), **(out or {})}
+
+
+@app.post('/api/v28/projects/{project_id}/logo/offer')
+def v28_logo_offer(project_id: str, req: V28LogoOffer, request: Request) -> dict:
+    """The first round: three cheap sketches (paid, capped, ledgered). The business name never reaches the image model."""
+    from . import logo_picker as lp
+
+    def step(brief, store, provider, ledger):
+        return lp.offer(brief, project_id=project_id, provider=provider, ledger=ledger, store=store, translate=_logo_translate())
+    return _logo_step(project_id, request, req.revision, req.request_key, step, paid=True)
+
+
+@app.post('/api/v28/projects/{project_id}/logo/revise')
+def v28_logo_revise(project_id: str, req: V28LogoRevise, request: Request) -> dict:
+    """One change to one option: one more cheap sketch, against the cap of six."""
+    from . import logo_picker as lp
+
+    def step(brief, store, provider, ledger):
+        return lp.revise(brief, req.option, req.change, project_id=project_id, provider=provider, ledger=ledger,
+                         store=store, translate=_logo_translate())
+    return _logo_step(project_id, request, req.revision, req.request_key, step, paid=True)
+
+
+@app.post('/api/v28/projects/{project_id}/logo/choice')
+def v28_logo_choice(project_id: str, req: V28LogoChoice, request: Request) -> dict:
+    """The customer's tap: ONLY the chosen sketch is traced and its kit built, or "keep the text logo". A new brief
+    revision, so the approval binds to the choice (the kit's hash) and its colours."""
+    from . import logo_picker as lp
+    if bool(req.option) == bool(req.decline):
+        raise HTTPException(422, detail={'error': 'one_choice', 'message': 'send an option or decline=true, not both or neither'})
+
+    def step(brief, store, provider, ledger):
+        if req.decline:
+            lp.decline(brief)
+            return {}
+        return lp.choose(brief, req.option, project_id=project_id, provider=provider, ledger=ledger, store=store)
+    # the trace is local and free; only a failed trace asks the paid vector model, and that needs the ledger
+    return _logo_step(project_id, request, req.revision, req.request_key, step, paid=not req.decline)
 
 
 # ---- Wave A: one continuous conversation (Unified Conversation OS) ---------
