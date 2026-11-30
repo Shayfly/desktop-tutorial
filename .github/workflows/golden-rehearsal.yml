@@ -7,7 +7,7 @@ name: Golden build rehearsal
 # outcome as annotations. Push trigger: registers the workflow once.
 #
 # 2026-11-29 (the owner: "no Sentry. Instead, an automatic self-test"): the job `nightly-selftest` below runs this same
-# rehearsal once a day for up to six build kinds derived from the output_profile registry, under a hard daily cap
+# rehearsal once a day for one build kind (the daily cap of $3 funds one; the kind rotates) derived from the output_profile registry, under a hard daily cap
 # (omni_prod/nightly_selftest.py). It is the one scheduled run; the dispatch of one prompt is unchanged.
 on:
   schedule:
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       nightly_selftest:
-        description: "Empty = rehearse the one prompt below; run = the nightly self-test (up to 6 real builds, daily cap $12) now"
+        description: "Empty = rehearse the one prompt below; run = the nightly self-test (one real build, daily cap $3) now"
         required: false
         default: ""
       prompt:
@@ -58,7 +58,7 @@ jobs:
   nightly-selftest:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly_selftest == 'run')
     runs-on: [self-hosted, omni-worker]
-    timeout-minutes: 170                    # six builds, each stops itself at 17 minutes, plus the ledger and the artifact
+    timeout-minutes: 170                    # one build per night at $3 (the room is kept for a larger cap), each stops itself at 17 minutes, plus the ledger and the artifact
     permissions:
       contents: read
       actions: read                         # reads today's nightly-selftest-result artifacts: the daily cap's ledger

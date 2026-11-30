@@ -1,8 +1,10 @@
 """Nightly self-test: Claude's own real builds of everything 148AI builds today (the owner, 2026-11-29).
 
 "no Sentry. Instead, an automatic self-test: Claude itself runs real builds of everything 148AI can build today ... to
-see the errors that arise, and from those errors we know what to fix." Once a day, at most six builds, one per output
-type, a hard daily cap of $12, the per-build cap of $2 unchanged (DECISIONS.md, 2026-11-29).
+see the errors that arise, and from those errors we know what to fix." Once a day, one per output
+type; on 2026-11-30 the owner cut the hard daily cap to $3 ("yes at 3 dollars, and I want to SEE results"), the per-build
+cap of $2 unchanged (DECISIONS.md). $3 funds ONE build a night (3 // 2): the kind rotates each day, so every kind is built
+once every len(kinds) days.
 
 This module is the thin layer around the EXISTING rehearsal (omni_prod.rehearsal, run by golden-rehearsal.yml): the
 build itself is `rehearsal.main`, unchanged. This adds only what a daily run needs:
@@ -37,15 +39,17 @@ SCHEMA = 'omni_prod.selftest_briefs/1'
 ARTIFACT = 'nightly-selftest-result'          # the workflow uploads `<ARTIFACT>-<run_id>-<run_attempt>`
 MAX_ARTIFACT_PAGES = 30
 
-# The owner's decision of 2026-11-29 ("once a day, ~6 builds, one per output type, estimated up to ~$12/day; the
-# existing $2-per-build cap stays"). Code, not configuration: changing a cap is a reviewed change.
-DAILY_CAP_USD = Decimal('12')
+# The owner's decisions: 2026-11-29 ("once a day, ~6 builds, one per output type, estimated up to ~$12/day; the
+# existing $2-per-build cap stays"), then 2026-11-30 ("כן ב3 דולר ואני רוצה לראות תוצאה"): $3 a day. Code, not
+# configuration: changing a cap is a reviewed change. MAX_BUILDS_PER_RUN is derived: 3 // 2 = 1 build a night.
+DAILY_CAP_USD = Decimal('3')
 PER_BUILD_CAP_USD = Decimal('2')
 CALLS_PER_BUILD = 100          # model calls of one build; the most so far is 57 (production task_attempts, 2026-11-26)
 BUILD_TIMEOUT_SECONDS = 22 * 60  # the build stops itself at 1020 s (queueing.BUILD_*); this only bounds a hung container
 MAX_BUILDS_PER_RUN = int(DAILY_CAP_USD // PER_BUILD_CAP_USD)
 
 READY, FAILED = 'ready', 'failed'
+NO_PREVIEW = 'none (the rehearsal reports no preview URL)'
 
 
 class SelftestError(RuntimeError):
@@ -230,6 +234,21 @@ def failure_stage(report: dict | None) -> str:
     return 'extras'
 
 
+def preview_url(report: dict | None) -> str | None:
+    """The https URL of the built product's preview, when the report carries one (`preview_url`, or `preview.url`);
+    None when it does not. The rehearsal builds in a remote sandbox and today reports none, so None is the usual answer:
+    the notice says so instead of inventing a link. A value that is not an https URL raises (no silent default)."""
+    if not report:
+        return None
+    nested = report.get('preview')
+    raw = report.get('preview_url') or (nested.get('url') if isinstance(nested, dict) else None)
+    if not raw:
+        return None
+    if not isinstance(raw, str) or not re.fullmatch(r'https://[^\s<>"\']+', raw):
+        raise SelftestError(f'the report carries a preview URL that is not an https URL: {str(raw)[:80]!r}')
+    return raw
+
+
 def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str) -> dict:
     """One build's result from what its container printed and its exit code. A report with a nonzero exit, or a
     zero exit with no report, is a failure: status comes from `rehearsal.ready` plus the exit code, never one alone."""
@@ -255,6 +274,7 @@ def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str) -
         'error_code': None if ok else (code or ('no_report' if report is None else 'unknown')),
         'cost_usd': str(spend) if known else None, 'cost_known': known,
         'cost_basis': 'gateway authorized spend of the rehearsal' if known else 'not captured: counted as the per-build cap',
+        'preview_url': preview_url(report) if ok else None,
         'model_calls': calls, 'seconds': (report or {}).get('seconds'), 'exit_code': rc,
         'message': message if not ok else '', 'failure_taxonomy': ((report or {}).get('failure_taxonomy') or [])[:20],
     }
@@ -280,7 +300,8 @@ def notice_line(result: dict) -> str:
     """One workflow line per result (CLAUDE.md section 9)."""
     ok = result['status'] == READY
     body = (f"kind={result['kind']} status={result['status']} stage={result['stage']} error_code={result['error_code'] or '-'} "
-            f"cost_usd={result['cost_usd'] if result['cost_known'] else 'unknown'} build_id={result['build_id']}")
+            f"cost_usd={result['cost_usd'] if result['cost_known'] else 'unknown'} build_id={result['build_id']} "
+            f"preview_url={result.get('preview_url') or NO_PREVIEW}")
     if not ok:
         body += ' message=' + _escape((result['message'] or '')[:600])
     return f"::{'notice' if ok else 'error'} title=selftest build::{body}"

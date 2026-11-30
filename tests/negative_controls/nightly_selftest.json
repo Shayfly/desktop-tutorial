@@ -10,7 +10,7 @@
   "controls": [
     {
       "id": "NC1",
-      "what": "the daily cap is never checked: a night keeps spending past $12",
+      "what": "the daily cap is never checked: a night keeps spending past $3",
       "mutations": [
         {
           "file": "omni_prod/nightly_selftest.py",
@@ -22,6 +22,7 @@
         "tests/test_nightly_selftest.py"
       ],
       "expect_failed": [
+        "test_a_second_build_after_a_two_dollar_build_stops_loudly_with_the_cap_in_the_line",
         "test_the_cap_stops_the_build_that_may_not_fit",
         "test_the_gate_stops_at_the_cap_loudly_and_finish_fails",
         "test_this_runs_own_builds_count_toward_the_cap"
@@ -238,6 +239,82 @@
       "expect_failed": [
         "test_every_attempt_of_the_day_counts_and_other_artifacts_do_not",
         "test_the_ledger_is_read_from_todays_artifacts_and_an_unreadable_one_raises"
+      ]
+    },
+    {
+      "id": "NC14",
+      "what": "the daily cap is back at the old $12 (the owner's $3 of 2026-11-30 is not what runs)",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "DAILY_CAP_USD = Decimal('3')",
+          "new": "DAILY_CAP_USD = Decimal('12')  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_second_build_after_a_two_dollar_build_stops_loudly_with_the_cap_in_the_line",
+        "test_the_cap_stops_the_build_that_may_not_fit",
+        "test_the_gate_stops_at_the_cap_loudly_and_finish_fails",
+        "test_the_owners_numbers",
+        "test_the_plan_is_one_build",
+        "test_the_three_dollar_cap_runs_one_build_a_night_and_rotates_through_every_kind",
+        "test_this_runs_own_builds_count_toward_the_cap"
+      ]
+    },
+    {
+      "id": "NC15",
+      "what": "a night runs two builds instead of the one the $3 cap funds",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "    n = int(cap // per_build)\n",
+          "new": "    n = int(cap // per_build) + 1  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_the_three_dollar_cap_runs_one_build_a_night_and_rotates_through_every_kind",
+        "test_the_plan_is_one_build"
+      ]
+    },
+    {
+      "id": "NC16",
+      "what": "the per-build notice no longer carries the preview URL: the owner sees no link",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "f\"preview_url={result.get('preview_url') or NO_PREVIEW}\")",
+          "new": "f\"\")  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_the_notice_carries_the_preview_url_when_the_report_has_one",
+        "test_a_ready_build_with_no_preview_url_says_so_and_is_not_given_a_made_up_one"
+      ]
+    },
+    {
+      "id": "NC17",
+      "what": "a preview URL that is not https is passed through into the notice",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "    if not isinstance(raw, str) or not re.fullmatch(",
+          "new": "    if False and not re.fullmatch(  # NEGATIVE CONTROL\n        "
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest.py"
+      ],
+      "expect_failed": [
+        "test_a_preview_url_that_is_not_https_raises"
       ]
     }
   ]

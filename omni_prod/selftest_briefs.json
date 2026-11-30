@@ -1,8 +1,16 @@
 {
   "schema": "omni_prod.selftest_briefs/1",
-  "version": 1,
+  "version": 2,
   "_about": "Nightly self-test briefs (DECISIONS.md, 2026-11-29). One fixed, realistic Hebrew customer request per build kind of omni_prod.output_profile (nightly_selftest.kinds()). A kind with no brief, or a brief for no kind, stops the run. Changing a brief changes what is measured: bump version.",
   "briefs": {
+    "game": {
+      "request": "אני רוצה משחק זיכרון בדפדפן לילדים: לוח של 12 קלפים הפוכים, לחיצה על שני קלפים הופכת אותם, זוג תואם נשאר פתוח, ספירת מהלכים וכפתור משחק חדש. בלי התחברות.",
+      "answers": {
+        "content_only": "no",
+        "personal_data": "no",
+        "login": "none"
+      }
+    },
     "web_app": {
       "request": "אני מנהל מכון פילאטיס קטן ואני צריך מערכת לניהול שיעורים: טבלה של השיעורים השבועיים עם יום, שעה, מדריכה ומספר מקומות, טופס להוספת שיעור, ורשימת נרשמות לכל שיעור עם כפתור ביטול הרשמה. כשאין מקומות פנויים השיעור מסומן מלא. בלי התחברות משתמשים.",
       "answers": {

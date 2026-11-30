@@ -48,8 +48,8 @@ class Briefs(unittest.TestCase):
         self.assertEqual(sorted(N.load_briefs()), sorted(N.kinds()))
 
     def test_a_kind_without_a_brief_raises(self):
-        with self.assertRaisesRegex(N.SelftestError, 'no brief for .*game'):
-            N.load_briefs(expected=N.kinds() + ['game'])
+        with self.assertRaisesRegex(N.SelftestError, 'no brief for .*mobile_pseudo_kind'):
+            N.load_briefs(expected=N.kinds() + ['mobile_pseudo_kind'])
 
     def test_a_brief_for_no_kind_raises(self):
         with self.assertRaisesRegex(N.SelftestError, 'a brief for no kind'):
@@ -64,28 +64,31 @@ class Briefs(unittest.TestCase):
     def test_the_unsupported_families_are_named_with_the_registrys_reason(self):
         u = N.unsupported()
         self.assertEqual(sorted(u), sorted(UNSUPPORTED))
-        self.assertIn('game', u)
+        self.assertIn('mobile_app', u)
         self.assertTrue(all(u.values()))
 
-    def test_rotation_runs_at_most_six_and_covers_every_kind_within_two_days(self):
-        seen = set()
-        for d in (date(2026, 11, 29), date(2026, 11, 30)):
-            today, later = N.select(d, N.kinds())
-            self.assertLessEqual(len(today), 6)
-            self.assertEqual(sorted(today + later), sorted(N.kinds()))
+    def test_the_three_dollar_cap_runs_one_build_a_night_and_rotates_through_every_kind(self):
+        kinds = N.kinds()
+        seen, order = set(), []
+        for i in range(len(kinds)):                       # one build a night: every kind within len(kinds) nights
+            today, later = N.select(date.fromordinal(DAY.toordinal() + i), kinds)
+            self.assertEqual(len(today), 1)
+            self.assertEqual(sorted(today + later), sorted(kinds))
             seen |= set(today)
-        self.assertEqual(seen, set(N.kinds()))
+            order += today
+        self.assertEqual(seen, set(kinds))
+        self.assertEqual(len(set(order)), len(kinds))     # no kind twice before every kind has run
         self.assertEqual(N.select(DAY, N.kinds()), N.select(DAY, N.kinds()))
 
 
 class Cap(unittest.TestCase):
     def test_the_owners_numbers(self):
-        self.assertEqual((N.DAILY_CAP_USD, N.PER_BUILD_CAP_USD, N.MAX_BUILDS_PER_RUN), (Decimal('12'), Decimal('2'), 6))
+        self.assertEqual((N.DAILY_CAP_USD, N.PER_BUILD_CAP_USD, N.MAX_BUILDS_PER_RUN), (Decimal('3'), Decimal('2'), 1))
 
     def test_the_cap_stops_the_build_that_may_not_fit(self):
-        N.check_cap(Decimal('10'))                                       # 10 + 2 = 12: fits
+        N.check_cap(Decimal('1'))                                        # 1 + 2 = 3: fits
         with self.assertRaises(N.DailyCapReached):
-            N.check_cap(Decimal('10.01'))
+            N.check_cap(Decimal('1.01'))
 
     def test_an_unknown_cost_counts_as_the_whole_per_build_cap(self):
         rec = {'date': DAY.isoformat(), 'builds': [{'cost_usd': None}, {'cost_usd': '0.5'}]}
@@ -166,6 +169,21 @@ class Results(unittest.TestCase):
         self.assertEqual((r['status'], r['stage'], r['error_code'], r['cost_usd'], r['cost_known']),
                          (N.READY, '-', None, '0.8', True))
         self.assertTrue(N.notice_line(r).startswith('::notice title=selftest build::'))
+
+    def test_the_notice_carries_the_preview_url_when_the_report_has_one(self):
+        r = N.result_from_output('web_app', 1, out(ready_report(preview_url='https://p.example/x')), 0, '77')
+        self.assertIn('preview_url=https://p.example/x', N.notice_line(r))
+        r = N.result_from_output('web_app', 1, out(ready_report(preview={'url': 'https://p.example/y'})), 0, '77')
+        self.assertEqual(r['preview_url'], 'https://p.example/y')
+
+    def test_a_ready_build_with_no_preview_url_says_so_and_is_not_given_a_made_up_one(self):
+        r = N.result_from_output('web_app', 1, out(ready_report()), 0, '77')
+        self.assertIsNone(r['preview_url'])
+        self.assertIn('preview_url=none', N.notice_line(r))
+
+    def test_a_preview_url_that_is_not_https_raises(self):
+        with self.assertRaises(N.SelftestError):
+            N.result_from_output('web_app', 1, out(ready_report(preview_url='javascript:alert(1)')), 0, '77')
 
     def test_a_failed_build_names_its_stage_code_cost_and_id(self):
         rep = ready_report(outcome='failed', error_code='browser_unverified', error='BROWSER_UNVERIFIED',
@@ -268,7 +286,7 @@ class Cli(unittest.TestCase):
         return self.run_cli('record', '--kind', 'web_app', '--index', str(i), '--output', str(f), '--rc', str(rc), '--run-id', '9')
 
     def test_the_gate_stops_at_the_cap_loudly_and_finish_fails(self):
-        (self.state / 'ledger.json').write_text(json.dumps([{'date': DAY.isoformat(), 'builds': [{'cost_usd': '10.5'}]}]))
+        (self.state / 'ledger.json').write_text(json.dumps([{'date': DAY.isoformat(), 'builds': [{'cost_usd': '1.5'}]}]))
         rc, text = self.run_cli('gate')
         self.assertEqual(rc, 3)
         self.assertIn('::error title=selftest daily cap::', text)
@@ -276,12 +294,21 @@ class Cli(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn('daily cap', text)
 
+    def test_a_second_build_after_a_two_dollar_build_stops_loudly_with_the_cap_in_the_line(self):
+        (self.state / 'builds.json').write_text(json.dumps([{'cost_usd': '2'}]))
+        rc, text = self.run_cli('gate')
+        self.assertEqual(rc, 3)
+        self.assertIn('the cap is $3', text)
+
+    def test_the_plan_is_one_build(self):
+        self.assertEqual(len(N.select(DAY, N.kinds())[0]), 1)
+
     def test_the_gate_passes_under_the_cap(self):
         self.assertEqual(self.run_cli('gate')[0], 0)
 
     def test_this_runs_own_builds_count_toward_the_cap(self):
-        (self.state / 'builds.json').write_text(json.dumps([{'cost_usd': '5'}, {'cost_usd': None}, {'cost_usd': '3.5'}]))
-        self.assertEqual(self.run_cli('gate')[0], 3)           # 5 + 2 + 3.5 = 10.5, +2 does not fit
+        (self.state / 'builds.json').write_text(json.dumps([{'cost_usd': '0.5'}, {'cost_usd': None}]))
+        self.assertEqual(self.run_cli('gate')[0], 3)           # 0.5 + 2 (unknown) = 2.5, +2 does not fit under 3
 
     def test_a_failed_build_fails_the_run(self):
         self.record(1, out(ready_report()))
