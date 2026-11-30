@@ -2045,7 +2045,8 @@ function renderTrack() {
   if (status === 'failed' && !S.preview) renderPreview();
   renderControls(); renderLog();
   const msg = $('buildMsg'); msg.className = 'msg';
-  if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr)); }
+  if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr));
+    for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line)); }
   else if (status === 'cancelled') { msg.textContent = t('buildCancelled'); }
   else if (status === 'failed') {
     // Plain words (owner 2026-11-21): what happened, what happened to the money, and the one action -- as a button.
@@ -2520,12 +2521,15 @@ function contentUsageRows(ev) {
 // published site. Nothing in them was checked against any law.
 // A picture the customer asked for that was left out of the page (the owner, 2026-11-30: a secondary picture that does
 // not match never stops the build; the customer is told which one, in their own words). Read from the image check's own rows.
-function leftOutImageRows(ev) {
+function leftOutImageLines(ev) {
   const rows = ev && ev.capabilities && Array.isArray(ev.capabilities.image_match) ? ev.capabilities.image_match : [];
-  const out = rows.filter(r => r && r.left_out === true && r.subject);
-  if (!out.length) return [];
-  return [h('dt', {}, t('imagesLeftOut')), h('dd', { id: 'imagesLeftOut' }, ...out.map(r =>
-    h('p', { dir: 'auto' }, `${t('imageLeftOutPre')}"${r.subject}"${t('imageLeftOutPost')}`)))];
+  return rows.filter(r => r && r.left_out === true && r.subject)
+    .map(r => `${t('imageLeftOutPre')}"${r.subject}"${t('imageLeftOutPost')}`);
+}
+function leftOutImageRows(ev) {
+  const lines = leftOutImageLines(ev);
+  if (!lines.length) return [];
+  return [h('dt', {}, t('imagesLeftOut')), h('dd', { id: 'imagesLeftOut' }, ...lines.map(l => h('p', { dir: 'auto' }, l)))];
 }
 function legalQuestionsRows(ev) {
   const q = ev && ev.site_route && ev.site_route.legal && ev.site_route.legal.owner_questions;

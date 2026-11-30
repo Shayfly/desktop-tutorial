@@ -22,6 +22,7 @@ import json
 import logging
 
 from .capability_worker import CapabilityStageBlocked
+from .intake.budget import BudgetError
 
 _SYSTEM = (
     'You check a generated image against what a customer asked to see. You get ONE image and the customer\'s own '
@@ -89,14 +90,18 @@ def check_optional(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
         row = {'requirement_id': img.requirement_id, 'sha256': img.sha256, 'subject': subject, 'required': False}
         if not subject:
             row.update(status='DROPPED', reason='no subject recorded: the customer did not ask for this picture')
+            row['why'] = 'no_subject'
             verdicts.append(row)
             continue
         try:
             data = _ask(gateway, img, subject)
+        except BudgetError:
+            raise                          # the build's money limit is never an image verdict: it stops the build
         except Exception as exc:
             logging.getLogger(__name__).warning('IMAGE_MATCH_OPTIONAL_NOT_RUN requirement=%s: %s',
                                                 img.requirement_id, exc)
             row.update(status='DROPPED', reason=f'could not be checked: {str(exc)[:200]}')
+            row['why'] = 'not_checked'
             verdicts.append(row)
             continue
         row.update(shows=str(data.get('shows') or '')[:200], reason=str(data.get('reason') or '')[:300])
@@ -105,6 +110,7 @@ def check_optional(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
             keep.append(img)
         else:
             row['status'] = 'DROPPED'
+            row['why'] = 'mismatch'
         verdicts.append(row)
     return keep, verdicts
 
@@ -118,11 +124,16 @@ def check_secondary(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
     ask for it, so the customer is told, in plain Hebrew, in the build's evidence -- never a silent drop). Nothing is
     raised. The main picture stays with `verify` (it blocks). Returns (images to keep, verdicts)."""
     keep, verdicts = check_optional(gateway, images, subjects)
+    # what the customer is told it was: the picture's own subject, or -- when none was recorded -- its alt or purpose
+    names = {img.requirement_id: (getattr(img, 'alt', '') or getattr(img, 'purpose', '') or img.requirement_id)
+             for img in images}
     for row in verdicts:
         row['required'] = True
         if row['status'] == 'DROPPED':
             row['left_out'] = True
-            row['why'] = 'mismatch' if row.get('shows') else 'not_checked'
+            if row.get('why') == 'no_subject':
+                row['subject'] = names[row['requirement_id']]
+                row['reason'] = 'no subject recorded: this picture cannot be checked, so it is left out'
     return keep, verdicts
 
 

@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 from .autonomous_core import AcceptanceFailure, ExecutionReport
-from .badge_icons import is_badge_clause
+from .badge_icons import is_badge_at
 
 IMAGE_CAPABILITY = 'media.image.generate'
 MARKER_PREFIX = '148ai-asset://image/'
@@ -42,7 +42,9 @@ ACCEPTANCE_ID = 'generated-image'
 # The request's own words for each kind of image (media_pipeline's triggers): the alt is the clause that holds them.
 _HERO_TERMS = ('תמונה ראשית', 'תמונת הירו', 'תמונת רקע', 'באנר', 'איור', 'פוסטר', 'hero image', 'hero visual',
                'hero banner', 'cover image', 'illustration', 'banner', 'poster', 'artwork', 'key art')
-_ICON_TERMS = ('לוגו', 'סמליל', 'אייקון', 'logo', 'app icon', 'favicon', 'mascot')
+# the icon words are longest first within a kind: 'company icon' begins before 'icon', so the clause keeps its qualifier
+_ICON_TERMS = ('לוגו', 'סמליל', 'אייקונ', 'אייקון', 'logo', 'app icon', 'site icon', 'website icon', 'company icon', 'brand icon',
+               'shop icon', 'store icon', 'business icon', 'icon', 'favicon', 'mascot')
 _PURPOSE_HE = {'hero': 'תמונה ראשית', 'icon': 'סמל המוצר'}
 _PURPOSE_EN = {'hero': 'Main image', 'icon': 'Product icon'}
 _BRIEF_SPLIT = '--- Approved project brief'
@@ -109,6 +111,10 @@ def _request_text(prompt: str) -> str:
     return (prompt or '').split(_BRIEF_SPLIT, 1)[0].strip()
 
 
+def _is_icon_word(term: str) -> bool:
+    return 'icon' in term.lower() or 'אייקונ' in term or 'אייקון' in term
+
+
 def describe(prompt: str, purpose: str) -> str | None:
     """The clause of the approved request that describes this image, e.g. 'תמונה ראשית גדולה של כוס קפה על שולחן
     עץ ליד חלון'. None when the request has no such clause.
@@ -122,10 +128,11 @@ def describe(prompt: str, purpose: str) -> str | None:
     for line in _request_text(prompt).splitlines():           # a line break always ends a description
         text = ' '.join(line.split())
         low = text.lower()
-        starts = sorted({low.find(t.lower()) for t in terms if t.lower() in low})
-        for start in starts:
-            # a badge ("אייקון טבעוני") is never the subject of the PRODUCT's icon (badge_icons, 2026-11-30)
-            if icon and is_badge_clause(text[start:]):
+        starts = sorted({(low.find(t.lower()), t) for t in terms if t.lower() in low})
+        for start, term in starts:
+            # a badge ("אייקון טבעוני") is never the subject of the PRODUCT's icon (badge_icons, 2026-11-30): judged by
+            # its whole sentence, so "אייקון עגול לאתר" is the product's icon and "אייקון טבעוני" is not
+            if icon and _is_icon_word(term) and is_badge_at(text, start):
                 continue
             end = re.search(r'[,.;:!?]|\s-\s|\s—\s', text[start:])
             clause = text[start:start + end.start()] if end else text[start:]

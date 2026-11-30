@@ -48,7 +48,7 @@
    "mutations": [
     {
      "file": "omni_prod/image_match.py",
-     "old": "        if data['matches']:\n            row['status'] = 'MATCH'\n            keep.append(img)\n        else:\n            row['status'] = 'DROPPED'",
+     "old": "        if data['matches']:\n            row['status'] = 'MATCH'\n            keep.append(img)\n        else:\n            row['status'] = 'DROPPED'\n            row['why'] = 'mismatch'",
      "new": "        row['status'] = 'MATCH'\n        keep.append(img)"
     }
    ],
@@ -65,7 +65,7 @@
    "mutations": [
     {
      "file": "omni_prod/image_match.py",
-     "old": "        if not subject:\n            row.update(status='DROPPED', reason='no subject recorded: the customer did not ask for this picture')\n            verdicts.append(row)\n            continue\n",
+     "old": "        if not subject:\n            row.update(status='DROPPED', reason='no subject recorded: the customer did not ask for this picture')\n            row['why'] = 'no_subject'\n            verdicts.append(row)\n            continue\n",
      "new": ""
     }
    ],

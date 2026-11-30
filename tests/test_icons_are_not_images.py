@@ -38,6 +38,7 @@ REQUEST = ('אתר לגלידריה "גלידה של מאיה". תמונה רא�
            'אייקון טבעוני ללימון-נענע ולתות. אייקון ללא גלוטן לכל הטעמים חוץ מקרמל מלוח.')
 BADGES_ONLY = 'אתר לגלידריה "גלידה של מאיה". אייקון טבעוני ללימון-נענע ולתות. אייקון ללא גלוטן לכל הטעמים חוץ מקרמל מלוח.'
 OWNER_BRIEF_LINE = 'אייקון טבעוני ללימון-נענע ולתות. אייקון ללא גלוטן לכל הטעמים חוץ מקרמל מלוח.'
+CAFE = 'אתר תדמית לבית קפה עם תפריט, שעות פתיחה וטופס יצירת קשר.'
 HERO_RID, ICON_RID = 'cap-media-image-generate', 'cap-media-image-generate-2'
 
 
@@ -221,7 +222,8 @@ class TheCustomerIsToldWhatWasLeftOut(unittest.TestCase):
     def test_the_evidence_panel_names_the_picture_in_plain_hebrew(self):
         self.assertTrue(NODE, 'node is required to execute app.js')
         src = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
-        fn = re.search(r'^function leftOutImageRows\(.*?^\}', src, re.S | re.M).group(0)
+        fn = '\n'.join(re.search(rf'^function {n}\(.*?^\}}', src, re.S | re.M).group(0)
+                        for n in ('leftOutImageLines', 'leftOutImageRows'))
         he = {k: re.search(rf"{k}:'([^']*)'", src).group(1) for k in ('imagesLeftOut', 'imageLeftOutPre', 'imageLeftOutPost')}
         script = ('const h=(tag,a,...k)=>({tag,a,k:k.flat()});const T=%s;const t=k=>T[k];%s\n'
                   'const ev={capabilities:{image_match:[{status:"MATCH",subject:"x"},'
@@ -236,6 +238,139 @@ class TheCustomerIsToldWhatWasLeftOut(unittest.TestCase):
         self.assertIn('לא הצלחנו להכין תמונה שמתאימה ל\\"' + BADGE + '\\"', text)
         self.assertIn('ולכן בנינו את האתר בלעדיה', text)
         self.assertNotIn('"y"', text)                                            # only a picture that was left out
+
+
+# --------------------------------------------------------------------------- review of 800fd24 (REQUEST_CHANGES)
+
+class AnIconInTheSentenceOfTheProductIsTheProductsIcon(unittest.TestCase):
+    """Reviewer finding 1: "אייקון עגול לאתר", "אייקון בצורת כוכב לאפליקציה", "אייקון לחנות" were ICON on main and became
+    badges on the branch (the qualifier had to follow the icon word directly). Any words may stand between them."""
+
+    def test_a_word_between_the_icon_and_the_product_does_not_make_it_a_badge(self):
+        for text in ('אייקון עגול לאתר', 'אייקון בצורת כוכב לאפליקציה', 'אייקון לחנות', 'אייקון קטן וחמוד בצבעי פסטל לחנות שלי',
+                     'אייקונים לאתר', 'אני רוצה אייקון מעוגל עם עלה בשביל המותג', 'a round icon for the shop',
+                     'Add a company icon.', 'site icon in warm colours', 'an icon in the shape of a star for our app'):
+            with self.subTest(text=text):
+                self.assertTrue(B.product_icon_asked(text))
+                self.assertEqual(kinds(f'בקשה: {text}'), [AssetKind.ICON])
+
+    def test_a_badge_label_beside_the_icon_stays_a_badge_even_in_a_sentence_about_the_site(self):
+        for text in ('אתר לגלידריה, אייקון טבעוני ללימון', 'באתר יהיה אייקון ללא גלוטן', 'the shop has a vegan icon'):
+            with self.subTest(text=text):
+                self.assertFalse(B.product_icon_asked(text))
+                self.assertEqual(kinds(text), [])
+
+    def test_the_contract_is_ready_for_every_one_of_them(self):
+        from omni_prod.build_contract import BuildContractStatus
+        for text in ('אייקון עגול לאתר', 'אייקון לחנות', 'Add a company icon.', 'site icon in warm colours'):
+            with self.subTest(text=text):
+                contract = ProductArchitect().compile(f'{CAFE} {text}', project_id='prj_i', contract_version=1)
+                self.assertEqual(contract.status, BuildContractStatus.READY)      # was NEEDS_CLARIFICATION (English)
+                images = [r for r in contract.capability_plan.requirements if r.key == G.IMAGE_CAPABILITY]
+                self.assertEqual(len(images), 1)
+                self.assertTrue(images[0].constraints.get('subject'))
+
+
+class TheNits(unittest.TestCase):
+    def test_the_plural_icons_is_a_badge_word_too(self):
+        self.assertEqual([b['label'] for b in B.badges('אייקונים כשרים. אייקונים של חיפוש וסל')], ['כשרים', 'חיפוש וסל'])
+        self.assertFalse(B.product_icon_asked('אייקונים כשרים'))
+
+    def test_two_badges_in_one_sentence_are_two_badges(self):
+        found = B.badges('אייקון כשר ואייקון חריף')
+        self.assertEqual([(b['label'], b['glyph']) for b in found],
+                         [('כשר', 'a circle with a check mark'), ('חריף', 'a chili pepper')])
+
+    def test_a_word_that_merely_contains_logo_is_not_a_logo(self):
+        for text in ('a logout button', 'analogous colours', 'ecologous', 'the catalogue'):
+            with self.subTest(text=text):
+                self.assertFalse(B.product_icon_asked(text))
+                self.assertEqual(kinds(f'אתר. {text}'), [])
+        for text in ('make a logo', 'הלוגו שלנו', 'לוגו כחול', 'a favicon', 'our mascot', 'branding'):
+            with self.subTest(text=text):
+                self.assertTrue(B.product_icon_asked(text))
+
+    def test_a_second_take_of_the_main_picture_is_secondary(self):
+        plan = plan_of((HERO_RID, 'hero/brand visual', MAIN), (HERO_RID + '-2', 'hero/brand visual', 'קערה שנייה'))
+        self.assertEqual(G._main_ids(plan), {HERO_RID})
+        _, core = install(plan, Vision(wrong={'קערה שנייה'}))                        # a mismatch of the 2nd take: not fatal
+        self.assertEqual([v['status'] for v in core.image_match], ['MATCH', 'DROPPED'])
+
+    def test_the_budget_limit_is_never_an_image_verdict(self):
+        from omni_prod.intake.budget import LimitReached
+
+        class OutOfBudget:
+            def complete_json(self, **kw):
+                raise LimitReached('call limit')
+        img = SimpleNamespace(requirement_id='cap-x', sha256='0', data=png(8, 8), alt='a', purpose='p')
+        for check in (M.check_optional, M.check_secondary):
+            with self.subTest(check=check.__name__):
+                with self.assertRaises(LimitReached):
+                    check(OutOfBudget(), [img], {'cap-x': 'subject'})
+
+
+class ASecondaryPictureIsNeverLeftOutInSilence(unittest.TestCase):
+    """Reviewer finding 3: no subject came back DROPPED with the reason "the customer did not ask" and no subject for the
+    screen to show; a mismatch with an empty `shows` was classified as not checked."""
+
+    def test_a_secondary_picture_without_a_subject_is_named_by_its_alt_with_the_true_reason(self):
+        plan = plan_of((HERO_RID, 'hero/brand visual', MAIN), ('cap-media-image-generate-item-1', ITEM_PURPOSE, ''))
+        _, core = install(plan, Vision())
+        (row,) = [v for v in core.image_match if v.get('left_out')]
+        self.assertTrue(row['subject'].strip())
+        self.assertEqual((row['why'], row['required']), ('no_subject', True))
+        self.assertNotIn('did not ask', row['reason'])
+        self.assertIn('cannot be checked', row['reason'])
+
+    def test_a_mismatch_with_an_empty_shows_is_a_mismatch(self):
+        class Silent:
+            def complete_json(self, **kw):
+                return {'matches': False, 'shows': '', 'reason': ''}
+        img = SimpleNamespace(requirement_id='cap-x', sha256='0', data=png(8, 8), alt='a', purpose='p')
+        _, (row,) = M.check_secondary(Silent(), [img], {'cap-x': 'subject'})
+        self.assertEqual(row['why'], 'mismatch')
+
+    def test_a_check_that_cannot_run_is_not_checked(self):
+        class Down:
+            def complete_json(self, **kw):
+                raise RuntimeError('no route')
+        img = SimpleNamespace(requirement_id='cap-x', sha256='0', data=png(8, 8), alt='a', purpose='p')
+        _, (row,) = M.check_secondary(Down(), [img], {'cap-x': 'subject'})
+        self.assertEqual(row['why'], 'not_checked')
+
+
+class TheLeftOutLineIsWired(unittest.TestCase):
+    """Reviewer finding 4: removing the call from renderEvidence survived. The functions run under node; the evidence
+    panel and the ready message are the two places the customer reads it."""
+    SRC = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
+    EV = {'gates': {}, 'capabilities': {'image_match': [{'status': 'DROPPED', 'left_out': True, 'subject': BADGE}]}}
+
+    @staticmethod
+    def fn(src, name):
+        return re.search(rf'^(?:async )?function {name}\(.*?^\}}', src, re.S | re.M).group(0)
+
+    def test_the_evidence_panel_shows_the_line_when_it_renders(self):
+        self.assertTrue(NODE)
+        src = self.SRC
+        he = {k: re.search(rf"{k}:'([^']*)'", src).group(1) for k in ('imagesLeftOut', 'imageLeftOutPre', 'imageLeftOutPost')}
+        names = ('leftOutImageLines', 'leftOutImageRows', 'renderEvidence')
+        body = '\n'.join(self.fn(src, n) for n in names)
+        script = ('const h=(tag,a,...k)=>({tag,a,k:k.flat()});const T=%s;const t=k=>k==="repairs"?(()=>""):(T[k]||k);'
+                  'const isTerminal=()=>true;const gateLabel=k=>k;const gateMark=()=>"";const contentUsageRows=()=>[];'
+                  'const legalQuestionsRows=()=>[];const panel={hidden:true};const body={kids:null,replaceChildren(...k){this.kids=k}};'
+                  'const $=id=>id==="evidencePanel"?panel:body;const S={build:{status:"ready",evidence:%s,repair_rounds:0}};'
+                  '%s\nrenderEvidence();console.log(JSON.stringify(body.kids));'
+                  % (json.dumps(he, ensure_ascii=False), json.dumps(self.EV, ensure_ascii=False), body))
+        out = subprocess.run([NODE, '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn('ולכן בנינו את האתר בלעדיה', out.stdout)
+        self.assertIn(BADGE, out.stdout)
+
+    def test_the_ready_message_of_the_build_shows_the_line(self):
+        body = self.fn(self.SRC, 'renderTrack')
+        ready = body[body.index("if (status === 'ready')"):body.index("else if (status === 'cancelled')")]
+        self.assertIn('leftOutImageLines(b.evidence)', ready)
+        self.assertIn('msg.append', ready)
 
 
 if __name__ == '__main__':

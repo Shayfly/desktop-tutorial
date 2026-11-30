@@ -8,9 +8,10 @@ stopped at "מכינים תמונות ואייקון". A vegan badge is a leaf a
 
 Here, in one place (law 9):
   * product_icon_asked(text): does the customer's own text ask for the PRODUCT's icon or logo (the only icon the image
-    generator makes)? The word "אייקון" alone is a UI or badge icon; it asks for the product's only with a qualifier
-    ("אייקון לאפליקציה", "אייקון האתר", "אייקון המותג", "app icon", "favicon"). Logo, emblem, mascot and branding words
-    are unchanged.
+    generator makes)? Logo, favicon, emblem, mascot and branding words always do. The word "אייקון" / "icon" does when
+    its SENTENCE also names the product: an app, a site, a shop, a brand, a company ("אייקון עגול לאתר", "אייקון בצורת
+    כוכב לאפליקציה", "אייקון לחנות", "site icon in warm colours") -- any words between them. It does not when a badge
+    label follows it directly ("אייקון טבעוני", "אייקון ללא גלוטן"): that is a badge, even in a sentence about the site.
   * badges(text): the badge/icon clauses of the request, each with its label and a glyph hint from a fixed table.
   * prompt_block(text): the instruction that goes to the code generator -- inline SVG (or an icon-set glyph) beside a
     visible text label, no <img> and no generated file.
@@ -19,16 +20,21 @@ from __future__ import annotations
 
 import re
 
-# The words that name an icon, matched as whole words (a Hebrew one-letter prefix allowed), never inside another word.
-_ICON_ONLY = re.compile(r'(?<![\w֐-׿])[הובלמכש]{0,2}(?:אייקון(?:ים|ס)?|icons?)(?![\w֐-׿])', re.I)
+_HE = r'֐-׿'
+_WORD_BEFORE = rf'(?<![\w{_HE}])'
+_WORD_AFTER = rf'(?![\w{_HE}])'
+_PREFIX = r'[הובלמכש]{0,2}'
 
-# What makes an icon the PRODUCT's own: the word after "אייקון" / "icon" names the app, the site or the brand.
-_PRODUCT_QUALIFIER = re.compile(
-    r'^\s*(?:של\s+|ל|מ|(?:for|of)\s+(?:the\s+|our\s+|my\s+)?)?(?:ה)?(?:אפליקציה|אפליקצייה|אפליקציית|אפ|אתר|מותג|עסק|חברה|מוצר|ראשי|brand|app|site|'
-    r'website|product|company|business|main)(?![\w֐-׿])', re.I)
-_PRODUCT_BEFORE = re.compile(r'(?:app|application|brand|site|website|product|company)\s*$', re.I)
-# brand words that are the product's identity whatever else the text says (these were always generated)
-_BRAND_WORDS = ('logo', 'favicon', 'brand identity', 'branding', 'mascot', 'לוגו', 'סמליל', 'מיתוג')
+# The words that name an icon, matched as whole words (a Hebrew one-letter prefix allowed), never inside another word.
+_ICON_ONLY = re.compile(rf'{_WORD_BEFORE}{_PREFIX}(?:אייקון|אייקונ(?:ים|ות|ס)|icons?){_WORD_AFTER}', re.I)
+
+# The product, said in the same sentence as the icon word: an app, a site, a shop, a brand, a company.
+_PRODUCT_WORDS = re.compile(
+    rf'{_WORD_BEFORE}(?:{_PREFIX}(?:אפליקציה|אפליקציית|אפליקציות|אתר|אתרים|חנות|חנויות|מותג|מותגים|עסק|עסקים|חברה|חברות)'
+    rf'|apps?|applications?|sites?|websites?|shops?|stores?|brands?|compan(?:y|ies)|business(?:es)?){_WORD_AFTER}', re.I)
+# brand words that are the product's identity whatever else the text says (these were always generated); whole words
+_BRAND_WORDS = re.compile(
+    rf'{_WORD_BEFORE}(?:{_PREFIX}(?:לוגו|סמליל|מיתוג)|logos?|favicons?|mascots?|branding|brand identity){_WORD_AFTER}', re.I)
 
 # label words -> the glyph the generator is told to draw as inline SVG. A fixed table: the glyph is a hint, the label is
 # the customer's own words.
@@ -46,6 +52,9 @@ GLYPHS = (
     (('חלב', 'dairy', 'lactose', 'לקטוז'), 'a milk drop'),
 )
 DEFAULT_GLYPH = 'a simple shape that fits the label'
+# "new" and "חדש" also describe the site ("אייקון לאתר החדש"), so they never decide that an icon is a badge
+_AMBIGUOUS = ('חדש', 'new', 'משלוח', 'delivery')
+_LABEL_WINDOW = 3          # a badge label is one of the first three words after the icon word
 
 
 def _normal(text: str) -> str:
@@ -57,25 +66,52 @@ def customer_text(prompt: str) -> str:
     return (prompt or '').split('--- Approved project brief', 1)[0]
 
 
+_BREAK = re.compile(r'(?<=[.!?;])\s+|\n|\s+[-—]\s+')
+
+
+def _spans(text: str):
+    """(start, end) of every sentence of `text`: a full stop, a line break or a dash ends one."""
+    start = 0
+    for sep in _BREAK.finditer(text):
+        if sep.start() > start:
+            yield start, sep.start()
+        start = sep.end()
+    if start < len(text):
+        yield start, len(text)
+
+
 def _sentences(text: str):
-    for line in text.splitlines():
-        for part in re.split(r'(?<=[.!?;])\s+|\s+[-—]\s+', line):
-            part = _normal(part)
-            if part:
-                yield part
+    for start, end in _spans(text):
+        part = _normal(text[start:end])
+        if part:
+            yield part
+
+
+def _has_word(low: str, word: str) -> bool:
+    if word.isascii():
+        return re.search(rf'\b{re.escape(word)}', low) is not None
+    return word in low
+
+
+def _label_follows(sentence: str, match: re.Match) -> bool:
+    """A badge label (vegan, gluten, kosher...) among the first words after the icon word, or just before it
+    ("a vegan icon")."""
+    after = sentence[match.end():].lower().split()[:_LABEL_WINDOW]
+    before = sentence[:match.start()].lower().split()[-_LABEL_WINDOW:]
+    near = ' '.join(before + after)
+    return any(_has_word(near, w) for names, _ in GLYPHS for w in names if w not in _AMBIGUOUS)
 
 
 def _is_product_icon(sentence: str, match: re.Match) -> bool:
-    after = sentence[match.end():]
-    before = sentence[:match.start()]
-    return bool(_PRODUCT_QUALIFIER.match(after) or _PRODUCT_BEFORE.search(before))
+    if _label_follows(sentence, match):
+        return False
+    return _PRODUCT_WORDS.search(sentence) is not None
 
 
 def product_icon_asked(text: str) -> bool:
     """True when the customer asks for the PRODUCT's icon or logo, the one icon the image generator makes."""
     said = customer_text(text)
-    low = _normal(said).lower()
-    if any(word in low for word in _BRAND_WORDS):
+    if _BRAND_WORDS.search(said):
         return True
     for sentence in _sentences(said):
         for match in _ICON_ONLY.finditer(sentence):
@@ -84,34 +120,44 @@ def product_icon_asked(text: str) -> bool:
     return False
 
 
-def is_badge_clause(clause: str) -> bool:
-    """True when `clause` (text starting at an icon word) asks for a small badge or UI icon, not the product's icon."""
-    sentence = _normal(clause)
-    match = _ICON_ONLY.match(sentence)            # the clause STARTS at its icon word (generated_images.describe)
-    return bool(match) and not _is_product_icon(sentence, match)
+def is_badge_at(line: str, start: int) -> bool:
+    """True when the icon word at `start` of `line` (the term generated_images.describe found) belongs to a badge or UI
+    icon: the sentence around it does not name the product, or a badge label follows it."""
+    for s, e in _spans(line):
+        if s <= start < e:
+            sentence = line[s:e]
+            for match in _ICON_ONLY.finditer(sentence):
+                if match.end() > start - s:
+                    return not _is_product_icon(sentence, match)
+            return False
+    return False
 
 
 def _glyph_for(label: str) -> str:
     low = label.lower()
     for words, glyph in GLYPHS:
-        if any(w in low for w in words):
+        if any(_has_word(low, w) for w in words):
             return glyph
     return DEFAULT_GLYPH
 
 
 def badges(text: str) -> list[dict]:
     """Every small badge or UI icon the customer asked for: {'label': the customer's words, 'glyph': a hint}. In the
-    order of the request, without repeats. The loop is bounded by the request's own sentences."""
+    order of the request, without repeats; two icon words in one sentence are two badges. The loop is bounded by the
+    request's own sentences and the icon words in them."""
     out, seen = [], set()
     for sentence in _sentences(customer_text(text)):
-        match = _ICON_ONLY.search(sentence)
-        if not match or _is_product_icon(sentence, match):
-            continue
-        label = sentence[match.end():].strip(' "\'-:,.!?;')
-        if not label or label in seen:
-            continue
-        seen.add(label)
-        out.append({'label': label[:120], 'glyph': _glyph_for(label)})
+        found = list(_ICON_ONLY.finditer(sentence))
+        for i, match in enumerate(found):
+            if _is_product_icon(sentence, match):
+                continue
+            stop = found[i + 1].start() if i + 1 < len(found) else len(sentence)
+            label = sentence[match.end():stop].strip(' "\'-:,.!?;')
+            label = re.sub(r'^של\s+', '', label)
+            if not label or label in seen:
+                continue
+            seen.add(label)
+            out.append({'label': label[:120], 'glyph': _glyph_for(label)})
     return out
 
 
