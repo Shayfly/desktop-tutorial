@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/test_edit_guard.py",
+ "deleted_sha256": "37c62bd40bb25c687e36ea6f9ae34e3e6250fe1bcbe3203fefccd8bba04f9418",
+ "reason": "Review of #617: three lines of judge/customer_facts are rewritten in place: 'a, b = old.splitlines(), new.splitlines()' becomes the _collapse version (a black-formatted tuple is read as one line), 'facts = CustomerFacts()' gains text=, and 'for x, y in zip(...)' becomes 'for k, (x, y) in enumerate(zip(...))' so the loop rule knows the line's index. Nothing else is removed.",
+ "pr": "repair-test-deadend",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it closes review findings on #617 (the rehearsal failure report crashed on a trace kind it did not know; the loop-literal rule let a test be made vacuous), each with a test and a negative control, and every deleted line is a line rewritten in place with its addition."
+}
