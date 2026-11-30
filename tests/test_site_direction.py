@@ -107,7 +107,7 @@ class DirectionAgreesWithTheRoute(unittest.TestCase):
                     self.assertEqual(route.reason, d.reason)
                 else:
                     # a legacy reason decided before the direction (the route's own preconditions)
-                    self.assertIn(route.reason.split(':')[0], {'not_content_only', 'icon_image', 'several_pictures',
+                    self.assertIn(route.reason.split(':')[0], {'not_content_only', 'several_pictures',
                                                                 'phone_not_one', 'not_hebrew'}, route.reason)
 
     def test_the_owners_brief_direction(self):

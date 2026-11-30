@@ -295,8 +295,14 @@ def header(c: dict, rendered: list[str]) -> str:
     menu = (f'<details class="menu"><summary aria-label="ניווט באתר">{_icon("menu")}</summary>'
             f'<nav aria-label="ניווט ראשי בטלפון">{links}</nav></details>'
             if items else '')
+    logo = c.get('brand_image')      # the brand slot: an uploaded logo or a generated icon, before the name
+    if logo:
+        brand = (f'<a class="brand brand--logo" href="#top">{img(logo, eager=True, cls="brand-logo")}'
+                 f'<span class="brand-text"><b>{e(c["name"])}</b>{tagline}</span></a>')
+    else:
+        brand = f'<a class="brand" href="#top"><b>{e(c["name"])}</b>{tagline}</a>'
     return (f'<header class="site-header{" site-header--long" if long else ""}"><div class="wrap">'
-            f'<a class="brand" href="#top"><b>{e(c["name"])}</b>{tagline}</a>{nav}'
+            f'{brand}{nav}'
             f'<div class="header-actions">{_call(c, cls="btn btn-primary header-call")}{menu}</div></div></header>')
 
 

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/__init__.py",
+ "deleted_sha256": "25b55deea3f8f59cca76fa09da6a1a0566f635c92736ff55b15acc4a234351f2",
+ "reason": "Library-for-all: an uploaded logo or icon is the header's brand slot; the replaced lines are rewritten in place (or, in tests, the expectations of the retired legacy reasons uploaded_logo and icon_image)",
+ "pr": "branch claude/library-for-all (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: more builds stay on the section-library route (the owner's 2026-11-28/29 order, upgrade the new route first), and the removed lines are the expectations that named the two legacy reasons it retires"
+}
