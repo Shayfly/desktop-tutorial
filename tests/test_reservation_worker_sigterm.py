@@ -21,14 +21,19 @@ EXIT_WITHIN_SECONDS = 30
 READ_WITHIN_SECONDS = 30
 
 CHILD = textwrap.dedent('''
-    import sys, signal, types
+    import os, sys, signal, types
     # Observe the real handler, without replacing its behavior. The parent waits
     # for delivery before releasing the mid-pass barrier: no timed sleeps/races.
+    # The marker is written with os.write on the raw descriptor, never with print(): a Python signal handler can run in
+    # the middle of the main thread's own print() on the same buffered stdout, and a second print() there raises
+    # "RuntimeError: reentrant call inside <_io.BufferedWriter name='<stdout>'>" -- which was the CI failure of #615
+    # (tests-shard (3), job 141660011910: stderr "intake maintain failed: RuntimeError: reentrant call ..."). The code
+    # under test (reservation_worker._on_term) only sets an Event and never writes from signal context.
     register_signal = signal.signal
     def observe_signal(signum, handler):
         def observed(sig, frame):
             handler(sig, frame)
-            print('signal handled', flush=True)
+            os.write(1, b'signal handled\\n')
         return register_signal(signum, observed)
     signal.signal = observe_signal
     db = types.ModuleType('omni_prod.db')
