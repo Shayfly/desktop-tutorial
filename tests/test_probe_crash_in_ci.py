@@ -39,7 +39,7 @@ class TheProbeCrashTestsAreExecutedInCI(unittest.TestCase):
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in JOB['steps']) + 1, JOB['timeout-minutes'])
         main = {s.get('name'): s for s in WORKFLOW['jobs']['browser-python']['steps']}
         self.assertEqual(WORKFLOW['jobs']['browser-python']['timeout-minutes'], 34)
-        self.assertEqual(main['Browser tests']['timeout-minutes'], 4)
+        self.assertEqual(main['Browser tests']['timeout-minutes'], 12)   # 2026-11-30: 4 until the 2-vCPU runners (#620 was cut at 4)
         self.assertNotIn('test_browser_probe_crash_real', main['Browser tests']['run'])
 
 

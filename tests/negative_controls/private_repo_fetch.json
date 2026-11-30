@@ -1,0 +1,26 @@
+{
+ "pr": "private-repo-fetch",
+ "sha256": [
+  "tests/test_neon_preview_branches.py",
+  ".github/workflows/deployment-verify.yml"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the fetch goes back to anonymous: on the private repository it fails with exit 128",
+   "mutations": [
+    {
+     "file": ".github/workflows/deployment-verify.yml",
+     "old": "printf 'x-access-token:%s' \"$GH_TOKEN\"",
+     "new": "printf 'anonymous'"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_preview_branches.py::Workflow::test_the_fetch_authenticates_on_the_private_repository_without_persisting_it"
+   ],
+   "expect_failed": [
+    "test_the_fetch_authenticates_on_the_private_repository_without_persisting_it"
+   ]
+  }
+ ]
+}
