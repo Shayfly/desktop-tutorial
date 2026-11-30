@@ -10,7 +10,6 @@ const T = {
     hero:'תארו את אפליקציית הווב שלכם.', lead:'148AI מתכננת, בונה, בודקת ומציגה אותה.',
     how1:'כותבים מה האפליקציה צריכה לעשות ולמי.', how2:'מקבלים תוכנית ועלות מקסימלית, ומאשרים.',
     how3:'צופים בבנייה, בודקים בתצוגה מקדימה, משנים ומורידים את הקוד.',
-    scope:'כרגע: אפליקציות ווב ו-SaaS. מובייל, משחקים ומדיה עוד לא זמינים.',
     signinTitle:'כניסה לחשבון', email:'אימייל', password:'סיסמה', passwordHint:'לפחות 10 תווים.', showPassword:'הצגת סיסמה', hidePassword:'הסתרת סיסמה',
     login:'כניסה', register:'יצירת חשבון חינם',
     firstProject:'הפרויקט הראשון שלכם', projectName:'שם הפרויקט', createProject:'יצירת פרויקט',
@@ -176,7 +175,6 @@ const T = {
     tokensNotMeasured:'לא נמדד במלואו',
     legalQuestions:'שאלות לעורך הדין שלך (לא נבדקו מול שום חוק)',
     chatPlaceholder:'כתבו מה תרצו לבנות או לשנות…', you:'אתם', assistant:'148AI', language:'שפה', docTitle:'148AI · סביבת יצירה',
-    chatHelloTitle:'מה נבנה היום?', chatHello:'ספרו במילים שלכם מה אתם צריכים — אני אשאל רק מה שחשוב, אציע תוכנית ועלות, ושום דבר לא ייבנה בלי האישור שלכם.',
     tab_req:'דרישות', tab_plan:'תוכנית ועלות', tab_build:'בנייה', tab_change:'שינוי', tab_versions:'גרסאות', tab_details:'פרטים', tab_built:'המוצר',
     actShowPlan:'הצגת הסיכום, התוכנית והעלות', actApprove:'לאשר ולהתחיל לבנות', actApproveSpec:'כן, זה נכון',
     windowsTitle:'חלונות באתר', windowsHint:'סמנו כל חלון שתרצו באתר. חלון שלא מסומן לא ייבנה.',
@@ -191,7 +189,6 @@ const T = {
     hero:'Describe your web app.', lead:'148AI plans, builds, tests and previews it.',
     how1:'Write what the app should do and for whom.', how2:'Get a plan and a maximum cost, then approve it.',
     how3:'Watch the build, try it in a preview, ask for changes and download the code.',
-    scope:'Today: web apps and SaaS. Mobile, games and media are not available yet.',
     signinTitle:'Sign in', email:'Email', password:'Password', passwordHint:'At least 10 characters.', showPassword:'Show password', hidePassword:'Hide password',
     login:'Sign in', register:'Create free account',
     firstProject:'Your first project', projectName:'Project name', createProject:'Create project',
@@ -352,7 +349,6 @@ const T = {
     legalQuestions:'Questions for your lawyer (not checked against any law)',
     chatPlaceholder:'Describe what you want to build or change…', you:'You', assistant:'148AI', language:'Language', docTitle:'148AI · Creator workspace',
     aiFallback:'This reply was built from fixed rules, without an AI model.',
-    chatHelloTitle:'What shall we build today?', chatHello:'Tell me in your own words what you need. I only ask what matters, propose a plan and a cost, and nothing is built without your approval.',
     tab_req:'Requirements', tab_plan:'Plan & cost', tab_build:'Build', tab_change:'Change', tab_versions:'Versions', tab_details:'Details', tab_built:'Product',
     actShowPlan:'Show summary, plan and cost', actApprove:'Approve and start building', actApproveSpec:'Yes, that is right',
     windowsTitle:'Windows on the site', windowsHint:'Tick each window you want on the site. A window left unticked is not built.',
@@ -374,7 +370,6 @@ const T = {
     how1: "تكتبون ما يجب أن يفعله التطبيق ولمن.",
     how2: "تحصلون على خطة وحدّ أقصى للتكلفة، وتوافقون عليها.",
     how3: "تشاهدون البناء، وتجرّبونه في المعاينة، وتُجرون تغييرات، وتنزّلون الكود.",
-    scope: "حاليًا: تطبيقات الويب وSaaS. تطبيقات الجوّال والألعاب والوسائط غير متاحة بعد.",
     signinTitle: "تسجيل الدخول إلى الحساب",
     email: "البريد الإلكتروني",
     password: "كلمة المرور",
@@ -674,8 +669,6 @@ const T = {
     language: "اللغة",
     docTitle: "148AI · مساحة الإنشاء",
     aiFallback: "أُعِدّ هذا الرد وفق قواعد ثابتة، بدون ذكاء اصطناعي.",
-    chatHelloTitle: "ماذا نبني اليوم؟",
-    chatHello: "أخبروني بكلماتكم ما الذي تحتاجونه — سأسأل فقط عمّا هو مهم، وأقترح خطة وتكلفة، ولن يُبنى أي شيء دون موافقتكم.",
     tab_req: "المتطلبات",
     tab_plan: "الخطة والتكلفة",
     tab_build: "البناء",
@@ -780,9 +773,6 @@ Object.assign(T.he, {
   workspaceCards: 'דרישות, תוכנית ובנייה', workspaceEdit: 'עריכה וסימון', workspaceVersion: 'גרסה שמורה',
   workspaceCost: 'מחיר מוערך',
   workspaceWait: 'ממתין לאישור', workspaceDraft: 'טיוטה',
-  workspaceExamples: [['אתר לעסק','אני רוצה אתר לעסק עם פירוט שירותים ודרך קלה ליצור קשר.'],
-    ['דף נחיתה','אני רוצה דף נחיתה שמציג הצעה ומאפשר להשאיר פרטים.'],
-    ['קטלוג','אני רוצה קטלוג מוצרים עם קטגוריות, תמונות ודרך לשאול על מוצר.']],
   workspaceNavigation: 'סביבת העבודה', allProjects: 'כל הפרויקטים', recentProjects: 'אחרונים',
   workspaceTemplates: 'תבניות', workspaceDomains: 'דומיינים', workspaceSettings: 'הגדרות',
   workspaceStatusFilter: 'מצב הפרויקט', workspaceAllStates: 'כל המצבים',
@@ -800,9 +790,6 @@ Object.assign(T.en, {
   workspaceCards: 'Requirements, plan and build', workspaceEdit: 'Edit & annotate', workspaceVersion: 'Saved version',
   workspaceCost: 'Estimated price',
   workspaceWait: 'Awaiting approval', workspaceDraft: 'Draft',
-  workspaceExamples: [['Business site','I want a business site explaining my services with a simple way to contact me.'],
-    ['Landing page','I want a landing page that explains an offer and collects enquiries.'],
-    ['Catalogue','I want a catalogue of products with categories, photos and a way to ask about an item.']],
   workspaceNavigation: 'Workspace', allProjects: 'All projects', recentProjects: 'Recent projects',
   workspaceTemplates: 'Templates', workspaceDomains: 'Domains', workspaceSettings: 'Settings',
   workspaceStatusFilter: 'Project status', workspaceAllStates: 'All statuses',
@@ -839,7 +826,6 @@ Object.assign(T.ar, {
   workspaceCost: "السعر التقديري",
   workspaceWait: "بانتظار الموافقة",
   workspaceDraft: "مسودة",
-  workspaceExamples: [["موقع لنشاط تجاري","أريد موقعًا لنشاط تجاري مع تفصيل للخدمات وطريقة سهلة للتواصل."],["صفحة هبوط","أريد صفحة هبوط تقدّم عرضًا وتتيح ترك البيانات."],["كتالوج","أريد كتالوج منتجات مع فئات وصور وطريقة للسؤال عن منتج."]],
   workspaceNavigation: "مساحة العمل",
   allProjects: "كل المشاريع",
   recentProjects: "الأحدث",
@@ -862,23 +848,23 @@ Object.assign(T.he, {
   workspaceLead: 'מספרים במילים פשוטות מה צריך. אנחנו מציעים, אתם מאשרים, ורואים את התוצאה.',
   how1: 'כותבים במילים פשוטות מה אתם צריכים.', how2: 'מקבלים הצעה עם מחיר, ומאשרים רק אם מתאים.',
   how3: 'רואים איך זה נראה, מבקשים שינויים במילים, ושומרים.',
-  scope: 'כרגע אפשר לבנות אתרים ומערכות שנפתחים מכל מחשב או טלפון. אפליקציה להתקנה בטלפון, משחקים, וידאו ומוזיקה עוד לא.',
   manage: 'אפשרויות', manageProject: 'אפשרויות הפרויקט', versions: 'היסטוריה', tab_versions: 'היסטוריה', noVersions: 'עוד אין שמירות קודמות.',
   download: 'הורדת הקבצים',
   publishNotConfigured: 'העלאה לאוויר עוד לא זמינה. בינתיים אפשר לראות איך זה נראה ולהוריד את הקבצים.',
   workspaceTemplates: 'רעיונות להתחלה', workspaceDomains: 'כתובת לאתר',
   workspaceDomainsNote: 'בינתיים אפשר לראות את האתר ולהוריד אותו. כתובת משלכם, כמו www.העסק-שלי.co.il, תופיע כאן כשהאפשרות תהיה זמינה.',
-  chatHelloTitle: 'מה תרצה לבנות היום?', welcomeHi: 'ברוך הבא', welcomeBuildRunning: 'בנייה בתהליך',
-  welcomeBuildOpen: title => `חזרה לבנייה של ״${title}״`,
-  chatHello: 'כתבו במילים שלכם, כמו שהייתם מספרים לחבר, או לחצו על אחת הדוגמאות. שום דבר לא נבנה ושום חיוב לא קורה בלי האישור שלכם.',
-  workspaceExamples: [
-    ['אתר לעסק שלי', 'אני רוצה אתר לעסק שלי, עם מה שאני מציע, איפה אני נמצא ואיך יוצרים איתי קשר.'],
-    ['קביעת תורים', 'אני רוצה מערכת שבה לקוחות קובעים תור לפי שעות פנויות ומשאירים שם וטלפון.'],
-    ['הזמנה לאירוע', 'אני רוצה דף לאירוע, עם תאריך, מקום ואפשרות לאשר הגעה.'],
-    ['תיק עבודות', 'אני רוצה עמוד שמציג את העבודות שלי עם תמונות ודרך ליצור איתי קשר.'],
-    ['קטלוג מוצרים', 'אני רוצה קטלוג מוצרים עם קטגוריות, תמונות ודרך לשאול על מוצר.'],
-    ['דף למבצע', 'אני רוצה דף שמציג מבצע או הצעה ומאפשר להשאיר פרטים.'],
+  welcomeHello: name => name ? `שלום ${name}! מה בונים היום?` : 'שלום! מה בונים היום?',
+  welcomeCan: list => `רוצה לדעת מה אני יודע לבנות? אפשר לבנות ${list}.`, welcomeChipsLabel: 'הצעות להתחלה',
+  welcomeChips: [
+    { id: 'business', label: 'אתר לעסק', prompt: 'אני רוצה אתר לעסק שלי, עם מה שאני מציע, איפה אני נמצא ואיך יוצרים איתי קשר.' },
+    { id: 'landing', label: 'דף נחיתה', prompt: 'אני רוצה דף נחיתה שמציג הצעה ומאפשר להשאיר פרטים.' },
+    { id: 'game', label: 'משחק', prompt: 'אני רוצה משחק קטן שאפשר לשחק בו בטלפון ובמחשב.' },
+    { id: 'app', label: 'אפליקציה', prompt: 'אני רוצה אפליקציה שנפתחת בטלפון ובמחשב, בלי להתקין כלום, שבה לקוחות קובעים תור.' },
   ],
+  renameArchive: 'שינוי שם או ארכוב', renameNeedsProject: 'זמין כשפרויקט פתוח.', settingLanguage: 'שפה', settingTheme: 'מראה',
+  themeOptions: { auto: 'לפי המכשיר', light: 'בהיר', dark: 'כהה' },
+  welcomeBuildRunning: 'בנייה בתהליך',
+  welcomeBuildOpen: title => `חזרה לבנייה של ״${title}״`,
   textSize: 'גודל טקסט', textSizes: { normal: 'רגיל', large: 'גדול', xlarge: 'גדול מאוד' },
   authLead: 'שום דבר לא נבנה ושום חיוב לא קורה בלי האישור שלכם.',
   specYours: 'הסיכום שלכם', specTitle: 'זה מה שנבנה', specFacts: 'פרטי העסק, כמו שכתבתם', specDefault: 'בחירה שלנו, אפשר לשנות',
@@ -906,23 +892,23 @@ Object.assign(T.en, {
   workspaceLead: 'Say in plain words what you need. We suggest, you approve, and you see the result.',
   how1: 'Write in plain words what you need.', how2: 'Get a proposal with a price, and approve it only if it suits you.',
   how3: 'See how it looks, ask for changes in words, and keep it.',
-  scope: 'Today you can make websites and tools that open on any computer or phone. Phone apps to install, games, video and music are not available yet.',
   manage: 'Options', manageProject: 'Project options', versions: 'History', tab_versions: 'History', noVersions: 'Nothing saved earlier yet.',
   download: 'Download the files',
   publishNotConfigured: 'Putting it online is not available yet. Meanwhile you can see how it looks and download the files.',
   workspaceTemplates: 'Ideas to start', workspaceDomains: 'Web address',
   workspaceDomainsNote: 'Meanwhile you can see your site and download it. An address of your own, like www.my-business.com, will appear here when it becomes available.',
-  chatHelloTitle: 'What would you like to build today?', welcomeHi: 'Welcome', welcomeBuildRunning: 'A build in progress',
-  welcomeBuildOpen: title => `Back to the build of "${title}"`,
-  chatHello: 'Write it in your own words, as you would tell a friend, or tap one of the examples. Nothing is built and nothing is charged without your approval.',
-  workspaceExamples: [
-    ['My business website', 'I want a website for my business with what I offer, where I am and how to reach me.'],
-    ['Booking appointments', 'I want a system where customers book an appointment in free time slots and leave their name and phone.'],
-    ['Event invitation', 'I want a page for an event with the date, the place and a way to reply that you are coming.'],
-    ['My portfolio', 'I want a page that shows my work with photos and a way to contact me.'],
-    ['Product catalogue', 'I want a product catalogue with categories, photos and a way to ask about a product.'],
-    ['A special offer', 'I want a page that shows a special offer and lets people leave their details.'],
+  welcomeHello: name => name ? `Hi ${name}! What shall we build today?` : 'Hi! What shall we build today?',
+  welcomeCan: list => `Want to know what I can build? I can build ${list}.`, welcomeChipsLabel: 'Ways to start',
+  welcomeChips: [
+    { id: 'business', label: 'A business site', prompt: 'I want a website for my business with what I offer, where I am and how to reach me.' },
+    { id: 'landing', label: 'A landing page', prompt: 'I want a landing page that shows an offer and lets people leave their details.' },
+    { id: 'game', label: 'A game', prompt: 'I want a small game I can play on my phone and computer.' },
+    { id: 'app', label: 'An app', prompt: 'I want an app that opens on the phone and the computer, nothing to install, where customers book appointments.' },
   ],
+  renameArchive: 'Rename or archive', renameNeedsProject: 'Available when a project is open.', settingLanguage: 'Language', settingTheme: 'Appearance',
+  themeOptions: { auto: 'Match my device', light: 'Light', dark: 'Dark' },
+  welcomeBuildRunning: 'A build in progress',
+  welcomeBuildOpen: title => `Back to the build of "${title}"`,
   textSize: 'Text size', textSizes: { normal: 'Normal', large: 'Large', xlarge: 'Extra large' },
   authLead: 'Nothing is built and nothing is charged without your approval.',
   specYours: 'Your summary', specTitle: 'This is what we will build', specFacts: 'Your business details, as you wrote them',
@@ -951,23 +937,22 @@ Object.assign(T.ar, {
   workspaceLead: 'قولوا بكلمات بسيطة ما تحتاجونه. نحن نقترح، وأنتم توافقون، وترون النتيجة.',
   how1: 'تكتبون بكلمات بسيطة ما تحتاجونه.', how2: 'تحصلون على اقتراح مع السعر، وتوافقون فقط إذا ناسبكم.',
   how3: 'ترون كيف يبدو، وتطلبون التغييرات بالكلمات، وتحفظون.',
-  scope: 'يمكن الآن بناء مواقع وأنظمة تُفتح من أي حاسوب أو هاتف. تطبيقات للتثبيت على الهاتف والألعاب والفيديو والموسيقى ليست متاحة بعد.',
   manage: 'خيارات', manageProject: 'خيارات المشروع', versions: 'السجلّ', tab_versions: 'السجلّ', noVersions: 'لا توجد حفظات سابقة بعد.',
   download: 'تنزيل الملفات',
   publishNotConfigured: 'النشر على الإنترنت غير متاح بعد. في هذه الأثناء يمكنكم رؤية كيف يبدو وتنزيل الملفات.',
   workspaceTemplates: 'أفكار للبدء', workspaceDomains: 'عنوان للموقع',
   workspaceDomainsNote: 'في هذه الأثناء يمكنكم رؤية موقعكم وتنزيله. عنوان خاص بكم، مثل www.my-business.com، سيظهر هنا عندما يصبح متاحًا.',
-  chatHelloTitle: 'ماذا تريد أن تبني اليوم؟', welcomeHi: 'أهلًا بك', welcomeBuildRunning: 'عملية بناء جارية',
-  welcomeBuildOpen: title => `العودة إلى بناء «${title}»`,
-  chatHello: 'اكتبوا بكلماتكم، كما لو كنتم تحكون لصديق، أو اضغطوا على أحد الأمثلة. لا يُبنى شيء ولا يُخصم شيء من دون موافقتكم.',
-  workspaceExamples: [
-    ['موقع لعملي', 'أريد موقعًا لعملي، فيه ما أقدّمه، وأين أنا، وكيف يتواصلون معي.'],
-    ['حجز المواعيد', 'أريد نظامًا يحجز فيه الزبائن موعدًا في الأوقات المتاحة ويتركون الاسم والهاتف.'],
-    ['دعوة إلى مناسبة', 'أريد صفحة لمناسبة فيها التاريخ والمكان وإمكانية تأكيد الحضور.'],
-    ['معرض أعمالي', 'أريد صفحة تعرض أعمالي بالصور وطريقة للتواصل معي.'],
-    ['كتالوج منتجات', 'أريد كتالوج منتجات بفئات وصور وطريقة للسؤال عن منتج.'],
-    ['صفحة لعرض خاص', 'أريد صفحة تعرض عرضًا خاصًا وتتيح ترك التفاصيل.'],
+  welcomeHello: name => name ? `أهلًا ${name}! ماذا نبني اليوم؟` : 'أهلًا! ماذا نبني اليوم؟',
+  welcomeCan: list => `هل تريد أن تعرف ماذا أستطيع أن أبني؟ يمكنني أن أبني ${list}.`, welcomeChipsLabel: 'اقتراحات للبداية',
+  welcomeChips: [
+    { id: 'business', label: 'موقع لنشاط تجاري', prompt: 'أريد موقعًا لنشاط تجاري مع تفصيل للخدمات وطريقة سهلة للتواصل.' },
+    { id: 'landing', label: 'صفحة هبوط', prompt: 'أريد صفحة هبوط تقدّم عرضًا وتتيح ترك البيانات.' },
+    { id: 'app', label: 'تطبيق', prompt: 'أريد تطبيقًا يُفتح على الهاتف والحاسوب دون تثبيت أي شيء، يحجز فيه العملاء مواعيد.' },
   ],
+  renameArchive: 'تغيير الاسم أو الأرشفة', renameNeedsProject: 'متاح عند فتح مشروع.', settingLanguage: 'اللغة', settingTheme: 'المظهر',
+  themeOptions: { auto: 'حسب جهازي', light: 'فاتح', dark: 'داكن' },
+  welcomeBuildRunning: 'عملية بناء جارية',
+  welcomeBuildOpen: title => `العودة إلى بناء «${title}»`,
   textSize: 'حجم النص', textSizes: { normal: 'عادي', large: 'كبير', xlarge: 'كبير جدًا' },
   authLead: 'لا يُبنى شيء ولا يُخصم شيء من دون موافقتكم.',
   specYours: 'ملخّصكم', specTitle: 'هذا ما سنبنيه', specFacts: 'تفاصيل عملكم، كما كتبتموها', specDefault: 'اختيارنا، يمكن تغييره',
@@ -1086,12 +1071,35 @@ let currentTextSize = (() => {
 })();
 function applyTextSize() {
   document.documentElement.dataset.text = currentTextSize;
-  for (const b of [$('textSizeBtn'), $('textSizeBtn2')]) if (b) b.textContent = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  if ($('textSizeBtn')) $('textSizeBtn').textContent = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  if ($('textSizeBtn2')) $('textSizeBtn2').textContent = t('textSizes')[currentTextSize];   // in the settings the row's own label says "text size"
+  const tsLabel = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  if ($('textSizeBtn2')) { $('textSizeBtn2').setAttribute('aria-label', tsLabel); }
 }
 function nextTextSize() {
   currentTextSize = TEXT_SIZES[(TEXT_SIZES.indexOf(currentTextSize) + 1) % TEXT_SIZES.length];
   try { localStorage.setItem('148ai_text', currentTextSize); } catch { /* see above */ }
   applyTextSize();
+}
+
+/* ---------- theme (the owner, 2026-11-30: light or dark, kept on this device) ---------- */
+// auto = follow the device (the CSS media query); light and dark set data-theme on the root, which the CSS reads.
+const THEMES = ['auto', 'light', 'dark'];
+let currentTheme = (() => {
+  try { const s = localStorage.getItem('148ai_theme'); return THEMES.includes(s) ? s : 'auto'; }
+  catch { return 'auto'; }            // private mode: the choice still applies, it is just not kept after a reload
+})();
+function applyTheme() {
+  if (currentTheme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = currentTheme;
+  const pick = $('themePick'); if (!pick) return;
+  pick.replaceChildren(...THEMES.map(k => h('option', { value: k, selected: k === currentTheme }, t('themeOptions')[k])));
+  pick.value = currentTheme;
+}
+function chooseTheme(value) {
+  if (!THEMES.includes(value)) throw new Error(`unknown theme: ${value}`);
+  currentTheme = value;
+  try { localStorage.setItem('148ai_theme', currentTheme); } catch { /* see above */ }
+  applyTheme();
 }
 
 /* ---------- language ---------- */
@@ -1107,7 +1115,7 @@ function applyLang() {
     pick.value = S.lang;
   }
   $('chatInput').placeholder = t('chatPlaceholder'); updateChatCount();
-  applyTextSize();
+  applyTextSize(); applyTheme();
   $('publishNote').textContent = t('publishNotConfigured');
   document.title = t('docTitle');
   renderBanner(); renderDiscovery(); renderPlan(); renderTrack(); renderVersions(); renderEvidence(); renderPreview(); renderMod();
@@ -1216,6 +1224,7 @@ function renderProjects() {
   // the owner, 2026-11-22: nobody is asked to name a project before saying what they want. The conversation box is
   // always there; the first message creates the project and names it (submitChat, titleFrom).
   $('projectMenuBtn').disabled = !S.projectId;
+  $('renameHint').hidden = Boolean(S.projectId);                // said, not just greyed out
   renderSidebarProjects();
   const cur = S.projects.find(p => p.id === S.projectId);
   const title = cur ? (cur.title || t('untitled')) : S.projects.length ? t('newProject') : '148AI';
@@ -1291,7 +1300,7 @@ function showProjectRows(list, projects) {
         if (p.id !== S.projectId) selectProject(p.id);
       } },
       h('span', { class: 'ttl', dir: 'auto' }, title),
-      h('span', { class: 'sbStatus' }, t('workspaceStates')[status])));
+      h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status])));
   }));
   if (!projects.length) list.append(h('li', { class: 'hint' }, t('noMatches')));
   if (focusedId) Array.from(list.querySelectorAll('button')).find(button => button.dataset.project === focusedId)?.focus();
@@ -3001,17 +3010,39 @@ function buildCard() {
   setTimeout(() => updateBuildCardDom(st), 0);          // the width is read once the frame has its place
   return card;
 }
-/* The owner, 2026-11-29: "ברוך הבא, <first name>". The name is the account's own display name (S.me.display_name, first word
+/* The owner, 2026-11-29 (greeting by name; the words changed on 2026-11-30, see welcomeBubble). The name is the account's own display name (S.me.display_name, first word
    only); an account without one is greeted without a name -- none is guessed from the e-mail address. */
 function firstName() {
   const full = typeof S.me?.display_name === 'string' ? S.me.display_name.trim() : '';
   return full ? full.split(/\s+/)[0] : '';
 }
-function welcomeGreeting() {
+/* The owner, 2026-11-30: the welcome is the chat's own first message, in an assistant bubble: "שלום שי! מה בונים היום?",
+   one sentence on what can be built, and the suggestions as chips. What can be built is NOT written here: it is what the
+   server says this account may have (GET /api/v28/me: output_types = output_profile.executable_for, page_types = the
+   website profile's), so a game is offered only to an account the games rollout admits, and a type the registry does not
+   support is never offered. An account the server says nothing about is offered nothing (no guess). */
+function welcomeChips() {
+  if (!S.me || !Array.isArray(S.me.output_types)) return [];
+  const outputs = new Set(S.me.output_types);
+  const pages = new Set(Array.isArray(S.me.page_types) ? S.me.page_types : []);
+  const open = {
+    business: () => outputs.has('website') && pages.has('business'),
+    landing: () => outputs.has('website') && pages.has('landing'),
+    game: () => outputs.has('game'),
+    app: () => outputs.has('web_app'),
+  };
+  return t('welcomeChips').filter(c => open[c.id] && open[c.id]());
+}
+function listOf(items) {
+  try { return new Intl.ListFormat(locale(), { style: 'long', type: 'conjunction' }).format(items); }
+  catch { return items.join(', '); }
+}
+function welcomeBubble(chips) {
   if (S.projectId || !S.me) return null;                     // the greeting belongs to the new conversation, not to a project
-  const name = firstName();
-  const hi = name ? `${t('welcomeHi')}, ${name}` : t('welcomeHi');
-  return h('p', { class: 'welcomeHi', dir: 'auto' }, S.lang === 'ar' ? hi.replace(', ', '، ') : hi);   // the Arabic comma
+  const kids = [h('span', { class: 'sr' }, `${t('assistant')}: `),
+    h('p', { class: 'welcomeHi', dir: 'auto' }, t('welcomeHello')(firstName()))];
+  if (chips.length) kids.push(h('p', { class: 'welcomeCan', dir: 'auto' }, t('welcomeCan')(listOf(chips.map(c => c.label)))));
+  return h('div', { class: 'bubble assistant welcomeBubble', dir: 'auto' }, kids);
 }
 // Landing on the welcome no longer opens the last project, so a build still running is offered here, as a link.
 function welcomeRunningBuild() {
@@ -3022,6 +3053,37 @@ function welcomeRunningBuild() {
   return h('p', { class: 'welcomeBuild', role: 'status' }, h('span', {}, `${t('welcomeBuildRunning')} · `),
     h('button', { type: 'button', class: 'linkBtn', 'data-project': running.id, onclick: () => selectProject(running.id) }, t('welcomeBuildOpen')(running.title || t('untitled'))));
 }
+/* The owner, 2026-11-30 (phone): in a Hebrew bubble the "1." "2." "3." of a list did not start at the right edge, wrapped
+   items ran into each other and brackets and dashes jumped. One bidi paragraph for the whole message cannot be right for
+   every line, so each line is its own block with dir="auto" (the direction of the line's own first letter), and a numbered
+   item is a two-column block: the number at the start of the line (the right edge in Hebrew and Arabic), the text beside
+   it, so a wrapped line stays under its own text. Blank lines stay as a gap. The text goes in as text, never as markup. */
+const NUMBERED_ITEM = /^\s*(\d{1,3}[.)])\s+(.*)$/;
+/* Runs that read left to right inside a right-to-left line (the owner, 2026-11-30, phone: "03-" ended one line and
+   "5551234" began the next). A phone number, a time range ("12:00-23:00") and a price ("16 ₪", "$5") are each wrapped in
+   <bdi dir="ltr"> that does not break, so the run keeps its order and stays on one line. */
+// Each number is bounded ({0,15}): an unbounded run of digits made the pattern quadratic (a 20000-digit message took a second).
+const LTR_RUN = /(?:\+\d{1,3}[-\s])?0?\d{1,2}[-\s]?\d{3}[-\s]?\d{4}(?!\w)|\d{1,2}:\d{2}(?:\s?[-–]\s?\d{1,2}:\d{2})?|\d[\d,.]{0,15}(?:\s?[-–]\s?\d[\d,.]{0,15})?\s?(?:₪|ש"ח|\$|€)|(?:₪|\$|€)\s?\d[\d,.]{0,15}(?:\s?[-–]\s?\d[\d,.]{0,15})?/g;
+function withLtrRuns(line) {
+  const out = []; let at = 0;
+  for (const m of line.matchAll(LTR_RUN)) {
+    if (/[\w.]/.test(line[m.index - 1] || '')) continue;      // the middle of a longer word or number is not a run (no lookbehind: old iPhones refuse the whole script)
+    if (m.index > at) out.push(line.slice(at, m.index));
+    out.push(h('bdi', { dir: 'ltr', class: 'ltrRun' }, m[0]));
+    at = m.index + m[0].length;
+  }
+  if (at < line.length) out.push(line.slice(at));
+  return out;
+}
+function messageBody(text) {
+  const lines = String(text ?? '').split(/\r?\n/);
+  return h('div', { class: 'msgBody' }, lines.map(line => {
+    if (!line.trim()) return h('div', { class: 'msgGap', 'aria-hidden': 'true' });
+    const item = NUMBERED_ITEM.exec(line);
+    if (item) return h('p', { class: 'msgLine msgItem', dir: 'auto' }, h('span', { class: 'msgNum' }, item[1]), h('span', { class: 'msgTxt' }, withLtrRuns(item[2])));
+    return h('p', { class: 'msgLine', dir: 'auto' }, withLtrRuns(line));
+  }));
+}
 function renderChat() {
   const box = $('thread'); if (!box) return;
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
@@ -3031,15 +3093,19 @@ function renderChat() {
       olderBusy ? t('loadingEarlier') : t('loadEarlier')));
   if(S.chat && S.chat.interpreter) kids.push(h('p',{class:'chatMode hint'},
     S.chat.interpreter==='model-via-worker'?t('aiMode'):t('guidedMode')));
-  if (!msgs.length) kids.push(h('div', { class: 'welcomeChat' }, welcomeGreeting(), h('h2', {}, t('chatHelloTitle')), h('p', {}, t('chatHello')),
-    welcomeRunningBuild(),
-    S.chat && S.chat.unavailable ? h('p', { class: 'msg' }, S.chat.unavailable) : null,
-    S.chat && S.chat.retry ? h('button', { type: 'button', class: 'secondary', onclick: restoreConversation }, t('tryAgain')) : null,
-    h('div', { class:'workspaceExamples' }, t('workspaceExamples').map(([label, prompt]) =>
-      h('button', { type:'button', class:'secondary', onclick:() => {
-        $('chatInput').value = prompt; autoGrow(); $('chatInput').focus();
-      } }, label))),
-    h('p', { class: 'hint welcomeScope', dir: 'auto' }, t('scope'))));
+  const welcome = !msgs.length;
+  $('chatForm').classList.toggle('composerHero', welcome);   // the empty conversation: the input is the main thing on the screen
+  if (welcome) {
+    const chips = welcomeChips();
+    kids.push(h('div', { class: 'welcomeChat' }, welcomeBubble(chips),
+      welcomeRunningBuild(),
+      S.chat && S.chat.unavailable ? h('p', { class: 'msg' }, S.chat.unavailable) : null,
+      S.chat && S.chat.retry ? h('button', { type: 'button', class: 'secondary', onclick: restoreConversation }, t('tryAgain')) : null,
+      chips.length ? h('div', { class: 'welcomeChips', role: 'group', 'aria-label': t('welcomeChipsLabel') }, chips.map(c =>
+        h('button', { type: 'button', class: 'secondary chip', 'data-chip': c.id, onclick: () => {
+          $('chatInput').value = c.prompt; autoGrow(); $('chatInput').focus();
+        } }, c.label))) : null));
+  }
   else if (S.chat && S.chat.unavailable) kids.push(h('p', { class: 'msg' }, S.chat.unavailable));
   const lastAssistant = msgs.map(m => m.role).lastIndexOf('assistant');
   // the actions a message carries; the last assistant message also carries the turn's own, as its buttons do
@@ -3048,7 +3114,7 @@ function renderChat() {
   const currentSketch = sketchFps[sketchFps.length - 1];
   msgs.forEach((m, i) => {
     // review F3 (2026-11-22): the speaker, said to screen readers; an aria-label on a plain div is not read
-    const bubble = h('div', { class: `bubble ${m.role}`, dir: 'auto' }, h('span', { class: 'sr' }, `${m.role === 'customer' ? t('you') : t('assistant')}: `), m.content);
+    const bubble = h('div', { class: `bubble ${m.role}`, dir: 'auto' }, h('span', { class: 'sr' }, `${m.role === 'customer' ? t('you') : t('assistant')}: `), messageBody(m.content));
     // the owner's example (2026-11-23): gate 1's spec is shown as the card "זה מה שנבנה" in place of the paragraph;
     // the card carries every part of the message (omni_prod/conversation/spec_card.py), and the message stays the record
     const specAct = i === lastAssistant ? (m.actions && m.actions.length ? m.actions : ((S.chat.turn && S.chat.turn.actions) || []))
@@ -3421,6 +3487,9 @@ function wire() {
   $('projectSelect').addEventListener('change', e => selectProject(e.target.value));
   $('projectMenuBtn').addEventListener('click', openProjectDialog);
   for (const b of [$('textSizeBtn'), $('textSizeBtn2')]) b.addEventListener('click', nextTextSize);
+  $('themePick').addEventListener('change', e => chooseTheme(e.target.value));
+  // opening the settings pushes the menu down and brings them into view (the menu scrolls; the project list keeps its height)
+  $('sbSettings').addEventListener('toggle', () => { if ($('sbSettings').open) $('sbSettings').scrollIntoView({ block: 'end' }); });
   wireWorkspace();
   $('renameBtn').addEventListener('click', () => dialogAction(async () => {
     await api(`/api/v28/projects/${pid()}`, { method: 'PATCH', body: { title: $('renameInput').value.trim() } });
