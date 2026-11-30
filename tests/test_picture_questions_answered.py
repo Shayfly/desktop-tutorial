@@ -38,13 +38,6 @@ CLOTHES = ('אתר לחנות הבגדים שלי "בגדי נועה" עם תמ�
 ITEMS_QUESTION = 'לאילו פריטים לשים תמונה? כתבו את רשימת הפריטים, מופרדת בפסיקים.'
 
 
-def asked_alone(replies):
-    """The replies that ask the items question on its own. Since 2026-11-30 (the owner: everything the build waits for is in
-    ONE numbered message) the same line may also stand inside the numbered list while other questions are open; that is
-    not one of the (at most two) times it is asked alone."""
-    return [r for r in replies if ITEMS_QUESTION in r and 'כמה דברים' not in r]
-
-
 def compile_brief(brief):
     """The compile gate 2 runs on the saved brief (investor_app._brief_prompt)."""
     return ProductArchitect().compile((brief.prompt + '\n' + d.requirements_text(brief))[:12000],
@@ -70,11 +63,19 @@ class Conversation:
             if any(a['type'] == 'approve_spec' for a in t.actions):
                 break
             asked = list(getattr(t, 'asked_in_words', None) or [])
-            if (t.interpretation or {}).get('contract_asked') in d.PICTURE_QUESTIONS:
+            meta = t.interpretation or {}
+            # since 2026-11-30 the question may also stand as one line of the numbered message; it counts as an ask
+            # either way, and a list is answered by the line's number ("2 ...")
+            shown = meta.get('contract_asked')
+            if shown in d.PICTURE_QUESTIONS:
                 self.picture_asks += 1
                 if not queue:                      # asked and nothing left to answer: the caller goes on from here
                     break
-                t = self.say(queue.pop(0))
+                reply = queue.pop(0)
+                if len(asked) > 1:                 # every line is answered, by its number: the others as the customer would
+                    reply = ' '.join(f'{n} {reply if q == shown else R.TYPED.get(q, "תחליטו אתם על השאר")}'
+                                     for n, q in enumerate(asked, 1))
+                t = self.say(reply)
             else:
                 t = self.say(R.TYPED.get(asked[0], 'תחליטו אתם על השאר') if asked else 'תחליטו אתם על השאר')
         self.last = t
@@ -116,9 +117,9 @@ class OnTheRealPath(unittest.TestCase):
         # review B1: two replies that are not an answer (a question, a dot) -- asked once more, then the default
         c = Conversation(RESTAURANT, ['מה אתם ממליצים?', '.'])
         self.assertEqual(c.picture_asks, 2, c.replies)
-        self.assertEqual(len(asked_alone(c.replies)), 2)
+        self.assertEqual(sum(ITEMS_QUESTION in r for r in c.replies), 2)
         # the second ask says it was not read, and what happens without an answer (never "nothing new")
-        second = asked_alone(c.replies)[1]
+        second = [r for r in c.replies if ITEMS_QUESTION in r][1]
         self.assertIn('לא הצלחתי לקרוא מההודעה רשימת פריטים', second)
         self.assertIsNotNone(c.summary, c.replies)
         self.assertIn('לא קיבלנו רשימת פריטים, ולכן לא תיווצר תמונה לכל פריט. הפריטים יוצגו כטקסט.', c.summary)
@@ -157,7 +158,7 @@ class AnUnrelatedReplyIsNotTheAnswer(unittest.TestCase):
                 self.assertEqual(c.picture_asks, 2, c.replies)
                 self.assertIsNone(c.brief.assets.get('pictures'))
                 self.assertEqual(item_subjects(compile_brief(c.brief)), [])
-                second = asked_alone(c.replies)[1]
+                second = [r for r in c.replies if ITEMS_QUESTION in r][1]
                 self.assertIn('לא הצלחתי לקרוא מההודעה רשימת פריטים', second)
 
     def test_i_dont_know_takes_the_stated_default_at_once(self):

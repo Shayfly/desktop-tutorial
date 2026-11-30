@@ -170,22 +170,6 @@ DECIDING: dict[str, tuple[tuple[str, str], ...]] = {
     # Production 2026-11-19 (the owner's law-firm site): "כן, 03-5551234 נכון. לא לשמור פרטים" and "כן, אתר תוכן
     # בלבד ... בלי לשמור כלום" were not read -- "כן" confirmed the phone, "לא/בלי לשמור" answered this question --
     # and the agent asked the same question a third time. A negated "store" decides on its own.
-    # The owner, 2026-11-30 (his real answer: "האתר פתוח לכולם לצפייה, בלי התחברות. הפניות מהטופס נשמרות במערכת ורק אני
-    # רואה אותן. זו תשובה סופית."): the question was asked four times because only three fixed phrases could answer it.
-    # Who may see what visitors leave is answered in the customer's own words: "only I see them" while the public only
-    # fills a form is "add_login" (the manager signs in, the visitors fill a form); "an internal tool / only us" is
-    # "internal_link"; "do not keep personal details" is "no_personal".
-    # "only I see them" with NO sign-in said in the same answer is what the platform can do (a private link, no sign-in),
-    # so it is "internal_link"; the customer who wants a password for themselves says so and gets "add_login"
-    'access_scope': (('add_login', r'(?s)^(?!.*(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות)(?:.*?)(?:'
-                                   r'ורק אני (?:רואה|רואים|יכול|יראה|אראה|אקבל)|רק אני (?:רואה|רואים|יכול לראות|יראה|אראה|אקבל)'
-                                   r'|רק (?:המנהל|בעל העסק|הבעלים|אני והצוות) (?:רואה|רואים|יכול|יראה|יראו|מקבל)'
-                                   r'|(?:ממלאים|ימלאו|מילוי) טופס|(?:הפניות|ההודעות|הלידים) (?:מהטופס|מגיעות|נשמרות))'),
-                     ('internal_link', r'כלי פנימי|רק אנחנו|רק אנו|רק (?:העובדים|הצוות)|(?:לשימוש|שימוש) פנימי'
-                                       ),
-                     ('internal_link', r'(?s)^(?=.*(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות)(?=.*(?:ורק אני|רק אני) (?:רואה|רואים|יכול|יראה|אראה|אקבל))'),
-                     ('no_personal', r'(?:לא|בלי|אל)\s+(?:ל|ת|י)?(?:שמור|שומר|שומרים|נשמר|נשמרים|ישמרו|יישמרו|נשמור|תשמרו)\s+(?:שום\s+)?(?:פרטים|מידע|כלום)'
-                                     r'|בלי פרטים אישיים|שלא (?:ישמרו|יישמרו|נשמר)')),
     'personal_data': (('no', r'רק (?:הטלפון|הכתובת|פרטי העסק)|(?:לא|בלי|אל)\s+(?:ל|ת|י)?(?:שמור|שומר|שומרים|נשמר|נשמרים|שמרו|ישמרו|תשמרו)'
                              r'|שלא (?:נשמר|נשמרים|ישמרו|יישמרו|נשמור)'),),
 }
@@ -218,6 +202,43 @@ def _about_another_topic(question_id: str, t: str) -> bool:
     return any(re.search(TOPICS[o], t, re.I) for o in OTHER_TOPICS.get(question_id, ()))
 
 
+# Who may see what the visitors leave -- read from the customer's own words (the owner, 2026-11-30: "האתר פתוח לכולם
+# לצפייה, בלי התחברות. הפניות מהטופס נשמרות במערכת ורק אני רואה אותן" = a PUBLIC site with no visitor sign-in, the form's
+# inquiries seen by him alone). That is `add_login` ("a sign-in for the manager, the public only fills a form"), not
+# `internal_link` ("an internal tool, only we get the link"). A sensitive answer is decided only by a CLEAN phrase: when the
+# words contradict themselves (a password for me, and no password) or negate the very thing, nothing is decided and the
+# question is asked again (review of #615).
+_OWNER_SEES = (r'(?:ורק|רק) (?:אני|המנהל|בעל העסק|הבעלים|אנחנו) (?:רואה|רואים|יכול|יכולים|יראה|יראו|אראה|אקבל|מקבל|מקבלים)')
+_VISITORS_NO_LOGIN = r'(?:בלי|ללא|אין)\s+(?:צורך\s+ב)?התחברות'
+_NO_PASSWORD = r'(?:בלי|ללא|אין|לא צריך|לא צריכים)\s+(?:צורך\s+ב)?(?:סיסמה|סיסמא|סיסמאות|כניסה)'
+_OWNER_SIGNS_IN = (r'(?:אני|אנחנו) נכנס(?:ים)?(?: עם סיסמה)?|(?:עם|אחרי|דרך)\s+(?:כניסה\s+)?(?:עם\s+)?סיסמה'
+                   r'|(?:התחברות|כניסה) למנהל')
+_FORM_ONLY = r'(?:ממלאים|ימלאו|מילוי) טופס|(?:הפניות|ההודעות|הלידים) (?:מהטופס|מגיעות|נשמרות)'
+_INTERNAL = r'כלי פנימי|רק אנחנו|רק אנו|רק (?:העובדים|הצוות)|(?:לשימוש|שימוש) פנימי'
+_NO_PERSONAL = (r'(?:לא|בלי|אל)\s+(?:ל|ת|י)?(?:שמור|שומר|שומרים|נשמר|נשמרים|ישמרו|יישמרו|נשמור|תשמרו)\s+(?:שום\s+)?'
+                r'(?:פרטים|מידע|כלום)|בלי פרטים אישיים|שלא (?:ישמרו|יישמרו|נשמר)')
+
+
+def access_scope_choice(text: str) -> str | None:
+    """'add_login' | 'internal_link' | 'no_personal' | None. None for anything that is not one clean answer."""
+    t = (text or '').lower()
+    has = lambda rx: bool(re.search(rx, t))
+    owner, form, signs_in = has(_OWNER_SEES), has(_FORM_ONLY), has(_OWNER_SIGNS_IN)
+    no_login, no_pass, internal, no_personal = (has(_VISITORS_NO_LOGIN), has(_NO_PASSWORD), has(_INTERNAL),
+                                                has(_NO_PERSONAL))
+    if no_pass and (owner or form or signs_in or internal):
+        return None                                  # "no password" with "I sign in" / "only I see": it contradicts itself
+    if no_personal:
+        return 'no_personal' if not (owner or form or signs_in or internal) else None
+    if internal:
+        return 'internal_link' if not (owner or form or signs_in) else None
+    if (owner or form) and (no_login or signs_in or form and owner):
+        return 'add_login'                           # the public fills a form, the manager alone sees what arrives
+    if signs_in and (form or owner):
+        return 'add_login'
+    return None
+
+
 def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
     """The option a typed message names for this question, or None (none named, or two different ones).
     `bare` False: a plain "כן" / "לא" is not an answer to this question (it belongs to the first question asked, or to
@@ -226,6 +247,8 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
     t = (text or '').strip().lower()
     if not words or not t:
         return None
+    if question.id == 'access_scope':
+        return access_scope_choice(t)
     deciding = [value for value, rx in DECIDING.get(question.id, ()) if re.search(rx, t, re.I)]
     if len(set(deciding)) == 1:
         return deciding[0]
@@ -287,6 +310,8 @@ def read_answers(questions, text: str) -> dict[str, str]:
         n = re.fullmatch(r'\s*\(?([1-9])\)?\s*[.):]?\s*', text or '')      # "2": the option the question itself numbered
         if n and int(n.group(1)) <= len(questions[0].options):
             return {questions[0].id: questions[0].options[int(n.group(1)) - 1].value}
+    if len(questions) >= 2 and re.fullmatch(r'\W*(?:כן|לא|נכון|yes|yep|no|nope)\W*', (text or '').strip(), re.I):
+        return {}      # a bare yes or no to a LIST belongs to no line of it: asking again is safe, guessing is not (review of #615)
     segs = numbered_segments(text, len(questions)) if len(questions) >= 2 else {}
     for i, q in enumerate(questions, 1):
         seg = segs.get(i)

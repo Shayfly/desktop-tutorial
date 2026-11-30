@@ -78,7 +78,7 @@ class Chat(unittest.TestCase):
 
 class TheOwnersConversationReplay(Chat):
     def replay(self):
-        for text in (BRIEF, NO_LOGIN, 'לא', 'כן', 'פרטים אישיים: כן, יישמרו שם וטלפון של מטופלים', ACCESS_FINAL, IMAGES):
+        for text in (BRIEF, NO_LOGIN, 'לא', 'כן', 'פרטים אישיים: כן, יישמרו שם וטלפון של מטופלים', IMAGES, ACCESS_FINAL):
             self.say(text)
 
     def test_a_no_about_the_sign_in_is_not_an_answer_about_personal_details(self):
@@ -99,11 +99,27 @@ class TheOwnersConversationReplay(Chat):
 
     def test_the_access_question_is_answered_once_and_never_returns(self):
         self.replay()
-        self.assertEqual(self.field('access_scope'), ('internal_link', 'answer'))     # "only I see them", no sign-in
+        # his words: a PUBLIC site, no visitor sign-in, the form's inquiries seen by him alone = "a sign-in for the manager,
+        # the public only fills a form" -- never "an internal tool" (review of #615)
+        self.assertEqual(self.field('access_scope'), ('add_login', 'answer'))
+        self.assertEqual(self.field('personal_data'), ('yes', 'answer'))                # the safe default never undid it
         history = [(m.get('interpretation') or {}).get('asked') or [] for m in self.store.messages_for('p')
                    if m.get('role') == 'assistant']
-        last_with_access = max(i for i, a in enumerate(history) if 'access_scope' in a)
-        self.assertLess(last_with_access, len(history) - 2, history)         # not asked again after the answer
+        self.assertEqual(history[-1], [])                                   # the final answer closes it: nothing is asked
+        self.assertEqual(sum('access_scope' in a for a in history), 5, history)   # and it never came back after the answer
+
+    def test_the_safe_default_never_undoes_an_answer_the_customer_gave(self):
+        # review of #615: after three shows the access question took "do not store personal details" -- for a customer who
+        # had just answered "personal details: yes". A list they replied to (even in part) is not an ignored show.
+        for text in (BRIEF, NO_LOGIN, 'לא', 'כן', 'פרטים אישיים: כן, יישמרו שם וטלפון של מטופלים'):
+            t = self.say(text)
+        self.assertEqual(self.field('personal_data'), ('yes', 'answer'))
+        self.assertNotEqual(self.field('access_scope')[1], 'default')
+        self.assertNotIn('ברירת מחדל', t.reply)
+        self.assertIn('access_scope', self.asked())                           # still asked, in words, not decided for them
+        # the same answer given before the third show: the count starts again
+        shown = self.sup._cards_shown('p', 'access_scope')
+        self.assertLess(shown, 4)
 
     def test_a_non_answer_is_asked_again_in_other_words_not_the_same_sentence(self):
         self.say(BRIEF)
@@ -118,7 +134,9 @@ class TheOwnersConversationReplay(Chat):
         self.replay()
         brief = self.briefs.latest('p')
         self.assertEqual([q.id for q in self.sup._contract_open(brief) if q.id in d.PICTURE_QUESTIONS], [])
-        self.assertTrue(any(a['type'] == 'approve_spec' for a in self.turns[-1].actions), self.turns[-1].reply)
+        # the sign-in for the manager is a capability the platform does not offer yet: said honestly, nothing is asked again
+        self.assertNotIn('כמה דברים', self.turns[-1].reply)
+        self.assertEqual(self.asked(), [])
         self.assertIn('6 השירותים', brief.brief.assets['pictures']['image_items']['answer'])
 
     def test_every_open_question_that_blocks_the_build_is_in_one_numbered_message(self):
@@ -157,15 +175,28 @@ class FreeFormAnswersToTheList(Chat):
 
     def test_a_bare_yes_belongs_to_one_question_only(self):
         qs = [d.BY_ID['login'], d.BY_ID['personal_data']]
-        self.assertEqual(A.read_answers(qs, 'לא'), {'login': 'none'})
+        self.assertEqual(A.read_answers(qs, 'לא'), {})                       # a bare no to a LIST belongs to no line
+        self.assertEqual(A.read_answers(qs, 'כן'), {})
+        self.assertEqual(A.read_answers(qs, 'לא אני משנה את האתר דרך כאן בעתיד'), {'login': 'none'})   # a sentence is read
+        self.assertEqual(A.read_answers([d.BY_ID['personal_data']], 'לא'), {'personal_data': 'no'})   # the only open question
 
     def test_an_answer_inside_a_sentence_counts(self):
         self.assertIsNone(A.typed_choice(d.BY_ID['personal_data'], NO_LOGIN))
         self.assertEqual(A.typed_choice(d.BY_ID['login'], NO_LOGIN), 'none')
-        self.assertEqual(A.typed_choice(d.BY_ID['access_scope'], ACCESS_FINAL), 'internal_link')
+        self.assertEqual(A.typed_choice(d.BY_ID['access_scope'], ACCESS_FINAL), 'add_login')
         self.assertEqual(A.typed_choice(d.BY_ID['access_scope'], 'אני נכנס עם סיסמה והמבקרים רק ממלאים טופס'), 'add_login')
         self.assertEqual(A.typed_choice(d.BY_ID['access_scope'], 'לא לשמור פרטים בכלל'), 'no_personal')
-        self.assertEqual(A.labelled_answers(ACCESS_FINAL), {'access_scope': 'internal_link'})
+        self.assertEqual(A.labelled_answers(ACCESS_FINAL), {'access_scope': 'add_login'})
+
+    def test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again(self):
+        q = d.BY_ID['access_scope']
+        for text in ('בלי סיסמה, רק אני רואה', 'לא צריך סיסמה, והפניות מהטופס רק אני רואה', 'לא צריך סיסמה',
+                     'כלי פנימי ורק אני רואה אחרי כניסה עם סיסמה'):
+            with self.subTest(text):
+                self.assertIsNone(A.typed_choice(q, text))
+        # a password for HIM is a password for him, whatever the visitors need
+        self.assertEqual(A.typed_choice(q, 'בלי התחברות לגולשים, ורק אני רואה אחרי כניסה עם סיסמה'), 'add_login')
+        self.assertEqual(A.typed_choice(q, 'כלי פנימי, רק אנחנו'), 'internal_link')
 
 
 class OneYesOrNoClosesACheck(Chat):

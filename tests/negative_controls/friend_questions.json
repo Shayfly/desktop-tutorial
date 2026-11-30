@@ -24,19 +24,21 @@
   },
   {
    "id": "NC2",
-   "what": "who may see what visitors leave can be answered only by three fixed phrases again",
+   "what": "who may see what visitors leave cannot be answered in the customer's own words again",
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "deciding = [value for value, rx in DECIDING.get(question.id, ()) if re.search(rx, t, re.I)]",
-     "new": "deciding = [value for value, rx in DECIDING.get(question.id, ()) if question.id != 'access_scope' and re.search(rx, t, re.I)]"
+     "old": "    if question.id == 'access_scope':\n        return access_scope_choice(t)",
+     "new": "    if question.id == 'access_scope':\n        return None"
     }
    ],
    "targets": [
     "tests/test_friend_questions.py"
    ],
    "expect_failed": [
+    "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again",
     "test_an_answer_inside_a_sentence_counts",
+    "test_numbered_answers_close_both_lines_of_the_list",
     "test_the_access_question_is_answered_once_and_never_returns",
     "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show"
    ]
@@ -146,7 +148,8 @@
     "test_a_restatement_never_reopens_an_answer",
     "test_the_access_question_is_answered_once_and_never_returns",
     "test_the_check_is_yes_or_no_and_a_yes_closes_it_for_good",
-    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show"
+    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show",
+    "test_the_safe_default_never_undoes_an_answer_the_customer_gave"
    ]
   },
   {
@@ -256,6 +259,130 @@
    ],
    "expect_failed": [
     "test_the_agent_is_told_to_talk_like_a_friend_and_to_ask_in_one_list"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a contradictory or negated phrase (\"בלי סיסמה, רק אני רואה\") decides the access question again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if no_pass and (owner or form or signs_in or internal):\n        return None",
+     "new": "    if False:\n        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the owner's public-site-with-private-inbox answer is read as an internal tool again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "        return 'add_login'                           # the public fills a form, the manager alone sees what arrives",
+     "new": "        return 'internal_link'                       # the public fills a form, the manager alone sees what arrives"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_contradictory_or_negated_phrase_decides_nothing_and_is_asked_again",
+    "test_an_answer_inside_a_sentence_counts",
+    "test_the_access_question_is_answered_once_and_never_returns"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a bare yes or no to a list is given to the first line of it again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if len(questions) >= 2 and re.fullmatch(",
+     "new": "    if False and re.fullmatch("
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_belongs_to_one_question_only"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the safe default can say the opposite of an answer the customer gave",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if q.field in SAFE_DEFAULT and self._default_contradicts(row.brief, q.field):",
+     "new": "        if False and q.field in SAFE_DEFAULT and self._default_contradicts(row.brief, q.field):"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_the_access_question_is_answered_once_and_never_returns",
+    "test_the_safe_default_never_undoes_an_answer_the_customer_gave"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a list the customer replied to counts as an ignored show",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                shown = 0       # the reply before this turn answered something: the earlier shows were not ignored",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_no_reply_repeats_and_no_internal_word_reaches_the_customer",
+    "test_the_safe_default_never_undoes_an_answer_the_customer_gave"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the pictures list answered while another question was asked is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and any(q.id == 'image_items' for q in self._contract_open(SimpleNamespace(brief=brief, revision=0)))):",
+     "new": "and False):"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py"
+   ],
+   "expect_failed": [
+    "test_the_images_answer_in_the_chat_closes_the_question_the_plan_would_show"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a line of the numbered list does not count toward the two asks of the pictures question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "{**(turn.interpretation or {}), 'contract_asked': picture[0].id}",
+     "new": "{**(turn.interpretation or {}), 'contract_listed': picture[0].id}"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_questions_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again",
+    "test_no_answer_is_asked_twice_then_the_stated_default"
    ]
   }
  ]

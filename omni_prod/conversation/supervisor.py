@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import re
+from types import SimpleNamespace
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -1623,6 +1624,9 @@ class ConversationSupervisor:
             turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
         turn.gaps = gaps
+        if message and answers:
+            # the customer answered something this turn (even part of a list): progress, not an unanswered show
+            turn.interpretation = {**(turn.interpretation or {}), 'answered_prev': True}
         known_name = agent.stated_name(d.customer_text(row.brief)) if agent.enabled() and d.is_website(row.brief) else None
         if known_name and interp is not None and (interp.reply or '').strip():
             # a name the customer stated is never asked again, in the model's words either: the sentence that asks it
@@ -1849,9 +1853,8 @@ class ConversationSupervisor:
                     lines.insert(0, words[{'image_items': 'items', 'image_subject': 'subject'}[picture[0].id] + '_again'])
                 turn.reply = '\n'.join(([base] if base else []) + lines)
                 if picture:
-                    # `contract_listed`, not `contract_asked`: the reply is read as its answer, but a line of a list the
-                    # customer is still working through is not one of the (at most 2) times it is asked alone
-                    turn.interpretation = {**(turn.interpretation or {}), 'contract_listed': picture[0].id}
+                    # the reply is read as its answer, and the line counts toward the cap of two asks like any ask
+                    turn.interpretation = {**(turn.interpretation or {}), 'contract_asked': picture[0].id}
                 turn.questions = qs          # recorded as asked by the block below, like any question put in words
         if agent.enabled() and turn.questions:
             # no card: the question is part of the reply, in words; it is still recorded as asked, so the next
@@ -2046,8 +2049,7 @@ class ConversationSupervisor:
             logging.getLogger(__name__).error('CONTRACT_ASKED_UNREAD project=%s', project_id, exc_info=True)
             return None
         last = next((m for m in reversed(prev) if m.get('role') == 'assistant'), None)
-        meta = (last or {}).get('interpretation') or {}
-        return meta.get('contract_asked') or meta.get('contract_listed')
+        return ((last or {}).get('interpretation') or {}).get('contract_asked')
 
     def _times_contract_asked(self, project_id, qid: str) -> int:
         """How many assistant turns asked the contract's question `qid`, within the last 60 messages. A store that
@@ -2072,7 +2074,14 @@ class ConversationSupervisor:
         log = logging.getLogger(__name__)
         qid = self._contract_asked(project_id)
         if qid not in d.PICTURE_QUESTIONS:
-            return
+            # a reply that is plainly the list the plan waits for ("תמונה לכל אחד מאלה: ...") answers it even when the last
+            # turn asked something else -- the customer never has to wait for the question to come round again
+            head, colon, _ = message.partition(':')
+            if not (colon and re.search(r'תמונ|picture|image|photo|صור', head, re.I)
+                    and read_picture_answer(message, 'image_items')[0] == 'answer'
+                    and any(q.id == 'image_items' for q in self._contract_open(SimpleNamespace(brief=brief, revision=0)))):
+                return
+            qid = 'image_items'
         # asked as one line of a numbered list: the customer's part for that line is the answer ("1 ..., 2 ...")
         from ..intake import conversation_agent as agent
         order = self._awaiting_ordered(project_id)
@@ -2201,14 +2210,28 @@ class ConversationSupervisor:
         asked = ((last or {}).get('interpretation') or {}).get('asked') or ()
         return asked[0] if asked else None
 
+    @staticmethod
+    def _default_contradicts(brief, field) -> bool:
+        """The safe default of `field` would say the opposite of an answer the customer gave."""
+        given = brief.fields.get('personal_data') or {}
+        return (field == 'access_scope' and given.get('source') == 'answer' and given.get('value') == 'yes')
+
     def _cards_shown(self, project_id, qid) -> int:
         """How many assistant turns of this conversation already showed this question's card (stored as `asked`)."""
         try:
             prev = self.store.messages_for(project_id, limit=200)
         except Exception:
             return 0
-        return sum(1 for m in prev if m.get('role') == 'assistant'
-                   and qid in ((m.get('interpretation') or {}).get('asked') or ()))
+        shown = 0
+        for m in prev:
+            if m.get('role') != 'assistant':
+                continue
+            meta = m.get('interpretation') or {}
+            if meta.get('answered_prev'):
+                shown = 0       # the reply before this turn answered something: the earlier shows were not ignored
+            if qid in (meta.get('asked') or ()):
+                shown += 1
+        return shown
 
     def _card_limit(self, project_id, account_id, turn, lang, T, request_key):
         """Michael 2026-11-13 (#339): the same unanswered card is shown at most CARD_LIMIT times. Then a privacy-safe
@@ -2234,6 +2257,12 @@ class ConversationSupervisor:
             # and the text says how to answer -- in words or by a button.
             turn.reply = T['image_still'].format(
                 topic=topic, opts=' / '.join(o.he if lang == 'he' else o.en for o in q.options)) if q.options else T['image_still_text']
+            return
+        if q.field in SAFE_DEFAULT and self._default_contradicts(row.brief, q.field):
+            # review of #615: "do not store personal details" is never chosen for a customer who ANSWERED that they are
+            # stored; the question stays asked, in words, with the choices named
+            turn.reply = T['still_in_words'].format(
+                topic=topic, opts=' / '.join(o.he if lang == 'he' else o.en for o in q.options))
             return
         if q.field in SAFE_DEFAULT:
             brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
