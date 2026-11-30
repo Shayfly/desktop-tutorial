@@ -1,0 +1,53 @@
+{
+ "pr": "image-bakeoff-2026-11-30",
+ "sha256": [
+  "tests/test_image_bakeoff.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "The ledger lets a call through that would cross the cap.",
+   "mutations": [
+    {"file": "omni_prod/image_bakeoff.py", "old": "if self.spent + amount > self.cap:", "new": "if False:"}
+   ],
+   "targets": ["tests/test_image_bakeoff.py"],
+   "expect_failed": ["test_ledger_stops_the_call_that_would_cross_the_cap", "test_mid_run_stop_when_a_failure_keeps_its_charge"]
+  },
+  {
+   "id": "NC2",
+   "what": "An unknown model is not refused (it is skipped instead).",
+   "mutations": [
+    {"file": "omni_prod/image_bakeoff.py", "old": "        if slug not in MODELS:\n", "new": "        if False:\n"}
+   ],
+   "targets": ["tests/test_image_bakeoff.py"],
+   "expect_failed": ["test_unknown_model_refused_before_any_call", "test_imagen_is_named_as_not_tested_not_guessed"]
+  },
+  {
+   "id": "NC3",
+   "what": "The cap can be raised above the hard stop.",
+   "mutations": [
+    {"file": "omni_prod/image_bakeoff.py", "old": "if cap <= 0 or cap > HARD_CAP_USD:", "new": "if cap <= 0:"}
+   ],
+   "targets": ["tests/test_image_bakeoff.py"],
+   "expect_failed": ["test_cap_cannot_be_raised_above_the_hard_stop"]
+  },
+  {
+   "id": "NC4",
+   "what": "A failed call is refunded, so failures are not counted in the spend.",
+   "mutations": [
+    {"file": "omni_prod/image_bakeoff.py", "old": "            failed += 1\n", "new": "            failed += 1\n            ledger.spent -= model.price_usd\n"}
+   ],
+   "targets": ["tests/test_image_bakeoff.py"],
+   "expect_failed": ["test_failed_call_stays_charged_and_exit_is_red"]
+  },
+  {
+   "id": "NC5",
+   "what": "The whole-plan price check before the first call is removed.",
+   "mutations": [
+    {"file": "omni_prod/image_bakeoff.py", "old": "    if total > ledger.cap:\n", "new": "    if False:\n"}
+   ],
+   "targets": ["tests/test_image_bakeoff.py"],
+   "expect_failed": ["test_run_stops_mid_run_and_the_next_call_is_never_made"]
+  }
+ ]
+}
