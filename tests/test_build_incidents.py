@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from unittest import mock
 
 from omni_prod import build_incidents as bi
+from tests.fake_modules import fake_modules
 
 SECRETS = ['sk-proj-abcdefghijklmnop1234', 'AIzaSyA1234567890abcdefghijklmnop', 'ghp_abcdefghijklmnopqrstuvwxyz0123',
            'postgres://admin:hunter2pw@db.example.com/prod', 'Authorization: Bearer abc.def.ghi-secret']
@@ -304,6 +305,13 @@ class CustomerTextIsData(unittest.TestCase):
         self.assertEqual(record['issue']['state'], 'opened')
 
 
+def _bi_in_use():
+    """The module `from .build_incidents import ...` in worker_tasks finds (sys.modules), not whatever `bi` was bound to when
+    this file loaded: after a test that dropped it from sys.modules the two differ and a patch on `bi` changes nothing."""
+    import importlib
+    return importlib.import_module('omni_prod.build_incidents')
+
+
 class WorkerEntry(unittest.TestCase):
     """execute_live_build_job on its real code path, with its build step failing: the hook runs once, in `finally`."""
 
@@ -321,12 +329,12 @@ class WorkerEntry(unittest.TestCase):
             if raises:
                 raise RuntimeError('the build died')
 
-        with mock.patch.dict(sys.modules, {'omni_prod.investor_app': stub}), \
+        with fake_modules({'omni_prod.investor_app': stub}), \
                 mock.patch.dict('os.environ', {'OMNI_AGENT_RECORDER': '0', **(env or {})}), \
                 mock.patch.object(worker_tasks, '_run_live_build_job_with_components', build), \
                 mock.patch.object(worker_tasks, '_persist_build_attempts', lambda *a, **k: None), \
-                mock.patch.object(bi, 'PostgresIncidentStore', lambda p: ('store', p)), \
-                mock.patch.object(bi, 'report_failed_build', lambda build_id, store: calls.append((build_id, store))):
+                mock.patch.object(_bi_in_use(), 'PostgresIncidentStore', lambda p: ('store', p)), \
+                mock.patch.object(_bi_in_use(), 'report_failed_build', lambda build_id, store: calls.append((build_id, store))):
             if raises and not stale:
                 with self.assertRaises(RuntimeError):
                     worker_tasks.execute_live_build_job('bld_9')
@@ -357,11 +365,11 @@ class WorkerEntry(unittest.TestCase):
         def hook(*a, **k):
             raise ValueError('OMNI_BUILD_INCIDENTS must be one of off, record, issue, not x')
 
-        with mock.patch.dict(sys.modules, {'omni_prod.investor_app': stub}), \
+        with fake_modules({'omni_prod.investor_app': stub}), \
                 mock.patch.dict('os.environ', {'OMNI_AGENT_RECORDER': '0'}), \
                 mock.patch.object(worker_tasks, '_run_live_build_job_with_components', build), \
                 mock.patch.object(worker_tasks, '_persist_build_attempts', lambda *a, **k: None), \
-                mock.patch.object(bi, 'report_failed_build', hook), \
+                mock.patch.object(_bi_in_use(), 'report_failed_build', hook), \
                 self.assertLogs('omni_prod.worker_tasks', 'ERROR'):
             with self.assertRaisesRegex(RuntimeError, 'the build died'):
                 worker_tasks.execute_live_build_job('bld_9')

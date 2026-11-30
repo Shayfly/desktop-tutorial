@@ -12,6 +12,7 @@ from unittest import mock
 
 from omni_prod import discovery as d
 from omni_prod.intake.families import OUTPUT_TYPE_PREFIX, classify_family
+from tests.fake_modules import fake_modules
 from tests.test_output_profile_router import GAME, SITE
 
 KEYS = ('OMNI_OUTPUT_GAME', 'OMNI_GAME_ART', 'OMNI_GOOGLE_IMAGE_MODEL')
@@ -26,7 +27,7 @@ def env(**kw):
 def no_pool():
     """game_engine_for reads the pool from investor_app; the provider is built from env alone, so a pool-less stand-in module
     keeps this test independent of fastapi."""
-    return mock.patch.dict(sys.modules, {'omni_prod.investor_app': types.SimpleNamespace(_v28_pool=None)})
+    return fake_modules({'omni_prod.investor_app': types.SimpleNamespace(_v28_pool=None)})
 
 
 class FakeJobs:

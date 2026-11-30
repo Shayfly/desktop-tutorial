@@ -28,6 +28,7 @@ from pathlib import Path
 from unittest import mock
 
 from omni_prod import gate_words as G
+from tests.fake_modules import fake_modules
 from omni_prod import rtl_verify as R
 from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.skill_units import gate as GATE
@@ -496,13 +497,13 @@ class TheBrowserTestsAreSkippedNotEmptied(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / 'chrome'
             exe.write_text('x')
-            with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': str(exe)}), mock.patch.dict(sys.modules, {'playwright': None}):
+            with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': str(exe)}), fake_modules({'playwright': None}):
                 self.assertIsNone(_chromium())
 
     def test_the_chromium_found_is_a_file_never_a_directory(self):
         with tempfile.TemporaryDirectory() as d:
             import types
-            with mock.patch.dict(sys.modules, {'playwright': types.ModuleType('playwright')}):
+            with fake_modules({'playwright': types.ModuleType('playwright')}):
                 with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': d}):          # a directory is not a browser
                     self.assertNotEqual(_chromium(), d)
                 exe = Path(d) / 'chrome'
