@@ -806,6 +806,23 @@
     "test_a_bare_yes_or_no_to_two_lines_names_neither",
     "test_a_model_proposal_for_one_of_two_lines_is_said_back_not_set"
    ]
+  },
+  {
+   "id": "NC41",
+   "what": "a conversation test leaves its environment patch on (os.environ changed for every module that runs after it in the same worker)",
+   "mutations": [
+    {
+     "file": "tests/test_friend_questions.py",
+     "old": "        p.start()\n        self.addCleanup(p.stop)\n        self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()\n        self.sup = ConversationSupervisor(briefs=self.briefs, store=self.store, worker_interpreter=self.model())",
+     "new": "        p.start()\n        self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()\n        self.sup = ConversationSupervisor(briefs=self.briefs, store=self.store, worker_interpreter=self.model())"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_questions.py::TheseTestsLeaveNoGlobalStateBehind::test_running_the_conversation_classes_changes_nothing_global"
+   ],
+   "expect_failed": [
+    "test_running_the_conversation_classes_changes_nothing_global"
+   ]
   }
  ]
 }

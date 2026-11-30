@@ -552,6 +552,38 @@ class TheSupervisorWiringEndToEnd(unittest.TestCase):
         self.assertIsNone(self.briefs.latest('p').brief.fields.get('access_scope'))
 
 
+class TheseTestsLeaveNoGlobalStateBehind(unittest.TestCase):
+    """The acceptance run W runs every module in forked workers that each run MANY modules one after another (#606): a test
+    that leaves os.environ, logging, the signal handlers or sys.modules changed breaks whichever module follows it. The
+    conversation classes of this file (the heaviest users of the supervisor) are run in-process and the state compared."""
+
+    def snapshot(self):
+        import logging
+        import signal
+        return {'environ': dict(os.environ), 'disable': logging.root.manager.disable,
+                'root_level': logging.root.level, 'root_handlers': list(logging.root.handlers),
+                'logger_levels': {n: lg.level for n, lg in logging.root.manager.loggerDict.items()
+                                  if n.startswith('omni_prod') and hasattr(lg, 'level')},
+                'signals': {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGINT)},
+                'omni_modules': {k for k in __import__('sys').modules if k.startswith('omni_prod')} - {
+                    k for k in __import__('sys').modules if k.startswith('omni_prod.conversation')}}
+
+    def test_running_the_conversation_classes_changes_nothing_global(self):
+        loader = unittest.defaultTestLoader
+        suite = unittest.TestSuite(loader.loadTestsFromTestCase(c) for c in (
+            TheSupervisorWiringEndToEnd, FailClosedForSensitiveValues, OneYesOrNoClosesACheck))
+        import io
+        before = self.snapshot()
+        result = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(suite)
+        after = self.snapshot()
+        self.assertTrue(result.wasSuccessful(), result.failures + result.errors)
+        for key in before:
+            if key == 'omni_modules':
+                self.assertLessEqual(before[key] - after[key], set(), 'a module dropped from sys.modules')
+            else:
+                self.assertEqual(before[key], after[key], key)
+
+
 class OneYesOrNoClosesACheck(Chat):
     """The customer ANSWERED a question; the model keeps restating the request's old words (no new fact) -- that never
     reopens it. The model quoting the customer's NEW words is asked back once, as a yes/no question that means what it
