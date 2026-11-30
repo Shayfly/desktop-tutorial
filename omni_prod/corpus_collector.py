@@ -1,5 +1,8 @@
 """The collector of the frozen reference corpus (warehouse 120; migration 045; the owner, 2026-11-29: "מאשר לפי ההמלצות
-שלך", with a hard cap of $10 in total).
+שלך", first with a hard cap of $10 in total).
+The owner, 2026-11-30 (chat): "כן עד 5 דולר כל חודש אלא אם כן עברת את התקציב אז תשאל לעוד תקציב" = at most $5 per UTC
+calendar month; when the month's budget is used up the collector stops loudly and says to ask the owner for more budget.
+Nothing raises the cap by itself and nothing continues quietly.
 
 32 categories x 5 Israeli business sites. For each category: Tavily /search per city (basic depth, 1 credit), then each
 candidate's home page is fetched directly (no Tavily credit), checked against the acceptance conditions of migration 045
@@ -9,12 +12,14 @@ corpus/collected/<category>.json, the shape scripts/corpus_insert_sql.py reads.
 
 THE SPEND CAP IS CODE, NOT A PROMISE. Every Tavily call goes through SpendGuard.charge(), which, BEFORE the call:
   1. reads Tavily's own metered usage (GET /usage, free) and takes the credits spent since this run began;
-  2. adds the ledger of earlier runs (corpus/collected/_spend_ledger.json) and this run's own local count, and keeps the
-     LARGER of the metered and the local figure;
+  2. adds the ledger of earlier runs IN THE SAME UTC CALENDAR MONTH (corpus/collected/_spend_ledger.json, one entry per
+     month) and this run's own local count, and keeps the LARGER of the metered and the local figure; a new month starts
+     from the ledger's entry for that month, which is empty, so the budget resets by itself;
   3. adds the worst case of the call about to be made;
   4. raises BudgetExceeded when that sum, at the highest list price per credit, passes the cap. The call is not made.
-A usage reading that fails or has an unknown shape raises too: no metering, no spend. The cap cannot be raised above
-$10 from the command line.
+A usage reading that fails or has an unknown shape raises too: no metering, no spend. A ledger that exists but cannot be
+read, is in the old all-time format (no month to attribute), or has an unknown shape also raises. The cap cannot be
+raised above $5 from the command line.
 
 Dry run is the default: no network, no key read; it prints the plan and its worst-case cost. A paid run needs --run.
 Never writes to the database; the main session inserts with scripts/corpus_insert_sql.py after CLAUDE.md section 5.
@@ -32,7 +37,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from omni_prod.reference_catalog import CATEGORIES
@@ -42,11 +47,11 @@ OUT_DIR = ROOT / 'corpus' / 'collected'
 LEDGER_NAME = '_spend_ledger.json'
 
 TAVILY = 'https://api.tavily.com'
-CAP_USD = 10.0                     # the owner, 2026-11-29: a hard cap of $10 in total
+CAP_USD = 5.0                      # the owner, 2026-11-30: at most $5 per UTC calendar month; more budget only by asking him
 # Tavily's highest list price per credit (pay-as-you-go, $0.008). A plan's credit costs less, so converting at this
 # price can only stop earlier, never later. It is an assumption taken from Tavily's public price list, not a reading.
 USD_PER_CREDIT = 0.008
-MAX_CREDITS = math.floor(CAP_USD / USD_PER_CREDIT)          # 1250
+MAX_CREDITS = math.floor(CAP_USD / USD_PER_CREDIT)          # 625 credits per month
 SEARCH_CREDITS = 1                 # basic depth: 1 credit (advanced is 2 and is never sent)
 MAP_CREDITS = 3                    # worst case of one /map with limit=30 and no instructions: 1 credit per 10 pages
 MAP_LIMIT = 30
@@ -90,7 +95,7 @@ class MeteringError(RuntimeError):
 # ---- the spend guard -----------------------------------------------------------------------------------------------
 class SpendGuard:
     def __init__(self, read_credits, ledger_path: Path | None = None, cap_usd: float = CAP_USD,
-                 usd_per_credit: float = USD_PER_CREDIT):
+                 usd_per_credit: float = USD_PER_CREDIT, now=None):
         if not 0 < cap_usd <= CAP_USD:
             raise ValueError(f'the cap is above 0 and at most ${CAP_USD}: {cap_usd!r}')
         if usd_per_credit < USD_PER_CREDIT:
@@ -98,20 +103,34 @@ class SpendGuard:
         self.cap_credits = math.floor(cap_usd / usd_per_credit)
         self.read_credits = read_credits
         self.ledger_path = ledger_path
-        self.prior = self._load_ledger()
+        when = (now or (lambda: datetime.now(timezone.utc)))()
+        if when.tzinfo is None or when.utcoffset() != timedelta(0):
+            raise ValueError(f'the month is counted in UTC; got {when!r}')
+        self.month = when.strftime('%Y-%m')            # fixed when the run starts: a run over midnight keeps its month
+        self.months = self._load_ledger()
+        self.prior = self.months.get(self.month, 0)
         self.baseline = self._metered()
         self.local = 0
 
-    def _load_ledger(self) -> int:
+    def _load_ledger(self) -> dict:
+        """The ledger's credits per UTC month. No file is a first run (nothing earlier); a file that is there must be whole."""
         if self.ledger_path is None or not self.ledger_path.exists():
-            return 0
+            return {}
         try:
-            total = json.loads(self.ledger_path.read_text(encoding='utf-8'))['credits_total']
+            months = json.loads(self.ledger_path.read_text(encoding='utf-8'))['months']
         except (ValueError, KeyError, TypeError) as exc:
-            raise MeteringError(f'{self.ledger_path} is unreadable ({exc}); not guessing the earlier spend') from exc
-        if isinstance(total, bool) or not isinstance(total, int) or total < 0:
-            raise MeteringError(f'{self.ledger_path}: credits_total must be a whole number, got {total!r}')
-        return total
+            raise MeteringError(f'{self.ledger_path} is unreadable or has no per-month spend ({exc}); '
+                                'not guessing the earlier spend') from exc
+        if not isinstance(months, dict):
+            raise MeteringError(f'{self.ledger_path}: months must be an object, got {type(months).__name__}')
+        out = {}
+        for key, entry in months.items():
+            credits = entry.get('credits') if isinstance(entry, dict) else None
+            if not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', str(key)) or isinstance(credits, bool) \
+                    or not isinstance(credits, int) or credits < 0:
+                raise MeteringError(f'{self.ledger_path}: bad month entry {key!r}: {entry!r}')
+            out[key] = credits
+        return out
 
     def _metered(self) -> int:
         try:
@@ -123,7 +142,7 @@ class SpendGuard:
         return value
 
     def spent(self) -> int:
-        """Credits of this collection so far: earlier runs plus the larger of Tavily's meter and our own count."""
+        """Credits of this UTC month so far: earlier runs of the month plus the larger of Tavily's meter and our own count."""
         return self.prior + max(self._metered() - self.baseline, self.local)
 
     def charge(self, worst_case: int) -> None:
@@ -131,8 +150,10 @@ class SpendGuard:
         spent = self.spent()
         if (spent + worst_case) > self.cap_credits:
             raise BudgetExceeded(
-                f'stopping before the call: {spent} credits spent (${spent * USD_PER_CREDIT:.2f}) + worst case '
-                f'{worst_case} > cap {self.cap_credits} credits (${CAP_USD:.2f})')
+                f'stopping before the call: {spent} credits spent in {self.month} (${spent * USD_PER_CREDIT:.2f}) + worst '
+                f'case {worst_case} > the monthly cap {self.cap_credits} credits (${self.cap_credits * USD_PER_CREDIT:.2f}). '
+                f'The month\'s budget is used up: ask the owner for more budget. It is not raised automatically; '
+                f'otherwise run again in the next UTC month')
         self.local += worst_case          # reserved until the response says what it really cost (settle)
 
     def settle(self, reserved: int, actual: int | None) -> None:
@@ -144,10 +165,12 @@ class SpendGuard:
         if self.ledger_path is None:
             return
         total = self.spent()
+        months = {k: {'credits': v} for k, v in self.months.items()}
+        months[self.month] = {'credits': total, 'usd_at_list_price': round(total * USD_PER_CREDIT, 4)}
         self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
         self.ledger_path.write_text(json.dumps({
-            'credits_total': total, 'usd_at_list_price': round(total * USD_PER_CREDIT, 4),
-            'cap_usd': CAP_USD, 'updated_at': _now()}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+            'months': dict(sorted(months.items())), 'cap_usd_per_month': CAP_USD, 'updated_at': _now()},
+            ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
 
 
 def _now() -> str:
@@ -327,14 +350,15 @@ def plan(slugs=None, out_dir: Path = OUT_DIR) -> dict:
     worst = len(todo) * (len(CITIES) * SEARCH_CREDITS + MAX_MAPS_PER_CATEGORY * MAP_CREDITS)
     return {'categories_to_collect': todo, 'already_collected': [s for s in CATEGORIES if s not in todo],
             'worst_case_credits': worst, 'worst_case_usd': round(worst * USD_PER_CREDIT, 2),
-            'cap_usd': CAP_USD, 'cap_credits': MAX_CREDITS}
+            'cap_usd_per_month': CAP_USD, 'cap_credits_per_month': MAX_CREDITS,
+            'months_needed_worst_case': math.ceil(worst / MAX_CREDITS)}
 
 
 def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = OUT_DIR, stdout=sys.stdout) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--run', action='store_true', help='make paid Tavily calls (default: dry run, no network)')
     ap.add_argument('--category', action='append', help='collect only this slug (repeatable); default all 32')
-    ap.add_argument('--cap-usd', type=float, default=CAP_USD, help=f'at most {CAP_USD}')
+    ap.add_argument('--cap-usd', type=float, default=CAP_USD, help=f'per UTC month, at most {CAP_USD}')
     args = ap.parse_args(argv)
     for s in args.category or []:
         if s not in CATEGORIES:
@@ -373,7 +397,7 @@ def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = 
         print(f"{slug}: accepted {len(result['accepted'])}/{PER_CATEGORY}"
               + (' SHORT (fewer than 5; not padded)' if short else ''), file=stdout)
     guard.save_ledger()
-    print(f'spent {guard.spent()} credits = ${guard.spent() * USD_PER_CREDIT:.2f} at list price, cap ${CAP_USD:.2f}',
+    print(f'spent {guard.spent()} credits = ${guard.spent() * USD_PER_CREDIT:.2f} at list price, cap ${CAP_USD:.2f} per UTC month ({guard.month})',
           file=stdout)
     return code
 

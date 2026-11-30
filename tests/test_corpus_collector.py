@@ -1,4 +1,4 @@
-"""Warehouse 120 (owner 2026-11-29: the frozen corpus, a hard cap of $10): the collector's spend cap is code.
+"""Warehouse 120 (owner 2026-11-29: the frozen corpus; 2026-11-30: at most $5 per UTC calendar month): the collector's spend cap is code.
 The Tavily class is the REAL one, driven through an injected opener (the HTTP seam); nothing here reaches the network."""
 import importlib.util
 import io
@@ -6,6 +6,7 @@ import json
 import tempfile
 import unittest
 import urllib.error
+from datetime import datetime, timezone
 from pathlib import Path
 
 from omni_prod import corpus_collector as C
@@ -59,8 +60,9 @@ def tavily_with(fake, cap=C.CAP_USD, ledger=None):
 
 
 class TheCap(unittest.TestCase):
-    def test_the_cap_in_credits_is_ten_dollars_at_the_list_price(self):
-        self.assertEqual(C.MAX_CREDITS, 1250)
+    def test_the_cap_is_five_dollars_per_month_at_the_list_price(self):
+        self.assertEqual(C.CAP_USD, 5.0)
+        self.assertEqual(C.MAX_CREDITS, 625)
         self.assertLessEqual(C.MAX_CREDITS * C.USD_PER_CREDIT, C.CAP_USD)
 
     def test_a_call_that_would_pass_the_cap_is_never_sent(self):
@@ -102,7 +104,7 @@ class TheCap(unittest.TestCase):
     def test_earlier_runs_count_from_the_ledger(self):
         with tempfile.TemporaryDirectory() as d:
             led = Path(d) / C.LEDGER_NAME
-            led.write_text(json.dumps({'credits_total': 1249}))
+            led.write_text(json.dumps({'months': {C.SpendGuard(lambda: 0).month: {'credits': 624}}}))
             t = tavily_with(FakeHttp(), ledger=led)
             with self.assertRaises(C.BudgetExceeded):
                 t.map_urls('https://a.co.il')
@@ -112,19 +114,96 @@ class TheCap(unittest.TestCase):
 
     def test_the_cap_cannot_be_raised_and_the_price_cannot_be_lowered(self):
         with self.assertRaises(ValueError):
-            C.SpendGuard(lambda: 0, None, 10.01)
+            C.SpendGuard(lambda: 0, None, 5.01)
         with self.assertRaises(ValueError):
-            C.SpendGuard(lambda: 0, None, 10, usd_per_credit=0.004)
+            C.SpendGuard(lambda: 0, None, 5, usd_per_credit=0.004)
 
     def test_a_paid_call_without_a_guard_is_refused(self):
         t = C.Tavily('k', opener=opener_of(FakeHttp()))
         with self.assertRaises(C.MeteringError):
             t.search('q')
 
-    def test_the_whole_plan_fits_under_the_cap_in_the_worst_case(self):
+    def test_the_plan_says_how_many_months_the_worst_case_needs(self):
         p = C.plan(out_dir=Path(tempfile.mkdtemp()))
         self.assertEqual(len(p['categories_to_collect']), 32)
-        self.assertLessEqual(p['worst_case_usd'], C.CAP_USD)
+        self.assertEqual(p['cap_usd_per_month'], 5.0)
+        self.assertEqual(p['months_needed_worst_case'], -(-p['worst_case_credits'] // C.MAX_CREDITS))
+        self.assertGreater(p['months_needed_worst_case'], 1, 'the worst case does not fit one month, and the plan says so')
+
+
+def at(year, month, day=15, hour=12):
+    return lambda: datetime(year, month, day, hour, tzinfo=timezone.utc)
+
+
+class TheMonthlyBudget(unittest.TestCase):
+    """The owner, 2026-11-30: "כן עד 5 דולר כל חודש אלא אם כן עברת את התקציב אז תשאל לעוד תקציב"."""
+
+    def ledger(self, d, months):
+        led = Path(d) / C.LEDGER_NAME
+        led.write_text(json.dumps({'months': {k: {'credits': v} for k, v in months.items()}}))
+        return led
+
+    def test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = self.ledger(d, {'2026-11': 620})
+            g = C.SpendGuard(lambda: 0, led, now=at(2026, 11, 30, 23))
+            g.charge(5)                                   # 625: exactly the cap, allowed
+            with self.assertRaises(C.BudgetExceeded) as cm:
+                g.charge(1)
+        msg = str(cm.exception)
+        self.assertIn('ask the owner for more budget', msg)
+        self.assertIn('not raised automatically', msg)
+        self.assertIn('2026-11', msg)
+
+    def test_a_new_month_starts_from_zero_and_keeps_the_old_months_in_the_ledger(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = self.ledger(d, {'2026-11': 625})
+            with self.assertRaises(C.BudgetExceeded):
+                C.SpendGuard(lambda: 0, led, now=at(2026, 11, 30, 23)).charge(1)
+            g = C.SpendGuard(lambda: 0, led, now=at(2026, 12, 1, 0))
+            g.charge(625)                                 # the whole new month is available
+            with self.assertRaises(C.BudgetExceeded):
+                g.charge(1)
+            g.save_ledger()
+            saved = json.loads(led.read_text())['months']
+        self.assertEqual(saved['2026-11']['credits'], 625)
+        self.assertEqual(saved['2026-12']['credits'], 625)
+
+    def test_the_months_are_utc_not_local(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = self.ledger(d, {'2026-11': 625})
+            late = datetime(2026, 11, 30, 23, 30, tzinfo=timezone.utc)
+            self.assertEqual(C.SpendGuard(lambda: 0, led, now=lambda: late).month, '2026-11')
+            with self.assertRaises(ValueError):
+                C.SpendGuard(lambda: 0, led, now=lambda: datetime(2026, 12, 1, 1))     # a naive time is refused
+
+    def test_spend_data_that_is_missing_or_unknown_fails_closed(self):
+        bad = ['{"credits_total": 3}',                                   # the old all-time format: no month to attribute
+               '{"months": []}', '{"months": {"2026-11": 5}}', '{"months": {"2026-11": {"credits": -1}}}',
+               '{"months": {"2026-11": {"credits": true}}}', '{"months": {"2026-13": {"credits": 1}}}',
+               '{"months": {"November": {"credits": 1}}}', '{"months": {"2026-11": {}}}', '[]', '']
+        with tempfile.TemporaryDirectory() as d:
+            led = Path(d) / C.LEDGER_NAME
+            for text in bad:
+                led.write_text(text)
+                with self.assertRaises(C.MeteringError, msg=text):
+                    C.SpendGuard(lambda: 0, led, now=at(2026, 11))
+        with self.assertRaises(C.MeteringError):                          # no meter reading: no spend either
+            C.SpendGuard(lambda: 'many', None, now=at(2026, 11))
+
+    def test_a_run_over_the_monthly_cap_stops_loudly_with_the_ask_and_exit_3(self):
+        fake = FakeHttp(results=[{'url': 'https://a.co.il/x'}])
+        t = C.Tavily('k', opener=opener_of(fake))
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d:
+            month = C.SpendGuard(lambda: 0).month
+            self.ledger(d, {month: 625})
+            code = C.run(['--run', '--category', 'bakeries'], tavily=t, fetch=lambda u: (GOOD, {}, 0.4),
+                         out_dir=Path(d), stdout=out)
+        self.assertEqual(code, 3)
+        self.assertIn('STOP (budget)', out.getvalue())
+        self.assertIn('ask the owner for more budget', out.getvalue())
+        self.assertEqual([c for c in fake.calls if c[1] != '/usage'], [], 'no paid call after the budget is used up')
 
 
 class TheRun(unittest.TestCase):
@@ -154,7 +233,8 @@ class TheRun(unittest.TestCase):
             ledger = json.loads((Path(d) / C.LEDGER_NAME).read_text())
         self.assertEqual(code, 3, out.getvalue())
         self.assertIn('STOP (budget)', out.getvalue())
-        self.assertLessEqual(ledger['credits_total'], 10)     # cap 0.08 = 10 credits
+        month = C.SpendGuard(lambda: 0).month
+        self.assertLessEqual(ledger['months'][month]['credits'], 10)     # cap 0.08 = 10 credits
         self.assertLessEqual(fake.credits, 10)
 
     def test_a_full_category_writes_what_the_insert_script_reads(self):
