@@ -599,20 +599,44 @@ _PRIVACY_ROW = {'he': ('מידע מהמבקרים', 'האתר לא שומר שו
                 'ar': ('بيانات الزوار', 'الموقع لا يحفظ أي معلومات من الزوار', False)}
 
 
-_DECLINE_RX = re.compile(r'(?<![א-ת])(?:בלי|ללא|בלעדי(?:ו|ה|הם)|תוותרו?|וותרו?|תורידו?|לא צריך|אין צורך|לא חייב)(?![א-ת])|'
-                         r'\b(?:without|skip|drop|remove|no need)\b', re.I)
+# A chat answer to "how do we go on?" (the owner, 2026-11-30: the chat is the editor). It counts only when the gate's
+# question was the last thing asked, and only in two shapes: a short whole reply that declines ("בלי זה", "תבנו בלי, ונוסיף
+# אחר כך"), or a decline that NAMES an item the gate listed ("בלי המפה") -- and then only that item. A negation ("אל תבנו
+# בלי המפה"), a cue followed by something else ("בלי קשר", "בלי כחול"), or anything long or a question is the customer
+# talking about their site, not an answer.
+_CUE = (r'(?:בלי|ללא|בלעדי(?:ו|ה)|תוותרו על|תוותר על|וותרו על|ויתרו על|תורידו את|תוריד את|לא צריך(?: את)?|אין צורך ב|'
+        r'לא חייבים|without|skip|drop|remove|no need for)')
+_TAIL = r'(?:\s*(?:[,.!;]|$)|\s+(?:אבל|רק|ו(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|but\b|and\b|now\b|thanks\b))'
+_FOLLOW = (r'(?:ו?(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|תבנו|תבנה|בנו|תתחילו|נמשיך|תמשיכו|'
+           r'and\b|now\b|thanks\b|later\b|please\b|go on\b|continue\b|build\b)')
+_WHOLE = re.compile(r'(?:(?:כן|ok|okay|yes)[,.! ]+)?(?:(?:תבנו|תבנה|בנו|תתחילו|תמשיכו|go|build)\s+)?' + _CUE +
+                    r'(?:\s+(?:זה|זאת|אותו|אותה|הכל|it|that))?\s*(?:[,.!]\s*)?(?:' + _FOLLOW + r'.*)?[.!]*\s*', re.I)
+_NEGATED = re.compile(r'(?:אל|לא|don\'t|do not|never)\s+(?:\S+\s+){0,2}$', re.I)
 _LATER_RX = re.compile(r'אחר כך|אחר-כך|בנפרד|מאוחר יותר|\blater\b|\bseparately\b', re.I)
 
 
-def _declines_unbuildable(row, message: str) -> bool:
-    """True when the gate waits on an excludable unbuildable item the customer has not decided on, and this short message
-    declines it ("בלי זה"): it needs no edit of the request."""
+def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str], bool]:
+    """(items, later) the customer declined in this chat message; ([], False) when it is not such an answer."""
     from .. import build_readiness as R
     from .. import discovery as d
-    pending = [k for k in d.unpriced_keys(row.brief) if R.excludable(k)]
-    if not pending or d.customer_exclusions(row.brief) or len(message) > 90 or '?' in message:
-        return False
-    return bool(_DECLINE_RX.search(message))
+    pending = d.pending_unavailable(row.brief)
+    text = (message or '').strip()
+    if not asked_unavailable or not pending or not text or len(text) > 120 or '?' in text or '؟' in text:
+        return [], False
+    later = bool(_LATER_RX.search(text))
+    if _WHOLE.fullmatch(text):
+        return pending, later
+    named = []
+    for key in pending:
+        words = d._DECLINED_WORDS.get(key) or '|'.join(re.escape(R.display_name(key, lang)) for lang in ('he', 'en'))
+        rx = re.compile(r'(?<![א-ת\w])' + _CUE + r'\s+(?:את\s+|על\s+|the\s+)?(?:' + words + r')(?=' + _TAIL + r')', re.I)
+        for m in rx.finditer(text):
+            if not _NEGATED.search(text[:m.start()]):
+                named.append(key)
+                break
+    if any(k.startswith('target.game.') for k in named):    # the 3D parts exist only for the game that was declined
+        named += [k for k in pending if k.startswith(('media.3d.', 'media.texture.')) and k not in named]
+    return named, later
 
 
 class ConversationSupervisor:
@@ -674,14 +698,16 @@ class ConversationSupervisor:
             # a noun of either gender: no "זמין/זמינה" to agree with it (the owner, 2026-11-30: "הקראה קולית ... זמין")
             # the owner, 2026-11-30: at the FIRST mention, one line -- what cannot be built, why, and the way on (the two
             # buttons start the build now); the customer never has to ask for it
-            return [(f'{names}: עדיין אי אפשר לבנות אצלנו, כי זה חלק שעוד לא קיים במערכת. אפשר להתחיל עכשיו בלעדיו '
-                     'ולהוסיף אותו בנפרד אחר כך. מה מעדיפים?') if he else
-                    (f'{names}: we cannot build this yet, because that part does not exist in our system. We can start now without it '
-                     'and add it separately later. Which do you prefer?')]
+            return [(f'{names}: עדיין אי אפשר לבנות אצלנו, כי זה חלק שעוד לא קיים במערכת. אפשר להמשיך לסיכום בלעדיו, '
+                     'ולרשום אותו כהמשך. בחרו למטה, או כתבו כאן "בלי זה".') if he else
+                    (f'{names}: we cannot build this yet, because that part does not exist in our system. We can go on to the '
+                     'summary without it and note it as a later step. Choose below, or write "without it" here.')]
         names = ', '.join(dict.fromkeys(R.display_name(k, lang) for k in keys))
         login = 'auth_session' in keys
-        nxt = (('אפשר לבנות בלי התחברות — כתבו "בלי התחברות".' if login else 'ערכו את הבקשה בלעדיו.') if he else
-               ('It can be built without sign-in: write "no sign-in".' if login else 'Edit the request without it.'))
+        nxt = (('אפשר לבנות בלי התחברות — כתבו כאן "בלי התחברות".' if login else
+                'כתבו לי כאן מה לשנות בבקשה כדי לוותר על זה, ואני אעדכן אותה.') if he else
+               ('It can be built without sign-in: write "no sign-in" here.' if login else
+                'Tell me here what to change in the request to do without it, and I will update it.'))
         return [(f'בלי {names} אי אפשר לבנות את הבקשה הזאת, וזה חלק שעוד לא קיים אצלנו. {nxt}') if he else
                 (f'This request cannot be built without {names}, and that part does not exist in our system yet. {nxt}')]
 
@@ -892,9 +918,9 @@ class ConversationSupervisor:
         # The owner, 2026-11-23 ("סוכן ... להפוך את המלל לתוצאה מעולה"): the summary leads with what the customer cares
         # about -- what the site is for, its parts, its content (the packages, the prices, "about us"), its look -- and
         # not with "font: Heebo", "dates: none" or "login: none", which stay in the brief and in the build.
-        shown = row.brief.values()           # without what the customer declined (goal, screens)
+        shown = row.brief.shown_values()     # without what the customer declined (goal, screens)
         items = [(k, {**row.brief.fields[k], 'value': shown.get(k, row.brief.fields[k].get('value'))})
-                 for k in SUMMARY_FIELDS if k in row.brief.fields]
+                 for k in SUMMARY_FIELDS if k in row.brief.fields and shown.get(k, row.brief.fields[k].get('value'))]
         if row.brief.values().get('content_only') == 'yes':
             items.append(('content_only', row.brief.fields['content_only']))
         turn.gate = 'spec'
@@ -909,12 +935,20 @@ class ConversationSupervisor:
                              'canon': {k: canon[k] for k in ('status', 'hash', 'facts')},
                              **({'windows': offer} if offer else {})})       # no offer, no key (an app has no windows)
         from .. import build_readiness as R
-        later = (row.brief.fields.get('unavailable') or {}).get('value') == 'add_later'
-        excluded = [(f'את {R.display_name(k, lang)} עדיין אי אפשר לבנות, ולכן האתר ייבנה בלעדיו' +
-                     (', ונוסיף אותו בנפרד אחר כך.' if later else '.')) if lang == 'he' else
-                    (f'{R.display_name(k, lang)} is not available yet, so it is built without it' +
-                     (' and added separately later.' if later else '.'))
-                    for k in dict.fromkeys(d.customer_exclusions(row.brief))]      # 77: said in the spec the customer approves
+        later = set(d.deferred_items(row.brief))
+        excluded = []
+        said = set()
+        for k in dict.fromkeys(d.customer_exclusions(row.brief)):      # 77: said in the spec the customer approves
+            name = R.display_name(k, lang)
+            if name in said:
+                continue                                  # two parts of one thing (the 3D elements) are said once
+            said.add(name)
+            if lang == 'he':
+                excluded.append(f'את {name} עדיין אי אפשר לבנות, ולכן זה ייבנה בלעדיו' +
+                                (' ונרשם אצלנו כהמשך נפרד.' if k in later else '.'))
+            else:
+                excluded.append(f'{name} is not available yet, so it is built without it' +
+                                (' and noted as a separate later step.' if k in later else '.'))
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
         # the owner's example (2026-11-23, "זה מה שנבנה"): the same parts as a card the screen shows in place of one
         # paragraph; the message below stays the record (spec_card.py)
@@ -1025,9 +1059,13 @@ class ConversationSupervisor:
         # the owner's live test, 2026-11-30: a customer who answers the "can't be built" question IN CHAT ("בלי זה", "תבנו בלי
         # המפה") gets the same effect as the button -- the chat is the editor, nothing to edit. It is recorded as the
         # customer's own answer for the item(s) the gate named, and the summary that follows says it.
-        if row and not answers and message and _declines_unbuildable(row, message):
-            answers = {'unavailable': 'add_later' if _LATER_RX.search(message) else 'build_without'}
-            intent = 'answer'
+        if row and not answers and message:
+            prev = [m for m in self.store.messages_for(project_id, limit=6) if m.get('role') == 'assistant']
+            asked = bool(prev) and 'unavailable' in ((prev[-1].get('interpretation') or {}).get('asked') or ())
+            items, later = _chat_declines(row, message, asked)
+            if items:
+                answers = {'unavailable': ('add_later' if later else 'build_without') + '@' + ','.join(items)}
+                intent = 'answer'
         if attachments and not message and not answers:
             intent = 'attachment'
         if intent == 'attachment' and row is not None and not ctx.get('latest_version_id') and _bindable_images(attachments):

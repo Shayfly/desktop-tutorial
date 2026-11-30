@@ -231,5 +231,14 @@ def is_game_request(text: str) -> bool:
     return family not in ('website',) and bool(_ENGINES.search(text or ''))
 
 
+_THREE_D = re.compile(r'(?<![\w])3d(?![\w])|תלת[\s\u05be\-]*(?:ממד|מימד)\w*|three\.?js|(?<![\w])3[\s-]?dimension\w*', re.I)
+
+
+def is_3d_request(text: str) -> bool:
+    """True when a text that is not a website asks for something in 3D ("תלת ממדי", "תלת־ממד", "3D"). Kept apart from the
+    game test: a model or a scene is 3D without being a game. A site's passing mention is no request (a site is a site)."""
+    return classify_family(text) != 'website' and bool(_THREE_D.search(text or ''))
+
+
 def executable(family: str) -> bool:
     return family in EXECUTABLE

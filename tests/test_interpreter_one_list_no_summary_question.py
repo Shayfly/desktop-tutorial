@@ -11,6 +11,8 @@ def test_the_model_is_told_one_numbered_list_and_never_to_ask_for_the_summary():
     assert 'ask exactly ONE question' not in SYSTEM
     assert 'ask whether to prepare the summary' not in SYSTEM.replace('NEVER ask whether to prepare the summary', '')
     assert 'ONE numbered message (1. 2. 3.)' in SYSTEM
+    assert 'write only its FIRST item' in SYSTEM           # one rule: the app writes the list, the model its first item
+    assert 'ONE question of this reply' not in SYSTEM and 'ask exactly ONE' not in SYSTEM
     assert 'NEVER ask whether to prepare the summary' in SYSTEM
     assert 'זה מה שהבנתי' in SYSTEM          # a value stated in the brief is said back, not asked
 

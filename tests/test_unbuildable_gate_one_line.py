@@ -56,7 +56,7 @@ class Flow(unittest.TestCase):
         self.assertNotIn('approve_spec', [a['type'] for a in t.actions])
 
     def test_both_answers_start_the_build_and_the_summary_says_it(self):
-        for answer, said in (('build_without', 'ייבנה בלעדיו.'), ('add_later', 'ונוסיף אותו בנפרד אחר כך')):
+        for answer, said in (('build_without', 'ייבנה בלעדיו.'), ('add_later', 'ונרשם אצלנו כהמשך נפרד')):
             with self.subTest(answer=answer):
                 self.setUp()
                 self.to_complete()
@@ -65,7 +65,7 @@ class Flow(unittest.TestCase):
                 self.assertIn(said, t.reply)
 
     def test_declining_in_chat_reaches_the_summary_with_no_repeat(self):
-        for words, said in (('בלי זה, תבנו עכשיו', 'ייבנה בלעדיו'), ('תבנו בלי, ונוסיף אחר כך', 'ונוסיף אותו בנפרד אחר כך')):
+        for words, said in (('בלי זה, תבנו עכשיו', 'ייבנה בלעדיו'), ('תבנו בלי, ונוסיף אחר כך', 'ונרשם אצלנו כהמשך נפרד')):
             with self.subTest(words=words):
                 self.setUp()
                 self.to_complete()

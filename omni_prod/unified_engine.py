@@ -92,8 +92,8 @@ class UnifiedPromptPlanner:
             targets.append('android')
         if _contains(clean, 'ios', 'iphone', 'אייפון'):
             targets.append('ios')
-        from .intake.families import is_game_request
-        if is_game_request(clean):
+        from .intake.families import is_3d_request, is_game_request
+        if is_game_request(clean) or is_3d_request(clean):
             targets.append('game3d')
 
         return UnifiedPlan(clean[:80], tuple(dict.fromkeys(modules)), tuple(sorted(caps)), tuple(dict.fromkeys(targets)))

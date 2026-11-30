@@ -52,14 +52,14 @@ class Flow(unittest.TestCase):
         self.assertFalse(t.brief_row.complete)
         t2 = self.sup.turn(project_id='p1', account_id='a1', answers={'unavailable': 'build_without'}, lang='he')
         self.assertIn('approve_spec', [a['type'] for a in t2.actions])
-        self.assertIn('את מפה אינטראקטיבית עדיין אי אפשר לבנות, ולכן האתר ייבנה בלעדיו.', t2.reply)
+        self.assertIn('את מפה אינטראקטיבית עדיין אי אפשר לבנות, ולכן זה ייבנה בלעדיו.', t2.reply)
         self.assertIn('Customer exclusions v1: ["integration.maps"]', d.requirements_text(t2.brief_row.brief))
 
     def test_add_later_builds_now_and_says_it_in_the_spec(self):
         self.to_complete()
         t = self.sup.turn(project_id='p1', account_id='a1', answers={'unavailable': 'add_later'}, lang='he')
         self.assertIn('approve_spec', [a['type'] for a in t.actions])
-        self.assertIn('ונוסיף אותו בנפרד אחר כך', t.reply)
+        self.assertIn('ונרשם אצלנו כהמשך נפרד', t.reply)
         self.assertIn('Customer exclusions v1: ["integration.maps"]', d.requirements_text(t.brief_row.brief))
 
     def test_infrastructure_cannot_be_left_out_and_is_named(self):

@@ -77,8 +77,8 @@ class CreativeDirector:
         low=text.lower(); req=[]
         def add(kind,purpose,suffix,required=True):
             req.append(AssetRequest(f'asset-{len(req)+1:03d}',kind,purpose,f'{text}. {suffix}',required))
-        from .intake.families import is_game_request
-        game = is_game_request(prompt) or 'game3d' in targets
+        from .intake.families import is_3d_request, is_game_request
+        game = is_game_request(prompt) or is_3d_request(prompt) or 'game3d' in targets
         # the customer's own words decide an icon: the approved brief's "Logo: a text logo ..." line is a TEXT logo,
         # not a request to generate a picture (found 2026-11-17: every approved brief asked for an icon from it)
         said = ' '.join(prompt.split('--- Approved project brief')[0].split()).lower()

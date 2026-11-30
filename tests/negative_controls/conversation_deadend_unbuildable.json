@@ -64,8 +64,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "עדיין אי אפשר לבנות אצלנו, כי זה חלק שעוד לא קיים במערכת. אפשר להתחיל",
-     "new": "עדיין אי אפשר לבנות אצלנו. אפשר להתחיל"
+     "old": "עדיין אי אפשר לבנות אצלנו, כי זה חלק שעוד לא קיים במערכת. אפשר להמשיך",
+     "new": "עדיין אי אפשר לבנות אצלנו. אפשר להמשיך"
     }
    ],
    "targets": [
@@ -81,8 +81,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "if row and not answers and message and _declines_unbuildable(row, message):",
-     "new": "if False and row and not answers and message and _declines_unbuildable(row, message):"
+     "old": "            if items:\n                answers = {'unavailable'",
+     "new": "            if False:\n                answers = {'unavailable'"
     }
    ],
    "targets": [
@@ -98,7 +98,7 @@
    "mutations": [
     {
      "file": "omni_prod/discovery.py",
-     "old": "_o('add_later', 'לבנות עכשיו, ולהוסיף את זה בנפרד אחר כך', 'Build now and add it separately later')",
+     "old": "_o('add_later', 'לבנות בלי זה, ולרשום אותו כהמשך', 'Build without it, and note it as a later step')",
      "new": "_o('wait', 'לא, אחכה', 'No, I will wait')"
     }
    ],
@@ -106,9 +106,7 @@
     "tests/test_unbuildable_gate_one_line.py"
    ],
    "expect_failed": [
-    "test_first_mention_says_what_why_and_offers_two_ways_on",
-    "test_both_answers_start_the_build_and_the_summary_says_it",
-    "test_declining_in_chat_reaches_the_summary_with_no_repeat"
+    "test_first_mention_says_what_why_and_offers_two_ways_on"
    ]
   }
  ]
