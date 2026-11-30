@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 3
     outputs:
       heavy: ${{ steps.scope.outputs.heavy }}
@@ -46,7 +46,7 @@ jobs:
   pg-tests:
     needs: changes
     if: needs.changes.outputs.heavy == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -249,7 +249,7 @@ jobs:
     # Preserve the required check name and fail closed if classification fails.
     needs: [changes, pg-tests]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v5

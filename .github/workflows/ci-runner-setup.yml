@@ -1,0 +1,43 @@
+name: ci runner setup
+# Installs the CI runner (label omni-ci) next to the deploy runner on the build host: infra/worker-host/ci-runner-setup.sh,
+# docs/ops/ci-self-hosted-bridge.md. It runs ON the deploy runner (omni-worker), the only runner that exists before
+# omni-ci does. The registration token is the repository secret CI_RUNNER_TOKEN (one hour, created by the person who
+# starts this; delete it afterwards). Without the secret the run says so and changes nothing.
+on:
+  workflow_dispatch:
+  push:
+    # The workflow file must already be on main to be dispatched; a push to this branch runs it from the branch.
+    branches: [claude/ci-self-hosted-bridge]
+    paths:
+      - .github/workflows/ci-runner-setup.yml
+      - infra/worker-host/ci-runner-setup.sh
+permissions:
+  contents: read
+concurrency:
+  group: ci-runner-setup
+  cancel-in-progress: false
+jobs:
+  setup:
+    runs-on: [self-hosted, omni-worker]
+    timeout-minutes: 20
+    env:
+      RUNNER_TOKEN: ${{ secrets.CI_RUNNER_TOKEN }}
+    steps:
+      # A nested path: the deploy runner's workspace root holds the worker's gitignored .env and must never be cleaned
+      # (tests/test_worker_runner_checkout_safe.py).
+      - uses: actions/checkout@v5
+        with:
+          path: ci-setup-src
+          persist-credentials: false
+      - name: Install or verify the CI runner
+        run: |
+          if [ -z "$RUNNER_TOKEN" ]; then
+            echo "::notice title=ci-runner-setup::the secret CI_RUNNER_TOKEN is not set; nothing was changed"
+            exit 0
+          fi
+          bash ci-setup-src/infra/worker-host/ci-runner-setup.sh
+      - name: Host facts
+        if: always()
+        run: |
+          uname -m; df -h / | tail -1; free -m | sed -n 2p
+          systemctl list-units 'actions.runner.*' --no-legend | awk '{print $1, $3, $4}'

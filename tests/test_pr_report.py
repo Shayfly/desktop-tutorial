@@ -20,6 +20,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import check_pr_report as R  # noqa: E402
+import ci_runner  # noqa: E402
 
 TEMPLATE = (ROOT / '.github' / 'pull_request_template.md').read_text(encoding='utf-8')
 WORKFLOW_TEXT = (ROOT / '.github' / 'workflows' / 'pr-report.yml').read_text(encoding='utf-8')
@@ -375,7 +376,9 @@ class TheWorkflow(unittest.TestCase):
         self.assertEqual(steps[0], {'uses': 'actions/checkout@v5', 'with': {'persist-credentials': False}})
         self.assertEqual(steps[1]['run'], 'python3 scripts/check_pr_report.py --event "$GITHUB_EVENT_PATH"')
         self.assertNotIn('env', steps[1])
-        self.assertNotIn('${{', WORKFLOW_TEXT)              # no expression anywhere: no title or body in a shell line
+        # no expression anywhere but the runner choice (scripts/ci_runner.py: event name, repository name and a variable,
+        # no title or body): no title or body in a shell line
+        self.assertNotIn('${{', WORKFLOW_TEXT.replace(ci_runner.EXPRESSION, ''))
 
 
 if __name__ == '__main__':

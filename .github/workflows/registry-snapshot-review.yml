@@ -19,7 +19,7 @@ concurrency:
 jobs:
   review:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -61,7 +61,7 @@ jobs:
 
   sync:
     if: github.event_name == 'push' && github.ref == 'refs/heads/fix/docker-oom-rehearsal-20261013'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     permissions:
       contents: write

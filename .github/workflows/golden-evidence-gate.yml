@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5

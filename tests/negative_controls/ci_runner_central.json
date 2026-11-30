@@ -1,0 +1,119 @@
+{
+ "pr": "ci-runner-central",
+ "sha256": [
+  "tests/test_ci_runner_central.py",
+  "scripts/ci_runner.py",
+  "infra/worker-host/ci-runner-setup.sh",
+  ".github/workflows/ci-runner-setup.yml",
+  ".github/workflows/v24-ci.yml"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a CI job names its own runner again (ubuntu-latest), so the next flip of the central choice leaves it behind",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "  compose-config:\n    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '\"ubuntu-latest\"' || vars.CI_RUNS_ON || '[\"self-hosted\",\"omni-ci\"]') }}\n",
+     "new": "  compose-config:\n    runs-on: ubuntu-latest\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_runner_central.py"
+   ],
+   "expect_failed": [
+    "test_every_pull_request_and_push_job_uses_the_central_runner_choice",
+    "test_apply_is_a_no_op_on_the_committed_workflows_and_repairs_a_drifted_one"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the fork guard is dropped: a pull request from another repository could land on the build host",
+   "mutations": [
+    {
+     "file": "scripts/ci_runner.py",
+     "old": "\"&& github.event.pull_request.head.repo.full_name != github.repository \"",
+     "new": "\"\""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_runner_central.py"
+   ],
+   "expect_failed": [
+    "test_a_pull_request_from_another_repository_never_gets_a_self_hosted_runner",
+    "test_apply_is_a_no_op_on_the_committed_workflows_and_repairs_a_drifted_one",
+    "test_every_pull_request_and_push_job_uses_the_central_runner_choice"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the default CI runner is the deploy runner: every checkout would delete the worker's .env",
+   "mutations": [
+    {
+     "file": "scripts/ci_runner.py",
+     "old": "DEFAULT_RUNS_ON = '[\"self-hosted\",\"omni-ci\"]'",
+     "new": "DEFAULT_RUNS_ON = '[\"self-hosted\",\"omni-worker\"]'"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_runner_central.py"
+   ],
+   "expect_failed": [
+    "test_the_choice_is_not_a_single_workflow_edit_away_from_the_deploy_runner",
+    "test_apply_is_a_no_op_on_the_committed_workflows_and_repairs_a_drifted_one",
+    "test_every_pull_request_and_push_job_uses_the_central_runner_choice"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the setup script accepts the deploy runner's label for the CI runner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/ci-runner-setup.sh",
+     "old": "case \"$CI_LABEL\" in omni-worker) die",
+     "new": "case \"$CI_LABEL\" in omni-never) die"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_runner_central.py"
+   ],
+   "expect_failed": [
+    "test_it_refuses_the_deploy_runners_label_and_user"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the setup script prints the registration token",
+   "mutations": [
+    {
+     "file": "infra/worker-host/ci-runner-setup.sh",
+     "old": "--token <hidden> --name",
+     "new": "--token $TOKEN --name"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_runner_central.py"
+   ],
+   "expect_failed": [
+    "test_a_dry_run_names_its_own_label_user_and_directory_and_never_prints_the_token"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the setup workflow checks out into the deploy runner's workspace root (git clean deletes the worker's .env)",
+   "mutations": [
+    {
+     "file": ".github/workflows/ci-runner-setup.yml",
+     "old": "          path: ci-setup-src\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_runner_central.py"
+   ],
+   "expect_failed": [
+    "test_the_setup_workflow_runs_on_the_deploy_runner_and_never_cleans_its_workspace"
+   ]
+  }
+ ]
+}

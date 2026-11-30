@@ -30,7 +30,7 @@ jobs:
   # shard is about 7 to 8 minutes of work; the step limits are 12 to 14 minutes. Each step runs on exactly one shard
   # (`if: ... matrix.shard == K`); tests/test_ci_browser_python.py proves every unit runs once.
   browser-python:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 34
     strategy:
       fail-fast: false
@@ -143,7 +143,7 @@ jobs:
   # tests" step above ran 211 s and 215 s of its 240 s on main (b0d3620, 5483c6a) and 221 s on run 46161200611, and this
   # file adds about 45 s, so #558's run was cut at 4 minutes. Locally 4 tests in 45 s. A skip fails here too.
   hero-overlay:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -191,7 +191,7 @@ jobs:
   # browser-python's steps already fill its 27-minute cap (measured on main: browser tests 181 s of 240, controls
   # 614 s of 780). Locally the tests take about 45 s and the 7 browser controls about 2 minutes. A skip fails here too.
   game-kit:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -248,7 +248,7 @@ jobs:
   # already fill its 34-minute cap (tests/test_ci_browser_python.py) and no job may pass 20 minutes: `click-flow` runs the
   # tests, `click-flow-controls` the gate's browser-only negative controls. A skip fails here too.
   click-flow:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -292,7 +292,7 @@ jobs:
           PY
 
   click-flow-controls:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -326,7 +326,7 @@ jobs:
   # the real gateway over loopback, real PostgreSQL) and PLAYED in a real Chromium at a computer's and a phone's width. It needs
   # both a database and a browser, which no other job has; locally the tests take about 50 s. A skip fails here too.
   game-build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     services:
       postgres:
@@ -393,7 +393,7 @@ jobs:
   # controls. A job of its own, shaped like game-kit: browser-python's steps already fill its 34-minute cap and its cap is
   # not raised. Locally the tests take about 20 s. A skip fails here too.
   modification-screen:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -450,7 +450,7 @@ jobs:
   # target, a visible focus, no request. A job of its own, shaped like game-kit: browser-python's steps already fill its cap
   # (its limits are unchanged). Locally the tests take about 40 s. A skip fails here too.
   channels:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -505,7 +505,7 @@ jobs:
   # two controls DID NOT RUN. A job of its own: browser-python's step limits already fill its 34-minute cap (browser
   # tests 221 s of 240 on run 46161200611). Measured locally: 2 tests in 72 s; the 2 controls in about 3 minutes.
   legal-chain:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -561,7 +561,7 @@ jobs:
   # box at 320-1440 px, both faces loaded) -- with the font range's browser-only controls. A job of its own:
   # browser-python's steps already fill its 27-minute cap. Locally the tests take about 40 s. A skip fails here too.
   font-range:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -627,7 +627,7 @@ jobs:
   # 40 pages (0 findings) and on every planted fault (tests/test_rtl_verify.py), with the browser-only controls of the
   # `rtl_verify` spec. A job of its own: browser-python's steps already fill its 34-minute cap. A skip fails here too.
   rtl-verify:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -687,7 +687,7 @@ jobs:
   # 211 s of its 240 s on two runs without this change, and with the file added it was cut at its limit (253 s, job
   # 141319100870); browser-python's step limits already fill its 34-minute cap (tests/test_ci_browser_python.py).
   probe-crash:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || vars.CI_RUNS_ON || '["self-hosted","omni-ci"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

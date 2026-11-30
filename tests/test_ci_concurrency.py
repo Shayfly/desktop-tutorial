@@ -9,9 +9,13 @@ starved the PR next to merge. Rule pinned here, on the real workflow files:
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 import unittest
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import ci_runner  # noqa: E402
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 PR_ONLY_EXPR = "${{ github.event_name == 'pull_request' }}"
@@ -107,7 +111,8 @@ class CiConcurrencyTests(unittest.TestCase):
         # each keeps its own group on purpose; adding a name here is a decision, not a convenience
         self.assertEqual(EXEMPT, {"neon-preview-branches.yml", "registry-snapshot-review.yml", "pr-report.yml"})
         text = (WORKFLOWS / "pr-report.yml").read_text(encoding="utf-8")
-        self.assertNotIn("${{", text)    # tests/test_pr_report.py bans any expression there; so it carries no concurrency
+        # tests/test_pr_report.py bans any expression there but the runner choice; so it carries no concurrency
+        self.assertNotIn("${{", text.replace(ci_runner.EXPRESSION, ""))
 
     def test_workflows_without_a_pr_trigger_never_cancel(self):
         checked = 0
