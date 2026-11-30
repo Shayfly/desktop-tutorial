@@ -21,6 +21,7 @@
     "tests/test_pg_shards.py"
    ],
    "expect_failed": [
+    "test_main_exits_2_when_the_split_loses_a_file",
     "test_main_prints_this_shards_outputs",
     "test_the_real_list_is_covered_by_every_shard_count"
    ]
@@ -40,7 +41,8 @@
    ],
    "expect_failed": [
     "test_a_dropped_test_file_is_caught",
-    "test_a_file_run_twice_is_caught"
+    "test_a_file_run_twice_is_caught",
+    "test_main_exits_2_when_the_split_loses_a_file"
    ]
   },
   {
@@ -76,6 +78,91 @@
    ],
    "expect_failed": [
     "test_a_spec_that_runs_nothing_here_costs_next_to_nothing"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the per-file step's condition is mutated: about 30 PostgreSQL test files silently never run and the job stays green",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "        if: always() && steps.plan.outputs.isolated != ''\n",
+     "new": "        if: always() && steps.plan.outputs.isolated == 'zzz'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_steps_run_what_the_plan_gave"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the no-skip step is told the shard never owns the focused process: a skipped test passes",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "FOCUSED_OWNED: ${{ steps.plan.outputs.focused != '' }}   # the shard",
+     "new": "FOCUSED_OWNED: 'false'   # the shard"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_no_skip_check_is_armed_on_the_shard_that_owns_the_focused_process"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the no-skip check passes a skip or an empty junit report",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "          sys.exit(1 if skipped or not cases else 0)\n          PY\n      # 2026-10-28",
+     "new": "          sys.exit(0)\n          PY\n      # 2026-10-28"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_no_skip_check_is_armed_on_the_shard_that_owns_the_focused_process"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the plan step goes green when the split lost a file (exit 0 instead of 2)",
+   "mutations": [
+    {
+     "file": "scripts/pg_shard.py",
+     "old": "        return 2\n    mine = by_shard[index]",
+     "new": "        return 0  # NEGATIVE CONTROL\n    mine = by_shard[index]"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_main_exits_2_when_the_split_loses_a_file"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "pg-tests gets a job-level continue-on-error: every red shard reads green",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "    timeout-minutes: 20\n    strategy:",
+     "new": "    timeout-minutes: 20\n    continue-on-error: true\n    strategy:"
+    }
+   ],
+   "targets": [
+    "tests/test_pg_shards.py"
+   ],
+   "expect_failed": [
+    "test_four_shards_none_excluded_none_skipped"
    ]
   }
  ]

@@ -40,6 +40,7 @@ class TheWorkflowRunsEveryShard(unittest.TestCase):
         self.assertEqual(set(JOB['strategy']['matrix']), {'shard'})        # no exclude, no include
         self.assertEqual(JOB['strategy']['matrix']['shard'], [1, 2, 3, 4])
         self.assertLessEqual(JOB['timeout-minutes'], 20)                    # the job's limit is kept
+        self.assertNotIn('continue-on-error', JOB)                          # a job-level one would turn every red shard green
         for step in JOB['steps']:
             self.assertNotIn('continue-on-error', step)
         self.assertNotIn('if', plan_step())                                  # the plan cannot be skipped
@@ -62,6 +63,38 @@ class TheWorkflowRunsEveryShard(unittest.TestCase):
         self.assertIn('${{ steps.plan.outputs.focused }}', focused['run'])
         loop = next(s for n, s in by_name.items() if n.startswith('PostgreSQL files no job ran before'))
         self.assertIn('for f in ${{ steps.plan.outputs.isolated }}; do', loop['run'])
+        # the condition is pinned to the plan's output: a mutated one ('== zzz') would silently never run ~30 files
+        self.assertEqual(loop['if'], "always() && steps.plan.outputs.isolated != ''")
+        self.assertEqual(loop['timeout-minutes'], 12)
+
+    def test_the_no_skip_check_is_armed_on_the_shard_that_owns_the_focused_process(self):
+        by_name = {s.get('name', ''): s for s in JOB['steps']}
+        for prefix in ('No test may be skipped', 'Failed tests as annotations'):
+            step = next(s for n, s in by_name.items() if n.startswith(prefix))
+            self.assertEqual(step['if'], 'always()')
+            # 'false' here would disable the check on the shard that owns the report
+            self.assertEqual(step['env']['FOCUSED_OWNED'], "${{ steps.plan.outputs.focused != '' }}")
+        run = next(s for n, s in by_name.items() if n.startswith('No test may be skipped'))['run']
+        self.assertIn("if os.environ['FOCUSED_OWNED'] != 'true':", run)
+        self.assertIn("ET.parse('intake-pg.xml')", run)
+        self.assertIn('sys.exit(1 if skipped or not cases else 0)', run)   # a skip or an empty report fails
+        annotate = next(s for n, s in by_name.items() if n.startswith('Failed tests as annotations'))['run']
+        self.assertIn('does not run the focused process', annotate)
+
+
+class TheCoverFailureStopsThePlanStep(unittest.TestCase):
+    def test_main_exits_2_when_the_split_loses_a_file(self):
+        units = [('focused', ['tests/a.py', 'tests/b.py']), ('tests/c_pg.py', ['tests/c_pg.py']), ('tests/d_pg.py', ['tests/d_pg.py'])]
+        real_plan = P.plan
+
+        def lossy(u, n, table):
+            by = real_plan(u, n, table)
+            return {k: [x for x in us if x[0] != 'tests/d_pg.py'] for k, us in by.items()}
+
+        with mock.patch.object(P, 'parse_units', return_value=units), mock.patch.object(P, 'plan', lossy):
+            self.assertEqual(P.main(['1/2', '--group', 'x']), 2)
+        with mock.patch.object(P, 'parse_units', return_value=units):
+            self.assertEqual(P.main(['1/2', '--group', 'x']), 0)    # the same call without the loss succeeds
 
 
 class EveryFileRunsExactlyOnce(unittest.TestCase):

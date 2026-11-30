@@ -1,3 +1,10 @@
+# 2026-11-30 — pg-tests cancelled at 20 minutes: sharded in four (Claude Code; branch `ci/pg-tests-shards`, PR #593, not merged)
+
+- **Root cause:** #605 run 46399476488, job 141783348292: the step "Negative controls" hit its own `timeout-minutes: 14` (10:35:02 to 10:49:12) and the job read `cancelled`, so `pg` was red. The tests before it had passed (focused 383 passed in 201 s, per-file loop 2 min 43 s). Not the job limit, not the #612 concurrency group.
+- **Change:** adopted #593 (four shards, each with its own Postgres and Redis; `scripts/pg_shard.py` splits files by measured seconds, `NC_SHARD` splits controls), merged main e05ecb8 into it, added the new main pg files to the plan and the cost table. Review fixes: the per-file step condition, `FOCUSED_OWNED`, the no-skip exit, `main()` exit 2 and a job-level `continue-on-error` are pinned by tests and controls NC5 to NC9.
+- **Evidence:** `pytest tests/test_pg_shards.py` 20 passed; `scripts/run_negative_controls.py pg_shards` 9/9 PASS; `deletions_declared.py` and `weakening_declared.py origin/main` exit 0.
+- **Not verified:** wall time per shard on a real runner (estimate 7 to 9 min); refresh `scripts/pg_unit_costs.json` from the first green run.
+
 # 2026-11-29 — CI cancels superseded PR runs (Claude Code; branch `claude/ci-cancel-superseded`, PR #612, not merged)
 
 - **Root cause:** 8 PR workflows had no concurrency block, so runs for old heads kept running; 7 cancelled unconditionally, so a push to main also cancelled the previous main run.

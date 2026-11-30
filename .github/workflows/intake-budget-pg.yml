@@ -216,11 +216,16 @@ jobs:
       # SMELLS.md, #150); its OOM assertion is not touched here.
       - name: Failed tests as annotations (one ::notice per failed test)
         if: always()
+        env:
+          FOCUSED_OWNED: ${{ steps.plan.outputs.focused != '' }}
         run: |
           python - <<'PY'
           import os, xml.etree.ElementTree as ET
           if not os.path.exists('intake-pg.xml'):
-              print('::notice title=pg failed test::no junit report was written (pytest did not finish)')
+              if os.environ['FOCUSED_OWNED'] != 'true':
+                  print('::notice title=pg failed test::this shard does not run the focused process, so it writes no intake-pg.xml (the per-file step reports its own failures)')
+              else:
+                  print('::notice title=pg failed test::no junit report was written (pytest did not finish)')
               raise SystemExit(0)
           failed = 0
           for c in ET.parse('intake-pg.xml').getroot().iter('testcase'):
