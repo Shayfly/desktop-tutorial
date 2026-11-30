@@ -360,6 +360,10 @@ WORDS: dict[str, Entry] = {
         ('מילים בעברית ובאנגלית באותה שורה מסודרות בסדר קריאה לא נכון', 'המשפט נקרא בצורה מבולבלת'),
         ('كلمات عبرية أو عربية مع كلمات لاتينية في السطر نفسه مرتبة بترتيب قراءة خاطئ', 'تُقرأ الجملة بصورة مربكة'),
         ('Hebrew or Arabic words and Latin words in the same line are in the wrong reading order', 'the sentence reads in a confusing way')),
+    'gate-RTL-verify:RTL_LATIN_TOKEN': _r(
+        ('כתובת מייל, כינוי באינסטגרם או קישור באנגלית מוצגים הפוך', 'אנשים רואים את הכינוי עם הסימן בקצה השני ולא יודעים למי לפנות'),
+        ('عنوان بريد أو اسم مستخدم أو رابط بالإنجليزية يظهر معكوسا', 'يرى الناس الاسم والعلامة في الطرف الخطأ ولا يعرفون كيف يتواصلون'),
+        ('An email address, a handle or a link in English is shown backwards', 'people see the handle reversed and do not know whom to contact')),
     'gate-RTL-verify:RTL_ICON_MIRROR': _r(
         ('חץ או סמל מצביע לכיוון הלא נכון', 'החץ שאמור להוביל קדימה מצביע אחורה'),
         ('سهم أو رمز يشير إلى الاتجاه الخطأ', 'السهم الذي يفترض أن يقود إلى الأمام يشير إلى الخلف'),
