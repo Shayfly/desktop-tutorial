@@ -255,13 +255,27 @@ _STATED_FACT_ITEMS = {'phone': r'(?:phone|telephone|whatsapp|contact number)\b',
                       'hours': r'(?:opening hours|working hours|hours)\b'}
 
 
+_NEGATOR_BEFORE = re.compile(r"(?<![\w\u0590-\u05ff])(?:לא|אל|בלי|ללא|אין|שלא|never|not|no|without|don'?t|do not)(?![\w\u0590-\u05ff])", re.I)
+
+
+def _negated_before(text: str, span: str) -> bool:
+    """A negator in the same clause before the number ("אל תציגו את הטלפון 03-...", "בלי להציג 03-..."): not a phone to offer."""
+    at = text.find(span)
+    if at < 0:
+        return False
+    start = max(text.rfind(c, 0, at) for c in ',.;!?\n') + 1
+    return bool(_NEGATOR_BEFORE.search(text[start:at]))
+
+
 def stated_facts(text: str) -> dict[str, str]:
     """{'phone'|'address'|'hours': the customer's own words} for each of these the whole text already states."""
     from .. import page_requirements as PR
     from ..fact_canon import build_canon
     from ..site_content import phones
     out = {k: s for k in _STATED_FACT_ITEMS if k != 'phone' and (s := PR._fact_has(text, k))}
-    main, _ = phones.choose_main(phones.entries(text, build_canon(text)))   # a landline is the phone; a WhatsApp mobile is not
+    # a landline is the phone; a WhatsApp-only mobile, a fax and a number the customer said not to show are not
+    real = [e for e in phones.entries(text, build_canon(text)) if e.as_phone and not e.fax and not _negated_before(text, e.span)]
+    main, _ = phones.choose_main(real)
     if main is not None:
         out['phone'] = main.span
     return out

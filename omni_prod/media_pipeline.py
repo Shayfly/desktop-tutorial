@@ -59,8 +59,9 @@ def is_default_hero(asset) -> bool:
 # The owner, 2026-11-30 (a bakery that never asked for a voice was told "הקראה קולית עדיין לא זמין אצלנו"): the old test was a
 # substring match on 'קול' and 'voice', so "קולינרי", "קולקציה", "אקולוגי" and "invoice" each planned a narration. A word is
 # matched whole (with a Hebrew one-letter prefix), and the Hebrew word for a voice stands only as a voice.
-_WANTS_VOICE = re.compile(r'(?<![\w\u0590-\u05ff])(?:voice(?:[ -]?over)?|narrat(?:ion|or)|[הובלמכש]?קריינ(?:ות|ים|ית|י)?'
-                          r'|[הובלמכש]?קול(?:ית|י|יים)?)(?![\w\u0590-\u05ff])')
+_WANTS_VOICE = re.compile(r'(?<![\w\u0590-\u05ff])(?:voices?(?:[ -]?overs?)?|narrat(?:ion|ions|or|ors)'
+                          r'|[הובלמכש]{0,2}קריינ(?:ות|ים|ית|י|ו|ם)?'
+                          r'|[הובלמכש]{0,2}קול(?:ות|ית|י|יים|ו|ם|ן|ה)?)(?![\w\u0590-\u05ff])')
 
 
 class CreativeDirector:

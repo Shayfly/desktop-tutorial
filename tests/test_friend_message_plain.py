@@ -145,6 +145,9 @@ class ThePlainTable(unittest.TestCase):
         got = S._chosen_lines([{'field': 'personal_data', 'value': 'no', 'source': 'delegated'},
                                {'field': 'login', 'value': 'none', 'source': 'default'}], 'he')
         self.assertEqual(got, ['האתר לא ישמור פרטים של אנשים'])
+        got = S._chosen_lines([{'field': 'content_only', 'value': 'yes', 'source': 'delegated'},
+                               {'field': 'content_only', 'value': 'no', 'source': 'default'}], 'he')
+        self.assertEqual(got, ['האתר רק מציג מידע ולא שומר כלום מהמבקרים'])
 
     def test_a_choice_without_a_plain_sentence_is_not_shown(self):
         self.assertEqual(S._chosen_block([{'field': 'dates', 'value': 'future_year'}], 'he', S._TXT['he']), '')
@@ -198,6 +201,12 @@ class TheOwnersAnswerAboutPersonalDetails(unittest.TestCase):
         self.sup.turn(project_id='p', account_id='a', message='כן', lang='he')
         self.assertEqual(self.fields().get('personal_data'), 'no')
 
+    def test_an_alternative_to_the_password_is_no_answer_about_sign_in(self):
+        from omni_prod.intake import conversation_agent as A
+        for text in ('לא צריך סיסמה אלא קוד חד פעמי למנהל', 'לא צריך סיסמה, רק למנהל'):
+            self.assertFalse(A.may_propose(text), text)
+        self.assertTrue(A.may_propose('לא צריך סיסמה'))
+
     def test_a_doubtful_sentence_still_proposes_nothing(self):
         self.sup.turn(project_id='p', account_id='a', message='לא צריך התחברות. לא שומרים פרטים אישיים, אבל לא בטוח', lang='he')
         confirm = (self.sup.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm')
@@ -233,6 +242,13 @@ class TheStatedPhoneIsNotAskedAgain(unittest.TestCase):
         _, ctx = self.context()
         self.assertFalse([x for x in ctx['expert_checklist'] if x.lower().startswith('phone -- ask')], ctx['expert_checklist'])
 
+    def test_a_number_that_is_not_a_phone_to_offer_is_not_confirmed_as_one(self):
+        from omni_prod.intake.interpreter import stated_facts
+        for text in ('אין לנו טלפון, רק וואטסאפ 052-7418529', 'וואטסאפ 052-7418529', 'פקס 03-9654127',
+                     'אל תציגו את הטלפון 03-9654127', 'בלי להציג 03-9654127'):
+            self.assertNotIn('phone', stated_facts(text), text)
+        self.assertEqual(stated_facts('טלפון 03-9654127'), {'phone': '03-9654127'})
+
     def test_a_phone_that_was_never_said_is_still_asked(self):
         from omni_prod.intake.interpreter import stated_facts
         self.assertEqual(stated_facts('אתר למאפייה בתל אביב'), {})
@@ -251,9 +267,16 @@ class NoVoiceNobodyAskedFor(unittest.TestCase):
         for text in ('אתר למאפייה קולינרית עם קולקציית עוגות אקולוגית', 'a bakery site with an invoice page', 'אלרגנים: אגוזים ושומשום'):
             self.assertNotIn(AssetKind.VOICE, self.kinds(text), text)
 
+    def test_words_that_merely_start_with_the_letters_stay_out(self):
+        from omni_prod.media_pipeline import AssetKind
+        for text in ('קולינרי', 'קולקציית קיץ', 'אקולוגי', 'invoice', 'מאפייה קולינרית אקולוגית'):
+            self.assertNotIn(AssetKind.VOICE, self.kinds(text), text)
+
     def test_a_voice_the_customer_asked_for_is_still_planned(self):
         from omni_prod.media_pipeline import AssetKind
-        for text in ('אתר עם קריינות', 'אני רוצה הקראה קולית של התפריט', 'a site with a voice-over', 'narration please'):
+        for text in ('אתר עם קריינות', 'אני רוצה הקראה קולית של התפריט', 'a site with a voice-over', 'narration please',
+                     'שהאתר יקריא והקול יהיה נעים', 'עם קולות של הצוות', 'קולו של המנהל באתר', 'קולם של הלקוחות', 'add voices to it',
+                     'ובקול רגוע'):
             self.assertIn(AssetKind.VOICE, self.kinds(text), text)
 
 

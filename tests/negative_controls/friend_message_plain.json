@@ -301,6 +301,74 @@
     "test_a_decision_the_customer_handed_over_is_told_in_a_plain_sentence",
     "test_explicit_delegation_clears_held_field_and_shows_default"
    ]
+  },
+  {
+   "id": "NC18",
+   "what": "a voice asked for with two stacked prefix letters or a plural ending is missed again",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "r'|[הובלמכש]{0,2}קול(?:ות|ית|י|יים|ו|ם|ן|ה)?)",
+     "new": "r'|[הובלמכש]?קול(?:ית|י)?)"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::NoVoiceNobodyAskedFor::test_a_voice_the_customer_asked_for_is_still_planned"
+   ],
+   "expect_failed": [
+    "test_a_voice_the_customer_asked_for_is_still_planned"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a WhatsApp-only number, a fax or a number the customer said not to show is confirmed as the phone",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "if e.as_phone and not e.fax and not _negated_before(text, e.span)]",
+     "new": "if True]"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheStatedPhoneIsNotAskedAgain::test_a_number_that_is_not_a_phone_to_offer_is_not_confirmed_as_one"
+   ],
+   "expect_failed": [
+    "test_a_number_that_is_not_a_phone_to_offer_is_not_confirmed_as_one"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a delegated 'content only' choice is hidden from the customer again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "           'content_only': {'yes': 'האתר רק מציג מידע ולא שומר כלום מהמבקרים', 'no': 'האתר שומר פרטים או נתונים מהמבקרים'},\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::ThePlainTable::test_a_decision_the_customer_handed_over_is_told_in_a_plain_sentence"
+   ],
+   "expect_failed": [
+    "test_a_decision_the_customer_handed_over_is_told_in_a_plain_sentence"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "'לא צריך סיסמה אלא ...' is read as the answer 'no sign-in'",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "(?!\\s*[,،]?\\s*(?:אלא|רק|חוץ|מלבד|אבל|למעט)(?![\\w֐-׿])))'",
+     "new": "(?!X))'"
+    }
+   ],
+   "targets": [
+    "tests/test_friend_message_plain.py::TheOwnersAnswerAboutPersonalDetails::test_an_alternative_to_the_password_is_no_answer_about_sign_in"
+   ],
+   "expect_failed": [
+    "test_an_alternative_to_the_password_is_no_answer_about_sign_in"
+   ]
   }
  ]
 }

@@ -517,8 +517,10 @@ PLAIN_CHOICE = {
 # never hidden from them. Only when they delegated it; a default nobody was asked about is not listed.
 PLAIN_DELEGATED = {
     'he': {'personal_data': {'no': 'האתר לא ישמור פרטים של אנשים', 'yes': 'האתר ישמור פרטים של אנשים (שם, טלפון, מייל)'},
+           'content_only': {'yes': 'האתר רק מציג מידע ולא שומר כלום מהמבקרים', 'no': 'האתר שומר פרטים או נתונים מהמבקרים'},
            'login': {'none': 'אין צורך להתחבר לאתר', 'simple': 'צריך להתחבר לאתר עם סיסמה', 'roles': 'צריך להתחבר, ולכל אחד הרשאות אחרות'}},
     'en': {'personal_data': {'no': 'the site will not keep details of people', 'yes': 'the site will keep details of people (name, phone, email)'},
+           'content_only': {'yes': 'the site only shows information and keeps nothing from visitors', 'no': 'the site keeps details or data from visitors'},
            'login': {'none': 'nobody needs to sign in', 'simple': 'people sign in with a password', 'roles': 'people sign in, with different rights'}},
 }
 
