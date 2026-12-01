@@ -105,6 +105,11 @@ def _plays_like_a_game(t: str) -> bool:
     return sum(1 for rx in _PLAY_CUES if re.search(rx, t, re.I)) >= 3
 
 
+def _describes_a_game_unnamed(t: str) -> bool:
+    """Five DIFFERENT kinds of play cue: a game described in full without ever using a game word."""
+    return sum(1 for rx in _PLAY_CUES if re.search(rx, t, re.I)) >= 5
+
+
 def _asks_for_an_app(t: str) -> bool:
     """An app cue the request asks FOR -- "בלי טופס הרשמה" (no sign-up form) names a cue and asks for none of it."""
     return any(not _NEGATION.search(t[max(0, m.start() - 40):m.start()]) for m in _APP_CUES.finditer(t))
@@ -191,6 +196,12 @@ def classify_family(text: str) -> str:
         # "אני רוצה אתר שבו מתאמנות נרשמות לשיעור ומבטלות" asks for a site that RUNS something: an app
         # (classification corpus 2026-11-17)
         return 'web_app' if first == 'website' and _asks_for_an_app(t) else first
+    # Production 2026-12-01 14:10Z (prj_wmXPt9IRA23zbg, the owner's "הקופיף והבננות"): a platformer described in full --
+    # hero, jump, 5 levels, 3 hearts, snakes, bananas, a flag, a time limit -- and never the word "משחק". No rule matched,
+    # the default was web_app, and the chat asked about personal data and a content site. Five different play cues in a
+    # text that names no site and asks for no product are a game, whatever word is missing.
+    if _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):
+        return 'game'
     for family, pattern in _RULES:
         if re.search(pattern, t, re.I):
             if family == 'game' and _asks_for_an_app(t) and not _plays_like_a_game(t):
