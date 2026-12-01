@@ -93,7 +93,7 @@
         {
           "file": "omni_prod/capability_planner.py",
           "old": "constraints=self._image_constraints(IMAGE_KEY, ITEM_PURPOSE, prompt, subject=item)))",
-          "new": "constraints=self._image_constraints(IMAGE_KEY, ITEM_PURPOSE, prompt, subject=subject or item)))"
+          "new": "constraints=self._image_constraints(IMAGE_KEY, ITEM_PURPOSE, prompt, subject=(asks[0][3] if asks else None) or item)))"
         }
       ],
       "targets": ["tests/test_image_per_item.py"],
