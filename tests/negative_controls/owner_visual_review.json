@@ -91,10 +91,10 @@
   },
   {
    "id": "M10",
-   "what": "The critic sends screenshots under the general task, outside the owner's review stage.",
+   "what": "The installed critic uses the general task, outside the owner's review stage.",
    "mutations": [{"file": "omni_prod/design_review.py",
-                  "old": "                data = self.gateway.complete_json(task='review', **kwargs)",
-                  "new": "                data = self.gateway.complete_json(task='general', **kwargs)"}],
+                  "old": "TaskTaggedGateway(inner, 'review')",
+                  "new": "TaskTaggedGateway(inner, 'general')"}],
    "targets": ["tests/test_stage_routing.py::TheVisualReview::test_full_page_owner_review_reaches_sonnet_and_records_the_pages_and_cost"],
    "expect_failed": ["test_full_page_owner_review_reaches_sonnet_and_records_the_pages_and_cost"]
   }

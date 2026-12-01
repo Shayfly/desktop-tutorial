@@ -18,12 +18,16 @@ from pathlib import Path
 from unittest import mock
 from urllib.error import HTTPError
 
-from omni_prod.design_review import DesignCritic
+from omni_prod.attempt_ledger import TaskTaggedGateway
+from omni_prod.autonomous_agents import RepairAgent
+from omni_prod.autonomous_core import AutonomousProductEngine
+from omni_prod.design_review import install_design_critic
 from omni_prod.model_catalog import CatalogModel
 from omni_prod.model_gateway import ModelEndpoint, ModelGatewayError, ModelHTTPError
 from omni_prod.model_policy import ModelUsePolicy
 from omni_prod.model_router import ModelOption, RoutingPolicy
 from omni_prod.routed_gateway import RoutedModelGateway
+from omni_prod.visual_qa import VisualQAExecutor
 
 OWNER = 'usr_GCWlMxENgr9vpwph'
 FABLE, OPUS, SONNET = 'anthropic-claude-fable-5-2', 'anthropic-claude-opus-5-5', 'anthropic-claude-sonnet-5-5'
@@ -227,7 +231,7 @@ class TheRouting(unittest.TestCase):
 
 
 class TheVisualReview(unittest.TestCase):
-    """Use the shipped catalog, reservation binding and model gateways through the provider HTTP boundary."""
+    """Use the installed critic, shipped catalog and reservation binding through the provider HTTP boundary."""
 
     @classmethod
     def setUpClass(cls):
@@ -249,6 +253,7 @@ class TheVisualReview(unittest.TestCase):
         self.calls = []
         self.reject_sonnet = False
         self.enterContext(mock.patch.dict(os.environ, {'OMNI_STAGE_ROUTING': 'owner', 'OMNI_MODEL_ONLY': '',
+                                                      'OMNI_DESIGN_REVIEW': 'founder',
                                                       'OMNI_FOUNDER_NO_BUILD_LIMIT': '1',
                                                       'OMNI_FOUNDER_ACCOUNT_IDS': f'{OWNER},usr_partner'}))
         self.enterContext(mock.patch('omni_prod.model_gateway.request.urlopen', side_effect=self.provider_response))
@@ -276,14 +281,20 @@ class TheVisualReview(unittest.TestCase):
         request['economics_quote']['components']['llm_maximum_usd'] = budget
         return gateway, bind_model_budget_to_reservation(gateway, request)
 
-    def review(self, gateway):
-        return DesignCritic(gateway, request_text='Make the menu easy to find').review(
+    def review(self, gateway, *, account=OWNER):
+        visual_qa = VisualQAExecutor(None)
+        repairer = RepairAgent(TaskTaggedGateway(gateway, 'repair'))
+        engine = AutonomousProductEngine(architect=None, generator=None, repairer=repairer, executor=visual_qa)
+        self.assertTrue(install_design_critic(engine, {'user_id': account}, 'Make the menu easy to find'))
+        return visual_qa.design_critic.review(
             spec=None, shots={'desktop': self.sheets[0]['image']}, full=self.sheets)
 
     def test_full_page_owner_review_reaches_sonnet_and_records_the_pages_and_cost(self):
         gateway, binding = self.gateway()
         result = self.review(gateway)
         self.assertEqual(result['status'], 'REVIEWED', result)
+        [attempt] = gateway.recorder.records
+        self.assertEqual(attempt.task_type, 'review')
         self.assertEqual((result['model'], result['score']), ('claude-sonnet-5-5', 82))
         self.assertEqual(result['saw'], {'pictures': 'whole pages', 'pages': ['/', '/menu.html'],
                                          'images': 4, 'not_shown': []})
@@ -303,8 +314,7 @@ class TheVisualReview(unittest.TestCase):
 
         review_plan = binding['stage_routing']['stages']['review']
         self.assertEqual((review_plan['models'], review_plan['image_models']), ([OPUS], [SONNET]))
-        [attempt] = gateway.recorder.records
-        self.assertEqual((attempt.task_type, attempt.provider, attempt.outcome), ('review', SONNET, 'ok'))
+        self.assertEqual((attempt.provider, attempt.outcome), (SONNET, 'ok'))
         self.assertEqual([candidate['name'] for candidate in attempt.candidate_set], [SONNET])
         self.assertIn('vision call (4 image(s))', attempt.selection_reason)
         self.assertGreater(attempt.authorized_cost_usd, Decimal('0.104'))  # four image allowances and 8,000 output
@@ -321,7 +331,7 @@ class TheVisualReview(unittest.TestCase):
     def test_non_owner_visual_review_uses_the_normal_catalog_ranking(self):
         gateway, binding = self.gateway(account='usr_partner')
         self.assertNotIn('stage_routing', binding)
-        result = self.review(gateway)
+        result = self.review(gateway, account='usr_partner')
         self.assertEqual((result['status'], result['model']), ('REVIEWED', 'gemini-3.8-flash'))
         self.assertEqual([body['model'] for _, body in self.calls], ['gemini-3.8-flash'])
 
