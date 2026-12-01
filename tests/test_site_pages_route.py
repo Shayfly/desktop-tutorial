@@ -167,6 +167,17 @@ class TheBuild(unittest.TestCase):
         self.assertTrue(legal['collects']['form'])
         self.assertIn('href="legal.html"', self.files['public/about.html'])
 
+    def test_the_parts_ledger_claims_every_page_of_the_site_and_says_a_missing_or_unlisted_one(self):
+        from omni_prod import part_ledger as PL
+
+        def unresolved(files):
+            return {u['path']: u['reason'] for u in PL.ledger(files)['unresolved'] if u['path'].startswith('public/')}
+        self.assertEqual(unresolved(self.files), {})
+        missing = {p: t for p, t in self.files.items() if p != 'public/about.html'}
+        self.assertEqual(unresolved(missing), {'public/about.html': 'the section_library/1 route lists this page of the site and it is missing'})
+        self.assertEqual(unresolved({**self.files, 'public/blog.html': '<html></html>'}),
+                         {'public/blog.html': 'no producer the ledger knows writes this file'})
+
     def test_every_gate_of_the_pre_pass_judged_every_page(self):
         from omni_prod.skill_units import gate as G
         seen = []

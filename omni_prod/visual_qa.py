@@ -235,8 +235,10 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("OMNI_CHROMIUM", "/usr/bin/chromium"),
                           args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
     try:
+        # reduced motion: a whole-page picture scrolls the page, and a site that reveals its sections on scroll (the
+        # section library's motion.js) would be photographed with everything below the first screen still hidden
         ctx = b.new_context(viewport={"width": VIEW[0], "height": VIEW[1]}, is_mobile=VIEW[2], has_touch=VIEW[2],
-                            device_scale_factor=1, locale="he-IL")
+                            device_scale_factor=1, locale="he-IL", reduced_motion="reduce")
         page = ctx.new_page()
         page.goto(base + "/", wait_until="load", timeout=15000)
         page.wait_for_timeout(600)

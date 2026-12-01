@@ -964,6 +964,23 @@
    "expect_failed": [
     "test_the_gate_hands_visual_qas_whole_pages_to_both_reviewers"
    ]
+  },
+  {
+   "id": "NC51",
+   "what": "the parts ledger does not claim a multi-page site's other pages: each is reported as a file with no producer",
+   "mutations": [
+    {
+     "file": "omni_prod/part_ledger.py",
+     "old": "    for name in _site_pages(L):",
+     "new": "    for name in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_the_parts_ledger_claims_every_page_of_the_site_and_says_a_missing_or_unlisted_one"
+   ]
   }
  ]
 }

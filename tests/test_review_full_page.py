@@ -242,6 +242,8 @@ class TheScript(unittest.TestCase):
         self.assertIn(f'MAX_PAGES, SHEET_W, SHEET_H, LIMIT = {VQ.MAX_FULL_PAGES}, {VQ.SHEET_W}, {VQ.SHEET_H}, {VQ.SHOT_LIMIT}',
                       VQ.FULL_SCRIPT)
         self.assertLess(VQ.SHOT_LIMIT * 1.0, 100000 - 2000)            # one sheet and its report fit the sandbox's 100,000
+        # the page is photographed with reduced motion: sections that appear on scroll are in the picture, not hidden
+        self.assertIn('reduced_motion="reduce"', VQ.FULL_SCRIPT)
 
     def test_a_report_that_is_not_the_scripts_is_no_report(self):
         self.assertEqual(VQ.parse_full('OMNI_VISUAL_FULL {"pages": "x"}'), (None, None))

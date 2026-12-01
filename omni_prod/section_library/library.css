@@ -579,3 +579,7 @@ bdi, .hours-seg { white-space: nowrap; }
   .more .btn svg { transition: none; }
   .more .btn:hover svg { transform: none; }
 }
+
+/* a gallery picture that declares its size keeps the gallery's ratio: without this its height attribute wins over
+   aspect-ratio and the picture is stretched (seen on the first site with a gallery page, 2026-12-01) */
+.gallery figure img { height: auto; }

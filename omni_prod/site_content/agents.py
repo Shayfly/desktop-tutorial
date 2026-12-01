@@ -838,9 +838,13 @@ class ContentSiteRepairer:
                 windows=route.windows, legal=route.domain is not None, placement=route.placement)))
             html = site.html
             before = getattr(core, 'site_rendered', None)
-            if _site_kind(route) is not None and (before is None or before.files != site.files):
-                # a copy rewrite sets text only: the site's pages are the pages the build was written with
-                raise SiteRenderDefect(f'the repair changed the site\'s pages from {getattr(before, "files", None)} to {site.files}')
+            # the pages the build was written with: this run's render, or (a build resumed after a crash holds none) the
+            # list the repository's own facts file carries
+            written = before.files if before is not None else (
+                json.loads(repository.get(R.FACTS_JSON) or '{}').get('pages') or [R.SP.HOME_FILE])
+            if _site_kind(route) is not None and written != site.files:
+                # a copy rewrite sets text only: the site's pages stay the pages the build was written with
+                raise SiteRenderDefect(f'the repair changed the site\'s pages from {written} to {site.files}')
             collected = ''.join(site.every.values())      # every page: a multi-page site's form is on its contact page
             # the legal page depends on what the home page collects (a form, a cookie window), not on its copy: a
             # copy repair leaves it as it is (it has also been through the repository transform), and re-writes it
@@ -1000,6 +1004,14 @@ class SiteParityExecutor:
         pages = getattr(preview, 'last_pages', None) if preview is not None else None
         findings = []
         planned = set(rendered.every) if rendered is not None else {R.PAGE}       # a multi-page site's own pages
+        if rendered is None and getattr(getattr(self._core, 'site_route', None), 'site_kind', None) is not None:
+            # a build resumed after a crash holds no render yet: the pages are the ones its facts file lists (the
+            # structure gate runs again from the first repair, which renders the site)
+            try:
+                listed = json.loads(repository.get(R.FACTS_JSON) or '{}').get('pages') or []
+            except ValueError:
+                listed = []
+            planned |= {R.SP.PUBLIC + f for f in listed if isinstance(f, str)}
         others = sorted(p for p in repository if p.lower().endswith(('.html', '.htm')) and p not in planned
                         and p != LG.LEGAL_PAGE)
         if others:
