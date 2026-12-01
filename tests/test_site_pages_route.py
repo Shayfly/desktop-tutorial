@@ -145,7 +145,7 @@ class TheBuild(unittest.TestCase):
             run = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', 'tests'], cwd=d,
                                  capture_output=True, text=True, timeout=120)
         self.assertEqual(run.returncode, 0, run.stdout[-1500:] + run.stderr[-500:])
-        self.assertIn('8 passed', run.stdout)                         # the six of a one-page site and the two of a site
+        self.assertIn('9 passed', run.stdout)                         # the seven of a one-page site and the two of a site
 
     def test_the_sites_own_tests_fail_when_a_page_is_not_served(self):
         with tempfile.TemporaryDirectory() as d:
