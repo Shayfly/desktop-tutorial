@@ -17,8 +17,8 @@
   "availability": {
    "AVAILABLE": 3,
    "DEPRECATED": 1,
-   "NOT_ROUTED": 18,
-   "UNKNOWN": 4
+   "NOT_ROUTED": 20,
+   "UNKNOWN": 2
   },
   "implementation_status": {
    "IMPLEMENTED": 19,
@@ -1783,7 +1783,7 @@
    "verification_state": "UNVERIFIED",
    "implementation_status": "IMPLEMENTED",
    "health": "UNKNOWN",
-   "availability": "UNKNOWN",
+   "availability": "NOT_ROUTED",
    "last_verified_at": null,
    "evidence_reference": [],
    "price_schedule_reference": {
@@ -1817,9 +1817,9 @@
    "known_limitations": "Disabled; account access, generation, billing and task quality unverified",
    "fallback_eligibility": "none",
    "in_worker_catalog": true,
-   "catalog_quality": 1,
+   "catalog_quality": 0,
    "eligible_tasks": [],
-   "current_operational_status": "configured, unverified",
+   "current_operational_status": "disabled: pending live verification",
    "blocker": ""
   },
   {
@@ -1861,7 +1861,7 @@
    "verification_state": "UNVERIFIED",
    "implementation_status": "IMPLEMENTED",
    "health": "UNKNOWN",
-   "availability": "UNKNOWN",
+   "availability": "NOT_ROUTED",
    "last_verified_at": null,
    "evidence_reference": [],
    "price_schedule_reference": {
@@ -1894,9 +1894,9 @@
    "known_limitations": "Disabled; account access, generation, billing and task quality unverified",
    "fallback_eligibility": "none",
    "in_worker_catalog": true,
-   "catalog_quality": 1,
+   "catalog_quality": 0,
    "eligible_tasks": [],
-   "current_operational_status": "configured, unverified",
+   "current_operational_status": "disabled: pending live verification",
    "blocker": ""
   },
   {

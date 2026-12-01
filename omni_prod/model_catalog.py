@@ -58,6 +58,10 @@ class CatalogModel:
     price_source: str = 'catalog'
     governance_notes: tuple[str, ...] = ()
     blocked_reason: str = ''   # set when a configured key is refused by governance
+    # The owner 2026-12-01 (omni_prod.stage_routing): an entry with `"stage_only": true` stays disabled for every normal route
+    # (`endpoint` is None, it is never ranked, probed or counted) and carries here the endpoint ONLY the owner's per-stage plan
+    # may call, when its key is set and governance lets it route.
+    stage_endpoint: ModelEndpoint | None = None
 
     @property
     def status(self) -> str:
@@ -138,6 +142,9 @@ def parse_model_catalog(raw: str, env: Mapping[str, str], *, when=None) -> tuple
             raise ModelCatalogError(f'{name}: quality must be an integer 0..100') from exc
         if not 0 <= quality <= 100:
             raise ModelCatalogError(f'{name}: quality must be an integer 0..100')
+        stage_only = item.get('stage_only', False)
+        if not isinstance(stage_only, bool):
+            raise ModelCatalogError(f'{name}: stage_only must be true or false')
         staged_enrollment = item.get('_activation_status') == 'PENDING_LIVE_VERIFICATION'
         enabled = item.get('enabled') is True if staged_enrollment else bool(item.get('enabled', True))
         if staged_enrollment and enabled and (type(item['quality']) is not int or quality == 0):
@@ -184,9 +191,14 @@ def parse_model_catalog(raw: str, env: Mapping[str, str], *, when=None) -> tuple
             endpoint = ModelEndpoint(name=name, base_url=base_url, model=model, api_key=key,
                                      timeout_seconds=timeout, external=True, api_style=api_style,
                                      extra_body=extra_body)
+        stage_endpoint = None
+        if stage_only and key and gov.routable and endpoint is None:   # an entry the owner enabled routes normally already
+            stage_endpoint = ModelEndpoint(name=name, base_url=base_url, model=model, api_key=key,
+                                           timeout_seconds=timeout, external=True, api_style=api_style,
+                                           extra_body=extra_body)
         out.append(CatalogModel(option=option, endpoint=endpoint, max_output_tokens=max_out,
                                 api_key_env=key_env, lifecycle=gov.lifecycle, price_source=gov.price_source,
-                                governance_notes=gov.notes,
+                                governance_notes=gov.notes, stage_endpoint=stage_endpoint,
                                 blocked_reason='PRICE_UNVERIFIED' if (key and enabled
                                                                       and not gov.routable
                                                                       and gov.lifecycle != 'RETIRED') else ''))

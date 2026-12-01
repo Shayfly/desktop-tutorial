@@ -85,6 +85,14 @@ class RoutedModelGateway:
         # entries are routable; order is chosen per call by price and quality.
         self.cost_class = None
         self.ranked = tuple(m for m in ranked if getattr(m, 'endpoint', None) is not None)
+        # Entries that only the owner's per-stage plan may call (catalog `stage_only`, omni_prod.stage_routing): never ranked,
+        # never chosen by the normal routing, found only by the plan. Same commercial filter as the ranked ones.
+        self.stage_models: dict = {}
+        for m in ranked:
+            if getattr(m, 'stage_endpoint', None) is not None:
+                derived = dataclasses.replace(m, endpoint=m.stage_endpoint, stage_endpoint=None,
+                                              option=dataclasses.replace(m.option, enabled=True))
+                self.stage_models[m.stage_endpoint.name] = derived
         # Diagnostics only (rehearsal per provider): restrict routing to the
         # named catalog entries. Unset in the worker's normal environment.
         only = {n.strip() for n in os.getenv('OMNI_MODEL_ONLY', '').split(',') if n.strip()}
@@ -93,6 +101,7 @@ class RoutedModelGateway:
         # Autonomous completion §19: DEV_ONLY / BLOCKED models never take work.
         from .agent_os.providers import filter_routable
         self.ranked = filter_routable(self.ranked)
+        self.stage_models = {n: m for n, m in self.stage_models.items() if filter_routable((m,))}
         self.routing_policy = routing_policy or RoutingPolicy()
         if primary is None and not self.ranked and not fallback:
             raise ValueError('no model route is configured')
@@ -181,7 +190,7 @@ class RoutedModelGateway:
     def bind_stage_routing(self, plan) -> dict:
         """Route the plan's tasks only to the plan's models (omni_prod.stage_routing). Every model the plan names must be
         in this gateway's catalog with a key, or this raises now, before the first paid call: no half-routed build."""
-        have = {m.endpoint.name: m for m in self.ranked}
+        have = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
         missing = [n for n in plan.required_models() if n not in have or not have[n].option.enabled]
         if missing:
             raise ModelGatewayError('stage routing needs these catalog models enabled with a key on the worker: '
@@ -197,7 +206,7 @@ class RoutedModelGateway:
         text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
         input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(kwargs.get('images') or ())
         requested = max(int(kwargs.get('max_tokens', 4096)), plan.floor_for(task))
-        have = {m.endpoint.name: m for m in self.ranked}
+        have = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
         out = []
         for name in plan.models_for(task, self.stage_calls.get(task, 0)):
             model = have.get(name)

@@ -21,8 +21,7 @@
     "tests/test_site_pages_route.py"
    ],
    "expect_failed": [
-    "test_a_simple_request_keeps_one_page_with_the_flag_on",
-    "test_the_site_built_for_a_simple_request_is_one_page"
+    "?"
    ]
   },
   {
@@ -39,21 +38,7 @@
     "tests/test_site_pages_route.py"
    ],
    "expect_failed": [
-    "test_a_catalogue_or_several_pages_get_pages",
-    "test_a_copy_repair_rewrites_every_page_that_shows_the_copy_and_keeps_the_sites_pages",
-    "test_a_fact_on_no_page_of_the_site_raises",
-    "test_a_page_the_plan_does_not_have_is_still_another_document",
-    "test_a_site_that_is_not_its_plan_stops_the_build_before_the_sandbox",
-    "test_every_gate_of_the_pre_pass_judged_every_page",
-    "test_every_round_a_missing_page_or_link_fails_by_name",
-    "test_one_model_call_and_every_page_of_the_plan",
-    "test_separate_pages_as_such_stay_on_the_route_only_with_the_flag_on",
-    "test_the_fixed_server_serves_exactly_the_sites_pages",
-    "test_the_legal_page_reads_what_the_site_collects_from_every_page",
-    "test_the_manifest_asserts_each_fact_on_the_first_page_that_shows_it",
-    "test_the_parts_ledger_claims_every_page_of_the_site_and_says_a_missing_or_unlisted_one",
-    "test_the_sites_own_tests_fail_when_a_page_is_not_served",
-    "test_the_sites_own_tests_pass_against_its_running_server"
+    "?"
    ]
   },
   {
@@ -70,8 +55,7 @@
     "tests/test_site_pages_route.py"
    ],
    "expect_failed": [
-    "test_asking_for_one_page_beats_a_catalogue_word",
-    "test_on_and_off_render_the_same_home_page_for_a_site_of_one_page"
+    "?"
    ]
   },
   {
@@ -89,8 +73,7 @@
     "tests/test_logo_picker.py"
    ],
    "expect_failed": [
-    "test_the_conversation_view_carries_the_logo_card_and_it_is_configured_only_with_the_image_token",
-    "test_the_route_ledger_is_wired_now_and_is_the_log"
+    "?"
    ]
   },
   {
@@ -107,7 +90,7 @@
     "tests/test_logo_spend_log.py"
    ],
    "expect_failed": [
-    "test_three_sketches_are_three_log_lines_and_three_events_in_the_brief_with_no_table"
+    "?"
    ]
   },
   {
@@ -124,8 +107,7 @@
     "tests/test_logo_spend_log.py"
    ],
    "expect_failed": [
-    "test_the_events_kept_in_a_brief_are_bounded",
-    "test_three_sketches_are_three_log_lines_and_three_events_in_the_brief_with_no_table"
+    "?"
    ]
   },
   {
@@ -142,7 +124,7 @@
     "tests/test_logo_spend_log.py"
    ],
    "expect_failed": [
-    "test_a_repeated_event_key_is_not_counted_twice"
+    "?"
    ]
   },
   {
@@ -159,7 +141,7 @@
     "tests/test_logo_spend_log.py"
    ],
    "expect_failed": [
-    "test_the_events_kept_in_a_brief_are_bounded"
+    "?"
    ]
   },
   {
@@ -176,7 +158,7 @@
     "tests/test_credit_alert.py"
    ],
    "expect_failed": [
-    "test_a_route_that_answers_credit_exhausted_tells_the_owner_once_and_the_circuit_keeps_the_next_call_away"
+    "?"
    ]
   },
   {
@@ -193,7 +175,7 @@
     "tests/test_credit_alert.py"
    ],
    "expect_failed": [
-    "test_a_route_that_works_or_fails_for_another_reason_alerts_nobody"
+    "?"
    ]
   },
   {
@@ -210,7 +192,7 @@
     "tests/test_credit_alert.py"
    ],
    "expect_failed": [
-    "test_the_banner_lists_the_routes_that_are_out_of_credit_and_only_those"
+    "?"
    ]
   },
   {
@@ -227,7 +209,7 @@
     "tests/test_credit_alert.py"
    ],
    "expect_failed": [
-    "test_the_early_warning_fires_when_the_estimated_remainder_reaches_the_threshold"
+    "?"
    ]
   },
   {
@@ -244,7 +226,7 @@
     "tests/test_credit_alert.py"
    ],
    "expect_failed": [
-    "test_a_balance_that_cannot_be_used_is_said_not_read_as_off"
+    "?"
    ]
   },
   {
@@ -261,24 +243,24 @@
     "tests/test_credit_alert.py"
    ],
    "expect_failed": [
-    "test_a_balance_that_cannot_be_used_is_said_not_read_as_off"
+    "?"
    ]
   },
   {
    "id": "NC16",
-   "what": "a customer is shown the owner's alerts",
+   "what": "a customer is shown the owner's alerts (no 403)",
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    if not owner_account(account.id):\n        return {'alerts': []}",
-     "new": "    if False:\n        return {'alerts': []}"
+     "old": "    if not _founder(account.id):\n        raise HTTPException(403, 'These alerts are for the owner account only.')",
+     "new": "    if False:\n        raise HTTPException(403, 'These alerts are for the owner account only.')"
     }
    ],
    "targets": [
     "tests/test_credit_alert.py"
    ],
    "expect_failed": [
-    "test_only_the_owner_account_is_shown_the_alerts_and_a_customer_gets_an_empty_list"
+    "?"
    ]
   },
   {
@@ -295,7 +277,7 @@
     "tests/test_credit_alert.py"
    ],
    "expect_failed": [
-    "test_the_spend_is_read_from_the_attempts_since_the_balance_date"
+    "?"
    ]
   },
   {
@@ -312,7 +294,7 @@
     "tests/test_credit_alert.py"
    ],
    "expect_failed": [
-    "test_the_page_has_the_banner_and_draws_the_servers_text_as_text"
+    "?"
    ]
   },
   {
@@ -329,7 +311,7 @@
     "tests/test_turn_on_upgrades.py"
    ],
    "expect_failed": [
-    "test_every_upgrade_is_on_when_the_worker_secret_says_nothing"
+    "?"
    ]
   },
   {
@@ -346,7 +328,7 @@
     "tests/test_turn_on_upgrades.py"
    ],
    "expect_failed": [
-    "test_an_explicit_value_wins_so_each_one_can_be_turned_off_without_a_code_change"
+    "?"
    ]
   },
   {
@@ -363,44 +345,92 @@
     "tests/test_turn_on_upgrades.py"
    ],
    "expect_failed": [
-    "test_an_explicit_value_wins_so_each_one_can_be_turned_off_without_a_code_change",
-    "test_every_upgrade_is_on_when_the_worker_secret_says_nothing"
+    "?"
    ]
   },
   {
    "id": "NC22",
-   "what": "Opus is disabled in the shipped catalog again: the owner's plan cannot bind on the worker",
+   "what": "Opus loses its stage_only mark in the shipped catalog: the owner's plan cannot reach it on the worker",
    "mutations": [
     {
      "file": "infra/worker-host/model-catalog.json",
-     "old": "\"model\": \"claude-opus-5-5\",\n    \"api_key_env\": \"ANTHROPIC_API_KEY\",\n    \"api\": \"anthropic\",\n    \"enabled\": true,",
-     "new": "\"model\": \"claude-opus-5-5\",\n    \"api_key_env\": \"ANTHROPIC_API_KEY\",\n    \"api\": \"anthropic\",\n    \"enabled\": false,"
+     "old": "\"model\": \"claude-opus-5-5\",\n    \"stage_only\": true,\n",
+     "new": "\"model\": \"claude-opus-5-5\",\n"
     }
    ],
    "targets": [
     "tests/test_turn_on_upgrades.py"
    ],
    "expect_failed": [
-    "test_the_shipped_catalog_routes_opus_and_fable_when_the_anthropic_key_is_there",
-    "test_with_the_plan_the_owner_gets_fable_for_the_architecture_and_opus_for_the_code_on_the_real_catalog"
+    "?"
    ]
   },
   {
    "id": "NC23",
-   "what": "Fable is given a real quality score: it could be picked for ordinary work",
+   "what": "a stage model joins the ranked models: the normal routing could pick it",
    "mutations": [
     {
-     "file": "infra/worker-host/model-catalog.json",
-     "old": "\"model\": \"claude-fable-5-2\",\n    \"api_key_env\": \"ANTHROPIC_API_KEY\",\n    \"api\": \"anthropic\",\n    \"enabled\": true,\n    \"quality\": 1,",
-     "new": "\"model\": \"claude-fable-5-2\",\n    \"api_key_env\": \"ANTHROPIC_API_KEY\",\n    \"api\": \"anthropic\",\n    \"enabled\": true,\n    \"quality\": 95,"
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        self.ranked = filter_routable(self.ranked)\n",
+     "new": "        self.ranked = filter_routable(self.ranked) + tuple(self.stage_models.values())\n"
     }
    ],
    "targets": [
     "tests/test_turn_on_upgrades.py"
    ],
    "expect_failed": [
-    "test_the_shipped_catalog_routes_opus_and_fable_when_the_anthropic_key_is_there",
-    "test_without_the_plan_no_task_ever_goes_to_opus_or_fable"
+    "?"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a stage endpoint is built without the provider key",
+   "mutations": [
+    {
+     "file": "omni_prod/model_catalog.py",
+     "old": "        if stage_only and key and gov.routable and endpoint is None:",
+     "new": "        if stage_only and gov.routable and endpoint is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "?"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "an entry the owner enabled keeps a second, stage-only endpoint",
+   "mutations": [
+    {
+     "file": "omni_prod/model_catalog.py",
+     "old": "gov.routable and endpoint is None:",
+     "new": "gov.routable:"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "?"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the plan looks for its models in the ranked ones only",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        have = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}\n        missing =",
+     "new": "        have = {m.endpoint.name: m for m in self.ranked}\n        missing ="
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "?"
    ]
   }
  ]

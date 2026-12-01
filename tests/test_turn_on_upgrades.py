@@ -52,47 +52,65 @@ class TheWorkerDefaults(unittest.TestCase):
 
 
 class TheModelCatalog(unittest.TestCase):
-    """Opus and Fable are enrolled but were disabled, so the owner's stage plan (which refuses a model that is not enabled with a
-    key) could not bind on the real worker. They are enabled at quality 1: below every floor, so nothing routes to them
-    without the plan."""
+    """Opus and Fable are enrolled but disabled (PENDING_LIVE_VERIFICATION, quality 0), and a disabled model has no endpoint, so
+    the owner's stage plan (which names them) could not bind on the real worker. They are `stage_only` in the shipped catalog:
+    still disabled for every normal route, the probe and the matrix, and reachable ONLY through the plan."""
 
     @classmethod
     def setUpClass(cls):
         from omni_prod.model_catalog import parse_model_catalog
-        env = {'ANTHROPIC_API_KEY': 'sk-ant-' + 'x' * 30}
-        cls.catalog = parse_model_catalog(CATALOG.read_text(encoding='utf-8'), env)
+        cls.text = CATALOG.read_text(encoding='utf-8')
+        cls.catalog = parse_model_catalog(cls.text, {'ANTHROPIC_API_KEY': 'sk-ant-' + 'x' * 30})
 
-    def by_name(self):
-        return {m.endpoint.name: m for m in self.catalog if m.endpoint is not None}
+    def row(self, catalog, model):
+        return next(m for m in catalog if m.option.model == model)
 
-    def test_the_shipped_catalog_routes_opus_and_fable_when_the_anthropic_key_is_there(self):
-        have = self.by_name()
-        for name in (OPUS, FABLE, SONNET):
-            self.assertIn(name, have)
-            self.assertTrue(have[name].option.enabled, name)
-        self.assertEqual((have[OPUS].option.quality, have[FABLE].option.quality), (1, 1))
+    def test_with_the_anthropic_key_opus_and_fable_are_stage_endpoints_and_nothing_else_about_them_changed(self):
+        for model, name in (('claude-opus-5-5', OPUS), ('claude-fable-5-2', FABLE)):
+            m = self.row(self.catalog, model)
+            self.assertIsNone(m.endpoint, model)                  # no normal route
+            self.assertFalse(m.option.enabled, model)
+            self.assertEqual(m.option.quality, 0)
+            self.assertEqual(m.stage_endpoint.name, name)
+            self.assertEqual(m.status, 'NOT_CONFIGURED')
+        self.assertEqual({m.endpoint.name for m in self.catalog if m.endpoint is not None}, {SONNET})
 
-    def test_without_the_anthropic_key_they_stay_unrouted_and_the_plan_refuses_to_bind(self):
+    def test_without_the_anthropic_key_there_is_no_stage_endpoint_and_the_plan_refuses_to_bind(self):
         from omni_prod.model_catalog import parse_model_catalog
         from omni_prod.model_gateway import ModelGatewayError
         from omni_prod import stage_routing as S
-        text = CATALOG.read_text(encoding='utf-8')
-        keyless = parse_model_catalog(text, {'ANTHROPIC_API_KEY': ''})
-        self.assertFalse({m.option.model: m.option.enabled for m in keyless}['claude-opus-5-5'])
+        keyless = parse_model_catalog(self.text, {'ANTHROPIC_API_KEY': ''})
+        self.assertIsNone(self.row(keyless, 'claude-opus-5-5').stage_endpoint)
         # a worker that has the other providers' keys but not Anthropic's: the plan names models it cannot reach
-        others = parse_model_catalog(text, {'GEMINI_API_KEY': 'g' * 30, 'OPENAI_API_KEY': 'o' * 30, 'ANTHROPIC_API_KEY': ''})
+        others = parse_model_catalog(self.text, {'GEMINI_API_KEY': 'g' * 30, 'OPENAI_API_KEY': 'o' * 30, 'ANTHROPIC_API_KEY': ''})
         gw = _gw(others)
         with _on(), self.assertRaises(ModelGatewayError) as ctx:
             S.bind(gw, OWNER)
         self.assertIn(OPUS, str(ctx.exception))
 
-    def test_without_the_plan_no_task_ever_goes_to_opus_or_fable(self):
+    def test_a_stage_only_entry_must_be_a_real_boolean_and_an_enabled_one_routes_normally_with_no_second_endpoint(self):
+        import json as _json
+        from omni_prod.model_catalog import ModelCatalogError, parse_model_catalog
+        rows = _json.loads(self.text)
+        opus = next(r for r in rows if r['model'] == 'claude-opus-5-5')
+        keys = {'ANTHROPIC_API_KEY': 'k' * 20}
+        for bad in ('yes', 1, None):
+            with self.assertRaises(ModelCatalogError, msg=repr(bad)):
+                parse_model_catalog(_json.dumps([{**opus, 'stage_only': bad}]), keys)
+        # the day the owner measures Opus and enables it (explicit quality), it is an ordinary route and has no stage copy
+        enabled = parse_model_catalog(_json.dumps([{**opus, 'enabled': True, 'quality': 85}]), keys)[0]
+        self.assertIsNotNone(enabled.endpoint)
+        self.assertIsNone(enabled.stage_endpoint)
+
+    def test_the_gateway_never_ranks_a_stage_model_and_no_task_goes_to_it_without_the_plan(self):
         gw = _gw(self.catalog)
+        self.assertEqual({m.endpoint.name for m in gw.ranked}, {SONNET})
+        self.assertEqual(set(gw.stage_models), {OPUS, FABLE})
         for task in ('architecture', 'codegen', 'review', 'repair', 'general', 'qa'):
             try:
                 gw.complete_json(system='s', user='u', max_tokens=2000, task=task)
             except Exception:
-                pass          # a task the three catalog models cannot serve is not what this asks
+                pass          # a task the one catalog model cannot serve is not what this asks
         self.assertTrue(_Provider.calls)
         self.assertFalse({n for n, _ in _Provider.calls} & {OPUS, FABLE}, _Provider.calls)
 
@@ -104,6 +122,14 @@ class TheModelCatalog(unittest.TestCase):
         for task in ('architecture', 'codegen', 'review', 'repair'):
             gw.complete_json(system='s', user='u', max_tokens=2000, task=task)
         self.assertEqual([n for n, _ in _Provider.calls], [FABLE, OPUS, OPUS, SONNET])
+
+    def test_another_account_with_the_flag_on_gets_no_plan_and_no_stage_model(self):
+        from omni_prod import stage_routing as S
+        gw = _gw(self.catalog)
+        with _on():
+            self.assertIsNone(S.bind(gw, 'usr_someone_else'))
+        gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
+        self.assertEqual([n for n, _ in _Provider.calls], [SONNET])
 
 
 if __name__ == '__main__':
