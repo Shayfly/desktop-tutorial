@@ -12,6 +12,11 @@
      "file": "omni_prod/intake/families.py",
      "old": "if family == 'game' and _asks_for_an_app(t) and not _plays_like_a_game(t):",
      "new": "if family == 'game' and _asks_for_an_app(t):"
+    },
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "if _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):",
+     "new": "if False and _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):"
     }
    ],
    "targets": [
@@ -36,6 +41,11 @@
      "file": "omni_prod/intake/families.py",
      "old": "for rx in _PLAY_CUES if re.search(rx, t, re.I)) >= 3",
      "new": "for rx in _PLAY_CUES if re.search(rx, t, re.I)) >= 99"
+    },
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "if _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):",
+     "new": "if False and _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):"
     }
    ],
    "targets": [

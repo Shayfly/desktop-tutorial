@@ -1,0 +1,60 @@
+{
+ "pr": "game-chat-without-game-word",
+ "sha256": [
+  "tests/test_game_chat_without_game_word.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "five kinds of play cue no longer make a game when the word is missing (the owner's chat asks a site's questions again)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "for rx in _PLAY_CUES if re.search(rx, t, re.I)) >= 5",
+     "new": "for rx in _PLAY_CUES if re.search(rx, t, re.I)) >= 99"
+    }
+   ],
+   "targets": [
+    "tests/test_game_chat_without_game_word.py"
+   ],
+   "expect_failed": [
+    "test_the_owner_is_asked_no_site_question",
+    "test_the_production_message_has_no_game_word_and_is_a_game"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the model's lead-in is left behind when its question is taken out",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if out and _LEAD_IN.search(out[-1]):",
+     "new": "if False and out and _LEAD_IN.search(out[-1]):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_chat_without_game_word.py"
+   ],
+   "expect_failed": [
+    "test_taking_out_the_models_question_takes_its_lead_in_and_explanation_with_it"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the explanation of a removed question is left behind",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "elif after_question and (x.startswith('(') or _POINTS_BACK.match(x)):",
+     "new": "elif after_question and x.startswith('('):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_chat_without_game_word.py"
+   ],
+   "expect_failed": [
+    "test_taking_out_the_models_question_takes_its_lead_in_and_explanation_with_it"
+   ]
+  }
+ ]
+}
