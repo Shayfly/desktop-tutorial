@@ -314,10 +314,21 @@ def _need(d: dict, keys: tuple, where: str) -> None:
         raise ValueError(f'{where}: missing {missing} (a section is given in full or left out; nothing is filled in)')
 
 
+CRUMBS_LABEL = 'מיקום באתר'
+
+
 def _head(d: dict, key: str) -> str:
     _need(d, ('title',), key)
     eyebrow = f'<p class="eyebrow">{e(d["eyebrow"])}</p>' if d.get('eyebrow') else ''
     lead = f'<p class="lead">{e(d["lead"])}</p>' if d.get('lead') else ''
+    pg = d.get('_page')
+    if pg:
+        # the section that opens a page of a multi-page site (site_plan.py): its heading is that page's one h1, under a
+        # breadcrumb back to the home page
+        crumbs = (f'<nav class="crumbs" aria-label="{CRUMBS_LABEL}"><a href="{ea(pg["home"])}">{e(pg["home_label"])}</a>'
+                  f'<span aria-hidden="true">/</span><span aria-current="page">{e(pg["label"])}</span></nav>')
+        return (f'<div class="section-head section-head--page">{crumbs}{eyebrow}'
+                f'<h1 class="title" id="{key}-title">{e(d["title"])}</h1>{lead}</div>')
     return f'<div class="section-head">{eyebrow}<h2 class="title" id="{key}-title">{e(d["title"])}</h2>{lead}</div>'
 
 
@@ -330,21 +341,42 @@ def _section(key: str, tone: str, inner: str, wrap: str = '') -> str:
 _LONG_NAV = 48          # characters of link text: more than this does not fit beside the brand on a laptop
 
 
-def header(c: dict, rendered: list[str]) -> str:
+CURRENT = ' class="is-current" aria-current="page"'
+
+
+def site_links(site: dict) -> str:
+    """The page links of a multi-page site, in the menu's order; the page being rendered is marked (aria-current and a
+    class the style reads). The same links in the header, the phone's sheet menu and the footer."""
+    return ''.join(f'<a href="{ea(p["file"])}"{CURRENT if p["id"] == site["current"] else ""}>{e(p["label"])}</a>'
+                   for p in site['pages'])
+
+
+def _to(c: dict, key: str) -> str:
+    """Where a section is: on this page (`#key`), or on its own page of a multi-page site."""
+    return (c.get('_site_href') or {}).get(key) or f'#{key}'
+
+
+def header(c: dict, rendered: list[str], site: dict | None = None) -> str:
     items = [(i, t) for i, t in c.get('nav', ()) if i in rendered]       # never a link to a section that was left out
     links = ''.join(f'<a href="#{ea(i)}">{e(t)}</a>' for i, t in items)
+    top = '#top'
+    if site is not None:
+        # a multi-page site: the menu is the site's pages, and the brand leads home from every other page
+        items = [(p['file'], p['label']) for p in site['pages']]
+        links = site_links(site)
+        top = '#top' if site.get('head') is None else site['pages'][0]['file']
     long = len(items) > 5 or sum(len(t) for _, t in items) > _LONG_NAV
     tagline = f'<span>{e(c["tagline"])}</span>' if c.get('tagline') else ''
     nav = f'<nav class="nav" aria-label="ניווט ראשי">{links}</nav>' if items else ''
-    menu = (f'<details class="menu"><summary aria-label="ניווט באתר">{_icon("menu")}</summary>'
+    menu = (f'<details class="menu{" menu--sheet" if site is not None else ""}"><summary aria-label="ניווט באתר">{_icon("menu")}</summary>'
             f'<nav aria-label="ניווט ראשי בטלפון">{links}</nav></details>'
             if items else '')
     logo = c.get('brand_image')      # the brand slot: an uploaded logo or a generated icon, before the name
     if logo:
-        brand = (f'<a class="brand brand--logo" href="#top">{img(logo, eager=True, cls="brand-logo")}'
+        brand = (f'<a class="brand brand--logo" href="{top}">{img(logo, eager=True, cls="brand-logo")}'
                  f'<span class="brand-text"><b>{e(c["name"])}</b>{tagline}</span></a>')
     else:
-        brand = f'<a class="brand" href="#top"><b>{e(c["name"])}</b>{tagline}</a>'
+        brand = f'<a class="brand" href="{top}"><b>{e(c["name"])}</b>{tagline}</a>'
     return (f'<header class="site-header{" site-header--long" if long else ""}"><div class="wrap">'
             f'{brand}{nav}'
             f'<div class="header-actions">{_call(c, cls="btn btn-primary header-call")}{menu}</div></div></header>')
@@ -358,7 +390,7 @@ def has_panel(c: dict) -> bool:
 def hero(c: dict, tone: str, direction: str, merge_stats: bool = False) -> str:
     h = c['hero']
     _need(h, ('title', 'lead', 'cta'), 'hero')
-    primary_href = '#contact' if c.get('contact') else tel(c['phone'])
+    primary_href = _to(c, 'contact') if c.get('contact') else tel(c['phone'])
     second = _whatsapp(c) or (_call(c, cls='btn btn-secondary') if c.get('contact') else '')
     eyebrow = f'<p class="eyebrow">{e(h["eyebrow"])}</p>' if h.get('eyebrow') else ''
     note = f'<p class="hero-note">{e(h["note"])}</p>' if h.get('note') else ''
@@ -642,8 +674,10 @@ def _legal_link(c: dict) -> str:
     return f' · <a href="{ea(c["legal_href"])}">{LEGAL_LINK_TEXT}</a>' if c.get('legal_href') else ''
 
 
-def footer(c: dict, rendered: list[str]) -> str:
+def footer(c: dict, rendered: list[str], site: dict | None = None) -> str:
     links = ''.join(f'<a href="#{ea(i)}">{e(t)}</a>' for i, t in c.get('nav', ()) if i in rendered)
+    if site is not None:
+        links = site_links(site)
     nav = f'<nav aria-label="ניווט בתחתית העמוד">{links}</nav>' if links else ''
     reach = [f'<a href="{tel(c["phone"])}">{e(c["phone"])}</a>']
     if c.get('email'):
@@ -831,8 +865,27 @@ def _schema(c: dict) -> str:
     return f'<script type="application/ld+json">{raw}</script>'
 
 
+MORE_ARROW = 'arrow'
+SITE_KEYS = {'kind', 'current', 'pages', 'head', 'href', 'more'}
+
+
+def _check_site(site: dict, order) -> None:
+    """A multi-page site's context for one page (site_plan.site_pages builds it). Anything else raises."""
+    if not isinstance(site, dict) or set(site) != SITE_KEYS:
+        raise ValueError(f'site must name exactly {sorted(SITE_KEYS)}')
+    ids = [p.get('id') for p in site['pages']]
+    if site['current'] not in ids or len(set(ids)) != len(ids) or any(not p.get('file') or not p.get('label') for p in site['pages']):
+        raise ValueError(f'site pages {ids!r}: every page needs an id, a file and a label, and the current page is one of them')
+    if order is None:
+        raise ValueError('a page of a multi-page site is rendered with its own section order')
+    if site['head'] is not None and (not order or order[0] != site['head'] or 'hero' in order):
+        raise ValueError(f"an inner page opens with its own section {site['head']!r} and has no hero; its order is {order!r}")
+    if site['head'] is None and site['current'] != ids[0]:
+        raise ValueError('only the first page of a site (the home page) opens with the hero')
+
+
 def page(content: dict, contract: dict, order: list[str] | None = None, windows=(),
-         draft: dict | None = None, page_type: str | None = None) -> tuple[str, list[str]]:
+         draft: dict | None = None, page_type: str | None = None, site: dict | None = None) -> tuple[str, list[str]]:
     """(html, skipped section keys). `contract` is a G-APPLE contract (contract.build). `order` is the customer's own
     outline as section keys (the hero always opens the page); without it, ORDER. `windows` are the approved window ids
     (window_catalog), each one of RENDERED_WINDOWS. A missing required fact, an unknown section key, an unknown art
@@ -842,6 +895,13 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     order (the customer's own `order`, when given, still wins), raises when the content lacks a section the type cannot do
     without, says in `skipped` a section it has content for that the skeleton leaves out, and carries data-page-type.
     Without it the page is byte-identical to what it was before the keyword existed (tests/test_page_types.py).
+
+    `site` (the owner, 2026-12-01; site_plan.site_pages): this page is one of a multi-page site. The header, the phone's
+    sheet menu and the footer then link the site's pages (the current one marked), `order` is this page's own sections,
+    an inner page (site['head'] names its opening section) has no hero and its opening section carries the page's h1,
+    a section in site['more'] ends with a link to its full page, and links to a section on another page go there
+    (site['href']). Without `site` the page is byte-identical to what it was before the keyword existed
+    (tests/test_site_plan.py).
 
     `draft` (the direction sketch, S6.3): {'ribbon': the draft ribbon's text}. The page then carries the ribbon and a
     noindex meta, and a section whose content is {'outline': True, 'title': ...} is rendered as an outline block. Without
@@ -860,22 +920,32 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             order = list(skeleton['sections'])
     outlined = {k for k, v in c.items() if draft is not None and is_outline(v)}
     window_html = windows_markup(windows)
+    inner = None                       # the opening section of an inner page of a multi-page site
+    if site is not None:
+        if draft is not None or page_type is not None:
+            raise ValueError('a page of a multi-page site is neither a draft nor a page type')
+        _check_site(site, order)
+        inner = site['head']
+        c = dict(c, _site_href=dict(site['href']))
     sequence = ORDER
     if order is not None:
         known = dict(ORDER)
         unknown = [k for k in order if k not in known]
         if unknown or len(set(order)) != len(order):
             raise ValueError(f'outline {order!r}: unknown or repeated sections {unknown}')
-        keys = ['hero'] + [k for k in order if k != 'hero']
+        keys = ([] if inner else ['hero']) + [k for k in order if k != 'hero']
         sequence = tuple((k, known[k]) for k in keys) + tuple((k, f) for k, f in ORDER if k not in keys)
     direction = c['direction']
     if direction not in DIRECTIONS['directions']:
         raise ValueError(f'unknown art direction {direction!r}')
-    merge = direction == 'elegant' and has_panel(c) and bool(stats_shown(c)) and (order is None or 'stats' in order)
+    merge = (direction == 'elegant' and not inner and has_panel(c) and bool(stats_shown(c))
+             and (order is None or 'stats' in order))
     rendered, skipped = [], []
     for key, fn in sequence:
         if key == 'stats' and merge:
             skipped.append('stats:merged into the hero panel (elegant)')
+        elif inner and key == 'hero':
+            continue                    # an inner page of a site has no hero: its opening section carries the h1
         elif (order is None or key in order or key == 'hero') and c.get(key) and (key != 'stats' or stats_shown(c)):
             rendered.append(key)
         elif skeleton is not None and key not in order and c.get(key):
@@ -891,7 +961,7 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
         _map_data(c['map'])
         if 'contact' not in rendered:
             skipped.append('map:the page has no contact section to hold it')
-    if placement in ('full', 'fixed') and not c['hero'].get('image'):
+    if placement in ('full', 'fixed') and not c['hero'].get('image') and not inner:
         skipped.append(f'placement:{placement} needs a hero picture; the page keeps its standard hero')
     if placement == 'grid' and 'gallery' not in rendered:
         skipped.append('placement:grid has no gallery on this page')
@@ -899,15 +969,31 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
         skipped.append('placement:split has no about picture and no gallery to alternate')
     c = dict(c, _merged=('stats',) if merge else (), _layout=layout_for(c))
     kept, dropped = about_facts(c, rendered) if c.get('about') and 'about' not in outlined else ([], [])
+    if inner:                           # no hero panel on this page: nothing was said before the about facts
+        kept, dropped = list((c.get('about') or {}).get('facts') or ()), []
     skipped += [f'about.facts:{k} (already shown)' for k in dropped]
     # a number the panel already shows is said once; the strip's copy is left out and reported
-    skipped += [f'stats:{v} (shown in the hero panel)' for v, _ in c.get('stats') or () if v == c['hero'].get('panel_figure')]
+    if not inner:
+        skipped += [f'stats:{v} (shown in the hero panel)' for v, _ in c.get('stats') or () if v == c['hero'].get('panel_figure')]
     tone = tones(rendered, direction)
+    if inner:                           # the page's opening section sits on the plain page, under the header
+        tone = {inner: 'section--page', **tones(rendered[1:], direction)}
     fns = dict(sequence)
     special = {'hero': lambda: hero(c, '', direction, merge), 'about': lambda: about(c, tone.get('about', ''), kept),
                **{k: (lambda k=k: outline_block(k, tone.get(k, ''), c[k])) for k in outlined if k in rendered}}
-    body = ''.join(special[k]() if k in special else fns[k](c, tone.get(k, '')) for k in rendered)
-    if not c['hero'].get('image'):
+
+    def one(k: str) -> str:
+        block = special[k]() if k in special else fns[k](c, tone.get(k, ''))
+        more = (site['more'] if site is not None else {}).get(k)
+        if more:                        # a teaser on the home page: one link to the section's full page
+            end = '</div></section>'
+            if not block.endswith(end):
+                raise ValueError(f'section {k!r} cannot carry a link to its full page')
+            block = (block[:-len(end)] + f'<p class="more"><a class="btn btn-secondary" href="{ea(more["href"])}">'
+                     f'<span>{e(more["label"])}</span>{_icon(MORE_ARROW)}</a></p>' + end)
+        return block
+    body = ''.join(one(k) for k in rendered)
+    if inner or not c['hero'].get('image'):
         # no hero photo: the page's first image is still the first one the browser meets -- it is not deferred
         body = body.replace(' loading="lazy"', ' loading="eager"', 1)
     if motion == 'scroll':
@@ -918,8 +1004,12 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     else:
         single = any(n in contract['tokens'].get('--font-display', '') for n in DIRECTIONS['single_weight_display'])
     ribbon = f'<div class="draft-ribbon" role="note">{e(draft["ribbon"])}</div>' if draft is not None else ''
-    markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header(c, rendered)}'
-              f'<main id="main">{body}</main>{footer(c, rendered)}{mobile_bar(c)}{SCRIPT}'
+    # an inner page has no hero (#top): the phone action bar steps aside while the page's opening section is on screen
+    script_tag = SCRIPT.replace('document.getElementById("top")', 'document.querySelector("main>section")') if inner else SCRIPT
+    if inner and script_tag == SCRIPT:
+        raise ValueError('the page script no longer names the hero: an inner page cannot point it at its opening section')
+    markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header(c, rendered, site)}'
+              f'<main id="main">{body}</main>{footer(c, rendered, site)}{mobile_bar(c)}{script_tag}'
               f'{OR.script_tags(OR.MOTION) if motion == "scroll" else ""}'
               f'{OR.script_tags(OR.MAP) if c.get("map") and "contact" in rendered else ""}')
     T.check_headings(markup, script)            # a heading longer than its script's limit raises (warehouse 129)
@@ -931,10 +1021,12 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             f'<meta property="og:title" content="{ea(c["title"])}"><meta property="og:description" content="{ea(c["description"])}">'
             f'<meta property="og:type" content="website"><meta property="og:locale" content="{T.script(script)["og_locale"]}">'
             f'{"<meta name=robots content=noindex>" if draft is not None else ""}'
-            f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}{channel_css}</style>{_schema(c)}')
+            f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}{channel_css}</style>'
+            f'{"" if inner else _schema(c)}')            # the business's structured data is said once, on the home page
     doc = (f'<!doctype html><html {T.html_attrs(script)}><head>{head}</head>'
            f'<body data-direction="{direction}" data-148-kit="section-library/{LIBRARY_VERSION}" '
            f'{f"data-page-type={page_type} " if page_type else ""}'
+           f'{f"""data-site="{ea(site["kind"])}" data-page="{ea(site["current"])}" """ if site is not None else ""}'
            f'{f"data-placement={placement} " if placement else ""}'
            f'data-layout="{" ".join(f"{k}:{v}" for k, v in c["_layout"].items())}"'
            f'{" data-display-weight=regular" if single else ""}>{markup}</body></html>')
