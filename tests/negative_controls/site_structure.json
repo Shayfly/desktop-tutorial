@@ -1,0 +1,969 @@
+{
+ "pr": "site-structure",
+ "sha256": [
+  "tests/test_site_plan.py",
+  "tests/test_site_pages_route.py",
+  "tests/test_apple_completion.py",
+  "tests/test_review_full_page.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the customer's own outline no longer keeps the one page: a site plan replaces the customer's page",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    if outline:\n        return LANDING",
+     "new": "    if False:\n        return LANDING"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py",
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_outline_is_the_page",
+    "test_the_customers_own_outline_keeps_the_one_page"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the customer's words for one page are not read: a landing page is built as a site of pages",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    if hit:\n        return LANDING",
+     "new": "    if False:\n        return LANDING"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py",
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_on_and_off_render_the_same_home_page_for_a_site_of_one_page",
+    "test_the_customers_words_for_one_page_keep_one_page"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a business with content for one inner page is still cut into pages",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    if len(inner) < DATA['min_inner_pages']:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_too_little_content_keeps_the_one_page"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a page is planned although the content has no section to open it",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "        lead = next((k for k in p['lead'] if k in have), None)",
+     "new": "        lead = p['lead'][0]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_link_to_an_anchor_its_page_does_not_have_is_named",
+    "test_a_menu_without_one_of_the_pages_is_named",
+    "test_a_page_is_planned_only_with_content",
+    "test_a_page_that_marks_another_page_as_current_is_named",
+    "test_a_page_the_plan_does_not_have_is_named",
+    "test_a_pages_label_is_its_opening_sections_own_menu_label",
+    "test_a_planned_page_that_is_not_there_is_named",
+    "test_a_planned_picture_that_is_not_on_its_page_is_named",
+    "test_a_second_h1_or_none_is_named",
+    "test_a_section_the_library_said_it_left_out_is_not_a_finding",
+    "test_a_site_context_the_library_does_not_know_raises",
+    "test_an_inner_page_has_no_hero_and_opens_with_its_own_section_under_a_breadcrumb",
+    "test_every_page_has_one_h1_and_the_whole_menu_with_itself_marked",
+    "test_every_page_passes_the_design_contract_and_every_skill_unit_but_the_one_page_minimum",
+    "test_the_home_page_shows_a_teaser_with_one_link_to_the_full_page",
+    "test_the_rendered_site_is_its_plan",
+    "test_the_site_rules_are_in_the_stylesheet_and_purged_from_a_one_page_site",
+    "test_too_little_content_keeps_the_one_page",
+    "test_two_pages_with_one_title_are_named"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the plans are not checked: a section on two pages is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "                if k in seen:\n",
+     "new": "                if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_section_on_two_inner_pages_raises"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the plans are not checked: a section the library does not have is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "            if unknown or 'hero' in p['sections'] or 'stats' in p['sections']:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_plan_naming_a_section_the_library_does_not_have_raises",
+    "test_an_inner_page_with_the_hero_raises"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "no page of the menu is marked as the current page",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "{CURRENT if p[\"id\"] == site[\"current\"] else \"\"}",
+     "new": "{\"\"}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py",
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_copy_repair_rewrites_every_page_that_shows_the_copy_and_keeps_the_sites_pages",
+    "test_a_fact_on_no_page_of_the_site_raises",
+    "test_a_menu_without_one_of_the_pages_is_named",
+    "test_a_page_that_marks_another_page_as_current_is_named",
+    "test_a_page_the_plan_does_not_have_is_named",
+    "test_a_page_the_plan_does_not_have_is_still_another_document",
+    "test_a_planned_picture_that_is_not_on_its_page_is_named",
+    "test_a_second_h1_or_none_is_named",
+    "test_a_section_the_library_said_it_left_out_is_not_a_finding",
+    "test_every_gate_of_the_pre_pass_judged_every_page",
+    "test_every_page_has_one_h1_and_the_whole_menu_with_itself_marked",
+    "test_every_round_a_missing_page_or_link_fails_by_name",
+    "test_one_model_call_and_every_page_of_the_plan",
+    "test_the_fixed_server_serves_exactly_the_sites_pages",
+    "test_the_legal_page_reads_what_the_site_collects_from_every_page",
+    "test_the_manifest_asserts_each_fact_on_the_first_page_that_shows_it",
+    "test_the_rendered_site_is_its_plan",
+    "test_the_site_rules_are_in_the_stylesheet_and_purged_from_a_one_page_site",
+    "test_the_sites_own_tests_fail_when_a_page_is_not_served",
+    "test_the_sites_own_tests_pass_against_its_running_server",
+    "test_two_pages_with_one_title_are_named"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an inner page keeps the hero: two h1 headings and the home page repeated on every page",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "        elif inner and key == 'hero':\n            continue",
+     "new": "        elif False:\n            continue"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py",
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_copy_repair_rewrites_every_page_that_shows_the_copy_and_keeps_the_sites_pages",
+    "test_a_fact_on_no_page_of_the_site_raises",
+    "test_a_menu_without_one_of_the_pages_is_named",
+    "test_a_page_that_marks_another_page_as_current_is_named",
+    "test_a_page_the_plan_does_not_have_is_named",
+    "test_a_page_the_plan_does_not_have_is_still_another_document",
+    "test_a_planned_picture_that_is_not_on_its_page_is_named",
+    "test_a_second_h1_or_none_is_named",
+    "test_a_section_the_library_said_it_left_out_is_not_a_finding",
+    "test_a_site_that_is_not_its_plan_stops_the_build_before_the_sandbox",
+    "test_an_inner_page_has_no_hero_and_opens_with_its_own_section_under_a_breadcrumb",
+    "test_every_gate_of_the_pre_pass_judged_every_page",
+    "test_every_page_has_one_h1_and_the_whole_menu_with_itself_marked",
+    "test_every_page_passes_the_design_contract_and_every_skill_unit_but_the_one_page_minimum",
+    "test_every_round_a_missing_page_or_link_fails_by_name",
+    "test_one_model_call_and_every_page_of_the_plan",
+    "test_the_fixed_server_serves_exactly_the_sites_pages",
+    "test_the_legal_page_reads_what_the_site_collects_from_every_page",
+    "test_the_manifest_asserts_each_fact_on_the_first_page_that_shows_it",
+    "test_the_rendered_site_is_its_plan",
+    "test_the_sites_own_tests_fail_when_a_page_is_not_served",
+    "test_the_sites_own_tests_pass_against_its_running_server",
+    "test_two_pages_with_one_title_are_named"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a teaser on the home page has no link to its full page",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "        if more:                        # a teaser on the home page",
+     "new": "        if False:                       # a teaser on the home page"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py",
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_link_to_an_anchor_its_page_does_not_have_is_named",
+    "test_the_home_page_shows_a_teaser_with_one_link_to_the_full_page"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the hero's main action still points at #contact on a home page that has no contact section",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    primary_href = _to(c, 'contact') if c.get('contact') else tel(c['phone'])",
+     "new": "    primary_href = '#contact' if c.get('contact') else tel(c['phone'])"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py",
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_copy_repair_rewrites_every_page_that_shows_the_copy_and_keeps_the_sites_pages",
+    "test_a_fact_on_no_page_of_the_site_raises",
+    "test_a_menu_without_one_of_the_pages_is_named",
+    "test_a_page_that_marks_another_page_as_current_is_named",
+    "test_a_page_the_plan_does_not_have_is_named",
+    "test_a_page_the_plan_does_not_have_is_still_another_document",
+    "test_a_planned_picture_that_is_not_on_its_page_is_named",
+    "test_a_second_h1_or_none_is_named",
+    "test_a_section_the_library_said_it_left_out_is_not_a_finding",
+    "test_every_gate_of_the_pre_pass_judged_every_page",
+    "test_every_page_passes_the_design_contract_and_every_skill_unit_but_the_one_page_minimum",
+    "test_every_round_a_missing_page_or_link_fails_by_name",
+    "test_one_model_call_and_every_page_of_the_plan",
+    "test_the_fixed_server_serves_exactly_the_sites_pages",
+    "test_the_home_page_shows_a_teaser_with_one_link_to_the_full_page",
+    "test_the_legal_page_reads_what_the_site_collects_from_every_page",
+    "test_the_manifest_asserts_each_fact_on_the_first_page_that_shows_it",
+    "test_the_rendered_site_is_its_plan",
+    "test_the_sites_own_tests_fail_when_a_page_is_not_served",
+    "test_the_sites_own_tests_pass_against_its_running_server",
+    "test_two_pages_with_one_title_are_named"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a site context the library does not know is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    if not isinstance(site, dict) or set(site) != SITE_KEYS:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_site_context_the_library_does_not_know_raises"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the gate does not see a planned page that is missing",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "        if f not in held:\n            out.append",
+     "new": "        if False:\n            out.append"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py",
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_planned_page_that_is_not_there_is_named",
+    "test_every_round_a_missing_page_or_link_fails_by_name"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the gate does not see a page the plan does not have",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    for f in sorted(set(held) - set(planned) - set(extra_pages)):",
+     "new": "    for f in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py",
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_page_the_plan_does_not_have_is_named",
+    "test_a_page_the_plan_does_not_have_is_still_another_document"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the gate does not count the h1 headings",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "        if h1 != 1:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_second_h1_or_none_is_named"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the gate does not compare the titles of the pages",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "        elif title in titles:",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_two_pages_with_one_title_are_named"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the gate does not look for the planned sections on a page",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "            if k not in left and not _has_section(main, k):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_link_to_an_anchor_its_page_does_not_have_is_named",
+    "test_a_section_the_library_said_it_left_out_is_not_a_finding"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the gate does not compare a menu with the plan's pages",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "        if got != want:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py",
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_menu_without_one_of_the_pages_is_named",
+    "test_a_site_that_is_not_its_plan_stops_the_build_before_the_sandbox"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the gate does not check which page a menu marks as current",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "        if current != [page['file']]:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_marks_another_page_as_current_is_named"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the gate does not follow a link to its file",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "            if target not in served:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_planned_page_that_is_not_there_is_named"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the gate does not check a link's anchor on its page",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "            elif frag and target in ids and frag not in ids[target]:",
+     "new": "            elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_link_to_an_anchor_its_page_does_not_have_is_named"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the gate does not look for the planned pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    for i in images or ():",
+     "new": "    for i in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_planned_picture_that_is_not_on_its_page_is_named"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "OMNI_SITE_PAGES accepts any value",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if value not in SITE_PAGES_MODES:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_default_off_and_any_other_value_raises"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "with the flag off the route still builds a site of pages",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if pages_on:\n        from ..section_library import site_plan as SP",
+     "new": "    if True:\n        from ..section_library import site_plan as SP"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_off_the_route_records_nothing_about_pages_and_writes_the_files_it_always_wrote"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a page for each item stays on the route as if the site's pages answered it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if pages_on and page_per_item(Fx.customer_text(prompt)) is None:",
+     "new": "    if pages_on:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_page_for_each_item_is_still_beyond_the_sites_pages"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "separate pages as such still leave the route with the flag on",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        asked = [(kind, words) for kind, words in asked if kind != 'separate_pages']",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_separate_pages_as_such_stay_on_the_route_only_with_the_flag_on"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a site that is not its plan is written anyway: the generator's structure gate does not stop the build",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "    if result['findings']:\n        raise SiteRenderDefect('the site\\'s structure",
+     "new": "    if False:\n        raise SiteRenderDefect('the site\\'s structure"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_site_that_is_not_its_plan_stops_the_build_before_the_sandbox"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a round whose repository is not the plan passes: the structure gate is not a failure in the chain",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "            if structure['findings']:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_page_the_plan_does_not_have_is_still_another_document",
+    "test_every_round_a_missing_page_or_link_fails_by_name"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the pre-pass gates judge the home page only",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        result = G.check(gate, every)",
+     "new": "        result = G.check(gate, {R.PAGE: html})"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_every_gate_of_the_pre_pass_judged_every_page"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a copy repair re-writes the home page only: the other pages keep the old copy",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "sorted({**site.pages, **produced}.items())",
+     "new": "sorted({**produced}.items())"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_copy_repair_rewrites_every_page_that_shows_the_copy_and_keeps_the_sites_pages"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the legal page reads what the site collects from the home page only",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        produced = R.legal_files(doc, sheet, route.contract, ''.join(site.every.values()), domain=domain,",
+     "new": "        produced = R.legal_files(doc, sheet, route.contract, html, domain=domain,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_the_legal_page_reads_what_the_site_collects_from_every_page"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the fixed server does not serve the site's other pages",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    return APP_PY.replace(_PAGES_LINE, _PAGES_LINE[:-2] + more + '}\\n')",
+     "new": "    return APP_PY"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_the_fixed_server_serves_exactly_the_sites_pages",
+    "test_the_sites_own_tests_pass_against_its_running_server"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a fact no page of the site shows is not refused",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "        if nowhere:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_fact_on_no_page_of_the_site_raises"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the site's own tests are the one-page tests: its other pages and links are never requested",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    return TEST_SITE.replace(_TEXT_LINE, _SITE_TEXT).replace(_BEFORE_TEST, _SITE_TESTS + _BEFORE_TEST)",
+     "new": "    return TEST_SITE"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_the_sites_own_tests_fail_when_a_page_is_not_served",
+    "test_the_sites_own_tests_pass_against_its_running_server"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "OMNI_APPLE_COMPLETION accepts any value",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/__init__.py",
+     "old": "    if value not in COMPLETION_MODES:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_apple_completion.py"
+   ],
+   "expect_failed": [
+    "test_default_off_and_any_other_value_raises"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the palette is completed with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/__init__.py",
+     "old": "        if completion == 'on':",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_apple_completion.py"
+   ],
+   "expect_failed": [
+    "test_off_the_gate_says_not_run_as_it_did"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the palette is never completed: the gate stays NOT_RUN with the flag on",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/__init__.py",
+     "old": "        if completion == 'on':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_apple_completion.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_ignores_the_completed_contract_is_found",
+    "test_a_palette_that_cannot_be_completed_is_not_run_with_both_reasons",
+    "test_a_raw_request_is_still_not_run_and_says_why_twice",
+    "test_on_the_content_route_the_gate_holds_the_contract_the_page_is_rendered_with",
+    "test_on_the_gate_holds_a_completed_contract_and_runs"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a raw request gets a made-up contract",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/__init__.py",
+     "old": "    if BRIEF_MARK not in (prompt or ''):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_apple_completion.py"
+   ],
+   "expect_failed": [
+    "test_a_raw_request_is_still_not_run_and_says_why_twice"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "on the content route the gate completes its own contract instead of holding the one the page is rendered with",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/__init__.py",
+     "old": "    if getattr(route, 'route', None) == ROUTE and isinstance(getattr(route, 'contract', None), dict):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_apple_completion.py"
+   ],
+   "expect_failed": [
+    "test_on_the_content_route_the_gate_holds_the_contract_the_page_is_rendered_with"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the evidence does not say the contract was completed",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/__init__.py",
+     "old": "        if self.contract_source is not None:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_apple_completion.py"
+   ],
+   "expect_failed": [
+    "test_on_the_gate_holds_a_completed_contract_and_runs"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "OMNI_REVIEW_FULL_PAGE accepts any value",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    if value not in FULL_PAGE_MODES:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_default_off_and_any_other_value_raises"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "whole pages are captured with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "            if full_page_mode() == 'on':",
+     "new": "            if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_off_no_extra_run_and_the_critic_gets_the_two_first_screens"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "whole pages are never captured",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "            if full_page_mode() == 'on':",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_a_cancel_or_a_deadline_still_ends_the_build",
+    "test_a_run_that_fails_or_returns_no_sheet_is_named_never_dropped",
+    "test_one_run_per_page_and_viewport_after_the_check_passed",
+    "test_the_runs_are_bounded_and_the_pages_past_the_bound_are_counted"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "the capture runs past its bound of pages",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        while index < min(count, MAX_FULL_PAGES):",
+     "new": "        while index < count:"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_the_runs_are_bounded_and_the_pages_past_the_bound_are_counted"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "a capture run that failed is dropped without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "                missed.append({'viewport': name, 'index': index, 'reason': why})",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_fails_or_returns_no_sheet_is_named_never_dropped"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "a run that returned no sheet is dropped without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "                missed.append({'viewport': name, 'index': index, 'page': path,\n                               'reason': data.get('error') or 'no sheet was returned'})",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_fails_or_returns_no_sheet_is_named_never_dropped"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "the design critic is not given the whole pages",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "review = critic.review(spec=spec, shots=shots, **({'full': full} if full else {}))",
+     "new": "review = critic.review(spec=spec, shots=shots)"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_one_run_per_page_and_viewport_after_the_check_passed"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "a reviewer is shown the two first screens although whole pages were captured",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/reviewers.py",
+     "old": "    if whole:\n        images, system = whole",
+     "new": "    if False:\n        images, system = whole"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_each_reviewer_gets_every_page_whole_page_by_page_and_is_told_so",
+    "test_the_gate_hands_visual_qas_whole_pages_to_both_reviewers"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "a reviewer shown whole pages is still told they are first screens",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/reviewers.py",
+     "old": "        images, system = whole, _JUDGES[name] + ' ' + FULL_SITE",
+     "new": "        images, system = whole, SYSTEM[name]"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_each_reviewer_gets_every_page_whole_page_by_page_and_is_told_so"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "a page past the picture bound is half shown instead of left out and named",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/reviewers.py",
+     "old": "        if len(images) + len(sheets) > MAX_REVIEW_IMAGES:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_a_page_past_the_picture_bound_is_left_out_whole_and_named"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "the gate does not hand visual QA's whole pages to its reviewers",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/__init__.py",
+     "old": "        full = full if isinstance(full, list) and full else None",
+     "new": "        full = None"
+    }
+   ],
+   "targets": [
+    "tests/test_review_full_page.py"
+   ],
+   "expect_failed": [
+    "test_the_gate_hands_visual_qas_whole_pages_to_both_reviewers"
+   ]
+  }
+ ]
+}

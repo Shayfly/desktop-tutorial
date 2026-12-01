@@ -124,10 +124,12 @@ class TheCapture(unittest.TestCase):
 
     def test_the_runs_are_bounded_and_the_pages_past_the_bound_are_counted(self):
         many = ['/'] + [f'/p{i}.html' for i in range(9)]
-        sandbox = Sandbox(lambda v, i: sheet(v, i, pages=many[:VQ.MAX_FULL_PAGES], more=len(many) - VQ.MAX_FULL_PAGES))
+        # a sandbox that lists every page it found: the bound is the executor's own, whatever a run reports
+        sandbox = Sandbox(lambda v, i: sheet(v, i, pages=many))
         ex, sandbox, _ = checked(ON, sandbox)
         self.assertEqual(len([c for c in sandbox.calls if c.startswith('visual-full-')]), 2 * VQ.MAX_FULL_PAGES)
         self.assertEqual(ex.last_visual['full_page']['more_pages'], 5)
+        self.assertEqual(len(ex.last_full_shots), 2 * VQ.MAX_FULL_PAGES)
 
     def test_a_run_that_fails_or_returns_no_sheet_is_named_never_dropped(self):
         def full(viewport, index):

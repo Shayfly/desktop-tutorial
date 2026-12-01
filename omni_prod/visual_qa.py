@@ -332,8 +332,8 @@ def full_page_shots(repository, run) -> tuple[list[dict], dict]:
                 index += 1
                 continue
             if pages is None:
-                pages = [str(p) for p in data['pages']][:MAX_FULL_PAGES]
-                more = int(data.get('more_pages') or 0)
+                pages = [str(p) for p in data['pages']]        # the site's pages as the first run found them
+                more = int(data.get('more_pages') or 0) + max(0, len(pages) - MAX_FULL_PAGES)
                 count = len(pages)
             path = data.get('page')
             if not shot or not path:

@@ -446,11 +446,15 @@ class ASiteOfPages(unittest.TestCase):
     def url(self, f):
         return 'file://' + os.path.join(self.dir.name, f)
 
-    def test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces(self):
+    def playwright(self):
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:  # pragma: no cover
             self.skipTest('playwright is required to render the pages')
+        return sync_playwright
+
+    def test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces(self):
+        sync_playwright = self.playwright()
         from omni_prod import visual_qa as VQ
         audit_js = re.search(r'AUDIT = r"""(.*?)"""', VQ.SCRIPT, re.S).group(1)       # the sandbox script's own audit
         over, found = {}, {}
@@ -478,10 +482,7 @@ class ASiteOfPages(unittest.TestCase):
         self.assertEqual(len(over), 16)
 
     def test_the_menu_leads_to_every_page_and_marks_the_page_it_is_on(self):
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError:  # pragma: no cover
-            self.skipTest('playwright is required to render the pages')
+        sync_playwright = self.playwright()
         seen = []
         with sync_playwright() as p:
             b = p.chromium.launch()
@@ -500,10 +501,7 @@ class ASiteOfPages(unittest.TestCase):
         self.assertEqual(seen, [(f, [f], True, 1) for f in ('services.html', 'about.html', 'contact.html', 'index.html')])
 
     def test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page(self):
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError:  # pragma: no cover
-            self.skipTest('playwright is required to render the pages')
+        sync_playwright = self.playwright()
         with sync_playwright() as p:
             b = p.chromium.launch()
             ctx = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='he-IL')
@@ -532,10 +530,7 @@ class ASiteOfPages(unittest.TestCase):
 
     def test_the_whole_page_capture_returns_one_readable_sheet_per_page_of_the_site(self):
         # visual_qa.FULL_SCRIPT, the script the sandbox runs (OMNI_REVIEW_FULL_PAGE=on), against the site's own fixed server
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError:  # pragma: no cover
-            self.skipTest('playwright is required to render the pages')
+        sync_playwright = self.playwright()
         import json
         import socket
         import subprocess
