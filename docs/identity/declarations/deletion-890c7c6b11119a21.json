@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/logo_photos.json",
+ "deleted_sha256": "817a52f11a5f1488153d2db3a2c4a6064f38f790611aa096d2202f16e86470f7",
+ "reason": "NC10 followed the ledger: it injected a ledger where none was wired, and now it injects one that records nothing (object() in place of LogLedger()); it expects the new test_the_route_ledger_is_wired_now_and_is_the_log to fail",
+ "pr": "branch claude/turn-on-upgrades (PR number on the pull request)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it turns on the upgrades the owner approved on 2026-12-01 (pages only on request, prompt cache, owner-only stage routing, logo spend log, credit alert)"
+}

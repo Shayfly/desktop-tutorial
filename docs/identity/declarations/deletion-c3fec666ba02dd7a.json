@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/model-catalog.json",
+ "deleted_sha256": "ddac8042d15c5bc2e9be9b7cd8e3465ac62dc9719b568b0161eacd57ea39a799",
+ "reason": "Opus and Fable are enabled at the placeholder quality 1 (two lines each: enabled false -> true, quality 0 -> 1) so the owner's stage plan can bind on the worker; quality 1 is below every routing floor, so without the plan nothing routes to them (tests/test_turn_on_upgrades.py::TheModelCatalog)",
+ "pr": "branch claude/turn-on-upgrades (PR number on the pull request)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it turns on the upgrades the owner approved on 2026-12-01 (pages only on request, prompt cache, owner-only stage routing, logo spend log, credit alert)"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/__init__.py",
+ "deleted_sha256": "e8205715435c6ab33153bdfc57ce465acdcb981023dbbe397276e997fc0f4544",
+ "reason": "the call to site_plan.kind_for becomes kind_for_request, which gives one page unless the request asks for a catalogue or several pages (the owner 2026-12-01); the old call is replaced",
+ "pr": "branch claude/turn-on-upgrades (PR number on the pull request)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it turns on the upgrades the owner approved on 2026-12-01 (pages only on request, prompt cache, owner-only stage routing, logo spend log, credit alert)"
+}
