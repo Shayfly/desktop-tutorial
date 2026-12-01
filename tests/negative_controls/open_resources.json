@@ -178,14 +178,15 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/render.py",
-     "old": "        if path.startswith(\"/assets/\") and path[len(\"/assets/\"):] in ASSETS:",
-     "new": "        if path.startswith(\"/assets/\"):"
+     "old": "            if name not in ASSETS:",
+     "new": "            if False:"
     }
    ],
    "targets": [
     "tests/test_open_resources.py"
    ],
    "expect_failed": [
+    "test_the_fixed_tests_of_the_repository_still_pass_with_the_assets_in_it",
     "test_the_repository_server_serves_the_listed_assets_and_nothing_else"
    ]
   },
