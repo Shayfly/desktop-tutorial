@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_section_library.py",
+ "line_sha256": "41bd9bbfaaf060dcb76fcddd460e58b14f761fef66dd5f3d57990f303f8920a4",
+ "count": 1,
+ "reason": "site structure (2026-12-01): the four real-Chromium tests of the multi-page site share one helper that skips when Playwright is not installed, exactly as every other browser test of this file does; the browser-python job installs it and fails on a skipped test, so the skip can only happen in v24-ci's test job, which has no browser",
+ "pr": "branch claude/site-structure (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: it adds four browser tests that did not exist; the skip removes no check that ran before"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/g_apple/__init__.py",
+ "deleted_sha256": "a9c1b786e4d902aaacadae7fd9402bbb5a536a19ef5bb96c1c05e3cc1548c755",
+ "reason": "site structure (2026-12-01): install(), the executor's constructor, its reviewer call and report() are rewritten in place for the completed contract (OMNI_APPLE_COMPLETION) and the whole-page pictures",
+ "pr": "branch claude/site-structure (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: the design gate can run on a brief whose palette has under four colours instead of saying NOT_RUN, and its reviewers can see every page; both behind flags that default to off"
+}

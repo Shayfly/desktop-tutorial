@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/__init__.py",
+ "deleted_sha256": "9c959578254d5121eb614f859e9ec0961281966a3b2c8af70e558b9d127b835c",
+ "reason": "site structure (2026-12-01): the header, footer, section head, hero link and page() are rewritten in place to render one page of a multi-page site (site=...); together with the open-resources and Library-for-all lines this branch is stacked on (their records for this file are replaced by this combined one)",
+ "pr": "branch claude/site-structure (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: a business site gets real pages with one menu and the current page marked; without the new keyword the page is what it was (tests/test_site_plan.py OnePage)"
+}

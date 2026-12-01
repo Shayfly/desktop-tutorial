@@ -47,24 +47,63 @@ SYSTEM = {
 # screenshots are one viewport each, and the reviewer was never told. A reviewer judges what it is shown.
 FIRST_SCREEN = ('Each screenshot shows ONLY the first screen of the page, as a visitor sees it before scrolling; the '
                 'page continues below it. Never report content as missing because it is not in a screenshot.')
+_JUDGES = dict(SYSTEM)                       # each reviewer's instruction, before it is told what the pictures show
 SYSTEM = {name: text + ' ' + FIRST_SCREEN for name, text in SYSTEM.items()}
 REVIEWERS = tuple(SYSTEM)
+# The owner, 2026-12-01 (OMNI_REVIEW_FULL_PAGE=on, visual_qa.full_page_shots): the reviewers get every page of the site,
+# whole. A reviewer judges what it is shown, so it is told exactly what that is -- and what it was not shown.
+FULL_SITE = ('The pictures are the WHOLE site, not first screens: one picture per page and viewport, listed in order in '
+             '"screenshots" (page, viewport). Each picture is a whole page from top to bottom, cut into columns that sit '
+             'side by side: the LEFTMOST column is the top of the page and each column continues the one to its left. '
+             'Judge every page, top to bottom, and the pages as one site (the same header, menu and footer; a page that '
+             'looks unfinished, empty or unlike the others). Name the page in "selector" (e.g. "menu.html .card"). A '
+             'page marked "cut" continues below its picture; pages listed in "not_shown" were not given to you: never '
+             'report content as missing because of either.')
+MAX_REVIEW_IMAGES = 10                       # pictures in one review call; the pages past it are named in `not_shown`
 
 
-def review(gateway, name: str, shots: dict, *, business: str = '') -> dict:
-    """One reviewer's verdict: {'reviewer', 'status': 'REVIEWED'|'NOT_RUN', 'findings', 'p0', ...}."""
+def full_pictures(full) -> tuple[tuple, list[dict], list[str]]:
+    """(images, their labels, pages not shown) for one review call from visual QA's whole-page sheets: page by page in the
+    site's order, desktop then phone, at most MAX_REVIEW_IMAGES. A page that does not fit whole (both of its pictures)
+    is left out and named, never half shown."""
+    by_page: dict[str, list[dict]] = {}
+    for s in full or ():
+        by_page.setdefault(s['page'], []).append(s)
+    images, labels, left = [], [], []
+    for page, sheets in by_page.items():
+        sheets = sorted(sheets, key=lambda s: ('desktop', 'mobile').index(s['viewport']))
+        if len(images) + len(sheets) > MAX_REVIEW_IMAGES:
+            left.append(page)
+            continue
+        for s in sheets:
+            images.append(s['image'])
+            labels.append({'page': page, 'viewport': s['viewport'], **({'cut': True} if s.get('cut') else {})})
+    return tuple(images), labels, left
+
+
+def review(gateway, name: str, shots: dict, *, business: str = '', full=None) -> dict:
+    """One reviewer's verdict: {'reviewer', 'status': 'REVIEWED'|'NOT_RUN', 'findings', 'p0', ...}. `full` (visual QA's
+    whole-page sheets, OMNI_REVIEW_FULL_PAGE=on): the reviewer then gets every page of the site whole and is told so; the
+    verdict says what it saw (`saw`). Without them it gets the two first screens, as before."""
     if name not in SYSTEM:
         raise ValueError(f'unknown reviewer: {name!r}')
     base = {'reviewer': name}
+    system = SYSTEM[name]
     images = tuple(shots[v] for v in ('desktop', 'mobile') if shots.get(v))
+    user = {'screenshots': [v for v in ('desktop', 'mobile') if shots.get(v)]}
+    whole, labels, left = full_pictures(full)
+    if whole:
+        images, system = whole, _JUDGES[name] + ' ' + FULL_SITE
+        user = {'screenshots': labels, 'not_shown': left}
+        base['saw'] = {'pictures': 'whole pages', 'pages': list(dict.fromkeys(x['page'] for x in labels)),
+                       'images': len(whole), 'not_shown': left}
     if not images:
         return {**base, 'status': 'NOT_RUN', 'reason': 'no screenshots'}
     if gateway is None:
         return {**base, 'status': 'NOT_RUN', 'reason': 'no vision gateway'}
-    user = {'screenshots': [v for v in ('desktop', 'mobile') if shots.get(v)]}
     if name == 'brand_category':
         user['business'] = (business or '')[:1500]
-    kwargs = dict(system=SYSTEM[name], user=json.dumps(user, ensure_ascii=False), max_tokens=1800, images=images)
+    kwargs = dict(system=system, user=json.dumps(user, ensure_ascii=False), max_tokens=1800, images=images)
     try:
         data = gateway.complete_json(task='review', **kwargs) if getattr(gateway, 'accepts_task_tag', False) \
             else gateway.complete_json(**kwargs)

@@ -25,11 +25,13 @@ from .. import section_library as L
 from .. import typography as T
 from ..g_apple import contract as C
 from ..section_library import open_resources as OR
+from ..section_library import site_plan as SP
 from . import colour_roles
 from . import legal as LEGAL
 
 HERE = Path(__file__).resolve().parent
-_LIBRARY_FILES = ('__init__.py', 'library.css', 'directions.json', 'icons.json', 'open_resources.py', 'vendor/manifest.json')
+_LIBRARY_FILES = ('__init__.py', 'library.css', 'directions.json', 'icons.json', 'open_resources.py', 'vendor/manifest.json',
+                  'site_plan.py', 'site_plans.json')        # 2026-12-01: a multi-page site's plan and its renderer
 _TYPOGRAPHY_FILES = ('__init__.py', 'scripts.json', 'font_pairs.json')     # warehouse 126/129: the page's fonts
 _CHANNEL_FILES = ('channels.py', 'channel_icons.py')          # warehouse 155: the registry and icons the page draws
 _REF = re.compile(r'@price:\d{1,3}')
@@ -244,9 +246,14 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
 _NAV = ('services', 'pricelist', 'about', 'process', 'testimonials', 'faq', 'contact')
 
 
-def binds(sheet, contract: dict, year: str) -> dict:
-    return {'brief': sheet.prompt_sha256, 'canon': sheet.canon_hash, 'contract': contract['fingerprint'],
-            'renderer': RENDERER_VERSION, 'year': year}
+def binds(sheet, contract: dict, year: str, site_kind: str | None = None) -> dict:
+    """What a stored document is bound to. `site_kind` (OMNI_SITE_PAGES=on): the kind of site the route chose; without
+    it the binds are what they were."""
+    out = {'brief': sheet.prompt_sha256, 'canon': sheet.canon_hash, 'contract': contract['fingerprint'],
+           'renderer': RENDERER_VERSION, 'year': year}
+    if site_kind is not None:
+        out['site'] = site_kind
+    return out
 
 
 def render(doc: dict, sheet, contract: dict, *, expect_fp: str, direction: str, year: str, outline_titles: dict,
@@ -262,6 +269,69 @@ def render(doc: dict, sheet, contract: dict, *, expect_fp: str, direction: str, 
         return L.page(content, contract, order=order, windows=windows)
     except (KeyError, ValueError, TypeError) as exc:
         raise SiteRenderDefect(f'the section library refused the content: {type(exc).__name__}: {exc}') from exc
+
+
+class Rendered:
+    """What one render of the document gives: the home page, what the library left out, and -- for a multi-page site --
+    the other pages ({repository path: html}), the resolved plan, the pictures the plan placed and the sections the
+    library said it left out of each page. A one-page site has no plan and no other pages."""
+
+    def __init__(self, html: str, skipped: list[str], *, pages: dict | None = None, plan: dict | None = None,
+                 images: list | None = None, absent: dict | None = None, why_one_page: str | None = None):
+        self.html, self.skipped = html, skipped
+        self.pages, self.plan = dict(pages or {}), plan
+        self.images, self.absent, self.why_one_page = list(images or ()), dict(absent or {}), why_one_page
+
+    @property
+    def every(self) -> dict:
+        """{repository path: html} of every page of the site, the home page first."""
+        return {PAGE: self.html, **self.pages}
+
+    @property
+    def files(self) -> list[str]:
+        """The site's page files in the menu's order (['index.html'] for a one-page site)."""
+        return [p['file'] for p in self.plan['pages']] if self.plan else [SP.HOME_FILE]
+
+
+def render_site(doc: dict, sheet, contract: dict, *, site_kind: str | None, expect_fp: str, direction: str, year: str,
+                outline_titles: dict, order: list[str] | None, windows, legal: bool = False,
+                placement: str | None = None) -> Rendered:
+    """The site of a document. Without a site kind (OMNI_SITE_PAGES off), for the landing kind, and for a business whose
+    content does not fill two inner pages, this is render(): the one page, byte for byte. Otherwise every page of the
+    resolved plan (section_library.site_plan), from the same content and the same contract."""
+    if site_kind is None:
+        html, skipped = render(doc, sheet, contract, expect_fp=expect_fp, direction=direction, year=year,
+                               outline_titles=outline_titles, order=order, windows=windows, legal=legal, placement=placement)
+        return Rendered(html, skipped)
+    if expect_fp != contract.get('fingerprint'):         # the contract the route locked, as in render()
+        raise SiteRenderDefect(f"design contract {contract.get('fingerprint')} is not the route's {expect_fp}")
+    content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles, order=order,
+                         legal=legal, placement=placement)
+    try:
+        plan = SP.resolve(site_kind, content)
+        if plan is None:
+            html, skipped = L.page(content, contract, order=order, windows=windows)
+            return Rendered(html, skipped, why_one_page=SP.why_one_page(site_kind, content))
+        pages, left = SP.site_pages(content, contract, plan, windows=windows)
+    except (KeyError, ValueError, TypeError) as exc:
+        raise SiteRenderDefect(f'the section library refused the content: {type(exc).__name__}: {exc}') from exc
+    # what the one-page render reports: a section with no content, by its key; the library's notes, each once
+    skipped = [k for k, _ in L.ORDER if not content.get(k)]
+    for notes in left.values():
+        skipped += [s for s in notes if s not in skipped]
+    absent = {f: sorted({s.split(':', 1)[0] for s in notes}) for f, notes in left.items()}
+    return Rendered(pages[SP.HOME_FILE], skipped, plan=plan, absent=absent, images=SP.planned_images(content, plan),
+                    pages={SP.PUBLIC + f: h for f, h in pages.items() if f != SP.HOME_FILE})
+
+
+def structure(files: dict, rendered: Rendered, *, transformed: bool = False) -> dict | None:
+    """The structure gate on a built repository (section_library.site_plan.check_site), None for a one-page site.
+    `transformed`: the files went through the repository transform (a picture's address is no longer the one the renderer
+    wrote), so the pictures are counted and not matched."""
+    if rendered.plan is None:
+        return None
+    return SP.check_site(files, rendered.plan, images=None if transformed else rendered.images, absent=rendered.absent,
+                         extra_pages=(LEGAL.HREF,))
 
 
 def legal_files(doc: dict, sheet, contract: dict, html: str, *, domain: dict | None, direction: str, year: str,
@@ -493,26 +563,100 @@ README = '''# {name}
 '''
 
 
-def facts_json(sheet, spec_ids: list[str], contract: dict, order_names: list[str]) -> str:
+# the line of the fixed server that lists the pages it serves (read from APP_PY itself, never written twice)
+_PAGES_LINE = next((line for line in APP_PY.splitlines(keepends=True) if line.startswith('PAGES = {')), '')
+_TEXT_LINE = '        cls.text = visible(cls.page.split("</head>", 1)[-1])\n'
+_BEFORE_TEST = '    def test_nothing_a_visitor_sends_is_accepted(self):\n'
+# A multi-page site's fixed tests: the facts are read from every page of the site, and two tests are added.
+_SITE_TEXT = '''        cls.pages = {"index.html": cls.page}
+        for name in FACTS["pages"]:
+            if name != "index.html":
+                with urllib.request.urlopen(cls.base + "/" + name, timeout=10) as r:
+                    cls.pages[name] = r.read().decode("utf-8")
+        # what a visitor reads anywhere on the site: a fact is shown on the page its section is on
+        cls.text = " ".join(visible(p.split("</head>", 1)[-1]) for p in cls.pages.values())
+'''
+_SITE_TESTS = '''    def test_every_page_of_the_site_has_one_heading_and_the_whole_menu_with_itself_marked(self):
+        names = FACTS["pages"]
+        self.assertEqual(sorted(self.pages), sorted(names))
+        for name, page in self.pages.items():
+            self.assertEqual(len(re.findall(r"<h1\\b", page)), 1, name)
+            header = re.search(r"(?s)<header\\b.*?</header>", page).group(0)
+            menu = re.search(r'(?s)<nav class="nav"[^>]*>(.*?)</nav>', header).group(1)
+            self.assertEqual(re.findall(r'<a href="([^"]+)"', menu), names, name)
+            self.assertEqual(re.findall(r'<a href="([^"]+)" class="is-current" aria-current="page"', menu), [name], name)
+
+    def test_every_internal_link_of_every_page_is_served(self):
+        for name, page in self.pages.items():
+            for href in sorted(set(re.findall(r'<a\\b[^>]*\\bhref="([^"#:]+)(?:#[^"]*)?"', page))):
+                with urllib.request.urlopen(self.base + "/" + href, timeout=10) as r:
+                    self.assertEqual(r.status, 200, name + " -> " + href)
+
+'''
+
+
+def app_py(files: list[str]) -> str:
+    """The site's server: APP_PY as it is for a one-page site; for a multi-page site, the same server with the site's
+    other pages added to the fixed list it serves (nothing else changes: GET only, every other path 404)."""
+    extra = [f for f in files if f != SP.HOME_FILE]
+    if not extra:
+        return APP_PY
+    if not _PAGES_LINE.endswith('}\n') or APP_PY.count(_PAGES_LINE) != 1:
+        raise SiteRenderDefect('the fixed server no longer holds its list of pages: a multi-page site cannot be served')
+    more = ''.join(f', "/{f}": "{f}"' for f in extra)
+    return APP_PY.replace(_PAGES_LINE, _PAGES_LINE[:-2] + more + '}\n')
+
+
+def test_site(files: list[str]) -> str:
+    """The site's fixed tests: TEST_SITE as it is for a one-page site; for a multi-page site the facts are read from
+    every page, and every page must have one heading, the whole menu with itself marked, and only links that are served."""
+    if files == [SP.HOME_FILE]:
+        return TEST_SITE
+    if TEST_SITE.count(_TEXT_LINE) != 1 or TEST_SITE.count(_BEFORE_TEST) != 1:
+        raise SiteRenderDefect('the fixed tests no longer hold the lines a multi-page site extends')
+    return TEST_SITE.replace(_TEXT_LINE, _SITE_TEXT).replace(_BEFORE_TEST, _SITE_TESTS + _BEFORE_TEST)
+
+
+test_site.__test__ = False          # a builder of the site's tests, not a test of this repository
+
+
+def facts_json(sheet, spec_ids: list[str], contract: dict, order_names: list[str], files: list[str] | None = None) -> str:
     token = f"--color-primary: {contract['tokens']['--color-primary']}"
-    return json.dumps({'spans': sheet.spans(), 'order': order_names, 'contract_token': token,
-                       'acceptance_ids': spec_ids}, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
+    data = {'spans': sheet.spans(), 'order': order_names, 'contract_token': token, 'acceptance_ids': spec_ids}
+    if files and files != [SP.HOME_FILE]:
+        data['pages'] = list(files)             # a multi-page site: its pages, in the menu's order
+    return json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
 
 
-def project_json(sheet, spec_ids: list[str], contract: dict) -> str:
+def project_json(sheet, spec_ids: list[str], contract: dict, pages: dict | None = None) -> str:
     """The build and verification contract: one verify entry (the fixed tests) covering every acceptance id, and a
-    behaviour plan of the three kinds a content-only site has (data_read, responsive, api_smoke)."""
+    behaviour plan of the three kinds a content-only site has (data_read, responsive, api_smoke). `pages` ({file: html},
+    a multi-page site, the home page first): each fact is then asserted on the first page that shows it, one data_read
+    step per page, and a fact no page shows raises."""
     # each fact as the library writes it in a text node (L.e: "250 ₪" keeps its shekel sign with a no-break space);
     # a time range is wrapped in <bdi> on the page, so it is asserted by the fixed tests on the visible text instead
     literal = [L.e(s) for s in sheet.spans() if not _TIME.search(s)]
     token = f"--color-primary: {contract['tokens']['--color-primary']}"
+    home, more = literal, []
+    if pages and len(pages) > 1:
+        shown = {f: [s for s in literal if s in html] for f, html in pages.items()}
+        nowhere = [s for s in literal if not any(s in v for v in shown.values())]
+        if nowhere:
+            raise SiteRenderDefect(f'facts the customer gave are on no page of the site: {nowhere[:6]}')
+        home, seen = shown[SP.HOME_FILE], set(shown[SP.HOME_FILE])
+        for n, (f, spans) in enumerate([(f, shown[f]) for f in pages if f != SP.HOME_FILE], 1):
+            first = [s for s in spans if s not in seen]
+            seen.update(first)
+            more.append({'id': f'P{n}', 'kind': 'data_read', 'acceptance_ids': spec_ids, 'method': 'GET', 'path': f'/{f}',
+                         'expect_status': 200, 'expect_text_contains': first + [token]})
     steps = [
         {'id': 'S1', 'kind': 'data_read', 'acceptance_ids': spec_ids, 'method': 'GET', 'path': '/',
-         'expect_status': 200, 'expect_text_contains': literal + [token]},
+         'expect_status': 200, 'expect_text_contains': home + [token]},
         {'id': 'S2', 'kind': 'responsive', 'acceptance_ids': spec_ids, 'method': 'GET', 'path': '/',
          'expect_status': 200, 'expect_text_contains': ['name="viewport"', 'width=device-width']},
         {'id': 'S3', 'kind': 'api_smoke', 'acceptance_ids': spec_ids, 'method': 'GET', 'path': '/',
          'expect_status': 200},
+        *more,
     ]
     data = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000,
             'health_path': '/', 'build': [['python', '-m', 'compileall', '-q', '.']],
@@ -530,11 +674,17 @@ def site_json(doc: dict, bound: dict) -> str:
 
 
 def repository(doc: dict, sheet, html: str, *, spec, contract: dict, bound: dict, order_names: list[str],
-               legal: dict[str, str] | None = None) -> dict:
-    """The build's files. `legal`: the legal page and its data (legal_files), written beside the home page."""
+               legal: dict[str, str] | None = None, site: Rendered | None = None) -> dict:
+    """The build's files. `legal`: the legal page and its data (legal_files), written beside the home page. `site`
+    (render_site): a multi-page site's other pages are written beside it, the fixed server serves them and the fixed
+    tests read them; without it, or for a one-page site, every file is what it was."""
     ids = [a.id for a in spec.acceptance]
     name = sheet.name or doc['name']
-    return {'app.py': APP_PY, PAGE: html, SITE_JSON: site_json(doc, bound),
-            FACTS_JSON: facts_json(sheet, ids, contract, order_names), 'tests/test_site.py': TEST_SITE,
-            '.omni/project.json': project_json(sheet, ids, contract), 'README.md': README.format(name=name),
-            **OR.site_files(html), **(legal or {})}
+    files = site.files if site is not None else [SP.HOME_FILE]
+    others = dict(site.pages) if site is not None else {}
+    by_file = {SP.HOME_FILE: html, **{p[len(SP.PUBLIC):]: h for p, h in others.items()}}
+    return {'app.py': app_py(files), PAGE: html, **others, SITE_JSON: site_json(doc, bound),
+            FACTS_JSON: facts_json(sheet, ids, contract, order_names, files), 'tests/test_site.py': test_site(files),
+            '.omni/project.json': project_json(sheet, ids, contract, {f: by_file[f] for f in files}),
+            'README.md': README.format(name=name),
+            **OR.site_files(''.join(by_file.values())), **(legal or {})}

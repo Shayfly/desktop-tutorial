@@ -1,0 +1,66 @@
+{
+ "schema": "148ai.site_plans/1",
+ "_about": "The owner, 2026-12-01 (\"חלונות, דפים, סדר\"): a business site is several pages with one header, one menu and one footer, not one long page. A site plan is DATA: which pages a kind of business has, in the menu's order, which section opens each page (it carries the page's h1) and which sections follow it, and what the home page shows of each (a teaser of N items with a link to the full page). Every section name is a key of section_library.ORDER; check() refuses anything else at import. A page is planned only when the customer's content has its opening section: nothing is invented to fill a page, and a section whose page is not planned stays on the home page in full. 'landing' has no pages: it is the one page the library has always rendered. 'palettes' maps each business palette (directions.json) to its kind; 'one_page_words' are the customer's words that ask for one page.",
+ "home_label": "בית",
+ "min_inner_pages": 2,
+ "one_page_words": ["דף נחיתה", "עמוד נחיתה", "עמוד אחד", "דף אחד", "אתר של עמוד אחד", "landing page", "one page", "one-page", "single page"],
+ "kinds": {
+  "restaurant": {
+   "label_en": "restaurant, cafe, bakery, hospitality",
+   "pages": [
+    {"id": "home", "file": "index.html",
+     "sections": ["hero", "stats", "pricelist", "services", "about", "gallery", "testimonials", "cta"],
+     "teasers": {"pricelist": 4, "services": 3, "about": 1, "gallery": 4, "testimonials": 3}},
+    {"id": "menu", "file": "menu.html", "label": "תפריט", "more": "לתפריט המלא",
+     "lead": ["pricelist", "services"], "sections": ["pricelist", "services", "cta"]},
+    {"id": "about", "file": "about.html", "label": "אודות", "more": "עוד עלינו",
+     "lead": ["about"], "sections": ["about", "team", "process", "testimonials", "cta"]},
+    {"id": "gallery", "file": "gallery.html", "label": "גלריה", "more": "לכל התמונות",
+     "lead": ["gallery"], "sections": ["gallery", "cta"]},
+    {"id": "contact", "file": "contact.html", "label": "צור קשר", "more": "לפרטי הקשר",
+     "lead": ["contact"], "sections": ["contact", "faq"]}
+   ]
+  },
+  "shop": {
+   "label_en": "shop or catalogue",
+   "pages": [
+    {"id": "home", "file": "index.html",
+     "sections": ["hero", "stats", "services", "pricelist", "gallery", "about", "testimonials", "cta"],
+     "teasers": {"services": 3, "pricelist": 4, "gallery": 4, "about": 1, "testimonials": 3}},
+    {"id": "catalog", "file": "catalog.html", "label": "קטלוג", "more": "לקטלוג המלא",
+     "lead": ["pricelist", "services"], "sections": ["pricelist", "services", "process", "cta"]},
+    {"id": "gallery", "file": "gallery.html", "label": "גלריה", "more": "לכל התמונות",
+     "lead": ["gallery"], "sections": ["gallery", "cta"]},
+    {"id": "about", "file": "about.html", "label": "אודות", "more": "עוד עלינו",
+     "lead": ["about"], "sections": ["about", "team", "testimonials", "cta"]},
+    {"id": "contact", "file": "contact.html", "label": "צור קשר", "more": "לפרטי הקשר",
+     "lead": ["contact"], "sections": ["contact", "faq"]}
+   ]
+  },
+  "office": {
+   "label_en": "professional office, clinic, studio, trade",
+   "pages": [
+    {"id": "home", "file": "index.html",
+     "sections": ["hero", "stats", "services", "about", "process", "gallery", "testimonials", "cta"],
+     "teasers": {"services": 3, "about": 1, "process": 3, "gallery": 4, "testimonials": 3}},
+    {"id": "services", "file": "services.html", "label": "שירותים", "more": "לכל השירותים",
+     "lead": ["services"], "sections": ["services", "pricelist", "process", "cta"]},
+    {"id": "about", "file": "about.html", "label": "אודות", "more": "עוד עלינו",
+     "lead": ["about"], "sections": ["about", "team", "testimonials", "cta"]},
+    {"id": "gallery", "file": "gallery.html", "label": "גלריה", "more": "לכל התמונות",
+     "lead": ["gallery"], "sections": ["gallery", "cta"]},
+    {"id": "contact", "file": "contact.html", "label": "צור קשר", "more": "לפרטי הקשר",
+     "lead": ["contact"], "sections": ["contact", "faq"]}
+   ]
+  },
+  "landing": {
+   "label_en": "one page (a landing page, or the customer's own outline)",
+   "pages": []
+  }
+ },
+ "palettes": {
+  "hearth": "restaurant", "retreat": "restaurant",
+  "crimson": "shop", "boutique": "shop",
+  "counsel": "office", "clinic": "office", "trade": "office", "energy": "office", "blush": "office", "studio": "office"
+ }
+}

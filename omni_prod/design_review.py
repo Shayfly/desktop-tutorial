@@ -40,6 +40,12 @@ _SYSTEM = (
 )
 
 
+# what the instruction says the pictures are, and what it says instead when they are the whole site
+_FIRST_SCREEN = ('You get two '
+                 'screenshots (first desktop 1440x900, then mobile 390x844) of the first screen, and the customer\'s request. ')
+_WHOLE_SITE = 'You get pictures of every page of the site, each page whole, and the customer\'s request. '
+
+
 class DesignCritic:
     def __init__(self, gateway, *, request_text: str = ''):
         self.gateway = gateway
@@ -47,17 +53,32 @@ class DesignCritic:
         self.reviews: list[dict] = []
         self.polish_rounds_used = 0
 
-    def review(self, *, spec, shots: dict[str, bytes]) -> dict:
+    def review(self, *, spec, shots: dict[str, bytes], full=None) -> dict:
+        """`full` (visual QA's whole-page sheets, OMNI_REVIEW_FULL_PAGE=on): the critic gets every page of the site whole
+        and is told so; the review says what it saw (`saw`). Without them, the two first screens, as before."""
         images = tuple(shots[v] for v in ('desktop', 'mobile') if shots.get(v))
+        labels, system, saw = [v for v in ('desktop', 'mobile') if shots.get(v)], _SYSTEM, None
+        if full:
+            from .g_apple.reviewers import FULL_SITE, full_pictures
+            whole, named, left = full_pictures(full)
+            if whole:
+                images, labels = whole, named
+                system = _SYSTEM.replace(_FIRST_SCREEN, _WHOLE_SITE) + ' ' + FULL_SITE
+                if system == _SYSTEM + ' ' + FULL_SITE:
+                    raise ValueError('the critic\'s instruction no longer says what the pictures are')
+                saw = {'pictures': 'whole pages', 'pages': list(dict.fromkeys(x['page'] for x in named)),
+                       'images': len(whole), 'not_shown': left}
         if not images:
             return self._record({'status': 'NOT_RUN', 'reason': 'no screenshots'})
         payload = {
             'customer_request': self.request_text,
             'product': {'title': getattr(spec, 'title', ''), 'summary': getattr(spec, 'summary', ''),
                         'requirements': [r.text for r in getattr(spec, 'requirements', ())][:20]},
-            'screenshots': [v for v in ('desktop', 'mobile') if shots.get(v)],
+            'screenshots': labels,
         }
-        kwargs = dict(system=_SYSTEM, user=json.dumps(payload, ensure_ascii=False), max_tokens=2500, images=images)
+        if saw:
+            payload['not_shown'] = saw['not_shown']
+        kwargs = dict(system=system, user=json.dumps(payload, ensure_ascii=False), max_tokens=2500, images=images)
         try:
             if getattr(self.gateway, 'accepts_task_tag', False):
                 data = self.gateway.complete_json(task='review', **kwargs)
@@ -80,7 +101,7 @@ class DesignCritic:
             score = None
         usage = getattr(self.gateway, 'last_usage', None)
         return self._record({'status': 'REVIEWED', 'score': score, 'summary': str(data.get('summary', ''))[:300],
-                             'findings': findings, 'model': getattr(usage, 'model', None)})
+                             'findings': findings, 'model': getattr(usage, 'model', None), **({'saw': saw} if saw else {})})
 
     def _record(self, review: dict) -> dict:
         review['round'] = len(self.reviews) + 1

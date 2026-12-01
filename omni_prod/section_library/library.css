@@ -548,3 +548,41 @@ bdi, .hours-seg { white-space: nowrap; }
 @media (max-width: 960px) {
   .hero--full .wrap { grid-template-columns: minmax(0, 1fr); gap: var(--space-24); }
 }
+
+/* ---------- a multi-page site (site_plan.py): the current page in the menu, a page's own heading under its
+   breadcrumb, the link from a teaser to its full page, and the phone's sheet menu. Every selector names a class only a
+   multi-page site carries, so a one-page site's style is what it was. ---------- */
+.nav a.is-current { color: var(--color-primary); background-size: 100% 2px; }
+.menu nav a.is-current { color: var(--color-primary); font-weight: var(--weight-bold); }
+.site-footer nav a.is-current { font-weight: var(--weight-bold); }
+.section.section--page { padding-block-start: var(--space-64); }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font-size: var(--text-14);
+  color: var(--color-muted); margin-block-end: var(--space-24); }
+.crumbs a { display: inline-block; padding-block: var(--space-8); color: var(--color-muted); }
+.crumbs a:hover, .crumbs a:focus-visible { color: var(--color-primary); }
+.page-name { font-family: var(--font-family); font-size: var(--text-16); font-weight: var(--weight-bold); line-height: 1.5;
+  color: var(--color-primary); margin-block-end: var(--space-16); }
+.section-head--page .title { font-size: var(--text-56); line-height: 1.1; max-width: 48rem; }
+[data-direction="bold"] .section-head--page .title { font-size: var(--text-72); line-height: 1.05; }
+.more { margin-block-start: var(--space-48); max-width: none; }
+.more .btn svg { transition: transform var(--motion-fast) var(--motion-ease); }
+.more .btn:hover svg { transform: translateX(calc(-1 * var(--space-4))); }
+/* the sheet: on a phone the open menu fills the screen under the header, one large row per page */
+.menu--sheet nav { min-height: calc(100dvh - 4.5rem); align-content: start; padding-block-start: var(--space-24); }
+.menu--sheet nav a { padding: var(--space-24) 0; font-size: var(--text-24); }
+@media (max-width: 960px) {
+  .section-head--page .title, [data-direction="bold"] .section-head--page .title { font-size: var(--text-40); }
+}
+@media (max-width: 640px) {
+  .section.section--page { padding-block-start: var(--space-32); }
+  .section-head--page .title, [data-direction="bold"] .section-head--page .title { font-size: var(--text-32); }
+  .more .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .more .btn svg { transition: none; }
+  .more .btn:hover svg { transform: none; }
+}
+
+/* a gallery picture that declares its size keeps the gallery's ratio: without this its height attribute wins over
+   aspect-ratio and the picture is stretched (seen on the first site with a gallery page, 2026-12-01) */
+.gallery figure img { height: auto; }

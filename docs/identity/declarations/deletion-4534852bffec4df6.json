@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/design_review.py",
+ "deleted_sha256": "4b6dfd79a44bffc0d819011c522a28c67d14e44349da06ddc19f9cc5eaf7268a",
+ "reason": "site structure (2026-12-01): DesignCritic.review() is rewritten in place to take the whole-page pictures and say what it saw",
+ "pr": "branch claude/site-structure (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: the design critic can judge every page of a site instead of the first screen; without the pictures its instruction is unchanged"
+}

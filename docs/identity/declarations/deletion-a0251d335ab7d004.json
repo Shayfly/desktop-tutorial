@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/g_apple/reviewers.py",
+ "deleted_sha256": "548b2424ec491393a58961638b6549d93a09219fe1e2f25ca1d77b14b44da7a4",
+ "reason": "site structure (2026-12-01): review() is rewritten in place to take visual QA's whole-page pictures and say what it saw",
+ "pr": "branch claude/site-structure (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: a reviewer shown the whole site is told so and records it; without them its call is the one it always made"
+}

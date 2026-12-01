@@ -388,6 +388,21 @@ def _facts(L: _Ledger, brief: _Brief | None) -> None:
         L.item('facts', origin, value=value, basis=basis)
 
 
+_SITE_PAGE = re.compile(r'[a-z][a-z0-9-]{0,30}\.html')
+
+
+def _site_pages(L: _Ledger) -> list[str]:
+    """The other pages of a multi-page site, as its facts file lists them; [] for a one-page site or a file that does
+    not parse (the facts file itself is claimed or unresolved above)."""
+    try:
+        pages = json.loads(L.repo.get(FACTS_JSON) or '{}').get('pages')
+    except (ValueError, AttributeError):
+        return []
+    if not isinstance(pages, list):
+        return []
+    return [p for p in pages if isinstance(p, str) and _SITE_PAGE.fullmatch(p) and 'public/' + p != PAGE]
+
+
 def _section_files(L: _Ledger) -> list[str]:
     L.parts['page']['source'] = 'the section library renders the page from the content document'
     L.parts['copy']['source'] = "the model's copy, in the content document"
@@ -401,6 +416,15 @@ def _section_files(L: _Ledger) -> list[str]:
     for path, part in ((LEGAL_PAGE, 'page'), (LEGAL_JSON, 'copy')):
         if path in L.repo:
             L.item(part, 'platform_rendered', path=path)
+    # 2026-12-01: a multi-page site's other pages -- the route lists them in content/facts.json "pages" (site_content/
+    # render.py) and renders each from the same content document. A listed page that is missing is said; a page that is
+    # not listed has no producer and is left to _leftovers.
+    for name in _site_pages(L):
+        path = 'public/' + name
+        if path in L.repo:
+            L.item('page', 'platform_rendered', path=path)
+        else:
+            L.unresolve(path, 'the section_library/1 route lists this page of the site and it is missing')
     # 2026-11-30: the library's own scripts and the vendored GSAP and Leaflet (section_library/open_resources). A file is
     # claimed only when its text is exactly the vendored one (sha256 of vendor/manifest.json); an altered one has no
     # producer and is left to _leftovers, which says so.
