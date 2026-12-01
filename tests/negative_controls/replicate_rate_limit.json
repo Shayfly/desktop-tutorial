@@ -1,0 +1,198 @@
+{
+  "pr": "replicate-rate-limit",
+  "sha256": [
+    "tests/test_image_rate_limit.py",
+    "omni_prod/providers/image_provider.py",
+    "omni_prod/capability_executor.py",
+    "omni_prod/capability_worker.py",
+    "omni_prod/generated_images.py",
+    "omni_prod/worker_tasks.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "no retry: the first 429 raises, as before",
+      "mutations": [
+        {
+          "file": "omni_prod/providers/image_provider.py",
+          "old": "                    if attempt >= self.rate_limit_attempts or waited + wait > self.rate_limit_budget_seconds:",
+          "new": "                    if True:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_rate_limit.py"
+      ],
+      "expect_failed": [
+        "test_a_429_then_a_200_is_one_image_after_the_wait_the_provider_asked_for",
+        "test_a_429_then_a_200_makes_the_image_as_if_nothing_happened",
+        "test_a_limit_that_never_lifts_gives_up_after_four_tries_within_the_budget",
+        "test_every_attempt_is_logged",
+        "test_the_total_wait_never_passes_sixty_seconds_whatever_retry_after_says",
+        "test_without_retry_after_the_wait_doubles"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "the wait ignores Retry-After (always the backoff)",
+      "mutations": [
+        {
+          "file": "omni_prod/providers/image_provider.py",
+          "old": "                    wait = (max(float(retry_after), 1.0) if retry_after is not None\n                            else self.rate_limit_backoff_seconds * 2 ** (attempt - 1))",
+          "new": "                    wait = self.rate_limit_backoff_seconds * 2 ** (attempt - 1)  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_rate_limit.py"
+      ],
+      "expect_failed": [
+        "test_a_retry_after_longer_than_the_budget_is_not_waited_for",
+        "test_the_total_wait_never_passes_sixty_seconds_whatever_retry_after_says"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "the total wait has no budget",
+      "mutations": [
+        {
+          "file": "omni_prod/providers/image_provider.py",
+          "old": "or waited + wait > self.rate_limit_budget_seconds:",
+          "new": "or False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_rate_limit.py"
+      ],
+      "expect_failed": [
+        "test_a_retry_after_longer_than_the_budget_is_not_waited_for",
+        "test_the_total_wait_never_passes_sixty_seconds_whatever_retry_after_says"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "the tries have no bound (only the budget stops them)",
+      "mutations": [
+        {
+          "file": "omni_prod/providers/image_provider.py",
+          "old": "if attempt >= self.rate_limit_attempts or waited",
+          "new": "if waited"
+        }
+      ],
+      "targets": [
+        "tests/test_image_rate_limit.py"
+      ],
+      "expect_failed": [
+        "test_a_limit_that_never_lifts_gives_up_after_four_tries_within_the_budget"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "the executor re-raises ProviderRateLimited (escapes as a RuntimeError)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_executor.py",
+          "old": "            except ProviderRateLimited as exc:",
+          "new": "            except ZeroDivisionError as exc:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_rate_limit.py"
+      ],
+      "expect_failed": [
+        "test_a_required_picture_that_stays_limited_is_reported_not_a_crash",
+        "test_an_optional_hero_that_stays_limited_is_left_out_and_the_stage_goes_on",
+        "test_an_optional_picture_is_in_the_evidence_but_not_told_to_the_customer",
+        "test_finalize_native_keeps_the_build_ready_without_the_image",
+        "test_the_degraded_image_is_not_asked_again_on_a_resumed_build",
+        "test_the_owners_build_with_a_provider_that_stays_limited_is_built_without_the_picture"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "a degraded required image still blocks the stage",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_worker.py",
+          "old": "        blocking = [r for r in failed if r['required'] and not self.degraded(r)]",
+          "new": "        blocking = [r for r in failed if r['required']]  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_rate_limit.py"
+      ],
+      "expect_failed": [
+        "test_a_required_picture_that_stays_limited_is_reported_not_a_crash",
+        "test_the_degraded_image_is_not_asked_again_on_a_resumed_build"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "a degraded required image still makes the build not ready at native finalization",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_worker.py",
+          "old": "(not bool(r['required'])) or r['status'] == 'VERIFIED' or self.degraded(r) for r in rows2",
+          "new": "(not bool(r['required'])) or r['status'] == 'VERIFIED' for r in rows2"
+        }
+      ],
+      "targets": [
+        "tests/test_image_rate_limit.py"
+      ],
+      "expect_failed": [
+        "test_finalize_native_keeps_the_build_ready_without_the_image",
+        "test_the_owners_build_with_a_provider_that_stays_limited_is_built_without_the_picture"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "the executor does not skip an image already left out on a resumed build",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_executor.py",
+          "old": "            if row[\"status\"] == \"FAILED\" and (row.get(\"verification\") or {}).get(\"degraded\") == DEGRADED_RATE_LIMITED:",
+          "new": "            if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_rate_limit.py"
+      ],
+      "expect_failed": [
+        "test_the_degraded_image_is_not_asked_again_on_a_resumed_build"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "the customer is not told which picture was left out",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "        if asked:\n            out.update(left_out=True,",
+          "new": "        if False:\n            out.update(left_out=True,"
+        }
+      ],
+      "targets": [
+        "tests/test_image_rate_limit.py"
+      ],
+      "expect_failed": [
+        "test_a_required_picture_that_stays_limited_is_reported_not_a_crash",
+        "test_the_owners_build_with_a_provider_that_stays_limited_is_built_without_the_picture"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the worker does not put the left-out rows in the build's evidence",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "            if limited_rows:\n                image_match = list(image_match or []) + limited_rows",
+          "new": "            if False:\n                image_match = list(image_match or []) + limited_rows"
+        }
+      ],
+      "targets": [
+        "tests/test_image_rate_limit.py"
+      ],
+      "expect_failed": [
+        "test_the_owners_build_with_a_provider_that_stays_limited_is_built_without_the_picture"
+      ]
+    }
+  ]
+}
