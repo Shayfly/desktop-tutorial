@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/provider_usage.py",
+ "deleted_sha256": "a7635e778c0abf63f685e7255167119fc626daed6b19a0b5097fd5bfd63ce133",
+ "reason": "the usage parser and ProviderUsage carry cache_write_tokens and cache_priced; the replaced lines are the old field loops and constructor call, extended",
+ "pr": "branch claude/agents-upgrade (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the repair loop's prompt can be cached (the largest cost line of the builds, 0 cached tokens in 14 days of production) and a cached prompt is metered at what the provider bills instead of its uncached part only"
+}
