@@ -484,8 +484,9 @@ def prepass(core, route, html: str, sheet, pages: dict | None = None) -> dict:
     # the truth gate, as the REVIEW stage will run it: on the page as served (the transform's data URIs in, cut at
     # 45,000 characters, preview_smoke) -- and on the whole page, so copy beyond the cut is still checked here
     transform = getattr(core, 'repository_transform', None)
-    whole = transform(dict(every)) if callable(transform) else every
-    served = whole[R.PAGE]
+    served = transform({R.PAGE: html})[R.PAGE] if callable(transform) else html
+    # the other pages of a multi-page site, as served too (each page is transformed by itself, like the home page)
+    whole = {R.PAGE: served, **(transform(dict(pages)) if callable(transform) and pages else (pages or {}))}
     from ..fact_canon import build_canon, needs_customer_input
     canon = build_canon(route.prompt)
     seen = set()

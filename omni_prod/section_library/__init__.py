@@ -315,6 +315,15 @@ def _need(d: dict, keys: tuple, where: str) -> None:
 
 
 CRUMBS_LABEL = 'מיקום באתר'
+_TITLE_TAG = re.compile(r'<h2 class="title" id="[^"]+">.*?</h2>', re.S)
+
+
+def _title(d: dict, key: str) -> str:
+    """A section's own title, exactly as its head writes it (read back from the head, so the tag is written once)."""
+    m = _TITLE_TAG.search(_head({k: v for k, v in d.items() if k != '_page'}, key))
+    if m is None:
+        raise ValueError(f'section {key!r} has a head without its title')
+    return m.group(0)
 
 
 def _head(d: dict, key: str) -> str:
@@ -329,7 +338,7 @@ def _head(d: dict, key: str) -> str:
         crumbs = (f'<nav class="crumbs" aria-label="{CRUMBS_LABEL}"><a href="{ea(pg["home"])}">{e(pg["home_label"])}</a>'
                   f'<span aria-hidden="true">/</span><span aria-current="page">{e(pg["label"])}</span></nav>')
         return (f'<div class="section-head section-head--page">{crumbs}<h1 class="page-name">{e(pg["label"])}</h1>'
-                f'<h2 class="title" id="{key}-title">{e(d["title"])}</h2>{lead}</div>')
+                + _title(d, key) + f'{lead}</div>')
     return f'<div class="section-head">{eyebrow}<h2 class="title" id="{key}-title">{e(d["title"])}</h2>{lead}</div>'
 
 

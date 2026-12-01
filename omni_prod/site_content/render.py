@@ -298,7 +298,7 @@ def render_site(doc: dict, sheet, contract: dict, *, site_kind: str | None, expe
         html, skipped = render(doc, sheet, contract, expect_fp=expect_fp, direction=direction, year=year,
                                outline_titles=outline_titles, order=order, windows=windows, legal=legal, placement=placement)
         return Rendered(html, skipped)
-    if contract.get('fingerprint') != expect_fp:
+    if expect_fp != contract.get('fingerprint'):         # the contract the route locked, as in render()
         raise SiteRenderDefect(f"design contract {contract.get('fingerprint')} is not the route's {expect_fp}")
     content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles, order=order,
                          legal=legal, placement=placement)
@@ -523,7 +523,8 @@ README = '''# {name}
 '''
 
 
-_PAGES_LINE = 'PAGES = {"/": "index.html", "/index.html": "index.html", "/legal.html": "legal.html"}\n'
+# the line of the fixed server that lists the pages it serves (read from APP_PY itself, never written twice)
+_PAGES_LINE = next((line for line in APP_PY.splitlines(keepends=True) if line.startswith('PAGES = {')), '')
 _TEXT_LINE = '        cls.text = visible(cls.page.split("</head>", 1)[-1])\n'
 _BEFORE_TEST = '    def test_nothing_a_visitor_sends_is_accepted(self):\n'
 # A multi-page site's fixed tests: the facts are read from every page of the site, and two tests are added.
@@ -560,7 +561,7 @@ def app_py(files: list[str]) -> str:
     extra = [f for f in files if f != SP.HOME_FILE]
     if not extra:
         return APP_PY
-    if APP_PY.count(_PAGES_LINE) != 1:
+    if not _PAGES_LINE.endswith('}\n') or APP_PY.count(_PAGES_LINE) != 1:
         raise SiteRenderDefect('the fixed server no longer holds its list of pages: a multi-page site cannot be served')
     more = ''.join(f', "/{f}": "{f}"' for f in extra)
     return APP_PY.replace(_PAGES_LINE, _PAGES_LINE[:-2] + more + '}\n')
