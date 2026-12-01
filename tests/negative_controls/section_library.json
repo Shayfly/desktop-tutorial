@@ -180,7 +180,6 @@
     "tests/test_section_library.py"
    ],
    "expect_failed": [
-    "test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces",
     "test_nothing_scrolls_sideways_on_a_phone_or_a_wide_screen",
     "test_the_largest_page_fits_every_width_and_stays_readable"
    ],
