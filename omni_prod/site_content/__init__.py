@@ -11,6 +11,11 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
   OMNI_SITE_LIBRARY_ACCOUNTS                 comma list of account ids, read when the flag is 'accounts' (an empty
                                              list with 'accounts' raises: never a silent off)
 
+  OMNI_SITE_PAGES   = off | on               (default off; any other value raises) -- the owner, 2026-12-01 ("חלונות,
+                                             דפים, סדר"): on the route, a business site is built as several pages from
+                                             the same content document (section_library/site_plan.py): no model call
+                                             more. Off, the route builds the one page it always built.
+
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
 (tests/test_site_content_route.py). Every other legacy decision names its reason too (decide()); there is no silent
@@ -35,6 +40,8 @@ from dataclasses import dataclass, field
 FLAG = 'OMNI_SITE_LIBRARY'
 ACCOUNTS = 'OMNI_SITE_LIBRARY_ACCOUNTS'
 MODES = ('off', 'accounts', 'on')
+SITE_PAGES_FLAG = 'OMNI_SITE_PAGES'
+SITE_PAGES_MODES = ('off', 'on')
 ROUTE = 'section_library'
 LEGACY = 'legacy'
 _LOG = logging.getLogger(__name__)
@@ -75,6 +82,14 @@ def mode() -> str:
     value = os.environ.get(FLAG, 'off').strip().lower()
     if value not in MODES:
         raise ValueError(f'{FLAG} must be one of {MODES}, not {value!r}')
+    return value
+
+
+def site_pages_mode() -> str:
+    """OMNI_SITE_PAGES: off | on. Any other value raises; never a silent default."""
+    value = os.environ.get(SITE_PAGES_FLAG, 'off').strip().lower()
+    if value not in SITE_PAGES_MODES:
+        raise ValueError(f'{SITE_PAGES_FLAG} must be one of {SITE_PAGES_MODES}, not {value!r}')
     return value
 
 
@@ -125,16 +140,23 @@ class Route:
     font_pair: str | None = None
     # 2026-11-30: how the page's pictures sit (section_library.PLACEMENTS): the customer's words, else the palette's default
     placement: str | None = None
+    # 2026-12-01 (OMNI_SITE_PAGES=on): the kind of site the business gets (section_library.site_plan.KINDS) and why;
+    # None with the flag off -- the route then builds its one page and nothing about pages is recorded
+    site_kind: str | None = None
+    site_why: str | None = None
 
     def to_dict(self) -> dict:
-        return {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
-                'contract': self.contract_fp, 'contract_source': self.contract_source, 'canon_hash': self.canon_hash,
-                'order': self.order, 'outline_titles': self.outline_titles, 'category': self.category,
-                'category_found': self.category_found, 'domain': self.domain, 'domain_facts': self.domain_facts,
-                'palette_category': self.palette_category,
-                'windows': list(self.windows),
-                'script': self.script, 'font_pair': self.font_pair,
-                'fonts': (self.contract or {}).get('fonts')}
+        out = {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
+               'contract': self.contract_fp, 'contract_source': self.contract_source, 'canon_hash': self.canon_hash,
+               'order': self.order, 'outline_titles': self.outline_titles, 'category': self.category,
+               'category_found': self.category_found, 'domain': self.domain, 'domain_facts': self.domain_facts,
+               'palette_category': self.palette_category,
+               'windows': list(self.windows),
+               'script': self.script, 'font_pair': self.font_pair,
+               'fonts': (self.contract or {}).get('fonts')}
+        if self.site_kind is not None:
+            out.update(site_kind=self.site_kind, site_why=self.site_why)
+        return out
 
 
 def _norm_title(title: str) -> str:
@@ -256,6 +278,7 @@ def direction(prompt: str, *, lang: str = 'he', phone_optional: bool = False) ->
 def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str | None = None) -> Route:
     """The route of one build, with its reason. Every precondition that fails names itself."""
     m = mode()
+    pages_on = site_pages_mode() == 'on'           # a bad value raises here, whatever the route
     if m == 'off':
         return Route(LEGACY, 'flag_off')
     if m == 'accounts' and _account(request) not in accounts():
@@ -293,21 +316,30 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     # route-honesty (bld_3938e570): a picture per item, a page per item or separate pages, or the owner adding content
     # later is more than this route's one page holds -- the legacy path writes the site's code (its own routes and
     # pages), so the build goes there, by name, with the customer's words that asked for it (one_page.beyond)
-    from .one_page import beyond
+    from .one_page import beyond, page_per_item
     asked = beyond(Fx.customer_text(prompt))
+    if pages_on and page_per_item(Fx.customer_text(prompt)) is None:
+        # separate pages as such ("עמודים נפרדים", "כמה עמודים") are what a multi-page site is: the route builds them. A
+        # page of its own for EACH item is still more than the site's pages hold, and goes on by name as before
+        asked = [(kind, words) for kind, words in asked if kind != 'separate_pages']
     if asked:
         return Route(LEGACY, ('beyond_one_page: ' + '; '.join(f'{kind} "{words}"' for kind, words in asked))[:200])
     d = direction(prompt, lang=lang)
     if d.reason:
         return Route(LEGACY, d.reason)
     script = d.script
+    site_kind = site_why = None
+    if pages_on:
+        from ..section_library import site_plan as SP
+        site_kind, site_why = SP.kind_for(d.palette, Fx.customer_text(prompt), outline=d.order is not None)
     return Route(ROUTE, 'all preconditions hold', prompt=prompt, palette=d.palette, palette_entry=d.entry,
                  direction=d.entry['direction'], voice=d.entry['voice'], contract=d.contract,
                  contract_fp=d.contract['fingerprint'], contract_source=d.contract_source,
                  canon_hash=d.sheet.canon_hash, order=d.order, outline_titles=d.titles,
                  title=d.sheet.name or 'אתר תדמית', year=year or str(datetime.date.today().year),
                  windows=tuple(approved), script=script,
-                 font_pair=d.pair['id'], placement=_placement(d.entry, prompt), **d.domain_kw)
+                 font_pair=d.pair['id'], placement=_placement(d.entry, prompt), site_kind=site_kind,
+                 site_why=site_why, **d.domain_kw)
 
 
 def _placement(entry: dict, prompt: str) -> str:
@@ -355,6 +387,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
               route.contract_fp)
     core.site_report, core.site_feedback, core.site_sheet = {}, [], None
     core.site_legal_written = {}                 # path -> sha256 of the legal page this route wrote (read by the review)
+    core.site_rendered = None                    # the last render of a multi-page site (its plan), for the structure gate
     from ..product_review import ProductReviewExecutor
     review = find_in_chain(core.executor, ProductReviewExecutor)
     if review is not None:

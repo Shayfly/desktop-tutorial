@@ -557,6 +557,8 @@ bdi, .hours-seg { white-space: nowrap; }
   color: var(--color-muted); margin-block-end: var(--space-24); }
 .crumbs a { display: inline-block; padding-block: var(--space-8); color: var(--color-muted); }
 .crumbs a:hover, .crumbs a:focus-visible { color: var(--color-primary); }
+.page-name { font-family: var(--font-family); font-size: var(--text-16); font-weight: var(--weight-bold); line-height: 1.5;
+  color: var(--color-primary); margin-block-end: var(--space-16); }
 .section-head--page .title { font-size: var(--text-56); line-height: 1.1; max-width: 48rem; }
 [data-direction="bold"] .section-head--page .title { font-size: var(--text-72); line-height: 1.05; }
 .more { margin-block-start: var(--space-48); max-width: none; }

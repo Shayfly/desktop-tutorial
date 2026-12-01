@@ -456,31 +456,36 @@ def _gate_failure(gate: str, f: dict) -> dict:
             'evidence': ''}
 
 
-def prepass(core, route, html: str, sheet) -> dict:
+def prepass(core, route, html: str, sheet, pages: dict | None = None) -> dict:
     """The gates that judge a page, on the rendered page, before any sandbox time: {'block': [...], 'warn': [...]},
-    each failure with its owner. A gate's mode decides (skill_units.gate.mode): a warn finding never blocks."""
+    each failure with its owner. A gate's mode decides (skill_units.gate.mode): a warn finding never blocks.
+    `pages`: the other pages of a multi-page site ({repository path: html}); every gate then judges every page."""
     from ..g_apple import static as S
     from ..skill_units import gate as G
     from ..skills_runtime import _invented_contact
     out = {'block': [], 'warn': []}
+    every = {R.PAGE: html, **(pages or {})}
     for gate in PREPASS_GATES:
         mode = G.mode(gate)
         if mode == 'off':
             continue
-        result = G.check(gate, {R.PAGE: html})
+        result = G.check(gate, every)
         for f in result['failures']:
             failure = _gate_failure(gate, f)
             out['block' if mode == 'block' else 'warn'].append({**failure, 'owner': O.owner_of(failure['acceptance_id'])})
     apple_mode = G.mode('APPLE')
     if apple_mode != 'off':
-        for f in S.check(html, route.contract):
-            out['block' if apple_mode == 'block' else 'warn'].append(
-                {'acceptance_id': 'gate-APPLE', 'message': f"{f['code']} at {f.get('where') or 'the page'}: {f['why']}",
-                 'evidence': '', 'owner': 'platform'})
+        for path, text in every.items():
+            for f in S.check(text, route.contract):
+                where = f.get('where') or 'the page'
+                out['block' if apple_mode == 'block' else 'warn'].append(
+                    {'acceptance_id': 'gate-APPLE', 'evidence': '', 'owner': 'platform',
+                     'message': f"{f['code']} at {where if path == R.PAGE else f'{where} ({path})'}: {f['why']}"})
     # the truth gate, as the REVIEW stage will run it: on the page as served (the transform's data URIs in, cut at
     # 45,000 characters, preview_smoke) -- and on the whole page, so copy beyond the cut is still checked here
     transform = getattr(core, 'repository_transform', None)
-    served = transform({R.PAGE: html})[R.PAGE] if callable(transform) else html
+    whole = transform(dict(every)) if callable(transform) else every
+    served = whole[R.PAGE]
     from ..fact_canon import build_canon, needs_customer_input
     canon = build_canon(route.prompt)
     seen = set()
@@ -489,7 +494,8 @@ def prepass(core, route, html: str, sheet) -> dict:
     for label, ctx in (('served cut', {'request': route.prompt, 'canon': canon,
                                        'rendered_pages': {'/': served_cut(served)}}),
                        ('whole page', {'request': route.prompt, 'canon': canon})):
-        for f in _invented_contact({R.PAGE: served}, ctx):
+        # the whole-page pass reads every page of a multi-page site: a fact on an inner page is checked like one on the home page
+        for f in _invented_contact({p: whole[p] for p in every} if label == 'whole page' else {R.PAGE: served}, ctx):
             if f.severity != 'blocking':
                 continue
             message = f'QA review ({f.skill}): {f.problem}'
@@ -534,6 +540,44 @@ def shortened_said(s: dict) -> str:
     """A list the model shortened to fit one answer, in the customer's words (Hebrew: the route's pages are Hebrew)."""
     return (f'ברשימת {_LIST_NAMES[s["list"]]} נכנסו פחות פריטים ממה שכתבתם ({s["left_out"]} לא נכנסו), כי כל התוכן '
             'לא נכנס בתשובה אחת של המודל. אפשר לבקש שינוי ולהוסיף אותם.')
+
+
+STRUCTURE_ID = 'gate-SITE_STRUCTURE'
+
+
+def _site_kind(route) -> str | None:
+    return getattr(route, 'site_kind', None)
+
+
+def _render_site(doc, sheet, route):
+    return R.render_site(doc, sheet, route.contract, site_kind=_site_kind(route), expect_fp=route.contract_fp,
+                         direction=route.direction, year=route.year, outline_titles=route.outline_titles,
+                         legal=route.domain is not None, placement=route.placement, order=route.order,
+                         windows=route.windows)
+
+
+def check_structure(core, files: dict, site) -> None:
+    """The structure gate on the files the route is about to write (render.structure): every planned page, the menu on
+    each, every internal link, every planned picture. It is said in the evidence (site_route.site) and kept for the
+    rounds (core.site_rendered); a finding is the platform's own defect and stops the build here, before any sandbox
+    time -- never a site with a page or a link missing."""
+    report = core.site_report
+    route = core.site_route
+    if _site_kind(route) is None:
+        return
+    core.site_rendered = site
+    if site.plan is None:
+        report['site'] = {'kind': route.site_kind, 'why': route.site_why, 'pages': None, 'one_page': site.why_one_page}
+        return
+    result = R.structure(files, site)
+    report['site'] = {'kind': route.site_kind, 'why': route.site_why,
+                      'pages': [{'id': p['id'], 'file': p['file'], 'label': p['label'], 'sections': list(p['sections']),
+                                 'teasers': dict(p['teasers'])} for p in site.plan['pages']],
+                      'structure': result}
+    _LOG.info('SITE_STRUCTURE kind=%s pages=%d links=%d images=%d findings=%d', route.site_kind, len(result['pages']),
+              result['links'], result['images'], len(result['findings']))
+    if result['findings']:
+        raise SiteRenderDefect('the site\'s structure is not its plan: ' + '; '.join(result['findings'][:8])[:1500])
 
 
 def _record_legal(core, produced) -> None:
@@ -610,8 +654,9 @@ class ContentSiteGenerator:
                           MAX_CORRECTIONS, len(block))
                 doc = self.agent.correct(payload, doc, block)
                 continue
-            html, lib_skipped = self._render(doc, sheet, route)
-            found = prepass(core, route, html, sheet)
+            site = self._render_site(doc, sheet, route)
+            html, lib_skipped = site.html, site.skipped
+            found = prepass(core, route, html, sheet, site.pages)
             blocking = found['block']
             if any(f['owner'] != 'content' for f in blocking):
                 report['prepass'] = found
@@ -650,15 +695,18 @@ class ContentSiteGenerator:
                       content_calls=self.agent.calls + self.repair_agent.calls,
                       content_sha256=Fx.fingerprint(doc), canon_hash=sheet.canon_hash, page_chars=len(html))
         core.site_sheet = sheet
-        bound = R.binds(sheet, route.contract, route.year)
+        bound = R.binds(sheet, route.contract, route.year, _site_kind(route))
         names = [route.outline_titles[k] for k in (route.order or []) if k in route.outline_titles]
         domain = domain_by_slug(route.domain)
-        produced = R.legal_files(doc, sheet, route.contract, html, domain=domain, direction=route.direction,
-                                 year=route.year, outline_titles=route.outline_titles, order=route.order, script=route.script)
+        # what the site collects is read from every page: a multi-page site's form is on its contact page
+        produced = R.legal_files(doc, sheet, route.contract, ''.join(site.every.values()), domain=domain,
+                                 direction=route.direction, year=route.year, outline_titles=route.outline_titles,
+                                 order=route.order, script=route.script)
         report['legal'] = LG.summary(domain, produced)             # warehouse 127: the legal page, said in the evidence
         _record_legal(core, produced)
         files = R.repository(doc, sheet, html, spec=spec, contract=route.contract, bound=bound, order_names=names,
-                             legal=produced)
+                             legal=produced, site=site)
+        check_structure(core, files, site)
         return tuple(FilePatch(path, text) for path, text in sorted(files.items()))
 
     def _without_invented(self, doc, problems, sheet, offered, route):
@@ -680,6 +728,12 @@ class ContentSiteGenerator:
         return R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                         year=route.year, outline_titles=route.outline_titles, legal=route.domain is not None,
                         placement=route.placement, order=route.order, windows=route.windows)
+
+    def _render_site(self, doc, sheet, route):
+        """The site: the one page of _render, or every page of the route's site kind (OMNI_SITE_PAGES=on)."""
+        if _site_kind(route) is None:
+            return R.Rendered(*self._render(doc, sheet, route))
+        return _render_site(doc, sheet, route)
 
 
 # ---- after a failed round -------------------------------------------------------------------------------------------------
@@ -760,7 +814,7 @@ class ContentSiteRepairer:
             repository = repo_summary.get('_repository') or {}
             stored = json.loads(repository[R.SITE_JSON])
             route, sheet = core.site_route, core.site_sheet
-            R.check_binds(stored.get('binds') or {}, R.binds(sheet, route.contract, route.year))
+            R.check_binds(stored.get('binds') or {}, R.binds(sheet, route.contract, route.year, _site_kind(route)))
             doc = stored['document']
             paths, missed = attribute(by_owner['content'], doc, sheet)
             if missed:
@@ -777,22 +831,34 @@ class ContentSiteRepairer:
             problems = V.validate(doc, sheet, offered, route.outline_titles)
             if V.blocking(problems):
                 raise SiteContentInvalid('the repair rewrite made the document invalid', problems)
-            html, _ = R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
-                               year=route.year, outline_titles=route.outline_titles, order=route.order,
-                               windows=route.windows, legal=route.domain is not None, placement=route.placement)
+            site = (_render_site(doc, sheet, route) if _site_kind(route) is not None else R.Rendered(*R.render(
+                doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
+                year=route.year, outline_titles=route.outline_titles, order=route.order,
+                windows=route.windows, legal=route.domain is not None, placement=route.placement)))
+            html = site.html
+            before = getattr(core, 'site_rendered', None)
+            if _site_kind(route) is not None and (before is None or before.files != site.files):
+                # a copy rewrite sets text only: the site's pages are the pages the build was written with
+                raise SiteRenderDefect(f'the repair changed the site\'s pages from {getattr(before, "files", None)} to {site.files}')
+            collected = ''.join(site.every.values())      # every page: a multi-page site's form is on its contact page
             # the legal page depends on what the home page collects (a form, a cookie window), not on its copy: a
             # copy repair leaves it as it is (it has also been through the repository transform), and re-writes it
             # only when what the page collects changed or the page is not there
-            produced = R.legal_files(doc, sheet, route.contract, html, domain=domain_by_slug(route.domain),
+            produced = R.legal_files(doc, sheet, route.contract, collected, domain=domain_by_slug(route.domain),
                                      direction=route.direction, year=route.year, outline_titles=route.outline_titles,
                                      order=route.order, script=route.script)
             try:
                 kept = json.loads(repository.get(LG.LEGAL_JSON) or 'null')
             except ValueError:
                 kept = None
-            if kept is not None and kept.get('collects') == LG.collects(html) and LG.LEGAL_PAGE in repository:
+            if kept is not None and kept.get('collects') == LG.collects(collected) and LG.LEGAL_PAGE in repository:
                 produced = {}
             _record_legal(core, produced)
+            if site.plan is not None:
+                # the structure gate on the repaired site, before a patch is returned: the pages as they will be written
+                # over the repository's other files (the legal page and the assets are not touched by a copy repair)
+                check_structure(core, {**{p: t for p, t in repository.items() if p not in site.every}, **site.every,
+                                       **produced}, site)
         except SiteRenderDefect as exc:
             self.trace.append({'declined': 'platform_render_defect', 'why': str(exc)[:1500]})
             raise RepairDeclined('platform_render_defect', str(exc), paid_call=self.agent.calls > called) from exc
@@ -810,7 +876,7 @@ class ContentSiteRepairer:
         core.site_report['repairs'] = core.site_report.get('repairs', 0) + 1
         core.site_report['content_calls'] = core.site_report.get('content_calls', 0) + 1
         return (FilePatch(R.SITE_JSON, R.site_json(doc, stored['binds'])), FilePatch(R.PAGE, html),
-                *(FilePatch(path, text) for path, text in sorted(produced.items())))
+                *(FilePatch(path, text) for path, text in sorted({**site.pages, **produced}.items())))
 
 
 # ---- route-level executors --------------------------------------------------------------------------------------------------
@@ -916,6 +982,15 @@ class SiteParityExecutor:
         if not report.passed and legal:             # the legal check reads the repository only: no earlier stage hides it
             self._core.site_report['legal_findings'] = legal
             return replace(report, failures=tuple(report.failures) + tuple(AcceptanceFailure('gate-SITE_LEGAL', f) for f in legal))
+        # the structure gate, every round, on the repository the round verified (a multi-page site only): like the legal
+        # page it is not a mode -- a site whose page, menu link or anchor is missing is not delivered
+        rendered = getattr(self._core, 'site_rendered', None)
+        structure = R.structure(repository, rendered, transformed=True) if rendered is not None else None
+        if structure is not None:
+            self._core.site_report.setdefault('site', {})['structure_last_round'] = structure
+            if structure['findings']:
+                failures = tuple(AcceptanceFailure(STRUCTURE_ID, f) for f in structure['findings'][:12])
+                return ExecutionReport(False, tuple(report.failures) + failures, report.build_log)
         if not report.passed:
             return report
         from ..behavior_acceptance import find_in_chain
@@ -923,7 +998,9 @@ class SiteParityExecutor:
         preview = find_in_chain(self._inner, PreviewReadyExecutor)
         pages = getattr(preview, 'last_pages', None) if preview is not None else None
         findings = []
-        others = sorted(p for p in repository if p.lower().endswith(('.html', '.htm')) and p not in (R.PAGE, LG.LEGAL_PAGE))
+        planned = set(rendered.every) if rendered is not None else {R.PAGE}       # a multi-page site's own pages
+        others = sorted(p for p in repository if p.lower().endswith(('.html', '.htm')) and p not in planned
+                        and p != LG.LEGAL_PAGE)
         if others:
             findings.append(f'other HTML documents in the repository: {others}')
         if not isinstance(pages, dict) or not isinstance(pages.get('/'), str):
@@ -955,12 +1032,17 @@ class SiteParityExecutor:
         from ..preview_smoke import SERVED_CUT
         route = getattr(self._core, 'site_route', None)
         page = str(repository.get(R.PAGE, ''))
-        if route is None or len(page) < SERVED_CUT:
+        # a multi-page site: the review stage reads the served home page only, so every other page is read here, whole
+        rendered = getattr(self._core, 'site_rendered', None)
+        inner = {p: str(repository[p]) for p in (rendered.pages if rendered is not None else ()) if p in repository}
+        read = {**({R.PAGE: page} if len(page) >= SERVED_CUT else {}), **inner}
+        if route is None or not read:
             return ()
         from ..fact_canon import build_canon
         from ..skills_runtime import _invented_contact
         out = tuple(AcceptanceFailure('REVIEW', f'QA review ({f.skill}): {f.problem}', 'truth gate on the whole page')
-                    for f in _invented_contact({R.PAGE: page}, {'request': route.prompt, 'canon': build_canon(route.prompt)})
+                    for f in _invented_contact(read, {'request': route.prompt, 'canon': build_canon(route.prompt)})
                     if f.severity == 'blocking')
-        self._core.site_report['whole_page_review'] = {'chars': len(page), 'blocking': [f.message for f in out]}
+        self._core.site_report['whole_page_review'] = {'chars': len(page), 'blocking': [f.message for f in out],
+                                                       **({'pages': sorted(read)} if inner else {})}
         return out

@@ -323,12 +323,13 @@ def _head(d: dict, key: str) -> str:
     lead = f'<p class="lead">{e(d["lead"])}</p>' if d.get('lead') else ''
     pg = d.get('_page')
     if pg:
-        # the section that opens a page of a multi-page site (site_plan.py): its heading is that page's one h1, under a
-        # breadcrumb back to the home page
+        # the section that opens a page of a multi-page site (site_plan.py): under a breadcrumb back to the home page,
+        # the page's name is its one h1 (in the eyebrow's place: the name of the page, as the menu says it) and the
+        # section's own title stays the h2 it is, so the headings below it keep their order (h1, h2, h3)
         crumbs = (f'<nav class="crumbs" aria-label="{CRUMBS_LABEL}"><a href="{ea(pg["home"])}">{e(pg["home_label"])}</a>'
                   f'<span aria-hidden="true">/</span><span aria-current="page">{e(pg["label"])}</span></nav>')
-        return (f'<div class="section-head section-head--page">{crumbs}{eyebrow}'
-                f'<h1 class="title" id="{key}-title">{e(d["title"])}</h1>{lead}</div>')
+        return (f'<div class="section-head section-head--page">{crumbs}<h1 class="page-name">{e(pg["label"])}</h1>'
+                f'<h2 class="title" id="{key}-title">{e(d["title"])}</h2>{lead}</div>')
     return f'<div class="section-head">{eyebrow}<h2 class="title" id="{key}-title">{e(d["title"])}</h2>{lead}</div>'
 
 
