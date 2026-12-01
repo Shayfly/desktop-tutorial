@@ -58,6 +58,7 @@ class RoutedModelGateway:
     """
 
     accepts_task_tag = True
+    accepts_cache_breaks = True          # complete_json(cache_breaks=...): see model_gateway.cache_blocks
     # complete/complete_json take `call_id`: every attempt and route event of that call carries it, so a caller can
     # price ONE call from a ledger that keeps the whole run (reservation_worker.meter; owner 2026-11-18).
     accepts_call_id = True
@@ -321,6 +322,9 @@ class RoutedModelGateway:
                 raise AttemptLedgerUnavailable(record.failure_reason) from exc
         try:
             gateway = self.gateway_factory(route.endpoint)
+            if 'cache_breaks' in kwargs and not getattr(gateway, 'accepts_cache_breaks', False):
+                # a provider gateway without prompt-cache breakpoints sees no new keyword; the prompt is the same text
+                kwargs = {k: v for k, v in kwargs.items() if k != 'cache_breaks'}
             value = getattr(gateway, method)(**kwargs)
         except Exception as exc:
             elapsed = int((time.monotonic() - started) * 1000)
@@ -419,7 +423,7 @@ class RoutedModelGateway:
             record.output_tokens = usage.output_tokens
             record.cached_tokens = usage.cached_tokens
             record.provider_reported_cost_usd = usage.provider_reported_cost_usd
-            record.metered_cost_usd = metered_cost(option, usage.input_tokens, usage.output_tokens)
+            record.metered_cost_usd = metered_cost(option, usage.input_tokens, usage.output_tokens, usage=usage)
 
     @staticmethod
     def _decision(route: ProviderRoute, method: str, reason: str) -> dict:
@@ -745,11 +749,14 @@ class RoutedModelGateway:
 
     def complete_json(self, *, system: str, user: str, max_tokens: int = 4096, task: str = 'general',
                       validate: Callable | None = None, images: tuple = (), call_id: str | None = None,
-                      schema: dict | None = None) -> dict:
+                      schema: dict | None = None, cache_breaks: tuple = ()) -> dict:
+        """`cache_breaks`: where the stable start of `user` ends (model_gateway.cache_blocks). The text sent is the same
+        with or without it; only a provider gateway that marks prompt-cache breakpoints reads it."""
         return self._route('complete_json', {
             'system': system,
             'user': user,
             'max_tokens': max_tokens,
             **({'images': tuple(images)} if images else {}),
             **({'schema': schema} if schema is not None else {}),
+            **({'cache_breaks': tuple(cache_breaks)} if cache_breaks else {}),
         }, task, validate=validate, call_id=call_id)
