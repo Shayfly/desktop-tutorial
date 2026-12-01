@@ -4,7 +4,10 @@
   "tests/test_a7_flag.py",
   "tests/test_a7_review_wrapper.py",
   "tests/a7_provider_http.py",
-  "tests/test_a7_independence.py"
+  "tests/test_a7_independence.py",
+  "tests/test_a7_build_limits.py",
+  "tests/test_a7_rehearsal_site.py",
+  "tests/test_a7_visual_routing.py"
  ],
  "controls": [
   {
@@ -21,7 +24,9 @@
     "tests/test_a7_flag.py"
    ],
    "expect_failed": [
-    "test_an_unknown_value_raises_and_names_the_value"
+    "test_an_unknown_value_raises_and_names_the_value",
+    "test_the_rehearsal_stops_loudly_before_its_components",
+    "test_the_worker_refuses_to_start_on_an_unknown_value"
    ]
   },
   {
@@ -38,6 +43,7 @@
     "tests/test_a7_flag.py"
    ],
    "expect_failed": [
+    "test_the_worker_starts_and_says_the_value",
     "test_unset_and_empty_are_off_and_keep_the_review_task"
    ]
   },
@@ -86,7 +92,7 @@
     }
    ],
    "targets": [
-    "tests/test_a7_review_wrapper.py"
+    "tests/test_a7_rehearsal_site.py"
    ],
    "expect_failed": [
     "test_rehearsal_g_apple_site_flag_on"
@@ -220,6 +226,8 @@
     "tests/test_a7_independence.py"
    ],
    "expect_failed": [
+    "test_a_configured_fallback_that_wrote_the_code_is_excluded",
+    "test_flash_wrote_the_code_so_a7_is_not_run_and_nothing_is_contacted",
     "test_review_still_reaches_the_author_when_nothing_else_answers"
    ]
   },
@@ -261,6 +269,265 @@
     "test_the_same_model_under_another_catalog_name_is_excluded_by_its_model_id",
     "test_a_configured_primary_that_wrote_the_code_is_excluded",
     "test_a_configured_fallback_that_wrote_the_code_is_excluded"
+   ]
+  },
+  {
+   "id": "NC-C9",
+   "what": "Serving visual_review makes the model an author: only the first A7 call of a build is served.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "sources = task_class(task, cost_class=self.cost_class).require_independent_of",
+     "new": "sources = task_class(task, cost_class=self.cost_class).require_independent_of + (task,)"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_every_a7_call_of_a_build_is_served_not_only_the_first"
+   ]
+  },
+  {
+   "id": "NC-E1",
+   "what": "A7 with no route in this build is not served by the flag-off route (the build loses its review).",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        return self._route_task(method, kwargs, 'review', validate, call_id)",
+     "new": "        raise NoEligibleRoute(why)"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_build_limits.py",
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_a7_that_does_not_fit_the_budget_is_served_by_the_flag_off_route",
+    "test_a_configured_fallback_that_wrote_the_code_is_excluded",
+    "test_a_configured_primary_that_wrote_the_code_is_excluded",
+    "test_advanced_class_whose_code_gemini_wrote_falls_back_to_the_review_route",
+    "test_flash_wrote_the_code_so_a7_is_not_run_and_nothing_is_contacted",
+    "test_light_class_falls_back_to_the_review_route_and_says_the_ceiling",
+    "test_no_route_fits_the_budget_the_reviewers_are_not_run_and_the_build_is_ready",
+    "test_the_same_model_under_another_catalog_name_is_excluded_by_its_model_id"
+   ]
+  },
+  {
+   "id": "NC-E2",
+   "what": "The fallback reason does not name the class's output ceiling.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "+ ('none' if ceiling is None else f'${ceiling}/M tokens') + ')')",
+     "new": "+ ')')"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_build_limits.py"
+   ],
+   "expect_failed": [
+    "test_advanced_class_whose_code_gemini_wrote_falls_back_to_the_review_route",
+    "test_light_class_falls_back_to_the_review_route_and_says_the_ceiling"
+   ]
+  },
+  {
+   "id": "NC-E3",
+   "what": "A configuration error (no vision evidence for the A7 model) falls back silently instead of staying loud.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if not excluded:\n                raise",
+     "new": "            if False:\n                raise"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_visual_routing.py"
+   ],
+   "expect_failed": [
+    "test_no_screenshot_or_vision_evidence_never_contacts_provider"
+   ]
+  },
+  {
+   "id": "NC-E4",
+   "what": "The G-APPLE reviewer does not record that A7 was served by the review route.",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/reviewers.py",
+     "old": "        base['route_fallback'] = fallback",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_build_limits.py",
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_a7_that_does_not_fit_the_budget_is_served_by_the_flag_off_route",
+    "test_advanced_class_whose_code_gemini_wrote_falls_back_to_the_review_route",
+    "test_flash_wrote_the_code_so_a7_is_not_run_and_nothing_is_contacted",
+    "test_light_class_falls_back_to_the_review_route_and_says_the_ceiling"
+   ]
+  },
+  {
+   "id": "NC-E5",
+   "what": "A G-APPLE reviewer with no route that fits the budget fails the build (the budget stop is re-raised).",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/reviewers.py",
+     "old": "        if isinstance(exc, RouteBudgetExhausted):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_build_limits.py"
+   ],
+   "expect_failed": [
+    "test_no_route_fits_the_budget_the_reviewers_are_not_run_and_the_build_is_ready"
+   ]
+  },
+  {
+   "id": "NC-E6",
+   "what": "A7 that does not fit the budget is not served by the flag-off route that does.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        except RouteBudgetExhausted:\n",
+     "new": "        except ZeroDivisionError:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_build_limits.py"
+   ],
+   "expect_failed": [
+    "test_a7_that_does_not_fit_the_budget_is_served_by_the_flag_off_route",
+    "test_no_route_fits_the_budget_the_reviewers_are_not_run_and_the_build_is_ready"
+   ]
+  },
+  {
+   "id": "NC-E7",
+   "what": "A call with images and no route at all says 'no vision-capable model' (the wrong cause).",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if blind and not routes:",
+     "new": "            if not routes:"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_build_limits.py"
+   ],
+   "expect_failed": [
+    "test_a_call_with_images_and_no_route_at_all_says_no_eligible_route"
+   ]
+  },
+  {
+   "id": "NC-E8",
+   "what": "The design critic does not record that A7 was served by the review route.",
+   "mutations": [
+    {
+     "file": "omni_prod/design_review.py",
+     "old": "            review['route_fallback'] = fallback",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_independence.py"
+   ],
+   "expect_failed": [
+    "test_flash_wrote_the_code_so_a7_is_not_run_and_nothing_is_contacted"
+   ]
+  },
+  {
+   "id": "NC-R1",
+   "what": "visual_review is recorded as an agent the runtime does not know.",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "    'visual_review': ('code_review_agent', ()),",
+     "new": "    'visual_review': ('brand_design_director', ()),"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_visual_routing.py"
+   ],
+   "expect_failed": [
+    "test_every_model_task_maps_to_an_agent_the_runtime_knows"
+   ]
+  },
+  {
+   "id": "NC-R2",
+   "what": "visual_review is recorded as an agent the runtime does not know (the real AgentRuntime refuses it).",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "    'visual_review': ('code_review_agent', ()),",
+     "new": "    'visual_review': ('brand_design_director', ()),"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_driven_execution.py"
+   ],
+   "expect_failed": [
+    "MEASURE"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC-W1",
+   "what": "The worker does not read OMNI_VISUAL_REVIEW_GEMINI at start: a typo is found per build, after spend.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker.py",
+     "old": "    a7_on = a7_enabled()",
+     "new": "    a7_on = False"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_flag.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_refuses_to_start_on_an_unknown_value",
+    "test_the_worker_starts_and_says_the_value"
+   ]
+  },
+  {
+   "id": "NC-W2",
+   "what": "The rehearsal does not stop on an unknown OMNI_VISUAL_REVIEW_GEMINI (it builds without G-APPLE).",
+   "mutations": [
+    {
+     "file": "omni_prod/rehearsal.py",
+     "old": "    a7_enabled()\n    from .investor_app import _live_components",
+     "new": "    from .investor_app import _live_components"
+    }
+   ],
+   "targets": [
+    "tests/test_a7_flag.py"
+   ],
+   "expect_failed": [
+    "test_the_rehearsal_stops_loudly_before_its_components"
+   ]
+  },
+  {
+   "id": "NC-P1",
+   "what": "A plan task fed by one model task type is never charged (only the A6+A7 sum is).",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            if delta > 0:\n",
+     "new": "            if delta > 0 and len(kinds[tid]) > 1:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_driven_execution.py"
+   ],
+   "expect_failed": [
+    "MEASURE"
+   ],
+   "envs": [
+    "pg"
    ]
   }
  ]

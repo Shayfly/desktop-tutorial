@@ -1,7 +1,8 @@
 {
  "pr": "a7-visual-routing",
  "sha256": [
-  "tests/test_a7_visual_routing.py"
+  "tests/test_a7_visual_routing.py",
+  "tests/test_plan_driven_execution.py"
  ],
  "controls": [
   {
@@ -85,11 +86,13 @@
     }
    ],
    "targets": [
-    "tests/test_a7_visual_routing.py"
+    "tests/test_plan_driven_execution.py"
    ],
    "expect_failed": [
-    "test_a6_and_a7_charge_the_sum_once_across_rounds",
-    "test_shared_cap_violation_is_sticky"
+    "MEASURE"
+   ],
+   "envs": [
+    "pg"
    ]
   },
   {
@@ -103,11 +106,13 @@
     }
    ],
    "targets": [
-    "tests/test_a7_visual_routing.py"
+    "tests/test_plan_driven_execution.py"
    ],
    "expect_failed": [
-    "test_a6_and_a7_charge_the_sum_once_across_rounds",
-    "test_visual_call_cannot_bypass_verification_admission"
+    "MEASURE"
+   ],
+   "envs": [
+    "pg"
    ]
   },
   {
