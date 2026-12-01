@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/facts.py",
+ "deleted_sha256": "daefb87e7e76a8bdb2fec7ef40d05ac9bc20359e79b1f1658e60b118d51139f0",
+ "reason": "[PR #626 (claude/library-for-all)] Two lines rewritten in place: the _images docstring and the place check now also accept the asset plan's icon place (the header's brand slot); an unknown place is still a problem. || [claude/wire-logo-photos (no PR yet; bundled)] The fact sheet's constructor call gains one keyword (logo_kit, from the approved brief's kit line): its last line is rewritten to carry it, every other argument is unchanged.",
+ "pr": "Bundle 2026-11-30 (claude/bundle-2026-11-30)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the bundle carries the owner's 2026-11-30 requests (business-site library, open resources, FLUX pro images, icons as SVG, badges and RTL, Unsplash picker, logo kit and wiring, image retry, games night); the per-branch records for this path are merged into this one record because a declaration is bound to the digest of the lines the combined change deletes, and the combined digest differs from each branch's own. Reasons of the merged records follow. [PR #626 (claude/library-for-all)] Why it upgrades: a generated icon from the asset plan is rendered in the header and no longer an image_place reason for legacy; the change only widens the accepted places by one and every other place still fails loudly. Evidence: tests/test_library_brand_slot.py and tests/test_library_brand_logo_hero.py run the real fact sheet, decide, render and all 11 WORKER_GATES, and scripts/run_negative_controls.py library_brand_slot and library_brand_logo_hero prove them (7/7 and 7/7); production Neon, las [claude/wire-logo-photos (no PR yet; bundled)] ."
+}
