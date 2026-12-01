@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class TheCreditAlert(unittest.TestCase):
-    def test_a_route_that_answers_credit_exhausted_tells_the_owner_once_per_build(self):
+    def test_a_route_that_answers_credit_exhausted_tells_the_owner_once_and_the_circuit_keeps_the_next_call_away(self):
         from omni_prod.model_gateway import ModelHTTPError
         gw = _gw()
 

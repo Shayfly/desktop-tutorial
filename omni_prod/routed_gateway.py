@@ -127,7 +127,6 @@ class RoutedModelGateway:
         # The owner's per-stage plan (omni_prod.stage_routing), None = the normal routing. `stage_calls` counts the calls
         # of each staged task, so a plan can escalate a task after its first call (repair: Sonnet, then Opus).
         self.stage_plan = None
-        self.credit_alerted: set[str] = set()      # routes whose CREDIT_EXHAUSTED the owner was told of in this build
         self.stage_calls: dict[str, int] = {}
         # T3: every rejected JSON answer, raw and diagnosed (bounded: the last 10, each up to 200k characters).
         self.rejected_json: list[dict] = []
@@ -210,11 +209,9 @@ class RoutedModelGateway:
         return out
 
     def _credit_alert(self, route_name: str, exc, call_id: str) -> None:
-        """The owner is told when a route runs out of credit (omni_prod.credit_alert): once per route per build, a structured
-        ERROR log line and a CREDIT_ALERT route event in the build's evidence. Telling never changes the call's outcome."""
-        if route_name in self.credit_alerted:
-            return
-        self.credit_alerted.add(route_name)
+        """The owner is told when a route runs out of credit (omni_prod.credit_alert): a structured ERROR log line and a
+        CREDIT_ALERT route event in the build's evidence. The route's circuit opens on the same answer, so the next call does not
+        reach the route and does not say it again. Telling never changes the call's outcome."""
         try:
             from .credit_alert import on_exhausted
             alert = on_exhausted(route_name, str(exc), call_id=call_id or '')
