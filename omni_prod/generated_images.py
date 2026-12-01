@@ -457,13 +457,34 @@ def _without_icon_when_logo_uploaded(engine, prompt: str, images: list) -> list:
     return [i for i in images if i not in icons]
 
 
-def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=None) -> str:
+def _verify_saying_retried(verify, retry_rows):
+    """image_match.verify, with what a block says about the retry: both verdicts and the retry rows in its evidence, and
+    its message naming the retry (the owner, 2026-11-30: a second mismatch is reported loudly)."""
+    def checked(vision, images, subjects):
+        try:
+            return verify(vision, images, subjects)
+        except Exception as exc:
+            from .image_retry import annotate
+            if getattr(exc, 'evidence', None) is not None:
+                annotate(exc.evidence.get('image_match') or [], retry_rows)
+                exc.evidence['image_retry'] = retry_rows
+                if any(r.get('status') == 'REGENERATED' for r in retry_rows):
+                    raise type(exc)(f'{exc} -- after one retry with the subject clarified', evidence=exc.evidence) from exc
+            raise
+    return checked
+
+
+def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=None, retrier=None) -> str:
     """Bind the plan's verified images into the build. Returns the prompt the engine builds from (unchanged when
     the plan asked for no image).
 
     Lens 11 / I-01 (Michael 2026-11-14): with a `vision` gateway, every image is first checked against the subject
     the customer asked for (image_match.verify) -- BEFORE any code is generated, so a wrong picture costs one vision
-    call, not a build. A mismatch, or a check that cannot run, raises image_match.ImageDoesNotMatch."""
+    call, not a build. A mismatch, or a check that cannot run, raises image_match.ImageDoesNotMatch.
+
+    `retrier` (image_retry.ImageRetrier; the owner, 2026-11-30): a picture the customer asked for that does not match is
+    made once more, with the subject clarified, before the check above judges the pictures; a second mismatch is the
+    check's loud failure, as before, with both verdicts in the evidence."""
     images = collect(plan=plan, evidence=evidence, store=store, prompt=prompt)
     if not images:
         return prompt
@@ -480,13 +501,23 @@ def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=N
         # The owner, 2026-11-30 (bld_0e1609ea): only the MAIN picture the customer asked for stops the build. An icon, a
         # picture of one item or a second take is secondary: checked, and left out of the page when it does not match.
         main = _main_ids(plan)
+        retry_rows = []
+        if retrier is not None:
+            from .image_retry import annotate, first_pass
+            images, retry_rows, vision = first_pass(vision, images, wanted=wanted, subjects=_subjects(plan),
+                                                    retrier=retrier)      # the new picture stands in its slot
+            core.image_retry = retry_rows
         asked_for = [i for i in images if i.requirement_id in wanted and i.requirement_id in main]
         secondary = [i for i in images if i.requirement_id in wanted and i.requirement_id not in main]
         by_default = [i for i in images if i.requirement_id not in wanted]
+        if retry_rows:
+            verify = _verify_saying_retried(verify, retry_rows)
         verdicts = verify(vision, asked_for, _subjects(plan))
         kept_secondary, secondary_verdicts = check_secondary(vision, secondary, _subjects(plan))
         verdicts = verdicts + secondary_verdicts
         kept, optional_verdicts = check_optional(vision, by_default, _subjects(plan))
+        if retry_rows:
+            annotate(verdicts, retry_rows)
         core.image_match = verdicts + optional_verdicts
         dropped = [v for v in optional_verdicts if v['status'] == 'DROPPED']
         if dropped:

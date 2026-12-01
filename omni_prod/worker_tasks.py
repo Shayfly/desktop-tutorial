@@ -877,6 +877,21 @@ def capability_authorization_ceiling(request: dict) -> Decimal:
     return Decimal(str(request.get('authorized_provider_cost_usd', '0.25')))
 
 
+def _image_retrier(stage, plan, *, build_id, project_id, request, prompt):
+    """The one-retry-per-image maker (omni_prod/image_retry), or None when the build cannot make one: the retry is off
+    (OMNI_IMAGE_RETRY=0) or the stage has no executor to run it through. Said in the log, never silent."""
+    from .image_retry import ImageRetrier, image_retry_enabled
+    if not image_retry_enabled():
+        logging.getLogger(__name__).warning('IMAGE_RETRY_OFF build=%s OMNI_IMAGE_RETRY=0', build_id)
+        return None
+    if any(getattr(stage, part, None) is None for part in ('repository', 'executor', 'assignments_resolver')):
+        logging.getLogger(__name__).warning('IMAGE_RETRY_UNAVAILABLE build=%s: the capability stage has no executor', build_id)
+        return None
+    return ImageRetrier(stage=stage, plan=plan, build_id=build_id, project_id=project_id, prompt=prompt,
+                        authorized_maximum_usd=capability_ceiling_for(request),
+                        store=getattr(stage.executor, 'artifact_store', None))
+
+
 def capability_ceiling_for(request: dict) -> Decimal:
     """The ceiling the capability stage gets. The owner 2026-11-26: a founder build is not stopped by the quoted
     capability slice (a price that moved between quote and run would block its images); up to the safety bound
@@ -1525,7 +1540,11 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 # lens 11 / I-01, before code. The questions are recorded for the checkpoint; a continued build
                 # replays a verdict only for the same image bytes and asks the model again for any other (S4)
                 vision=(None if not image_match_enabled(request) else build_checkpoint.vision_for(
-                    engine, gateway, recorded)))
+                    engine, gateway, recorded)),
+                # the owner, 2026-11-30: a picture the customer asked for that does not match is made once more (one extra
+                # image per slot, from the capability ceiling, through this stage's executor and cost ledger)
+                retrier=_image_retrier(capability_stage, capability_plan, build_id=build_id,
+                                       project_id=internal_project_id, request=request, prompt=prompt))
             image_match = getattr(getattr(engine, 'core', engine), 'image_match', None)
             if image_match is None and getattr(getattr(engine, 'core', engine), 'generated_images', None):
                 # not run by rollout: said in the evidence and the log, never a silent pass
@@ -1534,6 +1553,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 setattr(getattr(engine, 'core', engine), 'image_match', image_match)
             if image_match:
                 capability_evidence = {**capability_evidence, 'image_match': image_match}
+            image_retry = getattr(getattr(engine, 'core', engine), 'image_retry', None)
+            if image_retry:
+                capability_evidence = {**capability_evidence, 'image_retry': image_retry}
         # The owner, 2026-11-30 (bld_0e1609ea): a small badge or UI icon the customer asked for ("אייקון טבעוני") is an
         # inline SVG with its label, and the app-style icon ("אייקון", "אייקון לאתר") is the logo kit's, never a generated
         # picture (badge_icons)
@@ -1552,6 +1574,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             setattr(getattr(engine, 'core', engine), 'icon_from_logo', icon_row)
         if platform_rows:
             setattr(getattr(engine, 'core', engine), 'platform_icons', platform_rows)
+            # the glyph is placed by the platform and the link is checked in the page, with no model in either
+            from .platform_icons import install as install_platform_icons
+            install_platform_icons(engine, platform_rows)
         if capability_evidence is not None:
             capability_evidence = {**capability_evidence, **({'badge_icons': badge_rows} if badge_rows else {}),
                                    **({'icon_from_logo': icon_row} if icon_row else {}),
@@ -1670,6 +1695,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             verdicts = getattr(getattr(engine, 'core', engine), 'image_match', None)
             if verdicts:                                   # lens 11: the image check stays in the build's evidence
                 capability_evidence = {**capability_evidence, 'image_match': verdicts}
+            image_retry = getattr(getattr(engine, 'core', engine), 'image_retry', None)
+            if image_retry:                                # ...and so does each image's one retry
+                capability_evidence = {**capability_evidence, 'image_retry': image_retry}
             badge_rows = getattr(getattr(engine, 'core', engine), 'badge_icons', None)
             if badge_rows:                                 # the badges drawn as SVG stay in the build's evidence
                 capability_evidence = {**capability_evidence, 'badge_icons': badge_rows}
@@ -1686,6 +1714,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             platform_rows = getattr(getattr(engine, 'core', engine), 'platform_icons', None)
             if platform_rows:                              # and the platform icons (ready-made, never generated)
                 capability_evidence = {**capability_evidence, 'platform_icons': platform_rows}
+                core_now = getattr(engine, 'core', engine)     # ...with what the page check found and the platform placed
+                capability_evidence = {**capability_evidence,
+                                       'platform_icon_links': list(getattr(core_now, 'platform_icon_links', None) or []),
+                                       'platform_icon_placed': list(getattr(core_now, 'platform_icon_placed', None) or [])[:40]}
         capability_ready = True if capability_stage is None else bool(capability_evidence.get('required_ready'))
         ready = core_ready and capability_ready
         gate_waste = _gate_waste(engine, None, result.repair_rounds)
