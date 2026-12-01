@@ -127,6 +127,7 @@ class RoutedModelGateway:
         # The owner's per-stage plan (omni_prod.stage_routing), None = the normal routing. `stage_calls` counts the calls
         # of each staged task, so a plan can escalate a task after its first call (repair: Sonnet, then Opus).
         self.stage_plan = None
+        self.credit_alerted: set[str] = set()      # routes whose CREDIT_EXHAUSTED the owner was told of in this build
         self.stage_calls: dict[str, int] = {}
         # T3: every rejected JSON answer, raw and diagnosed (bounded: the last 10, each up to 200k characters).
         self.rejected_json: list[dict] = []
@@ -207,6 +208,20 @@ class RoutedModelGateway:
             cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
             out.append((ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
         return out
+
+    def _credit_alert(self, route_name: str, exc, call_id: str) -> None:
+        """The owner is told when a route runs out of credit (omni_prod.credit_alert): once per route per build, a structured
+        ERROR log line and a CREDIT_ALERT route event in the build's evidence. Telling never changes the call's outcome."""
+        if route_name in self.credit_alerted:
+            return
+        self.credit_alerted.add(route_name)
+        try:
+            from .credit_alert import on_exhausted
+            alert = on_exhausted(route_name, str(exc), call_id=call_id or '')
+            self._record(RouteEvent(route_name, True, False, 0, f'CREDIT_ALERT: {route_name} is out of credit'[:300],
+                                    call_id=call_id or '', reason=f'credit_alert at {alert["at"]}'))
+        except Exception:
+            logging.getLogger(__name__).exception('credit alert for %s could not be recorded', route_name)
 
     def _staged(self, task: str) -> bool:
         return self.stage_plan is not None and self.stage_plan.covers(task)
@@ -759,6 +774,8 @@ class RoutedModelGateway:
                         if hs in (HS.CREDIT_EXHAUSTED, HS.AUTH_INVALID, HS.UNAVAILABLE) or quota_exhausted(exc) \
                                 or (hs == HS.RATE_LIMITED and retry == self.transient_retries):
                             self.health.record_failure(name, exc)
+                        if hs == HS.CREDIT_EXHAUSTED:
+                            self._credit_alert(name, exc, call_id)
                     if quota_exhausted(exc):
                         self.unavailable[name] = f'HTTP {getattr(exc, "status", "?")}: quota or key'
                         if provider_quota_depleted(exc):

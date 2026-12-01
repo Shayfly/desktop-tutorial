@@ -1268,6 +1268,17 @@ function renderBanner() {
   b.hidden = !show;
   if (show) b.innerHTML = t('backendMissing'); // static copy from T, no user data
 }
+/* The owner's alert (omni_prod/credit_alert.py, 2026-12-01): a provider that is out of credit, or about to be. The server answers
+   an empty list to every other account, so this draws nothing for a customer. The text is the server's, set as text. */
+async function loadOwnerAlerts() {
+  const box = $('ownerAlertBanner');
+  try {
+    const d = await api('/api/v28/owner/alerts');
+    const lines = (d.alerts || []).map(a => (a.message && (a.message[S.lang] || a.message.en)) || '').filter(Boolean);
+    box.replaceChildren(...lines.map(line => h('div', {}, line)));
+    box.hidden = lines.length === 0;
+  } catch { box.hidden = true; }      // an alert that cannot be read is not a page that cannot be used
+}
 async function loadStatus() {
   try { const s = await api('/api/v28/m5/status'); S.durable = !(s.blockers || []).includes('durable_postgres_s3_backend_required'); }
   catch { S.durable = false; }
@@ -1276,6 +1287,7 @@ async function enterWorkspace() {
   S.me = await api('/api/v28/me');
   S.signedIn = true;
   await loadStatus();
+  loadOwnerAlerts();
   showView();
   await loadProjects({ entering: true });
 }
