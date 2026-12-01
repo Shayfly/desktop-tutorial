@@ -154,8 +154,6 @@ function problems(r, expect = {}) {
     if (a.viewport_width !== r.widths.desktop) p.push(`the first upload carries width ${a.viewport_width}, the frame was ${r.widths.desktop}`);
     if (b.viewport_width !== r.widths.phone) p.push(`the second upload carries width ${b.viewport_width}, the phone frame was ${r.widths.phone}`);
     if (!expect.narrow && a.viewport_width === b.viewport_width) p.push('the width does not follow the switch');
-    // I2: the screenshot says which version the frame shows (the preview's own), so the server reads that one and no other
-    for (const [i, sh] of [a, b].entries()) if (sh.version_id !== FIX.version_id) p.push(`upload ${i + 1} names version ${sh.version_id}, the frame shows ${FIX.version_id}`);
   }
   for (const sp of r.seen.shotPaths) if (!sp.includes(`/builds/${FIX.build_id}/shots`) || !sp.includes(`lang=${r.lang}`)) p.push(`the upload went to ${sp}`);
   // what the customer reads
@@ -195,12 +193,11 @@ const watchdog = setTimeout(() => { console.error(`::error title=shot fix::the t
     else console.log(`::notice title=shot fix::360 px window: frame ${narrow.widths.phone} px, the upload carried ${narrow.seen.shots[1].viewport_width}, no sideways scroll`);
     // mutations: each must make the test fail
     const mutations = [
-      ['the width is not sent as the frame has it', 'viewport_width: width, ...(shown', 'viewport_width: 390, ...(shown'],
+      ['the width is not sent as the frame has it', 'viewport_width: width }, t(\'shotSent\')', 'viewport_width: 390 }, t(\'shotSent\')'],
       ['the build id is not on the card', "h('code', { dir: 'ltr', class: 'buildId' }, String(b.id))", "h('code', { dir: 'ltr', class: 'buildId' }, '')"],
       ['the build card is a second card of its own', "class: 'sketchCard buildCard'", "class: 'buildCard'"],
       ['the switch changes nothing', 'onclick: () => { st.device = device; onChange(); } }, label));', 'onclick: () => { onChange(); } }, label));'],
       ['the click sends no stored fix', 'sendModification({ shot_fix: a.fingerprint }); }', 'sendModification({}); }'],
-      ['the upload does not say which version the frame shows', "const shown = (S.preview && S.preview.version_id) || currentVersionId();", "const shown = null;"],
       ['the upload goes to another build', '/builds/${encodeURIComponent(S.build.id)}/shots`', '/builds/bld_other/shots`'],
       ['the file is changed on the way (a prefix of it)', "r.onload = () => resolve(String(r.result).split(',', 2)[1]); r.onerror = reject; r.readAsDataURL(blob);\n  });\n}\nconst shotPath", "r.onload = () => resolve(String(r.result).split(',', 2)[1].slice(8)); r.onerror = reject; r.readAsDataURL(blob);\n  });\n}\nconst shotPath"],
     ];

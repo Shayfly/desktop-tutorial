@@ -657,11 +657,10 @@
    "tests": [],
    "evidence": [
     "postdeploy-checks run 37961193099",
-    "postdeploy-checks run 38083312245",
-    "tests/test_m4_acceptance.py"
+    "postdeploy-checks run 38083312245"
    ],
    "cost": "$0",
-   "status": "UNIT_TESTED",
+   "status": "REAL_SERVER_VERIFIED",
    "shown_to_customer": true,
    "note": "",
    "parts": [
@@ -672,8 +671,8 @@
     },
     {
      "part": "platform:version_rollback",
-     "status": "UNIT_TESTED",
-     "why": "real-server evidence is stale; code changed since: omni_prod/modification_repository.py"
+     "status": "REAL_SERVER_VERIFIED",
+     "why": "verified for: migrations applied; builder health; existing versions load + checksum; demo/publish refused; legacy paths refused (patch, hosted runtime, canned sources); preview creation; preview priva"
     }
    ]
   },
@@ -1136,10 +1135,10 @@
  ],
  "counts": {
   "IMPLEMENTED": 13,
-  "UNIT_TESTED": 10,
+  "UNIT_TESTED": 9,
   "INTEGRATION_TESTED": 3,
   "NOT_IMPLEMENTED": 5,
-  "REAL_SERVER_VERIFIED": 2,
+  "REAL_SERVER_VERIFIED": 3,
   "BLOCKED": 3
  },
  "customer_visible_findings": [
@@ -1151,7 +1150,6 @@
   "shown to the customer but IMPLEMENTED: Generate the product code",
   "shown to the customer but IMPLEMENTED: Private preview; sharing only on purpose",
   "shown to the customer but IMPLEMENTED: Change the product in natural language",
-  "shown to the customer but UNIT_TESTED: Version history and rollback",
   "shown to the customer but UNIT_TESTED: Download the product as ZIP",
   "shown to the customer but IMPLEMENTED: Stop a build; live progress journal"
  ]

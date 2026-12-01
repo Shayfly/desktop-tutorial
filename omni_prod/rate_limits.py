@@ -159,20 +159,11 @@ OAUTH_CALLBACK_PER_IP = Limit(
     'oauth_callback_ip', 30, MINUTE, 'ip',
     'A provider calls back once per sign-in; 30 a minute from one address, counted by every instance together (that '
     'branch counts callbacks per instance). Its route calls enforce().')
-SHOT_PER_ACCOUNT = Limit(
-    'shot_account', 30, HOUR, 'account',
-    'A screenshot of a build (warehouse 124) costs the API host an image decode and, with OMNI_SHOT_FIX on, a paid vision '
-    'call; money is bounded by the project cap, and this bounds the work in front of it. A person photographs a site a few '
-    'times while fixing it; 30 an hour per account is several times that, and only that account\'s own session feeds it.')
-SHOT_PER_IP = Limit(
-    'shot_ip', 120, HOUR, 'ip',
-    'Many screenshots from one address across accounts is a script feeding the image decoder; 120 an hour leaves room for an '
-    'office where several people fix their sites at once.')
 
 LIMITS = (LOGIN_PER_IDENTIFIER_AND_IP, LOGIN_FAILURES_PER_IDENTIFIER, LOGIN_PER_IP, REGISTER_PER_IP,
           PASSWORD_RESET_PER_IDENTIFIER_AND_IP, PASSWORD_RESET_PER_IP, VERIFICATION_SEND_PER_ACCOUNT,
           VERIFICATION_SEND_PER_IP, ONE_TIME_TOKEN_PER_IP, PASSWORD_CHANGE_PER_ACCOUNT, PASSWORD_CHANGE_PER_IP,
-          OAUTH_START_PER_IP, OAUTH_CALLBACK_PER_IP, SHOT_PER_ACCOUNT, SHOT_PER_IP)
+          OAUTH_START_PER_IP, OAUTH_CALLBACK_PER_IP)
 
 # A password-reset request answers in at least this long, so its time does not say which e-mails have an account: above
 # its two database statements (a lookup, and a token row only for a known e-mail), below what a person notices.
@@ -215,9 +206,6 @@ ROUTES = (
     _route('POST', r'/api/v28/auth/email-verification/request', VERIFICATION_SEND_PER_IP, VERIFICATION_SEND_PER_ACCOUNT),
     _route('POST', r'/api/v28/auth/(?:verify-email|password-reset/confirm)', ONE_TIME_TOKEN_PER_IP),
     _route('POST', r'/api/v28/me/password', PASSWORD_CHANGE_PER_IP, PASSWORD_CHANGE_PER_ACCOUNT),
-    # warehouse 124: the only customer route limited for the work it causes, not for an account's safety (the owner, 2026-11-26:
-    # no customer limit that is not money; the image round is the one that ends in a paid call). GET .../shots is not limited.
-    _route('POST', r'/api/v28/projects/[^/]+/builds/[^/]+/shots', SHOT_PER_IP, SHOT_PER_ACCOUNT),
 )
 # Routes bound above that are not on main yet: they are limited from the moment they merge, with no change here.
 PENDING_ROUTES = {

@@ -219,8 +219,7 @@ def direction(prompt: str, *, lang: str = 'he', phone_optional: bool = False) ->
     part = dict(category=category, domain_kw=domain_kw, palette=palette, entry=entry, colours=colours, script=script,
                 sheet=sheet, business=business, pair=pair)
     try:
-        contract, source = render_contract(prompt, colours, variants=VP.variants_for(palette),
-                                           fonts=T.contract_fonts(pair) if pair else None)
+        contract, source = render_contract(prompt, colours, fonts=T.contract_fonts(pair) if pair else None)
     except ContractError as exc:
         return Direction(f'no_design_contract: {exc}'[:200], **part)
     part.update(contract=contract, contract_source=source)
@@ -385,8 +384,5 @@ def report(engine) -> dict | None:
                    library_feedback=list(getattr(core, 'site_feedback', None) or [])[:40],
                    repair_trace=list(getattr(repairer, 'trace', None) or [])[-20:],
                    # the owner, 2026-11-26 16:10 ("רק מדידה"): every content call's real tokens and cost, and totals
-                   content_usage=_content_usage(core),
-                   # warehouse 122: which required fields the page shows in the customer's words, which it leaves off
-                   # ("not given"), and which declared category defaults it shows, marked as defaults
-                   page_fields=getattr(getattr(getattr(core, 'site_sheet', None), 'page', None), 'to_dict', lambda: None)())
+                   content_usage=_content_usage(core))
     return out

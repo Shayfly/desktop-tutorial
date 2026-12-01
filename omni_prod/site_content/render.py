@@ -58,8 +58,7 @@ RENDERER_VERSION = renderer_version()
 _DESIGN_LINE = re.compile(r'Design: style (?P<style>[\w-]+); (?P<colours>[^\n]*?); font (?P<font>[^;()\n]{1,200}?) \(')
 
 
-def render_contract(prompt: str, palette: dict, fonts: dict | None = None,
-                    variants: dict | None = None) -> tuple[dict, str]:
+def render_contract(prompt: str, palette: dict, fonts: dict | None = None) -> tuple[dict, str]:
     """(contract, source). The brief's own contract when its Design line locks one (source 'brief': the G-APPLE gate
     holds the same object). A brief whose customer stated fewer than four colours locks none (the gate says NOT_RUN):
     the page then takes the roles of the colours the customer stated (colour_roles.roles) and completes the palette
@@ -68,8 +67,7 @@ def render_contract(prompt: str, palette: dict, fonts: dict | None = None,
     a colour answer in which nothing is known leaves the category's palette (source 'brief-primary+category' when the
     customer stated a colour, 'category+dark', 'category+light' or 'category' when only words). A Design line that is
     not there at all raises ContractError. `fonts` is the route's font pair (warehouse 126, typography.contract_fonts),
-    locked into either contract. `variants` is the palette's declared dark and light variants (warehouse 125,
-    vertical_palettes.variants_for); a description word without them raises."""
+    locked into either contract."""
     try:
         return C.build(prompt, fonts), 'brief'
     except C.ContractError as first:
@@ -77,7 +75,7 @@ def render_contract(prompt: str, palette: dict, fonts: dict | None = None,
         m = _DESIGN_LINE.search(block[1] if len(block) == 2 else '')
         if not m:
             raise C.ContractError(f'{first}; and there is no Design line to complete') from first
-        r = colour_roles.roles(m['colours'], palette, variants)
+        r = colour_roles.roles(m['colours'], palette)
         line = (f"\n--- Approved project brief\nDesign: style {m['style']}; primary colour {r['primary']}; palette "
                 f"{r['primary']}, {r['accent']}, {r['background']}, {r['ink']} (primary, accent, background, text: "
                 f"{r['basis']}); font {m['font']} (load it from Google Fonts with a system fallback)")
@@ -139,9 +137,6 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     if sheet.address:
         facts.append(('כתובת', sheet.address))
     facts.append(('טלפון', sheet.phone, L.tel(sheet.phone)))
-    page = getattr(sheet, 'page', None)
-    if page is not None:       # warehouse 122: the customer's words for the category's required fields, then its marked defaults
-        facts.extend(page.rows('he'))
     hero['panel_facts'] = facts
     if sheet.images.get('hero'):
         hero['image'] = dict(sheet.images['hero'])

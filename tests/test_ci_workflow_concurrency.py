@@ -35,10 +35,7 @@ class WorkflowConcurrencyTests(unittest.TestCase):
         def read(name):
             return yaml.safe_load((ROOT / '.github/workflows' / name).read_text(encoding='utf-8'))
         jobs = read('v24-ci.yml')['jobs']
-        # 2026-11-28: `test` (required) now waits for the pytest shards, so it runs `if: always()` and its first step fails
-        # unless every shard succeeded: a skipped required check reads as passing, so it must never be skipped.
-        self.assertEqual(jobs['test']['if'], 'always()')
-        self.assertEqual(jobs['test']['needs'], 'tests-shard')
+        self.assertNotIn('if', jobs['test'])
         # 2026-11-16: `light` runs on every push and blocks a deleted line with no signed declaration (the owner).
         # `test` is never skipped: a skipped required check reads as passing (an independent review found that a
         # re-run of a draft-era run would report it skipped on a ready head, so the draft skip was not carried).
@@ -52,7 +49,7 @@ class WorkflowConcurrencyTests(unittest.TestCase):
         pg_jobs = read('intake-budget-pg.yml')['jobs']
         pg = pg_jobs['pg-tests']
         self.assertIn("needs.changes.outputs.heavy == 'true'", pg['if'])
-        commands = '\n'.join(s.get('run', '') for j in ('test', 'tests-shard') for s in jobs[j]['steps'])
+        commands = '\n'.join(s.get('run', '') for s in jobs['test']['steps'])
         for gate in ('python -m pytest -q', 'meta regression', 'agent_os.audit', 'run_hostile_static_suite.py', 'run_international_gate.py'):
             self.assertIn(gate, commands)
         self.assertTrue(any(s.get('name') == 'No test may be skipped' for s in pg['steps']))

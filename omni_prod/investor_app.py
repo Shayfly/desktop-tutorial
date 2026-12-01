@@ -3461,16 +3461,6 @@ def v28_preview_stop(project_id: str, preview_id: str, request: Request):
 
 _MODIFICATION_CREDITS = int(os.getenv('OMNI_MODIFICATION_CREDITS', '30'))
 
-def _modification_error_words(d, request: Request):
-    """The message a customer reads for a failed change. A refused screenshot fix is stored as a code (`shot_fix:<code>`, N3 of the
-    review of 51591f5) and worded here in the customer's language; every other change keeps the text it always had."""
-    code = str(d.error_code or '')
-    if code.startswith('shot_fix:'):
-        from . import shot_fix as SF
-        return SF.sentence(code.split(':', 1)[1], _lang(request))
-    return d.error_message
-
-
 def _modification_key(project_id: str, request: Request) -> str:
     token = _v28_bearer(request)
     try:
@@ -3499,16 +3489,10 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
 
     followup = req.followup
     visual = None
-    # B1 (review of ebd09fd): the mark of a stored screenshot fix is the server's to write. A customer's own text that holds it
-    # is refused, loudly and in words, whichever way it arrives (the followup, the picked element, an image's note).
-    if _refuses_shot_mark(req.followup, req.target):
-        raise _shot_mark_refused(request)
     if req.shot_fix:
-        followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix, _lang(request))
+        followup = _shot_fix_followup(project_id, version_id, req.shot_fix)
     elif req.target or req.attachment_ids:
         followup, visual = _visual_followup(project_id, account.id, key, version_id, req)
-        if _refuses_shot_mark(followup):
-            raise _shot_mark_refused(request)
 
     modification_id = f"mod_{uuid.uuid4().hex}"
     mods = PostgresModificationRepository(_v28_pool)
@@ -3564,7 +3548,7 @@ def v28_modification_latest(project_id: str, request: Request) -> dict:
         'modification_id': d.id, 'status': d.status, 'classification': d.classification,
         'classification_reason': d.classification_reason, 'source_version_id': d.source_version_id,
         'promoted_version_id': d.promoted_version_id, 'repair_rounds': d.repair_rounds,
-        'error_code': d.error_code, 'error_message': _modification_error_words(d, request),
+        'error_code': d.error_code, 'error_message': d.error_message,
         'created_at': d.created_at, 'completed_at': d.completed_at,
     }
 
@@ -3607,8 +3591,7 @@ def v28_modification_status(project_id: str, modification_id: str, request: Requ
         'classification': d.classification, 'classification_reason': d.classification_reason,
         'billable': d.billable, 'source_version_id': d.source_version_id,
         'promoted_version_id': d.promoted_version_id, 'repair_rounds': d.repair_rounds,
-        'evidence': strip_internal_economics(d.evidence), 'error_code': d.error_code,
-        'error_message': _modification_error_words(d, request),
+        'evidence': strip_internal_economics(d.evidence), 'error_code': d.error_code, 'error_message': d.error_message,
         'created_at': d.created_at, 'started_at': d.started_at, 'completed_at': d.completed_at,
         'accepted_at': d.accepted_at, 'rejected_at': d.rejected_at,
     }
@@ -3810,9 +3793,6 @@ class V28ShotRequest(BaseModel):
     viewport_width: int = Field(ge=240, le=3840)                          # = shot_fix.WIDTH_MIN..WIDTH_MAX
     note: str | None = Field(default=None, max_length=500)
     request_key: str | None = Field(default=None, max_length=80)
-    # I2 (review of ebd09fd): the version the preview the customer is looking at shows. The screenshot is read against THAT
-    # version's sources; a version that is not the project's latest is refused before anything is stored or paid for.
-    version_id: str | None = Field(default=None, min_length=1, max_length=160)
 
 
 @app.post('/api/v28/projects/{project_id}/builds/{build_id}/shots')
@@ -3828,40 +3808,32 @@ def v28_build_shot(project_id: str, build_id: str, req: V28ShotRequest, request:
     try:
         details = PostgresBuildRepository(_v28_pool).get_details(build_id, internal_project_id=key)   # isolation: this project's
     except KeyError:
-        raise HTTPException(404, detail={'error': 'build_not_found', 'message': SF.sentence('build_not_found', _lang(request))})
+        raise HTTPException(404, 'Build not found or access denied')
     if not details.result_version_id:
-        raise HTTPException(409, detail={'error': 'build_has_no_version', 'message': SF.sentence('no_version', lang or 'he')})
-    version_id = req.version_id or details.result_version_id            # no id sent: the build's own, which must still be the latest
+        raise HTTPException(409, detail={'error': 'build_has_no_version',
+                                         'message': 'this build has no version to look at: a screenshot needs a finished build'})
     try:
-        _v28.engine.workspace.get(project_id=key, version_id=version_id)           # this project's own version, or 404
-        head = _v28.engine.workspace.current(key)
-    except KeyError:
-        raise HTTPException(404, detail={'error': 'version_not_found', 'message': SF.sentence('version_not_found', lang or 'he')})
-    if head is None or head.id != version_id:                                       # before a byte is stored and before any paid call
-        raise HTTPException(409, detail={'error': 'version_not_current', 'message': SF.sentence('version_not_current', lang or 'he')})
-    try:
-        work = _version_repository(key, version_id)
+        work = _version_repository(key, details.result_version_id)
         reader = SF.reader_for(_supervisor(key, account.id), account_id=account.id, project_id=project_id,
                                request_key=req.request_key)
     except HTTPException:
         work, reader = {}, SF.FailedReader('version_unavailable', 'the photographed version could not be opened')
     try:
-        SF.round_of(project_id=project_id, account_id=account.id, build_id=build_id, version_id=version_id,
+        SF.round_of(project_id=project_id, account_id=account.id, build_id=build_id, version_id=details.result_version_id,
                     work=work, data=decode_base64(req.data_base64), width=req.viewport_width, note=req.note or '',
                     lang=lang or 'he', repo=repo, reader=reader, store=store, request_key=req.request_key)
     except (AttachmentError, SF.ShotError) as exc:
-        raise HTTPException(exc.status, detail={'error': exc.code, 'message': SF.upload_words(exc.code, lang or 'he')}) from exc
+        raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
     return _conversation_view(project_id, lang or 'he')
 
 
 @app.get('/api/v28/projects/{project_id}/builds/{build_id}/shots')
 def v28_build_shots(project_id: str, build_id: str, request: Request) -> dict:
-    from . import shot_fix as SF
     _, key = _owner(project_id, request)
     try:
         PostgresBuildRepository(_v28_pool).get_details(build_id, internal_project_id=key)
     except KeyError:
-        raise HTTPException(404, detail={'error': 'build_not_found', 'message': SF.sentence('build_not_found', _lang(request))})
+        raise HTTPException(404, 'Build not found or access denied')
     return {'build_id': build_id, 'screenshots': _build_screenshots(project_id, build_id)}
 
 
@@ -3870,34 +3842,18 @@ def _build_screenshots(project_id: str, build_id: str) -> list[dict]:
     a build's status does not depend on it)."""
     from . import shot_fix as SF
     try:
-        return [SF.customer_record(r) for r in SF.records_for_build(_conversation_store().messages_for(project_id, limit=200), build_id)]
+        return SF.records_for_build(_conversation_store().messages_for(project_id, limit=200), build_id)
     except HTTPException:
         return []
 
 
-def _refuses_shot_mark(*parts) -> bool:
-    import json
+def _shot_fix_followup(project_id: str, version_id: str, fingerprint: str) -> str:
     from . import shot_fix as SF
-    return any(SF.carries_mark(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, default=str))
-               for text in parts if text)
-
-
-def _shot_mark_refused(request: Request) -> HTTPException:
-    from . import shot_fix as SF
-    return HTTPException(422, detail={'error': 'foreign_mark', 'message': SF.sentence('foreign_mark', _lang(request))})
-
-
-def _shot_fix_followup(project_id: str, account_id: str, version_id: str, fingerprint: str, lang: str = 'he') -> str:
-    """The followup that applies a stored fix: a reference to the SERVER's record of the round (this account's, this project's,
-    read on this version), never the edits themselves."""
-    from . import shot_fix as SF
-    if SF.mode() == 'off':          # I-b: refused here, before the admission takes anything (an unknown value raises)
-        raise HTTPException(409, detail={'error': 'shot_fix_off', 'message': SF.sentence('fix_off', lang)})
-    record = SF.stored_fix(_conversation_store().messages_for(project_id, limit=200), account_id=account_id,
-                           version_id=version_id, fingerprint=fingerprint)
-    if record is None:
-        raise HTTPException(409, detail={'error': 'shot_fix_not_found', 'message': SF.sentence('fix_not_found', lang)})
-    return SF.followup_for(record, project_id=project_id)
+    record = SF.record_for_fix(_conversation_store().messages_for(project_id, limit=200), fingerprint)
+    if record is None or record.get('version_id') != version_id:
+        raise HTTPException(409, detail={'error': 'shot_fix_not_found',
+                                         'message': 'this fix belongs to another version, or it was never stored here'})
+    return SF.followup_for(record)
 
 
 @app.post('/api/v28/projects/{project_id}/readings/{draft_fingerprint}/approve')

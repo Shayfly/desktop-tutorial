@@ -17,14 +17,6 @@
   {"id": "NC4", "what": "the general job may stop collecting every test",
    "mutations": [{"file": "scripts/ci_test_coverage.py", "old": "    if GENERAL_RUN not in general:", "new": "    if False:  # NEGATIVE CONTROL"}],
    "targets": ["tests/test_ci_test_coverage.py"],
-   "expect_failed": ["test_the_general_job_must_collect_everything"]},
-  {"id": "NC5", "what": "the shard matrix check is a substring check again (a comment that spells the matrix satisfies it)",
-   "mutations": [{"file": "scripts/ci_test_coverage.py", "old": "    if shard_matrix(general) != SHARDS:", "new": "    if 'matrix: {shard: [1, 2, 3, 4]}' not in general:"}],
-   "targets": ["tests/test_ci_test_coverage.py"],
-   "expect_failed": ["test_a_commented_matrix_above_a_real_one_with_a_shard_less_does_not_count"]},
-  {"id": "NC6", "what": "an exclude/include in the shard matrix is ignored (shard: [1, 2, 3, 4] reads as complete)",
-   "mutations": [{"file": "scripts/ci_test_coverage.py", "old": "        if set(matrix) != {'shard'}:", "new": "        if False:"}],
-   "targets": ["tests/test_ci_test_coverage.py"],
-   "expect_failed": ["test_an_exclude_or_include_in_the_matrix_fails_closed"]}
+   "expect_failed": ["test_the_general_job_must_collect_everything"]}
  ]
 }

@@ -145,6 +145,74 @@ class TheAnswerIsExactEdits(unittest.TestCase):
         self.assertEqual(sorted(SF.source_files(big)), ['app.js', 'index.html'])    # a file that does not fit is not shown
 
 
+class TheFollowupCarriesTheExactEdits(unittest.TestCase):
+    def test_the_followup_names_the_edits_and_reads_back_exactly(self):
+        record, _, _ = run_round(Reader(FIX_ANSWER))
+        followup = SF.followup_for(record)
+        self.assertTrue(followup.startswith(SF.MARK))
+        self.assertEqual(SF.edits_of(followup), FIX_ANSWER['edits'])
+        self.assertIsNone(SF.edits_of('make the button green'))
+        with self.assertRaises(ValueError):
+            SF.edits_of(SF.MARK + '[]')
+        with self.assertRaises(ValueError):
+            SF.edits_of(SF.MARK + 'not json')
+
+    def test_the_engine_applies_exactly_those_edits_through_its_own_gates(self):
+        from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
+        from omni_prod.modification_engine import CandidateModificationEngine
+        from omni_prod.product_spec import ProductSpec
+        from tests.test_m4_modification_engine import SPEC
+
+        class Executor:
+            calls = []
+
+            def execute(self, *, repository, spec):
+                self.calls.append(repository)
+                return ExecutionReport(True)
+
+        class Boom:
+            def __getattr__(self, name):
+                def refuse(*a, **k):
+                    raise AssertionError(f'no model is asked on the exact path: {name}')
+                return refuse
+
+        class Gate:
+            passed, score, minimum_score, blockers = True, 99, 80, ()
+
+            def to_dict(self):
+                return {'passed': True}
+
+        class Rights:
+            def assess(self, *_, **__):
+                return mock.Mock(publish_allowed=True, status='CLEAR', to_dict=lambda: {})
+
+        record, _, _ = run_round(Reader(FIX_ANSWER))
+        engine = CandidateModificationEngine(classifier=Boom(), repairer=Boom(), executor=Executor(), evolver=Boom(),
+                                             quality_fn=lambda **k: Gate(), security_fn=lambda repo: Gate(), rights_engine=Rights())
+        spec = ProductSpec.from_dict(SPEC)
+        out = engine.propose(spec=spec, repository=dict(WORK), followup=SF.followup_for(record))
+        self.assertEqual(out.status, 'ready_for_review')
+        self.assertEqual(out.repair_rounds, 0)
+        changed = sorted(p for p in out.candidate_repository if out.candidate_repository[p] != WORK[p])
+        self.assertEqual(changed, ['style.css'])
+        self.assertEqual(len(Executor.calls), 1)                         # the sandbox verification ran, on the candidate
+        # the gates are the same ones: a candidate that does not verify is failed, and says which gate stopped it
+        class Failing(Executor):
+            def execute(self, *, repository, spec):
+                return ExecutionReport(False, (AcceptanceFailure('A1', 'not working', 'style.css'),), 'failed')
+        stopped = CandidateModificationEngine(classifier=Boom(), repairer=Boom(), executor=Failing(), evolver=Boom(),
+                                              quality_fn=lambda **k: Gate(), security_fn=lambda repo: Gate(),
+                                              rights_engine=Rights()).propose(spec=spec, repository=dict(WORK),
+                                                                              followup=SF.followup_for(record))
+        self.assertEqual((stopped.status, stopped.gates.blocking_gate), ('failed', 'verification'))
+        # a version that moved on since: the block no longer applies, and the candidate says so instead of guessing
+        moved = {**WORK, 'style.css': CSS.replace('bottom:-40px', 'bottom:0px')}
+        failed = engine.propose(spec=spec, repository=moved, followup=SF.followup_for(record))
+        self.assertEqual(failed.status, 'failed')
+        self.assertEqual(failed.candidate_repository, moved)
+        self.assertEqual(failed.gates.blocking_gate, 'verification')
+
+
 class TheRoundWritesFiveLines(unittest.TestCase):
     def test_a_fix_reaches_the_model_reduced_with_the_width_and_the_build_id_and_both_images_are_kept(self):
         data = BIG
@@ -192,6 +260,8 @@ class TheRoundWritesFiveLines(unittest.TestCase):
         self.assertEqual((action['type'], action['fingerprint']), ('apply_shot_fix', record['fix']['fingerprint']))
         self.assertEqual(SF.records_for_build(messages, 'bld_abc123'), [record])
         self.assertEqual(SF.records_for_build(messages, 'bld_other'), [])
+        self.assertEqual(SF.record_for_fix(messages, record['fix']['fingerprint']), record)
+        self.assertIsNone(SF.record_for_fix(messages, 'f' * 64))
 
     def test_a_screenshot_within_the_bound_is_the_one_image_and_says_so(self):
         record, _, attachments = run_round(Reader(FIX_ANSWER), data=png(390, 800))

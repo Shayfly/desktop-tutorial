@@ -70,10 +70,6 @@ def kind_messages() -> dict[str, tuple[str, str]]:
     for code in game_runtime.CODES:
         out[f'{game_runtime.ACCEPTANCE_ID}:{code}'] = (game_runtime.ACCEPTANCE_ID,
                                                        f'{code} (phone): why. {game_runtime._FIX.get(code, "")}')
-    from omni_prod import rtl_verify               # warehouse 150: '<CODE>: <what>. <fix>' on gate-RTL-verify
-    for code in rtl_verify.CODES:
-        out[f'{rtl_verify.ACCEPTANCE_ID}:{code}'] = (rtl_verify.ACCEPTANCE_ID,
-                                                     f'{code}: why. {rtl_verify._FIX[code]}')
     from omni_prod.fact_canon import _NEEDS
     for kind in _NEEDS:
         out[f'needs:{kind}'] = ('', f'missing from the customer: {kind}')

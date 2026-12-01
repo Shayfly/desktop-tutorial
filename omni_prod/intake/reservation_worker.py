@@ -171,30 +171,6 @@ def execute_reservation(pool, reservation_id: str, *, worker_id: str | None = No
     except ValueError as exc:   # never call a task the quote did not price
         svc.release(r.id, reason=str(exc)[:200])
         return {'ok': False, 'error': 'reserved task mismatch', 'state': B.RELEASED}
-    if task == 'screenshot_fix':
-        # I-b (review of 51591f5): the API may be on while this host is off; a read that this host's own change worker could not
-        # apply is not paid for. The reason's prefix is what the reader maps to "not connected" (shot_fix.ReservedShotReader).
-        from .. import shot_fix as SF
-        try:
-            switched_off = SF.mode() == 'off'
-        except ValueError as exc:      # an unknown value of the flag is loud, and the money is given back first
-            svc.release(r.id, reason=f'blocked by policy: {exc}'[:200])
-            raise
-        if switched_off:
-            svc.release(r.id, reason='blocked by policy: OMNI_SHOT_FIX is off on this host')
-            return {'ok': False, 'error': 'screenshot fix is switched off on this host', 'state': B.RELEASED}
-    images = None
-    if payload.get('images_b64'):       # warehouse 124: only the screenshot task carries images, and only what it was quoted for
-        # checked BEFORE the reservation is marked EXECUTING: release() does nothing once it is (second review of 15309a4)
-        import base64
-        if task != 'screenshot_fix' or not isinstance(payload['images_b64'], list) or len(payload['images_b64']) != 1:
-            svc.release(r.id, reason='images on a task that was not quoted for them')
-            return {'ok': False, 'error': 'images not quoted', 'state': B.RELEASED}
-        try:
-            images = (base64.b64decode(payload['images_b64'][0], validate=True),)
-        except Exception:
-            svc.release(r.id, reason='the image of the reservation cannot be decoded')
-            return {'ok': False, 'error': 'image not decodable', 'state': B.RELEASED}
     try:   # building the gateway never contacts a provider
         gateway = gateway_factory(r.quoted_usd, models) if gateway_factory else \
             build_gateway(r.quoted_usd, models, quote=r.quote)
@@ -209,8 +185,12 @@ def execute_reservation(pool, reservation_id: str, *, worker_id: str | None = No
         return {'ok': False, 'error': 'lease lost before execution'}
     raw, error = None, None
     mark = ledger_mark(gateway)
-    if images is not None:
-        gateway = _ImageCall(gateway, images)
+    if payload.get('images_b64'):       # warehouse 124: only the screenshot task carries images, and only what it was quoted for
+        import base64
+        if task != 'screenshot_fix' or len(payload['images_b64']) != 1:
+            svc.release(r.id, reason='images on a task that was not quoted for them')
+            return {'ok': False, 'error': 'images not quoted', 'state': B.RELEASED}
+        gateway = _ImageCall(gateway, (base64.b64decode(payload['images_b64'][0]),))
     try:   # no database transaction is open here
         raw = gateway.complete_json(system=payload['system'], user=payload['user'],
                                     max_tokens=int(payload['max_tokens']),

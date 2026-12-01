@@ -302,76 +302,6 @@ WORDS: dict[str, Entry] = {
         ('המשחק לא עלה כשניסינו לפתוח אותו', 'אי אפשר לשחק בו'),
         ('لم تعمل اللعبة عندما حاولنا فتحها', 'لا يمكن اللعب بها'),
         ('The game did not come up when we tried to open it', 'it cannot be played')),
-    # ---- warehouse 150, RTL (omni_prod/rtl_verify.py): a Hebrew or Arabic page measured in Chromium. The message is
-    # '<CODE>: <what was measured>. <fix>' on the id gate-RTL-verify; the generated code is ours, so: retry.
-    'gate-RTL-verify': _r(
-        ('הדף בעברית או בערבית לא מוצג כמו שצריך מימין לשמאל', 'מי שקורא אותו יראה סדר הפוך או טקסט במקום הלא נכון'),
-        ('الصفحة العبرية أو العربية لا تُعرض من اليمين إلى اليسار كما يجب', 'من يقرؤها سيرى ترتيبا معكوسا أو نصا في مكان خاطئ'),
-        ('The Hebrew or Arabic page is not laid out right to left the way it should be', 'readers will see things in the wrong order or in the wrong place')),
-    'gate-RTL-verify:RTL_DOC_DIR': _r(
-        ('הדף לא מוגדר לקריאה מימין לשמאל', 'כל הדף יוצג הפוך והטקסט יהיה צמוד לצד הלא נכון'),
-        ('لم يُضبط اتجاه الصفحة من اليمين إلى اليسار', 'ستظهر الصفحة كلها معكوسة والنص ملتصقا بالجانب الخطأ'),
-        ('The page is not set to read right to left', 'the whole page will look mirrored the wrong way and the text will stick to the wrong side')),
-    'gate-RTL-verify:RTL_DOC_LANG': _r(
-        ('שפת הדף לא מוגדרת נכון', 'הדפדפן, קוראי המסך ומנועי החיפוש לא יידעו באיזו שפה הדף כתוב'),
-        ('لغة الصفحة غير مضبوطة بشكل صحيح', 'المتصفح وقارئات الشاشة ومحركات البحث لن تعرف بأي لغة كُتبت الصفحة'),
-        ('The language of the page is not set correctly', 'browsers, screen readers and search engines will not know which language the page is written in')),
-    'gate-RTL-verify:RTL_BLOCK_LTR': _r(
-        ('יש טקסט בעברית או בערבית שמוצג משמאל לימין', 'המשפט נקרא בסדר מבולבל'),
-        ('هناك نص بالعبرية أو بالعربية يُعرض من اليسار إلى اليمين', 'تُقرأ الجملة بترتيب مربك'),
-        ('Some Hebrew or Arabic text is shown left to right', 'the sentence reads in a confusing order')),
-    'gate-RTL-verify:RTL_TEXT_ALIGN': _r(
-        ('יש טקסט שצמוד לצד שמאל במקום לצד ימין', 'דף בעברית או בערבית אמור להתחיל מהצד הימני'),
-        ('هناك نص ملتصق بالجانب الأيسر بدل الأيمن', 'الصفحة العبرية أو العربية يجب أن تبدأ من الجانب الأيمن'),
-        ('Some text sticks to the left side instead of the right', 'a Hebrew or Arabic page should start from the right side')),
-    'gate-RTL-verify:RTL_FIELD_DIR': _r(
-        ('שדה בטופס מקבל הקלדה משמאל לימין', 'מי שממלא אותו מקליד בכיוון הלא נכון והטקסט קופץ'),
-        ('حقل في النموذج يستقبل الكتابة من اليسار إلى اليمين', 'من يملؤه يكتب في الاتجاه الخطأ ويقفز النص'),
-        ('A field in the form takes typing left to right', 'whoever fills it in types in the wrong direction and the text jumps around')),
-    'gate-RTL-verify:RTL_FIELD_NOT_LTR': _r(
-        ('שדה טלפון, מייל או מספר מקבל הקלדה מימין לשמאל', 'המספרים והכתובת יתהפכו ולא יהיו ברורים'),
-        ('حقل الهاتف أو البريد أو الأرقام يستقبل الكتابة من اليمين إلى اليسار', 'ستنقلب الأرقام والعنوان ولن تكون واضحة'),
-        ('A phone, email or number field takes typing right to left', 'the digits and the address will flip and become unclear')),
-    'gate-RTL-verify:RTL_LABEL_SIDE': _r(
-        ('כותרת של שדה בטופס לא נמצאת בצד הימני שלו', 'לא ברור איזו כותרת שייכת לאיזה שדה'),
-        ('عنوان حقل في النموذج ليس في جانبه الأيمن', 'لا يتضح أي عنوان يخص أي حقل'),
-        ('The title of a form field is not on its right side', 'it is not clear which title belongs to which field')),
-    'gate-RTL-verify:RTL_TABLE_ORDER': _r(
-        ('העמודה הראשונה בטבלה נמצאת בצד שמאל', 'הטבלה נקראת בסדר הפוך מהצפוי'),
-        ('العمود الأول في الجدول في الجانب الأيسر', 'يُقرأ الجدول بترتيب معاكس للمتوقع'),
-        ('The first column of a table is on the left', 'the table reads in the opposite order from what people expect')),
-    'gate-RTL-verify:RTL_NAV_ORDER': _r(
-        ('התפריט מסודר בסדר הפוך', 'הפריט הראשון בתפריט לא נמצא בצד ימין ומי שגולש מתבלבל'),
-        ('القائمة مرتبة بترتيب معكوس', 'العنصر الأول في القائمة ليس في الجانب الأيمن فيرتبك من يتصفح الموقع'),
-        ('The menu is in reverse order', 'the first item of the menu is not on the right and visitors get confused')),
-    'gate-RTL-verify:RTL_LIST_SIDE': _r(
-        ('הנקודות או המספרים של רשימה נמצאים בצד שמאל', 'הרשימה נראית הפוכה'),
-        ('نقاط القائمة أو أرقامها في الجانب الأيسر', 'تبدو القائمة معكوسة'),
-        ('The bullets or numbers of a list are on the left', 'the list looks reversed')),
-    'gate-RTL-verify:RTL_NUMBER_REVERSED': _r(
-        ('שעות, מספר טלפון או טווח מספרים מוצגים הפוך, למשל \u206619:00–07:00\u2069 במקום \u206607:00–19:00\u2069', 'לקוח יקרא שעות פתיחה או מספר שגויים'),
-        ('ساعات أو رقم هاتف أو نطاق أرقام تُعرض معكوسة، مثلا \u206619:00–07:00\u2069 بدل \u206607:00–19:00\u2069', 'سيقرأ الزبون ساعات عمل أو رقما خاطئا'),
-        ('Hours, a phone number or a range of numbers is shown backwards, for example \u206619:00–07:00\u2069 instead of \u206607:00–19:00\u2069', 'a customer will read the wrong opening hours or the wrong number')),
-    'gate-RTL-verify:RTL_READING_ORDER': _r(
-        ('מילים בעברית ובאנגלית באותה שורה מסודרות בסדר קריאה לא נכון', 'המשפט נקרא בצורה מבולבלת'),
-        ('كلمات عبرية أو عربية مع كلمات لاتينية في السطر نفسه مرتبة بترتيب قراءة خاطئ', 'تُقرأ الجملة بصورة مربكة'),
-        ('Hebrew or Arabic words and Latin words in the same line are in the wrong reading order', 'the sentence reads in a confusing way')),
-    'gate-RTL-verify:RTL_ICON_MIRROR': _r(
-        ('חץ או סמל מצביע לכיוון הלא נכון', 'החץ שאמור להוביל קדימה מצביע אחורה'),
-        ('سهم أو رمز يشير إلى الاتجاه الخطأ', 'السهم الذي يفترض أن يقود إلى الأمام يشير إلى الخلف'),
-        ('An arrow or icon points the wrong way', 'the arrow that should lead forward points backwards')),
-    'gate-RTL-verify:RTL_H_SCROLL': _r(
-        ('הדף רחב מהמסך הקטן וגולל הצידה', 'מי שגולש מהטלפון צריך לגלול הצידה ומפספס תוכן'),
-        ('الصفحة أعرض من الشاشة الصغيرة وتتحرك جانبيا', 'من يتصفح من الهاتف يضطر للتمرير جانبيا ويفوته محتوى'),
-        ('The page is wider than a small screen and scrolls sideways', 'someone browsing on a phone has to scroll sideways and misses content')),
-    'gate-RTL-verify:RTL_CUT_OFF': _r(
-        ('חלק מהדף נחתך בקצה הימני של המסך', 'אי אפשר להגיע אליו וחלק מהתוכן לא נראה'),
-        ('جزء من الصفحة مقطوع عند الحافة اليمنى للشاشة', 'لا يمكن الوصول إليه ولا يظهر جزء من المحتوى'),
-        ('Part of the page is cut off at the right edge of the screen', 'it cannot be reached and part of the content is not seen')),
-    'gate-RTL-verify:RTL_PHYSICAL_CSS': _r(
-        ('הדף בנוי בצורה שלא מתהפכת לבד בין עברית לאנגלית', 'כל שינוי שפה בהמשך ידרוש תיקון ידני'),
-        ('بُنيت الصفحة بطريقة لا تنعكس تلقائيا بين العربية والإنجليزية', 'أي تغيير لاحق في اللغة سيحتاج إلى إصلاح يدوي'),
-        ('The page is built in a way that does not flip by itself between Hebrew and English', 'any later change of language will need a manual fix')),
     # ---- warehouse 130, APP_STATES (omni_prod/app_states.py): the failure id is ACCEPTANCE_PREFIX + its code; the
     # requirement APP-STATES and the bare prefix have the family's words. The generated code is ours, so: retry.
     'APP-STATES': _APP_STATES,
@@ -713,8 +643,6 @@ def _kind(aid: str, msg: str) -> tuple[str, str] | None:
         m = _CODE_COLON.match(msg)
     elif aid == 'gate-GAME-runtime':
         m = _CODE_PAREN.match(msg)
-    elif aid == 'gate-RTL-verify':                    # warehouse 150: "<CODE>: <what was measured>. <fix>"
-        m = _CODE_COLON.match(msg)
     elif aid in ('BROWSER', 'REVIEW', 'PREVIEW'):
         kinds = {'BROWSER': BROWSER_KINDS, 'REVIEW': REVIEW_KINDS, 'PREVIEW': PREVIEW_KINDS}[aid]
         for kind, marker in kinds:
