@@ -47,11 +47,18 @@ def flag(value=None):
     return mock.patch.dict(os.environ, env, clear=True)
 
 
+GAME_ANSWERS = {'game_play': 'the hero jumps over platforms and collects bananas; touching a snake costs a heart, '
+                             'no hearts left loses, reaching the flag wins',
+                'game_levels': '3 levels, each with more snakes', 'game_controls': 'arrow keys and touch buttons'}
+
+
 def brief_of(message):
     """The brief a guided conversation holds for this request, with the three access questions answered."""
     brief = A.apply(d.start(message, d.GUIDED), DeterministicInterpreter().interpret(message, None)).brief
-    brief = d.answer(brief, {'login': 'none', 'personal_data': 'no', 'content_only': 'yes'})
-    if classify_family(message) == 'game':        # the conversation asks what the game's picture shows; the contract is READY after it
+    if classify_family(message) != 'game':
+        brief = d.answer(brief, {'login': 'none', 'personal_data': 'no', 'content_only': 'yes'})
+    else:        # a game is asked what a game needs (2026-11-30), none of a site's access questions
+        brief = d.answer(brief, GAME_ANSWERS)
         d.record_picture_answer(brief, 'image_subject', 'a small hero jumping over platforms')
     return brief
 
@@ -160,6 +167,7 @@ class TheFlagOffAnswerIsMains(unittest.TestCase):
         sup = ConversationSupervisor(briefs=briefs, store=store)
         with flag('owner'):
             sup.turn(project_id='p', account_id=_FOUNDER_DEFAULT, message=GAME, lang='en')
+            sup.turn(project_id='p', account_id=_FOUNDER_DEFAULT, answers=GAME_ANSWERS, lang='en')   # the game's own questions
             for _ in range(14):
                 if briefs.latest('p').complete:
                     break
@@ -232,6 +240,7 @@ class ThePlannerAndTheRouterAskTheSameQuestion(unittest.TestCase):
         def run(account):
             sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore())
             sup.turn(project_id='p', account_id=_FOUNDER_DEFAULT, message=GAME, lang='en')
+            sup.turn(project_id='p', account_id=_FOUNDER_DEFAULT, answers=GAME_ANSWERS, lang='en')   # the game's own questions
             for _ in range(14):
                 if sup.briefs.latest('p').complete:
                     break
@@ -258,6 +267,7 @@ class ThePlannerAndTheRouterAskTheSameQuestion(unittest.TestCase):
         sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore())
         with flag('owner'), mock.patch.object(SV.F, 'assess', spy):
             sup.turn(project_id='p', account_id=_FOUNDER_DEFAULT, message=GAME, lang='en')
+            sup.turn(project_id='p', account_id=_FOUNDER_DEFAULT, answers=GAME_ANSWERS, lang='en')   # the game's own questions
             for _ in range(14):
                 if sup.briefs.latest('p').complete:
                     break
