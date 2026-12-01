@@ -68,7 +68,9 @@
     "test_every_palette_and_shape_passes_every_gate_and_invents_nothing",
     "test_it_passes_the_professional_minimum_and_every_skill_unit",
     "test_no_drawing_puts_a_circle_on_an_arch_head_like_a_person",
+    "test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces",
     "test_nothing_scrolls_sideways_on_a_phone_or_a_wide_screen",
+    "test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page",
     "test_one_h1_and_the_main_action_at_the_top_and_again_at_the_end",
     "test_opening_hours_are_kept_whole_per_day",
     "test_quotes_in_the_customers_text_appear_as_typed_and_are_escaped_inside_attributes",
@@ -79,6 +81,7 @@
     "test_the_footer_carries_the_hours_and_whatsapp_when_given",
     "test_the_form_reaches_whatsapp_even_without_javascript_and_never_the_sites_server",
     "test_the_library_css_uses_only_the_contracts_tokens",
+    "test_the_menu_leads_to_every_page_and_marks_the_page_it_is_on",
     "test_the_menu_toggle_is_an_icon_not_a_third_button_or_the_word_menu",
     "test_the_minimal_shape_says_what_it_left_out",
     "test_the_numbers_strip_is_the_first_tinted_beat_and_no_two_neighbours_share_a_tone",
@@ -89,6 +92,7 @@
     "test_the_render_check_sees_every_element_settled_after_300ms",
     "test_the_richer_page_still_passes_the_contract_and_every_unit",
     "test_the_richest_page_leaves_room_under_the_truth_gate_window",
+    "test_the_whole_page_capture_returns_one_readable_sheet_per_page_of_the_site",
     "test_time_ranges_keep_their_order_on_a_right_to_left_page"
    ],
    "expect_failed_browser": [
@@ -100,8 +104,10 @@
     "test_every_palette_and_shape_passes_every_gate_and_invents_nothing",
     "test_it_passes_the_professional_minimum_and_every_skill_unit",
     "test_no_drawing_puts_a_circle_on_an_arch_head_like_a_person",
+    "test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces",
     "test_nothing_scrolls_sideways_in_any_direction_or_shape",
     "test_nothing_scrolls_sideways_on_a_phone_or_a_wide_screen",
+    "test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page",
     "test_one_h1_and_the_main_action_at_the_top_and_again_at_the_end",
     "test_opening_hours_are_kept_whole_per_day",
     "test_quotes_in_the_customers_text_appear_as_typed_and_are_escaped_inside_attributes",
@@ -111,7 +117,9 @@
     "test_the_first_screen_image_is_eager_and_every_other_is_lazy",
     "test_the_footer_carries_the_hours_and_whatsapp_when_given",
     "test_the_form_reaches_whatsapp_even_without_javascript_and_never_the_sites_server",
+    "test_the_largest_page_fits_every_width_and_stays_readable",
     "test_the_library_css_uses_only_the_contracts_tokens",
+    "test_the_menu_leads_to_every_page_and_marks_the_page_it_is_on",
     "test_the_menu_toggle_is_an_icon_not_a_third_button_or_the_word_menu",
     "test_the_minimal_shape_says_what_it_left_out",
     "test_the_numbers_strip_is_the_first_tinted_beat_and_no_two_neighbours_share_a_tone",
@@ -123,8 +131,8 @@
     "test_the_render_check_sees_every_element_settled_after_300ms",
     "test_the_richer_page_still_passes_the_contract_and_every_unit",
     "test_the_richest_page_leaves_room_under_the_truth_gate_window",
-    "test_time_ranges_keep_their_order_on_a_right_to_left_page",
-    "test_the_largest_page_fits_every_width_and_stays_readable"
+    "test_the_whole_page_capture_returns_one_readable_sheet_per_page_of_the_site",
+    "test_time_ranges_keep_their_order_on_a_right_to_left_page"
    ]
   },
   {
@@ -172,6 +180,7 @@
     "tests/test_section_library.py"
    ],
    "expect_failed": [
+    "test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces",
     "test_nothing_scrolls_sideways_on_a_phone_or_a_wide_screen",
     "test_the_largest_page_fits_every_width_and_stays_readable"
    ],
@@ -357,8 +366,12 @@
    "expect_failed": [
     "test_every_palette_and_shape_passes_every_gate_and_invents_nothing",
     "test_it_passes_the_professional_minimum_and_every_skill_unit",
+    "test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces",
+    "test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page",
     "test_one_h1_and_the_main_action_at_the_top_and_again_at_the_end",
-    "test_the_richer_page_still_passes_the_contract_and_every_unit"
+    "test_the_menu_leads_to_every_page_and_marks_the_page_it_is_on",
+    "test_the_richer_page_still_passes_the_contract_and_every_unit",
+    "test_the_whole_page_capture_returns_one_readable_sheet_per_page_of_the_site"
    ],
    "expect_failed_browser": [
     "test_every_palette_and_shape_passes_every_gate_and_invents_nothing",
@@ -559,6 +572,8 @@
     "tests/test_section_library_conformance.py"
    ],
    "expect_failed": [
+    "test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces",
+    "test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page",
     "test_the_production_visual_check_finds_nothing_it_enforces_on_a_phone_or_a_desktop"
    ],
    "envs": [
@@ -580,6 +595,7 @@
     "tests/test_section_library_conformance.py"
    ],
    "expect_failed": [
+    "test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces",
     "test_the_production_visual_check_finds_nothing_it_enforces_on_a_phone_or_a_desktop"
    ],
    "envs": [

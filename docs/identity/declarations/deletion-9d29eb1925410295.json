@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/design_minimum.json",
+ "deleted_sha256": "e61ac8331929bfbf2ce62f42152638cdc49fafdc0702318e7c8d62ae9b03c289",
+ "reason": "Bundle #628 CI fixes: an expectation list or assertion is rewritten in place to include the tests the merged site-structure/open-resources work adds; nothing is dropped, every earlier expected test stays",
+ "pr": "#628",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the negative controls now also expect the new multi-page tests their mutations break, so each control checks more, not less; the publish test checks every published file instead of one"
+}
