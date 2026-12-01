@@ -1,6 +1,6 @@
 {
   "schema": "omni_prod.selftest_briefs/1",
-  "version": 2,
+  "version": 3,
   "_about": "Nightly self-test briefs (DECISIONS.md, 2026-11-29). One fixed, realistic Hebrew customer request per build kind of omni_prod.output_profile (nightly_selftest.kinds()). A kind with no brief, or a brief for no kind, stops the run. Changing a brief changes what is measured: bump version.",
   "briefs": {
     "game": {
@@ -8,7 +8,10 @@
       "answers": {
         "content_only": "no",
         "personal_data": "no",
-        "login": "none"
+        "login": "none",
+        "game_play": "לוחצים על קלפים והופכים אותם בזוגות; מנצחים כשכל 6 הזוגות נחשפו; אין הפסד, ספירת המהלכים רק נשמרת",
+        "game_levels": "לוח אחד של 12 קלפים",
+        "game_controls": "לחיצה בעכבר או נגיעה במסך"
       }
     },
     "web_app": {
