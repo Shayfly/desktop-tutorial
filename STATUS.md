@@ -17,6 +17,12 @@
   - After a crash-resume the per-round structure gate runs again only from the first repair (the render is not checkpointed).
   - Not verified: a real build on the worker with any of the three flags on (no docker here), the gate chain's FLOW / RTL / G8 stages on a multi-page site, the cost of a whole-page review in tokens (an estimate only), the legacy route with a completed contract in a real build.
 - **To turn on (worker environment; the owner's decision, they cost more per build):** `OMNI_SITE_PAGES=on`, `OMNI_REVIEW_FULL_PAGE=on`, `OMNI_APPLE_COMPLETION=on`.
+# 2026-12-01 — First-pass build yield in the owner report (Codex)
+
+- Added confirmed first-pass and final success rates to the existing owner cost report and its Hebrew page. Both use the same terminal build cohort for the selected date range and account scope. A first pass requires a ready build and recorded boolean evidence. The report exposes missing or invalid evidence separately and leaves rates unset when there are no terminal builds.
+- Locally verified on real PostgreSQL and the existing owner-only HTTP routes. 27 focused tests passed, and all four `owner_first_pass_yield` mutations were caught. The tests include missing, malformed and encoded evidence. Broad suite, branch CI and live deployment remain delivery gates.
+- Next upgrade gate: [#631](https://github.com/Shayfly/desktop-tutorial/issues/631) needs a separate fix author and an image review recorded on the owner plan before the upgrade release can advance.
+
 # 2026-11-30 — Open resources in the site templates (Claude Code; branch `claude/open-resources`, stacked on `claude/library-for-all` = PR #626; owner's approval of 2026-11-30)
 
 - **Owner request:** wire Google Fonts (Hebrew), Lucide, GSAP, Radix Colors, shadcn patterns and Leaflet + OpenStreetMap into the section-library sites, with licences read from the official source, self-hosted, four image placements, reduced motion, RTL.
