@@ -1,0 +1,64 @@
+{
+  "pr": "owner-first-pass-yield",
+  "sha256": ["tests/test_owner_first_pass_yield.py"],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "the report treats any nonempty value as proof of a first pass",
+      "mutations": [
+        {
+          "file": "omni_prod/owner_costs.py",
+          "old": "        first_pass = evidence.get('first_pass') if isinstance(evidence, dict) else None",
+          "new": "        first_pass = bool(evidence.get('first_pass')) if isinstance(evidence, dict) else None  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": ["tests/test_owner_first_pass_yield.py"],
+      "expect_failed": [
+        "test_only_recorded_boolean_evidence_confirms_a_first_pass",
+        "test_owner_page_shows_both_rates_and_missing_evidence"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "active builds dilute the success rates",
+      "mutations": [
+        {
+          "file": "omni_prod/owner_costs.py",
+          "old": "    terminal = [b for b in per_build if b['status'] in _TERMINAL_STATUSES]",
+          "new": "    terminal = per_build  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": ["tests/test_owner_first_pass_yield.py"],
+      "expect_failed": [
+        "test_an_empty_or_active_only_window_has_no_success_rate",
+        "test_only_recorded_boolean_evidence_confirms_a_first_pass"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "a failed build is credited with a first pass",
+      "mutations": [
+        {
+          "file": "omni_prod/owner_costs.py",
+          "old": "        elif status != 'ready':\n            first_pass = False",
+          "new": "        elif status != 'ready':\n            first_pass = first_pass  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": ["tests/test_owner_first_pass_yield.py"],
+      "expect_failed": ["test_only_recorded_boolean_evidence_confirms_a_first_pass"]
+    },
+    {
+      "id": "NC4",
+      "what": "non-object JSON evidence breaks the whole report",
+      "mutations": [
+        {
+          "file": "omni_prod/owner_costs.py",
+          "old": "        if not isinstance(evidence, dict):\n            evidence = {}",
+          "new": "        if not isinstance(evidence, dict):\n            pass  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": ["tests/test_owner_first_pass_yield.py"],
+      "expect_failed": ["test_non_object_evidence_is_unknown_without_breaking_the_report"]
+    }
+  ]
+}
