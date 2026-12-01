@@ -364,8 +364,12 @@
     "test_every_palette_and_shape_passes_every_gate_and_invents_nothing",
     "test_every_variant_in_every_direction_passes_every_gate_and_never_scrolls_sideways",
     "test_it_passes_the_professional_minimum_and_every_skill_unit",
+    "test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces",
+    "test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page",
     "test_one_h1_and_the_main_action_at_the_top_and_again_at_the_end",
-    "test_the_richer_page_still_passes_the_contract_and_every_unit"
+    "test_the_menu_leads_to_every_page_and_marks_the_page_it_is_on",
+    "test_the_richer_page_still_passes_the_contract_and_every_unit",
+    "test_the_whole_page_capture_returns_one_readable_sheet_per_page_of_the_site"
    ]
   },
   {

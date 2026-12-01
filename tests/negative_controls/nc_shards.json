@@ -109,7 +109,8 @@
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_ci_runs_every_shard"
+    "test_ci_runs_every_shard",
+    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
    ]
   },
   {
