@@ -101,32 +101,10 @@ const T = {
     current:'נוכחית', restore:'שחזור לגרסה הזו', restored:'שוחזר. נוצרה גרסה חדשה.', noVersions:'עדיין אין גרסאות.',
     modQueued:'השינוי נשלח. בונים גרסה מועמדת ובודקים אותה…', modReview:'הגרסה המועמדת עברה את הבדיקות. מה תרצו לעשות?',
     accept:'אישור השינוי', reject:'דחייה', modAccepted:'השינוי אושר ונשמר כגרסה חדשה.', modRejected:'השינוי נדחה.',
-    modFailed:'השינוי נכשל: ', modFailNext:{ retry:l=>`אפשר לנסות שוב: כתבו את השינוי ולחצו על "${l}".`, edit:l=>`כדאי לנסח את הבקשה אחרת: שנו את הניסוח ולחצו על "${l}".` },
-    // Warehouse 70 (review of #574): a failed CHANGE has its own words. The site the customer has stays as it was and
-    // nothing of the change is saved (the candidate is stored only when it is ready for review), so no build sentence
-    // that says "the site was built / saved" is reused here.
-    modStayed:'האתר נשאר כמו שהיה, ושום דבר מהשינוי לא נשמר.', modFailUnknown:'השינוי לא הצליח בגלל תקלה אצלנו.',
-    modNeedsClarity:l=>`לא הבנו מה בדיוק לשנות, ולכן לא שינינו כלום. כתבו את השינוי שוב עם פרט נוסף (מה לשנות ואיפה) ולחצו על "${l}".`,
-    modConflict:l=>`האתר השתנה בזמן שהכנו את השינוי, ולכן לא החלנו אותו. כתבו את השינוי שוב ולחצו על "${l}".`,
-    modErrCodes:{verification_failed:'לא הצלחנו להכין את השינוי הזה: הגרסה החדשה לא עברה את הבדיקות שלנו.',
-      quality_gate_failed:'השינוי הוכן, אבל האתר לא יצא איתו מספיק טוב, אז לא מסרנו אותו.',
-      security_gate_failed:'מצאנו בגרסה החדשה בעיה שעלולה לסכן את המידע של המבקרים באתר, אז לא מסרנו אותה.',
-      rights_gate_not_clear:'לא הצלחנו לוודא שמותר להשתמש בכל מה שהשינוי מוסיף (למשל תמונה או שם), ולכן לא מסרנו אותו.',
-      no_change_produced:'התיקון רץ, אבל לא יצא ממנו שום הבדל באתר, ולכן אין מה לאשר.',
-      'worker_lost':'הטיפול בשינוי נתקע ועצרנו אותו.',
-      'provider_liability_unknown':'הטיפול בשינוי נעצר באמצע. עוד לא ידוע אם חויבתם על מה שכבר נעשה.',
-      'build_timeout':'הטיפול בשינוי לקח יותר מדי זמן ועצרנו אותו לפני שהסתיים.',
-      worker_exception:'משהו השתבש אצלנו בזמן הטיפול בשינוי. זה לא בגללכם.',
-      model_unavailable:'יש עומס גדול אצלנו כרגע, והשינוי לא הושלם. כדאי לחכות כמה דקות.',
-      model_bad_output:'קיבלנו תשובות, אבל אף אחת לא הייתה בפורמט שדרוש כדי להכין את השינוי, ולכן עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש.',
-      model_budget_exhausted:'השינוי גדול מדי בשביל פעם אחת, והטיפול בו נעצר לפני שהסתיים.',
-      attempt_ledger_unavailable:'לא הצלחנו לתעד את עלות הטיפול בשינוי, ולכן עצרנו לפני שהתחלנו. אפשר לנסות שוב בעוד כמה דקות.',
-      plan_violation:'הטיפול בשינוי נעצר: אחד מהשלבים יצא מהגבולות שנקבעו לו.',
-      checkpoint_unusable:'הטיפול בשינוי נקטע באמצע, ולא הצלחנו לוודא שמה שכבר נעשה נשמר כמו שצריך, ולכן עצרנו במקום להמשיך ממנו.'},
-    classification:'סיווג',
+    modFailed:'השינוי נכשל: ', classification:'סיווג',
     gateNames:{verification:'אימות', quality:'איכות', security:'אבטחה', rights:'זכויות'},
     checksNotRun:'בדיקות שלא רצו', checksNoneRan:'אף בדיקה לא רצה: הבנייה נעצרה לפני הבדיקות.',
-    checkNames:{preview_starts:'הפעלת ניסיון', behavioural_acceptance:'בדיקת התנהגות', browser_flow:'בדיקת דפדפן', visual_layout_desktop_mobile:'מראה הדף במחשב ובטלפון', rtl_verification:'כיוון הכתיבה בעברית ובערבית', qa_review:'סקירת איכות', qa_review_blocking_findings:'ממצאי סקירת האיכות', reviewer_independent_of_author:'סוקר שאינו הכותב', sandbox_build_and_tests:'בדיקות הקוד', cross_file_consistency:'עקביות בין הקבצים', dependency_allowlist:'ספריות מאושרות', approved_criteria_covered:'כיסוי הדרישות שאושרו', quality_score:'ציון איכות', static_security_scan:'סריקת אבטחה', rights_clear:'זכויות', acceptance_criteria_defined:'הגדרת דרישות קבלה'},
+    checkNames:{preview_starts:'הפעלת ניסיון', behavioural_acceptance:'בדיקת התנהגות', browser_flow:'בדיקת דפדפן', visual_layout_desktop_mobile:'מראה הדף במחשב ובטלפון', qa_review:'סקירת איכות', qa_review_blocking_findings:'ממצאי סקירת האיכות', reviewer_independent_of_author:'סוקר שאינו הכותב', sandbox_build_and_tests:'בדיקות הקוד', cross_file_consistency:'עקביות בין הקבצים', dependency_allowlist:'ספריות מאושרות', approved_criteria_covered:'כיסוי הדרישות שאושרו', quality_score:'ציון איכות', static_security_scan:'סריקת אבטחה', rights_clear:'זכויות', acceptance_criteria_defined:'הגדרת דרישות קבלה'},
     repairStopped:'התיקון האוטומטי נעצר',
     repairStops:{time_budget:'התיקון האוטומטי נעצר: הבנייה הגיעה למגבלת הזמן שלה, ולכן לא התחיל סבב תיקון נוסף.', no_progress_repository_unchanged:'התיקון האוטומטי נעצר: סבב התיקון האחרון לא שינה שום קובץ, ולכן סבב נוסף לא היה משנה דבר.', no_progress_repository_cycle:'התיקון האוטומטי נעצר: התיקון חזר לגרסה שכבר נבדקה ונכשלה.', no_progress_empty_patch:'התיקון האוטומטי נעצר: סבב התיקון לא הציע שום שינוי.', no_progress_same_failure:'התיקון האוטומטי נעצר: סבב התיקון נגמר באותו כשל בדיוק כמו הסבב שלפניו.', max_repair_rounds:'התיקון האוטומטי נעצר: נגמרו סבבי התיקון שהוקצו לבנייה הזאת.', needs_customer_input:'התיקון האוטומטי נעצר: חסר פרט שרק אתם יכולים לתת.', test_value_fixed_twice:'התיקון האוטומטי נעצר: אותו ערך צפוי בבדיקה תוקן פעמיים, ולכן הבנייה הועברה לבדיקה ידנית.', repair_model_unavailable:'התיקון האוטומטי נעצר: אף מודל לא החזיר תיקון תקין (תשובה שאינה בפורמט, תשובה שנקטעה, או ספק בלי יתרה). הבנייה הסתיימה על הגרסה הטובה ביותר, עם תוצאות הבדיקות שלמטה. לא חויבתם.'},
     gates:'בדיקות', usage:'שירותים חיצוניים', costActual:'עלות בפועל', costBasis:'בסיס העלות', warnings:'אזהרות',
@@ -276,29 +254,10 @@ const T = {
     current:'Current', restore:'Restore this version', restored:'Restored as a new version.', noVersions:'No versions yet.',
     modQueued:'Change sent. Building and testing a candidate version…', modReview:'The candidate version passed its checks. What would you like to do?',
     accept:'Accept change', reject:'Reject', modAccepted:'Change accepted and saved as a new version.', modRejected:'Change rejected.',
-    modFailed:'Change failed: ', modFailNext:{ retry:l=>`You can try again: write the change and press "${l}".`, edit:l=>`Try wording the request differently: change it and press "${l}".` },
-    modStayed:'Your site stayed as it was, and nothing from this change was saved.', modFailUnknown:'The change did not succeed because of a problem on our side.',
-    modNeedsClarity:l=>`We did not understand exactly what to change, so we changed nothing. Write the change again with one more detail (what to change and where) and press "${l}".`,
-    modConflict:l=>`The site changed while we were preparing this change, so we did not apply it. Write the change again and press "${l}".`,
-    modErrCodes:{verification_failed:'We could not prepare this change: the new version did not pass our checks.',
-      quality_gate_failed:'The change was prepared, but the site did not come out good enough with it, so we did not hand it over.',
-      security_gate_failed:'We found a problem in the new version that could put the site\'s visitors\' information at risk, so we did not hand it over.',
-      rights_gate_not_clear:'We could not confirm that everything the change adds (a picture or a name, for example) may be used, so we did not hand it over.',
-      no_change_produced:'The repair ran, but it made no difference to the site, so there is nothing to approve.',
-      'worker_lost':'Working on the change got stuck and we stopped it.',
-      'provider_liability_unknown':'Working on the change stopped part-way. It is not known yet whether you were charged for what was already done.',
-      'build_timeout':'Working on the change took too long and we stopped it before it finished.',
-      worker_exception:'Something went wrong on our side while working on the change. It was not caused by you.',
-      model_unavailable:'We are very busy right now, and the change was not finished. It is worth waiting a few minutes.',
-      model_bad_output:'We received replies, but none was in the format needed to prepare the change. We stopped before the checks. This was not caused by high demand or a usage limit.',
-      model_budget_exhausted:'The change is too big to do in one go, and we stopped before it finished.',
-      attempt_ledger_unavailable:'We could not record the cost of working on the change, so we stopped before starting. Try again in a few minutes.',
-      plan_violation:'Working on the change stopped: one of its steps went outside the limits set for it.',
-      checkpoint_unusable:'Working on the change was cut off part-way, and we could not confirm that what was already done was saved intact, so we stopped instead of continuing from it.'},
-    classification:'Classification',
+    modFailed:'Change failed: ', classification:'Classification',
     gateNames:{verification:'Verification', quality:'Quality', security:'Security', rights:'Rights'},
     checksNotRun:'Checks that did not run', checksNoneRan:'No check ran: the build stopped before the checks.',
-    checkNames:{preview_starts:'trial start-up', behavioural_acceptance:'behaviour check', browser_flow:'browser check', visual_layout_desktop_mobile:'how the page looks on desktop and phone', rtl_verification:'right-to-left layout of the page', qa_review:'quality review', qa_review_blocking_findings:'quality review findings', reviewer_independent_of_author:'a reviewer who is not the author', sandbox_build_and_tests:'code tests', cross_file_consistency:'consistency between files', dependency_allowlist:'approved libraries', approved_criteria_covered:'coverage of the approved requirements', quality_score:'quality score', static_security_scan:'security scan', rights_clear:'rights', acceptance_criteria_defined:'acceptance criteria defined'},
+    checkNames:{preview_starts:'trial start-up', behavioural_acceptance:'behaviour check', browser_flow:'browser check', visual_layout_desktop_mobile:'how the page looks on desktop and phone', qa_review:'quality review', qa_review_blocking_findings:'quality review findings', reviewer_independent_of_author:'a reviewer who is not the author', sandbox_build_and_tests:'code tests', cross_file_consistency:'consistency between files', dependency_allowlist:'approved libraries', approved_criteria_covered:'coverage of the approved requirements', quality_score:'quality score', static_security_scan:'security scan', rights_clear:'rights', acceptance_criteria_defined:'acceptance criteria defined'},
     repairStopped:'Automatic repair stopped',
     repairStops:{time_budget:'Automatic repair stopped: the build reached its time limit, so no further repair round was started.', no_progress_repository_unchanged:'Automatic repair stopped: the last repair round changed no file, so another round would have changed nothing.', no_progress_repository_cycle:'Automatic repair stopped: the repair went back to a version that was already checked and failed.', no_progress_empty_patch:'Automatic repair stopped: the repair round proposed no change.', no_progress_same_failure:'Automatic repair stopped: the repair round ended in exactly the same failure as the round before.', max_repair_rounds:'Automatic repair stopped: the repair rounds allotted to this build are used up.', needs_customer_input:'Automatic repair stopped: a detail only you can give is missing.', test_value_fixed_twice:'Automatic repair stopped: the same expected value in a test was fixed twice, so the build was passed on for a human look.', repair_model_unavailable:'Automatic repair stopped: no model returned a valid repair (an answer in the wrong format, an answer cut short, or a provider with no credit). The build ended on its best version, with the check results below. You were not charged.'},
     gates:'Checks', usage:'Provider usage', costActual:'Actual cost', costBasis:'Cost basis', warnings:'Warnings',
@@ -552,17 +511,11 @@ const T = {
     modAccepted: "تمت الموافقة على التغيير وحُفظ كنسخة جديدة.",
     modRejected: "تم رفض التغيير.",
     modFailed: "فشل التغيير: ",
-    modFailNext: { retry: l=>`يمكنكم المحاولة مرة أخرى: اكتبوا التغيير واضغطوا على "${l}".`, edit: l=>`جرّبوا صياغة الطلب بشكل مختلف: عدّلوه واضغطوا على "${l}".` },
-    modStayed: "بقي موقعكم كما كان، ولم يُحفظ أي شيء من هذا التغيير.",
-    modFailUnknown: "لم ينجح التغيير بسبب عطل لدينا.",
-    modNeedsClarity: l=>`لم نفهم بالضبط ما الذي يجب تغييره، لذلك لم نغيّر شيئًا. اكتبوا التغيير مرة أخرى مع تفصيل إضافي (ماذا نغيّر وأين) واضغطوا على "${l}".`,
-    modConflict: l=>`تغيّر الموقع أثناء تجهيزنا لهذا التغيير، لذلك لم نطبّقه. اكتبوا التغيير مرة أخرى واضغطوا على "${l}".`,
-    modErrCodes: {"verification_failed":"لم ننجح في تجهيز هذا التغيير: لم تجتز النسخة الجديدة فحوصاتنا.","quality_gate_failed":"جُهّز التغيير، لكن الموقع لم يخرج معه بجودة كافية، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في النسخة الجديدة مشكلة قد تعرّض معلومات زوّار الموقع للخطر، لذلك لم نسلّمها.","rights_gate_not_clear":"لم نتمكن من التأكد من أنه مسموح استخدام كل ما يضيفه التغيير (مثلًا صورة أو اسم)، لذلك لم نسلّمه.","no_change_produced":"جرى الإصلاح، لكنه لم يُحدث أي فرق في الموقع، فلا شيء للموافقة عليه.","worker_lost":"علِقت معالجة التغيير فأوقفناها.","provider_liability_unknown":"توقفت معالجة التغيير في منتصفها. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","build_timeout":"استغرقت معالجة التغيير وقتًا أطول من اللازم، فأوقفناها قبل أن تنتهي.","worker_exception":"حدث خلل لدينا أثناء معالجة التغيير. هذا ليس بسببكم.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل التغيير. يُستحسن الانتظار بضع دقائق.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم لتجهيز التغيير، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_budget_exhausted":"التغيير كبير جدًا على مرة واحدة، وتوقفت معالجته قبل أن تنتهي.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكلفة معالجة التغيير، لذلك توقفنا قبل أن نبدأ. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقفت معالجة التغيير: خرجت إحدى مراحلها عن الحدود المقررة لها.","checkpoint_unusable":"انقطعت معالجة التغيير في منتصفها، ولم نتمكن من التأكد من أن ما أُنجز حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه."},
     classification: "التصنيف",
     gateNames: {"verification":"التحقق","quality":"الجودة","security":"الأمان","rights":"الحقوق"},
     checksNotRun: "فحوصات لم تُجرَ",
     checksNoneRan: "لم يُجرَ أي فحص: توقف البناء قبل الفحوصات.",
-    checkNames: {"preview_starts":"تشغيل تجريبي","behavioural_acceptance":"فحص السلوك","browser_flow":"فحص في المتصفح","visual_layout_desktop_mobile":"مظهر الصفحة على الحاسوب والهاتف","rtl_verification":"اتجاه الكتابة من اليمين إلى اليسار","qa_review":"مراجعة الجودة","qa_review_blocking_findings":"ملاحظات مراجعة الجودة","reviewer_independent_of_author":"مراجِع غير الكاتب","sandbox_build_and_tests":"فحوصات الكود","cross_file_consistency":"الاتساق بين الملفات","dependency_allowlist":"مكتبات معتمدة","approved_criteria_covered":"تغطية المتطلبات التي تمت الموافقة عليها","quality_score":"درجة الجودة","static_security_scan":"فحص الأمان","rights_clear":"الحقوق","acceptance_criteria_defined":"تحديد متطلبات القبول"},
+    checkNames: {"preview_starts":"تشغيل تجريبي","behavioural_acceptance":"فحص السلوك","browser_flow":"فحص في المتصفح","visual_layout_desktop_mobile":"مظهر الصفحة على الحاسوب والهاتف","qa_review":"مراجعة الجودة","qa_review_blocking_findings":"ملاحظات مراجعة الجودة","reviewer_independent_of_author":"مراجِع غير الكاتب","sandbox_build_and_tests":"فحوصات الكود","cross_file_consistency":"الاتساق بين الملفات","dependency_allowlist":"مكتبات معتمدة","approved_criteria_covered":"تغطية المتطلبات التي تمت الموافقة عليها","quality_score":"درجة الجودة","static_security_scan":"فحص الأمان","rights_clear":"الحقوق","acceptance_criteria_defined":"تحديد متطلبات القبول"},
     repairStopped: "توقف الإصلاح التلقائي",
     repairStops: {"time_budget":"توقف الإصلاح التلقائي: وصل البناء إلى الحد الزمني المخصص له، لذلك لم تبدأ جولة إصلاح أخرى.","no_progress_repository_unchanged":"توقف الإصلاح التلقائي: جولة الإصلاح الأخيرة لم تغيّر أي ملف، لذلك لم تكن جولة أخرى لتغيّر شيئًا.","no_progress_repository_cycle":"توقف الإصلاح التلقائي: عاد الإصلاح إلى نسخة سبق فحصها وفشلت.","no_progress_empty_patch":"توقف الإصلاح التلقائي: لم تقترح جولة الإصلاح أي تغيير.","no_progress_same_failure":"توقف الإصلاح التلقائي: انتهت جولة الإصلاح بالفشل نفسه تمامًا كالجولة التي سبقتها.","max_repair_rounds":"توقف الإصلاح التلقائي: نفدت جولات الإصلاح المخصصة لهذا البناء.","needs_customer_input":"توقف الإصلاح التلقائي: تنقص معلومة لا يستطيع تقديمها إلا أنتم.","test_value_fixed_twice":"توقف الإصلاح التلقائي: صُحّحت القيمة المتوقعة نفسها في أحد الفحوصات مرتين، لذلك أُحيل البناء إلى فحص يدوي.","repair_model_unavailable":"توقف الإصلاح التلقائي: لم تُرجِع أيُّ أداة من أدوات الذكاء الاصطناعي إصلاحًا صالحًا (إجابة بصيغة غير صحيحة، أو إجابة مقطوعة، أو خدمة خارجية بلا رصيد). انتهى البناء بأفضل نسخة، مع نتائج الفحوصات أدناه. لم يُخصم منكم أي مبلغ."},
     gates: "الفحوصات",
@@ -845,16 +798,6 @@ Object.assign(T.he, {
   authLead: 'שום דבר לא נבנה ושום חיוב לא קורה בלי האישור שלכם.',
   specYours: 'הסיכום שלכם', specTitle: 'זה מה שנבנה', specFacts: 'פרטי העסק, כמו שכתבתם', specDefault: 'בחירה שלנו, אפשר לשנות',
   specPrice: 'מחיר', specNext: 'מה עכשיו',
-  sketchTitle: 'סקיצת כיוון', sketchDraft: 'טיוטה', sketchFrameTitle: 'תצוגה מקדימה של הסקיצה: טיוטה, לא האתר הסופי',
-  sketchColours: 'צבעים', sketchFonts: 'גופנים', sketchSections: 'חלקים בעמוד', sketchLoading: 'מציירים את הסקיצה…',
-  sketchWordsPending: 'הכותרת והמילים הראשונות בדרך. אפשר להמשיך לענות בצ׳אט.',
-  sketchWordsWritten: 'הכותרת והמילים הראשונות נכתבו על ידי מודל, והן עברו בדיקה. הניסוח הסופי נכתב בבנייה.',
-  sketchWordsPlaceholders: 'הכותרת והמילים הראשונות הן מקום שמור. הניסוח הסופי נכתב בבנייה.',
-  sketchWordsLate: 'הניסוח לא הגיע בזמן. הסקיצה נשארת עם מקום שמור למילים.',
-  sketchError: 'הסקיצה לא נטענה. אפשר לנסות שוב.', sketchOld: 'סקיצה קודמת',
-  sketchPay: n => `ניסוח חדש לסקיצה: ${n === 1 ? 'יחידה אחת' : n + ' יחידות'} מהיתרה שלכם`,
-  sketchNoCredits: 'אין מספיק יתרה בחשבון, ולכן לא חויב כלום.', sketchPriceChanged: 'המחיר השתנה. לא חויב כלום; אפשר לבקש שוב.',
-  sketchNote: 'זו סקיצה בלבד: שום דבר לא נבנה ושום חיוב לא קורה. עונים בצ׳אט, למשל "כן, זה הכיוון" או "בכחול כהה". שינוי צבע, גופן או סדר חינם; ניסוח חדש עולה יחידה אחת מהיתרה שלכם.',
   previewDevice: 'לראות כמו במחשב או כמו בטלפון', devDesktop: 'מחשב', devPhone: 'טלפון',
   // the build steps and the checks in the customer's words (the owner's example, screens 07 and 08; inbox 001 §6)
   stepPlanning: 'מתכננים מה לבנות', stepContract: 'מסכמים בדיוק מה ייבנה', stepInfra: 'מכינים את הבסיס',
@@ -888,16 +831,6 @@ Object.assign(T.en, {
   authLead: 'Nothing is built and nothing is charged without your approval.',
   specYours: 'Your summary', specTitle: 'This is what we will build', specFacts: 'Your business details, as you wrote them',
   specDefault: 'our choice, you can change it', specPrice: 'Price', specNext: 'What now',
-  sketchTitle: 'Direction sketch', sketchDraft: 'Draft', sketchFrameTitle: 'Preview of the sketch: a draft, not the final site',
-  sketchColours: 'Colours', sketchFonts: 'Fonts', sketchSections: 'Sections', sketchLoading: 'Drawing the sketch…',
-  sketchWordsPending: 'The headline and first words are on their way. You can keep answering in the chat.',
-  sketchWordsWritten: 'The headline and first words were written by a model and passed a check. The final wording is written at build.',
-  sketchWordsPlaceholders: 'The headline and first words are placeholders. The final wording is written at build.',
-  sketchWordsLate: 'The wording did not arrive in time. The sketch keeps placeholders for the words.',
-  sketchError: 'The sketch did not load. You can try again.', sketchOld: 'Earlier sketch',
-  sketchPay: n => `New wording for the sketch: ${n === 1 ? 'one credit' : n + ' credits'}`,
-  sketchNoCredits: 'Not enough credits in the account, so nothing was charged.', sketchPriceChanged: 'The price changed. Nothing was charged; you can ask again.',
-  sketchNote: 'This is a sketch only: nothing is built and nothing is charged. Answer in the chat, for example "yes, that direction" or "in dark blue". A change of colour, font or order is free; new wording costs one credit.',
   previewDevice: 'See it as on a computer or on a phone', devDesktop: 'Computer', devPhone: 'Phone',
   stepPlanning: 'Planning what to build', stepContract: 'Agreeing exactly what gets built', stepInfra: 'Preparing the basics',
   stepAssets: 'Preparing images and an icon', stepGenerate: 'Building your site', stepGates: 'Checking it works and is safe',
@@ -932,16 +865,6 @@ Object.assign(T.ar, {
   authLead: 'لا يُبنى شيء ولا يُخصم شيء من دون موافقتكم.',
   specYours: 'ملخّصكم', specTitle: 'هذا ما سنبنيه', specFacts: 'تفاصيل عملكم، كما كتبتموها', specDefault: 'اختيارنا، يمكن تغييره',
   specPrice: 'السعر', specNext: 'ماذا الآن',
-  sketchTitle: 'رسم الاتجاه', sketchDraft: 'مسودة', sketchFrameTitle: 'معاينة الرسم: مسودة وليس الموقع النهائي',
-  sketchColours: 'الألوان', sketchFonts: 'الخطوط', sketchSections: 'أقسام الصفحة', sketchLoading: 'نرسم الرسم الأولي…',
-  sketchWordsPending: 'العنوان والكلمات الأولى في الطريق. يمكنكم متابعة الإجابة في المحادثة.',
-  sketchWordsWritten: 'كتب نموذج العنوان والكلمات الأولى وتم فحصها. تُكتب الصياغة النهائية عند البناء.',
-  sketchWordsPlaceholders: 'العنوان والكلمات الأولى أماكن محجوزة. تُكتب الصياغة النهائية عند البناء.',
-  sketchWordsLate: 'لم تصل الصياغة في الوقت المناسب. يبقى الرسم بأماكن محجوزة للكلمات.',
-  sketchError: 'لم يُحمَّل الرسم. يمكنكم المحاولة مرة أخرى.', sketchOld: 'رسم سابق',
-  sketchPay: n => `صياغة جديدة للرسم: ${n === 1 ? 'رصيد واحد' : n + ' أرصدة'}`,
-  sketchNoCredits: 'لا يوجد رصيد كافٍ في الحساب، لذلك لم يُحتسب أي رسم.', sketchPriceChanged: 'تغيّر السعر. لم يُحتسب أي رسم؛ يمكنكم الطلب مرة أخرى.',
-  sketchNote: 'هذا رسم أولي فقط: لا يُبنى شيء ولا يُحتسب أي رسم. أجيبوا في المحادثة، مثلاً "نعم، هذا الاتجاه" أو "بالأزرق الداكن". تغيير اللون أو الخط أو الترتيب مجاني؛ الصياغة الجديدة تكلّف رصيدًا واحدًا.',
   previewDevice: 'المشاهدة كما على الحاسوب أو كما على الهاتف', devDesktop: 'حاسوب', devPhone: 'هاتف',
   stepPlanning: 'نخطّط لما سنبنيه', stepContract: 'نتّفق بالضبط على ما سيُبنى', stepInfra: 'نجهّز الأساس',
   stepAssets: 'نجهّز الصور والأيقونة', stepGenerate: 'نبني موقعكم', stepGates: 'نتحقق من أن كل شيء يعمل وآمن',
@@ -2160,10 +2083,6 @@ function friendlyError(b) {
     return t('uiEmpty') + (parts.length ? ': ' + t('uiMissingLead') + ' ' + parts.join(', ') : '') + ', ' + t('uiEmptyTail');
   }
   // No words for this code: one default line. The raw message and the code are the owner's (ownerTech), never the customer's.
-  // Warehouse 70: and never silently -- the customer gets the default line, the console gets the code, so a failure that has
-  // no words of its own is named in the console (once per code). The console is the customer's browser: nothing reaches us
-  // from it yet (no client-error reporting), so this is a trace for whoever opens the console, not an alert.
-  if (!known) noWordsFor('friendlyError', b.error_code);
   return known || t('failUnknown');
 }
 // Who sees the technical blocks: only the owner's account. /api/v28/me says is_founder (pricing.m5_founder_account);
@@ -2189,49 +2108,6 @@ function failureView(b) {
   const label = action === 'retry' ? t('actRetryBuild') : t('editAll');
   const text = [what, notCharged ? t('failNotCharged') : '', t('failNext')[action](label)].filter(Boolean).join(' ');
   return { what, notCharged, action, label, text };
-}
-// Warehouse 70 (and the review of #574): a change request that failed (modification_requests) ends with the engine's gate
-// name -- verification, quality, security, rights -- or a build code, or no_change_produced, and its message is the
-// engine's own English ("quality score 61 below minimum 70 ..."). A change has its OWN words (modErrCodes): the build's
-// say "the site was built and saved", which is false here -- the candidate is stored only when it is ready for review, and
-// the site the customer has is untouched. The one next step is the one that exists on that screen (the change box).
-const MOD_GATE_CODES = { verification: 'verification_failed', quality: 'quality_gate_failed', security: 'security_gate_failed', rights: 'rights_gate_not_clear' };
-const MOD_WORDS_AS = { provider_quota_exhausted: 'model_unavailable', model_policy_blocked: 'worker_exception' };
-const MOD_FAIL_ACTION = { model_budget_exhausted: 'edit', rights_gate_not_clear: 'edit', no_change_produced: 'edit' };
-const LOGGED_NO_WORDS = new Set();
-// A code with no words is said once per code (not on every render or poll), in the console, never silently. That is all it
-// does: the console is the customer's own browser, so nothing reaches us from it (no client-error reporting exists yet).
-function noWordsFor(where, code) {
-  const key = where + ':' + String(code);
-  if (LOGGED_NO_WORDS.has(key)) return;
-  LOGGED_NO_WORDS.add(key);
-  console.error(`${where}: no customer words for failure code ${JSON.stringify(code)}`);
-}
-function notChargedFor(code, evidence) {
-  const billing = evidence && evidence.billing;
-  return !CHARGE_UNKNOWN_CODES.includes(code) && (NOT_CHARGED_BILLING.includes(billing) || (!billing && NOT_CHARGED_CODES.includes(code)));
-}
-function modFailureView(m) {
-  const own = Object.prototype.hasOwnProperty;
-  const code = own.call(MOD_GATE_CODES, m.error_code) ? MOD_GATE_CODES[m.error_code] : m.error_code;
-  const key = own.call(MOD_WORDS_AS, code) ? MOD_WORDS_AS[code] : code;
-  const words = t('modErrCodes') || {};
-  const known = own.call(words, key) ? words[key] : null;
-  if (!known) noWordsFor('modFailureView', m.error_code);
-  const action = own.call(MOD_FAIL_ACTION, code) ? MOD_FAIL_ACTION[code] : 'retry';
-  const text = [known || t('modFailUnknown'), notChargedFor(code, m.evidence) ? t('failNotCharged') : '', t('modStayed'),
-    t('modFailNext')[action](t('modifySend'))].filter(Boolean).join(' ');
-  return { text, raw: [m.error_code, m.error_message].filter(Boolean).join(': ') };
-}
-// What the customer reads for a change that did not end in a candidate (renderMod and the visual editor share it). The
-// classifier's reason (NEEDS_CLARIFICATION, CONFLICT) is a model's free text with no wording rule, so it is the owner's
-// (raw), and the customer reads a fixed sentence. ERROR is the screen's own message (explain), never a status keyword.
-function modOutcomeView(m) {
-  if (m.status === 'FAILED') return modFailureView(m);
-  if (m.status === 'NEEDS_CLARIFICATION' || m.status === 'CLARIFICATION_REQUIRED')
-    return { text: t('modNeedsClarity')(t('modifySend')), raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
-  if (m.status === 'CONFLICT') return { text: t('modConflict')(t('modifySend')), raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
-  return { text: m.error_message || t('modFailUnknown'), raw: '' };
 }
 function failureButton(fv) {
   const go = fv.action === 'retry'
@@ -2407,11 +2283,7 @@ function renderMod() {
         h('button', { class: 'secondary', onclick: () => decideMod(false) }, t('reject'))));
   } else if (m.status === 'ACCEPTED') kids.push(h('p', { class: 'msg ok' }, t('modAccepted')));
   else if (m.status === 'REJECTED') kids.push(h('p', { class: 'hint' }, t('modRejected')));
-  else if (['FAILED', 'ERROR', 'CLARIFICATION_REQUIRED', 'NEEDS_CLARIFICATION', 'CONFLICT'].includes(m.status)) {
-    const mv = modOutcomeView(m);
-    kids.push(h('p', { class: 'msg' }, t('modFailed') + mv.text));
-    if (ownerView() && mv.raw) kids.push(h('p', { class: 'hint' }, `${t('ownerTech')}: ${mv.raw}`));
-  }
+  else if (['FAILED', 'ERROR', 'CLARIFICATION_REQUIRED', 'NEEDS_CLARIFICATION', 'CONFLICT'].includes(m.status)) kids.push(h('p', { class: 'msg' }, t('modFailed') + (m.error_message || m.classification_reason || m.status)));
   else if (m.status === 'CANCELLED') kids.push(h('p', { class: 'hint' }, t('modCancelled')));
   else {
     kids.push(h('p', { class: 'hint' }, m.cancelRequested ? t('stopping') : t('modQueued')));
@@ -2702,132 +2574,6 @@ function specCard(card) {
         card.price ? h('div', { class: 'inset fire' }, h('h3', {}, t('specPrice')), h('p', {}, card.price)) : null,
         card.next ? h('div', { class: 'inset' }, h('h3', {}, t('specNext')), h('p', {}, card.next)) : null)));
 }
-/* ---------- direction sketch (S6.3): the card ---------- */
-// The server only OFFERS a sketch in a turn (action direction_sketch); this card asks for it once, shows its page in a
-// sandboxed frame at once (structure, colours, fonts, outline: free, no model), polls for the words a bounded number of
-// times and says in text what is still a placeholder. It has no approve button: the customer answers in the chat, and the
-// two approvals of the build stay where they were. Warehouse 124's rules: a card in the conversation with a phone / desktop
-// switch, not a separate screen and not a frame that takes the conversation over.
-const SKETCH_POLL_MS = 2000, SKETCH_POLL_MAX = 60;
-function sketchState(fp) {
-  S.sketches = S.sketches || {};
-  return S.sketches[fp] || (S.sketches[fp] = { fp, id: null, view: null, error: null, polls: 0, creating: false,
-    device: 'phone', frameKey: 0, nodes: null, timer: null });
-}
-function sketchWordsLine(st) {
-  const v = st.view;
-  if (!v) return '';
-  if (v.state === 'pending') return st.polls >= SKETCH_POLL_MAX ? t('sketchWordsLate') : t('sketchWordsPending');
-  if (v.state === 'written') return t('sketchWordsWritten');
-  return t('sketchWordsPlaceholders');
-}
-function sketchSummaryRows(v) {
-  const d = v.direction || {};
-  const colours = ['--color-primary', '--color-bg', '--color-surface', '--color-text'].map(k => (d.colours || {})[k]).filter(Boolean);
-  const swatches = h('span', { class: 'sketchSwatches' }, colours.map(c => {
-    const sw = h('i', { class: 'sw', 'aria-hidden': 'true' });
-    sw.style.setProperty('background', c);
-    return sw;
-  }), h('span', { class: 'sr' }, colours.join(' ')));
-  return [[t('sketchColours'), swatches], [t('sketchFonts'), (d.fonts || []).join(' · ')],
-          [t('sketchSections'), (d.outline || []).join(' · ')]];
-}
-function updateSketchDom(st) {
-  const n = st.nodes;
-  if (!n) return;
-  n.state.textContent = st.error ? t('sketchError') : sketchWordsLine(st);
-  if (st.view && n.frame && n.frame.dataset.key !== String(st.frameKey)) {         // the words arrived: the frame loads again
-    n.frame.dataset.key = String(st.frameKey);
-    n.frame.src = `/api/v28/projects/${pid()}/sketches/${encodeURIComponent(st.id)}/page?v=${st.frameKey}`;
-  }
-  if (n.frame) n.frame.className = `sketchFrame ${st.device}`;
-  if (n.pay) {
-    const priced = Boolean(st.view && st.view.price && ['structure', 'failed'].includes(st.view.state));
-    n.pay.hidden = !priced;
-    if (priced) n.pay.textContent = t('sketchPay')(st.view.price.credits);
-  }
-  if (n.payError) { n.payError.textContent = st.payError || ''; n.payError.hidden = !st.payError; }
-  for (const [dev, btn] of Object.entries(n.devices || {})) btn.setAttribute('aria-pressed', String(dev === st.device));
-}
-async function pollSketch(st) {
-  st.polls += 1;
-  const project = S.projectId;
-  try {
-    const d = await api(`/api/v28/projects/${pid()}/sketches/${encodeURIComponent(st.id)}`);
-    if (!stillOn(project)) return;
-    if (d.sketch.state !== st.view.state) st.frameKey += 1;
-    st.view = d.sketch;
-  } catch (e) { /* the next poll tries again; the bound below ends it */ }
-  updateSketchDom(st);
-  scheduleSketchPoll(st);
-}
-function scheduleSketchPoll(st) {
-  clearTimeout(st.timer);
-  if (st.id && st.view && st.view.state === 'pending' && st.polls < SKETCH_POLL_MAX) st.timer = setTimeout(() => pollSketch(st), SKETCH_POLL_MS);
-}
-async function ensureSketch(a) {
-  const st = sketchState(a.direction_fp);
-  if (st.id || st.creating || st.error) return;                  // once per offer (a guard, as accessPending)
-  st.creating = true;
-  const project = S.projectId;
-  try {
-    const d = await api(`/api/v28/projects/${pid()}/sketches`, { method: 'POST', body: { brief_revision: a.brief_revision } });
-    if (!stillOn(project)) return;
-    st.id = d.sketch.id; st.view = d.sketch; st.frameKey += 1;
-  } catch (e) { st.error = explain(e); }
-  finally { st.creating = false; }
-  renderChat();
-  scheduleSketchPoll(st);
-}
-// New words for a further sketch cost one credit (the owner, 2026-11-27: charged only for new wording). The button names the
-// price; the request carries it as price_ack, and the server refuses a price that is not its own (409), or a plan with no
-// credit left (402): nothing is spent in either case. Re-drawing with another colour, font or order is never charged.
-async function payForSketchWords(st, a) {
-  if (st.paying || !st.view || !st.view.price) return;           // one click at a time
-  st.paying = true;
-  const project = S.projectId;
-  try {
-    const d = await api(`/api/v28/projects/${pid()}/sketches`, { method: 'POST', body: { brief_revision: a.brief_revision, price_ack: st.view.price.credits } });
-    if (!stillOn(project)) return;
-    st.view = d.sketch; st.frameKey += 1; st.polls = 0; st.payError = null;
-  } catch (e) {
-    st.payError = e && e.status === 402 ? t('sketchNoCredits') : e && e.status === 409 && e.detail && e.detail.error === 'price_changed' ? t('sketchPriceChanged') : explain(e);
-  } finally { st.paying = false; }
-  updateSketchDom(st);
-  scheduleSketchPoll(st);
-}
-function sketchCard(a, current) {
-  const st = sketchState(a.direction_fp);
-  const v = st.view;
-  const kids = [h('header', { class: 'sketchBar' }, h('strong', {}, t('sketchTitle')), h('span', { class: 'pill warn' }, t('sketchDraft')))];
-  if (!current) {                                                // an earlier direction: its line, no frame
-    kids.push(h('p', { class: 'sketchOld hint' }, t('sketchOld')));
-    return h('section', { class: 'sketchCard old', 'aria-label': t('sketchTitle') }, kids);
-  }
-  const nodes = { devices: {} };
-  st.nodes = nodes;
-  if (st.id && v) {
-    nodes.frame = h('iframe', { class: `sketchFrame ${st.device}`, title: t('sketchFrameTitle'), sandbox: '',
-      src: `/api/v28/projects/${pid()}/sketches/${encodeURIComponent(st.id)}/page?v=${st.frameKey}`, 'data-key': String(st.frameKey) });
-    const dev = (id, device, label) => (nodes.devices[device] = h('button', { type: 'button', class: 'secondary', 'aria-pressed': String(st.device === device),
-      onclick: () => { st.device = device; updateSketchDom(st); } }, label));
-    kids.push(h('div', { class: 'sketchTools', role: 'group', 'aria-label': t('previewDevice') },
-      dev('devPhone', 'phone', t('devPhone')), dev('devDesktop', 'desktop', t('devDesktop'))));
-    kids.push(h('div', { class: 'sketchFrameWrap' }, nodes.frame));
-    kids.push(h('dl', { class: 'sketchRows' }, sketchSummaryRows(v).map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', { dir: 'auto' }, val)))));
-  }
-  nodes.state = h('p', { class: 'sketchState', role: 'status', dir: 'auto' }, st.error ? t('sketchError') : st.id ? sketchWordsLine(st) : t('sketchLoading'));
-  kids.push(nodes.state);
-  if (st.id && v) {                                              // new words, for the price it names (hidden while they are free)
-    nodes.pay = h('button', { type: 'button', class: 'secondary sketchPay', hidden: true, onclick: () => payForSketchWords(st, a) }, '');
-    nodes.payError = h('p', { class: 'sketchPayError hint', role: 'alert', dir: 'auto', hidden: true }, '');
-    kids.push(nodes.pay, nodes.payError);
-    updateSketchDom(st);
-  }
-  if (st.error) kids.push(h('button', { type: 'button', class: 'secondary', onclick: () => { st.error = null; ensureSketch(a); renderChat(); } }, t('tryAgain')));
-  kids.push(h('p', { class: 'sketchNote hint', dir: 'auto' }, t('sketchNote')));
-  return h('section', { class: 'sketchCard', 'aria-label': t('sketchTitle') }, kids);
-}
 function renderChat() {
   const box = $('thread'); if (!box) return;
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
@@ -2846,10 +2592,6 @@ function renderChat() {
       } }, label)))));
   else if (S.chat && S.chat.unavailable) kids.push(h('p', { class: 'msg' }, S.chat.unavailable));
   const lastAssistant = msgs.map(m => m.role).lastIndexOf('assistant');
-  // the actions a message carries; the last assistant message also carries the turn's own, as its buttons do
-  const actionsOf = (m, i) => (i === lastAssistant && !(m.actions && m.actions.length) ? ((S.chat.turn && S.chat.turn.actions) || []) : (m.actions || []));
-  const sketchFps = msgs.flatMap((m, i) => actionsOf(m, i).filter(a => a.type === 'direction_sketch').map(a => a.direction_fp));
-  const currentSketch = sketchFps[sketchFps.length - 1];
   msgs.forEach((m, i) => {
     // review F3 (2026-11-22): the speaker, said to screen readers; an aria-label on a plain div is not read
     const bubble = h('div', { class: `bubble ${m.role}`, dir: 'auto' }, h('span', { class: 'sr' }, `${m.role === 'customer' ? t('you') : t('assistant')}: `), m.content);
@@ -2862,11 +2604,6 @@ function renderChat() {
       bubble.append(h('p', { class: 'hint aiFallback' }, t('aiFallback')));
     if (m.attachments && m.attachments.length) bubble.append(h('div', { class: 'thumbs' }, m.attachments.map(a =>
       h('img', { src: `/api/v28/projects/${pid()}/attachments/${encodeURIComponent(a.id)}`, alt: t('attachedImage'), loading: 'lazy', width: 72, height: 72 }))));
-    for (const a of actionsOf(m, i).filter(x => x.type === 'direction_sketch')) {
-      const current = a.direction_fp === currentSketch;
-      bubble.append(sketchCard(a, current));
-      if (current) ensureSketch(a);
-    }
     if (i === lastAssistant) {
       // CEO 2026-11-08: no questionnaire. Only the buttons the server sent with this turn; never the detector's
       // pending questions as a fallback (Venice asks in words; the server sends none while she leads).

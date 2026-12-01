@@ -446,9 +446,7 @@ const VE = (() => {
       h('button', { type: 'button', onclick: () => decideMod(true) }, t('accept')),
       h('button', { type: 'button', class: 'secondary', onclick: () => decideMod(false) }, t('reject'))));
     else if (m && ['FAILED', 'ERROR', 'CLARIFICATION_REQUIRED', 'NEEDS_CLARIFICATION', 'CONFLICT'].includes(m.status))
-    { const mv = modOutcomeView(m);     // warehouse 70: the customer's words (app.js); the engine's raw text is the owner's
-      kids.push(h('p', { class: 'msg' }, t('edFailed') + mv.text));
-      if (ownerView() && mv.raw) kids.push(h('p', { class: 'hint' }, `${t('ownerTech')}: ${mv.raw}`)); }
+      kids.push(h('p', { class: 'msg' }, t('edFailed') + (m.error_message || m.classification_reason || m.status)));
     if (S.lastChange) {
       if (m && m.status === 'ACCEPTED') kids.push(h('p', { class: 'msg ok' }, t('edAccepted')));
       kids.push(h('div', { class: 'edResultRow' },

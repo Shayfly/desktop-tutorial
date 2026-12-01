@@ -172,21 +172,6 @@ def font_links(contract: dict) -> str:
             f'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?{families}&display=swap">')
 
 
-def design_contract(palette: str) -> dict:
-    """The declared design contract of a palette's categories (warehouse 125): {palette, direction, display,
-    font_scale, spacing_rhythm, font_cap, contrast_rules, variants}. `variants` is {'base', 'dark', 'light'}, each
-    {primary, accent, background, ink}. A palette the library or the colour data does not know raises."""
-    from .. import vertical_palettes as VP
-    entry = direction_for(palette)
-    contract = DIRECTIONS['contract']
-    colours = VP.load()['palettes'][palette]
-    return {'palette': palette, 'direction': entry['direction'], 'display': entry['display'],
-            'font_scale': dict(contract['directions'][entry['direction']]['font_scale']),
-            'spacing_rhythm': dict(contract['spacing_rhythm']), 'font_cap': dict(contract['font_cap']),
-            'contrast_rules': dict(contract['contrast']),
-            'variants': {'base': {r: colours[r] for r in VP.ROLES}, **VP.variants_for(palette)}}
-
-
 def direction_for(palette: str) -> dict:
     """{'direction', 'display'} of a vertical palette (vertical_palettes.json). An unknown palette raises."""
     if palette not in DIRECTIONS['palettes']:
@@ -608,38 +593,12 @@ SCRIPT = ('<script>document.querySelectorAll("form[data-wa]").forEach(function(f
           'window.addEventListener("scroll",show,{passive:true});}'
           'else if(bar){bar.classList.remove("is-away");}</script>')
 
-# The direction sketch (S6.3): a section that is only outlined -- its real heading and its real background tone, with
-# skeleton lines where the words will be -- and the ribbon that says the page is a draft. Used only by page(draft=...).
-DRAFT_RIBBON = 'סקיצה · טיוטה — לא האתר הסופי'
-
-
-def is_outline(value) -> bool:
-    return isinstance(value, dict) and value.get('outline') is True
-
-
-def outline_block(key: str, tone: str, d: dict) -> str:
-    """An outlined section: the heading it will have and skeleton lines in place of its text (never invented words)."""
-    _need(d, ('title',), key)
-    return _section(key, tone, f'{_head(d, key)}<div class="skeleton" aria-hidden="true"><i></i><i></i><i></i></div>')
-
-
 # order on the page; a section whose key is missing from the content is skipped, never filled with invention. The
 # call-to-action band sits in the middle, after the process, so the action is offered again before the long tail.
 ORDER = (('hero', hero), ('stats', stats), ('services', services), ('pricelist', pricelist), ('gallery', gallery),
          ('about', about), ('team', team), ('process', process), ('cta', cta), ('testimonials', testimonials),
          ('faq', faq), ('contact', contact))
 REQUIRED = ('title', 'description', 'name', 'phone', 'direction', 'hero')
-
-# Warehouse 123: the skeleton of each page type (output_profile/page_types.json) is data this library consumes. It may
-# name only sections that are in ORDER; a skeleton naming one the library does not render stops the import.
-from ..output_profile import page_types as PAGE_TYPES      # noqa: E402  (after ORDER, which it is checked against)
-
-
-def check_page_types() -> None:
-    PAGE_TYPES.check(PAGE_TYPES._DATA, [k for k, _ in ORDER])
-
-
-check_page_types()
 
 # Variety (the owner, 2026-11-20: "מגוון בהכול ברמה הכי גבוהה"): every section with more than one designed layout. The
 # first option is the default; elegant keeps its centred hero. A business gets its own combination, stable across builds:
@@ -695,34 +654,13 @@ def _schema(c: dict) -> str:
     return f'<script type="application/ld+json">{raw}</script>'
 
 
-def page(content: dict, contract: dict, order: list[str] | None = None, windows=(),
-         draft: dict | None = None, page_type: str | None = None) -> tuple[str, list[str]]:
+def page(content: dict, contract: dict, order: list[str] | None = None, windows=()) -> tuple[str, list[str]]:
     """(html, skipped section keys). `contract` is a G-APPLE contract (contract.build). `order` is the customer's own
     outline as section keys (the hero always opens the page); without it, ORDER. `windows` are the approved window ids
     (window_catalog), each one of RENDERED_WINDOWS. A missing required fact, an unknown section key, an unknown art
-    direction or a window the library does not render raises; nothing is filled in silently.
-
-    `page_type` (warehouse 123): one of output_profile.page_types.TYPES. The page then takes that type's skeleton as its
-    order (the customer's own `order`, when given, still wins), raises when the content lacks a section the type cannot do
-    without, says in `skipped` a section it has content for that the skeleton leaves out, and carries data-page-type.
-    Without it the page is byte-identical to what it was before the keyword existed (tests/test_page_types.py).
-
-    `draft` (the direction sketch, S6.3): {'ribbon': the draft ribbon's text}. The page then carries the ribbon and a
-    noindex meta, and a section whose content is {'outline': True, 'title': ...} is rendered as an outline block. Without
-    `draft` the page is byte-identical to what it was before the keyword existed (tests/test_direction_sketch.py)."""
+    direction or a window the library does not render raises; nothing is filled in silently."""
     c = content
     _need(c, REQUIRED, 'page')
-    if draft is not None and not (isinstance(draft, dict) and draft.get('ribbon')):
-        raise ValueError("draft needs {'ribbon': text}")
-    skeleton = PAGE_TYPES.skeleton(page_type) if page_type is not None else None     # an unknown type raises
-    if skeleton is not None:
-        absent = [k for k in skeleton['required_sections'] if not c.get(k)]
-        if absent:
-            raise ValueError(f'page type {page_type!r} cannot do without {absent}; give them or choose another type '
-                             '(a section is given in full or left out; nothing is filled in)')
-        if order is None:
-            order = list(skeleton['sections'])
-    outlined = {k for k, v in c.items() if draft is not None and is_outline(v)}
     window_html = windows_markup(windows)
     sequence = ORDER
     if order is not None:
@@ -742,19 +680,16 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             skipped.append('stats:merged into the hero panel (elegant)')
         elif (order is None or key in order or key == 'hero') and c.get(key) and (key != 'stats' or stats_shown(c)):
             rendered.append(key)
-        elif skeleton is not None and key not in order and c.get(key):
-            skipped.append(f'{key}:not in the {page_type} skeleton')
         else:
             skipped.append(key)
     c = dict(c, _merged=('stats',) if merge else (), _layout=layout_for(c))
-    kept, dropped = about_facts(c, rendered) if c.get('about') and 'about' not in outlined else ([], [])
+    kept, dropped = about_facts(c, rendered) if c.get('about') else ([], [])
     skipped += [f'about.facts:{k} (already shown)' for k in dropped]
     # a number the panel already shows is said once; the strip's copy is left out and reported
     skipped += [f'stats:{v} (shown in the hero panel)' for v, _ in c.get('stats') or () if v == c['hero'].get('panel_figure')]
     tone = tones(rendered, direction)
     fns = dict(sequence)
-    special = {'hero': lambda: hero(c, '', direction, merge), 'about': lambda: about(c, tone.get('about', ''), kept),
-               **{k: (lambda k=k: outline_block(k, tone.get(k, ''), c[k])) for k in outlined if k in rendered}}
+    special = {'hero': lambda: hero(c, '', direction, merge), 'about': lambda: about(c, tone.get('about', ''), kept)}
     body = ''.join(special[k]() if k in special else fns[k](c, tone.get(k, '')) for k in rendered)
     if not c['hero'].get('image'):
         # no hero photo: the page's first image is still the first one the browser meets -- it is not deferred
@@ -764,8 +699,7 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
         single = locked['display']['weights'] == [400]
     else:
         single = any(n in contract['tokens'].get('--font-display', '') for n in DIRECTIONS['single_weight_display'])
-    ribbon = f'<div class="draft-ribbon" role="note">{e(draft["ribbon"])}</div>' if draft is not None else ''
-    markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header(c, rendered)}'
+    markup = (f'<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header(c, rendered)}'
               f'<main id="main">{body}</main>{footer(c, rendered)}{mobile_bar(c)}{SCRIPT}')
     T.check_headings(markup, script)            # a heading longer than its script's limit raises (warehouse 129)
     classes = {k for m in re.findall(r'class="([^"]*)"', markup) for k in m.split()}
@@ -774,11 +708,9 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             f'<title>{e(c["title"])}</title><meta name="description" content="{ea(c["description"])}">'
             f'<meta property="og:title" content="{ea(c["title"])}"><meta property="og:description" content="{ea(c["description"])}">'
             f'<meta property="og:type" content="website"><meta property="og:locale" content="{T.script(script)["og_locale"]}">'
-            f'{"<meta name=robots content=noindex>" if draft is not None else ""}'
             f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}</style>{_schema(c)}')
     doc = (f'<!doctype html><html {T.html_attrs(script)}><head>{head}</head>'
            f'<body data-direction="{direction}" data-148-kit="section-library/{LIBRARY_VERSION}" '
-           f'{f"data-page-type={page_type} " if page_type else ""}'
            f'data-layout="{" ".join(f"{k}:{v}" for k, v in c["_layout"].items())}"'
            f'{" data-display-weight=regular" if single else ""}>{markup}</body></html>')
     from ..bidi_ranges import wrap_ranges        # "09:00–18:00" stays in its order on a right-to-left page

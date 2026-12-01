@@ -27,7 +27,7 @@ INTAKE_QUEUE = 'omni-intake'
 
 
 
-RESERVED_TASKS = ('conversation', 'conversation_complex', 'direction_sketch')   # the last: S6.3
+RESERVED_TASKS = ('conversation', 'conversation_complex')
 
 
 def _reserved_task(payload: dict, quote: dict) -> str:

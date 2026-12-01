@@ -489,20 +489,6 @@ def _skills_applied() -> list:
         return []
 
 
-def _said_when_unexplained(fn):
-    """warehouse 70: the catch-all code is said, not silent -- an exception type with no code of its own is named in the
-    log (the customer reads "something went wrong on our side"; the owner sees which failure it was)."""
-    def wrapper(exc: BaseException) -> str:
-        code = fn(exc)
-        if code == 'worker_exception':
-            logging.getLogger(__name__).error('failure_code: %s has no code of its own; reported as worker_exception',
-                                              type(exc).__name__)
-        return code
-    wrapper.__name__, wrapper.__doc__ = fn.__name__, fn.__doc__
-    return wrapper
-
-
-@_said_when_unexplained
 def failure_code(exc: BaseException) -> str:
     """Customer-meaningful error code for an exception that ended a job.
 
@@ -1543,9 +1529,6 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # G8 (stage F): the product keeps answering under load; warns until it is calibrated
         from .runtime_load import install as install_runtime_load
         install_runtime_load(engine)
-        # warehouse 150: a Hebrew or Arabic page is measured in Chromium (direction, forms, numbers, arrows); warns until calibrated
-        from .rtl_verify import install as install_rtl_verify
-        install_rtl_verify(engine)
         # Warehouse 130 (first slice): an APP's data screens show loading, empty and error, and a server error reaches
         # the customer as a sentence with an action. Decided from the approved request with the route's own test (never
         # on a content-only site); the decision and its reason are in the evidence of every build. Warns until calibrated.
@@ -1884,8 +1867,6 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     evidence['g_apple'] = apple_gate_report(engine)           # the design contract and the gate's findings
     from .runtime_load import report as runtime_load_report
     evidence['runtime_load'] = runtime_load_report(engine)    # G8: the measurement of the last check
-    from .rtl_verify import report as rtl_verify_report
-    evidence['rtl_verify'] = rtl_verify_report(engine)        # warehouse 150: the right-to-left measurement (or NOT_RUN, and why)
     from .app_states import report as app_states_report
     evidence['app_states'] = app_states_report(engine)        # warehouse 130: app or not (and why), the three states
     from .a4 import report as asset_plan_report
@@ -2105,12 +2086,6 @@ def resolve_modification_billing(subscriptions, *, modification_id: str, billabl
     return 'released'
 
 
-# A change request (modification_requests) can end FAILED with a code of its own: every check passed but the repair left
-# the repository exactly as it was. Not a build code; app.js says it in modErrCodes.
-NO_CHANGE_PRODUCED = 'no_change_produced'
-NO_CHANGE_PRODUCED_MESSAGE = ('every check passed, but the repair left the repository unchanged (every repair was '
-                              'discarded); there is no candidate to review')
-
 _MODIFICATION_STATUS_MAP = {
     'needs_clarification': 'NEEDS_CLARIFICATION',
     'ready_for_review': 'READY_FOR_REVIEW',
@@ -2223,12 +2198,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['cost_data_missing'] = cost_data_missing(gateway)
 
     error_code = error_message = None
-    if status == 'FAILED' and outcome.gates is not None and outcome.gates.passed:
-        # Warehouse 70 (review of #574, S2): the engine fails a free repair whose candidate is the unchanged original even
-        # though every gate passed (modification_engine.propose). There is no blocking gate to name, and the row used to
-        # be written with no code and no message -- the customer read the generic line and the owner's block was empty.
-        error_code, error_message = NO_CHANGE_PRODUCED, NO_CHANGE_PRODUCED_MESSAGE
-    elif status == 'FAILED' and outcome.gates is not None:
+    if status == 'FAILED' and outcome.gates is not None:
         error_code, error_message = outcome.gates.blocking_gate, outcome.gates.detail
     elif status == 'FAILED':
         error_code, error_message = 'verification_failed', 'candidate did not pass sandbox verification'

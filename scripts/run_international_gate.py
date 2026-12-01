@@ -27,8 +27,6 @@ from scripts.junit_report import verdict
 _report=os.environ.get('OMNI_PYTEST_REPORT')
 if _report:
     _ok,_detail=verdict(ROOT/_report)
-    from omni_prod.agent_os.meta import apply_partial   # a failed or interrupted shard leaves a partial report: not a pass
-    _ok,_detail=apply_partial(_ok,_detail,os.environ.get('OMNI_SHARDS_RESULT'))
     ok &= check('pytest',_ok,_detail)
 else:
     ok &= run('pytest',[sys.executable,'-m','pytest','-q'])

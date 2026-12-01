@@ -77,7 +77,6 @@ OWNER = {
     'gate-APPLE': 'platform',
     'gate-G8-runtime-load': 'platform',
     'gate-GAME-runtime': 'platform',
-    'gate-RTL-verify': 'platform',
     'gate-SITE_CLAIMS': 'content',
     'gate-SITE_PARITY': 'platform',
     # app builds only (omni_prod/app_states, warehouse 130): never installed on this route; listed so no id is unowned
