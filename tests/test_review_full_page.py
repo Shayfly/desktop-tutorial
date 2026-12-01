@@ -1,0 +1,253 @@
+"""The reviewers see the whole site (the owner, 2026-12-01; OMNI_REVIEW_FULL_PAGE).
+
+The design critic and G-APPLE's two reviewers judged a site by the first screen of its home page. With the flag on,
+visual QA captures every page of the site whole, at both viewports -- one sheet per page and viewport, each its own
+sandbox browser run -- and the three reviewers get those pictures and are told what they are.
+
+Here the sandbox is scripted (the sheets a run returns); the real capture in a real Chromium is
+tests/test_section_library.py (ASiteOfPages), which runs in the browser job.
+
+  the flag      off | on, default off, any other value raises; off, no extra run and the reviewers get two first screens
+  the capture   one run per page and viewport, bounded; a run that fails or returns no sheet is named, never dropped
+  the reviewers every page whole, told so; a page past the picture bound is named as not shown; with no sheet at all they
+                get the first screens and are told THAT
+"""
+import base64
+import json
+import os
+import unittest
+from unittest import mock
+
+from tests.test_g_apple import CAFE, CLEAN, CONTRACT, _Vision, page
+
+from omni_prod import g_apple as A
+from omni_prod import visual_qa as VQ
+from omni_prod.autonomous_core import ExecutionReport
+from omni_prod.design_review import _SYSTEM as CRITIC_SYSTEM, DesignCritic
+from omni_prod.g_apple import reviewers as V
+
+ON = {'OMNI_REVIEW_FULL_PAGE': 'on', 'OMNI_VISUAL_QA_ENFORCE': ''}
+PAGES = ['/', '/menu.html', '/about.html']
+
+
+def first_screen(viewport):
+    return ('OMNI_VISUAL_SHOT ' + base64.b64encode(b'\xff\xd8first-' + viewport.encode()).decode() + '\n'
+            + 'OMNI_VISUAL_QA ' + json.dumps({'viewport': viewport, 'findings': [], 'controls': 3, 'text_elements': 5}))
+
+
+def sheet(viewport, index, pages=PAGES, *, shot=True, cut=False, more=0, error=None):
+    out = {'viewport': viewport, 'index': index, 'pages': pages, 'more_pages': more,
+           'page': pages[index] if index < len(pages) else None, 'error': error,
+           'sheet': {'columns': 2, 'column_px': 720, 'page_px': [1440, 4000], 'quality': 55, 'cut': cut}}
+    line = 'OMNI_VISUAL_FULL ' + json.dumps(out)
+    if shot:
+        line = 'OMNI_VISUAL_FULL_SHOT ' + base64.b64encode(f'sheet-{viewport}-{index}'.encode()).decode() + '\n' + line
+    return line
+
+
+class Sandbox:
+    """The chain below visual QA: it passed, and its sandbox returns what `full` scripts for each whole-page run."""
+
+    def __init__(self, full=sheet):
+        self.full, self.calls = full, []
+
+    def execute(self, **k):
+        return ExecutionReport(True, (), '')
+
+    def _run(self, repo, argv, tag, profile=None):
+        self.calls.append(tag)
+        if tag.startswith('visual-full-'):
+            _, _, viewport, index = tag.split('-')
+            answer = self.full(viewport, int(index))
+            if isinstance(answer, Exception):
+                raise answer
+            return {'returncode': 0, 'stdout': answer, 'stderr': ''}
+        return {'returncode': 0, 'stdout': first_screen(argv[-1]), 'stderr': ''}
+
+
+class Critic:
+    def __init__(self):
+        self.seen = []
+
+    def review(self, **kw):
+        self.seen.append(kw)
+        return {'status': 'REVIEWED', 'findings': []}
+
+    def failures(self, review):
+        return ()
+
+
+def checked(env, sandbox=None, critic=None):
+    sandbox = sandbox or Sandbox()
+    ex = VQ.VisualQAExecutor(sandbox)
+    ex.design_critic = critic
+    with mock.patch.dict(os.environ, env):
+        if 'OMNI_REVIEW_FULL_PAGE' not in env:
+            os.environ.pop('OMNI_REVIEW_FULL_PAGE', None)
+        report = ex.execute(repository={}, spec=None)
+    return ex, sandbox, report
+
+
+class TheFlag(unittest.TestCase):
+    def test_default_off_and_any_other_value_raises(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('OMNI_REVIEW_FULL_PAGE', None)
+            self.assertEqual(VQ.full_page_mode(), 'off')
+        with mock.patch.dict(os.environ, {'OMNI_REVIEW_FULL_PAGE': 'all'}):
+            with self.assertRaises(ValueError):
+                VQ.full_page_mode()
+
+    def test_off_no_extra_run_and_the_critic_gets_the_two_first_screens(self):
+        critic = Critic()
+        ex, sandbox, report = checked({'OMNI_VISUAL_QA_ENFORCE': ''}, critic=critic)
+        self.assertTrue(report.passed)
+        self.assertEqual(sandbox.calls, ['visual-desktop', 'visual-mobile'])
+        self.assertIsNone(ex.last_full_shots)
+        self.assertNotIn('full_page', ex.last_visual)
+        self.assertEqual(sorted(critic.seen[0]), ['shots', 'spec'])                # no `full` keyword: the call it always was
+
+
+class TheCapture(unittest.TestCase):
+    def test_one_run_per_page_and_viewport_after_the_check_passed(self):
+        critic = Critic()
+        ex, sandbox, report = checked(ON, critic=critic)
+        self.assertTrue(report.passed)
+        self.assertEqual(sandbox.calls, ['visual-desktop', 'visual-mobile',
+                                         'visual-full-desktop-0', 'visual-full-desktop-1', 'visual-full-desktop-2',
+                                         'visual-full-mobile-0', 'visual-full-mobile-1', 'visual-full-mobile-2'])
+        full = ex.last_visual['full_page']
+        self.assertEqual((full['status'], full['pages'], full['not_captured']), ('CAPTURED', PAGES, []))
+        self.assertEqual([(s['page'], s['viewport']) for s in full['sheets']],
+                         [(p, v) for v in ('desktop', 'mobile') for p in PAGES])
+        self.assertEqual([(s['page'], s['viewport'], s['image']) for s in ex.last_full_shots][0], ('/', 'desktop', b'sheet-desktop-0'))
+        self.assertEqual(len(critic.seen[0]['full']), 6)
+
+    def test_the_runs_are_bounded_and_the_pages_past_the_bound_are_counted(self):
+        many = ['/'] + [f'/p{i}.html' for i in range(9)]
+        sandbox = Sandbox(lambda v, i: sheet(v, i, pages=many[:VQ.MAX_FULL_PAGES], more=len(many) - VQ.MAX_FULL_PAGES))
+        ex, sandbox, _ = checked(ON, sandbox)
+        self.assertEqual(len([c for c in sandbox.calls if c.startswith('visual-full-')]), 2 * VQ.MAX_FULL_PAGES)
+        self.assertEqual(ex.last_visual['full_page']['more_pages'], 5)
+
+    def test_a_run_that_fails_or_returns_no_sheet_is_named_never_dropped(self):
+        def full(viewport, index):
+            if (viewport, index) == ('desktop', 1):
+                return RuntimeError('sandbox lost')
+            if (viewport, index) == ('mobile', 2):
+                return sheet(viewport, index, shot=False, error='the sheet is larger than the sandbox returns at the lowest quality')
+            return sheet(viewport, index)
+        ex, _, report = checked(ON, Sandbox(full))
+        self.assertTrue(report.passed)                                 # the review's pictures never decide the build
+        full_page = ex.last_visual['full_page']
+        self.assertEqual(full_page['status'], 'PARTIAL')
+        self.assertEqual(full_page['not_captured'],
+                         [{'viewport': 'desktop', 'index': 1, 'reason': 'RuntimeError: sandbox lost'},
+                          {'viewport': 'mobile', 'index': 2, 'page': '/about.html',
+                           'reason': 'the sheet is larger than the sandbox returns at the lowest quality'}])
+        self.assertEqual(len(ex.last_full_shots), 4)
+
+    def test_a_cancel_or_a_deadline_still_ends_the_build(self):
+        from omni_prod.verification_verdict import control_exceptions
+        for control in control_exceptions():
+            with self.subTest(control=control.__name__):
+                with self.assertRaises(control):
+                    checked(ON, Sandbox(lambda v, i, control=control: control('stop')))
+
+    def test_nothing_is_captured_on_a_round_the_check_failed(self):
+        class Overflow(Sandbox):
+            def _run(self, repo, argv, tag, profile=None):
+                self.calls.append(tag)
+                finding = [{'kind': 'h_overflow', 'detail': 'page width 600px', 'at': ''}]
+                return {'returncode': 0, 'stderr': '', 'stdout': 'OMNI_VISUAL_QA ' + json.dumps(
+                    {'viewport': argv[-1], 'findings': finding, 'controls': 3, 'text_elements': 5})}
+        sandbox = Overflow()
+        env = {k: v for k, v in ON.items() if k != 'OMNI_VISUAL_QA_ENFORCE'}
+        with mock.patch.dict(os.environ, env):
+            os.environ.pop('OMNI_VISUAL_QA_ENFORCE', None)
+            report = VQ.VisualQAExecutor(sandbox).execute(repository={}, spec=None)
+        self.assertFalse(report.passed)
+        self.assertEqual(sandbox.calls, ['visual-desktop', 'visual-mobile'])
+
+
+FULL = [{'page': p, 'viewport': v, 'image': f'{p}-{v}'.encode(), 'cut': p == '/menu.html' and v == 'mobile'}
+        for v in ('desktop', 'mobile') for p in PAGES]
+SHOTS = {'desktop': b'first-desktop', 'mobile': b'first-mobile'}
+
+
+class TheReviewers(unittest.TestCase):
+    def test_each_reviewer_gets_every_page_whole_page_by_page_and_is_told_so(self):
+        for name in V.REVIEWERS:
+            vision = _Vision([{'findings': [], 'category_marks': ['קפה נחמה']}])
+            result = V.review(vision, name, SHOTS, business=CAFE, full=FULL)
+            call = vision.calls[0]
+            self.assertEqual(call['images'], (b'/-desktop', b'/-mobile', b'/menu.html-desktop', b'/menu.html-mobile',
+                                              b'/about.html-desktop', b'/about.html-mobile'))
+            self.assertIn(V.FULL_SITE, call['system'])
+            self.assertNotIn(V.FIRST_SCREEN, call['system'])
+            user = json.loads(call['user'])
+            self.assertEqual(user['screenshots'][3], {'page': '/menu.html', 'viewport': 'mobile', 'cut': True})
+            self.assertEqual(user['not_shown'], [])
+            self.assertEqual(result['saw'], {'pictures': 'whole pages', 'pages': PAGES, 'images': 6, 'not_shown': []})
+
+    def test_without_whole_pages_a_reviewer_gets_the_first_screens_and_is_told_that(self):
+        for full in (None, []):
+            vision = _Vision([{'findings': []}])
+            result = V.review(vision, 'typography_layout', SHOTS, **({'full': full} if full is not None else {}))
+            self.assertEqual(vision.calls[0]['images'], (b'first-desktop', b'first-mobile'))
+            self.assertEqual(vision.calls[0]['system'], V.SYSTEM['typography_layout'])
+            self.assertIn(V.FIRST_SCREEN, vision.calls[0]['system'])
+            self.assertNotIn('saw', result)
+
+    def test_a_page_past_the_picture_bound_is_left_out_whole_and_named(self):
+        many = [{'page': f'/p{i}.html', 'viewport': v, 'image': b'x', 'cut': False} for i in range(7) for v in ('desktop', 'mobile')]
+        images, labels, left = V.full_pictures(many)
+        self.assertEqual((len(images), V.MAX_REVIEW_IMAGES), (10, 10))
+        self.assertEqual(left, ['/p5.html', '/p6.html'])
+        self.assertEqual({x['page'] for x in labels}, {f'/p{i}.html' for i in range(5)})
+
+    def test_the_gate_hands_visual_qas_whole_pages_to_both_reviewers(self):
+        class Inner:
+            last_shots = SHOTS
+            last_full_shots = FULL
+
+            def execute(self, *, repository, spec):
+                return ExecutionReport(True, (), 'log')
+        vision = _Vision(list(CLEAN))
+        gate = A.AppleGateExecutor(Inner(), CONTRACT, 'warn', gateway=vision, business=CAFE)
+        gate.execute(repository={'index.html': page()}, spec=None)
+        self.assertEqual([len(c['images']) for c in vision.calls], [6, 6])
+        self.assertEqual([r['saw']['pages'] for r in gate.last_apple['reviewers']], [PAGES, PAGES])
+
+    def test_the_design_critic_gets_every_page_whole_and_is_told_so(self):
+        vision = _Vision([{'score': 80, 'summary': 'x', 'findings': []}, {'score': 80, 'summary': 'x', 'findings': []}])
+        critic = DesignCritic(vision, request_text=CAFE)
+        review = critic.review(spec=None, shots=SHOTS, full=FULL)
+        call = vision.calls[0]
+        self.assertEqual(len(call['images']), 6)
+        self.assertIn('pictures of every page of the site, each page whole', call['system'])
+        self.assertNotIn('of the first screen, and the customer', call['system'])
+        self.assertIn(V.FULL_SITE, call['system'])
+        self.assertEqual(review['saw']['pages'], PAGES)
+        critic.review(spec=None, shots=SHOTS)                          # without them: the instruction it always had
+        self.assertEqual(vision.calls[1]['system'], CRITIC_SYSTEM)
+        self.assertEqual(vision.calls[1]['images'], (b'first-desktop', b'first-mobile'))
+
+
+class TheScript(unittest.TestCase):
+    def test_the_sandbox_script_compiles_and_imports_nothing_of_the_platform(self):
+        compile(VQ.FULL_SCRIPT, 'visual_full', 'exec')
+        self.assertNotIn('omni_prod', VQ.FULL_SCRIPT)
+        self.assertIn(f'MAX_PAGES, SHEET_W, SHEET_H, LIMIT = {VQ.MAX_FULL_PAGES}, {VQ.SHEET_W}, {VQ.SHEET_H}, {VQ.SHOT_LIMIT}',
+                      VQ.FULL_SCRIPT)
+        self.assertLess(VQ.SHOT_LIMIT * 1.0, 100000 - 2000)            # one sheet and its report fit the sandbox's 100,000
+
+    def test_a_report_that_is_not_the_scripts_is_no_report(self):
+        self.assertEqual(VQ.parse_full('OMNI_VISUAL_FULL {"pages": "x"}'), (None, None))
+        self.assertEqual(VQ.parse_full('OMNI_VISUAL_FULL not json'), (None, None))
+        self.assertEqual(VQ.parse_full('nothing'), (None, None))
+        data, shot = VQ.parse_full(sheet('desktop', 0))
+        self.assertEqual((data['page'], shot), ('/', b'sheet-desktop-0'))
+
+
+if __name__ == '__main__':
+    unittest.main()

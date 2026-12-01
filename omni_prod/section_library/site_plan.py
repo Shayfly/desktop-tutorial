@@ -236,7 +236,8 @@ def site_pages(content: dict, contract: dict, plan: dict, windows=()) -> tuple[d
 _TAG = re.compile(r'<(?P<tag>[a-zA-Z][\w-]*)\b(?P<attrs>[^<>]*)>')
 _ATTR = re.compile(r'([\w:-]+)\s*=\s*"([^"]*)"')
 _STRIP = re.compile(r'(?s)<(script|style)\b.*?</\1>')
-_EXTERNAL = re.compile(r'^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//)')
+# an address with a scheme (https:, tel:, mailto:, data:, and the platform's own 148ai-asset: marker) or a host: not a file of the site
+_EXTERNAL = re.compile(r'^(?:[a-zA-Z0-9][a-zA-Z0-9+.-]*:|//)')
 _MAIN = re.compile(r'(?s)<main\b.*?</main>')
 _NAV = re.compile(r'(?s)<nav\b(?P<attrs>[^>]*)>(?P<body>.*?)</nav>')
 _HEADER = re.compile(r'(?s)<header\b.*?</header>')

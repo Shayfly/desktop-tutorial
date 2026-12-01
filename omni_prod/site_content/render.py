@@ -603,7 +603,7 @@ def project_json(sheet, spec_ids: list[str], contract: dict, pages: dict | None 
         if nowhere:
             raise SiteRenderDefect(f'facts the customer gave are on no page of the site: {nowhere[:6]}')
         home, seen = shown[SP.HOME_FILE], set(shown[SP.HOME_FILE])
-        for n, (f, spans) in enumerate([(f, v) for f, v in pages.items() if f != SP.HOME_FILE], 1):
+        for n, (f, spans) in enumerate([(f, shown[f]) for f in pages if f != SP.HOME_FILE], 1):
             first = [s for s in spans if s not in seen]
             seen.update(first)
             more.append({'id': f'P{n}', 'kind': 'data_read', 'acceptance_ids': spec_ids, 'method': 'GET', 'path': f'/{f}',
