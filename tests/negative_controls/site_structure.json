@@ -3,8 +3,7 @@
  "sha256": [
   "tests/test_site_plan.py",
   "tests/test_site_pages_route.py",
-  "tests/test_apple_completion.py",
-  "tests/test_review_full_page.py"
+  "tests/test_site_review.py"
  ],
  "controls": [
   {
@@ -679,10 +678,10 @@
     }
    ],
    "targets": [
-    "tests/test_apple_completion.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
-    "test_default_off_and_any_other_value_raises"
+    "test_completion_is_off_by_default_and_any_other_value_raises"
    ]
   },
   {
@@ -696,7 +695,7 @@
     }
    ],
    "targets": [
-    "tests/test_apple_completion.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_off_the_gate_says_not_run_as_it_did"
@@ -713,7 +712,7 @@
     }
    ],
    "targets": [
-    "tests/test_apple_completion.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_a_page_that_ignores_the_completed_contract_is_found",
@@ -734,7 +733,7 @@
     }
    ],
    "targets": [
-    "tests/test_apple_completion.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_a_raw_request_is_still_not_run_and_says_why_twice"
@@ -751,7 +750,7 @@
     }
    ],
    "targets": [
-    "tests/test_apple_completion.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_on_the_content_route_the_gate_holds_the_contract_the_page_is_rendered_with"
@@ -768,7 +767,7 @@
     }
    ],
    "targets": [
-    "tests/test_apple_completion.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_on_the_gate_holds_a_completed_contract_and_runs"
@@ -785,10 +784,10 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
-    "test_default_off_and_any_other_value_raises"
+    "test_whole_pages_are_off_by_default_and_any_other_value_raises"
    ]
   },
   {
@@ -802,7 +801,7 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_off_no_extra_run_and_the_critic_gets_the_two_first_screens"
@@ -819,7 +818,7 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_a_cancel_or_a_deadline_still_ends_the_build",
@@ -839,7 +838,7 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_the_runs_are_bounded_and_the_pages_past_the_bound_are_counted"
@@ -856,7 +855,7 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_a_run_that_fails_or_returns_no_sheet_is_named_never_dropped"
@@ -873,7 +872,7 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_a_run_that_fails_or_returns_no_sheet_is_named_never_dropped"
@@ -890,7 +889,7 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_one_run_per_page_and_viewport_after_the_check_passed"
@@ -907,7 +906,7 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_each_reviewer_gets_every_page_whole_page_by_page_and_is_told_so",
@@ -925,7 +924,7 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_each_reviewer_gets_every_page_whole_page_by_page_and_is_told_so"
@@ -942,7 +941,7 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_a_page_past_the_picture_bound_is_left_out_whole_and_named"
@@ -959,7 +958,7 @@
     }
    ],
    "targets": [
-    "tests/test_review_full_page.py"
+    "tests/test_site_review.py"
    ],
    "expect_failed": [
     "test_the_gate_hands_visual_qas_whole_pages_to_both_reviewers"
