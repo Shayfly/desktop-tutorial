@@ -1,3 +1,9 @@
+# 2026-12-01 — Enterprise build baseline and upgrade handoff (Codex)
+
+- **Verified in production, read only:** 30 builds in the fixed UTC window `[2026-11-17, 2026-12-01)`: 1 first-pass, 8 ready, 21 failed, 1 cancelled. 611 provider calls and $15.3922 metered model cost, including $9.8904 for repairs. The [baseline and PR triage](docs/ENTERPRISE_BASELINE_2026-12-01_HE.md) retain the SQL and stage/model breakdown.
+- **Verified locally:** on `claude/turn-on-upgrades` at `6131088e1ad5be097196dcf06c6d1dbd0eb00cc6`, 118 targeted tests and 5 subtests passed, including four Chromium multi-page tests. The current stage-routing test confirms the pre-provider image refusal recorded in [#631](https://github.com/Shayfly/desktop-tutorial/issues/631).
+- **Release hold:** an author other than the finding reporter must repair #631, then prove image review and owner isolation with a mutation. The full suite, exact-head CI, authorized merge, and live release checks remain delivery gates. No paid model calls or production changes were made in this audit.
+
 # 2026-12-01 — Site structure: pages, a structure gate, whole-page review, palette completion (Claude Code; branch `claude/site-structure`, stacked on `claude/open-resources`; pushed, no PR)
 
 - **Owner request (2026-12-01, "חלונות, דפים, סדר"):** professional sites with real pages, one header with the current page marked, a phone sheet menu, consistent sections, and a review of the whole site instead of the first screen. Root causes of the last build ("גלידה של מאיה"): the legacy route, one planned image, reviewers that see the first screen only, G-APPLE NOT_RUN on a palette of under four colours.
