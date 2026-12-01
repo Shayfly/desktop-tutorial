@@ -906,7 +906,8 @@
       "omni_prod/photo_picker.py",
       "omni_prod/platform_icons.py",
       "omni_prod/providers/unsplash.py",
-      "omni_prod/section_library/open_resources.py"
+      "omni_prod/section_library/open_resources.py",
+      "omni_prod/section_library/site_plan.py"
     ],
     "removed": [],
     "changed": [
@@ -914,7 +915,10 @@
       "omni_prod/build_checkpoint.py",
       "omni_prod/capability_planner.py",
       "omni_prod/capability_repository.py",
+      "omni_prod/design_review.py",
       "omni_prod/discovery.py",
+      "omni_prod/g_apple/__init__.py",
+      "omni_prod/g_apple/reviewers.py",
       "omni_prod/gate_words.py",
       "omni_prod/generated_images.py",
       "omni_prod/image_match.py",
@@ -936,11 +940,13 @@
       "omni_prod/site_content/agents.py",
       "omni_prod/site_content/facts.py",
       "omni_prod/site_content/legal.py",
+      "omni_prod/site_content/one_page.py",
       "omni_prod/site_content/owners.py",
       "omni_prod/site_content/render.py",
       "omni_prod/skill_units/gate.py",
       "omni_prod/skills_runtime.py",
       "omni_prod/vertical_palettes.py",
+      "omni_prod/visual_qa.py",
       "omni_prod/web_security.py",
       "omni_prod/worker_tasks.py"
     ],
@@ -983,6 +989,7 @@
       "omni_prod/section_library/directions.json",
       "omni_prod/section_library/icons.json",
       "omni_prod/section_library/library.css",
+      "omni_prod/section_library/site_plans.json",
       "omni_prod/section_library/vendor/LICENSE.gsap.txt",
       "omni_prod/section_library/vendor/LICENSE.leaflet.txt",
       "omni_prod/section_library/vendor/LICENSE.lucide.txt",
@@ -994,15 +1001,16 @@
       "omni_prod/section_library/vendor/manifest.json",
       "omni_prod/section_library/vendor/map.js",
       "omni_prod/section_library/vendor/motion.js",
+      "omni_prod/selftest_briefs.json",
       "requirements-production.txt",
       "requirements.txt",
       "tests/test_replicate_image_test.py"
     ],
-    "reason": "Bundle 2026-11-30 (one PR for twelve branches: fix-w17, library-for-all #626, open-resources, image-tier-up, icons-not-images, hero-badges-rtl, unsplash-picker, brand-logo, games-night, image-retry-icons, wire-logo-photos, roadmap-levels; the second step of the bundle changed the path sets and left the digest at c482fb0). Each branch declared its own identity change against its own base (library-for-all 969f8bf -> 6d58b05; icons-not-images source-only; hero-badges-rtl fd3a45b -> 9e38ccd, built on an old main), and to_digest is unique, so none of them can match the combined change from main (969f8bf). The sets above are the exact paths the identity check measures between main 969f8bf and this bundle; the digest is the measured flag-off digest of the merged tree (python -m omni_prod.pipeline_identity). The behaviour of each part is described in the per-branch entries and declarations kept above and in docs/identity/declarations/. Proved: the merged tree's flag-off digest and path sets by scripts/identity_declared.py; each branch's own tests and negative controls run on the bundle. Not proved: which single file moved which part of the digest in the combination (the per-branch entries remain the record of each intended change).",
+    "reason": "Bundle 2026-11-30 (one PR for thirteen branches: fix-w17, library-for-all #626, open-resources, image-tier-up, icons-not-images, hero-badges-rtl, unsplash-picker, brand-logo, games-night, image-retry-icons, wire-logo-photos, roadmap-levels, site-structure; later steps of the bundle changed the path sets and left the digest at c482fb0). Each branch declared its own identity change against its own base (library-for-all 969f8bf -> 6d58b05; icons-not-images source-only; hero-badges-rtl fd3a45b -> 9e38ccd, built on an old main), and to_digest is unique, so none of them can match the combined change from main (969f8bf). The sets above are the exact paths the identity check measures between main 969f8bf and this bundle; the digest is the measured flag-off digest of the merged tree (python -m omni_prod.pipeline_identity). The behaviour of each part is described in the per-branch entries and declarations kept above and in docs/identity/declarations/. Proved: the merged tree's flag-off digest and path sets by scripts/identity_declared.py; each branch's own tests and negative controls run on the bundle. Not proved: which single file moved which part of the digest in the combination (the per-branch entries remain the record of each intended change).",
     "author": "claude",
     "reviewer": "shai",
     "reviewed_at": "2026-11-30",
-    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the twelve branches were each built, tested and (where it applied) declared separately by Claude Code on the owner's 2026-11-30 requests (business-site library, open resources, FLUX pro images, icons as SVG, badges and RTL, Unsplash picker, logo kit, W17); this entry only declares the combined digest and path sets so that one pull request, one CI run, carries them."
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the thirteen branches were each built, tested and (where it applied) declared separately by Claude Code on the owner's 2026-11-30 requests (business-site library, open resources, FLUX pro images, icons as SVG, badges and RTL, Unsplash picker, logo kit, W17); this entry only declares the combined digest and path sets so that one pull request, one CI run, carries them."
   }
  ]
 }
