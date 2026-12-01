@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import unittest
+from urllib.parse import urlsplit
 
 # the fixture sits beside this file: a run that does not put tests/ on the path (the one-process W run) must still find it
 sys.path.insert(0, os.path.dirname(__file__))
@@ -58,7 +59,10 @@ class TheSnapshot(unittest.TestCase):
         self.assertEqual(sha(self.snap.manifest_bytes), self.snap.manifest_sha256)
 
     def test_nothing_but_the_public_folder_is_served(self):
-        self.assertEqual(sorted(self.snap.files), ['/index.html'])         # no app.py, no tests, no .omni, no content/
+        # no app.py, no tests, no .omni, no content/; the page's own scripts (the route's motion: GSAP, ScrollTrigger and
+        # motion.js, under public/assets/) are in the public folder and are served as the approved bytes
+        self.assertEqual(sorted(self.snap.files), ['/assets/ScrollTrigger.min.js', '/assets/gsap.min.js', '/assets/motion.js',
+                                                   '/index.html'])
 
     def test_the_same_files_give_the_same_manifest(self):
         again = snapshot.build(dict(reversed(list(self.repo.items()))), version_id='v1', repository_sha256='a' * 64)
@@ -354,12 +358,14 @@ class TheLiveCheck(unittest.TestCase):
 
         def fetch(url):
             asked.append(url)
-            return 200, self.page
+            path = urlsplit(url).path
+            return 200, self.snap.files['/index.html' if path == '/' else path]      # the store serves each file's own bytes
         out = self.run_check(fetch)
         self.assertTrue(out['ok'], out)
         q = '?release=rel_' + 'a' * 24
-        self.assertEqual(asked, [f'https://shop.sites.example.net/{q}', f'https://shop.sites.example.net/index.html{q}'])
-        self.assertEqual({f['sha256'] for f in out['files']}, {sha(self.page)})
+        base = 'https://shop.sites.example.net'
+        self.assertEqual(asked, [f'{base}/{q}'] + [f'{base}{path}{q}' for path in sorted(self.snap.files)])   # every file, not only the page
+        self.assertEqual({f['sha256'] for f in out['files']}, {sha(b) for b in self.snap.files.values()})
 
     def test_a_different_byte_a_refusal_and_a_dead_network_are_all_failures(self):
         for fetch, reason in ((lambda u: (200, self.page + b' '), 'bytes_differ'), (lambda u: (404, b'no'), 'status'),

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_friend_message_plain.py",
+ "deleted_sha256": "41e7a161ebc9b18ed43a012ae8e15710fcee124faa87a6d6f9babb8fbd6824e5",
+ "reason": "games-night: the assertion for the personal-details confirmation names the positive sentence ('האתר אנונימי לגמרי') instead of the negative one; the check is as strict",
+ "pr": "games-night",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the owner's platformer request on 2026-11-30 became a website and his own confirmation answer looped; this makes a game request a game and states every confirmation positively"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/welcome_on_signin_browser.cjs",
+ "deleted_sha256": "e369d5070ece765bac6ee4461a489f9760adf942cbb14cfdbc15f40e23b8724a",
+ "reason": "W17's input grows from 20000 to 60000 digits and from 10000 to 30000 comma pairs, and its limit from 200 to 400 ms, with the comment and the two asserts that carried the old numbers: on main 66f8f4c the old code back rendered 20000 digits under 200 ms on a fast runner (320 ms on a slow one), so the control no longer failed. At 60000 the old pattern takes about 9 s and the bounded one tens of milliseconds.",
+ "pr": "claude/fix-w17",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: W17 fails again with the old pattern put back, so the guard against a quadratic message render is restored and no longer depends on runner speed."
+}

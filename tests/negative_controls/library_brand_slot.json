@@ -1,0 +1,140 @@
+{
+ "pr": "library-for-all-brand-slot",
+ "sha256": [
+  "tests/test_library_brand_slot.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an uploaded logo sends the build to the legacy generator again (reason uploaded_logo)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    from ..uploaded_assets import _IMAGE_BINDING\n",
+     "new": "    from ..uploaded_assets import _BINDING, _IMAGE_BINDING\n    if _BINDING.search(prompt or ''):\n        return Route(LEGACY, 'uploaded_logo')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_slot.py"
+   ],
+   "expect_failed": [
+    "test_an_uploaded_logo_a_logo_request_and_a_generated_icon_take_the_route",
+    "test_the_page_with_a_logo_passes_every_gate_that_judges_a_page",
+    "test_the_real_logo_check_accepts_the_page_after_the_real_transform",
+    "test_the_uploaded_logo_is_the_headers_first_element_decorative_beside_the_name"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a logo request or icon words send the build to the legacy generator again (reason icon_image)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    from ..a4 import pictures\n    if pictures(prompt)['asked'] > 1:",
+     "new": "    from ..media_pipeline import _ICON_TERMS\n    if any(t in ' '.join(request_text.split()).lower() for t in _ICON_TERMS):\n        return Route(LEGACY, 'icon_image')\n    from ..a4 import pictures\n    if pictures(prompt)['asked'] > 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_slot.py",
+    "tests/test_site_direction.py"
+   ],
+   "expect_failed": [
+    "test_a_generated_icon_from_the_asset_plan_is_the_same_slot",
+    "test_an_uploaded_logo_a_logo_request_and_a_generated_icon_take_the_route",
+    "test_decide_answers_what_it_answered_on_main",
+    "test_every_field_the_route_carries_comes_from_direction"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the fact sheet no longer reads the uploaded logo's binding: the header carries no logo",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/facts.py",
+     "old": "    if logo:        # the customer's uploaded logo",
+     "new": "    if False:        # the customer's uploaded logo"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_slot.py"
+   ],
+   "expect_failed": [
+    "test_the_real_logo_check_accepts_the_page_after_the_real_transform",
+    "test_the_uploaded_logo_is_the_headers_first_element_decorative_beside_the_name",
+    "test_the_uploaded_logo_wins_over_a_generated_icon"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the asset plan's icon slot is refused as a place the route cannot render",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/facts.py",
+     "old": "if place not in ('icon', 'hero', 'story') or place in out:",
+     "new": "if place not in ('hero', 'story') or place in out:"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_slot.py"
+   ],
+   "expect_failed": [
+    "test_a_generated_icon_from_the_asset_plan_is_the_same_slot"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the renderer drops the brand image: the logo never reaches the content dict",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    if brand:       # the header's brand slot",
+     "new": "    if False:       # the header's brand slot"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_slot.py"
+   ],
+   "expect_failed": [
+    "test_a_generated_icon_from_the_asset_plan_is_the_same_slot",
+    "test_the_real_logo_check_accepts_the_page_after_the_real_transform",
+    "test_the_uploaded_logo_is_the_headers_first_element_decorative_beside_the_name"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the library header ignores the brand image",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    if logo:\n        brand = (f'<a class=\"brand brand--logo\"",
+     "new": "    if False:\n        brand = (f'<a class=\"brand brand--logo\""
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_slot.py"
+   ],
+   "expect_failed": [
+    "test_the_uploaded_logo_is_the_headers_first_element_decorative_beside_the_name",
+    "test_a_generated_icon_from_the_asset_plan_is_the_same_slot",
+    "test_the_real_logo_check_accepts_the_page_after_the_real_transform"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the stylesheet does not lay the logo beside the name",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": ".brand--logo { flex-direction: row;",
+     "new": ".brand--logo { flex-direction: column;"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_slot.py"
+   ],
+   "expect_failed": [
+    "test_the_stylesheet_lays_the_logo_beside_the_name"
+   ]
+  }
+ ]
+}

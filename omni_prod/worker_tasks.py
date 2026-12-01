@@ -877,6 +877,21 @@ def capability_authorization_ceiling(request: dict) -> Decimal:
     return Decimal(str(request.get('authorized_provider_cost_usd', '0.25')))
 
 
+def _image_retrier(stage, plan, *, build_id, project_id, request, prompt):
+    """The one-retry-per-image maker (omni_prod/image_retry), or None when the build cannot make one: the retry is off
+    (OMNI_IMAGE_RETRY=0) or the stage has no executor to run it through. Said in the log, never silent."""
+    from .image_retry import ImageRetrier, image_retry_enabled
+    if not image_retry_enabled():
+        logging.getLogger(__name__).warning('IMAGE_RETRY_OFF build=%s OMNI_IMAGE_RETRY=0', build_id)
+        return None
+    if any(getattr(stage, part, None) is None for part in ('repository', 'executor', 'assignments_resolver')):
+        logging.getLogger(__name__).warning('IMAGE_RETRY_UNAVAILABLE build=%s: the capability stage has no executor', build_id)
+        return None
+    return ImageRetrier(stage=stage, plan=plan, build_id=build_id, project_id=project_id, prompt=prompt,
+                        authorized_maximum_usd=capability_ceiling_for(request),
+                        store=getattr(stage.executor, 'artifact_store', None))
+
+
 def capability_ceiling_for(request: dict) -> Decimal:
     """The ceiling the capability stage gets. The owner 2026-11-26: a founder build is not stopped by the quoted
     capability slice (a price that moved between quote and run would block its images); up to the safety bound
@@ -1424,6 +1439,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .uploaded_assets import install as install_uploaded_assets
         install_uploaded_assets(engine,prompt=prompt,pool=attempt_pool,store=getattr(workspace,'storage',None),
                                 project_id=request.get('public_project_id'),account_id=str(request['user_id']))
+        # 2026-11-30: the logo the customer chose in the chat (logo_picker): its kit's files and markers, by the brief's own hash
+        from .logo_picker import install as install_logo_kit
+        install_logo_kit(engine, prompt=prompt, store=getattr(workspace, 'storage', None),
+                         project_id=request.get('public_project_id'), account_id=str(request['user_id']))
         # CEO 2026-11-09: Hebrew/Arabic pages are right-to-left by construction (after the logo transform).
         from .page_locale import install as install_page_locale
         install_page_locale(engine, prompt)
@@ -1525,7 +1544,11 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 # lens 11 / I-01, before code. The questions are recorded for the checkpoint; a continued build
                 # replays a verdict only for the same image bytes and asks the model again for any other (S4)
                 vision=(None if not image_match_enabled(request) else build_checkpoint.vision_for(
-                    engine, gateway, recorded)))
+                    engine, gateway, recorded)),
+                # the owner, 2026-11-30: a picture the customer asked for that does not match is made once more (one extra
+                # image per slot, from the capability ceiling, through this stage's executor and cost ledger)
+                retrier=_image_retrier(capability_stage, capability_plan, build_id=build_id,
+                                       project_id=internal_project_id, request=request, prompt=prompt))
             image_match = getattr(getattr(engine, 'core', engine), 'image_match', None)
             if image_match is None and getattr(getattr(engine, 'core', engine), 'generated_images', None):
                 # not run by rollout: said in the evidence and the log, never a silent pass
@@ -1534,6 +1557,34 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 setattr(getattr(engine, 'core', engine), 'image_match', image_match)
             if image_match:
                 capability_evidence = {**capability_evidence, 'image_match': image_match}
+            image_retry = getattr(getattr(engine, 'core', engine), 'image_retry', None)
+            if image_retry:
+                capability_evidence = {**capability_evidence, 'image_retry': image_retry}
+        # The owner, 2026-11-30 (bld_0e1609ea): a small badge or UI icon the customer asked for ("אייקון טבעוני") is an
+        # inline SVG with its label, and the app-style icon ("אייקון", "אייקון לאתר") is the logo kit's, never a generated
+        # picture (badge_icons)
+        from .badge_icons import install as install_badge_icons
+        build_prompt, badge_rows, icon_row, platform_rows = install_badge_icons(build_prompt, source=prompt)
+        if badge_rows:
+            setattr(getattr(engine, 'core', engine), 'badge_icons', badge_rows)
+            # the badges bound to items ("טבעוני ללימון-נענע ולתות"): the finished page is compared to that table, and a
+            # wrong badge (a wrong dietary claim) fails the build (the owner, 2026-11-30)
+            from .badge_icons import badge_table, install_acceptance
+            badge_bindings = badge_table(prompt)
+            if install_acceptance(engine, badge_bindings) and capability_evidence is not None:
+                capability_evidence = {**capability_evidence, 'badge_table': {
+                    'rows': badge_bindings['rows'], 'complete': badge_bindings['complete']}}
+        if icon_row:
+            setattr(getattr(engine, 'core', engine), 'icon_from_logo', icon_row)
+        if platform_rows:
+            setattr(getattr(engine, 'core', engine), 'platform_icons', platform_rows)
+            # the glyph is placed by the platform and the link is checked in the page, with no model in either
+            from .platform_icons import install as install_platform_icons
+            install_platform_icons(engine, platform_rows)
+        if capability_evidence is not None:
+            capability_evidence = {**capability_evidence, **({'badge_icons': badge_rows} if badge_rows else {}),
+                                   **({'icon_from_logo': icon_row} if icon_row else {}),
+                                   **({'platform_icons': platform_rows} if platform_rows else {})}
         # 2026-11-15 ("סבא שמעון"): the customer's own photo, chosen as the main image as is, goes in unchanged
         from .uploaded_assets import install_main_image
         from .window_catalog import install as install_window_gate   # A2 step 9: approved windows gate the build
@@ -1571,6 +1622,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)
+        from .photo_picker import install as install_chosen_photos      # 2026-11-30: the customer's Unsplash photos
+        install_chosen_photos(engine, build_prompt)
         # production 2026-11-16 ("148 דלתות"): no raw 148ai-asset:// address reaches the browser (a broken image)
         from .asset_markers import install as install_asset_marker_gate
         install_asset_marker_gate(engine)
@@ -1646,6 +1699,29 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             verdicts = getattr(getattr(engine, 'core', engine), 'image_match', None)
             if verdicts:                                   # lens 11: the image check stays in the build's evidence
                 capability_evidence = {**capability_evidence, 'image_match': verdicts}
+            image_retry = getattr(getattr(engine, 'core', engine), 'image_retry', None)
+            if image_retry:                                # ...and so does each image's one retry
+                capability_evidence = {**capability_evidence, 'image_retry': image_retry}
+            badge_rows = getattr(getattr(engine, 'core', engine), 'badge_icons', None)
+            if badge_rows:                                 # the badges drawn as SVG stay in the build's evidence
+                capability_evidence = {**capability_evidence, 'badge_icons': badge_rows}
+                kept_table = getattr(getattr(engine, 'core', engine), 'badge_table', None)
+                if kept_table:                             # the badge table and whether the page was compared to it
+                    table_check = getattr(getattr(engine, 'core', engine), 'badge_checker', None)
+                    last = getattr(table_check, 'last', None)
+                    capability_evidence = {**capability_evidence, 'badge_table': {
+                        'rows': kept_table['rows'], 'complete': kept_table['complete'],
+                        'compared_to_the_page': last is not None, 'not_checked': (last or {}).get('not_checked', [])}}
+            icon_row = getattr(getattr(engine, 'core', engine), 'icon_from_logo', None)
+            if icon_row:                                   # and so does where the app-style icon comes from
+                capability_evidence = {**capability_evidence, 'icon_from_logo': icon_row}
+            platform_rows = getattr(getattr(engine, 'core', engine), 'platform_icons', None)
+            if platform_rows:                              # and the platform icons (ready-made, never generated)
+                capability_evidence = {**capability_evidence, 'platform_icons': platform_rows}
+                core_now = getattr(engine, 'core', engine)     # ...with what the page check found and the platform placed
+                capability_evidence = {**capability_evidence,
+                                       'platform_icon_links': list(getattr(core_now, 'platform_icon_links', None) or []),
+                                       'platform_icon_placed': list(getattr(core_now, 'platform_icon_placed', None) or [])[:40]}
         capability_ready = True if capability_stage is None else bool(capability_evidence.get('required_ready'))
         ready = core_ready and capability_ready
         gate_waste = _gate_waste(engine, None, result.repair_rounds)
@@ -1914,6 +1990,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     evidence['click_flow'] = click_flow_report(engine)        # warehouse 148: the mode, and each promised action's result
     from .a4 import report as asset_plan_report
     evidence['asset_plan'] = asset_plan_report(engine)        # A4: which image is where, and the placement check
+    dropped_icons = getattr(getattr(engine, 'core', engine), 'generated_icons_dropped', None)
+    if dropped_icons:
+        evidence['generated_icons_dropped'] = dropped_icons   # an uploaded logo won over a generated icon (said, not silent)
     from .web_rendition import report as image_weight_report
     evidence['image_weight'] = image_weight_report(engine)    # every image: both digests, bytes, format, size, similarity
     target = BuildStatus.READY if ready else BuildStatus.FAILED

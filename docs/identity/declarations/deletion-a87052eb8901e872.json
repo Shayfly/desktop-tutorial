@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/replicate_connection.py",
+ "deleted_sha256": "f15dc71878975e03c0cafe292645a9813cdb522966e2322e0b7227f3aa5ad1a6",
+ "reason": "Product change, owner 2026-11-30 (image model flux-schnell to flux-1.1-pro): the default model, its price, price source and licence text change from flux-schnell ($0.003, Apache-2.0) to flux-1.1-pro ($0.04, BFL terms with their qualifier)",
+ "pr": "none: branch claude/image-tier-up, no PR",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: owner's decision of 2026-11-30 to move image generation up one tier; review S2 keeps the licence qualifier in one constant"
+}

@@ -190,7 +190,7 @@ class TheOwnersAnswerAboutPersonalDetails(unittest.TestCase):
         t = self.sup.turn(project_id='p', account_id='a', message=OWNER_ANSWER, lang='he')
         self.assertNotIn('לא בטוח שהבנתי', t.reply)
         self.assertNotIn('(לגבי', t.reply)
-        self.assertIn('האתר לא ישמור שום פרטים של אנשים', t.reply)
+        self.assertIn('האתר אנונימי לגמרי', t.reply)           # positive since 2026-11-30: yes means the stated fact
         self.assertEqual(t.reply.count('?'), 1, t.reply)
         confirm = (self.sup.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm')
         self.assertEqual(confirm, {'field': 'personal_data', 'value': 'no'})

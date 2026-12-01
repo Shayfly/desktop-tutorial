@@ -33,6 +33,6 @@
   {"id": "NC8", "what": "visual plan S0: the icon size is not read, so a 24px <img> and a 24px <svg> are pictures",
    "mutations": [{"file": "omni_prod/skill_units/design_minimum/probe.py", "old": "    return any(v is not None and v <= ICON_MAX_PX for v in sizes)\n", "new": "    return False\n"}],
    "targets": ["tests/test_design_minimum.py"],
-   "expect_failed": ["test_an_icon_is_not_a_visual", "test_an_icon_sized_img_is_not_a_visual_and_a_real_one_is"]}
+   "expect_failed": ["test_an_icon_is_not_a_visual", "test_an_icon_sized_img_is_not_a_visual_and_a_real_one_is", "test_the_real_library_pages_keep_their_verdict"]}
  ]
 }

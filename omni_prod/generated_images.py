@@ -41,9 +41,10 @@ ACCEPTANCE_ID = 'generated-image'
 # The request's own words for each kind of image (media_pipeline's triggers): the alt is the clause that holds them.
 _HERO_TERMS = ('תמונה ראשית', 'תמונת הירו', 'תמונת רקע', 'באנר', 'איור', 'פוסטר', 'hero image', 'hero visual',
                'hero banner', 'cover image', 'illustration', 'banner', 'poster', 'artwork', 'key art')
-_ICON_TERMS = ('לוגו', 'סמליל', 'אייקון', 'logo', 'app icon', 'favicon', 'mascot')
-_PURPOSE_HE = {'hero': 'תמונה ראשית', 'icon': 'סמל המוצר'}
-_PURPOSE_EN = {'hero': 'Main image', 'icon': 'Product icon'}
+_ICON_TERMS = ('לוגו', 'סמליל', 'אייקון', 'logo', 'wordmark', 'app icon', 'favicon', 'mascot')
+_GALLERY_TERMS = ('גלריה', 'גלריית', 'גלריות', 'gallery', 'galleries')
+_PURPOSE_HE = {'hero': 'תמונה ראשית', 'icon': 'סמל המוצר', 'gallery': 'תמונה בגלריה'}
+_PURPOSE_EN = {'hero': 'Main image', 'icon': 'Product icon', 'gallery': 'Gallery picture'}
 _BRIEF_SPLIT = '--- Approved project brief'
 _LOG = logging.getLogger(__name__)
 
@@ -95,6 +96,10 @@ class GeneratedImage:
 # ------------------------------------------------------------------ condition 3: alt from the brief
 
 def _kind(purpose: str) -> str:
+    """'icon', 'gallery' or 'hero': each is its own requirement with its own count (2026-11-30)."""
+    from .a4 import GALLERY_PURPOSE
+    if purpose == GALLERY_PURPOSE:
+        return 'gallery'
     return 'icon' if re.search(r'\bicon\b|logo', purpose or '', re.I) else 'hero'
 
 
@@ -108,6 +113,22 @@ def _request_text(prompt: str) -> str:
     return (prompt or '').split(_BRIEF_SPLIT, 1)[0].strip()
 
 
+def _is_icon_word(term: str) -> bool:
+    """The terms that name the logo kit's icon ('app icon', 'favicon', 'אייקון'), never a logo's subject."""
+    return 'icon' in term.lower() or 'אייקון' in term
+
+
+def _find_term(low: str, term: str) -> int:
+    """Where `term` stands in `low`. A term is the text it is, so a plural or a compound is found as on main ('banners',
+    'LOGOS', 'logotype', 'לוגואים', 'סמלילים'); only the app-icon words are whole words ('app icon' is not in 'zapp iconic').
+    There is no bare 'icon' term: an icon word never describes a logo (describe skips it)."""
+    t = term.lower()
+    if _is_icon_word(term) and t.isascii():
+        found = re.search(r'(?<![\w])' + re.escape(t) + r'(?![\w])', low)
+        return found.start() if found else -1
+    return low.find(t)
+
+
 def describe(prompt: str, purpose: str) -> str | None:
     """The clause of the approved request that describes this image, e.g. 'תמונה ראשית גדולה של כוס קפה על שולחן
     עץ ליד חלון'. None when the request has no such clause.
@@ -116,25 +137,28 @@ def describe(prompt: str, purpose: str) -> str | None:
     "מאפייה": "תמונה ראשית גדולה בראש הדף: כיכרות לחם מחמצת טריות על מדף עץ במאפייה, אור בוקר חם" was cut at the
     colon, FLUX got "A large main image at the top of the page." and drew mountains). After a colon the description
     runs to the end of its sentence or line -- commas belong to it."""
-    terms = _ICON_TERMS if _kind(purpose) == 'icon' else _HERO_TERMS
+    icon = _kind(purpose) == 'icon'
+    terms = _ICON_TERMS if icon else _GALLERY_TERMS if _kind(purpose) == 'gallery' else _HERO_TERMS
     for line in _request_text(prompt).splitlines():           # a line break always ends a description
         text = ' '.join(line.split())
         low = text.lower()
-        hits = [low.find(t.lower()) for t in terms if t.lower() in low]
-        if not hits:
-            continue
-        start = min(hits)
-        end = re.search(r'[,.;:!?]|\s-\s|\s—\s', text[start:])
-        clause = text[start:start + end.start()] if end else text[start:]
-        if end and end.group(0) == ':':
-            after = text[start + end.end():]
-            stop = re.search(r'[.;!?](\s|$)', after)
-            described = (after[:stop.start()] if stop else after).strip(' "\'')
-            if described:
-                return described
-        clause = clause.strip(' "\'')
-        if clause:
-            return clause
+        starts = sorted({(at, t) for t in terms for at in [_find_term(low, t)] if at >= 0})
+        for start, term in starts:
+            # an icon word is never the subject of the LOGO (the owner, 2026-11-30): "אייקון טבעוני" is a badge and a
+            # plain "אייקון" is the logo kit's app icon (badge_icons); neither describes a generated picture
+            if icon and _is_icon_word(term):
+                continue
+            end = re.search(r'[,.;:!?]|\s-\s|\s—\s', text[start:])
+            clause = text[start:start + end.start()] if end else text[start:]
+            if end and end.group(0) == ':':
+                after = text[start + end.end():]
+                stop = re.search(r'[.;!?](\s|$)', after)
+                described = (after[:stop.start()] if stop else after).strip(' "\'')
+                if described:
+                    return described
+            clause = clause.strip(' "\'')
+            if clause:
+                return clause
     return None
 
 
@@ -182,6 +206,15 @@ def _required_ids(plan) -> set:
     """The image requirements the customer actually asked for. The default hero (DECISIONS 5) is required=False."""
     return {r.id for r in getattr(plan, 'requirements', ()) or ()
             if r.key == IMAGE_CAPABILITY and getattr(r, 'required', True)}
+
+
+def _main_ids(plan) -> set:
+    """The requirements of the page's MAIN picture: the one hero the customer asked for, whose id is the plain
+    capability id. A picture of one item (`-item-n`), a second take (`-n`) and an icon are secondary."""
+    from .a4 import ITEM_PURPOSE
+    return {r.id for r in getattr(plan, 'requirements', ()) or ()
+            if r.key == IMAGE_CAPABILITY and _kind(r.purpose) == 'hero' and r.purpose != ITEM_PURPOSE
+            and not re.search(r'-(?:item-)?\d+$', r.id)}
 
 
 def _subjects(plan) -> dict[str, str]:
@@ -343,9 +376,41 @@ def placement(repo: dict, img: GeneratedImage) -> str:
     return 'no_alt' if used else 'missing'
 
 
+_HERO_OPEN = re.compile(r'<(?:header|section|div|figure)\b[^>]*\b(?:class|id)\s*=\s*["\'][^"\']*hero[^"\']*["\'][^>]*>',
+                        re.I | re.S)
+_HERO_END = re.compile(r'</(?:section|header)\s*>|<section\b', re.I)
+_SVG_TAG = re.compile(r'<svg\b([^>]*)>(.*?)</svg\s*>', re.I | re.S)
+_SVG_DRAWING_CHARS = 600           # an inline SVG longer than this, or sized from 200px up, is a drawing, not a glyph
+_SVG_DRAWING_PX = 200
+
+
+def hero_svg_stands_in(repo: dict) -> bool:
+    """True when the page's hero block holds an inline <svg> drawing and no <img>: the code model drew a vector hero
+    where the platform's image belongs (production 2026-11-30, bld_28fdcdc4). A small glyph (a badge, an icon in the
+    hero's own text) is not a drawing: it is told apart by its size, not by its absence."""
+    for path, source in repo.items():
+        if not isinstance(source, str) or not path.lower().endswith(_SOURCES):
+            continue
+        text = _strip_comments(path, source)
+        for opening in _HERO_OPEN.finditer(text):
+            rest = text[opening.end():opening.end() + 8000]
+            end = _HERO_END.search(rest)
+            block = rest[:end.start()] if end else rest
+            if _IMG_TAG.search(block):
+                continue
+            for svg in _SVG_TAG.finditer(block):
+                sizes = [int(n) for n in re.findall(r'(?:width|height)\s*=\s*["\']?(\d{1,4})(?![\d%])', svg.group(1))]
+                box = re.search(r'viewBox\s*=\s*["\'][^"\']*?\s([\d.]+)\s+([\d.]+)["\']', svg.group(1), re.I)
+                if box:
+                    sizes += [int(float(v)) for v in box.groups()] if not sizes else []
+                if len(svg.group(0)) > _SVG_DRAWING_CHARS or any(n >= _SVG_DRAWING_PX for n in sizes):
+                    return True
+    return False
+
+
 class GeneratedImagesExecutor:
-    def __init__(self, inner, images: list[GeneratedImage]):
-        self._inner, self.images = inner, images
+    def __init__(self, inner, images: list[GeneratedImage], main: frozenset = frozenset()):
+        self._inner, self.images, self._main = inner, images, frozenset(main)
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -355,7 +420,13 @@ class GeneratedImagesExecutor:
         problems = []
         for img in self.images:
             state = placement(repository, img)
-            if state == 'missing':
+            if state == 'missing' and img.requirement_id in self._main and hero_svg_stands_in(repository):
+                # a drawn hero in place of the planned image fails the build, never a warning (2026-11-30)
+                problems.append(AcceptanceFailure(ACCEPTANCE_ID, (
+                    f'Generated image {img.index} ({img.purpose}) is not on the page: the hero holds an inline <svg> '
+                    f'drawing in its place. Remove the drawing and add a visible <img src="{img.marker}" '
+                    f'alt="{img.alt}">; an inline SVG is for badges and small icons only.')))
+            elif state == 'missing':
                 problems.append(AcceptanceFailure(ACCEPTANCE_ID, (
                     f'Generated image {img.index} ({img.purpose}) is not on the page. Add a visible <img '
                     f'src="{img.marker}" alt="{img.alt}">; do not draw a replacement.')))
@@ -368,37 +439,95 @@ class GeneratedImagesExecutor:
         return ExecutionReport(False, tuple(report.failures) + tuple(problems), report.build_log)
 
 
-def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=None) -> str:
+def _without_icon_when_logo_uploaded(engine, prompt: str, images: list) -> list:
+    """The customer's uploaded logo is the brand image (it wins over a generated icon). A generated icon is dropped from
+    the build -- the page would otherwise be asked for two brand images, and the checker would fail the one the page
+    does not show -- and the drop is loud: a warning in the log and `core.generated_icons_dropped` in the evidence."""
+    from .uploaded_assets import _BINDING
+    if not _BINDING.search(prompt or ''):
+        return images
+    icons = [i for i in images if _kind(i.purpose) == 'icon']
+    if not icons:
+        return images
+    dropped = [{'marker': i.marker, 'requirement_id': i.requirement_id, 'purpose': i.purpose, 'sha256': i.sha256,
+                'why': 'the customer uploaded a logo, which is the header brand image and wins over a generated icon'}
+               for i in icons]
+    _LOG.warning('GENERATED_ICON_DROPPED_UPLOADED_LOGO count=%s markers=%s', len(dropped), [d['marker'] for d in dropped])
+    getattr(engine, 'core', engine).generated_icons_dropped = dropped
+    return [i for i in images if i not in icons]
+
+
+def _verify_saying_retried(verify, retry_rows):
+    """image_match.verify, with what a block says about the retry: both verdicts and the retry rows in its evidence, and
+    its message naming the retry (the owner, 2026-11-30: a second mismatch is reported loudly)."""
+    def checked(vision, images, subjects):
+        try:
+            return verify(vision, images, subjects)
+        except Exception as exc:
+            from .image_retry import annotate
+            if getattr(exc, 'evidence', None) is not None:
+                annotate(exc.evidence.get('image_match') or [], retry_rows)
+                exc.evidence['image_retry'] = retry_rows
+                if any(r.get('status') == 'REGENERATED' for r in retry_rows):
+                    raise type(exc)(f'{exc} -- after one retry with the subject clarified', evidence=exc.evidence) from exc
+            raise
+    return checked
+
+
+def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=None, retrier=None) -> str:
     """Bind the plan's verified images into the build. Returns the prompt the engine builds from (unchanged when
     the plan asked for no image).
 
     Lens 11 / I-01 (Michael 2026-11-14): with a `vision` gateway, every image is first checked against the subject
     the customer asked for (image_match.verify) -- BEFORE any code is generated, so a wrong picture costs one vision
-    call, not a build. A mismatch, or a check that cannot run, raises image_match.ImageDoesNotMatch."""
+    call, not a build. A mismatch, or a check that cannot run, raises image_match.ImageDoesNotMatch.
+
+    `retrier` (image_retry.ImageRetrier; the owner, 2026-11-30): a picture the customer asked for that does not match is
+    made once more, with the subject clarified, before the check above judges the pictures; a second mismatch is the
+    check's loud failure, as before, with both verdicts in the evidence."""
     images = collect(plan=plan, evidence=evidence, store=store, prompt=prompt)
     if not images:
         return prompt
+    images = _without_icon_when_logo_uploaded(engine, prompt, images)
+    if not images:
+        return prompt
     if vision is not None:
-        from .image_match import check_optional, verify
+        from .image_match import check_optional, check_secondary, verify
         core = getattr(engine, 'core', engine)
         # A picture the customer asked for is judged as before: a mismatch, or a check that cannot run, stops the
         # build. The default hero nobody asked for (DECISIONS 5) is optional by the owner's decision, so it is never
         # a reason to fail: it is kept only if it was checked and matches, and otherwise dropped from the build.
         wanted = _required_ids(plan)
-        asked_for = [i for i in images if i.requirement_id in wanted]
+        # The owner, 2026-11-30 (bld_0e1609ea): only the MAIN picture the customer asked for stops the build. An icon, a
+        # picture of one item or a second take is secondary: checked, and left out of the page when it does not match.
+        main = _main_ids(plan)
+        retry_rows = []
+        if retrier is not None:
+            from .image_retry import annotate, first_pass
+            images, retry_rows, vision = first_pass(vision, images, wanted=wanted, subjects=_subjects(plan),
+                                                    retrier=retrier)      # the new picture stands in its slot
+            core.image_retry = retry_rows
+        asked_for = [i for i in images if i.requirement_id in wanted and i.requirement_id in main]
+        secondary = [i for i in images if i.requirement_id in wanted and i.requirement_id not in main]
         by_default = [i for i in images if i.requirement_id not in wanted]
+        if retry_rows:
+            verify = _verify_saying_retried(verify, retry_rows)
         verdicts = verify(vision, asked_for, _subjects(plan))
+        kept_secondary, secondary_verdicts = check_secondary(vision, secondary, _subjects(plan))
+        verdicts = verdicts + secondary_verdicts
         kept, optional_verdicts = check_optional(vision, by_default, _subjects(plan))
+        if retry_rows:
+            annotate(verdicts, retry_rows)
         core.image_match = verdicts + optional_verdicts
         dropped = [v for v in optional_verdicts if v['status'] == 'DROPPED']
         if dropped:
             _LOG.info('IMAGE_DROPPED_NOT_SHOWN count=%s reasons=%s', len(dropped),
                       '; '.join(str(v.get('reason'))[:80] for v in dropped))
-        images = [i for i in images if i in asked_for or i in kept]
+        images = [i for i in images if i in asked_for or i in kept or i in kept_secondary]
         if not images:
             return prompt
     core = getattr(engine, 'core', engine)
     core.repository_transform = _Transform(getattr(core, 'repository_transform', None), images)
-    core.executor = GeneratedImagesExecutor(core.executor, images)
+    core.executor = GeneratedImagesExecutor(core.executor, images, _main_ids(plan))
     core.generated_images = images
     return f'{prompt}\n\n{prompt_block(images)}'

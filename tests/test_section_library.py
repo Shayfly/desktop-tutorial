@@ -423,5 +423,158 @@ class ItemMaxima(unittest.TestCase):
         return L.page(D.CONTENT, D.build()[1])[0]
 
 
+class ASiteOfPages(unittest.TestCase):
+    """A multi-page site (the owner, 2026-12-01; section_library/site_plan.py) in a real Chromium: the owner's law-firm
+    brief as the four pages of a professional office, opened from files so that its links are followed."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from omni_prod.section_library import site_plan as SP
+        cls.contract = D.build()[1]
+        cls.plan = SP.resolve('office', copy.deepcopy(D.CONTENT))
+        cls.pages, _ = SP.site_pages(copy.deepcopy(D.CONTENT), cls.contract, cls.plan)
+        cls.dir = tempfile.TemporaryDirectory()
+        for f, html in cls.pages.items():                              # offline: the fallback font, same layout rules
+            with open(os.path.join(cls.dir.name, f), 'w', encoding='utf-8') as fh:
+                fh.write(re.sub(r'<link[^>]+fonts\.g[^>]+>', '', html))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def url(self, f):
+        return 'file://' + os.path.join(self.dir.name, f)
+
+    def playwright(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:  # pragma: no cover
+            self.skipTest('playwright is required to render the pages')
+        return sync_playwright
+
+    def test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces(self):
+        sync_playwright = self.playwright()
+        from omni_prod import visual_qa as VQ
+        audit_js = re.search(r'AUDIT = r"""(.*?)"""', VQ.SCRIPT, re.S).group(1)       # the sandbox script's own audit
+        over, found = {}, {}
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            pg = b.new_page(viewport={'width': 320, 'height': 800})
+            for f in self.pages:
+                for w in (320, 390, 768, 1440):
+                    pg.set_viewport_size({'width': w, 'height': 800})
+                    pg.goto(self.url(f))
+                    over[f'{f}/{w}'] = pg.evaluate('document.documentElement.scrollWidth - window.innerWidth')
+            for name, v in VQ.VIEWPORTS.items():
+                ctx = b.new_context(viewport={'width': v['width'], 'height': v['height']}, is_mobile=v['mobile'],
+                                    has_touch=v['mobile'], device_scale_factor=1, locale='he-IL')
+                page = ctx.new_page()
+                for f in self.pages:
+                    page.goto(self.url(f))
+                    page.wait_for_timeout(1200)                        # the production audit's settle time
+                    found[f'{f}/{name}'] = [f"{x['kind']} {x['at']} {x['detail']}" for x in page.evaluate(audit_js, v['mobile'])['findings']
+                                            if x['kind'] in VQ.DEFAULT_ENFORCED]
+                ctx.close()
+            b.close()
+        self.assertEqual({k: v for k, v in over.items() if v}, {})
+        self.assertEqual({k: v for k, v in found.items() if v}, {})
+        self.assertEqual(len(over), 16)
+
+    def test_the_menu_leads_to_every_page_and_marks_the_page_it_is_on(self):
+        sync_playwright = self.playwright()
+        seen = []
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            pg = b.new_page(viewport={'width': 1440, 'height': 900})
+            pg.goto(self.url('index.html'))
+            for page_ in self.plan['pages'][1:] + self.plan['pages'][:1]:          # every page, and back home
+                pg.click(f'header .nav a[href="{page_["file"]}"]')
+                pg.wait_for_load_state('load')
+                current = pg.eval_on_selector_all('header .nav a[aria-current="page"]', 'els => els.map(e => e.getAttribute("href"))')
+                colours = pg.evaluate("""() => { const c = e => getComputedStyle(e).color;
+                    const cur = document.querySelector('header .nav a.is-current');
+                    const other = document.querySelector('header .nav a:not(.is-current)'); return [c(cur), c(other)]; }""")
+                seen.append((pg.url.rsplit('/', 1)[-1], current, colours[0] != colours[1],
+                             pg.evaluate('document.querySelectorAll("h1").length')))
+            b.close()
+        self.assertEqual(seen, [(f, [f], True, 1) for f in ('services.html', 'about.html', 'contact.html', 'index.html')])
+
+    def test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page(self):
+        sync_playwright = self.playwright()
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            ctx = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='he-IL')
+            pg = ctx.new_page()
+            pg.goto(self.url('index.html'))
+            closed = pg.evaluate('getComputedStyle(document.querySelector("details.menu nav")).display')
+            desktop_nav = pg.evaluate('getComputedStyle(document.querySelector("header .nav")).display')
+            pg.click('details.menu summary')
+            box = pg.evaluate("""() => { const r = document.querySelector('details.menu nav').getBoundingClientRect();
+                const rows = [...document.querySelectorAll('details.menu nav a')].map(a => Math.round(a.getBoundingClientRect().height));
+                return {top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), rows,
+                        over: document.documentElement.scrollWidth - window.innerWidth}; }""")
+            marked = pg.eval_on_selector_all('details.menu nav a.is-current', 'els => els.map(e => e.getAttribute("href"))')
+            pg.click('details.menu nav a[href="contact.html"]')
+            pg.wait_for_load_state('load')
+            landed = pg.url.rsplit('/', 1)[-1]
+            b.close()
+        self.assertEqual((closed, desktop_nav), ('none', 'none'))      # a closed sheet takes no place; the phone has no menu row
+        self.assertEqual((box['width'], box['over']), (390, 0))
+        self.assertLessEqual(box['top'], 80)                           # right under the header
+        self.assertGreaterEqual(box['bottom'], 844)                    # ... to the bottom of the screen
+        self.assertEqual(len(box['rows']), 4)
+        self.assertGreaterEqual(min(box['rows']), 44)                  # every row is a full touch target
+        self.assertEqual(marked, ['index.html'])
+        self.assertEqual(landed, 'contact.html')
+
+    def test_the_whole_page_capture_returns_one_readable_sheet_per_page_of_the_site(self):
+        # visual_qa.FULL_SCRIPT, the script the sandbox runs (OMNI_REVIEW_FULL_PAGE=on), against the site's own fixed server
+        sync_playwright = self.playwright()
+        import json
+        import socket
+        import subprocess
+        import sys
+        import tempfile
+        from omni_prod import visual_qa as VQ
+        from omni_prod.sandbox_script import staged_script
+        from omni_prod.site_content import render as R
+        with sync_playwright() as p:
+            chromium = p.chromium.executable_path
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = sock.getsockname()[1]
+        files = [pg['file'] for pg in self.plan['pages']]
+        repo = {'app.py': R.app_py(files), '.omni/project.json': json.dumps({'port': port, 'start': [sys.executable, 'app.py'],
+                                                                              'health_path': '/'}),
+                **{'public/' + f: html for f, html in self.pages.items()}}
+        results = {}
+        with tempfile.TemporaryDirectory() as d:
+            for viewport, index in (('desktop', 0), ('mobile', 1), ('desktop', 4)):
+                staged, argv = staged_script(repo, 'visual_full', VQ.FULL_SCRIPT, viewport, str(index))
+                for path, text in staged.items():
+                    os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
+                    with open(os.path.join(d, path), 'w', encoding='utf-8') as fh:
+                        fh.write(text)
+                run = subprocess.run([sys.executable, *argv[1:]], cwd=d, capture_output=True, text=True, timeout=120,
+                                     env={**os.environ, 'OMNI_CHROMIUM': chromium, 'OMNI_OFFLINE_FONTS': '1'})
+                self.assertLess(len(run.stdout), 100000, 'the sandbox returns the last 100,000 characters only')
+                results[(viewport, index)] = VQ.parse_full(run.stdout) + (run.stderr[-300:],)
+        data, shot, err = results[('desktop', 0)]
+        self.assertIsNotNone(data, err)
+        self.assertEqual(data['pages'], ['/', '/services.html', '/about.html', '/contact.html'])
+        self.assertEqual((data['page'], data['error'], data['more_pages']), ('/', None, 0))
+        self.assertEqual(shot[:2], b'\xff\xd8')                        # a JPEG
+        self.assertLess(len(shot) * 4 // 3, VQ.SHOT_LIMIT)
+        self.assertEqual(data['sheet']['column_px'], 720)              # the home page fits two half-scale columns
+        self.assertFalse(data['sheet']['cut'])
+        self.assertGreater(data['sheet']['page_px'][1], 1500)          # more than the first screen: the whole page
+        data, shot, err = results[('mobile', 1)]
+        self.assertEqual((data['page'], data['sheet']['column_px'], data['sheet']['cut']), ('/services.html', 390, False), err)
+        self.assertEqual(shot[:2], b'\xff\xd8')
+        data, shot, err = results[('desktop', 4)]                      # past the site's last page: no sheet, said
+        self.assertEqual((data['page'], shot), (None, None), err)
+
+
 if __name__ == '__main__':
     unittest.main()

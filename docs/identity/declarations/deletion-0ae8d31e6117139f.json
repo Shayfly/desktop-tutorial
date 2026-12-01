@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/rtl_verify.py",
+ "deleted_sha256": "f40aa869ee5c410baee676662caddee71753ba27c8fdee8f4cdedd7bf5ed42ea",
+ "reason": "three lines are rewritten to add RTL_LATIN_TOKEN: MAX_FAILURES 16 -> 17 (one failure per code), the code tuple gains the new code, and the audit's checked-counter object gains latin_tokens; no check is removed",
+ "pr": "claude/hero-badges-rtl",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: production build bld_28fdcdc4 (the owner's ice-cream site) lost its hero and gallery to a merged image requirement, drew a vector hero, showed a reversed handle on a Hebrew page and had no binding of dietary badges to items; this change fixes each root cause"
+}

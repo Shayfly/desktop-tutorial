@@ -21,10 +21,11 @@ def configure_web_security(app,*,raw_origins:str,production:bool)->list[str]:
         # configured preview wildcard host may be framed.
         frame = preview_frame_source(os.getenv('PREVIEW_DOMAIN_TEMPLATE'))
         # img-src blob:/data: -- the workspace previews an image (and draws on a
-        # screenshot) locally before it is uploaded.
+        # screenshot) locally before it is uploaded. images.unsplash.com: the photo picker's thumbnails in the chat
+        # (2026-11-30), images only: no script, style, frame or connection to that host.
         csp = ("default-src 'self'; style-src 'self' https://fonts.googleapis.com; "
                "font-src 'self' https://fonts.gstatic.com; "
-               "img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; "
+               "img-src 'self' blob: data: https://images.unsplash.com; object-src 'none'; base-uri 'self'; "
                "frame-ancestors 'none'; form-action 'self'")
         if frame:
             csp += f"; frame-src 'self' {frame}"

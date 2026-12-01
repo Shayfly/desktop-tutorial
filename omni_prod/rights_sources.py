@@ -39,10 +39,14 @@ protected mark. The real request list of the page in a browser is a different ch
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import re
 import tokenize
+from functools import lru_cache
+from contextlib import contextmanager
+from contextvars import ContextVar
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -50,7 +54,8 @@ from urllib.parse import unquote, urlsplit
 DATA = Path(__file__).with_name('rights_sources.json')
 KINDS = ('font', 'image', 'media', 'embed')
 ENTRY_KEYS = ('kinds', 'match', 'right', 'basis', 'read_on', 'legal_review')
-MATCH_KEYS = ('hosts', 'path_prefix', 'marker_prefix', 'authored', 'own')
+MATCH_KEYS = ('hosts', 'path_prefix', 'marker_prefix', 'authored', 'own', 'approved_hotlinks')
+LIBRARY_KEYS = ('version', 'files', 'licence', 'basis', 'read_on', 'legal_review')
 _LABEL = {'font': 'a font', 'image': 'an image', 'media': 'audio or video', 'embed': 'an embedded frame'}
 MAX_ASSETS = 500                      # one file is bounded; past this the file is NOT fully read, and that blocks
 MAX_SVG_DEPTH = 2                     # an SVG data: URI inside an SVG data: URI inside ... is read this deep, no deeper
@@ -89,6 +94,11 @@ def check(data: dict) -> dict:
             raise RightsSourceError(f'source {sid!r}: match must use {MATCH_KEYS}, got {sorted(entry["match"])}')
         if entry['match'].get('path_prefix') and not entry['match'].get('hosts'):
             raise RightsSourceError(f'source {sid!r}: path_prefix narrows hosts and needs them')
+    # the libraries a built site or the platform ships (2026-11-30): each states its licence and the basis it was read on
+    for lid, lib in (data.get('libraries') or {}).items():
+        missing = [k for k in LIBRARY_KEYS if k not in lib or lib[k] in ('', [], None) and k != 'version']
+        if missing:
+            raise RightsSourceError(f'library {lid!r} lacks {missing}: a licence without its basis is not known')
     return data
 
 
@@ -554,10 +564,28 @@ def shown(ref: str) -> str:
     return ref if len(ref) <= 160 else ref[:157] + '...'
 
 
+# The exact photo addresses the customer chose in the platform's picker (omni_prod/photo_picker.py), for the build being
+# judged. A host is never enough: the butcher build hotlinked an image from images.unsplash.com that nobody chose
+# (skill_units/rights_image_source/fixtures/broken), and that stays an unknown source. Only the address the approved
+# brief names is known.
+_APPROVED_HOTLINKS: ContextVar = ContextVar('approved_hotlinks', default=frozenset())
+
+
+@contextmanager
+def approved_hotlinks(urls):
+    token = _APPROVED_HOTLINKS.set(frozenset(str(u) for u in urls or ()))
+    try:
+        yield
+    finally:
+        _APPROVED_HOTLINKS.reset(token)
+
+
 def _matches(entry: dict, kind: str, ref: str) -> bool:
     if kind not in entry['kinds']:
         return False
     match = entry['match']
+    if match.get('approved_hotlinks') and _literal_part(ref)[0] in _APPROVED_HOTLINKS.get():
+        return True
     for prefix in match.get('marker_prefix', ()):
         # exactly a placeholder the platform writes: "<prefix><number>" or the whole name -- never merely its start
         if (re.fullmatch(re.escape(prefix) + r'\d{1,3}', ref) if prefix.endswith('/') else ref == prefix):
@@ -605,12 +633,28 @@ def judge(asset: dict) -> tuple[str | None, str]:
     return None, f'no known source for {_LABEL[kind]}'
 
 
+@lru_cache(maxsize=1)
+def _vendored() -> dict:
+    """{sha256: file name} of the third-party files the section library ships byte for byte (vendor/manifest.json:
+    GSAP, Leaflet). Their licences are in this file's `libraries`; a file that differs by one byte is not in the set."""
+    manifest = json.loads((Path(__file__).parent / 'section_library' / 'vendor' / 'manifest.json').read_text(encoding='utf-8'))
+    return {e['sha256']: name for name, e in manifest['files'].items() if e.get('package')}
+
+
+def vendored_file(text: str) -> str | None:
+    """The name of the vendored library file this text is, exactly, or None. Such a file is known as a whole (its licence
+    is listed); what it carries inside it (Leaflet's 1x1 transparent GIF) is part of the library as published."""
+    return _vendored().get(hashlib.sha256((text or '').encode('utf-8')).hexdigest())
+
+
 def unknown(text: str, kinds, path: str | None = None) -> list[dict]:
     """The findings of one unit: every asset of these kinds, in this file, whose source is not known."""
     kinds = (kinds,) if isinstance(kinds, str) else tuple(kinds)
     bad = [k for k in kinds if k not in KINDS]
     if bad:
         raise ValueError(f'unknown asset kind {bad}; one of {KINDS}')
+    if vendored_file(text):
+        return []
     out = []
     for asset in inventory(text, path):
         if asset['kind'] not in kinds and not asset.get('every_kind'):
@@ -623,6 +667,10 @@ def unknown(text: str, kinds, path: str | None = None) -> list[dict]:
 
 def ledger(text: str, path: str | None = None) -> list[dict]:
     """Every asset of one file with its source (or None) -- what A7 writes into the build evidence."""
+    name = vendored_file(text)
+    if name:
+        return [{'kind': 'script', 'ref': name, 'where': 'a vendored library file', 'source': 'libraries',
+                 'note': 'shipped byte for byte; its licence is in rights_sources.json libraries'}]
     out = []
     for asset in inventory(text, path):
         source, note = judge(asset)

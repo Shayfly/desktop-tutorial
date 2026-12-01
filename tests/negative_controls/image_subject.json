@@ -101,8 +101,8 @@
         },
         {
           "file": "omni_prod/capability_planner.py",
-          "old": "count = self._picture_count(IMAGE_KEY, purpose, prompt)[\"count\"] if subject else 0",
-          "new": "count = self._picture_count(IMAGE_KEY, purpose, prompt)[\"count\"]"
+          "old": "                if subject is not None:\n",
+          "new": "                if True:\n"
         }
       ],
       "targets": ["tests/test_image_subject.py"],

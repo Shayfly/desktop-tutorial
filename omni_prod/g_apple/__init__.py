@@ -17,6 +17,16 @@ finding goes to the log and the build evidence (`g_apple`) and nothing blocks. I
 a reviewer's P0, fails the build with what is wrong and where.
 
 Without an approved brief there is no contract to lock (a raw request): the gate says NOT_RUN with that reason.
+
+A brief whose customer stated fewer than four colours has no four-colour palette on its Design line, so the gate said
+NOT_RUN for it too -- and the page of exactly the customer who said least about design was never judged (the owner's
+build "גלידה של מאיה", 2026-11-30). OMNI_APPLE_COMPLETION = off | on (default off: as it was; any other value raises).
+On, the palette is completed deterministically, with no model: on the content route the gate holds the contract the
+page was rendered with (site_content.render.render_contract already completes it); on any other route the same
+completion is made here -- the colours the customer stated keep their roles, the rest come from the business
+category's catalogue palette -- and the contract is carried to the generator like any other. The evidence says where
+the contract came from (`contract_source`). What it costs: the gate then runs on those builds as on every other build
+(four sandbox browser runs and two vision review calls, inside the build's own budget), which is why it is a flag.
 """
 from __future__ import annotations
 
@@ -29,13 +39,51 @@ from . import static as S
 
 GATE = 'APPLE'
 ACCEPTANCE_ID = 'gate-APPLE'
+COMPLETION_FLAG = 'OMNI_APPLE_COMPLETION'
+COMPLETION_MODES = ('off', 'on')
+BRIEF_MARK = '--- Approved project brief'
 _LOG = logging.getLogger(__name__)
 
 
+def completion_mode() -> str:
+    """OMNI_APPLE_COMPLETION: off | on. Any other value raises; never a silent default."""
+    import os
+    value = os.environ.get(COMPLETION_FLAG, 'off').strip().lower()
+    if value not in COMPLETION_MODES:
+        raise ValueError(f'{COMPLETION_FLAG} must be one of {COMPLETION_MODES}, not {value!r}')
+    return value
+
+
+def completed_contract(core, prompt: str) -> tuple[dict, str]:
+    """(contract, source) for an approved brief whose Design line has no four-colour palette. On the content route: the
+    contract the route locked and renders with. Otherwise the route's own completion (site_content.render.
+    render_contract) from the business category's catalogue palette: a stated colour keeps its role, a description word
+    picks the palette's declared dark or light variant, and nothing is invented. A raw request (no approved brief)
+    raises ContractError: there is nothing a customer approved to complete."""
+    from ..site_content import ROUTE
+    route = getattr(core, 'site_route', None)
+    if getattr(route, 'route', None) == ROUTE and isinstance(getattr(route, 'contract', None), dict):
+        return route.contract, f'content route: {route.contract_source}'
+    if BRIEF_MARK not in (prompt or ''):
+        raise C.ContractError('a raw request has no approved brief to complete a palette for')
+    from .. import vertical_palettes as VP
+    from ..site_content import facts as Fx
+    from ..site_content.render import render_contract
+    who = VP.identify(Fx.request_text(prompt))
+    palette, colours = VP.palette_for(who['palette_category'])
+    try:
+        contract, source = render_contract(prompt, colours, variants=VP.variants_for(palette))
+    except ValueError as exc:                    # ContractError is a ValueError; so is a colour answer with no variant
+        raise C.ContractError(f'the palette cannot be completed from the {palette} palette: {exc}') from exc
+    return contract, f'completed: {source} (palette {palette}, category {who["palette_category"]}, {who["found"]})'
+
+
 class AppleGateExecutor:
-    def __init__(self, inner, contract: dict | None, mode: str, *, gateway=None, business: str = '', not_run: str = ''):
+    def __init__(self, inner, contract: dict | None, mode: str, *, gateway=None, business: str = '', not_run: str = '',
+                 contract_source: str | None = None):
         self._inner, self.contract, self.mode = inner, contract, mode
         self.gateway, self.business, self.not_run = gateway, business, not_run
+        self.contract_source = contract_source           # None: the brief's own contract (as before the field existed)
         self.last_apple = None
 
     def __getattr__(self, item):
@@ -51,6 +99,8 @@ class AppleGateExecutor:
             _LOG.warning('APPLE_NOT_RUN mode=%s reason=%s', self.mode, self.not_run)
             return report
         result = self.check(repository)
+        if self.contract_source is not None:
+            result['contract_source'] = self.contract_source
         self.last_apple = result
         blocking = result['static'] + result['render'] + [
             {'code': f"REVIEW_{r['reviewer']}", 'where': f['selector'], 'why': f['problem']}
@@ -95,7 +145,11 @@ class AppleGateExecutor:
                 render.extend(R.findings(measured))
         shots = getattr(self._inner, 'last_shots', None)
         shots = shots if isinstance(shots, dict) else {}
-        reviews = [V.review(self.gateway, name, shots, business=self.business) for name in V.REVIEWERS]
+        # OMNI_REVIEW_FULL_PAGE=on: visual QA's whole-page pictures of every page of the site, in place of the two first screens
+        full = getattr(self._inner, 'last_full_shots', None)
+        full = full if isinstance(full, list) and full else None
+        reviews = [V.review(self.gateway, name, shots, business=self.business, **({'full': full} if full else {}))
+                   for name in V.REVIEWERS]
         not_run += [f"{r['reviewer']}: {r['reason']}" for r in reviews if r['status'] == 'NOT_RUN']
         p0 = sum(r.get('p0', 0) for r in reviews if r['status'] == 'REVIEWED')
         status = 'fail' if (static or render or p0) else ('NOT_RUN' if not_run else 'pass')
@@ -172,16 +226,27 @@ def install(engine, *, prompt: str, gateway=None) -> str:
     if mode == 'off':
         _LOG.warning('GATE_OFF gate=%s (OMNI_GATE_%s): this build is NOT checked by %s', GATE, GATE, GATE)
         return prompt
+    completion = completion_mode()               # a bad value raises before the engine is touched
+    source = None
     try:
         contract, why = C.build(prompt), ''
     except C.ContractError as exc:
         contract, why = None, f'no design contract: {exc}'
-    if contract is not None:
+        if completion == 'on':
+            try:
+                contract, source = completed_contract(core, prompt)
+                why = ''
+            except C.ContractError as second:
+                why = f'{why}; and it cannot be completed: {second}'
+            else:
+                _LOG.info('APPLE_CONTRACT_COMPLETED contract=%s source=%s brief=%s', contract['fingerprint'], source, exc)
+    if contract is not None and source is None:
         contract = _route_contract(core, contract)
     core.design_contract = contract
+    core.design_contract_source = source
     business = (prompt or '').split('--- Approved project brief')[0].strip()
     core.executor = core.apple_gate = AppleGateExecutor(core.executor, contract, mode, gateway=gateway,
-                                                         business=business, not_run=why)
+                                                         business=business, not_run=why, contract_source=source)
     carried = False
     if contract:
         for holder in (core, engine):                    # the architect the build calls (autonomous_core._build)
@@ -203,7 +268,10 @@ def report(engine) -> dict:
     modes = getattr(core, 'gate_modes', None)
     gate = getattr(core, 'apple_gate', None)
     contract = getattr(core, 'design_contract', None)
+    source = getattr(core, 'design_contract_source', None)
     return {'gate': GATE, 'mode': modes.get(GATE) if isinstance(modes, dict) else None,
             'contract': {k: contract[k] for k in ('fingerprint', 'tokens', 'contrast', 'dropped')} if isinstance(contract, dict) else None,
+            # only when the palette was completed (OMNI_APPLE_COMPLETION=on): where the contract came from
+            **({'contract_source': source} if isinstance(source, str) else {}),
             'carried': getattr(core, 'design_contract_carried', None),      # the generator got the contract as written
             'last': gate.last_apple if isinstance(gate, AppleGateExecutor) else None}

@@ -82,7 +82,10 @@ class CreativeDirector:
         # the customer's own words decide an icon: the approved brief's "Logo: a text logo ..." line is a TEXT logo,
         # not a request to generate a picture (found 2026-11-17: every approved brief asked for an icon from it)
         said = ' '.join(prompt.split('--- Approved project brief')[0].split()).lower()
-        wants_icon = any(t in said for t in _ICON_TERMS)
+        # 2026-11-30 (bld_0e1609ea): "אייקון טבעוני" is a badge, drawn as an inline SVG with its label (badge_icons); only
+        # the PRODUCT's own icon, a logo or a brand word asks the image generator for a picture
+        from .badge_icons import logo_asked
+        wants_icon = logo_asked(prompt)        # the owner: "אייקון" is the logo kit's app icon, never a generated picture
         wants_hero = any(t in low for t in _HERO_TERMS)
         if wants_icon or game:
             add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.')
@@ -94,6 +97,10 @@ class CreativeDirector:
             # the price), unless the customer placed a photo of their own or said "no pictures". Optional: a failed
             # generation never fails the build.
             add(AssetKind.IMAGE,'hero/brand visual',DEFAULT_HERO_PROMPT,False)
+        from .a4 import GALLERY_PURPOSE, gallery_asked
+        if gallery_asked(prompt):
+            # "גלריה של 6 תמונות": the gallery is its own request, its own count (a4.pictures), apart from the hero
+            add(AssetKind.IMAGE,GALLERY_PURPOSE,'Create original, varied pictures for the gallery section, each of a different subject.')
         if game:
             add(AssetKind.MODEL3D,'primary 3D environment','Create an original optimized 3D environment with LOD-ready topology.')
             add(AssetKind.TEXTURE,'PBR material set','Create original PBR texture specifications suitable for realtime rendering.')

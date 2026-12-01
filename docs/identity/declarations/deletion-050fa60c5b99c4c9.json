@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_image_per_item.py",
+ "deleted_sha256": "17b42bab88c75fad3958244e2fcd5cf1a7d6e274fce98e368b6164394c9149b9",
+ "reason": "a wrong picture of one item no longer stops the build (owner 2026-11-30: only the main picture blocks); the test now asserts the item is left out, the rest stay and the evidence says so",
+ "pr": "claude/icons-not-images",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a build of the owner's own ice-cream site (bld_0e1609ea) failed on a vegan badge that was sent to the image generator; the change draws badges as inline SVG and stops a secondary picture from failing a build"
+}

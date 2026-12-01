@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_planner_rollout.py",
+ "deleted_sha256": "52c6a881b06a965238c3f971a4b72b8ca5d8d3768ddb03aa6a8d4058b5db48b8",
+ "reason": "games-night: brief_of answers a game's own questions instead of a site's three access questions, and the three conversation loops answer them before 'you decide'; the same plans and admissions are asserted",
+ "pr": "games-night",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the owner's platformer request on 2026-11-30 became a website and his own confirmation answer looped; this makes a game request a game and states every confirmation positively"
+}
