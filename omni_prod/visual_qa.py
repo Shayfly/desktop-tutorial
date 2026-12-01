@@ -174,6 +174,181 @@ print("OMNI_VISUAL_QA " + json.dumps(out, ensure_ascii=False))
 '''
 
 
+# ---- the whole site, for the reviewers (the owner, 2026-12-01) --------------------------------------------------------------
+# The reviewers (design_review, g_apple.reviewers) judged a site by the first screen of its home page: two pictures. The
+# owner's build "גלידה של מאיה" was approved that way and was amateur below the fold and on every other page.
+# OMNI_REVIEW_FULL_PAGE = off | on (default off: as it was; any other value raises). On, after the two-viewport check
+# passed, every page of the site -- the home page and the pages its menu links, at most MAX_FULL_PAGES -- is captured WHOLE at
+# both viewports, and the reviewers get those pictures in place of the two first screens.
+#
+# One picture per page and viewport, a SHEET: the whole page, top to bottom, cut into columns that sit side by side from
+# left to right (the first column is the top of the page), so a tall page stays readable where one tall picture would be
+# shrunk to nothing by the model. A page too tall for the sheet at its smallest column is cut at the sheet's end, and the
+# evidence says so (`cut`). The sandbox returns at most 100,000 characters of output, so each sheet is its own browser
+# run: what this costs is up to 2 x MAX_FULL_PAGES sandbox browser runs a round, and more picture tokens in each review
+# call -- which is why it is a flag. Nothing is reviewed silently less: a sheet that could not be made is named in the
+# evidence, and when none could, the reviewers get the first screens and are told so, as before.
+FULL_PAGE_FLAG = 'OMNI_REVIEW_FULL_PAGE'
+FULL_PAGE_MODES = ('off', 'on')
+MAX_FULL_PAGES = 5                   # the home page and four more
+SHEET_W, SHEET_H = 1440, 1500
+SHOT_LIMIT = 70000                   # base64 characters of one picture: the sandbox returns the last 100,000 of stdout
+# column widths tried in order, per viewport: the widest at which the whole page fits the sheet
+SHEET_COLUMNS = {'desktop': (720, 480, 360), 'mobile': (390, 360, 288, 240)}
+
+
+def full_page_mode() -> str:
+    """OMNI_REVIEW_FULL_PAGE: off | on. Any other value raises; never a silent default."""
+    value = os.environ.get(FULL_PAGE_FLAG, 'off').strip().lower()
+    if value not in FULL_PAGE_MODES:
+        raise ValueError(f'{FULL_PAGE_FLAG} must be one of {FULL_PAGE_MODES}, not {value!r}')
+    return value
+
+
+# Runs inside the sandbox; argv[1] = viewport name, argv[2] = index of the page in the site's page list. Free of omni_prod imports.
+FULL_SCRIPT = r"""
+import base64, json, math, os, subprocess, sys, time, urllib.request
+VIEW = {"desktop": (1440, 900, False), "mobile": (390, 844, True)}[sys.argv[1]]
+INDEX = int(sys.argv[2])
+MAX_PAGES, SHEET_W, SHEET_H, LIMIT = %(max_pages)d, %(sheet_w)d, %(sheet_h)d, %(limit)d
+COLUMNS = %(columns)s[sys.argv[1]]
+c = json.load(open(".omni/project.json"))
+port = int(c["port"])
+env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
+srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+base = "http://127.0.0.1:%%d" %% port
+for _ in range(60):
+    try:
+        urllib.request.urlopen(base + c.get("health_path", "/"), timeout=2); break
+    except Exception:
+        time.sleep(0.5)
+LINKS = '''() => { const seen = [];
+  for (const sel of ['header nav a[href]', 'nav a[href]']) {
+    for (const a of document.querySelectorAll(sel)) { let u; try { u = new URL(a.getAttribute('href'), location.href); } catch (e) { continue; }
+      if (u.origin !== location.origin) continue; if (!seen.includes(u.pathname)) seen.push(u.pathname); }
+    if (seen.length) break; }
+  return seen; }'''
+out = {"viewport": sys.argv[1], "index": INDEX, "pages": [], "more_pages": 0, "page": None, "sheet": None, "error": None}
+shot = None
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=os.environ.get("OMNI_CHROMIUM", "/usr/bin/chromium"),
+                          args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
+    try:
+        ctx = b.new_context(viewport={"width": VIEW[0], "height": VIEW[1]}, is_mobile=VIEW[2], has_touch=VIEW[2],
+                            device_scale_factor=1, locale="he-IL")
+        page = ctx.new_page()
+        page.goto(base + "/", wait_until="load", timeout=15000)
+        page.wait_for_timeout(600)
+        home = page.evaluate("() => location.pathname")
+        paths = [home] + [x for x in page.evaluate(LINKS) if x not in (home, "/", "/index.html")]
+        out["pages"], out["more_pages"] = paths[:MAX_PAGES], max(0, len(paths) - MAX_PAGES)
+        if INDEX < len(out["pages"]):
+            path = out["pages"][INDEX]
+            if INDEX:
+                page.goto(base + path, wait_until="load", timeout=15000)
+                page.wait_for_timeout(600)
+            height = int(page.evaluate("() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)"))
+            whole = base64.b64encode(page.screenshot(type="jpeg", quality=72, full_page=True)).decode()
+            cw, cols = COLUMNS[-1], SHEET_W // COLUMNS[-1]
+            for w in COLUMNS:                       # the widest column at which the whole page fits the sheet
+                if height * w / VIEW[0] <= (SHEET_W // w) * SHEET_H:
+                    cw, cols = w, SHEET_W // w
+                    break
+            scaled = height * cw / VIEW[0]
+            used = max(1, min(cols, math.ceil(scaled / SHEET_H)))
+            sheet_h = SHEET_H if used > 1 else max(200, min(SHEET_H, math.ceil(scaled)))
+            html = ("<!doctype html><html><head><style>html,body{margin:0;background:#fff}body{display:flex}"
+                    ".c{flex:none;width:%%dpx;height:%%dpx;background-image:url(data:image/jpeg;base64,%%s);background-size:%%dpx auto;"
+                    "background-repeat:no-repeat}</style></head><body>%%s</body></html>") %% (
+                cw, sheet_h, whole, cw,
+                "".join('<div class="c" style="background-position:0 -%%dpx"></div>' %% (i * SHEET_H) for i in range(used)))
+            sheet = b.new_context(viewport={"width": cw * used, "height": sheet_h}, device_scale_factor=1).new_page()
+            sheet.set_content(html, wait_until="load")
+            sheet.wait_for_timeout(200)
+            quality = None
+            for q in (55, 40, 28, 18, 10):
+                candidate = sheet.screenshot(type="jpeg", quality=q, full_page=False)
+                if len(candidate) * 4 // 3 < LIMIT:
+                    shot, quality = base64.b64encode(candidate).decode(), q
+                    break
+            out["page"] = path
+            out["sheet"] = {"columns": used, "column_px": cw, "page_px": [VIEW[0], height], "quality": quality,
+                            "cut": scaled > cols * SHEET_H, "bytes": len(shot) * 3 // 4 if shot else 0}
+            if shot is None:
+                out["error"] = "the sheet is larger than the sandbox returns at the lowest quality"
+    except Exception as e:
+        out["error"] = ("%%s: %%s" %% (type(e).__name__, e))[:300]
+    b.close()
+srv.terminate()
+if shot:
+    print("OMNI_VISUAL_FULL_SHOT " + shot)
+print("OMNI_VISUAL_FULL " + json.dumps(out, ensure_ascii=False))
+""" % {'max_pages': MAX_FULL_PAGES, 'sheet_w': SHEET_W, 'sheet_h': SHEET_H, 'limit': SHOT_LIMIT,
+       'columns': json.dumps(SHEET_COLUMNS)}
+
+
+def parse_full(stdout: str) -> tuple[dict | None, bytes | None]:
+    report, shot = None, None
+    for line in str(stdout).splitlines():
+        if line.startswith('OMNI_VISUAL_FULL '):
+            try:
+                report = json.loads(line[len('OMNI_VISUAL_FULL '):])
+            except ValueError:
+                report = None
+        elif line.startswith('OMNI_VISUAL_FULL_SHOT '):
+            try:
+                shot = base64.b64decode(line[len('OMNI_VISUAL_FULL_SHOT '):], validate=True)
+            except (ValueError, base64.binascii.Error):
+                shot = None
+    if not (isinstance(report, dict) and isinstance(report.get('pages'), list)):
+        return None, None
+    return report, shot
+
+
+def full_page_shots(repository, run) -> tuple[list[dict], dict]:
+    """([{'page', 'viewport', 'image': jpeg bytes, 'cut'}], evidence) of every page of the site at both viewports. Bounded:
+    at most MAX_FULL_PAGES pages x 2 viewports runs. A run that fails or returns no sheet is named in the evidence's
+    `not_captured` with its reason; the pages past the bound are counted in `more_pages`. Never raises for a failed run
+    (a cancel, a deadline or a budget stop still ends the build)."""
+    from .verification_verdict import reraise_control
+    shots, sheets, missed = [], [], []
+    pages: list[str] | None = None
+    more = 0
+    for name in VIEWPORTS:
+        count = 1 if pages is None else len(pages)
+        index = 0
+        while index < min(count, MAX_FULL_PAGES):          # bounded: MAX_FULL_PAGES runs per viewport
+            try:
+                staged, argv = staged_script(repository, 'visual_full', FULL_SCRIPT, name, str(index))
+                result = run(staged, argv, f'visual-full-{name}-{index}', profile=BROWSER_PROFILE)
+                data, shot = parse_full(result.get('stdout', ''))
+                why = None if data is not None else 'no full-page report'
+            except Exception as exc:
+                reraise_control(exc)
+                data, shot, why = None, None, f'{type(exc).__name__}: {exc}'[:200]
+            if data is None:
+                missed.append({'viewport': name, 'index': index, 'reason': why})
+                index += 1
+                continue
+            if pages is None:
+                pages = [str(p) for p in data['pages']][:MAX_FULL_PAGES]
+                more = int(data.get('more_pages') or 0)
+                count = len(pages)
+            path = data.get('page')
+            if not shot or not path:
+                missed.append({'viewport': name, 'index': index, 'page': path,
+                               'reason': data.get('error') or 'no sheet was returned'})
+            else:
+                sheet = data.get('sheet') or {}
+                shots.append({'page': str(path), 'viewport': name, 'image': shot, 'cut': bool(sheet.get('cut'))})
+                sheets.append({'page': str(path), 'viewport': name, 'bytes': len(shot), **{k: sheet.get(k) for k in (
+                    'columns', 'column_px', 'page_px', 'quality', 'cut')}})
+            index += 1
+    status = 'CAPTURED' if shots and not missed else ('PARTIAL' if shots else 'NOT_RUN')
+    return shots, {'status': status, 'pages': pages or [], 'more_pages': more, 'sheets': sheets, 'not_captured': missed}
+
+
 def parse(stdout: str) -> tuple[dict | None, bytes | None]:
     report, shot = None, None
     for line in str(stdout).splitlines():
@@ -216,6 +391,7 @@ class VisualQAExecutor:
         self.screenshot_sink = None
         self.design_critic = None          # design_review.DesignCritic, installed per build (2026-11-09)
         self.last_shots = None             # {viewport: screenshot bytes} of the last check (G-APPLE's reviewers read them)
+        self.last_full_shots = None        # OMNI_REVIEW_FULL_PAGE=on: every page whole, [{'page', 'viewport', 'image', 'cut'}]
         self.last_visual: dict | None = None
         self.visual_rounds: list[dict] = []
 
@@ -275,6 +451,7 @@ class VisualQAExecutor:
             viewports[name] = entry
         enforce = enforced_rules()
         self.last_shots = dict(shots)
+        self.last_full_shots = None
         blocking = [(v, f) for v, e in viewports.items() for f in e.get('findings', []) if f['kind'] in enforce]
         if status == 'NOT_RUN' and not blocking:       # T4: a viewport that was not inspected verified nothing
             self.last_visual = {'status': 'NOT_RUN', 'mode': 'enforce' if enforce else 'shadow', 'viewports': viewports}
@@ -293,10 +470,15 @@ class VisualQAExecutor:
         self.visual_rounds.append({'status': self.last_visual['status'],
                                    'counts': {v: e.get('counts', {}) for v, e in viewports.items()}})
         if not blocking:
+            full = None
+            if full_page_mode() == 'on':
+                # the whole site for the reviewers, only on a round this check passed (every picture is a browser run)
+                full, self.last_visual['full_page'] = full_page_shots(repository, run)
+                self.last_full_shots = full
             critic = self.design_critic
             if critic is not None:
                 try:
-                    review = critic.review(spec=spec, shots=shots)
+                    review = critic.review(spec=spec, shots=shots, **({'full': full} if full else {}))
                     self.last_visual['design_review'] = review
                     polish = critic.failures(review)
                 except Exception as exc:          # the critic never decides a build by crashing
