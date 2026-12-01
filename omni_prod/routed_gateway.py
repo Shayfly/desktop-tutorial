@@ -208,7 +208,7 @@ class RoutedModelGateway:
         requested = max(int(kwargs.get('max_tokens', 4096)), plan.floor_for(task))
         have = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
         out = []
-        for name in plan.models_for(task, self.stage_calls.get(task, 0)):
+        for name in plan.models_for(task, self.stage_calls.get(task, 0), has_images=bool(kwargs.get('images'))):
             model = have.get(name)
             if model is None or not model.option.enabled:
                 raise ModelGatewayError(f'stage routing: {name} is not enabled in the catalog (task {task})')

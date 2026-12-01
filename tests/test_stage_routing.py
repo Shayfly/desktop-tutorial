@@ -7,11 +7,18 @@ task's mandatory floor, so without the plan nothing ever routes to them.
 """
 from __future__ import annotations
 
+import base64
+import io
+import json
 import os
 import unittest
+from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 from unittest import mock
+from urllib.error import HTTPError
 
+from omni_prod.design_review import DesignCritic
 from omni_prod.model_catalog import CatalogModel
 from omni_prod.model_gateway import ModelEndpoint, ModelGatewayError, ModelHTTPError
 from omni_prod.model_policy import ModelUsePolicy
@@ -124,6 +131,14 @@ class TheGate(unittest.TestCase):
         self.assertIn(FABLE, str(ctx.exception))
         self.assertIsNone(gw.stage_plan)
 
+    def test_a_model_named_only_for_images_is_required_at_bind_time(self):
+        from omni_prod.stage_routing import Stage, StagePlan
+        gw = _gw()
+        plan = StagePlan({'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=('gemini-3-8-flash',))})
+        with self.assertRaisesRegex(ModelGatewayError, 'gemini-3-8-flash'):
+            gw.bind_stage_routing(plan)
+        self.assertIsNone(gw.stage_plan)
+
 
 class TheRouting(unittest.TestCase):
     def setUp(self):
@@ -201,12 +216,153 @@ class TheRouting(unittest.TestCase):
         self.assertIn('stage routing (owner measurement) for architecture, call #1: planned model', text)
 
     def test_images_still_go_only_to_a_model_with_vision_evidence_so_opus_review_of_a_screenshot_is_refused(self):
+        from omni_prod.stage_routing import Stage, StagePlan
+        self.gw.bind_stage_routing(StagePlan({'review': Stage(first=(OPUS,), max_tokens_floor=8000)}))
         # Opus 5.5 is not in vision_models.VISION_MODELS (no probe run of it exists yet): the design review's screenshots
         # are refused loudly instead of being sent to a model nobody has shown reads them.
         with self.assertRaises(ModelGatewayError) as ctx:
             self.call('review', images=(b'\x89PNG\r\n\x1a\n' + b'0' * 8,))
         self.assertIn('no vision-capable model route', str(ctx.exception))
         self.assertEqual(_Provider.calls, [])
+
+
+class TheVisualReview(unittest.TestCase):
+    """Use the shipped catalog, reservation binding and model gateways through the provider HTTP boundary."""
+
+    @classmethod
+    def setUpClass(cls):
+        from PIL import Image
+        from omni_prod.model_catalog import parse_model_catalog
+
+        catalog = Path(__file__).resolve().parents[1] / 'infra/worker-host/model-catalog.json'
+        cls.catalog = parse_model_catalog(catalog.read_text(encoding='utf-8'), {
+            'ANTHROPIC_API_KEY': 'test-anthropic', 'GEMINI_API_KEY': 'test-gemini',
+        })
+        cls.sheets = []
+        for page, viewport, colour in (('/', 'desktop', 'red'), ('/menu.html', 'desktop', 'blue'),
+                                       ('/', 'mobile', 'green'), ('/menu.html', 'mobile', 'purple')):
+            with io.BytesIO() as image:
+                Image.new('RGB', (16, 16), colour).save(image, format='JPEG')
+                cls.sheets.append({'page': page, 'viewport': viewport, 'image': image.getvalue()})
+
+    def setUp(self):
+        self.calls = []
+        self.reject_sonnet = False
+        self.enterContext(mock.patch.dict(os.environ, {'OMNI_STAGE_ROUTING': 'owner', 'OMNI_MODEL_ONLY': '',
+                                                      'OMNI_FOUNDER_NO_BUILD_LIMIT': '1',
+                                                      'OMNI_FOUNDER_ACCOUNT_IDS': f'{OWNER},usr_partner'}))
+        self.enterContext(mock.patch('omni_prod.model_gateway.request.urlopen', side_effect=self.provider_response))
+
+    def provider_response(self, req, timeout):
+        body = json.loads(req.data)
+        self.calls.append((req.full_url, body))
+        if self.reject_sonnet and body['model'] == 'claude-sonnet-5-5':
+            raise HTTPError(req.full_url, 400, 'image review rejected', {}, io.BytesIO(b'image review rejected'))
+        verdict = json.dumps({'score': 82, 'summary': 'Clear navigation', 'findings': []})
+        usage = {'input_tokens': 6500, 'output_tokens': 100}
+        if req.full_url.endswith('/messages'):
+            response = {'content': [{'type': 'text', 'text': verdict}], 'stop_reason': 'end_turn'}
+        else:
+            response = {'choices': [{'message': {'content': verdict}, 'finish_reason': 'stop'}]}
+        return io.BytesIO(json.dumps({'model': body['model'], 'usage': usage, **response}).encode())
+
+    def gateway(self, *, account=OWNER, budget='5', catalog=None, policy=None):
+        from omni_prod.worker_tasks import bind_model_budget_to_reservation
+        policy = policy or ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True,
+                                         external_budget_usd=Decimal('50'), max_external_calls_per_build=100)
+        gateway = RoutedModelGateway(ranked=self.catalog if catalog is None else catalog, policy=policy,
+                                     transient_retries=0)
+        request = _request(account)
+        request['economics_quote']['components']['llm_maximum_usd'] = budget
+        return gateway, bind_model_budget_to_reservation(gateway, request)
+
+    def review(self, gateway):
+        return DesignCritic(gateway, request_text='Make the menu easy to find').review(
+            spec=None, shots={'desktop': self.sheets[0]['image']}, full=self.sheets)
+
+    def test_full_page_owner_review_reaches_sonnet_and_records_the_pages_and_cost(self):
+        gateway, binding = self.gateway()
+        result = self.review(gateway)
+        self.assertEqual(result['status'], 'REVIEWED', result)
+        self.assertEqual((result['model'], result['score']), ('claude-sonnet-5-5', 82))
+        self.assertEqual(result['saw'], {'pictures': 'whole pages', 'pages': ['/', '/menu.html'],
+                                         'images': 4, 'not_shown': []})
+
+        [(url, body)] = self.calls
+        self.assertEqual(url, 'https://api.anthropic.com/v1/messages')
+        self.assertEqual((body['model'], body['max_tokens']), ('claude-sonnet-5-5', 8000))
+        self.assertIn('pictures of every page of the site', body['system'])
+        *images, instruction = body['messages'][0]['content']
+        self.assertEqual([(block['type'], block['source']['media_type']) for block in images],
+                         [('image', 'image/jpeg')] * 4)
+        self.assertEqual([base64.b64decode(block['source']['data']) for block in images],
+                         [self.sheets[i]['image'] for i in (0, 2, 1, 3)])
+        self.assertEqual(json.loads(instruction['text'])['screenshots'],
+                         [{'page': page, 'viewport': viewport}
+                          for page in ('/', '/menu.html') for viewport in ('desktop', 'mobile')])
+
+        review_plan = binding['stage_routing']['stages']['review']
+        self.assertEqual((review_plan['models'], review_plan['image_models']), ([OPUS], [SONNET]))
+        [attempt] = gateway.recorder.records
+        self.assertEqual((attempt.task_type, attempt.provider, attempt.outcome), ('review', SONNET, 'ok'))
+        self.assertEqual([candidate['name'] for candidate in attempt.candidate_set], [SONNET])
+        self.assertIn('vision call (4 image(s))', attempt.selection_reason)
+        self.assertGreater(attempt.authorized_cost_usd, Decimal('0.104'))  # four image allowances and 8,000 output
+        self.assertEqual(attempt.metered_cost_usd, Decimal('0.014'))
+        self.assertEqual((gateway.state.external_calls, gateway.state.external_spend_usd), (1, Decimal('0.014')))
+
+    def test_owner_text_review_still_reaches_opus(self):
+        gateway, _ = self.gateway()
+        gateway.complete_json(system='Review this code', user='Review input', task='review', images=())
+        [(_, body)] = self.calls
+        self.assertEqual((body['model'], body['messages'][0]['content']), ('claude-opus-5-5', 'Review input'))
+        self.assertEqual(gateway.recorder.records[0].task_type, 'review')
+
+    def test_non_owner_visual_review_uses_the_normal_catalog_ranking(self):
+        gateway, binding = self.gateway(account='usr_partner')
+        self.assertNotIn('stage_routing', binding)
+        result = self.review(gateway)
+        self.assertEqual((result['status'], result['model']), ('REVIEWED', 'gemini-3.8-flash'))
+        self.assertEqual([body['model'] for _, body in self.calls], ['gemini-3.8-flash'])
+
+    def test_an_unverified_model_behind_the_image_route_is_refused_before_contact(self):
+        catalog = tuple(replace(row, endpoint=replace(row.endpoint, model='claude-opus-5-5'))
+                        if row.endpoint and row.endpoint.name == SONNET else row for row in self.catalog)
+        gateway, _ = self.gateway(catalog=catalog)
+        self.assert_review_not_run(self.review(gateway), 'no vision-capable model route')
+        [event] = gateway.events
+        self.assertEqual((event.provider, event.model, event.ok), (SONNET, 'claude-opus-5-5', False))
+        self.assertIn('not contacted: no evidence', event.error)
+        self.assert_no_provider_contact(gateway)
+
+    def test_a_small_reservation_refuses_the_visual_review_before_contact(self):
+        gateway, _ = self.gateway(budget='0.01')
+        self.assert_review_not_run(self.review(gateway), 'external model budget exceeded')
+        self.assert_no_provider_contact(gateway)
+
+    def test_external_calls_disabled_by_policy_refuse_the_visual_review_before_contact(self):
+        gateway, _ = self.gateway(policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=False))
+        self.assert_review_not_run(self.review(gateway), 'external model call blocked by policy')
+        self.assert_no_provider_contact(gateway)
+
+    def test_a_provider_error_does_not_send_owner_screenshots_to_a_normal_route(self):
+        gateway, _ = self.gateway()
+        self.reject_sonnet = True
+        self.assert_review_not_run(self.review(gateway), 'HTTP 400')
+        self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5'])
+        [attempt] = gateway.recorder.records
+        self.assertEqual((attempt.task_type, attempt.outcome, attempt.metered_cost_usd), ('review', 'error', Decimal('0')))
+
+    def assert_review_not_run(self, result, reason):
+        self.assertEqual(result['status'], 'NOT_RUN', result)
+        self.assertIn(reason, result['reason'])
+        for key in ('model', 'saw', 'score'):
+            self.assertNotIn(key, result)
+
+    def assert_no_provider_contact(self, gateway):
+        self.assertEqual(self.calls, [])
+        self.assertEqual(gateway.recorder.records, [])
+        self.assertEqual((gateway.state.external_calls, gateway.state.external_spend_usd), (0, Decimal('0')))
 
 
 class TheStage(unittest.TestCase):

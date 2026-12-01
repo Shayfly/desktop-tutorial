@@ -11,7 +11,8 @@ The plan is code, not configuration: a reviewed constant, read the same way by e
 
   architecture  claude-fable-5-2   art direction: the structure, palette and section order of the spec (one call)
   codegen       claude-opus-5-5    the site code
-  review        claude-opus-5-5    the QA and the visual (design) review
+  review        claude-opus-5-5    text QA review
+                claude-sonnet-5-5  review with images (vision probe evidence in vision_models)
   repair        claude-sonnet-5-5  the first repair call; claude-opus-5-5 from the second repair call on (a second repair
                                    call exists only because the first one did not make the checks pass)
 
@@ -22,8 +23,8 @@ Rules the plan keeps:
   * The catalog's quality floors are bypassed for the named models only, because Opus and Fable are enrolled with a
     placeholder quality (they are UNMEASURED). They stay below every task's mandatory floor, so without this plan nothing
     ever routes to them. The budget, the call limit, the circuit breaker and the vision filter still apply.
-  * The reviewer is not independent of the author on this plan (Opus writes and Opus reviews). That is the owner's choice
-    for the measurement and is written into the evidence (`independence_waived`).
+  * Opus writes the code and does the text review. The plan records the owner's waiver of reviewer independence
+    in the evidence (`independence_waived`).
   * A thinking model spends its output allowance on thinking first; each stage therefore has an output floor
     (`max_tokens_floor`), capped by the model's own maximum, so the visible answer is not starved.
 """
@@ -45,6 +46,7 @@ class Stage:
     max_tokens_floor: int
     after: tuple[str, ...] = ()                  # the order from call number `escalate_after` + 1 on (empty = same as first)
     escalate_after: int = 0
+    image_models: tuple[str, ...] = ()           # when set, use this order for calls with images
 
     def __post_init__(self):
         if not self.first or self.max_tokens_floor < 1 or self.escalate_after < 0:
@@ -56,13 +58,13 @@ class Stage:
         return self.after if self.after and calls_before >= self.escalate_after else self.first
 
     def all_models(self) -> tuple[str, ...]:
-        return tuple(dict.fromkeys(self.first + self.after))
+        return tuple(dict.fromkeys(self.first + self.after + self.image_models))
 
 
 MEASUREMENT_PLAN: dict[str, Stage] = {
     'architecture': Stage(first=(FABLE,), max_tokens_floor=16000),
     'codegen': Stage(first=(OPUS,), max_tokens_floor=32000),
-    'review': Stage(first=(OPUS,), max_tokens_floor=8000),
+    'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=(SONNET,)),
     'repair': Stage(first=(SONNET, OPUS), after=(OPUS, SONNET), escalate_after=1, max_tokens_floor=8000),
 }
 
@@ -75,8 +77,11 @@ class StagePlan:
     def covers(self, task: str | None) -> bool:
         return (task or 'general') in self.stages
 
-    def models_for(self, task: str, calls_before: int) -> tuple[str, ...]:
-        return self.stages[task].models(calls_before)
+    def models_for(self, task: str, calls_before: int, *, has_images: bool = False) -> tuple[str, ...]:
+        stage = self.stages[task]
+        if has_images and stage.image_models:
+            return stage.image_models
+        return stage.models(calls_before)
 
     def floor_for(self, task: str) -> int:
         return self.stages[task].max_tokens_floor
@@ -87,7 +92,9 @@ class StagePlan:
     def evidence(self) -> dict:
         return {'plan': self.name, 'independence_waived': True,
                 'stages': {t: {'models': list(s.first), 'then': list(s.after), 'after_calls': s.escalate_after,
-                               'max_tokens_floor': s.max_tokens_floor} for t, s in self.stages.items()}}
+                               'max_tokens_floor': s.max_tokens_floor,
+                               **({'image_models': list(s.image_models)} if s.image_models else {})}
+                           for t, s in self.stages.items()}}
 
 
 def stage_routing_mode() -> str:
