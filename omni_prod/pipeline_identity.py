@@ -135,8 +135,29 @@ class _Strip(ast.NodeTransformer):
         return node
 
 
+_STRIPPED: dict[str, tuple[str, frozenset, frozenset, dict]] = {}   # source text -> result; a pure function of it
+_STRIPPED_MAX = 4096
+
+
 def stripped(source: str, stats: dict | None = None) -> tuple[str, set[str], set[str]]:
-    """(AST dump with flag additions removed, flag-only names, names still referenced after stripping)."""
+    """(AST dump with flag additions removed, flag-only names, names still referenced after stripping).
+
+    The result depends on the source text alone, so it is kept per text: a run that computes the manifest many times
+    (the identity tests mutate one file and recompute the whole closure) parses each unchanged file once. The cache is
+    keyed by the full text, so a changed byte is always parsed again; it is bounded and cleared when full."""
+    hit = _STRIPPED.get(source)
+    if hit is None:
+        st: dict = {}
+        dump, only, used = _stripped(source, st)
+        if len(_STRIPPED) >= _STRIPPED_MAX:
+            _STRIPPED.clear()
+        hit = _STRIPPED[source] = (dump, frozenset(only), frozenset(used), st)
+    if stats is not None:
+        stats.update(hit[3])
+    return hit[0], set(hit[1]), set(hit[2])
+
+
+def _stripped(source: str, stats: dict) -> tuple[str, set[str], set[str]]:
     tree = ast.parse(source)
     flag_only = _flag_only(tree)
     strip = _Strip(flag_only)
