@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/discovery.py",
+ "deleted_sha256": "465019900196316a2cf711a7d2f9766d2cfc0ea26741afb731dcda7b2e5b9284",
+ "reason": "The text-logo line of the approved brief is now written only when no generated logo kit is chosen: the one 'if v.get(logo) == text' line gains the kit test; the line it writes is unchanged.",
+ "pr": "claude/wire-logo-photos (no PR yet; bundled)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It wires the logo options and the Unsplash photo picker, which the owner approved in chat on 2026-11-30, into the chat and the built site; the declared lines are rewritten to carry that wiring and nothing else changes in them."
+}

@@ -64,6 +64,9 @@ a:active { opacity: 0.8; }
 .brand--logo { flex-direction: row; align-items: center; gap: var(--space-8); }
 .brand--logo .brand-text { display: flex; flex-direction: column; min-width: 0; font-size: inherit; color: inherit; }
 .brand-logo { height: 2.5rem; width: auto; max-width: 8rem; object-fit: contain; flex: none; }
+.brand:not(.brand--logo):has(.brand-logo) { flex-direction: row; align-items: center; }
+.brand:not(.brand--logo) .brand-logo { order: -1; height: 3rem; width: auto; max-width: 14rem; object-fit: contain; }
+.brand:not(.brand--logo):has(.brand-logo) b, .brand:not(.brand--logo):has(.brand-logo) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .nav { display: flex; align-items: center; gap: var(--space-32); }
 .nav a { color: var(--color-text); text-decoration: none; font-size: var(--text-16); padding-block: var(--space-8); white-space: nowrap;
   background: linear-gradient(currentColor, currentColor) no-repeat 100% 100% / 0 2px;

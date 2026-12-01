@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_content_render.py",
+ "deleted_sha256": "026bc78cb683fd6e7c6b53ab06ebbd2f2494f4c655736b85bace7153041006bc",
+ "reason": "The fixed tests of a built site gain one test (the assets/ files are served and nothing else), so the count the repository run asserts is 7, not 6: the assertion is as strict as before, on the new number.",
+ "pr": "claude/wire-logo-photos (no PR yet; bundled)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. The library route's fixed server now serves the files the build carries under assets/ (the logo kit, and the photos the route could not serve before); the declared lines are the server's 404 branch and its docstring, rewritten to say and do that."
+}

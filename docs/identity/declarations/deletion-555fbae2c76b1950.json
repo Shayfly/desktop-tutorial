@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "d57ef308e8ace8561e437dc43cce53350d9362b610236433139ae6e2fed09e53",
+ "reason": "The reset of the conversation's state when the project changes also forgets the photo and logo cards' state: the same line with S.pick = null in front of it; nothing else in it changes.",
+ "pr": "claude/wire-logo-photos (no PR yet; bundled)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It puts the Unsplash photo picker and the logo options, which the owner approved in chat on 2026-11-30, into the chat; the declared line is the project-change reset, rewritten with one more statement and nothing else removed."
+}
