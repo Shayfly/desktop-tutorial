@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m5_llm_usage_evidence.py",
+ "deleted_sha256": "65a81dcf5ba26a65eae8f39aa6ecf3400286d2492785725729fd27e39d71ab81",
+ "reason": "one expected value corrected from (10, 2, 7) to (17, 2, 7): Anthropic counts a cache read outside input_tokens, so the prompt is 10 + 7 tokens; the old value pinned the under-count. The test is stricter now (it also asserts cache_priced)",
+ "pr": "branch claude/agents-upgrade (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the repair loop's prompt can be cached (the largest cost line of the builds, 0 cached tokens in 14 days of production) and a cached prompt is metered at what the provider bills instead of its uncached part only"
+}
