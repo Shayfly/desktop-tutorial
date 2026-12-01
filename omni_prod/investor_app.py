@@ -4499,14 +4499,14 @@ def v28_provider_status(request: Request) -> dict:
 @app.get('/api/v28/owner/alerts')
 def v28_owner_alerts(request: Request) -> dict:
     """The owner's banner (omni_prod/credit_alert.py): providers that are out of credit now, and the early warning from the
-    recorded Anthropic spend against the balance the owner entered. Any other account gets an empty list and nothing else."""
+    recorded Anthropic spend against the balance the owner entered. The founder account only, as the cost report: any other
+    signed-in account gets 403 before anything is read, no session gets 401."""
     try:
         account = _v28.account(_v28_bearer(request))
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
-    from .pricing import owner_account
-    if not owner_account(account.id):
-        return {'alerts': []}
+    if not _founder(account.id):
+        raise HTTPException(403, 'These alerts are for the owner account only.')
     if _v28_pool is None:
         raise HTTPException(503, detail={'error': 'durable_backend_required'})
     from .credit_alert import active_alerts

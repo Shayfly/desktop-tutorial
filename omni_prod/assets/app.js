@@ -1269,9 +1269,11 @@ function renderBanner() {
   if (show) b.innerHTML = t('backendMissing'); // static copy from T, no user data
 }
 /* The owner's alert (omni_prod/credit_alert.py, 2026-12-01): a provider that is out of credit, or about to be. The server answers
-   an empty list to every other account, so this draws nothing for a customer. The text is the server's, set as text. */
+   a 403 to every other account, so only the owner's account asks (is_founder, as for the technical blocks). The text is the
+   server's, set as text. */
 async function loadOwnerAlerts() {
   const box = $('ownerAlertBanner');
+  if (!ownerView()) { box.hidden = true; return; }
   try {
     const d = await api('/api/v28/owner/alerts');
     const lines = (d.alerts || []).map(a => (a.message && (a.message[S.lang] || a.message.en)) || '').filter(Boolean);

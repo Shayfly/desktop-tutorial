@@ -114,18 +114,21 @@ class TheCreditAlert(unittest.TestCase):
         self.assertIn("kind = 'provider_call'", seen['sql'])
         self.assertEqual(seen['params'], ('anthropic-%', as_of))
 
-    def test_only_the_owner_account_is_shown_the_alerts_and_a_customer_gets_an_empty_list(self):
+    def test_only_the_owner_account_is_shown_the_alerts_and_a_customer_gets_403_before_anything_is_read(self):
         from omni_prod import investor_app
         request = mock.MagicMock()
         fake = mock.MagicMock()
-        for account, expected in ((OWNER, [{'kind': 'credit_low'}]), ('usr_customer', [])):
-            fake.account.return_value = SimpleNamespace(id=account)
-            with mock.patch.object(investor_app, '_v28', fake), mock.patch.object(investor_app, '_v28_bearer', return_value='t'), \
-                    mock.patch.object(investor_app, '_v28_pool', object()), \
-                    mock.patch('omni_prod.credit_alert.active_alerts', return_value=[{'kind': 'credit_low'}]) as active:
-                out = investor_app.v28_owner_alerts(request)
-            self.assertEqual(out, {'alerts': expected}, account)
-            self.assertEqual(active.called, account == OWNER)
+        fake.account.return_value = SimpleNamespace(id=OWNER)
+        with mock.patch.object(investor_app, '_v28', fake), mock.patch.object(investor_app, '_v28_bearer', return_value='t'), \
+                mock.patch.object(investor_app, '_v28_pool', object()), \
+                mock.patch('omni_prod.credit_alert.active_alerts', return_value=[{'kind': 'credit_low'}]) as active:
+            self.assertEqual(investor_app.v28_owner_alerts(request), {'alerts': [{'kind': 'credit_low'}]})
+            self.assertEqual(active.call_count, 1)
+            fake.account.return_value = SimpleNamespace(id='usr_customer')
+            with self.assertRaises(investor_app.HTTPException) as ctx:
+                investor_app.v28_owner_alerts(request)
+            self.assertEqual(ctx.exception.status_code, 403)
+            self.assertEqual(active.call_count, 1)             # the customer's request read nothing
 
     def test_the_owner_alert_needs_a_sign_in_and_a_database(self):
         from omni_prod import investor_app
@@ -149,6 +152,7 @@ class TheCreditAlert(unittest.TestCase):
         self.assertIn("api('/api/v28/owner/alerts')", js)
         body = js[js.index('async function loadOwnerAlerts()'):js.index('async function loadStatus()')]
         self.assertNotIn('innerHTML', body)
+        self.assertIn('if (!ownerView())', body)                 # a customer's page never asks
         self.assertIn('loadOwnerAlerts();', js[js.index('async function enterWorkspace()'):js.index('/* ---------- projects')])
 
 
