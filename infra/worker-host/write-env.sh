@@ -121,6 +121,16 @@ grep -q '^OMNI_BUILD_INCIDENTS=.' .env || echo "OMNI_BUILD_INCIDENTS=record" >> 
 # code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART is deliberately
 # not written: unset = deterministic art, no model, no spend (provider art is a separate decision).
 grep -q '^OMNI_OUTPUT_GAME=.' .env || echo "OMNI_OUTPUT_GAME=owner" >> .env
+# The owner 2026-12-01 turned the upgrades on. A value from WORKER_ENV or a secret wins, and any of them goes back to its old
+# behaviour with `off` in WORKER_ENV_OVERRIDES and a redeploy; the code default of each is off (an unknown value raises).
+#   OMNI_SITE_PAGES        a site of pages, but only for a request that asks for a catalogue or several pages (site_plans.json)
+#   OMNI_REVIEW_FULL_PAGE  the reviewers get every page of the site whole
+#   OMNI_APPLE_COMPLETION  G-APPLE completes a palette of under four colours and runs
+#   OMNI_PROMPT_CACHE      prompt cache for the repair loop (native Anthropic requests)
+#   OMNI_STAGE_ROUTING     owner = the owner's account builds with a model per stage (Fable, Opus, Sonnet); nobody else
+for upgrade in OMNI_SITE_PAGES=on OMNI_REVIEW_FULL_PAGE=on OMNI_APPLE_COMPLETION=on OMNI_PROMPT_CACHE=on OMNI_STAGE_ROUTING=owner; do
+  grep -q "^${upgrade%%=*}=." .env || echo "$upgrade" >> .env
+done
 # CEO 2026-11-09: a lower value pasted earlier into WORKER_ENV (40) must not keep stopping builds; raise it to the
 # floor and say so. OMNI_EXTERNAL_CALLS_FLOOR=0 keeps whatever WORKER_ENV says.
 floor="${OMNI_EXTERNAL_CALLS_FLOOR:-150}"
