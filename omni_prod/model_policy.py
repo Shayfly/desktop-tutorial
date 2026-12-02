@@ -26,6 +26,9 @@ class ModelUsePolicy:
 class ModelUseState:
     external_spend_usd: Decimal = Decimal('0')
     external_calls: int = 0
+    # of external_calls, the ones that continue a cut answer (owner 2026-11-29): accounted and priced like any call, but
+    # part of their original call for the call LIMIT -- a build never stops because a model's answer was long.
+    continuation_calls: int = 0
 
 class ModelPolicyViolation(RuntimeError):
     pass
@@ -43,16 +46,19 @@ def external_spend_enabled(env=None) -> bool:
 SPEND_DISABLED = ('external spend disabled on this host (OMNI_ZERO_COST_MODE=1 or OMNI_ALLOW_EXTERNAL_FALLBACK!=1)')
 
 def authorize_model_call(*, endpoint: ModelEndpoint, policy: ModelUsePolicy,
-                         state: ModelUseState, estimated_cost_usd: Decimal = Decimal('0')) -> None:
+                         state: ModelUseState, estimated_cost_usd: Decimal = Decimal('0'), continuation: bool = False) -> None:
     if estimated_cost_usd < 0:
         raise ValueError('estimated cost cannot be negative')
     if not endpoint.external:
         return
     if policy.zero_cost_mode or not policy.allow_external_fallback:
         raise ModelPolicyViolation('external model call blocked by policy')
-    if state.external_calls + 1 > policy.max_external_calls_per_build:
-        raise ModelPolicyViolation('external call limit exceeded')
+    if not continuation and state.external_calls - state.continuation_calls + 1 > policy.max_external_calls_per_build:
+        raise ModelPolicyViolation(f'external call limit exceeded (cap: OMNI_EXTERNAL_CALLS_PER_BUILD={policy.max_external_calls_per_build}, calls so far {state.external_calls})')
     if state.external_spend_usd + estimated_cost_usd > policy.external_budget_usd:
-        raise ModelPolicyViolation('external model budget exceeded')
+        raise ModelPolicyViolation(f'external model budget exceeded (cap: the build budget ${policy.external_budget_usd}, '
+                                   f'spent or reserved so far ${state.external_spend_usd}, this call needs up to ${estimated_cost_usd})')
     state.external_calls += 1
+    if continuation:
+        state.continuation_calls += 1
     state.external_spend_usd += estimated_cost_usd

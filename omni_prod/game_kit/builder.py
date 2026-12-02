@@ -22,6 +22,7 @@ import os
 import re
 
 from ..autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
+from ..output_continuation import CUSTOMER_TEXT_CHARS
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import art as ART
@@ -126,9 +127,9 @@ class GameArchitect:
         self.state.request = prompt.strip()
         title = ' '.join(prompt.split())[:60]
         return ProductSpec.from_dict({
-            'title': title, 'summary': prompt.strip()[:1500], 'stack': ['html', 'canvas', 'javascript'],
+            'title': title, 'summary': prompt.strip()[:CUSTOMER_TEXT_CHARS], 'stack': ['html', 'canvas', 'javascript'],
             'requirements': [
-                {'id': 'R1', 'text': 'A 2D game the customer plays in the browser: ' + prompt.strip()[:400], 'kind': 'functional'},
+                {'id': 'R1', 'text': 'A 2D game the customer plays in the browser: ' + prompt.strip()[:CUSTOMER_TEXT_CHARS], 'kind': 'functional'},
                 {'id': 'R2', 'text': 'It is playable on a phone with on-screen buttons and on a computer with the keyboard', 'kind': 'quality'}],
             'acceptance': [
                 {'id': 'A1', 'requirement_id': 'R1', 'text': 'game_probe plays it: it starts, answers input, scores and ends with its end screen'},
