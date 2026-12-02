@@ -40,6 +40,7 @@
     "tests/test_site_pages_route.py"
    ],
    "expect_failed": [
+    "test_asking_for_one_page_beats_a_catalogue_word",
     "test_on_and_off_render_the_same_home_page_for_a_site_of_one_page",
     "test_the_customers_words_for_one_page_keep_one_page"
    ]
