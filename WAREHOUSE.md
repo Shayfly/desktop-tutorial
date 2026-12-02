@@ -705,3 +705,18 @@
 4. **נבדק בחי:** האינטגרציה של Neon–Vercel משתמשת בענף קיים עם אותו שם, או יוצרת אחר (תחרות). **עוד לא נבדק.**
 
 **מוטציות:** NC1–NC6 ב-`tests/negative_controls/preview_schema_only.json`.
+
+### 137 / 153 — שכבת ספקי מדיה (שיר, וידאו) בלי ספק
+**ההוראה:** שי, 2026-11-29 בערך 14:10Z, בצ'אט: "מאשר לפי ההמלצות שלך". ההמלצה: לבנות **רק** ממשק שלא תלוי בספק. **אין ספק, אין רשת, אין הוצאה.** בחירת ספק, חיבור, ושיר או סרטון אמיתיים נשארים במחסן (137) עד החלטה נפרדת של הבעלים.
+
+**מה:** `omni_prod/intelligence/media_providers.py`. החוזה הוא `CapabilityProvider` הקיים, והרישום הוא `ProviderRegistry` הקיים (חוק 9). נוספו: מיפוי סוג מדיה ליכולת (`song` ל-`media.music.generate`, `video` ל-`media.video.generate`), דגל לכל סוג (`OMNI_MEDIA_PROVIDER_SONG`, `OMNI_MEDIA_PROVIDER_VIDEO`), ושגיאה קולנית `MediaProviderNotConfigured` כשאין ספק. `PRODUCTION_PROVIDERS` ריק. שני הפערים מופיעים ב-`PROVIDER_MATRIX.json` (נוצר ב-`python -m omni_prod.intelligence.matrix --write`), וה-validator של המטריצה דורש רשומת inventory לכל ספק שיתווסף לרשימה.
+
+**תנאי קבלה:**
+1. בלי דגל, או עם דגל ריק, `resolve` זורק `MediaProviderNotConfigured` לשני הסוגים. אין תחליף ואין דילוג שקט.
+2. סוג לא מוכר, שם לא רשום, או ספק בלי היכולת: שגיאה.
+3. החלפת ספק היא שינוי דגל אחד, בלי שינוי בקוד הקורא.
+4. דאבל בדיקה (`test_double`) לא נרשם ולא נבחר מחוץ לבדיקות, וספק שאינו ב-`PRODUCTION_PROVIDERS` לא נרשם בייצור.
+5. בדיקת AST על `omni_prod/` נכשלת אם הדאבל, `test_double = True`, `allow_test_doubles=True` או import מ-`tests` מופיעים שם (חוק 1).
+6. חוזה משותף (`assert_media_contract`) שכל ספק אמיתי יעבור בבחירתו: יכולת, הצעת מחיר, `submit` אידמפוטנטי, `poll`, `collect`. **עוד לא רץ על ספק אמיתי: אין כזה.**
+
+**מוטציות:** NC1–NC7 ב-`tests/negative_controls/media_provider_layer.json`.
