@@ -91,6 +91,9 @@ def check(data: dict, order_keys, palettes) -> None:
     unknown = sorted({v for v in data['palettes'].values() if v not in data['kinds']})
     if missing or stray or unknown:
         raise SitePlanError(f'palettes without a site kind: {missing}; not in the library: {stray}; unknown kinds: {unknown}')
+    words = data.get('multi_page_words')
+    if not isinstance(words, list) or not words or any(not isinstance(w, str) or not w.strip() for w in words):
+        raise SitePlanError('site_plans.json needs multi_page_words: the words that ask for a catalogue or several pages')
     if not isinstance(data.get('min_inner_pages'), int) or data['min_inner_pages'] < 1 or not data.get('home_label'):
         raise SitePlanError('site_plans.json needs min_inner_pages (1 or more) and home_label')
 
@@ -112,6 +115,21 @@ def kind_for(palette: str, text: str | None = None, *, outline: bool = False) ->
     if hit:
         return LANDING, f'the customer asked for one page ("{hit}")'
     return DATA['palettes'][palette], f'the site kind of palette {palette}'
+
+
+def asks_for_pages(text: str | None) -> str | None:
+    """The customer's own words that ask for a catalogue or several pages (site_plans.json `multi_page_words`), or None."""
+    t = (text or '').lower()
+    return next((w for w in DATA['multi_page_words'] if w.lower() in t), None)
+
+
+def kind_for_request(palette: str, text: str | None = None, *, outline: bool = False) -> tuple[str, str]:
+    """kind_for for the route (the owner, 2026-12-01: pages "only when the request warrants it"): the same answer, except
+    that a request which asks for neither a catalogue nor several pages gets the one page, as a simple site always did."""
+    kind, why = kind_for(palette, text, outline=outline)
+    if kind != LANDING and asks_for_pages(text) is None:
+        return LANDING, 'the request asks for neither a catalogue nor several pages: a simple site is one page'
+    return kind, why
 
 
 def resolve(kind: str, content: dict) -> dict | None:

@@ -172,19 +172,20 @@
   },
   {
    "id": "NC10",
-   "what": "a ledger is invented where none is wired: the paid sketches would be unrecorded",
+   "what": "the ledger of the paid sketches is a double that records nothing: the spend would be unrecorded (the owner 2026-12-01 wired the log ledger; before it none was wired)",
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    schema decision (the owner's), so until it is made no paid sketch is requested -- loud, never an unrecorded spend.\"\"\"\n    return None\n",
-     "new": "    schema decision (the owner's), so until it is made no paid sketch is requested -- loud, never an unrecorded spend.\"\"\"\n    return object()  # NEGATIVE CONTROL\n"
+     "old": "    return LogLedger()\n",
+     "new": "    return object()  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
-    "tests/test_logo_picker.py"
+    "tests/test_logo_picker.py",
+    "tests/test_logo_spend_log.py"
    ],
    "expect_failed": [
-    "test_without_a_ledger_no_paid_sketch_is_requested_and_the_refusal_is_named"
+    "test_the_route_ledger_is_wired_now_and_is_the_log"
    ]
   },
   {

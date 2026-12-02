@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_pages_route.py",
+ "deleted_sha256": "3ba895f0a0c124309405aae94a8c581af1579186a58f9474e0ccdcc715a6fbfc",
+ "reason": "the import of NO_OUTLINE is renamed to PLAIN_REQUEST and NO_OUTLINE is redefined with one added sentence that asks for a catalogue, so every existing page test still builds pages; the new gate has its own tests (OnlyWhenTheRequestWarrantsPages)",
+ "pr": "branch claude/turn-on-upgrades (PR number on the pull request)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it turns on the upgrades the owner approved on 2026-12-01 (pages only on request, prompt cache, owner-only stage routing, logo spend log, credit alert)"
+}

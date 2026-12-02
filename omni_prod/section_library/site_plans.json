@@ -3,6 +3,7 @@
  "_about": "The owner, 2026-12-01 (\"חלונות, דפים, סדר\"): a business site is several pages with one header, one menu and one footer, not one long page. A site plan is DATA: which pages a kind of business has, in the menu's order, which section opens each page (it carries the page's h1) and which sections follow it, and what the home page shows of each (a teaser of N items with a link to the full page). Every section name is a key of section_library.ORDER; check() refuses anything else at import. A page is planned only when the customer's content has its opening section: nothing is invented to fill a page, and a section whose page is not planned stays on the home page in full. 'landing' has no pages: it is the one page the library has always rendered. 'palettes' maps each business palette (directions.json) to its kind; 'one_page_words' are the customer's words that ask for one page.",
  "home_label": "בית",
  "min_inner_pages": 2,
+ "multi_page_words": ["קטלוג", "כמה דפים", "כמה עמודים", "מספר דפים", "מספר עמודים", "עמודים נפרדים", "דפים נפרדים", "אתר מרובה דפים", "אתר מרובה עמודים", "אתר רב-עמודי", "אתר רב עמודי", "חנות אונליין", "חנות מקוונת", "חנות וירטואלית", "catalog", "catalogue", "multi-page", "multi page", "multiple pages", "several pages", "separate pages", "online store", "webshop"],
  "one_page_words": ["דף נחיתה", "עמוד נחיתה", "עמוד אחד", "דף אחד", "אתר של עמוד אחד", "landing page", "one page", "one-page", "single page"],
  "kinds": {
   "restaurant": {

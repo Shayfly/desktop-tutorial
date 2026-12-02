@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/model_catalog.py",
+ "deleted_sha256": "83b6e40f9cd7d388781ffc9449a115e8cab412eec88d4ca329739130f45782ca",
+ "reason": "the one line that built CatalogModel's tail (governance_notes=gov.notes,) gains the stage_endpoint field; nothing else of the parser is removed",
+ "pr": "branch claude/turn-on-upgrades (PR number on the pull request)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it lets the owner's per-stage model plan (approved 2026-12-01) reach Opus and Fable on the worker without enabling them for any normal route"
+}

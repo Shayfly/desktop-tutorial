@@ -81,16 +81,28 @@ class ProviderUsage:
     usage_reported: bool
     source: str = "provider_response"
     usage_key: str = field(default="")
+    # Prompt caching (2026-12-01). Anthropic reports a cached prompt in three parts: `input_tokens` is only what came
+    # after the last cache breakpoint, and the cached part is `cache_read_input_tokens` (read, billed at a fraction of
+    # the input price) plus `cache_creation_input_tokens` (written, billed above it). For such a response `input_tokens`
+    # here is the WHOLE prompt (the three added, the meaning the OpenAI-style `prompt_tokens` already has),
+    # `cached_tokens` the part read, `cache_write_tokens` the part written, and `cache_priced` is True: the metered
+    # cost prices each part at its own rate (attempt_ledger.metered_cost). False = the provider's usage does not
+    # separate them, and every input token is metered at the full input price, as before.
+    cache_write_tokens: int | None = None
+    cache_priced: bool = False
 
     def __post_init__(self) -> None:
         if self.source != "provider_response":
             raise ValueError("ProviderUsage can only come from a provider response, never an estimate")
         if not str(self.provider).strip() or not str(self.model).strip():
             raise ValueError("provider and model identity are required")
-        for name in ("input_tokens", "output_tokens", "cached_tokens"):
+        for name in ("input_tokens", "output_tokens", "cached_tokens", "cache_write_tokens"):
             value = getattr(self, name)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
                 raise ValueError(f"{name} must be a non-negative integer or None")
+        if self.cache_priced and (self.input_tokens is None
+                                  or (self.cached_tokens or 0) + (self.cache_write_tokens or 0) > self.input_tokens):
+            raise ValueError("a cache-priced usage needs the whole prompt in input_tokens (read + written <= input)")
         if self.provider_reported_cost_usd is not None:
             if not isinstance(self.provider_reported_cost_usd, Decimal) or self.provider_reported_cost_usd < 0:
                 raise ValueError("provider_reported_cost_usd must be a non-negative Decimal or None")
@@ -107,6 +119,7 @@ class ProviderUsage:
             "request_id": self.request_id, "request_id_source": self.request_id_source,
             "response_id": self.response_id, "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens, "cached_tokens": self.cached_tokens,
+            "cache_write_tokens": self.cache_write_tokens, "cache_priced": self.cache_priced,
             "provider_reported_cost_usd": (None if self.provider_reported_cost_usd is None
                                            else str(self.provider_reported_cost_usd)),
             "usage_reported": self.usage_reported, "source": self.source,
@@ -128,7 +141,8 @@ def parse_openai_compatible_usage(payload: Any, headers: Any, *, provider: str, 
     if request_id is None and response_id:
         request_id, request_id_source = response_id, "response_id"
 
-    input_tokens = output_tokens = cached_tokens = None
+    input_tokens = output_tokens = cached_tokens = cache_write_tokens = None
+    cache_priced = False
     cost = None
     if usage is not None:
         input_tokens = _non_negative_int(usage.get("prompt_tokens", usage.get("input_tokens")))
@@ -140,6 +154,15 @@ def parse_openai_compatible_usage(payload: Any, headers: Any, *, provider: str, 
             cached_tokens = _non_negative_int(usage.get("cache_read_input_tokens"))
         elif "cached_tokens" in usage:
             cached_tokens = _non_negative_int(usage.get("cached_tokens"))
+        if "prompt_tokens" not in usage and ("cache_read_input_tokens" in usage
+                                             or "cache_creation_input_tokens" in usage):
+            # The native Anthropic usage block: the cached parts are counted OUTSIDE input_tokens. The whole prompt is
+            # their sum; a missing or malformed part leaves the usage as it was read (never a guessed total).
+            read = _non_negative_int(usage.get("cache_read_input_tokens", 0))
+            written = _non_negative_int(usage.get("cache_creation_input_tokens", 0))
+            if input_tokens is not None and read is not None and written is not None:
+                input_tokens, cached_tokens, cache_write_tokens = input_tokens + read + written, read, written
+                cache_priced = True
         cost = _cost(usage.get("cost", usage.get("total_cost")))
         # Billable output includes hidden reasoning. OpenAI counts it inside
         # completion_tokens (total == prompt + completion). Gemini's
@@ -157,6 +180,7 @@ def parse_openai_compatible_usage(payload: Any, headers: Any, *, provider: str, 
         request_id_source=request_id_source, response_id=response_id,
         input_tokens=input_tokens, output_tokens=output_tokens, cached_tokens=cached_tokens,
         provider_reported_cost_usd=cost, usage_reported=usage is not None,
+        cache_write_tokens=cache_write_tokens, cache_priced=cache_priced,
     )
 
 

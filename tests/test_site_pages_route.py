@@ -23,7 +23,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from tests.test_site_content_agents import NO_OUTLINE, OWNER, Passing, routed
+from tests.test_site_content_agents import NO_OUTLINE as PLAIN_REQUEST, OWNER, Passing, routed
 from tests.test_site_content_engine import BAD_PATH, BAD_TEXT, CONTENT, GOOD_TEXT, PROMPT, ScriptedGateway
 
 from omni_prod import section_library as L
@@ -34,6 +34,9 @@ from omni_prod.site_content import one_page
 from omni_prod.site_content import render as R
 
 ON = {'OMNI_SITE_PAGES': 'on'}
+# a request that warrants pages: the owner, 2026-12-01 -- pages only when the customer asks for a catalogue or several pages
+ASKS = 'אני רוצה קטלוג של השירותים באתר.'
+NO_OUTLINE = PLAIN_REQUEST.replace('--- Approved project brief', ASKS + '\n--- Approved project brief', 1)
 NAVS = (('services', 'תחומי התמחות'), ('about', 'על המשרד'), ('process', 'איך זה עובד'), ('faq', 'שאלות נפוצות'),
         ('contact', 'צור קשר'))
 FILES = ['index.html', 'services.html', 'about.html', 'contact.html']
@@ -91,6 +94,37 @@ class TheFlag(unittest.TestCase):
         self.assertEqual(files_on['app.py'], files_off['app.py'])
         self.assertEqual(on.site_report['site']['pages'], None)
         self.assertEqual(on.site_report['site']['one_page'], 'the landing kind is one page')
+
+
+class OnlyWhenTheRequestWarrantsPages(unittest.TestCase):
+    """The owner, 2026-12-01: OMNI_SITE_PAGES=on builds pages only for a request that asks for a catalogue or several
+    pages; a simple site stays the one page it always was."""
+
+    def decide(self, prompt):
+        with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'on', **ON}):
+            return site_content.decide(prompt, OWNER, year='2026')
+
+    def test_a_simple_request_keeps_one_page_with_the_flag_on(self):
+        self.assertNotIn('קטלוג', PLAIN_REQUEST)
+        route = self.decide(PLAIN_REQUEST)
+        self.assertEqual((route.route, route.site_kind), ('section_library', 'landing'))
+        self.assertIn('neither a catalogue nor several pages', route.site_why)
+
+    def test_a_catalogue_or_several_pages_get_pages(self):
+        for words in ('אני רוצה קטלוג מוצרים.', 'we need a product catalog.', 'אני רוצה אתר מרובה דפים.'):
+            prompt = PLAIN_REQUEST.replace('--- Approved project brief', words + '\n--- Approved project brief', 1)
+            route = self.decide(prompt)
+            self.assertEqual((route.route, route.site_kind), ('section_library', 'office'), words)
+
+    def test_asking_for_one_page_beats_a_catalogue_word(self):
+        prompt = PLAIN_REQUEST.replace('--- Approved project brief', 'קטלוג, אבל דף נחיתה אחד בלבד.\n--- Approved project brief', 1)
+        self.assertEqual(self.decide(prompt).site_kind, 'landing')
+
+    def test_the_site_built_for_a_simple_request_is_one_page(self):
+        _, engine, files = generate(prompt=PLAIN_REQUEST)
+        self.assertEqual(engine.site_route.site_kind, 'landing')
+        self.assertIsNone(engine.site_report['site']['pages'])
+        self.assertEqual(sorted(p for p in files if p.endswith('.html')), ['public/index.html', 'public/legal.html'])  # the legal page is every site's
 
 
 class TheBuild(unittest.TestCase):

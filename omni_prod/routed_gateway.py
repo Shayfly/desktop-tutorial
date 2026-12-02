@@ -58,6 +58,7 @@ class RoutedModelGateway:
     """
 
     accepts_task_tag = True
+    accepts_cache_breaks = True          # complete_json(cache_breaks=...): see model_gateway.cache_blocks
     # complete/complete_json take `call_id`: every attempt and route event of that call carries it, so a caller can
     # price ONE call from a ledger that keeps the whole run (reservation_worker.meter; owner 2026-11-18).
     accepts_call_id = True
@@ -84,6 +85,14 @@ class RoutedModelGateway:
         # entries are routable; order is chosen per call by price and quality.
         self.cost_class = None
         self.ranked = tuple(m for m in ranked if getattr(m, 'endpoint', None) is not None)
+        # Entries that only the owner's per-stage plan may call (catalog `stage_only`, omni_prod.stage_routing): never ranked,
+        # never chosen by the normal routing, found only by the plan. Same commercial filter as the ranked ones.
+        self.stage_models: dict = {}
+        for m in ranked:
+            if getattr(m, 'stage_endpoint', None) is not None:
+                derived = dataclasses.replace(m, endpoint=m.stage_endpoint, stage_endpoint=None,
+                                              option=dataclasses.replace(m.option, enabled=True))
+                self.stage_models[m.stage_endpoint.name] = derived
         # Diagnostics only (rehearsal per provider): restrict routing to the
         # named catalog entries. Unset in the worker's normal environment.
         only = {n.strip() for n in os.getenv('OMNI_MODEL_ONLY', '').split(',') if n.strip()}
@@ -92,6 +101,7 @@ class RoutedModelGateway:
         # Autonomous completion §19: DEV_ONLY / BLOCKED models never take work.
         from .agent_os.providers import filter_routable
         self.ranked = filter_routable(self.ranked)
+        self.stage_models = {n: m for n, m in self.stage_models.items() if filter_routable((m,))}
         self.routing_policy = routing_policy or RoutingPolicy()
         if primary is None and not self.ranked and not fallback:
             raise ValueError('no model route is configured')
@@ -123,6 +133,10 @@ class RoutedModelGateway:
         # Which catalog routes served which task in this build, so the QA
         # reviewer can prefer a model other than the one that wrote the code.
         self.models_by_task: dict[str, set[str]] = {}
+        # The owner's per-stage plan (omni_prod.stage_routing), None = the normal routing. `stage_calls` counts the calls
+        # of each staged task, so a plan can escalate a task after its first call (repair: Sonnet, then Opus).
+        self.stage_plan = None
+        self.stage_calls: dict[str, int] = {}
         # T3: every rejected JSON answer, raw and diagnosed (bounded: the last 10, each up to 200k characters).
         self.rejected_json: list[dict] = []
         self.rejected_json_manifest: list[dict] = []   # every rejection of the build (no raw text): the evidence row
@@ -172,6 +186,51 @@ class RoutedModelGateway:
         return {'cost_class': self.cost_class.value, 'allowed_models': kept,
                 'excluded_models': [n for n in before if n not in kept and n not in self.task_only],
                 'task_only_models': {k: sorted(v) for k, v in self.task_only.items()}}
+
+    def bind_stage_routing(self, plan) -> dict:
+        """Route the plan's tasks only to the plan's models (omni_prod.stage_routing). Every model the plan names must be
+        in this gateway's catalog with a key, or this raises now, before the first paid call: no half-routed build."""
+        have = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
+        missing = [n for n in plan.required_models() if n not in have or not have[n].option.enabled]
+        if missing:
+            raise ModelGatewayError('stage routing needs these catalog models enabled with a key on the worker: '
+                                    + ', '.join(missing))
+        self.stage_plan = plan
+        self.stage_calls = {}
+        return plan.evidence()
+
+    def _staged_routes(self, kwargs: dict, task: str) -> list[tuple]:
+        """The plan's models for this call, in the plan's order, with the stage's output floor. The catalog quality floors
+        do not apply to them (they are enrolled unmeasured); budget, call limit, health and the vision filter still do."""
+        plan = self.stage_plan
+        text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
+        input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(kwargs.get('images') or ())
+        requested = max(int(kwargs.get('max_tokens', 4096)), plan.floor_for(task))
+        have = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
+        out = []
+        for name in plan.models_for(task, self.stage_calls.get(task, 0), has_images=bool(kwargs.get('images'))):
+            model = have.get(name)
+            if model is None or not model.option.enabled:
+                raise ModelGatewayError(f'stage routing: {name} is not enabled in the catalog (task {task})')
+            out_tokens = min(requested, model.max_output_tokens)
+            cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
+            out.append((ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
+        return out
+
+    def _credit_alert(self, route_name: str, exc, call_id: str) -> None:
+        """The owner is told when a route runs out of credit (omni_prod.credit_alert): a structured ERROR log line and a
+        CREDIT_ALERT route event in the build's evidence. The route's circuit opens on the same answer, so the next call does not
+        reach the route and does not say it again. Telling never changes the call's outcome."""
+        try:
+            from .credit_alert import on_exhausted
+            alert = on_exhausted(route_name, str(exc), call_id=call_id or '')
+            self._record(RouteEvent(route_name, True, False, 0, f'CREDIT_ALERT: {route_name} is out of credit'[:300],
+                                    call_id=call_id or '', reason=f'credit_alert at {alert["at"]}'))
+        except Exception:
+            logging.getLogger(__name__).exception('credit alert for %s could not be recorded', route_name)
+
+    def _staged(self, task: str) -> bool:
+        return self.stage_plan is not None and self.stage_plan.covers(task)
 
     def bind_budget(self, ceiling_usd: Decimal) -> dict:
         """Set the whole-build external budget to what was reserved for this
@@ -321,6 +380,9 @@ class RoutedModelGateway:
                 raise AttemptLedgerUnavailable(record.failure_reason) from exc
         try:
             gateway = self.gateway_factory(route.endpoint)
+            if 'cache_breaks' in kwargs and not getattr(gateway, 'accepts_cache_breaks', False):
+                # a provider gateway without prompt-cache breakpoints sees no new keyword; the prompt is the same text
+                kwargs = {k: v for k, v in kwargs.items() if k != 'cache_breaks'}
             value = getattr(gateway, method)(**kwargs)
         except Exception as exc:
             elapsed = int((time.monotonic() - started) * 1000)
@@ -419,7 +481,7 @@ class RoutedModelGateway:
             record.output_tokens = usage.output_tokens
             record.cached_tokens = usage.cached_tokens
             record.provider_reported_cost_usd = usage.provider_reported_cost_usd
-            record.metered_cost_usd = metered_cost(option, usage.input_tokens, usage.output_tokens)
+            record.metered_cost_usd = metered_cost(option, usage.input_tokens, usage.output_tokens, usage=usage)
 
     @staticmethod
     def _decision(route: ProviderRoute, method: str, reason: str) -> dict:
@@ -482,6 +544,8 @@ class RoutedModelGateway:
 
         Returns (route, call_kwargs, option) tuples in selection order.
         """
+        if self._staged(task):      # the owner's stage plan decides the models of this task (omni_prod.stage_routing)
+            return self._staged_routes(kwargs, task)
         text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
         # An image (design review, 2026-11-09) costs ~1.6K input tokens at vision providers; 3K keeps an upper bound.
         input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(kwargs.get('images') or ())
@@ -601,6 +665,15 @@ class RoutedModelGateway:
         from .attempt_ledger import PRICE_UNKNOWN_MARK
         routes = [(r, k, w if o is None or getattr(o, 'price_known', True) else f'{w}; {PRICE_UNKNOWN_MARK}', o)
                   for r, k, w, o in routes]
+        if self._staged(task):
+            # A staged task is served by the plan's models alone: the local primary and the configured fallbacks (the
+            # routes without a catalog option) are dropped, and every route says it is the plan's. The call number is
+            # counted here, once per logical call and never per retry.
+            number = self.stage_calls.get(task, 0)
+            self.stage_calls[task] = number + 1
+            routes = [(r, k, f'stage routing (owner measurement) for {task}, call #{number + 1}: '
+                             + ('planned model' if i == 0 else f'planned escalation #{i} after the earlier model failed'), o)
+                      for i, (r, k, _, o) in enumerate(x for x in routes if x[3] is not None)]
         for route, why_not in refused:
             self._record(RouteEvent(route.endpoint.name, route.endpoint.external, False, 0,
                                     f'not contacted: {why_not}'[:300], call_id=call_id,
@@ -707,6 +780,8 @@ class RoutedModelGateway:
                         if hs in (HS.CREDIT_EXHAUSTED, HS.AUTH_INVALID, HS.UNAVAILABLE) or quota_exhausted(exc) \
                                 or (hs == HS.RATE_LIMITED and retry == self.transient_retries):
                             self.health.record_failure(name, exc)
+                        if hs == HS.CREDIT_EXHAUSTED:
+                            self._credit_alert(name, exc, call_id)
                     if quota_exhausted(exc):
                         self.unavailable[name] = f'HTTP {getattr(exc, "status", "?")}: quota or key'
                         if provider_quota_depleted(exc):
@@ -745,11 +820,14 @@ class RoutedModelGateway:
 
     def complete_json(self, *, system: str, user: str, max_tokens: int = 4096, task: str = 'general',
                       validate: Callable | None = None, images: tuple = (), call_id: str | None = None,
-                      schema: dict | None = None) -> dict:
+                      schema: dict | None = None, cache_breaks: tuple = ()) -> dict:
+        """`cache_breaks`: where the stable start of `user` ends (model_gateway.cache_blocks). The text sent is the same
+        with or without it; only a provider gateway that marks prompt-cache breakpoints reads it."""
         return self._route('complete_json', {
             'system': system,
             'user': user,
             'max_tokens': max_tokens,
             **({'images': tuple(images)} if images else {}),
             **({'schema': schema} if schema is not None else {}),
+            **({'cache_breaks': tuple(cache_breaks)} if cache_breaks else {}),
         }, task, validate=validate, call_id=call_id)

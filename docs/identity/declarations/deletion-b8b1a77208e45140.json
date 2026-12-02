@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/model_gateway.py",
+ "deleted_sha256": "5e413e7950f14caf74b8855f401beea92f996e41e7ca3ed9c0cd55f3988bd305",
+ "reason": "complete and complete_json take cache_breaks; the Anthropic content is built from cache_blocks when the flag is on; with the flag off the request is byte-identical (tests/test_prompt_cache.py)",
+ "pr": "branch claude/agents-upgrade (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the repair loop's prompt can be cached (the largest cost line of the builds, 0 cached tokens in 14 days of production) and a cached prompt is metered at what the provider bills instead of its uncached part only"
+}

@@ -840,6 +840,12 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
             founder = m5_founder_account(request.get('user_id'))
             out['model_allowlist'] = (gateway.restrict_to_cost_class(class_name, unrestricted=True) if founder
                                       else gateway.restrict_to_cost_class(class_name))
+        # The owner's per-stage model plan (omni_prod.stage_routing): bound last, after the class restriction has settled
+        # which models the gateway holds. None (the normal case) adds nothing to the evidence.
+        from .stage_routing import bind as _bind_stage_routing
+        staged = _bind_stage_routing(gateway, request.get('user_id'))
+        if staged is not None:
+            out['stage_routing'] = staged
         return out
     except (ValueError, ArithmeticError) as exc:
         raise PermissionError('invalid model budget authorization') from exc

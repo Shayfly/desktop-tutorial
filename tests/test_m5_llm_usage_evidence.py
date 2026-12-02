@@ -83,8 +83,11 @@ class NormalizationTests(unittest.TestCase):
         self.assertEqual(gw.last_usage.cached_tokens, 64)
         gw = _gateway(_completion(usage={"input_tokens": 10, "output_tokens": 2, "cache_read_input_tokens": 7}))
         gw.complete(system="s", user="u")
+        # 2026-12-01: Anthropic counts a cache read OUTSIDE input_tokens, so this prompt is 10 + 7 tokens. The old
+        # expectation (10) recorded only the uncached part of a cached prompt (tests/test_prompt_cache.py).
         self.assertEqual((gw.last_usage.input_tokens, gw.last_usage.output_tokens, gw.last_usage.cached_tokens),
-                         (10, 2, 7))
+                         (17, 2, 7))
+        self.assertTrue(gw.last_usage.cache_priced)
 
     def test_provider_reported_cost_only_when_present(self):
         gw = _gateway(_completion(usage={"prompt_tokens": 1, "completion_tokens": 1, "cost": 0.00042}))
