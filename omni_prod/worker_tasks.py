@@ -1555,6 +1555,12 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 logging.getLogger(__name__).warning('IMAGE_MATCH_NOT_RUN build=%s %s', build_id, IMAGE_ROLLOUT_NOT_RUN)
                 image_match = [{'status': 'NOT_RUN', 'reason': IMAGE_ROLLOUT_NOT_RUN}]
                 setattr(getattr(engine, 'core', engine), 'image_match', image_match)
+            # 2026-12-02: an image the provider left out (rate limited through every retry) is said like a dropped one
+            from .generated_images import rate_limited_rows
+            limited_rows = rate_limited_rows(capability_plan, capability_evidence)
+            if limited_rows:
+                image_match = list(image_match or []) + limited_rows
+                setattr(getattr(engine, 'core', engine), 'image_match', image_match)
             if image_match:
                 capability_evidence = {**capability_evidence, 'image_match': image_match}
             image_retry = getattr(getattr(engine, 'core', engine), 'image_retry', None)

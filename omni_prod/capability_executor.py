@@ -18,6 +18,21 @@ class CapabilityExecutionError(RuntimeError):
     pass
 
 
+# Written to the requirement's verification when its provider stayed rate limited through every bounded retry
+# (providers/image_provider.py). Nothing was created or paid: the capability is unavailable for this build, not broken.
+DEGRADED_RATE_LIMITED = "provider_rate_limited"
+
+
+class CapabilityRateLimited(CapabilityExecutionError):
+    """The provider answered 429 to every bounded try of the submit (production 2026-12-02: ProviderRateLimited escaped
+    as a RuntimeError, skipped this module's handling and ended the build as worker_exception). The requirement ends
+    FAILED and degraded; the build goes on without that image, and the customer is told."""
+
+    def __init__(self, message: str, *, provider: str, retry_after_seconds: int | None) -> None:
+        super().__init__(message)
+        self.provider, self.retry_after_seconds = provider, retry_after_seconds
+
+
 @dataclass(frozen=True)
 class CapabilityExecutionAssignment:
     provider: str
@@ -30,6 +45,7 @@ class CapabilityExecutionSummary:
     status: str
     artifacts: tuple[CapabilityArtifact, ...]
     failed_requirements: tuple[str, ...]
+    degraded_requirements: tuple[str, ...] = ()      # failed because the provider stayed rate limited; not blocking
 
 
 def _topological_requirements(plan: CapabilityPlan) -> tuple[CapabilityRequirement, ...]:
@@ -283,7 +299,17 @@ class CapabilityExecutor:
                     raise CapabilityExecutionError("paid provider lacks durable idempotency")
                 if not getattr(provider, "durable_result_retrieval", False):
                     raise CapabilityExecutionError("paid provider lacks durable result retrieval")
-            handle = provider.submit(requirement, idempotency_key=idempotency_key)
+            from .providers.image_provider import ProviderRateLimited
+            try:
+                handle = provider.submit(requirement, idempotency_key=idempotency_key)
+            except ProviderRateLimited as exc:
+                # the provider rejected the submit before creating anything: the attempt ends here, said loudly
+                self.repository.transition_execution_attempt(
+                    idempotency_key, expected=self.repository.execution_attempt(idempotency_key)["status"],
+                    target="FAILED", worker_id=self.worker_id)
+                raise CapabilityRateLimited(
+                    f"{assignment.provider} stayed rate limited through every retry for {requirement.id}",
+                    provider=assignment.provider, retry_after_seconds=exc.retry_after_seconds) from exc
             if handle.idempotency_key != idempotency_key or handle.provider != assignment.provider:
                 raise CapabilityExecutionError("provider returned inconsistent durable handle")
             self.repository.record_provider_handle(
@@ -410,10 +436,15 @@ class CapabilityExecutor:
     ) -> CapabilityExecutionSummary:
         artifacts: list[CapabilityArtifact] = []
         failed: list[str] = []
+        degraded: list[str] = []
 
         for requirement in _topological_requirements(plan):
             row = self._requirement_row(build_id, requirement.id)
             if row["status"] == "VERIFIED":
+                continue
+            if row["status"] == "FAILED" and (row.get("verification") or {}).get("degraded") == DEGRADED_RATE_LIMITED:
+                failed.append(requirement.id)       # a resumed build: this image was left out already, never asked again
+                degraded.append(requirement.id)
                 continue
 
             dependency_rows = {
@@ -496,25 +527,32 @@ class CapabilityExecutor:
                     assignment=assignment,
                     now=now,
                 ))
-            except CapabilityExecutionError:
+            except CapabilityExecutionError as exc:
                 row = self._requirement_row(build_id, requirement.id)
+                limited = isinstance(exc, CapabilityRateLimited)
                 if row["status"] == "RUNNING":
                     self._transition_requirement(
                         build_id=build_id,
                         requirement_id=requirement.id,
                         expected="RUNNING",
                         target="FAILED",
+                        **({"verification": {"degraded": DEGRADED_RATE_LIMITED, "provider": exc.provider,
+                                             "retry_after_seconds": exc.retry_after_seconds,
+                                             "reason": str(exc)}} if limited else {}),
                     )
                 failed.append(requirement.id)
+                if limited:
+                    degraded.append(requirement.id)      # unavailable, not broken: the build goes on without the image
+                    continue
                 if requirement.required:
                     raise
 
         required_ids = {r.id for r in plan.requirements if r.required}
         rows = {r["requirement_id"]: r for r in self.repository.requirements(build_id=build_id)}
-        if any(rows[rid]["status"] != "VERIFIED" for rid in required_ids):
+        if any(rows[rid]["status"] != "VERIFIED" for rid in required_ids - set(degraded)):
             status = "FAILED"
         elif failed:
             status = "PARTIAL"
         else:
             status = "VERIFIED"
-        return CapabilityExecutionSummary(build_id, status, tuple(artifacts), tuple(failed))
+        return CapabilityExecutionSummary(build_id, status, tuple(artifacts), tuple(failed), tuple(degraded))
