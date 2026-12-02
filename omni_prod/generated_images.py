@@ -222,6 +222,35 @@ def _subjects(plan) -> dict[str, str]:
             if r.key == IMAGE_CAPABILITY}
 
 
+def rate_limited_rows(plan, evidence: dict | None) -> list[dict]:
+    """One image_match-style row per image requirement the provider left out because it stayed rate limited through every
+    bounded retry (capability_executor.DEGRADED_RATE_LIMITED; production 2026-12-02). The page is built without it -- the
+    hero without an image is the page's own non-image hero -- and, when the customer asked for the picture, the row is
+    `left_out` with its subject, which the customer's evidence view says in plain words (assets/app.js leftOutImageLines).
+    `named_by` keeps the row out of the checkpoint's vision replay: no question was asked about it."""
+    from .capability_executor import DEGRADED_RATE_LIMITED
+    requested = {r.id: r for r in getattr(plan, 'requirements', ()) or () if r.key == IMAGE_CAPABILITY}
+    rows = []
+    for row in (evidence or {}).get('requirements') or ():
+        rid = str(row.get('requirement_id'))
+        if rid not in requested or row.get('status') != 'FAILED':
+            continue
+        if (row.get('verification') or {}).get('degraded') != DEGRADED_RATE_LIMITED:
+            continue
+        req = requested[rid]
+        asked = bool(getattr(req, 'required', True))
+        subject = str((req.constraints or {}).get('subject') or '').strip() or req.purpose or rid
+        out = {'requirement_id': rid, 'status': 'DROPPED', 'why': DEGRADED_RATE_LIMITED, 'required': asked,
+               'subject': subject, 'named_by': 'rate_limit',
+               'reason': 'the image provider stayed rate limited through every retry; the page is built without this picture'}
+        if asked:
+            out.update(left_out=True, picture='logo' if re.search(r'\bicon\b|logo', req.purpose or '', re.I) else 'picture')
+        rows.append(out)
+    if rows:
+        _LOG.error('IMAGE_LEFT_OUT_RATE_LIMITED count=%s requirements=%s', len(rows), [r['requirement_id'] for r in rows])
+    return rows
+
+
 def collect(*, plan, evidence: dict | None, store, prompt: str) -> list[GeneratedImage]:
     """The verified images of the plan's image requirements, in order, with their bytes checked again."""
     from .providers.image_provider import sniff_image
