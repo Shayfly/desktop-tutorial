@@ -265,6 +265,14 @@ The owner's goal: he builds games in production, nobody else yet. Four gaps from
   call and a second invalid one fails the build before anything is played; a game the probe cannot win is repaired with the probe's findings
   and played again; a game that is never playable never shows as ready); `tests/test_game_profile_routing.py` 16 passed; controls `game2d`
   25/25 (15 plain, 25 with `NC_ENV=game`). The identity digest of main and of this branch are equal (`fd3a45bf...`).
+# 2026-11-29 — An old build failure is marked superseded once a newer build succeeded (Claude Code; branch `claude/failed-then-ready-superseded`)
+
+- **Bug (owner's phone, 2026-11-29 17:10Z, project "148 דלתות"):** the chat showed the stored message "לא הצלחנו לבנות את האתר הפעם ... [לנסות לבנות שוב]" and under it the live line "הבנייה הסתיימה בהצלחה." with the pill "נבנה".
+  Root cause: the failure message is written once per failed build X (`build_announcement.announce_if_failed`, `build-failed:{build_id}`) and stays; the status line is rendered live from `S.build`, a later build Y. The message already carries X in its action (`retry_build.build_id`, exposed to the screen as `actions` by `_conversation_message`), but `renderChat` never compared it with `S.build`.
+- **Fix (client only, `omni_prod/assets/app.js`):** `failureSuperseded(m, build)`: a `build_failed` message whose action names a build different from the current build, when the current build is `ready`, shows "בנייה חדשה יותר הצליחה." (he/en/ar `buildSuperseded`) and no retry/edit button. Stored messages are not changed or deleted. A failure with no newer ready build keeps its button.
+- **Evidence:** `tests/test_failed_then_ready_superseded.py` 6 passed (real `message_for`, store and `_conversation_message`, real `renderChat` under node). Controls `tests/negative_controls/failed_then_ready_superseded.json`: 4/4 PASS (NC1 line removed, NC2 button kept, NC3 any newer build supersedes, NC4 the failed build itself supersedes).
+- **Not done:** the live status line does not name its build or time (not required). Not seen on a phone or a real build; only node-executed `renderChat` with DOM stubs.
+
 # 2026-11-28 — The customer's channels with icons, warehouse 155 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh155`, PR #582; flag `OMNI_SITE_CHANNELS` off)
 
 - **Owner decision (2026-11-28):** item 155 out of the warehouse, "סט אייקונים מורחב מאוד בבקשה". Before: only WhatsApp (button and
