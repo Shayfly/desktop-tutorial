@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_executor.py",
+ "deleted_sha256": "d20bab8a26313ce7240d2e1c3db11091bd922330ee211e062845c9aedf70ba3d",
+ "reason": "The submit call and the except branch of execute_plan are re-written to convert ProviderRateLimited into CapabilityRateLimited (a degraded, non-blocking FAILED requirement); the status computation excludes degraded requirements; the summary gains a field. No check is removed: every other failure still raises as before.",
+ "pr": "replicate-rate-limit",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades the system: a transient provider 429 no longer ends an owner build as worker_exception; the image submit retries a bounded number of times and a still-limited image is left out and reported."
+}
