@@ -2,6 +2,7 @@
 
 | ID | Owner | Status | Evidence |
 |---|---|---|---|
+| TURN-ON-UPGRADES / #631 follow-up | `owner_vision_implementation` and Codex | Owner full-page review fixed in the candidate. HOLD for exact-head CI, authorized release and the budgeted owner build | [#631](https://github.com/Shayfly/desktop-tutorial/issues/631) · integrated code `041ff91f28b32de87c1efd0c67829058679bcb9b` · `tests/negative_controls/owner_visual_review.json` 10/10 · 147 focused tests after integration · STATUS.md 2026-12-02 |
 | TURN-ON-UPGRADES (site pages on request, prompt cache, owner stage routing, logo spend log, credit alert) | Claude Code | Implemented, verified locally; flags default on in write-env.sh; no live build yet; PR HOLD, not merged | `claude/turn-on-upgrades`; tests `tests/test_turn_on_upgrades.py`, `tests/test_logo_spend_log.py`, `tests/test_credit_alert.py`, `tests/test_site_pages_route.py`; controls `turn_on_upgrades.json` |
 | IMAGE-429-RETRY | Claude Code | Implemented, verified locally (16 tests, controls 10/10, non-browser suite compared); PR and CI on the exact SHA pending | `claude/replicate-rate-limit`; `tests/test_image_rate_limit.py`; controls `tests/negative_controls/replicate_rate_limit.json`; STATUS.md 2026-12-02 |
 | ENTERPRISE-BUILD-BASELINE | Codex | Production cohort verified by read-only queries; saved for comparison | [Baseline and PR triage](docs/ENTERPRISE_BASELINE_2026-12-01_HE.md); main `860276133e75d36527104750fc37d1dad8a9ca0a` |
