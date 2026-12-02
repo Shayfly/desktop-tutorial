@@ -43,13 +43,13 @@ def render(messages, build):
 const S = { projectId: 'p1', lang: 'he', chat: { messages: MSGS, turn: null, history: {} }, build: BUILD, tasks: null, mod: null };
 const T = { he: {}, en: {}, ar: {} }; const t = k => k;
 const box = { scrollHeight: 0, scrollTop: 0, clientHeight: 0, kids: null, replaceChildren(...k) { this.kids = k; } };
-const $ = id => id === 'thread' ? box : null;
+const $ = id => id === 'thread' ? box : id === 'chatForm' ? { classList: { toggle() {} } } : null;
 const h = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter(k => k != null),
   append(...k) { this.kids.push(...k.flat()); }, get lastChild() { return this.kids[this.kids.length - 1]; }, classList: { add() {} } });
 const given = []; const actionButtons = list => { given.push(list.map(a => a.type)); return list.length ? { tag: 'div', attrs: {}, kids: [] } : null; };
 const quickReplies = () => null, specCard = () => null, sketchCard = () => null, ensureSketch = () => {}, buildCard = () => null;
 const friendlyError = () => 'failed', openTab = () => {}, loadEarlier = () => {}, restoreConversation = () => {}, autoGrow = () => {};
-const pid = () => 'p1'; let olderBusy = false;
+const pid = () => 'p1'; let olderBusy = false; const messageBody = text => String(text ?? ''), pickFocusKey = () => null, pickRestoreFocus = () => {};   // the line layout is not under test here
 '''
     body = '''
 renderChat();
