@@ -1,0 +1,44 @@
+{
+ "pr": "worker-checkout-env-safe",
+ "sha256": [
+  "tests/test_worker_checkout_env_safe.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "148ai-registry-refresh.yml checks out into the workspace root again (no nested path): the worker .env is cleaned",
+   "mutations": [
+    {
+     "file": ".github/workflows/148ai-registry-refresh.yml",
+     "old": "          path: repo-src\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_worker_checkout_env_safe.py"
+   ],
+   "expect_failed": [
+    "test_registry_jobs_do_not_clean_the_worker_env",
+    "test_no_worker_job_in_any_workflow_checks_out_unprotected"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "t01-registry-repair.yml checks out into the workspace root again (no nested path): the worker .env is cleaned",
+   "mutations": [
+    {
+     "file": ".github/workflows/t01-registry-repair.yml",
+     "old": "          path: repo-src\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_worker_checkout_env_safe.py"
+   ],
+   "expect_failed": [
+    "test_registry_jobs_do_not_clean_the_worker_env",
+    "test_no_worker_job_in_any_workflow_checks_out_unprotected"
+   ]
+  }
+ ]
+}

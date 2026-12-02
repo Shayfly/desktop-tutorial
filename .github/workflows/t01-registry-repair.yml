@@ -20,10 +20,16 @@ concurrency:
 jobs:
   refresh:
     runs-on: [self-hosted, omni-worker]
+    defaults:
+      run:
+        working-directory: repo-src
     timeout-minutes: 12
     steps:
+      # Nested path: the runner's workspace root holds the worker's gitignored .env (infra/worker-host/.env), and a
+      # root checkout runs `git clean -ffdx` over it (db-identity.yml). Only repo-src is ever cleaned.
       - uses: actions/checkout@v5
         with:
+          path: repo-src
           persist-credentials: true
       - name: Compute truthful registry and evidence matrices offline
         shell: bash
@@ -33,13 +39,13 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp:rw \
             --user "$(id -u):$(id -g)" \
             -e PYTHONPATH=/workspace -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$GITHUB_WORKSPACE:/workspace:rw" -w /workspace \
+            -v "$GITHUB_WORKSPACE/repo-src:/workspace:rw" -w /workspace \
             "$img" python -m omni_prod.agent_os.audit --write
           # Department matrix is derived from the registry just regenerated.
           docker run --rm --network none --read-only --tmpfs /tmp:rw \
             --user "$(id -u):$(id -g)" \
             -e PYTHONPATH=/workspace -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$GITHUB_WORKSPACE:/workspace:rw" -w /workspace \
+            -v "$GITHUB_WORKSPACE/repo-src:/workspace:rw" -w /workspace \
             "$img" python -m omni_prod.agent_os.departments --write
       - name: Commit only computed evidence files (no application code or secrets)
         shell: bash

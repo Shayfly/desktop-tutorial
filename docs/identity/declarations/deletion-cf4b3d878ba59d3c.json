@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/t01-registry-repair.yml",
+ "deleted_sha256": "f09ca9360f6db5cf2a8d53c1a48215e94f9e8d6576dfdd336a8a6c8b5c690b84",
+ "reason": "the workspace mount line moves to the nested checkout repo-src, so the checkout no longer cleans the worker .env",
+ "pr": "claude/worker-env-safe-checkout",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it closes a hazard that deletes the production worker's .env"
+}
