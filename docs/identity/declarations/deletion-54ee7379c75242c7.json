@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_shot_fix_measure.py",
+ "deleted_sha256": "c5b0c88c78c207486e513d29396f92e4d101d63a032d4e41fee4b58f1c7214ad",
+ "reason": "Merge of #591 into main 42ed306 (2026-11-29), one source of truth for a change's cost: the applied screenshot fix's top-level provider_cost_usd/cost_basis/cost_measured (authorized spend ledger, marked measured whatever the gaps) duplicated the measurement block's provider_cost_usd/cost_basis with another meaning. apply_measured now returns only what the customer was charged; the tests that asserted the old fields assert the measurement block and the absence of a copy; the controls that mutated the old fields are rewritten (M16, M20, M21).",
+ "pr": "591",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it removes a second, differently-meant copy of a change's provider cost from the applied screenshot fix's evidence, so the owner's usage query and the evidence read one record (the measurement block); the controls M16/M20/M21 prove the tests catch it"
+}

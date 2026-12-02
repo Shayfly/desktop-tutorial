@@ -202,7 +202,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        evidence.update(SF.apply_measured(spent, evidence['cost_data_missing'], SPEND_BASIS, shot_billing, shot_credits))",
+     "old": "        evidence.update(SF.apply_measured(shot_billing, shot_credits))   # the cost is evidence['measurement'], only",
      "new": "        evidence['billing'] = 'settled'"
     }
    ],
@@ -259,14 +259,13 @@
     {
      "file": "omni_prod/shot_fix.py",
      "old": "'customer_charged_usd': '0' if free else None}",
-     "new": "'customer_charged_usd': str(spent)}"
+     "new": "'customer_charged_usd': str(credits_reserved)}"
     }
    ],
    "targets": [
     "tests/test_shot_fix_measure.py"
    ],
    "expect_failed": [
-    "test_the_applied_fixs_evidence_has_the_fields_of_the_image_read_line",
     "test_the_charge_is_the_reservations_credits_and_a_bad_value_raises"
    ]
   },
@@ -325,38 +324,36 @@
   },
   {
    "id": "M20",
-   "what": "a measured cost of exactly 0 is recorded as unknown",
+   "what": "the applied fix's billing fields carry a second copy of the cost (the measurement block is the one record of it)",
    "mutations": [
     {
      "file": "omni_prod/shot_fix.py",
-     "old": "'provider_cost_usd': str(spent), 'customer_charged_credits'",
-     "new": "'provider_cost_usd': str(spent) if spent else None, 'customer_charged_credits'"
+     "old": "return {'billing': mode if free else 'settled', 'customer_charged_credits': credits_reserved,",
+     "new": "return {'billing': mode if free else 'settled', 'provider_cost_usd': '0', 'customer_charged_credits': credits_reserved,"
     }
    ],
    "targets": [
     "tests/test_shot_fix_measure.py"
    ],
    "expect_failed": [
-    "test_a_measured_cost_of_exactly_zero_is_recorded_as_zero_and_measured"
+    "test_the_applied_fixs_evidence_holds_only_what_the_customer_was_charged_the_cost_is_the_measurement"
    ]
   },
   {
    "id": "M21",
-   "what": "the apply's provider cost is written as 0 instead of the build's spend",
+   "what": "the worker writes a top-level cost_measured beside the measurement block",
    "mutations": [
     {
-     "file": "omni_prod/shot_fix.py",
-     "old": "'provider_cost_usd': str(spent), 'customer_charged_credits'",
-     "new": "'provider_cost_usd': '0', 'customer_charged_credits'"
+     "file": "omni_prod/worker_tasks.py",
+     "old": "evidence.update(SF.apply_measured(shot_billing, shot_credits))   # the cost is evidence['measurement'], only",
+     "new": "evidence.update(SF.apply_measured(shot_billing, shot_credits)); evidence['cost_measured'] = True"
     }
    ],
    "targets": [
-    "tests/test_shot_fix_measure.py",
     "tests/test_m4_worker.py"
    ],
    "expect_failed": [
-    "test_a_real_cost_is_recorded_and_settled_while_the_customer_is_charged_nothing",
-    "test_the_applied_fixs_evidence_has_the_fields_of_the_image_read_line"
+    "test_a_real_cost_is_recorded_and_settled_while_the_customer_is_charged_nothing"
    ]
   },
   {
