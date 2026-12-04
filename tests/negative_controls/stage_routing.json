@@ -353,6 +353,57 @@
    "expect_failed": [
     "test_a_model_without_stream_sends_no_stream_field_and_a_bad_value_is_refused"
    ]
+  },
+  {
+   "id": "B-1",
+   "what": "a refusal that comes after part of a streamed answer is returned as a successful answer",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            if payload.get('stop_reason') == 'refusal':\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_a_refusal_in_mid_stream_fails_as_a_refusal_and_its_tokens_are_metered"
+   ],
+   "expect_failed": [
+    "test_a_refusal_in_mid_stream_fails_as_a_refusal_and_its_tokens_are_metered"
+   ]
+  },
+  {
+   "id": "S-1a",
+   "what": "an error event after HTTP 200 is not marked as served",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "raise ModelHTTPError(message, status=status, served=True) if status",
+     "new": "raise ModelHTTPError(message, status=status) if status"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free"
+   ],
+   "expect_failed": [
+    "test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free"
+   ]
+  },
+  {
+   "id": "S-1b",
+   "what": "the router releases the reservation of a served error as an unbilled HTTP refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if usage is None and isinstance(exc, ModelHTTPError) and not exc.served:   # served: kept (S-1)\n                self._release_rejected(route, record)\n",
+     "new": "            if usage is None and isinstance(exc, ModelHTTPError):\n                self._release_rejected(route, record)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free"
+   ],
+   "expect_failed": [
+    "test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free"
+   ]
   }
  ]
 }

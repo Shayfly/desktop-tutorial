@@ -34,12 +34,17 @@ TRANSIENT_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 
 class ModelHTTPError(ModelGatewayError):
-    """HTTP error from the provider, with the status and Retry-After hint."""
+    """HTTP error from the provider, with the status and Retry-After hint.
 
-    def __init__(self, message: str, *, status: int, retry_after_seconds: float | None = None):
+    `served` is True when the error came inside a response the provider had already accepted (an `error` event of a
+    streaming answer after HTTP 200): output may have been generated and billed, so the router must not release the
+    attempt's reservation as "refused, not charged" (review of #645, S-1)."""
+
+    def __init__(self, message: str, *, status: int, retry_after_seconds: float | None = None, served: bool = False):
         super().__init__(message)
         self.status = status
         self.retry_after_seconds = retry_after_seconds
+        self.served = served
 
     @property
     def transient(self) -> bool:
@@ -150,7 +155,8 @@ def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monot
             err = event.get('error') or {}
             message = f"model stream error: {err.get('type')}: {str(err.get('message', ''))[:300]}"
             status = _STREAM_ERROR_STATUS.get(err.get('type'))
-            raise ModelHTTPError(message, status=status) if status else ModelGatewayError(message)
+            # after HTTP 200: the request was served, so the error says so (the reservation is kept, never released)
+            raise ModelHTTPError(message, status=status, served=True) if status else ModelGatewayError(message)
     if not stopped:
         raise ModelGatewayError('model stream ended before message_stop (the answer is incomplete)')
     return doc
@@ -419,6 +425,11 @@ class OpenAICompatibleGateway:
             # Adaptive thinking may put thinking blocks first; only text is the answer.
             content = ''.join(b.get('text', '') for b in blocks
                               if isinstance(b, dict) and b.get('type') == 'text')
+            if payload.get('stop_reason') == 'refusal':
+                # Review of #645 (B-1): a refusal can come after part of the answer was streamed. The partial text is
+                # not an answer; it fails as the non-streaming refusal does. last_usage is already set: it is metered.
+                raise ModelGatewayError(f"model refused (stop_reason=refusal) after {len(content)} characters; "
+                                        "the partial answer is not used")
             if not content.strip():
                 raise ModelGatewayError(f"empty model response (stop_reason={payload.get('stop_reason')})")
             self.last_finish_reason = payload.get('stop_reason')

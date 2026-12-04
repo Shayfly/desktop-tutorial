@@ -568,6 +568,59 @@ class TheLongAnswerStreams(unittest.TestCase):
         with self.assertRaisesRegex(ModelGatewayError, 'passed its 20 s bound'):
             _read_anthropic_stream(io.BytesIO(_stream(['a'] * 50)), wall_seconds=20, clock=lambda: next(ticks))
 
+    def routed(self, wire):
+        from decimal import Decimal
+        from omni_prod.model_catalog import parse_model_catalog
+        from omni_prod.model_gateway import OpenAICompatibleGateway
+        from omni_prod.model_policy import ModelUsePolicy
+        from omni_prod.model_router import RoutingPolicy
+        from omni_prod.routed_gateway import RoutedModelGateway
+        raw = (Path(__file__).resolve().parent.parent / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
+        entry = next(m for m in parse_model_catalog(raw, {m['api_key_env']: 'k' for m in json.loads(raw)})
+                     if m.option.model == 'claude-opus-5-5')
+        # the stage-only entry routed as an ordinary one: its real streaming endpoint and its real price
+        entry = replace(entry, endpoint=entry.stage_endpoint, option=replace(entry.option, quality=95, enabled=True))
+        gw = RoutedModelGateway(
+            ranked=(entry,), routing_policy=RoutingPolicy(minimum_quality=70, prefer_cost=True),
+            policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True, external_budget_usd=Decimal('50'),
+                                  max_external_calls_per_build=100),
+            gateway_factory=lambda e: OpenAICompatibleGateway(e, urlopen=wire.urlopen), primary=None, fallback=(),
+            transient_retries=2)
+        gw.sleep = lambda s: None
+        return gw
+
+    def test_a_refusal_in_mid_stream_fails_as_a_refusal_and_its_tokens_are_metered(self):
+        """Review of #645, B-1: `stop_reason: refusal` after part of the answer streamed. Before the fix the partial
+        text came back as a successful answer (the non-streaming refusal raised). Through the real router: it fails,
+        and the attempt is metered from the usage the stream reported, never released."""
+        from omni_prod.model_gateway import ModelGatewayError
+        wire = _StreamWire(_stream(['<html><body><h1>Half a page'], stop='refusal', out_tokens=400))
+        gw = self.routed(wire)
+        with self.assertRaisesRegex(ModelGatewayError, 'stop_reason=refusal'):
+            gw.complete(system='s', user='u', max_tokens=32000)
+        self.assertEqual(len(wire.bodies), 1)
+        (record,) = gw.recorder.records
+        self.assertEqual(record.outcome, 'error')
+        self.assertEqual((record.input_tokens, record.output_tokens), (1200, 400))
+        self.assertIsNotNone(record.metered_cost_usd)
+        self.assertGreater(record.metered_cost_usd, 0)
+        self.assertEqual(gw.state.external_spend_usd, record.metered_cost_usd)
+
+    def test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free(self):
+        """Review of #645, S-1: an `error` event inside a streamed answer comes after HTTP 200, so output may have been
+        generated and billed. Before the fix the router took it as an HTTP refusal and recorded $0. The reservation is
+        kept (the authorized maximum), as for a stream cut before message_stop."""
+        from omni_prod.model_gateway import ModelGatewayError
+        overloaded = {'type': 'error', 'error': {'type': 'overloaded_error', 'message': 'Overloaded'}}
+        for answer in (_stream(['x' * 3000], extra=(overloaded,)), _stream(['x' * 3000], stop_event=False)):
+            gw = self.routed(_StreamWire(answer))
+            with self.assertRaisesRegex(ModelGatewayError, 'overloaded_error|before message_stop'):
+                gw.complete(system='s', user='u', max_tokens=32000)
+            (record,) = gw.recorder.records
+            self.assertIsNone(record.metered_cost_usd)
+            self.assertGreater(record.authorized_cost_usd, 0)
+            self.assertEqual(gw.state.external_spend_usd, record.authorized_cost_usd)
+
     def test_a_model_without_stream_sends_no_stream_field_and_a_bad_value_is_refused(self):
         from omni_prod.model_catalog import ModelCatalogError, parse_model_catalog
         from omni_prod.model_gateway import ModelEndpoint

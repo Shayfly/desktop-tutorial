@@ -125,7 +125,7 @@ class _ContinuationLedger:
         if exc is None:
             record.outcome = 'ok'
         else:
-            if usage is None and isinstance(exc, ModelHTTPError):
+            if usage is None and isinstance(exc, ModelHTTPError) and not exc.served:   # served: kept (S-1)
                 router._release_rejected(paid, record)
             record.outcome = 'error' if usage is not None else router._outcome_of(exc)
             record.failure_reason = f'{type(exc).__name__}: {exc}'[:500]
@@ -482,7 +482,7 @@ class RoutedModelGateway:
             self._fill(record, gateway, usage, option, elapsed)
             self._settle(route, record)
             self._note_output(record, route, gateway, kwargs)
-            if usage is None and isinstance(exc, ModelHTTPError):
+            if usage is None and isinstance(exc, ModelHTTPError) and not exc.served:   # served: kept (S-1)
                 self._release_rejected(route, record)
             record.outcome = 'error' if usage is not None else self._outcome_of(exc)
             record.failure_reason = f'{type(exc).__name__}: {exc}'[:500]
