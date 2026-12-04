@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "37555ad3f5a6395f59fdcefb39aa5f38c800f07e36db498affce452e4db00e7f",
+ "reason": "PR-A1: the he, en and ar repairStops tables each gain plan_edit_refused; the lines are long, so each of the three lines is replaced whole with its addition. No existing key or wording is removed.",
+ "pr": "repair-plan-restored",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the repair loop no longer stops a build as 'no progress' without telling the repairer that its acceptance-plan edit was refused (9 production builds 2026-11-08..17); the refusal is named, the repairer gets one informed round, a first refusal on the last allowed round is not mislabelled as a second one, the loop trace reaches the build evidence, and 10 negative controls (tests/negative_controls/repair_ownership.json NC1-NC10) cover the note, the label, the trace, the second refusal, the resume counter, the last-round stop, the agentic no_change record, the cost-report grouping and the Arabic words; every deleted line is a line this change rewrites in place with an addition only."
+}
