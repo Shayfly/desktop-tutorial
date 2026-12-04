@@ -459,15 +459,17 @@ class TheRoutes(Harness):
     def wired(self):
         return mock.patch.multiple(investor_app, _logo_parts=self.parts, _logo_ledger=lambda: self.ledger)
 
-    def test_the_conversation_view_carries_the_logo_card_and_it_is_not_configured_until_a_ledger_is_wired(self):
+    def test_the_conversation_view_carries_the_logo_card_and_it_is_configured_only_with_the_image_token(self):
+        # the ledger is the log (omni_prod/brand_logo/spend_log.py, the owner 2026-12-01): it is always there; the token is not
         self.assertEqual(self.view['logo']['state'], 'available')
-        self.assertFalse(self.view['logo']['configured'])
-        with self.wired(), mock.patch.dict(os.environ, {'REPLICATE_API_TOKEN': 'r8_' + 'a' * 37}):
-            again = self.app.v28_discovery_get('prj_1', self.req)
-        self.assertTrue(again['logo']['configured'])
+        with mock.patch.dict(os.environ, {'REPLICATE_API_TOKEN': ''}):
+            self.assertFalse(self.app.v28_discovery_get('prj_1', self.req)['logo']['configured'])
+        with mock.patch.dict(os.environ, {'REPLICATE_API_TOKEN': 'r8_' + 'a' * 37}):
+            self.assertTrue(self.app.v28_discovery_get('prj_1', self.req)['logo']['configured'])
 
     def test_without_a_ledger_no_paid_sketch_is_requested_and_the_refusal_is_named(self):
         with mock.patch.object(investor_app, '_logo_parts', wraps=investor_app._logo_parts), \
+                mock.patch.object(investor_app, '_logo_ledger', return_value=None), \
                 mock.patch.object(investor_app, '_v28', mock.MagicMock()):
             with self.assertRaises(self.app.HTTPException) as ctx:
                 self.app.v28_logo_offer('prj_1', self.app.V28LogoOffer(revision=1), self.req)

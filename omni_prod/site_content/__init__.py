@@ -15,6 +15,8 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              דפים, סדר"): on the route, a business site is built as several pages from
                                              the same content document (section_library/site_plan.py): no model call
                                              more. Off, the route builds the one page it always built.
+                                             On, only a request that asks for a catalogue or several pages gets pages
+                                             (site_plans.json multi_page_words); a simple site stays one page.
 
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
@@ -331,7 +333,7 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     site_kind = site_why = None
     if pages_on:
         from ..section_library import site_plan as SP
-        site_kind, site_why = SP.kind_for(d.palette, Fx.customer_text(prompt), outline=d.order is not None)
+        site_kind, site_why = SP.kind_for_request(d.palette, Fx.customer_text(prompt), outline=d.order is not None)
     return Route(ROUTE, 'all preconditions hold', prompt=prompt, palette=d.palette, palette_entry=d.entry,
                  direction=d.entry['direction'], voice=d.entry['voice'], contract=d.contract,
                  contract_fp=d.contract['fingerprint'], contract_source=d.contract_source,

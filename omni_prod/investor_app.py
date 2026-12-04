@@ -2293,10 +2293,12 @@ class V28LogoChoice(BaseModel):
 
 
 def _logo_ledger():
-    """The usage ledger of the logo sketches. NOT WIRED, on purpose: provider_usage_events has a foreign key to a build's
-    capability requirement (infra/postgres/017), and a sketch is paid before any build exists. A ledger that fits is a
-    schema decision (the owner's), so until it is made no paid sketch is requested -- loud, never an unrecorded spend."""
-    return None
+    """The usage ledger of the logo sketches: a log, not a table (the owner, 2026-12-01, "לא צריך לאשר רק לחשב עלויות כרגע").
+    provider_usage_events has a foreign key to a build's capability requirement (infra/postgres/017) and a sketch is paid
+    before any build exists, so a table that fits is a schema decision, not made. Every paid sketch is one structured log line
+    and an entry in the project's own brief (omni_prod/brand_logo/spend_log.py). One ledger per request."""
+    from .brand_logo.spend_log import LogLedger
+    return LogLedger()
 
 
 def _logo_ready() -> bool:
@@ -2415,6 +2417,8 @@ def _logo_step(project_id: str, request: Request, revision: int, request_key, fn
         out = fn(brief, store, provider, ledger)
     except known as exc:
         raise _logo_error(lp.LogoError(exc.code, str(exc)) if isinstance(exc, PickerError) else exc) from exc
+    if hasattr(ledger, 'attach'):
+        ledger.attach(brief, lp.KEY)              # a failed step spent too: its lines are in the log, and only the log
     try:
         row = repo.save(project_id=project_id, account_id=account.id, brief=brief, expected_revision=current.revision,
                         request_key=request_key)
@@ -4509,6 +4513,23 @@ def v28_provider_status(request: Request) -> dict:
         'public_launch_blockers': _integrations_v28.blockers(),
         'note': 'configured does not imply live_verified',
     }
+
+
+@app.get('/api/v28/owner/alerts')
+def v28_owner_alerts(request: Request) -> dict:
+    """The owner's banner (omni_prod/credit_alert.py): providers that are out of credit now, and the early warning from the
+    recorded Anthropic spend against the balance the owner entered. The founder account only, as the cost report: any other
+    signed-in account gets 403 before anything is read, no session gets 401."""
+    try:
+        account = _v28.account(_v28_bearer(request))
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    if not _founder(account.id):
+        raise HTTPException(403, 'These alerts are for the owner account only.')
+    if _v28_pool is None:
+        raise HTTPException(503, detail={'error': 'durable_backend_required'})
+    from .credit_alert import active_alerts
+    return {'alerts': active_alerts(_v28_pool)}
 
 
 @app.post('/api/v28/providers/replicate/check')

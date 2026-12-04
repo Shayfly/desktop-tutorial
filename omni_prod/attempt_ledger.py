@@ -55,14 +55,30 @@ def price_unknown(selection_reason) -> bool:
     return PRICE_UNKNOWN_MARK in str(selection_reason or '')
 
 
-def metered_cost(option, input_tokens: int | None, output_tokens: int | None) -> Decimal | None:
-    """usage x catalog price. Unknown when the provider did not report tokens."""
+# Prompt caching (2026-12-01), for a usage whose provider separates the cached parts of the prompt (ProviderUsage
+# .cache_priced, the native Anthropic API): a token written to the 5-minute cache is billed at 1.25 x the input price
+# and a token read from it at 0.1 x. 0.1 is the highest read rate Anthropic publishes; the newest models bill a read
+# at less, so the metered cost is never under the bill.
+CACHE_WRITE_RATE = Decimal('1.25')
+CACHE_READ_RATE = Decimal('0.1')
+
+
+def metered_cost(option, input_tokens: int | None, output_tokens: int | None, *, usage=None) -> Decimal | None:
+    """usage x catalog price. Unknown when the provider did not report tokens. With a cache-priced `usage` (see
+    CACHE_WRITE_RATE) `input_tokens` is the whole prompt, and its read and written parts are priced at their rates."""
     if option is None or input_tokens is None or output_tokens is None:
         return None
     if not getattr(option, 'price_known', True):   # the owner 2026-11-26: a model without a price -> unknown, never 0
         return None
     million = Decimal(1_000_000)
-    return (Decimal(input_tokens) * option.input_per_million
+    input_units = Decimal(input_tokens)
+    if usage is not None and getattr(usage, 'cache_priced', False):
+        read = int(getattr(usage, 'cached_tokens', None) or 0)
+        written = int(getattr(usage, 'cache_write_tokens', None) or 0)
+        if read + written > input_tokens:
+            raise ValueError('cache-priced usage: read + written tokens exceed the prompt')
+        input_units = (Decimal(input_tokens - read - written) + CACHE_WRITE_RATE * written + CACHE_READ_RATE * read)
+    return (input_units * option.input_per_million
             + Decimal(output_tokens) * option.output_per_million) / million
 
 

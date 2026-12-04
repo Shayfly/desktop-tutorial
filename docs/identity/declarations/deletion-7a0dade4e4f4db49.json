@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agentic_repair.py",
+ "deleted_sha256": "87356b7f42d80a60f00ba861b8d38a50c21cac7116bc5207d109ed43a6c86f74",
+ "reason": "the step prompt is built by step_prompt (same keys and values, stable start first) instead of json.dumps(payload); the two replaced lines are the old call",
+ "pr": "branch claude/agents-upgrade (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the repair loop's prompt can be cached (the largest cost line of the builds, 0 cached tokens in 14 days of production) and a cached prompt is metered at what the provider bills instead of its uncached part only"
+}

@@ -203,6 +203,11 @@
   "POST /api/v28/auth/account-deletion": {"kind": "account", "gate": "account"},
   "GET /api/v28/me": {"kind": "account", "gate": "account"},
   "GET /api/v28/me/subscription": {"kind": "account", "gate": "subscription"},
+  "GET /api/v28/owner/alerts": {
+   "kind": "owner",
+   "gate": "_founder",
+   "note": "the owner's credit banner: providers out of credit and the early warning from recorded Anthropic spend; no account id, prompt or project id"
+  },
   "GET /api/v28/owner/costs": {"kind": "owner", "gate": "_founder", "note": "#547: the build cost report; aggregates only, no account id, e-mail, prompt or project id"},
   "GET /api/v28/owner/usage": {"kind": "owner", "gate": "_founder", "note": "2026-11-29: what each account's actions cost us per action type; the owner's per-account view, never served to a customer"},
   "GET /owner/costs": {"kind": "owner", "gate": "_founder", "note": "#547: the same report as an HTML page"},
