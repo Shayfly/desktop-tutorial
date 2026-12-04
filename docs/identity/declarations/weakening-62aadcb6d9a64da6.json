@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_a2_live_search_pg.py",
+ "line_sha256": "b4e8e50d24971c14d36dab0c67cccb2ea928855a6df2e98379a7cf2210102bba",
+ "count": 1,
+ "reason": "the standard skip of a PostgreSQL test file where no database is configured (the v24-ci test job); intake-budget-pg runs the file with a real database and fails any skipped test (its 'No test may be skipped' step and the pg 112 skip check), so the skip never reads as a pass",
+ "pr": "658",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- it adds 14 real-PostgreSQL tests of A2 live search's spend caps; the skip only applies where no database exists and is a failure in the job that has one"
+}
