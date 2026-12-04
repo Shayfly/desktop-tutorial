@@ -120,7 +120,36 @@ def kind_for(palette: str, text: str | None = None, *, outline: bool = False) ->
 def asks_for_pages(text: str | None) -> str | None:
     """The customer's own words that ask for a catalogue or several pages (site_plans.json `multi_page_words`), or None."""
     t = (text or '').lower()
-    return next((w for w in DATA['multi_page_words'] if w.lower() in t), None)
+    word = next((w for w in DATA['multi_page_words'] if w.lower() in t), None)
+    return word or _explicit_pages(t)
+
+
+_NUMBER_WORDS = {'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
+                 'שני': 2, 'שתי': 2, 'שלושה': 3, 'שלוש': 3, 'ארבעה': 4, 'ארבע': 4, 'חמישה': 5, 'חמש': 5, 'שישה': 6, 'שש': 6,
+                 'שבעה': 7, 'שבע': 7, 'שמונה': 8, 'תשעה': 9, 'תשע': 9, 'עשרה': 10, 'עשר': 10}
+_COUNT_OF_PAGES = re.compile(r'(?<![\w.])(\d{1,2}|' + '|'.join(sorted(_NUMBER_WORDS, key=len, reverse=True))
+                             + r')\s+(?:pages|עמודים|דפים)(?!\w)')
+_NAMED_PAGE_EN = re.compile(r"(?<![\w'-])([a-z][a-z'-]*)\s+page(?!\w)")
+_NAMED_PAGE_HE = re.compile(r'(?<!\w)ו?(?:עמוד|דף)\s+([\w\u0590-\u05ff"״-]+)')
+# words that sit before "page"/"עמוד" without naming a page of the site ("a landing page", "one page", "a web page")
+_NOT_A_PAGE_NAME = frozenset({'a', 'an', 'the', 'one', 'single', 'web', 'landing', 'my', 'our', 'your', 'new', 'whole', 'full',
+                              'simple', 'this', 'that', 'each', 'every', 'per', 'any', 'same', 'next', 'last', 'first', 'sales',
+                              'אחד', 'נחיתה', 'חדש', 'שלם', 'כזה', 'זה', 'אחר', 'הבא', 'הזה', 'הזה.'})
+
+
+def _explicit_pages(t: str) -> str | None:
+    """The customer's own count ("5 pages", "אתר עם 5 עמודים", two or more) or a list of two or more named pages ("an about
+    page, a services page and a contact page", "עמוד אודות ועמוד צור קשר"): a request for several pages in words that no
+    fixed word list holds. One page, or a lone named page ("a home page for my shop"), is not several. `t` is lower-cased."""
+    m = _COUNT_OF_PAGES.search(t)
+    if m:
+        n = int(m.group(1)) if m.group(1).isdigit() else _NUMBER_WORDS[m.group(1)]
+        if n >= 2:
+            return f'{m.group(1)} pages'
+    names = {n.strip('-"״') for n in _NAMED_PAGE_EN.findall(t) + _NAMED_PAGE_HE.findall(t)} - _NOT_A_PAGE_NAME - {''}
+    if len(names) >= 2:
+        return 'pages named: ' + ', '.join(sorted(names))
+    return None
 
 
 def kind_for_request(palette: str, text: str | None = None, *, outline: bool = False) -> tuple[str, str]:

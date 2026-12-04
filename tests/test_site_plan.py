@@ -171,6 +171,30 @@ class ThePages(unittest.TestCase):
             L.page(c, self.contract, order=['services'], site={**s, 'current': 'blog'})
 
 
+class TheRequestAsksForPages(unittest.TestCase):
+    """Review of #640: kind_for_request found only the literal multi_page_words, so a customer who named their pages or
+    gave a count got one page."""
+    PALETTE = next(iter(SP.DATA['palettes']))
+
+    def kind(self, text):
+        return SP.kind_for_request(self.PALETTE, text)[0]
+
+    def test_an_explicit_count_of_two_or_more_pages_keeps_the_business_kind(self):
+        for text in ('אתר עם 5 עמודים לעסק שלי', 'I want a site with 3 pages', 'אתר בן שלושה דפים', 'a website with two pages',
+                     'אתר עם שני עמודים'):
+            self.assertNotEqual(self.kind(text), SP.LANDING, text)
+
+    def test_a_list_of_two_or_more_named_pages_keeps_the_business_kind(self):
+        for text in ('an about page, a services page and a contact page', 'a home page, an about page and a contact page',
+                     'a products page and a pricing page', 'עמוד אודות, עמוד שירותים ועמוד צור קשר', 'דף בית ודף צור קשר'):
+            self.assertNotEqual(self.kind(text), SP.LANDING, text)
+
+    def test_one_page_or_a_lone_page_name_stays_the_landing(self):
+        for text in ('a landing page for my bakery', 'I need a home page for my shop', 'אתר עם עמוד אחד', 'a site with 1 page',
+                     'דף נחיתה לעסק', 'make the page look nice', 'a single page, an about page', 'בניית אתר לעסק'):
+            self.assertEqual(self.kind(text), SP.LANDING, text)
+
+
 class OnePage(unittest.TestCase):
     def test_a_page_without_a_site_carries_nothing_of_a_site(self):
         doc, _ = L.page(copy.deepcopy(D.CONTENT), C.build(D.BRIEF_DESIGN))
