@@ -345,3 +345,57 @@ Image-to-text ratio: **estimate**. Mixed: reference 4 returned 30 images against
 7. Donation flows, receipts and sub-pages of the references were not fetched; observations are of home pages only.
 8. The donation-frequency default (one-off pre-selected) is the author's judgement, not from a source.
 9. No references in Hebrew, Arabic or any non-Latin script.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the mission and the donate action | must | Why and how to help. |
+| 2 | What we do | must | Programmes. |
+| 3 | Impact with sources | must | Numbers need their source and period. |
+| 4 | Donate | must | Payment method, receipt (section 46) is not verified. |
+| 5 | Volunteer | premium | Another way to help. |
+| 6 | Governance and reports | must | Registration number and financial reports build trust. |
+| 7 | Stories | premium | Human proof; consent needed. |
+| 8 | Contact | must | How to reach. |
+
+### Objects
+
+#### programme
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Programme. |
+| description | longtext | yes | What it does. |
+| beneficiaries | text | no | Who it serves. |
+
+#### impact_figure
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| label | text | yes | What was measured. |
+| value | number | yes | The number. |
+| source | text | yes | Where from. |
+| period | text | yes | When. |
+
+#### registration
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| number | text | yes | The registrar number, own. |
+| approved_for_donation_receipts | bool | no | Whether receipts are issued; not verified. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What is your mission in one sentence? | section:Hero with the mission and the donate action | author |
+| 2 | What programmes do you run? | programme.name | author |
+| 3 | Which numbers can you publish, with source and period? | impact_figure.value | author |
+| 4 | How can people donate, and do you issue receipts? | registration.approved_for_donation_receipts | author |
+| 5 | What is your registration number? | registration.number | author |
+| 6 | Do you take volunteers? | section:Volunteer | author |

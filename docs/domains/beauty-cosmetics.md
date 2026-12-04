@@ -446,3 +446,60 @@ Image-to-text ratio: **estimate**. Reference 4 is text-led (roughly 2,000 charac
 7. Booking-link targets in the references were not followed; the claim that studios use external booking systems rests on the "Book" and "Manage appointments" links only.
 8. Sub-pages (treatment menus, aftercare, contraindications, membership terms) were not fetched; observations are of home pages only.
 9. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the booking action | must | Book a treatment. |
+| 2 | Treatment menu with price and duration | must | Each treatment with its own book button. |
+| 3 | Online booking | must | The main action. |
+| 4 | Practitioners and licences | must | Trust and the legal fact of a licence. |
+| 5 | Hours and location | must | Incl. Friday. |
+| 6 | Before and after | premium | Proof; consent of the person photographed is needed. |
+| 7 | Products | premium | Retail. |
+| 8 | Prepayment and cancellation policy | premium | One reference takes payment at booking. |
+
+### Objects
+
+#### treatment
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Treatment name. |
+| price | money | yes | Or "from". |
+| duration_minutes | number | yes | Appointment length. |
+| contraindications | longtext | no | Medical notes; the practitioner confirms. |
+
+#### practitioner
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name as published. |
+| licence | text | no | The customer's own licence. |
+| photo | image | no | Own photo. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which treatments do you offer, with price and duration? | treatment.price | research-2026-12-04 |
+| 2 | Do you take bookings online and payment in advance? | section:Prepayment and cancellation policy | research-2026-12-04 |
+| 3 | Who treats, and what are their licences? | practitioner.licence | research-2026-12-04 |
+| 4 | Do you have before-and-after photos with the client's consent? | section:Before and after | research-2026-12-04 |
+| 5 | What are the hours, including Friday? | branch.hours | research-2026-12-04 |

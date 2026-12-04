@@ -43,6 +43,7 @@ Every domain file uses exactly these headings, in this order. Do not rename, reo
 ## 9. References
 ## 10. Skeletons
 ## 11. Not verified
+## 12. Site profile        (optional in the file, required by the generator since 2026-12-04)
 ```
 
 What goes under each heading:
@@ -61,6 +62,21 @@ What goes under each heading:
 | `## 9. References` | 5 to 8 real sites, following the reference rules below. For each: URL, date checked, what was observed. Also list sites that were loaded and rejected, with the reason. |
 | `## 10. Skeletons` | One or two page skeletons extracted from the references: which sections, in which order, the hierarchy, the image-to-text ratio, and which reference each part came from. |
 | `## 11. Not verified` | Every open item from the sections above, in one list, so a reader can see at once what still needs checking. |
+
+## Section 12: the site profile (2026-12-04)
+
+`## 12. Site profile` says what an excellent site in this domain contains, as data the generator reads
+(`python -m omni_prod.domain_registry --write`). It has exactly three parts, in this order, each a table; prose above the first part is ignored:
+
+| Part | Table header | Rules |
+|---|---|---|
+| `### Typical sections` | `# \| Section \| Level \| Why` | Numbered 1, 2, 3 in page order. Level is `must` or `premium`. At least one `must`. Section names are unique. |
+| `### Objects` | one `#### <object>` (lower_snake_case) before each table `Field \| Type \| Required \| Note` | Required is `yes` or `no`. Type is one of text, longtext, number, money, price_map, bool, list, hours_week, url, phone, email, image, date, `enum:a/b/c`, `ref:<object>`. `hours_week` carries each day with Friday and Saturday night (motzash) separate. |
+| `### Questions` | `# \| Question \| Fills \| Source` | Numbered. `Fills` names a declared `object.field` or `section:<exact section name>`. Source is `research-2026-12-04` (search snippets of that date, no site opened) or `author`. |
+
+An unknown part, level, type or source, a malformed row, a duplicate or a question that fills nothing fails the generator naming the domain. The registry marks every profile `verified: false`: a profile is a draft the owner's intake may offer as "assumed" suggestions, never as fact about a business.
+
+A sector with no domain file yet (no references) gets a profile-only file, `docs/domains/profiles/<slug>.md`: `# <name>`, then `## 12. Site profile` and nothing else. Today: alcohol-shop, catering, digital-marketing, furniture-interior, jewelry, moving, vet-clinic (one per engine category without a domain) and gelato-shop (no engine category yet).
 
 ## Reference rules
 

@@ -443,3 +443,63 @@ Risk seen in references 2, 6 and 8: when the shop leads, opening hours and the p
 7. Whether references that show prices show a unit next to each price: the extraction shows amounts on product cards, and the unit was not always in the extracted text.
 8. Footer and legal links: several extractions did not include footers, so their absence in this file proves nothing.
 9. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the main action | must | Order or find the shop. |
+| 2 | Products and cuts | must | Shown by category with price per kilo. |
+| 3 | Kashrut | must | The certifying body decides the customer. |
+| 4 | Hours incl. Friday morning | must | Friday before Shabbat is the peak. |
+| 5 | Orders for Shabbat and holidays | must | Cut-off time and pick-up window. |
+| 6 | Platters and catering | premium | Events and holiday trays. |
+| 7 | Delivery | premium | Area and minimum. |
+| 8 | Our story | premium | Sourcing is the trust. |
+
+### Objects
+
+#### product
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Product name. |
+| category | text | yes | Beef, chicken, deli. |
+| price_per_kg | money | no | Shelf price. |
+| kashrut | text | no | Certification. |
+| photo | image | no | Own photo. |
+
+#### holiday_order
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| holiday | text | yes | Which holiday. |
+| order_by | date | yes | Cut-off. |
+| pickup_window | text | no | When to collect. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+| kashrut | text | no | The certifying body, if any. Per branch. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which products and cuts do you sell, with prices? | product.price_per_kg | author |
+| 2 | What is the kashrut? | branch.kashrut | author |
+| 3 | Until when can customers order for Friday and for holidays? | holiday_order.order_by | author |
+| 4 | Do you deliver, and where? | section:Delivery | author |
+| 5 | Do you make platters? | section:Platters and catering | author |
+| 6 | What are the hours, including Friday? | branch.hours | author |

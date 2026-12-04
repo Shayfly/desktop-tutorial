@@ -426,3 +426,63 @@ Image-to-text ratio: **estimate**. References 3 and 5 returned 37 to 100 images 
 7. The statement that references run on a hosted shop platform is inferred from wording in the extracted pages; it was not confirmed.
 8. Free-delivery thresholds, return periods and discounts mentioned in the reference notes are what the pages stated on the day.
 9. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with a collection | must | The first image sells the style. |
+| 2 | Collections and categories | must | Browse by type. |
+| 3 | Product pages with sizes and prices | must | Size and price decide. |
+| 4 | Size guide | must | Reduces returns. |
+| 5 | Shipping and returns | must | The main objection. |
+| 6 | Branches and hours | must | A physical shop needs them; Friday. |
+| 7 | Online checkout or order by WhatsApp | must | Which one the shop really supports. |
+| 8 | Gift card | premium | Upsell. |
+| 9 | Lookbook | premium | Inspiration. |
+
+### Objects
+
+#### product
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Product name. |
+| price | money | yes | Price. |
+| sizes | list | yes | Available sizes. |
+| colors | list | no | Colours. |
+| material | text | no | Fabric. |
+| photos | list | yes | Own photos. |
+
+#### policy
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| shipping | longtext | yes | Cost and time. |
+| returns | longtext | yes | Return window; legal text not verified. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which collections do you sell? | section:Collections and categories | author |
+| 2 | Which sizes do you carry? | product.sizes | author |
+| 3 | How much and how long is shipping? | policy.shipping | author |
+| 4 | What is your return policy? | policy.returns | author |
+| 5 | Do you sell online, or by WhatsApp? | section:Online checkout or order by WhatsApp | author |
+| 6 | Do you have a shop, and what are its hours? | branch.hours | author |
