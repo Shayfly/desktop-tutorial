@@ -1,0 +1,61 @@
+{
+ "pr": "red-evidence",
+ "sha256": [
+  "tests/test_postdeploy_crash_drill_safety.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the guard does not look for other builds, so the worker is killed under a customer's build",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    busy = other_active_builds(b)",
+     "new": "    busy = []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_guard_failure_makes_the_stage_exit_nonzero",
+    "test_guard_refuses_when_a_customer_build_runs"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the settlement is compared to the metered sum again, without the authorized amount of the cut call",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    expected = Decimal(str(ledger[1])) + Decimal(str(ledger[3]))",
+     "new": "    expected = Decimal(str(ledger[1]))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_a_settlement_that_is_only_the_metered_sum_fails_when_a_call_was_cut",
+    "test_settlement_equals_metered_plus_the_authorized_amount_of_the_cut_call"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "crash_at=round counts the spec checkpoint as ready, so the worker is killed before the round checkpoint",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "return bool(rows) and rows[0][0] == 'round' or None",
+     "new": "return bool(rows) and rows[0][0] in ('spec', 'round') or None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_crash_ready_round_waits_for_a_round_checkpoint"
+   ]
+  }
+ ]
+}
