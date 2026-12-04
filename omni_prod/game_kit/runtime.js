@@ -2,12 +2,14 @@
  *
  * One tested engine for every game the platform builds. The model never writes engine code: it writes a game
  * DEFINITION (omni_prod/game_kit/schema.py validates it before anything runs), and this file plays it. Four kinds:
- * platformer, shooter (top-down), match (puzzle) and runner. Keyboard on the computer, on-screen buttons on a touch
+ * platformer, shooter (top-down), match (puzzle) and runner; a kind with its own layer file (rider.js, G4a) registers in
+ * window.__148aiKinds and gets the host below. Keyboard on the computer, on-screen buttons on a touch
  * screen, a fixed 60 Hz simulation, a seeded random source, and an end screen in the game's own language.
  *
  * window.__game is the probe's window into the REAL state (omni_prod/game_kit/probe.py): it reads, it never plays.
  * fastForward() steps the same simulation the frame loop steps, with whatever input the probe is holding.
  */
+/*@@148AI-LAYERS@@*/
 (function () {
   'use strict';
   var DEF = JSON.parse(document.getElementById('game-def').textContent);
@@ -16,11 +18,14 @@
   if (DEF.kind === 'match' && window.innerHeight > window.innerWidth) { W = 540; H = 960; }
   var LABELS = {
     he: { left: 'שמאלה', right: 'ימינה', up: 'למעלה', down: 'למטה', jump: 'קפיצה', fire: 'ירייה', start: 'התחלה', again: 'שוב',
-          lives: 'חיים', time: 'זמן', moves: 'מהלכים', paused: 'הפסקה', resume: 'המשך', rotate: 'סובבו את הטלפון לרוחב למשחק נוח יותר' },
+          lives: 'חיים', time: 'זמן', moves: 'מהלכים', paused: 'הפסקה', resume: 'המשך', rotate: 'סובבו את הטלפון לרוחב למשחק נוח יותר',
+          gas: 'גז', lean_back: 'הטיה לאחור', lean_fwd: 'הטיה קדימה' },
     en: { left: 'Left', right: 'Right', up: 'Up', down: 'Down', jump: 'Jump', fire: 'Fire', start: 'Start', again: 'Play again',
-          lives: 'Lives', time: 'Time', moves: 'Moves', paused: 'Paused', resume: 'Resume', rotate: 'Turn your phone sideways for a bigger game' },
+          lives: 'Lives', time: 'Time', moves: 'Moves', paused: 'Paused', resume: 'Resume', rotate: 'Turn your phone sideways for a bigger game',
+          gas: 'Gas', lean_back: 'Lean back', lean_fwd: 'Lean forward' },
     ar: { left: 'يسار', right: 'يمين', up: 'أعلى', down: 'أسفل', jump: 'قفز', fire: 'إطلاق', start: 'ابدأ', again: 'مرة أخرى',
-          lives: 'أرواح', time: 'الوقت', moves: 'حركات', paused: 'إيقاف مؤقت', resume: 'متابعة', rotate: 'أدر الهاتف أفقيًا للعب أكبر' }
+          lives: 'أرواح', time: 'الوقت', moves: 'حركات', paused: 'إيقاف مؤقت', resume: 'متابعة', rotate: 'أدر الهاتف أفقيًا للعب أكبر',
+          gas: 'وقود', lean_back: 'إمالة للخلف', lean_fwd: 'إمالة للأمام' }
   };
   var L = LABELS[DEF.lang];
   if (!L) throw new Error('game: unknown language ' + DEF.lang);
@@ -75,7 +80,8 @@
   // ---- on-screen buttons on a touch screen ----
   var TOUCH = { platformer: [['left', '◀'], ['right', '▶'], ['jump', '⤒']],
                 shooter: [['left', '◀'], ['right', '▶'], ['up', '▲'], ['down', '▼'], ['fire', '●']],
-                runner: [['jump', '⤒']], match: [] }[DEF.kind];
+                runner: [['jump', '⤒']], match: [],
+                rider: [['left', '↺', 'lean_back'], ['down', '↻', 'lean_fwd'], ['jump', '⤒'], ['right', '▶', 'gas']] }[DEF.kind];
   var touchCapable = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window ||
                      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   var pad = document.getElementById('touch'), rotate = document.getElementById('rotate');
@@ -85,7 +91,7 @@
     pad.hidden = false;
     TOUCH.forEach(function (b) {
       var el = document.createElement('button');
-      el.type = 'button'; el.className = 'tb tb-' + b[0]; el.textContent = b[1]; el.setAttribute('aria-label', L[b[0]]);
+      el.type = 'button'; el.className = 'tb tb-' + b[0]; el.textContent = b[1]; el.setAttribute('aria-label', L[b[2] || b[0]]);
       var downAt = 0, timer = null;
       el.addEventListener('pointerdown', function (e) { e.preventDefault(); clearTimeout(timer); downAt = performance.now();
         if (G.status === 'playing') press(b[0], true); });
@@ -104,9 +110,15 @@
   // emit() queues {type, step, data} while a step runs; flush() hands the queue to every layer after the step (and after
   // an input that moved a match board). An event and its data are frozen copies of numbers and words: a layer reads
   // them and cannot reach the state. An unknown type or a malformed layer throws: nothing is ignored quietly.
-  var EVENT_TYPES = ['start', 'jump', 'land', 'score', 'hit', 'fire', 'miss', 'clear', 'level', 'win', 'lose'];
+  // The last seven are the rider's own (rider.js emits them through host.emit); 'lost' is the rider's account of its last
+  // crash, beside the 'lose' that end() says for every kind.
+  var EVENT_TYPES = ['start', 'jump', 'land', 'score', 'hit', 'fire', 'miss', 'clear', 'level', 'win', 'lose',
+                     'item', 'trick', 'crash', 'respawn', 'checkpoint', 'finish', 'lost'];
   var EV = { queue: [], log: [], counts: {}, layers: [] }, EV_LOG = 256;
-  EVENT_TYPES.forEach(function (t) { EV.counts[t] = 0; });
+  function resetEvents() {        // a new game (begin) and a restored one (__game.resetEvents) start from no events and no counts
+    EV.queue.length = 0; EV.log.length = 0; EVENT_TYPES.forEach(function (t) { EV.counts[t] = 0; });
+  }
+  resetEvents();
   function emit(type, data) {
     if (EVENT_TYPES.indexOf(type) < 0) throw new Error('game: unknown event ' + type);
     var d = {}; Object.keys(data || {}).forEach(function (k) { var v = data[k];
@@ -120,12 +132,27 @@
       for (var i = 0; i < EV.layers.length; i++) if (EV.layers[i].event) EV.layers[i].event(ev);
     }
   }
-  var LAYER_KEYS = ['name', 'event', 'update', 'drawWorld', 'drawOverlay', 'set', 'info'];
+  var LAYER_KEYS = ['name', 'event', 'update', 'drawWorld', 'drawOverlay', 'set', 'info', 'tone'];
   function addLayer(layer) {
     Object.keys(layer).forEach(function (k) { if (LAYER_KEYS.indexOf(k) < 0) throw new Error('game: layer key ' + k + ' is unknown'); });
     if (typeof layer.name !== 'string' || !layer.name) throw new Error('game: a layer needs a name');
     if (EV.layers.some(function (l) { return l.name === layer.name; })) throw new Error('game: two layers named ' + layer.name);
-    EV.layers.push(layer);
+    EV.layers.push(Object.freeze(layer));
+  }
+  // What a layer is given: the layer files are defined OUTSIDE this closure (assemble.py puts them at the top of the script),
+  // so they have no name of G, seed, rnd, input, jumpBuffer or DEF. They get this frozen object and nothing else: the canvas
+  // context, a copy of the palette, a read-only snapshot, their own random source, the mute flag, addLayer.
+  function layerApi() {
+    var fxSeed = ((DEF.seed >>> 0) ^ 0x5EED5EED) >>> 0, fx = makeRng(fxSeed), palette = Object.freeze(Object.assign({}, P));
+    return Object.freeze({
+      addLayer: addLayer, ctx: ctx, palette: palette,
+      fxRnd: function () { return fx(); },
+      fxReset: function () { fx = makeRng(fxSeed); },
+      soundOn: function () { return !!DEF.sound; },       // read at every play, never once at load: a solver mutes by clearing it
+      snapshot: function () { var p = G.world && G.world.p;
+        return Object.freeze({ status: G.status, score: G.score, lives: G.lives, level: G.level, steps: G.steps, time: G.time,
+          player: p && p.x !== undefined ? Object.freeze({ x: p.x, y: p.y }) : null }); }
+    });
   }
   function eachLayer(hook, arg) { for (var i = 0; i < EV.layers.length; i++) if (EV.layers[i][hook]) EV.layers[i][hook](arg); }
 
@@ -133,6 +160,10 @@
   // replay([[step, key, down], ...], until): the step counts from the start of the game; at step `until`, or at the end
   // if that comes first, the state's hash is kept (__game.replayed()). Only the keys of the keyboard map are accepted.
   var REPLAY = null;
+  // the keys a kind takes (the keyboard map and its buttons); a script naming another is refused up front, not played as nothing
+  var REPLAY_KEYS = { platformer: ['left', 'right', 'up', 'jump'], shooter: ['left', 'right', 'up', 'down', 'fire', 'jump'],
+                      runner: ['up', 'jump'], match: ['left', 'right', 'up', 'down', 'jump'],
+                      rider: ['left', 'right', 'up', 'down', 'jump'] };
   function applyReplay() {
     if (!REPLAY) return;
     while (REPLAY.next < REPLAY.script.length && REPLAY.script[REPLAY.next][0] === G.steps) {
@@ -142,9 +173,28 @@
   }
   function simState() {     // everything the simulation owns, and nothing a layer owns
     var inp = {}; for (var k in input) inp[k] = input[k];
-    return { status: G.status, score: G.score, lives: G.lives, time: G.time, level: G.level, steps: G.steps,
-             seed: seed, jumpBuffer: jumpBuffer, input: inp, world: G.world };
+    var st = { status: G.status, score: G.score, lives: G.lives, time: G.time, level: G.level, steps: G.steps,
+               seed: seed, jumpBuffer: jumpBuffer, input: inp, world: G.world };
+    // A kind that keeps its simulation in its own closure (the rider) hands it over here, and its G.world is then only a mirror
+    // (the player's x, y) plus the camera its DRAW writes: a render-written field, so a page that drew and one that did not would hash apart.
+    if (KIND.state) { st.kind = KIND.state(); st.world = undefined; }
+    return st;
   }
+  // The same text JSON.stringify gives for every ordinary state, and a distinct one where JSON blurs: NaN and Infinity (JSON: null),
+  // -0 (JSON: 0), undefined in a list (JSON: null). A function or a symbol in the state is an error, not a skipped key.
+  function canon(v) {
+    var t = typeof v;
+    if (v === null) return 'null';
+    if (t === 'number') return Object.is(v, -0) ? '-0' : String(v);
+    if (t === 'string') return JSON.stringify(v);
+    if (t === 'boolean') return String(v);
+    if (t === 'undefined') return 'undefined';
+    if (t !== 'object') throw new Error('game: a ' + t + ' in the simulation state cannot be hashed');
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    return '{' + Object.keys(v).filter(function (k) { return v[k] !== undefined; })
+      .map(function (k) { return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+  }
+  function layersInfo() { var out = {}; EV.layers.forEach(function (l) { out[l.name] = l.info ? l.info() : {}; }); return out; }
   function hashText(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return ('0000000' + (h >>> 0).toString(16)).slice(-8) + ':' + s.length; }
   var screen = document.getElementById('screen'), screenTitle = document.getElementById('screen-title'),
@@ -167,6 +217,7 @@
     G.status = 'playing'; G.score = 0; G.lives = DEF.player.lives; G.time = 0; G.level = 0; G.steps = 0; jumpBuffer = 0;
     for (var k in input) input[k] = false;
     if (REPLAY) { REPLAY.next = 0; REPLAY.hash = null; }
+    resetEvents();
     KIND.init(); screen.hidden = true; emit('start', {}); flush();
   }
   function end(won) {
@@ -447,6 +498,14 @@
   }
 
   var KIND = { platformer: platformer, shooter: shooter, runner: runner, match: match }[DEF.kind];
+  // a kind in its own layer file gets the host: the canvas, the input, the end screen and the shared helpers
+  var LAYERS = window.__148aiKinds || {};
+  if (!KIND && Object.prototype.hasOwnProperty.call(LAYERS, DEF.kind)) {
+    KIND = LAYERS[DEF.kind]({ DEF: DEF, W: W, H: H, ctx: ctx, G: G, input: input, P: P, L: L, end: end, rr: rr, shade: shade,
+      emit: function (e) { emit(e.type, e.data); },
+      tone: function (f, d) { for (var i = 0; i < EV.layers.length; i++) if (EV.layers[i].tone) EV.layers[i].tone(f, d); },
+      jumpHeld: function () { return jumpBuffer > 0; }, clearJump: function () { jumpBuffer = 0; } });
+  }
 
   // ================= art (schema 148ai.game/2, S12.3) =================
   // Optional images per role (DEF.art: the path of one image file per role, checked by the schema; the page loads it like any file of the build). A role with no image, or an image that has not
@@ -533,11 +592,15 @@
     ctx.restore();
   }
 
-  // ---- the layers (game plan G0): omni_prod/game_kit/layers/*.js, put in by assemble.py at this marker, each in a block
-  // of its own. A layer registers itself with addLayer({name, event, update, drawWorld, drawOverlay, set, info}); it reads the
-  // events and the state and draws, and it never writes the state. A page whose marker was never filled does not start.
-  /*@@148AI-LAYERS@@*/
-  if (EV.layers.length !== LAYERS_EXPECTED) throw new Error('game: ' + EV.layers.length + ' layers registered, ' + LAYERS_EXPECTED + ' put in');
+  // ---- the layers (game plan G0): omni_prod/game_kit/layers/*.js. assemble.py puts them at the top of the script, outside this
+  // closure, each a function of one argument (the frozen api of layerApi). A layer registers itself with
+  // api.addLayer({name, event, update, drawWorld, drawOverlay, set, info, tone}); it hears the events, reads a snapshot and
+  // draws, and it cannot reach the state: it has no name for it. A page whose layers were not put in does not start.
+  var LAYER_SET = window.__148aiLayers;
+  if (!LAYER_SET || !Array.isArray(LAYER_SET.makers) || typeof LAYER_SET.expected !== 'number') throw new Error('game: the layers were not put in');
+  LAYER_SET.makers.forEach(function (m) { m.make(layerApi()); });
+  if (EV.layers.length !== LAYER_SET.expected || LAYER_SET.makers.length !== LAYER_SET.expected)
+    throw new Error('game: ' + EV.layers.length + ' layers registered, ' + LAYER_SET.expected + ' put in');
 
   // ---- the loop: fixed 60 Hz steps, one render per frame ----
   function step(dt) {
@@ -549,8 +612,8 @@
     if (G.status === 'playing' && G.time >= DEF.time_limit_s) end(DEF.kind === 'runner');
     flush();
     if (REPLAY && REPLAY.hash === null && (G.steps >= REPLAY.until || G.status !== 'playing')) {   // kept as of this step
-      REPLAY.hash = hashText(JSON.stringify(simState())); REPLAY.at = G.steps; REPLAY.status = G.status;
-      REPLAY.counts = JSON.parse(JSON.stringify(EV.counts)); }
+      REPLAY.hash = hashText(canon(simState())); REPLAY.at = G.steps; REPLAY.status = G.status;
+      REPLAY.counts = JSON.parse(JSON.stringify(EV.counts)); REPLAY.layers = layersInfo(); }
     eachLayer('update', dt);
   }
   function render() {
@@ -588,6 +651,7 @@
     fastForward: function (seconds) { var n = Math.min(Math.round(seconds * 60), 60 * 400);
       for (var i = 0; i < n && G.status === 'playing'; i++) step(STEP); return G.status; },
     sense: function () { return G.status === 'playing' ? KIND.sense() : {}; },
+    layer: KIND.api || null,
     art: function () { return { declared: Object.keys(DEF.art || {}), loaded: Object.keys(ART), drawn: artDrawn }; },
     hint: function () { return DEF.kind === 'match' ? match.hint() : null; },
     cellCenter: function (c, r) { var w = G.world; if (DEF.kind !== 'match') return null;
@@ -596,20 +660,23 @@
     events: function () { return { log: EV.log.slice(), counts: JSON.parse(JSON.stringify(EV.counts)) }; },
     setLayer: function (name, settings) { var l = EV.layers.filter(function (x) { return x.name === name; })[0];
       if (!l || !l.set) throw new Error('game: no layer ' + name + ' takes settings'); l.set(settings); return l.info ? l.info() : {}; },
-    layers: function () { var out = {}; EV.layers.forEach(function (l) { out[l.name] = l.info ? l.info() : {}; }); return out; },
-    stateHash: function () { return hashText(JSON.stringify(simState())); },
+    layers: layersInfo,
+    resetEvents: resetEvents,           // a restore() of the game clears the queue, the log and the counts of the game it replaces
+    stateHash: function () { return hashText(canon(simState())); },
+    hashOf: function (v) { return hashText(canon(v)); },     // the same encoder on any plain value: the tests tell NaN from null with it
     replay: function (script, until) {
-      if (G.status === 'playing') throw new Error('game: a replay is set before the game starts');
+      if (G.status === 'playing' || G.status === 'paused') throw new Error('game: a replay is set before the game starts, not in a game that is playing or paused');
       if (!Array.isArray(script)) throw new Error('game: a replay script is a list');
       if (typeof until !== 'number' || until !== Math.floor(until) || until < 1) throw new Error('game: replay until must be a whole number of steps');
-      var at = 0, keys = ['left', 'right', 'up', 'down', 'jump', 'fire'];
+      var at = 0, keys = REPLAY_KEYS[DEF.kind];
       script.forEach(function (e) {
         if (!Array.isArray(e) || e.length !== 3 || typeof e[0] !== 'number' || e[0] !== Math.floor(e[0]) || e[0] < at ||
-            keys.indexOf(e[1]) < 0 || typeof e[2] !== 'boolean') throw new Error('game: bad replay entry ' + JSON.stringify(e));
+            keys.indexOf(e[1]) < 0 || typeof e[2] !== 'boolean')
+          throw new Error('game: bad replay entry ' + JSON.stringify(e) + ' (a ' + DEF.kind + ' takes ' + keys.join(', ') + ')');
         at = e[0]; });
       REPLAY = { script: script.map(function (e) { return e.slice(); }), until: until, next: 0, hash: null, at: null };
     },
     replayed: function () { return REPLAY && REPLAY.hash !== null ?
-      { hash: REPLAY.hash, step: REPLAY.at, status: REPLAY.status, counts: REPLAY.counts } : null; }
+      { hash: REPLAY.hash, step: REPLAY.at, status: REPLAY.status, counts: REPLAY.counts, layers: REPLAY.layers } : null; }
   };
 })();

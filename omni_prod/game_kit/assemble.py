@@ -24,7 +24,12 @@ _LAYER_NAME = re.compile(r'^[0-9]{2}-[a-z]+\.js$')
 
 
 def assemble_runtime(source: str, layers_dir: Path) -> str:
-    """runtime.js with every layer file put in at its one marker; raises ValueError naming the problem."""
+    """runtime.js with every layer file put in at its one marker; raises ValueError naming the problem.
+
+    The marker stands OUTSIDE the runtime's closure. Each layer becomes a function that takes one argument, `api`, and is
+    defined at the top level of the script: its scope holds only the page's globals, so it has no lexical access to the
+    game's state, random source, input or definition. The runtime calls it with a frozen api (events, a read-only snapshot,
+    the layer's own random source, the canvas context, the palette) and checks the count it was told to expect."""
     if source.count(LAYER_MARK) != 1:
         raise ValueError(f'runtime.js must hold the layer marker exactly once, found {source.count(LAYER_MARK)}')
     files = sorted(layers_dir.iterdir()) if layers_dir.is_dir() else []
@@ -39,12 +44,16 @@ def assemble_runtime(source: str, layers_dir: Path) -> str:
             raise ValueError(f'{f.name}: the layer file is empty')
         if LAYER_MARK in text or re.search(r'</script|<!--', text, re.IGNORECASE):
             raise ValueError(f'{f.name}: the layer holds the marker, a closing script tag or a comment opener')
-        parts.append(f'(function () {{ // layers/{f.name}\n{text.rstrip()}\n}})();\n')
-    return source.replace(LAYER_MARK, ''.join(parts) + f'var LAYERS_EXPECTED = {len(files)};')
+        parts.append(f"{{ file: '{f.name}', make: function (api) {{ 'use strict'; // layers/{f.name}\n{text.rstrip()}\n}} }}")
+    block = f'window.__148aiLayers = {{ expected: {len(files)}, makers: [\n' + ',\n'.join(parts) + '\n] };\n'
+    return source.replace(LAYER_MARK, block)
 
 
 RUNTIME_SOURCE = (Path(__file__).with_name('runtime.js')).read_text(encoding='utf-8')
 RUNTIME = assemble_runtime(RUNTIME_SOURCE, LAYERS_DIR)
+# A kind with a layer file of its own (game plan G4a): the layer goes in a script BEFORE the runtime and registers itself in
+# window.__148aiKinds; the runtime hands it its host. Only the layer of the definition's own kind is in the page.
+LAYERS = {'rider': (Path(__file__).with_name('rider.js')).read_text(encoding='utf-8')}
 
 _CSS = """
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none;
@@ -92,5 +101,6 @@ def build_html(defn: dict) -> str:
         '<div id="touch" hidden></div>\n'
         '<div id="rotate" role="status" hidden></div>\n'
         f'<script id="game-def" type="application/json">{data}</script>\n'
-        f'<script>{RUNTIME}</script>\n</body>\n</html>\n'
+        + (f'<script>{LAYERS[defn["kind"]]}</script>\n' if defn['kind'] in LAYERS else '')
+        + f'<script>{RUNTIME}</script>\n</body>\n</html>\n'
     )
