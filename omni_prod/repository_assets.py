@@ -38,7 +38,12 @@ PREFIX = '148ai-binary:v1;'
 ASSET_DIR = 'assets'
 MIME_EXT = {'image/webp': '.webp', 'image/jpeg': '.jpg', 'image/png': '.png'}
 EXT_MIME = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
+# Warehouse 137 (2026-12-04): the hero's background video is carried the same way, as an MP4 under assets/ whose bytes
+# must open with an ftyp box. Its own limits (2 MB, 10 s, 720p, H.264) are section_library/hero_video.py's.
+MIME_EXT['video/mp4'] = '.mp4'
+EXT_MIME['.mp4'] = 'video/mp4'
 _HEAD = re.compile(r'148ai-binary:v1;mime=(image/(?:webp|jpeg|png));sha256=([0-9a-f]{64});base64,')
+_HEAD = re.compile(r'148ai-binary:v1;mime=(image/(?:webp|jpeg|png)|video/mp4);sha256=([0-9a-f]{64});base64,')   # 137
 # One image. The web rendition keeps a photo under 360,000 bytes (or, when even its last step is heavier, carries
 # that step and says so; at most 640 px on its long side then); a logo is carried as uploaded, so the bound is the
 # upload limit itself (review 2026-11-21: a 2.4 MB logo the upload accepted failed the build under a 2,000,000 bound).
@@ -91,6 +96,10 @@ def asset_path(kind: str, index, mime: str) -> str:
 
 def _check_kind(data: bytes, mime: str, what: str) -> None:
     from .providers.image_provider import sniff_image
+    if mime == 'video/mp4':
+        if len(data) < 12 or data[4:8] != b'ftyp':
+            raise AssetCarryError(f'{what} says video/mp4 but its bytes are not an MP4 file')
+        return
     try:
         found = sniff_image(data[:65536] if mime != 'image/jpeg' else data)[0]
     except ValueError as exc:

@@ -1,0 +1,214 @@
+{
+ "pr": "warehouse-137-site-background-video",
+ "sha256": [
+  "tests/test_hero_video.py",
+  "tests/test_hero_video_browser.py",
+  "omni_prod/section_library/hero_video.py",
+  "omni_prod/section_library/library.css"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the video loads on a 390 phone: the width condition is gone from the page's script",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "if(!m(\"(min-width: ' + str(MIN_WIDTH_PX) + 'px)\")||m(\"(prefers-reduced-motion: reduce)\")'",
+     "new": "if(m(\"(prefers-reduced-motion: reduce)\")'"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video_browser.py"
+   ],
+   "expect_failed": [
+    "test_on_a_390_phone_only_the_poster_is_shown_and_no_video_is_fetched"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "reduced motion is ignored: the page's script loads the video for a visitor who asked for none",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "px)\")||m(\"(prefers-reduced-motion: reduce)\")'",
+     "new": "px)\")'"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video_browser.py"
+   ],
+   "expect_failed": [
+    "test_with_reduced_motion_only_the_poster_is_shown_and_no_video_is_fetched"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the 2 MB size limit is removed: a file over it is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if size > MAX_BYTES:            # before reading it",
+     "new": "    if False:            # before reading it"
+    },
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if meta['bytes'] > MAX_BYTES:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_file_over_2_mb_is_refused_and_one_of_exactly_2_mb_is_not",
+    "test_a_hot_linked_or_unchecked_video_raises"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the pause button is missing from the page",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    return bg, button\n",
+     "new": "    return bg, ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video_browser.py"
+   ],
+   "expect_failed": [
+    "test_on_a_desktop_the_video_plays_and_the_button_pauses_and_plays_it_by_mouse_and_keyboard",
+    "test_on_a_390_phone_only_the_poster_is_shown_and_no_video_is_fetched",
+    "test_with_reduced_motion_only_the_poster_is_shown_and_no_video_is_fetched",
+    "test_with_save_data_only_the_poster_is_shown_and_no_video_is_fetched"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the button changes its label but does not pause the video",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "}else{v.pause();set(true);}});",
+     "new": "}else{set(true);}});"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video_browser.py"
+   ],
+   "expect_failed": [
+    "test_on_a_desktop_the_video_plays_and_the_button_pauses_and_plays_it_by_mouse_and_keyboard"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "Save-Data is ignored: the page's script loads the video for a visitor who asked to save data",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "'||(c&&c.saveData))return;",
+     "new": "')return;"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video_browser.py"
+   ],
+   "expect_failed": [
+    "test_with_save_data_only_the_poster_is_shown_and_no_video_is_fetched"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a hot-linked video (another host, another path) is accepted on the page",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if not LOCAL_SRC.fullmatch(str(video['src'])):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_hot_linked_or_unchecked_video_raises"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the card over the video is lighter than the computed scrim: a text colour falls under 4.5:1 over some frame",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if all(card_ok(t, bg, pct / 100) for t in texts):\n            return pct\n",
+     "new": "        if all(card_ok(t, bg, pct / 100) for t in texts):\n            return max(1, pct - 10)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_every_text_of_the_card_keeps_4_5_to_1_over_a_black_and_a_white_frame_in_every_palette"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the 10-second and 720p limits are removed",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if not 0 < meta['seconds'] <= MAX_SECONDS:",
+     "new": "    if False:"
+    },
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if not (0 < max(w, h) <= MAX_LONG_SIDE and 0 < min(w, h) <= MAX_SHORT_SIDE):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_video_over_10_seconds_is_refused_with_its_length",
+    "test_a_video_over_720p_is_refused_with_its_size",
+    "test_a_file_over_a_limit_is_never_carried",
+    "test_the_customers_file_comes_from_their_own_media_store",
+    "test_a_hot_linked_or_unchecked_video_raises"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "an envelope that says video/mp4 is carried whatever its bytes are",
+   "mutations": [
+    {
+     "file": "omni_prod/repository_assets.py",
+     "old": "        if len(data) < 12 or data[4:8] != b'ftyp':\n            raise AssetCarryError",
+     "new": "        if False:\n            raise AssetCarryError"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_an_envelope_that_says_mp4_over_other_bytes_or_sits_under_another_name_is_refused"
+   ]
+  }
+ ]
+}

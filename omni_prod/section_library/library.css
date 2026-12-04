@@ -520,6 +520,16 @@ bdi, .hours-seg { white-space: nowrap; }
   .hero-bg--fixed img { position: absolute; inset-inline: 0; top: 0; height: 100%; }
 }
 
+/* the hero's background video (warehouse 137, hero_video.py): the video lies over its poster picture; the card's opacity
+   (the scrim's inline opacity) is computed per contract so every text colour keeps 4.5:1 over any frame; the button sits at the inline end */
+.hero-bg .hero-video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.hero--video .hero-copy { position: relative; isolation: isolate; background: transparent; }
+.hero-scrim { position: absolute; inset: 0; z-index: -1; border-radius: var(--radius); background: var(--color-bg); }
+.hero-video-toggle { position: absolute; inset-block-end: var(--space-16); inset-inline-end: var(--space-16);
+  min-width: 2.75rem; min-height: 2.75rem; padding: var(--space-8); }
+.hero-video-toggle[hidden], .hero-video-toggle .i-play, .hero-video-toggle.is-paused .i-pause { display: none; }
+.hero-video-toggle.is-paused .i-play { display: block; }
+
 /* placement split: the about picture takes the side opposite the hero's panel; gallery rows alternate picture and words */
 [data-placement="split"] #about .about-photo { order: -1; }
 .gallery--rows { grid-template-columns: minmax(0, 1fr); gap: var(--space-48); }
