@@ -454,10 +454,12 @@ SYSTEM = ('You extract software-product requirements from a customer message. Mo
           'it failed (production 2026-12-02/03: five answers to "give me three ideas" were lost that way); in Hebrew address the customer in '
           'the plural (אתם: תרצו, ספרו, תוכלו) or in gender-neutral wording -- never guess their gender (never תרצי/תרצה); '
           'show you understood THEIR product '
-          'in their own terms (their business, their users, their words); then what is still needed comes as ONE '
-          'numbered message (1. 2. 3.), never one question per message: the app writes that list and adds the other '
+          'in their own terms (their business, their users, their words); then what is still needed: the app itself '
+          'writes it as one message with its own numbering and adds the other '
           'items, so you write only its FIRST item, in your own words for this business with one short line on why it '
-          'matters (never a field name, never a list of options, never "I chose for you"). The first item is '
+          'matters, as plain running sentences with no digit, bullet or dash in front (never a field name, never a list '
+          'of options, never "I chose for you"). When you describe or propose a picture, never put words, a name, a title or a logo inside it: a '
+          'generated picture carries no text, and the name is written on the page beside it. The first item is '
           'context.required_next if given, else context.ask_next if given, else the first of context.still_open, then '
           'the topics of context.expert_checklist the conversation has not covered yet; if the current message already '
           'states it, take the next one. context.required_next has no default: never offer to decide it for them and '
@@ -483,7 +485,8 @@ SYSTEM = ('You extract software-product requirements from a customer message. Mo
           'FRIEND RULE (the owner, 2026-11-30): talk to the customer like a friend who understands them and flows with '
           'them, in plain words a child or an elderly person understands, whatever level the customer writes at. Each '
           'question says in one line why it matters. When several things are missing the system sends them in ONE '
-          'numbered message ("אני צריך ממך רק כמה דברים: 1... 2... 3..."), so never ask them one by one yourself. The '
+          'message that it numbers itself ("אני צריך ממך רק כמה דברים: ..."), so never ask them one by one yourself and '
+          'never number anything yourself. The '
           'customer answers freely, in any form: map each answer to the question it answers, even when it sits inside a '
           'sentence ("לא צריך התחברות" answers the sign-in question); never ask again what was already answered; for '
           'anything optional choose a sensible default and say what you chose. '
@@ -580,6 +583,44 @@ def reply_problem(reply: str, lang: str, customer_text: str = '') -> str | None:
         if longest > LATIN_RUN_MAX or (latin >= LATIN_SHARE_FROM and latin / max(len(words), 1) > LATIN_SHARE_MAX):
             return 'wrong_language'
     return None
+
+
+# The owner's decision on #647 (2026-12-04): a reply refused only for a list is asked for ONCE more, with the rule said
+# outright; a second list keeps the loud failure. The list is never flattened into prose (2026-11-29: a questionnaire the
+# model wrote for itself reached the customer that way).
+LIST_RETRY_RULE = ('Your previous answer was refused because its "reply" held a numbered or bulleted list. Answer again '
+                   'with the same JSON object, and write the reply in running sentences ("ראשית ... שנית ... ושלישית '
+                   '..." / "first ... second ... third ..."), with no digit, bullet or dash in front of any item.')
+
+
+def list_refused(raw, message: str) -> bool:
+    """True when the model's reply in `raw` is refused for a list or a reasoning marker (reply_problem), and only then."""
+    reply = raw.get('reply') if isinstance(raw, dict) else None
+    if not isinstance(reply, str) or not reply.strip():
+        return False
+    lang = 'he' if re.search('[\u05d0-\u05ea]', reply) else 'en'
+    return reply_problem(reply, lang, message) == 'list_or_reasoning_marker'
+
+
+def retry_once_for_list(call, system: str, raw, message: str, *, where: str):
+    """`raw` when its reply is acceptable; otherwise ONE more model call, `call(system)`, with LIST_RETRY_RULE appended to
+    the system prompt. Bounded (one retry), logged both ways. A retry that fails or that is refused again leaves the
+    first answer, which validate_model_output refuses loudly as before."""
+    import logging
+    log = logging.getLogger(__name__)
+    if not list_refused(raw, message):
+        return raw
+    log.warning('INTAKE_REPLY_LIST_RETRY %s: the reply held a list; asking once more in running sentences', where)
+    try:
+        again = call(system + ' ' + LIST_RETRY_RULE)
+    except Exception as exc:                                   # the first answer stands and is refused loudly
+        log.warning('INTAKE_REPLY_LIST_RETRY_FAILED %s: %s', where, type(exc).__name__)
+        return raw
+    if not isinstance(again, dict) or list_refused(again, message):
+        log.warning('INTAKE_REPLY_LIST_RETRY_REFUSED %s: the second answer held a list too', where)
+        return raw
+    log.warning('INTAKE_REPLY_LIST_RETRY_OK %s', where)
+    return again
 
 
 def validate_model_output(raw, message: str) -> tuple[Interpretation | None, list[str]]:
@@ -712,8 +753,10 @@ class ModelInterpreter:
         call_id = new_call_id()          # THIS turn: the meter sums only the attempts carrying it
         mark = ledger_mark(self.gateway)
         try:
-            raw = self.gateway.complete_json(system=SYSTEM, user=contextual_user(message, brief, getattr(self, 'history', ())),
-                                             max_tokens=self.max_tokens, task='conversation', call_id=call_id)
+            user = contextual_user(message, brief, getattr(self, 'history', ()))
+            ask = lambda system: self.gateway.complete_json(system=system, user=user, max_tokens=self.max_tokens,
+                                                            task='conversation', call_id=call_id)
+            raw = retry_once_for_list(ask, SYSTEM, ask(SYSTEM), message, where=f'call={call_id}')
         except Exception as exc:  # provider down / budget: the conversation continues deterministically
             error = exc
         unmetered = None

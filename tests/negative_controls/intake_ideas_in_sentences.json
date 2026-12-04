@@ -20,6 +20,92 @@
    "expect_failed": [
     "test_the_system_prompt_tells_the_model_to_write_ideas_in_running_sentences"
    ]
+  },
+  {
+   "id": "NC2",
+   "what": "the worker asks once and the numbered reply is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        if task.startswith('conversation'):     # #647",
+     "new": "        if False:     # #647"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_a_second_list_keeps_the_loud_failure",
+    "test_the_second_answer_in_sentences_reaches_the_customer"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the retry is unbounded: a second list is asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if not isinstance(again, dict) or list_refused(again, message):\n        log.warning('INTAKE_REPLY_LIST_RETRY_REFUSED %s: the second answer held a list too', where)\n        return raw",
+     "new": "    if not isinstance(again, dict) or list_refused(again, message):\n        return retry_once_for_list(call, system, again, message, where=where)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_a_second_list_keeps_the_loud_failure"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a refused second list is flattened and shown",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "        log.warning('INTAKE_REPLY_LIST_RETRY_REFUSED %s: the second answer held a list too', where)\n        return raw",
+     "new": "        log.warning('INTAKE_REPLY_LIST_RETRY_REFUSED %s: the second answer held a list too', where)\n        return {**again, 'reply': re.sub(r'\\d+\\.\\s*', '', again['reply'])}"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_a_second_list_keeps_the_loud_failure"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the system prompt asks for a numbered message itself again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "'writes it as one message with its own numbering and adds the other '",
+     "new": "'writes ONE numbered message (1. 2. 3.) and adds the other '"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_the_system_prompt_no_longer_asks_for_a_numbered_message_itself"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the intake agent may propose text inside a picture",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "When you describe or propose a picture, never put words, a name, a title or a logo inside it: a '",
+     "new": "When you describe or propose a picture, you may put a name inside it: a '"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_the_system_prompt_puts_no_text_inside_a_picture"
+   ]
   }
  ]
 }
