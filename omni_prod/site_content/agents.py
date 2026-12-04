@@ -84,6 +84,8 @@ def output_maximum(gateway) -> int:
         return max(int(m.max_output_tokens) for m in ranked)
     raw = os.environ.get('OMNI_MODEL_CATALOG_JSON', '').strip()
     items = json.loads(raw) if raw else json.loads(_REPO_CATALOG.read_text(encoding='utf-8'))
+    # a stage_only entry (Opus, Fable) serves only the owner's stage plan, never an ordinary call: it does not set the room
+    items = [i for i in items if not i.get('stage_only')]
     return max(int(i.get('max_output_tokens', 8192)) for i in items)
 
 

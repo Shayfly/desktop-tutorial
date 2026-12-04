@@ -1767,7 +1767,7 @@
     "en"
    ],
    "context_window": null,
-   "maximum_output_tokens": 16384,
+   "maximum_output_tokens": 128000,
    "supports_tool_calls": false,
    "supports_structured_output": true,
    "supports_streaming": false,
@@ -1845,7 +1845,7 @@
     "en"
    ],
    "context_window": null,
-   "maximum_output_tokens": 16384,
+   "maximum_output_tokens": 128000,
    "supports_tool_calls": false,
    "supports_structured_output": true,
    "supports_streaming": false,
