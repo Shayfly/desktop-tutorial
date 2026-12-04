@@ -1,0 +1,185 @@
+{
+ "pr": "domain-profiles",
+ "sha256": [
+  "tests/test_domain_profiles.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an unknown typical-section level passes",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        if level not in LEVELS:\n            raise DomainError(f'{where}: typical section {name!r} has level {level!r}; allowed {list(LEVELS)}')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_level"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an unknown field type passes",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "    raise DomainError(f'{where}: unknown field type {t!r}; allowed {list(SCALAR_TYPES)}, ref:<object>, enum:a/b')\n",
+     "new": "    return  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_field_type",
+    "test_a_bad_enum"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unknown part (a stray key) passes",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "            if current not in PROFILE_PARTS:\n                raise DomainError(f'{where}: unknown part {current!r}; allowed {list(PROFILE_PARTS)}')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_part"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a question that fills nothing passes",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        if fills not in valid:",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_question_that_fills_nothing"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "prose inside a part is silently ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "            if not _ROW.match(line):\n                raise DomainError(f'{where}: part {part!r} has a line that is not a table row: {line.strip()[:60]!r}')\n",
+     "new": "            if not _ROW.match(line):\n                continue  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_prose_inside_a_part"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a domain file without a profile builds (silent default)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        if 'profile' not in d:\n            raise DomainError(f'{slug}: no section \"{PROFILE_HEADING}\" (typical sections, objects, questions)')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_domain_file_may_still_omit_the_profile_when_parsed_but_build_refuses_it"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a category with neither a domain nor a profile file builds",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "            if slug not in only:\n                raise DomainError(f'category {category} points at profile {slug}, which has no file in {pdir}')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_category_without_its_profile_file"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an orphan profile no category reaches builds",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        if slug not in reachable.values() and slug not in PROFILE_WITHOUT_CATEGORY:",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_profile_no_category_reaches_and_nobody_declared"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the profile is dropped from the domain record",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        record['profile'] = _profile(profile_body, slug)",
+     "new": "        record['profile'] = {'verified': False, 'typical_sections': [], 'objects': [], 'questions': []}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_every_supported_category_has_a_non_empty_profile",
+    "test_every_domain_file_has_its_own_profile",
+    "test_every_profile_is_ordered_consistent_and_never_marked_verified",
+    "test_the_cafe_profile_carries_the_research_questions",
+    "test_the_committed_registry_is_the_generators_output"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a profile is marked verified",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "    return {'verified': False, 'typical_sections'",
+     "new": "    return {'verified': True, 'typical_sections'"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_every_supported_category_has_a_non_empty_profile",
+    "test_every_profile_is_ordered_consistent_and_never_marked_verified",
+    "test_the_committed_registry_is_the_generators_output"
+   ]
+  }
+ ]
+}

@@ -344,3 +344,49 @@ Image-to-text ratio: **estimate**. Many small avatars, little large imagery (ref
 6. Sub-pages of the references (local group pages, registration flows, forum rules) were not fetched.
 7. That many groups already run in messaging apps is general knowledge, not checked for this file.
 8. No references in Hebrew, Arabic or any non-Latin script.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the purpose | must | Why this community exists and who it is for. |
+| 2 | How to join | must | The main action. |
+| 3 | Upcoming events | must | Shows life. |
+| 4 | About and leaders | must | Who runs it. |
+| 5 | Rules and conduct | must | Safety and tone. |
+| 6 | Contact | must | How to reach. |
+| 7 | News or newsletter | premium | Keeps members in touch. |
+| 8 | Support or donate | premium | If it needs funds. |
+
+### Objects
+
+#### event
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Event title. |
+| date | date | yes | When. |
+| place | text | no | Where. |
+| signup_url | url | no | Registration. |
+
+#### member_role
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name as published. |
+| role | text | yes | Role. |
+| photo | image | no | Own photo. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Who is the community for? | section:Hero with the purpose | author |
+| 2 | How does a person join? | section:How to join | author |
+| 3 | What events are coming? | event.date | author |
+| 4 | Who runs it? | member_role.role | author |
+| 5 | What are the rules? | section:Rules and conduct | author |

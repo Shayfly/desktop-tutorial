@@ -409,3 +409,63 @@ Risk seen in references 6 and 7: when the shop leads, the route to booking gets 
 7. The claim that many salons use an external booking system is from the references' "Book" links, whose targets were not followed.
 8. Sub-pages of the references (service menus, team pages, booking flows) were not fetched; observations are of home pages only.
 9. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the booking action | must | Book online or by WhatsApp. |
+| 2 | Services and price list with duration | must | A visitor wants to know the price and how long it takes. |
+| 3 | Online booking | must | A booking system or WhatsApp. |
+| 4 | Team | must | People choose a stylist. |
+| 5 | Hours and location | must | Incl. Friday; some salons close Saturday. |
+| 6 | Gallery of work | must | The product is the result. |
+| 7 | Before and after | premium | Proof for colour and treatments. |
+| 8 | Products sold | premium | Retail adds income. |
+| 9 | Gift card | premium | An easy upsell. |
+
+### Objects
+
+#### service
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Service name. |
+| price | money | yes | Or "from". |
+| duration_minutes | number | yes | How long the appointment takes. |
+| category | text | no | Cut, colour, treatment. |
+
+#### stylist
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name as published. |
+| specialty | text | no | Colour, men's cuts. |
+| photo | image | no | Own photo. |
+| services | list | no | Which services they offer. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What treatments do you offer, with price and duration? | service.price | research-2026-12-04 |
+| 2 | Do you use a booking system, or WhatsApp? | section:Online booking | research-2026-12-04 |
+| 3 | Who is on the team, and what does each do? | stylist.specialty | research-2026-12-04 |
+| 4 | Do you have before-and-after photos you can publish? | section:Before and after | research-2026-12-04 |
+| 5 | Do you sell products? | section:Products sold | research-2026-12-04 |
+| 6 | What are the hours, including Friday? | branch.hours | research-2026-12-04 |

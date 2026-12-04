@@ -390,3 +390,55 @@ Image-to-text ratio: **estimate** (reference 3 returned 22 images against about 
 9. The statement that moving stalls announce locations on social accounts is the author's knowledge, not observed in the extractions.
 10. Three candidate sites did not load and were not replaced by other single-truck sites.
 11. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with what and where | must | A stall is found by place. |
+| 2 | Menu with prices | must | Short and clear. |
+| 3 | Where and when | must | A truck changes place; hours incl. Friday. |
+| 4 | Order by phone or WhatsApp | must | Fast ordering. |
+| 5 | Kashrut | must | Decides the customer. |
+| 6 | Events and catering | premium | Extra income. |
+| 7 | Gallery | premium | Appetite. |
+
+### Objects
+
+#### menu_item
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Item. |
+| price | money | yes | Price. |
+| tags | list | no | Vegan, spicy. |
+| photo | image | no | Own photo. |
+
+#### location
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| place | text | yes | Where the stall stands. |
+| days | hours_week | yes | When, incl. Friday and Saturday night. |
+| note | text | no | Moves, weather. |
+
+#### order_link
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| provider | enum:wolt/tenbis/site/whatsapp | yes | Where the order happens. |
+| url | url | yes | Link. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What is on the menu, with prices? | menu_item.price | author |
+| 2 | Where and when are you open? | location.days | author |
+| 3 | Do you move around, and how do customers learn where you are? | location.note | author |
+| 4 | How do customers order? | order_link.provider | author |
+| 5 | What is your kashrut? | section:Kashrut | author |

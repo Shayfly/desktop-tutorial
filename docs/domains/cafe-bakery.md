@@ -433,3 +433,83 @@ Risk seen in references 6 and 8: when the school or the shipping shop leads, the
 8. Sub-pages of the references (menus, order flows, location pages, class booking) were not fetched. Outside marketplaces and delivery services named on the pages were not followed.
 9. The content of the settlement notice linked from reference 8 was not read.
 10. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the main action | must | Order, reserve a table or find the branch. |
+| 2 | Menu with prices | must | A full menu with prices; a PDF alone is not enough. |
+| 3 | Opening hours incl. mornings and Friday | must | Morning hours and Friday decide the visit. |
+| 4 | Branches or location | must | Address, phone, kashrut and accessibility per branch. |
+| 5 | Kashrut | must | Dairy or meat, and the certifying body. |
+| 6 | Order and delivery links | must | Wolt, 10bis, the site, WhatsApp. |
+| 7 | Table reservation | must | For a cafe with seats. |
+| 8 | Accessibility statement | must | Public service in Israel; the threshold for exemption is not verified. |
+| 9 | Nutritional values | premium | One large chain publishes them per item. |
+| 10 | Hosting trays and events | premium | Platters for offices and events. |
+| 11 | Coffee beans shop and subscription | premium | Specialty roasters sell beans and subscriptions. |
+| 12 | Gallery of the space | premium | The room is part of the product. |
+
+### Objects
+
+#### menu_item
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Item name. |
+| category | text | yes | Coffee, pastry, cake, breakfast. |
+| price | money | yes | Shelf price. |
+| tags | list | no | Vegan, gluten-free, dairy, parve. |
+| allergens | list | no | Never guessed. |
+| sold_out_daily | bool | no | A bakery item that runs out. |
+| photo | image | no | Own photo. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+| kashrut | text | no | The certifying body, if any. Per branch. |
+
+#### order_link
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| provider | enum:wolt/tenbis/site/whatsapp | yes | Where the order happens. |
+| url | url | yes | The order page, or the WhatsApp number as a link. |
+| minimum | money | no | Minimum order. |
+
+#### custom_cake
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| size | text | yes | Servings. |
+| lead_time_days | number | yes | Notice needed. |
+| price_from | money | no | Starting price. |
+| inspiration_photo | image | no | Customer reference photo. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Do you want the full menu on the site, or only flagship dishes to photograph? | section:Menu with prices | research-2026-12-04 |
+| 2 | What are the morning and business-lunch hours? | branch.hours | research-2026-12-04 |
+| 3 | Do you serve vegan and gluten-free items? | menu_item.tags | research-2026-12-04 |
+| 4 | What is the kashrut, and is it dairy, meat or parve? | branch.kashrut | research-2026-12-04 |
+| 5 | Where do customers order: Wolt, 10bis, the site, WhatsApp? | order_link.provider | research-2026-12-04 |
+| 6 | Can customers reserve a table? | section:Table reservation | research-2026-12-04 |
+| 7 | Seating: outside, Wi-Fi, dogs, children? | branch.accessibility | research-2026-12-04 |
+| 8 | Do you roast, and do you sell beans or a subscription? | section:Coffee beans shop and subscription | research-2026-12-04 |
+| 9 | How far ahead must a designed cake be ordered, and what is the minimum? | custom_cake.lead_time_days | research-2026-12-04 |
+| 10 | Until when can customers order for Friday? | custom_cake.lead_time_days | research-2026-12-04 |
+| 11 | Do you offer platters for offices and events? | section:Hosting trays and events | research-2026-12-04 |

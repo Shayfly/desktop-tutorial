@@ -374,3 +374,51 @@ Image-to-text ratio: **estimate**. Image-led cards: reference 4 returned 99 imag
 7. Tour sub-pages (meeting point descriptions, cancellation terms, booking flows) of the references were not fetched; observations are of home pages only.
 8. The claim that many tour businesses sell through external systems or marketplaces is general knowledge, not checked for this file.
 9. No references in Hebrew, Arabic or any non-Latin script.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the tour offer | must | What and where. |
+| 2 | Tours | must | Each with length, price, group size. |
+| 3 | The guide | must | Person and licence. |
+| 4 | Booking | must | Date and group. |
+| 5 | Languages | must | Visitors filter by it. |
+| 6 | Reviews | premium | Trust. |
+| 7 | Private and group options | premium | Different prices. |
+| 8 | Practical info | must | Meeting point, accessibility. |
+
+### Objects
+
+#### tour
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Tour. |
+| duration_hours | number | yes | Length. |
+| price | money | no | Per person or group. |
+| languages | list | yes | Spoken. |
+| meeting_point | text | yes | Where. |
+| max_group | number | no | Size. |
+
+#### guide
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name. |
+| licence | text | no | Own licence. |
+| photo | image | no | Own photo. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which tours do you run, and how long are they? | tour.duration_hours | author |
+| 2 | In which languages? | tour.languages | author |
+| 3 | What are the prices? | tour.price | author |
+| 4 | Where do tours start? | tour.meeting_point | author |
+| 5 | What is your guide licence? | guide.licence | author |

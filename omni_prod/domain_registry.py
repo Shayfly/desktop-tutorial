@@ -9,6 +9,14 @@ hand (AGENTS.md rule 3), and the committed file must equal what the generator pr
     python -m omni_prod.domain_registry --check      # exit 1 on drift or on a domain that breaks the schema
 
 A domain that breaks the schema fails loudly, naming the domain and the field. Nothing is filled in.
+
+Site profile (the site-level plan, section 7 layer A, 2026-12-04): a domain file may end with `## 12. Site profile`, and
+the 8 sectors that have no domain file yet (the 7 engine categories with no domain, plus ice-cream shops) carry only
+that section, in `docs/domains/profiles/<slug>.md`. A profile says what an excellent site in the sector contains:
+`typical_sections` (ordered; level must or premium), `objects` (the records the site lists, with typed fields) and
+`questions` (what intake may ask, each naming the field or section it fills). A profile is the author's draft: the
+registry marks it `verified: false`, and a source column says whether a line came from the 2026-12-04 research
+(search snippets) or from the author. An unknown key, level, type, heading or a malformed row fails loudly.
 """
 from __future__ import annotations
 
@@ -25,6 +33,7 @@ DATA = Path(__file__).with_name('domain_registry.json')
 HEADINGS = ('1. Objects', '2. Rules', '3. Mandatory facts', '4. Declared defaults', '5. Failure modes',
             '6. Professional language', '7. Legal', '8. Site vs app', '9. References', '10. Skeletons',
             '11. Not verified')
+PROFILE_HEADING = '12. Site profile'            # optional in a domain file (parse), required by build()
 MIN_REFERENCES, MAX_REFERENCES = 5, 8           # docs/domains/README.md, reference rules 1 and 10
 
 # The engine's business categories (vertical_palettes.json) and the domain file each one reads. None: no domain file
@@ -40,6 +49,14 @@ CATEGORY_DOMAIN = {
     'photographers': 'photographer', 'plumbing': 'craftsman-renovation', 'realty': 'real-estate-agent',
     'renovation': 'craftsman-renovation', 'restaurants': 'restaurant', 'vets': None,
 }
+# The categories with no domain file read a profile-only file (docs/domains/profiles/<slug>.md) instead.
+CATEGORY_PROFILE_ONLY = {
+    'alcohol': 'alcohol-shop', 'catering': 'catering', 'digital_marketing': 'digital-marketing',
+    'furniture_interior': 'furniture-interior', 'jewelry': 'jewelry', 'moving': 'moving', 'vets': 'vet-clinic',
+}
+# Profile-only files no engine category reaches yet. Ice-cream shops: vertical_palettes.json has no such category and
+# `cafes`/`bakeries` read cafe-bakery.md, which is about coffee and bread. Adding the category is a separate change.
+PROFILE_WITHOUT_CATEGORY = ('gelato-shop',)
 
 
 class DomainError(ValueError):
@@ -147,13 +164,163 @@ def _legal(body: str, slug: str) -> dict:
     return {'groups': [{'heading': h, 'items': items} for h, items in groups.items() if items], 'platform_rules': rules}
 
 
+# ---- site profile (section 12) -------------------------------------------------------------------------------------
+LEVELS = ('must', 'premium')
+SOURCES = ('research-2026-12-04', 'author')
+SCALAR_TYPES = ('text', 'longtext', 'number', 'money', 'price_map', 'bool', 'list', 'hours_week', 'url', 'phone',
+                'email', 'image', 'date')
+_NAME = re.compile(r'[a-z][a-z0-9_]*')
+_SUBHEAD = re.compile(r'^(#{3,4}) (.+?)\s*$')
+PROFILE_PARTS = ('Typical sections', 'Objects', 'Questions')
+_HEADERS = {'Typical sections': ['#', 'section', 'level', 'why'], 'Objects': ['field', 'type', 'required', 'note'],
+            'Questions': ['#', 'question', 'fills', 'source']}
+
+
+def _check_type(t: str, where: str) -> None:
+    if t in SCALAR_TYPES or (t.startswith('ref:') and _NAME.fullmatch(t[4:])):
+        return
+    if t.startswith('enum:'):
+        vals = t[5:].split('/')
+        if len(vals) >= 2 and all(re.fullmatch(r'[a-z0-9_]+', v) for v in vals) and len(set(vals)) == len(vals):
+            return
+    raise DomainError(f'{where}: unknown field type {t!r}; allowed {list(SCALAR_TYPES)}, ref:<object>, enum:a/b')
+
+
+def _profile(body: str, slug: str) -> dict:
+    """Section 12 -> {typical_sections, objects, questions, verified: False}. Prose above the first `###` is ignored;
+    inside a part only its table (and, in Objects, one `#### <object>` line before each table) is allowed."""
+    where = f'{slug} (section "{PROFILE_HEADING}")'
+    parts: dict[str, list[str]] = {}
+    current = None
+    for line in body.splitlines():
+        m = _SUBHEAD.match(line)
+        if m and m.group(1) == '###':
+            current = m.group(2)
+            if current not in PROFILE_PARTS:
+                raise DomainError(f'{where}: unknown part {current!r}; allowed {list(PROFILE_PARTS)}')
+            if current in parts:
+                raise DomainError(f'{where}: part {current!r} appears twice')
+            parts[current] = []
+        elif current is not None:
+            parts[current].append(line)
+    if tuple(parts) != PROFILE_PARTS:
+        raise DomainError(f'{where}: parts must be exactly {list(PROFILE_PARTS)} in order; found {list(parts)}')
+
+    def rows(part: str, lines: list[str]) -> list[list[str]]:
+        """The data rows of one table; the header must match; anything else but blank lines fails."""
+        out, header = [], None
+        for line in lines:
+            if not line.strip():
+                continue
+            if not _ROW.match(line):
+                raise DomainError(f'{where}: part {part!r} has a line that is not a table row: {line.strip()[:60]!r}')
+            cells = _cells(line)
+            if header is None:
+                header = [c.lower() for c in cells]
+                if header != _HEADERS[part]:
+                    raise DomainError(f'{where}: part {part!r} table header must be {_HEADERS[part]}; found {header}')
+                continue
+            if set(''.join(cells)) <= set('-: '):
+                continue
+            if len(cells) != len(_HEADERS[part]):
+                raise DomainError(f'{where}: part {part!r} row has {len(cells)} cells, needs {len(_HEADERS[part])}: '
+                                  f'{cells[:2]}')
+            out.append(cells)
+        if header is None:
+            raise DomainError(f'{where}: part {part!r} has no table')
+        return out
+
+    sections, seen = [], set()
+    for i, (n, name, level, why) in enumerate(rows('Typical sections', parts['Typical sections']), 1):
+        if n != str(i):
+            raise DomainError(f'{where}: typical section numbers must be 1, 2, 3 ... in order; row {i} says {n!r}')
+        if not name or not why:
+            raise DomainError(f'{where}: typical section {i} needs a name and a reason')
+        if level not in LEVELS:
+            raise DomainError(f'{where}: typical section {name!r} has level {level!r}; allowed {list(LEVELS)}')
+        if name.lower() in seen:
+            raise DomainError(f'{where}: typical section {name!r} appears twice')
+        seen.add(name.lower())
+        sections.append({'n': i, 'name': name, 'level': level, 'why': why})
+    if not any(x['level'] == 'must' for x in sections):
+        raise DomainError(f'{where}: no typical section is a must')
+
+    objects, blocks, obj = [], [], None
+    for line in parts['Objects']:
+        m = _SUBHEAD.match(line)
+        if m and m.group(1) == '####':
+            if not _NAME.fullmatch(m.group(2)):
+                raise DomainError(f'{where}: object name {m.group(2)!r} must be lower_snake_case')
+            obj = (m.group(2), [])
+            blocks.append(obj)
+        elif obj is None:
+            if line.strip():
+                raise DomainError(f'{where}: part \'Objects\' must start with "#### <object>"')
+        else:
+            obj[1].append(line)
+    if not blocks:
+        raise DomainError(f'{where}: no objects')
+    names = [b[0] for b in blocks]
+    if len(set(names)) != len(names):
+        raise DomainError(f'{where}: an object is listed twice')
+    for oname, lines in blocks:
+        fields, fnames = [], set()
+        for field, ftype, required, note in rows('Objects', lines):
+            if not _NAME.fullmatch(field):
+                raise DomainError(f'{where}: object {oname!r} field {field!r} must be lower_snake_case')
+            if field in fnames:
+                raise DomainError(f'{where}: object {oname!r} field {field!r} appears twice')
+            fnames.add(field)
+            _check_type(ftype, f'{where}: object {oname!r} field {field!r}')
+            if ftype.startswith('ref:') and ftype[4:] not in names:
+                raise DomainError(f'{where}: object {oname!r} field {field!r} refers to unknown object {ftype[4:]!r}')
+            if required not in ('yes', 'no'):
+                raise DomainError(f'{where}: object {oname!r} field {field!r} required must be yes or no')
+            fields.append({'name': field, 'type': ftype, 'required': required == 'yes', 'note': note})
+        if not fields:
+            raise DomainError(f'{where}: object {oname!r} has no fields')
+        objects.append({'name': oname, 'fields': fields})
+
+    valid = {f'{o["name"]}.{f["name"]}' for o in objects for f in o['fields']}
+    valid |= {f'section:{x["name"]}' for x in sections}
+    questions = []
+    for i, (n, question, fills, source) in enumerate(rows('Questions', parts['Questions']), 1):
+        if n != str(i):
+            raise DomainError(f'{where}: question numbers must be 1, 2, 3 ... in order; row {i} says {n!r}')
+        if not question.strip('"“” '):
+            raise DomainError(f'{where}: question {i} is empty')
+        if fills not in valid:
+            raise DomainError(f'{where}: question {i} fills {fills!r}, which is no declared object.field or '
+                              f'section:<name>')
+        if source not in SOURCES:
+            raise DomainError(f'{where}: question {i} source {source!r}; allowed {list(SOURCES)}')
+        questions.append({'n': i, 'question': question.strip('"“”'), 'fills': fills, 'source': source})
+    if not questions:
+        raise DomainError(f'{where}: no questions')
+    return {'verified': False, 'typical_sections': sections, 'objects': objects, 'questions': questions}
+
+
+def parse_profile_only(text: str, slug: str) -> dict:
+    """A profile-only file: `# <name>`, optional prose, then exactly one section, `## 12. Site profile`."""
+    first = text.splitlines()[0] if text.strip() else ''
+    if not first.startswith('# ') or not first[2:].strip():
+        raise DomainError(f'{slug}: the first line must be "# <name>"')
+    sections = _sections(text)
+    if tuple(sections) != (PROFILE_HEADING,):
+        raise DomainError(f'{slug}: a profile-only file has exactly one section, "{PROFILE_HEADING}"; '
+                          f'found {list(sections)}')
+    return {'slug': slug, 'name': first[2:].strip(), 'profile': _profile(sections[PROFILE_HEADING], slug)}
+
+
 def parse(text: str, slug: str) -> dict:
     """One domain file -> one record. Raises DomainError naming the domain and the field."""
     first = text.splitlines()[0] if text.strip() else ''
     if not first.startswith('# ') or not first[2:].strip():
         raise DomainError(f'{slug}: the first line must be "# <domain name>"')
     sections = _sections(text)
-    if tuple(sections) != HEADINGS:
+    heads = tuple(sections)
+    profile_body = sections.get(PROFILE_HEADING)
+    if heads not in (HEADINGS, HEADINGS + (PROFILE_HEADING,)):
         missing = [h for h in HEADINGS if h not in sections]
         raise DomainError(f'{slug}: headings must be exactly {list(HEADINGS)} in order; '
                           + (f'missing {missing}' if missing else f'found {list(sections)}'))
@@ -172,11 +339,14 @@ def parse(text: str, slug: str) -> dict:
         raise DomainError(f'{slug}: a reference is listed twice')
     terms = _terms(sections['6. Professional language'], slug)
     legal = _legal(sections['7. Legal'], slug)
-    return {'slug': slug, 'name': first[2:].strip(), 'mandatory_facts': facts, 'references': refs, 'terms': terms,
-            'legal': legal}
+    record = {'slug': slug, 'name': first[2:].strip(), 'mandatory_facts': facts, 'references': refs, 'terms': terms,
+              'legal': legal}
+    if profile_body is not None:
+        record['profile'] = _profile(profile_body, slug)
+    return record
 
 
-def build(docs: Path = DOCS) -> dict:
+def build(docs: Path = DOCS, profiles: Path | None = None) -> dict:
     files = sorted(p for p in docs.glob('*.md') if p.name != 'README.md')
     if not files:
         raise DomainError(f'no domain files in {docs}')
@@ -184,8 +354,32 @@ def build(docs: Path = DOCS) -> dict:
     for category, slug in CATEGORY_DOMAIN.items():
         if slug is not None and slug not in domains:
             raise DomainError(f'category {category} points at domain {slug}, which has no file')
-    return {'_about': 'Generated by python -m omni_prod.domain_registry --write from docs/domains/*.md. Do not edit.',
-            'categories': dict(sorted(CATEGORY_DOMAIN.items())), 'domains': domains}
+    for slug, d in domains.items():
+        if 'profile' not in d:
+            raise DomainError(f'{slug}: no section "{PROFILE_HEADING}" (typical sections, objects, questions)')
+    pdir = docs / 'profiles' if profiles is None else profiles
+    only = {p.stem: parse_profile_only(p.read_text(encoding='utf-8'), p.stem)
+            for p in sorted(pdir.glob('*.md'))} if pdir.is_dir() else {}
+    clash = sorted(set(only) & set(domains))
+    if clash:
+        raise DomainError(f'profile-only file(s) {clash} share a slug with a domain file')
+    reachable = {}
+    for category, slug in CATEGORY_DOMAIN.items():
+        if slug is None:
+            slug = CATEGORY_PROFILE_ONLY.get(category)
+            if slug is None:
+                raise DomainError(f'category {category} has neither a domain file nor a profile-only file')
+            if slug not in only:
+                raise DomainError(f'category {category} points at profile {slug}, which has no file in {pdir}')
+        reachable[category] = slug
+    for slug in only:
+        if slug not in reachable.values() and slug not in PROFILE_WITHOUT_CATEGORY:
+            raise DomainError(f'profile-only file {slug} is reached by no category and is not declared in '
+                              f'PROFILE_WITHOUT_CATEGORY')
+    return {'_about': 'Generated by python -m omni_prod.domain_registry --write from docs/domains/*.md and '
+                      'docs/domains/profiles/*.md. Do not edit.',
+            'categories': dict(sorted(CATEGORY_DOMAIN.items())), 'category_profiles': dict(sorted(reachable.items())),
+            'domains': domains, 'profile_only': only}
 
 
 def load() -> dict:
@@ -212,6 +406,30 @@ def domain_by_slug(slug: str | None) -> dict | None:
     if slug not in domains:
         raise DomainError(f'unknown domain {slug!r}')
     return domains[slug]
+
+
+def profile_for(category: str | None) -> dict | None:
+    """The site profile {slug, name, profile} of an engine category: its domain's section 12, or its profile-only file.
+    None for None; an unknown category raises."""
+    if category is None:
+        return None
+    data = load()
+    if category not in data['category_profiles']:
+        raise DomainError(f'unknown category {category!r}')
+    return profile_by_slug(data['category_profiles'][category])
+
+
+def profile_by_slug(slug: str | None) -> dict | None:
+    """{slug, name, profile} of a domain or profile-only slug. None for None; an unknown slug raises."""
+    if slug is None:
+        return None
+    data = load()
+    if slug in data['domains']:
+        d = data['domains'][slug]
+        return {'slug': slug, 'name': d['name'], 'profile': d['profile']}
+    if slug in data['profile_only']:
+        return data['profile_only'][slug]
+    raise DomainError(f'unknown profile {slug!r}')
 
 
 MAX_TRADE_WORDS = 40
