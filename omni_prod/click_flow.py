@@ -131,12 +131,27 @@ c = json.load(open(".omni/project.json"))
 port = int(c["port"])
 scratch = (os.environ.get("OMNI_SCRATCH_DIR") or tempfile.gettempdir())
 env = dict(os.environ, PORT=str(port), HOME=scratch, DATA_DIR=scratch, PYTHONDONTWRITEBYTECODE="1")
-srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 base = "http://127.0.0.1:%d" % port
+# Something already answers on the product's port: it is not the product (a server left behind by an earlier run, or another
+# process). Starting ours would fail to bind and the readiness check below would pass against THAT server, and the walk would
+# judge a page that is not the product's. Said, and the viewport is NOT_RUN (2026-12-04: a leftover app.py on 18491 made a page
+# with no action at all read 'partial').
+import socket
+def _answers():
+    _s = socket.socket(); _s.settimeout(1)
+    try: return _s.connect_ex(("127.0.0.1", port)) == 0
+    finally: _s.close()
+busy = _answers()
+for _ in range(4):                       # the previous viewport's server may still be going down: give it a moment
+    if not busy: break
+    time.sleep(0.5); busy = _answers()
+srv = None if busy else subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 out = {"viewport": sys.argv[1], "started": False, "errors": [], "page_errors": [], "links": [], "text": "", "actions": [],
        "not_run": [], "not_clicked": [], "left_out": [], "pages": [], "blocked_on_load": [], "enumerated": 0,
        "settle_limit_ms": LIM["settle_max_ms"]}
-for _ in range(40):
+if busy:
+    out["errors"].append("port %d already answers before the product was started: another process holds it" % port)
+for _ in range(0 if busy else 40):
     try:
         urllib.request.urlopen(base + c.get("health_path", "/"), timeout=2); out["started"] = True; break
     except Exception:
@@ -543,8 +558,10 @@ if out["started"]:
         out["blocked_scripts"] = blocked_scripts
         try: b.close()
         except Exception: pass
-if srv.poll() is None:
+if srv is not None and srv.poll() is None:
     srv.terminate()
+    try: srv.wait(5)
+    except Exception: srv.kill()
 def emit(o):
     if len(o["not_run"]) > LIM["max_not_run"]:
         o["not_run_total"] = len(o["not_run"]); o["not_run"] = o["not_run"][:LIM["max_not_run"]]
@@ -904,7 +921,8 @@ def judge(measurements: dict[str, dict], facts: Facts) -> dict:
     ran = {v: m for v, m in measurements.items() if m.get('started')}
     for v, m in measurements.items():
         if not m.get('started'):
-            not_run.append({'viewport': v, 'promise': '*', 'why': 'the server did not answer'})
+            said = '; '.join(str(e)[:160] for e in (m.get('errors') or [])[:2])
+            not_run.append({'viewport': v, 'promise': '*', 'why': 'the server did not answer' + (f' ({said})' if said else '')})
     for v, m in ran.items():
         for e in (m.get('errors') or [])[:2]:                          # the PROBE's own failures
             not_run.append({'viewport': v, 'promise': '*', 'why': 'the probe stopped: ' + str(e)[:160]})

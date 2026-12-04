@@ -1,0 +1,25 @@
+{
+ "pr": "click-flow-port-squatter",
+ "sha256": [
+  "tests/test_click_flow.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the probe no longer looks whether the product's port already answers: it starts its own server (which cannot bind) and the readiness check passes against the leftover server, so the walk judges a page that is not the product's",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "busy = _answers()\nfor _ in range(4):",
+     "new": "busy = False  # NEGATIVE CONTROL\nfor _ in range(4):"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
+   ],
+   "expect_failed": [
+    "test_a_port_that_already_answers_is_not_started_over_and_not_judged"
+   ]
+  }
+ ]
+}

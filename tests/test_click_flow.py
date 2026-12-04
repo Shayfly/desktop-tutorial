@@ -511,6 +511,60 @@ class RealClicksInARealBrowserLinksAndForms(unittest.TestCase):
         self.assertEqual((load['type'], load['url']), ('script', 'https://cdn.example.com/lib.js'))
 
 
+class ASquatterOnTheProductsPortIsNotTheProduct(unittest.TestCase):
+    """2026-12-04: a page with no action at all read 'partial' instead of NOT_RUN. Root cause: an app.py left behind by an
+    earlier run (parent gone, cwd deleted, pid 19565 with PORT=18491, three hours old) still listened on the fixture's port.
+    The probe started its own server, which failed to bind, and its readiness check passed against the OLD server, so the walk
+    judged another page (the ticker page's two buttons: one pass, one not_run) and the verdict leaned to a pass. The probe
+    now looks before it starts: a port that already answers is not the product's, said, and the viewport is NOT_RUN.
+    Runs the real probe script with no browser: it must stop before it needs one."""
+
+    def _run_probe(self, listener_on_port):
+        import socket
+        import threading
+        import http.server
+        probe_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(probe_dir, ignore_errors=True))
+        with socket.socket() as probe_socket:
+            probe_socket.bind(('127.0.0.1', 0))
+            port = probe_socket.getsockname()[1]
+        (probe_dir / '.omni').mkdir()
+        # The product the probe would start, if it were let to: it answers with a page that has a button.
+        (probe_dir / 'app.py').write_text(
+            'import os\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\n'
+            'class H(BaseHTTPRequestHandler):\n'
+            '    def do_GET(self):\n'
+            '        self.send_response(200); self.end_headers(); self.wfile.write(b"<button>x</button>")\n'
+            'HTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()\n')
+        (probe_dir / '.omni' / 'project.json').write_text(json.dumps(
+            {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': [sys.executable, 'app.py'], 'port': port, 'health_path': '/'}))
+        squatter = None
+        if listener_on_port:
+            squatter = http.server.HTTPServer(('127.0.0.1', port), http.server.SimpleHTTPRequestHandler)
+            threading.Thread(target=squatter.serve_forever, daemon=True).start()
+            self.addCleanup(squatter.server_close)
+            self.addCleanup(squatter.shutdown)
+        done = subprocess.run([sys.executable, '-c', CF._probe_source(), 'phone'], cwd=probe_dir, capture_output=True,
+                              text=True, timeout=120, env={**os.environ, 'OMNI_SCRATCH_DIR': str(probe_dir), 'OMNI_CHROMIUM': CHROMIUM})
+        measurement = CF.parse(done.stdout)
+        self.assertIsNotNone(measurement, done.stdout[-500:] + done.stderr[-500:])
+        return measurement
+
+    def test_a_port_that_already_answers_is_not_started_over_and_not_judged(self):
+        m = self._run_probe(listener_on_port=True)
+        self.assertFalse(m['started'])
+        self.assertEqual(m['actions'], [])
+        self.assertTrue(any('already answers' in e for e in m['errors']), m['errors'])
+        verdict = CF.judge({'phone': m}, CF.Facts('x'))
+        self.assertEqual(verdict['status'], 'NOT_RUN')
+        self.assertIn('already answers', json.dumps(verdict['not_run']))
+
+    @browser_case
+    def test_a_free_port_starts_the_product_as_before(self):
+        m = self._run_probe(listener_on_port=False)
+        self.assertTrue(m['started'], m['errors'])
+
+
 class WithoutABrowser(unittest.TestCase):
     """The judging, on the records the probe produces."""
     FACTS = CF.Facts(BRIEF)
