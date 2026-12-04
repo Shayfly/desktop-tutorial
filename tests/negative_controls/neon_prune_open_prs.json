@@ -639,7 +639,7 @@
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "if seen['created'] and (made.get('init_source') != SCHEMA_ONLY or made.get('default') or made.get('primary')):",
+     "old": "if seen['created'] and (made.get('default') or made.get('primary') or made.get('init_source') != SCHEMA_ONLY):",
      "new": "if False:"
     }
    ],

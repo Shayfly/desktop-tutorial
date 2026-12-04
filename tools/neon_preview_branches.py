@@ -344,7 +344,7 @@ def replace_schema_only(project: str, branch: dict, branches: list[dict], token:
                            token, bootstrap, call_json=create_call)
     except Exception as exc:                      # noqa: BLE001 - after the delete nothing may hide the ref
         made = ((seen['body'] or {}).get('branch') or {}) if isinstance(seen['body'], dict) else {}
-        if seen['created'] and (made.get('init_source') != SCHEMA_ONLY or made.get('default') or made.get('primary')):
+        if seen['created'] and (made.get('default') or made.get('primary') or made.get('init_source') != SCHEMA_ONLY):
             return (f'DELETED, then Neon created the branch but it is NOT schema-only '
                     f'(init_source={made.get("init_source")!r}); {HOLDS_DATA}, and it was not touched ({type(exc).__name__}: {exc})')
         if seen['created']:
