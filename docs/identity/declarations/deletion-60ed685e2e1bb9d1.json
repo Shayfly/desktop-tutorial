@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/image_bakeoff.json",
+ "deleted_sha256": "5d92c38544a16f85b49f725fc436656bede90f5cb1f35ccf0807fb8f65539cb2",
+ "reason": "PR 652 review round 3 (B-1, S-a, S-b, S-c): lines of the earlier PR text replaced when the jobs-check controls NC64, NC86 and NC87 are re-targeted at the new code (started_at is no longer the test; the run-listing check also refuses an empty id) and the cleanup controls NC100-NC111 are added; every replaced mutation is re-targeted or stronger, none is dropped.",
+ "pr": "652",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes the way a cancelled or timed-out bake-off left a paid container spending while a mid-spend ledger was uploaded, and two ways the ledger check blocked every later run or never matched GitHub's real data, each with a test and a mutation"
+}
