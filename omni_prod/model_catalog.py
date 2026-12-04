@@ -62,6 +62,8 @@ class CatalogModel:
     # (`endpoint` is None, it is never ranked, probed or counted) and carries here the endpoint ONLY the owner's per-stage plan
     # may call, when its key is set and governance lets it route.
     stage_endpoint: ModelEndpoint | None = None
+    # See the catalog loader: the least output allowance a call to this model may carry (0 = no floor).
+    min_output_tokens: int = 0
 
     @property
     def status(self) -> str:
@@ -165,6 +167,15 @@ def parse_model_catalog(raw: str, env: Mapping[str, str], *, when=None) -> tuple
             raise ModelCatalogError(f'{name}: numeric limits are invalid') from exc
         if max_out < 1 or latency < 0 or timeout <= 0:
             raise ModelCatalogError(f'{name}: numeric limits are invalid')
+        # A reasoning model spends its output allowance on hidden reasoning before the first visible token, so a caller's
+        # small cap (200 for the image-prompt translation, 30 for a one-word pick) comes back empty with
+        # finish_reason=length. `min_output_tokens` is the model's own floor for any call; it is never above its maximum.
+        try:
+            min_out = int(item.get('min_output_tokens', 0))
+        except (TypeError, ValueError) as exc:
+            raise ModelCatalogError(f'{name}: min_output_tokens must be an integer') from exc
+        if not 0 <= min_out <= max_out:
+            raise ModelCatalogError(f'{name}: min_output_tokens must be between 0 and max_output_tokens')
         base_url = _https_base_url(item.get('base_url'), name)
         api_style = str(item.get('api', 'openai')).strip()
         if api_style not in API_STYLES:
@@ -196,7 +207,7 @@ def parse_model_catalog(raw: str, env: Mapping[str, str], *, when=None) -> tuple
             stage_endpoint = ModelEndpoint(name=name, base_url=base_url, model=model, api_key=key,
                                            timeout_seconds=timeout, external=True, api_style=api_style,
                                            extra_body=extra_body)
-        out.append(CatalogModel(option=option, endpoint=endpoint, max_output_tokens=max_out,
+        out.append(CatalogModel(option=option, endpoint=endpoint, max_output_tokens=max_out, min_output_tokens=min_out,
                                 api_key_env=key_env, lifecycle=gov.lifecycle, price_source=gov.price_source,
                                 governance_notes=gov.notes, stage_endpoint=stage_endpoint,
                                 blocked_reason='PRICE_UNVERIFIED' if (key and enabled
