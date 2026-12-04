@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_build_pg.py",
+ "deleted_sha256": "d0e0875f6c8ef50c3717fac7d4fbfba651cd0efbbfd96838ba2a131c6bd5d578",
+ "reason": "Tap gains attribute pass-through (as the worker's RecordingExecutor), the play's measures are read from the game_probe stage, and the pinned release refusal (an artefact of the opaque Tap) becomes the released verdict with its rows asserted",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the test now runs the path production runs (FLOW, G8, RTL and the release policy see the chain), with more assertions than before"
+}

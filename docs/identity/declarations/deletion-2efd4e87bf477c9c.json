@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "0e112748fdb662aa751be0635dd60844f918f540739a195637baf9cb51de2c42",
+ "reason": "game-build job: its timeout and the Game build tests step are re-sized and the step runs after the sandbox runner is built and started (review of #646, B1)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the game-build job now crosses the real sandbox runner as production does, instead of failing on a missing docker image; more time, never less checking"
+}
