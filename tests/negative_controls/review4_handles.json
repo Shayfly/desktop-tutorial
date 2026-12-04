@@ -5,98 +5,6 @@
  ],
  "controls": [
   {
-   "id": "H1",
-   "what": "a negation or other content next to a handle token no longer asks again (round 5 S-1)",
-   "mutations": [
-    {
-     "file": "omni_prod/fact_canon.py",
-     "old": "    if negated or _leftover_words(text, tokens):",
-     "new": "    if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_review4_handles.py"
-   ],
-   "expect_failed": [
-    "test_a_negation_about_something_else_is_no_removal",
-    "test_a_negation_with_a_handle_token_asks_again",
-    "test_free_text_after_the_question_is_not_a_handle",
-    "test_read_handle_answer_unit"
-   ]
-  },
-  {
-   "id": "H2",
-   "what": "an unlabelled token with several open samples picks one (round 5 B-3 pairing)",
-   "mutations": [
-    {
-     "file": "omni_prod/fact_canon.py",
-     "old": "            free = list(pending) if len(pending) == 1 else []",
-     "new": "            free = list(pending)[:1]"
-    }
-   ],
-   "targets": [
-    "tests/test_review4_handles.py"
-   ],
-   "expect_failed": [
-    "test_an_unlabelled_token_with_two_open_samples_asks_again",
-    "test_read_handle_answer_unit"
-   ]
-  },
-  {
-   "id": "H3",
-   "what": "a stopword is a handle token (zero tokens ask again)",
-   "mutations": [
-    {
-     "file": "omni_prod/fact_canon.py",
-     "old": "and tok.lower() not in _ANSWER_STOPWORDS",
-     "new": "and True"
-    }
-   ],
-   "targets": [
-    "tests/test_review4_handles.py"
-   ],
-   "expect_failed": [
-    "test_a_replay_with_two_samples_changes_nothing",
-    "test_one_handle_shaped_token_resolves_it_in_every_reader",
-    "test_resolved_as_removed_and_no_fact",
-    "test_two_labelled_answers_are_paired_one_to_one"
-   ]
-  },
-  {
-   "id": "H4",
-   "what": "the request message is read as the answer to the question it records (round 5 B-1)",
-   "mutations": [
-    {
-     "file": "omni_prod/discovery.py",
-     "old": "        seen += [sha(t) for t in head if sha(t) not in seen]",
-     "new": "        seen += []"
-    }
-   ],
-   "targets": [
-    "tests/test_review4_handles.py"
-   ],
-   "expect_failed": [
-    "test_a_request_that_reads_like_an_answer_is_still_the_request"
-   ]
-  },
-  {
-   "id": "H5",
-   "what": "the page check and the brief read different text (a form answer clears the sample)",
-   "mutations": [
-    {
-     "file": "omni_prod/fact_canon.py",
-     "old": "    return re.split(r'\\n?(?:--- Approved project brief|' + re.escape(HANDLE_ANSWER_PREFIX) + r')', text or '', maxsplit=1)[0]",
-     "new": "    return text or ''"
-    }
-   ],
-   "targets": [
-    "tests/test_review4_handles.py"
-   ],
-   "expect_failed": [
-    "test_a_form_answer_is_not_a_message"
-   ]
-  },
-  {
    "id": "H6",
    "what": "a bare sample matches a plain word on the page (S-3)",
    "mutations": [
@@ -128,7 +36,8 @@
     "tests/test_review4_handles.py"
    ],
    "expect_failed": [
-    "test_a_platform_name_or_a_placeholder_is_no_sample"
+    "test_a_platform_name_or_a_placeholder_is_no_sample",
+    "test_the_page_of_such_a_request_is_not_blocked"
    ]
   },
   {
@@ -145,7 +54,6 @@
     "tests/test_review4_handles.py"
    ],
    "expect_failed": [
-    "test_the_page_check_sees_each_of_them",
     "test_two_handles_are_two_samples"
    ]
   },
@@ -184,80 +92,6 @@
    ]
   },
   {
-   "id": "H11",
-   "what": "a message already read is read again: a replay changes the brief (round 5 B-2)",
-   "mutations": [
-    {
-     "file": "omni_prod/discovery.py",
-     "old": "        if h in seen:                       # read once",
-     "new": "        if False:                       # read once"
-    }
-   ],
-   "targets": [
-    "tests/test_review4_handles.py"
-   ],
-   "expect_failed": [
-    "test_a_request_that_reads_like_an_answer_is_still_the_request",
-    "test_a_sample_added_later_is_not_answered_by_an_old_message"
-   ]
-  },
-  {
-   "id": "H12",
-   "what": "a first message with no request before it is read as the answer (round 5 B-1, no record)",
-   "mutations": [
-    {
-     "file": "omni_prod/discovery.py",
-     "old": "        head = msgs[:1] if len(msgs) > 1 else msgs",
-     "new": "        head = msgs[:1] if len(msgs) > 1 else []"
-    }
-   ],
-   "targets": [
-    "tests/test_review4_handles.py"
-   ],
-   "expect_failed": [
-    "test_a_request_that_reads_like_an_answer_is_still_the_request",
-    "test_no_record_means_nothing_is_read"
-   ]
-  },
-  {
-   "id": "H13",
-   "what": "the network label is ignored: a facebook handle answers an instagram sample (round 5 B-3)",
-   "mutations": [
-    {
-     "file": "omni_prod/fact_canon.py",
-     "old": "        if net:\n            free = [p for p in pending if p[2] == net",
-     "new": "        if False:\n            free = [p for p in pending if p[2] == net"
-    }
-   ],
-   "targets": [
-    "tests/test_review4_handles.py"
-   ],
-   "expect_failed": [
-    "test_a_facebook_handle_does_not_answer_an_instagram_only_sample",
-    "test_a_label_picks_one_of_two_samples_and_leaves_the_other_open",
-    "test_a_replay_with_two_samples_changes_nothing",
-    "test_read_handle_answer_unit",
-    "test_two_labelled_answers_are_paired_one_to_one"
-   ]
-  },
-  {
-   "id": "H14",
-   "what": "a negation about something else removes the sample (round 5 S-1)",
-   "mutations": [
-    {
-     "file": "omni_prod/fact_canon.py",
-     "old": "        elif hit_nets or bound_all:\n            hit = list(pending)\n        else:\n            return []",
-     "new": "        else:\n            hit = list(pending)"
-    }
-   ],
-   "targets": [
-    "tests/test_review4_handles.py"
-   ],
-   "expect_failed": [
-    "test_a_negation_about_something_else_is_no_removal"
-   ]
-  },
-  {
    "id": "H15",
    "what": "the gate does not show the recorded answers and removals (round 5 item 5)",
    "mutations": [
@@ -271,9 +105,8 @@
     "tests/test_review4_handles.py"
    ],
    "expect_failed": [
-    "test_a_given_handle_is_shown",
-    "test_a_removal_is_shown",
-    "test_the_view_reads_the_brief_lines_in_english_too"
+    "test_the_answer_is_recorded_and_shown",
+    "test_the_gate_lines_in_english"
    ]
   },
   {
@@ -282,8 +115,8 @@
    "mutations": [
     {
      "file": "omni_prod/fact_canon.py",
-     "old": "unquote(decode_entities(links + ' ' + ld))",
-     "new": "decode_entities(links + ' ' + ld)"
+     "old": "decode_entities(normalise_text(_html.unescape(links + ' ' + ld)))",
+     "new": "decode_entities(normalise_text(_html.unescape(links + ' ' + ld), unquote=False))"
     }
    ],
    "targets": [
@@ -307,6 +140,7 @@
     "tests/test_review4_handles.py"
    ],
    "expect_failed": [
+    "test_every_form_of_the_sample_on_the_page_is_blocked",
     "test_src_and_action_are_link_targets"
    ]
   },
@@ -324,8 +158,8 @@
     "tests/test_review4_handles.py"
    ],
    "expect_failed": [
-    "test_every_host_of_a_network_counts",
-    "test_the_page_shows_no_handle_and_no_link_for_the_network"
+    "test_every_form_of_the_sample_on_the_page_is_blocked",
+    "test_every_host_of_a_network_counts"
    ]
   },
   {
@@ -343,6 +177,318 @@
    ],
    "expect_failed": [
     "test_the_same_sample_written_twice_is_listed_once"
+   ]
+  },
+  {
+   "id": "H20",
+   "what": "every sample is open for an answer from the start: the record of gate 1 is ignored (round 6 B-1, B-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    opened: set[str] = set()\n",
+     "new": "    opened: set[str] = set(samples)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_change_request_that_adds_a_sample_opens_a_new_record",
+    "test_a_gate_message_without_samples_opens_nothing",
+    "test_a_label_form_in_the_request_prompt_is_never_read",
+    "test_messages_before_the_gate_message_are_never_read_on_replay",
+    "test_no_gate_message_means_nothing_is_read",
+    "test_the_intake_answers_before_gate_1_are_not_handles"
+   ]
+  },
+  {
+   "id": "H21",
+   "what": "a gate-1 message opens every sample, not only the ones it showed (a change request adds a sample: new record)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "            opened |= {str(x).lower() for x in (m.get('interpretation') or {}).get(GATE1_SAMPLES) or ()}",
+     "new": "            opened |= set(samples) if (m.get('interpretation') or {}).get(GATE1_SAMPLES) else set()"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_change_request_that_adds_a_sample_opens_a_new_record"
+   ]
+  },
+  {
+   "id": "H22",
+   "what": "the first explicit form wins instead of the latest (round 6 S-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "                        given[key] = (value, net)",
+     "new": "                        given.setdefault(key, (value, net))"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_chat_message_after_gate_1_changes_nothing_and_an_explicit_form_sets_the_handle",
+    "test_a_correction_in_a_later_message_replaces_the_first",
+    "test_a_url_after_a_label_form_wins_and_inside_one_message_the_last_wins",
+    "test_the_last_explicit_form_is_the_handle"
+   ]
+  },
+  {
+   "id": "H23",
+   "what": "a bare @handle with no network label is read (round 6: only the explicit form)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "            for net, _, value in read_explicit_handles(str(m.get('content') or '')):",
+     "new": "            for net, _, value in (read_explicit_handles(str(m.get('content') or '')) or [('instagram', h, '@' + h) for h in re.findall(r'@(\\w+)', str(m.get('content') or ''))]):"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_nothing_without_a_label_is_read"
+   ]
+  },
+  {
+   "id": "H24",
+   "what": "a network label with a handle is not read (the explicit form no longer confirms)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    for m in _LABEL_HANDLE.finditer(rest):",
+     "new": "    for m in []:"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_change_request_that_adds_a_sample_opens_a_new_record",
+    "test_a_chat_message_after_gate_1_changes_nothing_and_an_explicit_form_sets_the_handle",
+    "test_a_correction_in_a_later_message_replaces_the_first",
+    "test_a_url_after_a_label_form_wins_and_inside_one_message_the_last_wins",
+    "test_an_answer_changes_it_once_and_a_replay_never",
+    "test_an_approval_with_an_open_sample_stays_valid",
+    "test_label_and_handle_or_a_profile_url_confirm_it_in_every_reader",
+    "test_labelled_answers_are_paired_by_network",
+    "test_messages_before_the_gate_message_are_never_read_on_replay",
+    "test_one_label_confirms_one_sample_and_the_other_stays_off",
+    "test_read_explicit_handles_unit",
+    "test_the_answer_is_recorded_and_shown",
+    "test_the_last_explicit_form_is_the_handle"
+   ]
+  },
+  {
+   "id": "H25",
+   "what": "the network is ignored: a facebook handle confirms an instagram sample",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "                    if key in samples and samples[key][1] == net:",
+     "new": "                    if key in samples:"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_change_request_that_adds_a_sample_opens_a_new_record",
+    "test_a_facebook_handle_does_not_confirm_an_instagram_only_sample",
+    "test_labelled_answers_are_paired_by_network",
+    "test_one_label_confirms_one_sample_and_the_other_stays_off"
+   ]
+  },
+  {
+   "id": "H26",
+   "what": "a non-answer touches the stored state (the fingerprint moves, the approval goes stale: round 6 B-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    if facts['handles'] == entries:\n        return False",
+     "new": "    if facts['handles'] == entries:\n        facts['n'] = len(messages or ())\n        _store_facts(brief, facts)\n        return True"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_change_request_that_adds_a_sample_opens_a_new_record",
+    "test_a_chat_message_after_gate_1_changes_nothing_and_an_explicit_form_sets_the_handle",
+    "test_a_gate_message_without_samples_opens_nothing",
+    "test_a_non_answer_changes_nothing",
+    "test_an_answer_changes_it_once_and_a_replay_never",
+    "test_an_approval_with_an_open_sample_stays_valid",
+    "test_messages_before_the_gate_message_are_never_read_on_replay",
+    "test_no_gate_message_means_nothing_is_read",
+    "test_the_name_answer_is_not_the_handle_and_the_approval_is_not_stale"
+   ]
+  },
+  {
+   "id": "H27",
+   "what": "a word of later or never after a label is a handle",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "and h.lower() not in _NOT_YET and re.search(",
+     "new": "and re.search("
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_nothing_without_a_label_is_read"
+   ]
+  },
+  {
+   "id": "H28",
+   "what": "the page check no longer blocks an @handle text for an unconfirmed network (round 6 S-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        if unconfirmed:     # round 6 of #647 (S-3)",
+     "new": "        if False:     # round 6 of #647 (S-3)"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_every_form_of_the_sample_on_the_page_is_blocked"
+   ]
+  },
+  {
+   "id": "H29",
+   "what": "the page check no longer blocks a link to an unconfirmed network",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "for n in unconfirmed if page_links_network(text, n)]",
+     "new": "for n in [] if page_links_network(text, n)]"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_every_form_of_the_sample_on_the_page_is_blocked"
+   ]
+  },
+  {
+   "id": "H30",
+   "what": "the page text is not NFKC-normalised (a fullwidth @ passes)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    return unicodedata.normalize('NFKC', _ZERO_WIDTH.sub(",
+     "new": "    return unicodedata.normalize('NFC', _ZERO_WIDTH.sub("
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_the_page_reader_normalises"
+   ]
+  },
+  {
+   "id": "H31",
+   "what": "zero-width marks are not removed from the page text",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "_ZERO_WIDTH.sub('', _unquote(text or '') if unquote else text or '')",
+     "new": "(_unquote(text or '') if unquote else text or '')"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_read_explicit_handles_unit",
+    "test_the_page_reader_normalises"
+   ]
+  },
+  {
+   "id": "H32",
+   "what": "gate 1 does not record the samples it showed (the stored message is the record)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if samples:      # round 6 of #647",
+     "new": "        if False:      # round 6 of #647"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_chat_message_after_gate_1_changes_nothing_and_an_explicit_form_sets_the_handle",
+    "test_the_name_answer_is_not_the_handle_and_the_approval_is_not_stale"
+   ]
+  },
+  {
+   "id": "H33",
+   "what": "the live turn does not read the handles from the stored messages",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            d.note_handle_answers(new_brief, self._messages(project_id))",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_chat_message_after_gate_1_changes_nothing_and_an_explicit_form_sets_the_handle"
+   ]
+  },
+  {
+   "id": "H34",
+   "what": "the gate no longer says the sample will not be shown",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "+ ([t['handles'].format(slots=', '.join(handles))] if handles else [])",
+     "new": "+ ([] if handles else [])"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_facebook_handle_does_not_confirm_an_instagram_only_sample",
+    "test_a_form_answer_is_not_a_message",
+    "test_a_sentence_about_later_or_never_is_not_a_removal_or_a_handle",
+    "test_an_unconfirmed_sample_is_open_in_the_brief_the_gate_and_the_page",
+    "test_nothing_without_a_label_is_read",
+    "test_the_gate_says_what_will_happen_in_both_languages",
+    "test_the_intake_answers_before_gate_1_are_not_handles",
+    "test_the_same_handle_in_the_request_outside_the_brackets_is_theirs"
+   ]
+  },
+  {
+   "id": "H35",
+   "what": "the approval check no longer reads the handles (an answer after approval keeps the old approval valid)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/approval_flow.py",
+     "old": "    if d.note_handle_answers(probe, messages) or collected or",
+     "new": "    if collected or"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_an_approval_with_an_open_sample_stays_valid"
    ]
   }
  ]

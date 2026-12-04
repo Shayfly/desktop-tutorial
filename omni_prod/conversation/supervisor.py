@@ -824,7 +824,9 @@ class ConversationSupervisor:
             return row
         row = self._collected_skeleton(project_id, account_id, row)
         brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
-        if not d.note_customer_texts(brief, d.customer_messages(self._messages(project_id))):
+        stored = self._messages(project_id)
+        changed = d.note_customer_texts(brief, d.customer_messages(stored))
+        if not d.note_handle_answers(brief, stored) and not changed:      # both run: the handles come from the stored messages
             return row
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
                                 expected_revision=row.revision, request_key=None)
@@ -938,6 +940,10 @@ class ConversationSupervisor:
         # business site is a visible warning (CANON_INCOMPLETE), never a silent pass.
         from .. import discovery as d
         canon = d.gate_canon(row.brief, lang)                                            # #335 (c)
+        from ..fact_canon import pending_handle_samples
+        samples = [n for _, n, _ in pending_handle_samples(d.customer_text(row.brief))]
+        if samples:      # round 6 of #647: the reply opens only after this message; the stored message is the record
+            turn.interpretation = {**(turn.interpretation or {}), d.GATE1_SAMPLES: samples}
         offer = d.window_offer(row.brief, lang)     # owner 2026-11-16: each window with its benefit, approve or reject
         turn.actions.append({'type': 'approve_spec', 'brief_revision': row.revision, 'brief_fingerprint': row.fingerprint,
                              'canon': {k: canon[k] for k in ('status', 'hash', 'facts')},
@@ -1716,6 +1722,7 @@ class ConversationSupervisor:
             asked = next((str(m.get('content') or '') for m in reversed(self._messages(project_id))
                           if m.get('role') == 'assistant'), None)
             d.note_customer_texts(new_brief, [d.answer_in_context(message, asked)])
+            d.note_handle_answers(new_brief, self._messages(project_id))      # round 6 of #647: from the stored messages
         if len(attachments) == 1 and re.search(r'לוגו|\blogo\b', message, re.I):
             a = attachments[0]
             if re.fullmatch(r'att_[a-f0-9]{32}', a.get('id','')) and re.fullmatch(r'[a-f0-9]{64}',a.get('sha256','')):

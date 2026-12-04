@@ -1109,8 +1109,7 @@ def _facts(brief: Brief) -> dict:
     f = brief.assets.get('facts') or {}
     return {'spans': list(f.get('spans') or ()), 'needs': list(f.get('needs') or ()),
             'waived': list(f.get('waived') or ()), 'page': dict(f.get('page') or {}),
-            'page_asked': list(f.get('page_asked') or ()), 'handles': [dict(e) for e in f.get('handles') or ()],
-            'handle_seen': list(f.get('handle_seen') or ()), 'handle_question': dict(f.get('handle_question') or {})}
+            'page_asked': list(f.get('page_asked') or ()), 'handles': [dict(e) for e in f.get('handles') or ()]}
 
 
 def _store_facts(brief: Brief, facts: dict) -> None:
@@ -1158,42 +1157,37 @@ def _labelled_spans(text: str, spans: list[str]) -> list[str]:
     return out
 
 
-def _note_handle_answers(brief: Brief, facts: dict, texts) -> None:
-    """Round 4 and 5 of #647: a handle is the customer's only as the answer to the handle question the gate asked.
-    The question is open while a bracketed sample is pending. The first call that sees it open records the question
-    (facts.handle_question) and marks the request's own message as read before it (facts.handle_seen: sha256 of each message
-    already read); with several messages in that call the first one is the request. After that each message is read ONCE,
-    in order, against the samples still open at that time: a replay (the stored messages again)
-    changes nothing, brief.prompt is never read as an answer, and no message at or before the question is ever read. A message that does not answer is read and
-    leaves the question open (the gate asks again). With no open sample nothing is read: a mention is never a fact."""
-    import hashlib
-    from .fact_canon import handle_answer_line, pending_handle_samples, read_handle_answer
+GATE1_SAMPLES = 'gate1_samples'      # the key of the assistant message that showed gate 1 with template samples still open
 
-    def now() -> str:
-        return '\n'.join([brief.prompt or ''] + facts['spans'] + [handle_answer_line(e) for e in facts['handles']])
 
-    def sha(t: str) -> str:
-        return hashlib.sha256(' '.join(t.split()).encode('utf-8')).hexdigest()
-
-    msgs = [t for t in (str(x or '') for x in texts) if t.strip()]
-    pending = pending_handle_samples(now())
-    if not msgs or not pending:
-        return
-    seen = facts['handle_seen']
-    if not facts['handle_question']:
-        facts['handle_question'] = {'samples': [n for _, n, _ in pending]}
-        head = msgs[:1] if len(msgs) > 1 else msgs
-        seen += [sha(t) for t in head if sha(t) not in seen]
-        msgs = msgs[len(head):]
-    for t in msgs:
-        h = sha(t)
-        if h in seen:                       # read once; the request message was marked read when the question was recorded
-            continue
-        pending = pending_handle_samples(now())
-        if not pending:
-            break
-        seen.append(h)
-        facts['handles'] += [{**e, 'msg': h} for e in read_handle_answer(t, pending)]
+def note_handle_answers(brief: Brief, messages) -> bool:
+    """Round 6 of #647: the handles the customer CONFIRMED, derived from the stored messages (never from free text).
+    A sample is open for an answer from the assistant message that showed it on gate 1 (interpretation.gate1_samples); the
+    customer messages BEFORE that message, the request and brief.prompt are never read. After it, one explicit form sets the
+    handle of that network (a network label and a handle, or a profile URL: fact_canon.read_explicit_handles), and the latest
+    one wins. The result is a pure function of the stored messages, so a replay changes nothing, a non-answer changes
+    nothing (the fingerprint an approval binds to stays), and a change request that adds a sample is a new gate-1 message.
+    Returns whether the brief's handles changed."""
+    from .fact_canon import _handle_slot_list, _handle_is_given, read_explicit_handles
+    base = brief.prompt or ''
+    samples = {n.lower(): (n, net) for _, n, net, _ in _handle_slot_list(base) if not _handle_is_given(base, n)}
+    opened: set[str] = set()
+    given: dict[str, tuple[str, str]] = {}
+    for m in messages or ():
+        if m.get('role') == 'assistant':
+            opened |= {str(x).lower() for x in (m.get('interpretation') or {}).get(GATE1_SAMPLES) or ()}
+        elif m.get('role') == 'customer' and opened and not (m.get('interpretation') or {}).get('label'):
+            for net, _, value in read_explicit_handles(str(m.get('content') or '')):
+                for key in opened:
+                    if key in samples and samples[key][1] == net:
+                        given[key] = (value, net)
+    entries = [{'sample': samples[k][0], 'kind': 'given', 'value': v, 'network': n} for k, (v, n) in sorted(given.items())]
+    facts = _facts(brief)
+    if facts['handles'] == entries:
+        return False
+    facts['handles'] = entries
+    _store_facts(brief, facts)
+    return True
 
 
 def note_customer_texts(brief: Brief, texts) -> bool:
@@ -1203,7 +1197,6 @@ def note_customer_texts(brief: Brief, texts) -> bool:
     from .fact_canon import fact_spans, needs_in
     facts = _facts(brief)
     before = json.dumps(facts, sort_keys=True, ensure_ascii=False)
-    _note_handle_answers(brief, facts, texts)
     own = needs_in(brief.prompt)                           # read from the request itself: not stored again
     from .page_requirements import capture
     for text in texts:

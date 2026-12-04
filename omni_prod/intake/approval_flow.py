@@ -60,7 +60,8 @@ def spec_invalid_reason(brief, messages, fingerprint: str) -> str | None:
     if MR.pending_drafts(messages):
         return 'reading_draft_pending'
     probe = d.Brief.from_dict(json.loads(json.dumps(brief.to_dict())))
-    if d.note_customer_texts(probe, d.customer_messages(messages)) or MR.collect_skeleton(probe, messages):
+    collected = d.note_customer_texts(probe, d.customer_messages(messages))
+    if d.note_handle_answers(probe, messages) or collected or MR.collect_skeleton(probe, messages):
         return 'facts_not_collected'
     if d.missing_facts(brief)[0]:
         return 'missing_facts_not_waived'
