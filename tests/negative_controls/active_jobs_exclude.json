@@ -1,0 +1,66 @@
+{
+ "pr": "red-evidence",
+ "sha256": [
+  "tests/test_active_jobs_exclude.py"
+ ],
+ "controls": [
+  {
+   "id": "AX1",
+   "what": "the exclusion is lost for builds in the database part: the drill's own build counts as running work",
+   "mutations": [
+    {
+     "file": "omni_prod/active_jobs.py",
+     "old": "        builds = [b for b in builds if b[0] not in exclude]\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_active_jobs_exclude.py"
+   ],
+   "expect_failed": [
+    "test_a_queued_customer_build_is_reported_not_blocking_and_the_drill_is_not_in_it",
+    "test_everything_else_still_blocks[a customer build running-kw0]",
+    "test_everything_else_still_blocks[a customer modification running-kw1]",
+    "test_everything_else_still_blocks[a preview starting-kw3]",
+    "test_everything_else_still_blocks[an intake reservation executing-kw2]",
+    "test_everything_else_still_blocks[another RQ job started-kw4]",
+    "test_everything_else_still_blocks[another worker busy-kw5]",
+    "test_the_drill_build_alone_is_quiet_across_db_and_rq"
+   ]
+  },
+  {
+   "id": "AX2",
+   "what": "the exclusion is lost for the busy worker: the worker running the drill build counts as foreign work",
+   "mutations": [
+    {
+     "file": "omni_prod/active_jobs.py",
+     "old": " and not (exclude and w.get_current_job_id() in exclude)]",
+     "new": "]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_active_jobs_exclude.py"
+   ],
+   "expect_failed": [
+    "test_the_drill_build_alone_is_quiet_across_db_and_rq"
+   ]
+  },
+  {
+   "id": "AX3",
+   "what": "every busy worker is excluded once any build is excluded: a customer's busy worker no longer blocks",
+   "mutations": [
+    {
+     "file": "omni_prod/active_jobs.py",
+     "old": "not (exclude and w.get_current_job_id() in exclude)",
+     "new": "not exclude"
+    }
+   ],
+   "targets": [
+    "tests/test_active_jobs_exclude.py"
+   ],
+   "expect_failed": [
+    "test_everything_else_still_blocks[another worker busy-kw5]"
+   ]
+  }
+ ]
+}
