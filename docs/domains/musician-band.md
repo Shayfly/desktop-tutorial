@@ -413,3 +413,57 @@ Image-to-text ratio: **estimate**, from structure only. Reference 7 is long and 
 7. Sub-pages (tour pages, song lists, store pages, press kits) were not fetched; observations are of home pages only.
 8. The empty-shell findings (Big Thief, Wolf Alice, Ezra Collective) describe what a text fetch saw; those sites may render fully in a browser. They show the failure mode, not a judgement of the sites.
 9. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the latest release or show | must | The newest thing first. |
+| 2 | Music player | must | The visitor wants to listen. |
+| 3 | Shows and tickets | must | Dates, place, link. |
+| 4 | Bio | must | Story. |
+| 5 | Booking | must | Who to contact for events. |
+| 6 | Gallery and video | premium | Live proof. |
+| 7 | Press kit | premium | For bookers. |
+| 8 | Merch | premium | Income. |
+
+### Objects
+
+#### show
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| date | date | yes | When. |
+| venue | text | yes | Where. |
+| city | text | yes | City. |
+| ticket_url | url | no | Tickets. |
+
+#### release
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Title. |
+| year | number | no | Year. |
+| links | list | yes | Streaming links. |
+
+#### booking
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| contact_name | text | yes | Who. |
+| phone | phone | no | Phone. |
+| email | email | no | Email. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What is your latest release? | release.title | author |
+| 2 | Where are your next shows? | show.date | author |
+| 3 | Who handles bookings? | booking.contact_name | author |
+| 4 | Which streaming links should be on the site? | release.links | author |
+| 5 | Do you want a press kit? | section:Press kit | author |

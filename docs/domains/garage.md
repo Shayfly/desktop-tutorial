@@ -411,3 +411,58 @@ For a mobile mechanic (reference 8), use Skeleton A with section 8 replaced by "
 8. Whether the eight "tried and did not load" addresses are real sites of real businesses is unknown.
 9. Warranty terms, review counts and prices mentioned in the reference notes are what the pages stated on the day; they were not checked against any other source.
 10. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the booking action | must | Book a service or call. |
+| 2 | Services and prices | must | Service, tests, tyres, brakes, with from-prices. |
+| 3 | Brands served | must | Visitors ask if their car is covered. |
+| 4 | Booking | must | The main action. |
+| 5 | Hours and location | must | Incl. Friday. |
+| 6 | Licence and warranty | must | Own facts only. |
+| 7 | Reviews | premium | Referral is the main source. |
+| 8 | Pick-up service | premium | Convenience. |
+
+### Objects
+
+#### service
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Service. |
+| price_from | money | no | From. |
+| duration_hours | number | no | How long. |
+
+#### brand
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Car make. |
+| scope | text | no | Which models or years. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which services do you offer, and from what price? | service.price_from | author |
+| 2 | Which car makes do you service? | brand.name | author |
+| 3 | Is there a warranty on work and parts? | section:Licence and warranty | author |
+| 4 | How does a customer book? | section:Booking | author |
+| 5 | What are the hours, including Friday? | branch.hours | author |

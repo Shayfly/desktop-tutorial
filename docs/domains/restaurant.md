@@ -440,3 +440,78 @@ Risk: this skeleton is only honest if someone updates the menu. If the customer 
 8. Footer and legal links: several extractions did not include footers, so their absence in this file proves nothing.
 9. Whether the date on reference 3's menu was current or served from an older copy of the page.
 10. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the main action | must | Reserve a table or order. |
+| 2 | Menu in HTML with prices | must | Not only a PDF: search engines and phones need text. |
+| 3 | Table reservation | must | The main action for a sit-down restaurant. |
+| 4 | Location, map and hours | must | Incl. Friday and Saturday night. |
+| 5 | Kashrut | must | The certifying body decides who comes. |
+| 6 | Take-away and delivery links | must | Wolt, 10bis, the site. |
+| 7 | Accessibility statement | must | Public service in Israel. |
+| 8 | The chef and the story | premium | Gives the place a face. |
+| 9 | Private room and events | premium | A high-value booking. |
+| 10 | Business lunch and kids menu | premium | Different menus for different hours. |
+| 11 | Wine list | premium | For a restaurant with a list. |
+
+### Objects
+
+#### dish
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Dish name. |
+| section | text | yes | Starter, main, dessert, kids. |
+| price | money | yes | Menu price. |
+| description | longtext | no | One line. |
+| tags | list | no | Vegan, gluten-free. |
+| allergens | list | no | Never guessed. |
+| photo | image | no | Own photo. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+| kashrut | text | no | The certifying body, if any. Per branch. |
+
+#### order_link
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| provider | enum:wolt/tenbis/site/whatsapp | yes | Where the order happens. |
+| url | url | yes | The order page, or the WhatsApp number as a link. |
+| minimum | money | no | Minimum order. |
+
+#### reservation_rule
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| max_party | number | no | Largest table booked online. |
+| hold_minutes | number | no | How long a table is held. |
+| provider | text | no | The booking system, if any. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What are the prices in the dinner, lunch, kids and drinks menus? | dish.price | research-2026-12-04 |
+| 2 | Do you take table reservations, and through what? | reservation_rule.provider | research-2026-12-04 |
+| 3 | Do you have a private room? | section:Private room and events | research-2026-12-04 |
+| 4 | Who is the chef, and what is the story? | section:The chef and the story | research-2026-12-04 |
+| 5 | Do you do take-away, and through which service? | order_link.provider | research-2026-12-04 |
+| 6 | What is the kashrut? | branch.kashrut | research-2026-12-04 |
+| 7 | What are the hours, including Friday and after Shabbat? | branch.hours | research-2026-12-04 |
+| 8 | Which dishes are vegan or gluten-free? | dish.tags | research-2026-12-04 |
