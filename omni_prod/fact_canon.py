@@ -298,6 +298,43 @@ def _span_in_slot(text: str, span: str) -> bool:
     return bool(found) and all(in_slot(ranges, at, at + len(span)) for at in found)
 
 
+def sample_phone_shape(raw: str) -> bool:
+    """True for a template's sample NUMBER: a local Israeli number (0 + 8 or 9 digits) or a +972 / 972 form whose
+    subscriber part is seven zeros ("050-0000000", "03-0000000", "tel:+972500000000"). Review 3 of #647: zeros that are
+    not phone-shaped (0.00, "0 0 0 0", "00 00 00 00", "00.00 - 00.00", ח.פ. 000000000, 0.0.0.0) and real repeated-digit
+    numbers (055-5555555) are not samples; main lets them through on a page."""
+    s = unicodedata.normalize('NFC', raw or '')
+    s = fold_digits(_DASHES.sub('-', _INVISIBLE.sub(' ', s)))
+    s = _SPLIT_SECOND.split(_EXT_MARK.split(s)[0])[0]
+    if _SERVICE.match(s.strip()):
+        return False
+    s = re.sub(r'[^\d+]', '', s)
+    if s.count('+') > 1:
+        return False
+    s = re.sub(r'^00', '+', s)
+    if s.startswith('+'):
+        s = re.sub(r'^\+9720', '+972', s)
+        if not s.startswith('+972'):
+            return False
+        local = s[4:]
+    elif s.startswith('972') and len(s) >= 11:
+        local = s[3:]
+    elif s.startswith('0'):
+        local = s[1:]
+    else:
+        return False
+    return len(local) in (8, 9) and local[0] != '0' and local.endswith('0' * 7)
+
+
+def sample_phone_in(span: str) -> str | None:
+    """The sample number written in a phone-like span, or None. The text after each gap inside the span is tried too, as
+    page_phones does since #335: "13:00 054-0000000" is one span to _PHONE, and the time must not hide the number."""
+    for cand in [span] + [span[g.end():] for g in re.finditer(r'\s+', span)]:
+        if sample_phone_shape(cand):
+            return cand.strip(' \t\r\n-')
+    return None
+
+
 def slot_needs(text: str) -> dict[str, str]:
     """{fact: the slot as written} for every fact the customer left as a template slot: a phone (a phone-like value in
     brackets, or a sample number such as 050-0000000 anywhere), opening hours (hours in brackets) and an address (a
@@ -314,7 +351,7 @@ def slot_needs(text: str) -> dict[str, str]:
         if 'hours' not in out and (hour_spans(inner) or _HOURS.search(inner)):
             out['hours'] = m.group(0)
     if 'phone' not in out:
-        dummy = next((m.group(0) for m in _PHONE.finditer(clean) if parse_phone(m.group(0)).reason == 'DUMMY'), None)
+        dummy = next((hit for hit in (sample_phone_in(m.group(0)) for m in _PHONE.finditer(clean)) if hit), None)
         if dummy:
             out['phone'] = dummy
     return {k: out[k] for k in ('phone', 'hours', 'address') if k in out}
@@ -496,8 +533,8 @@ def page_dummy_phones(page_text: str) -> list[str]:
     them DUMMY, so page_phones skips them, and a page that shows one must still be blocked as an invented contact (the
     customer's canon never holds a DUMMY number: build_canon records only parsed ones, and slot_needs asks for the real
     value)."""
-    return list(dict.fromkeys(m.group(0).strip() for m in _PHONE.finditer(page_text or '')
-                              if parse_phone(m.group(0)).reason == 'DUMMY'))
+    return list(dict.fromkeys(hit for hit in (sample_phone_in(m.group(0)) for m in _PHONE.finditer(page_text or ''))
+                              if hit))
 
 
 def validate_canon(canon: Canon, request_text: str) -> list[dict]:
@@ -662,6 +699,7 @@ def gate_view(request_text: str, *, customer_text: str, family: str | None = Non
 # QA blocks the page for inventing it. A repair can only invent again or drop what was asked: stop and ask.
 _INVENTED = {'phone': 'contact details not in the approved request (invented): +',
              'hours': 'opening hours the customer never gave (invented)'}
+_INVENTED_PHONE = re.compile(r'contact details not in the approved request \(invented\): [+\d]')
 MISSING_PREFIX = 'Missing from the customer (NOT approved without it; ask the customer, never invent it): '
 
 
@@ -678,7 +716,9 @@ def needs_customer_input(messages, prompt: str) -> list[str]:
     at = prompt.rfind(MISSING_PREFIX)
     line = prompt[at + len(MISSING_PREFIX):].split('.', 1)[0] if at >= 0 else ''
     listed = [k for k in _INVENTED if re.search(rf'(?<![a-z]){k}(?![a-z])', line)]
-    return [k for k in listed if _INVENTED[k] in text]
+    # a phone finding lists the numbers first: "...(invented): +972..." for a number the page shows as a link, or
+    # "...(invented): 054-0000000" for a sample number a visitor reads (review 3 of #647); an address finding starts with a street word
+    return [k for k in listed if (_INVENTED_PHONE.search(text) if k == 'phone' else _INVENTED[k] in text)]
 
 
 # ---- the facts the page must show, told to the generator BEFORE it writes (2026-11-17) ----------------------------
