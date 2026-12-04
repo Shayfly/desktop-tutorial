@@ -329,8 +329,13 @@ def install(prompt: str, *, source: str | None = None) -> tuple[str, list[dict],
 ACCEPTANCE_ID = 'badge-table'
 _LABEL_HEAD = re.compile(r'^(?:(?:ללא|בלי|without|free of)\s+[^\s,]+|[^\s,]+)', re.I)
 _BRACKETED_LABEL = re.compile(r'^\s*[(\[{]([^()\[\]{}]*)[)\]}](.*)$', re.S)     # "(טבעוני) ללימון..." -> label, the rest
-_HEBREW_START = re.compile(r'^[\u05D0-\u05EA]')
-_BINDS_TO = re.compile(r'^(?:ו?ל|על\s|ב(?=\S))')        # "ללימון-נענע", "ולתות", "על התות", "בכל המנות"
+_ICONS_LIST = re.compile(r'(?:אייקונים|איקונים|סמלים|icons)\s*:\s*', re.I)    # "עם אייקונים: A, B, C"
+
+
+def _depicted_list(text: str, label_text: str) -> bool:
+    """The label is the list after a plural icon word and a colon in the customer's words ("אייקונים: A, B, C")."""
+    head = label_text[:30]
+    return any(customer_text(text)[m.end():m.end() + len(head)] == head for m in _ICONS_LIST.finditer(customer_text(text)))
 _EXCEPT = re.compile(r'\s+(?:חוץ\s+מ|מלבד\s*|פרט\s+ל|except(?:\s+for)?\s+|but\s+not\s+)(.+)$', re.I)
 _FOR_ALL = re.compile(r'^(?:ל?כל(?:\s|$)|לכולם|לכולן|(?:for\s+)?(?:all|every)\b)', re.I)
 _ITEM_PREFIX = '[הובלמכש]{0,3}'
@@ -378,6 +383,7 @@ def badge_table(text: str, items: tuple[str, ...] | None = None) -> dict:
     is forbidden on every other item (a dietary claim the customer did not make). The loops are bounded by the
     request's sentences and by the brief's items."""
     universe = tuple(items) if items is not None else brief_items(text)
+    source_text = text
     rules = []
     for badge in badges(text):
         label_text = badge['label']
@@ -402,10 +408,10 @@ def badge_table(text: str, items: tuple[str, ...] | None = None) -> dict:
             rest = (' ' + rest)[:found.start()].strip()
         if _FOR_ALL.match(rest):
             scope, named = 'all', []
-        elif rest and _HEBREW_START.match(rest) and not _BINDS_TO.match(rest):
+        elif rest and _depicted_list(source_text, label_text):
             # "שלוש נקודות עם אייקונים: פולי קפה מגידול אחראי, אפייה יומית, אינטרנט ופינות עבודה" (production 2026-12-02,
-            # bld_d3f15032): a list of what the icons depict, like the bracketed one above. A Hebrew badge names its items
-            # with ל / על / ב ("טבעוני ללימון-נענע ולתות"); words that do not are not items that carry a badge.
+            # bld_d3f15032): the plural icon word, a colon and a list -- what each icon depicts, like the bracketed list
+            # above, not "a badge, and the items that carry it" (the first fix still read "פולי" as a badge on four items)
             continue
         elif rest:
             scope, named = 'items', [_strip_prefix(n) for n in _names(rest)]

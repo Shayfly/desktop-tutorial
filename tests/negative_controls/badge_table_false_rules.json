@@ -5,18 +5,13 @@
  ],
  "controls": [
   {
-   "id": "NC1",
-   "what": "neither the bracket reader nor the ל/על/ב rule: the step-icon list in brackets becomes a badge again",
+   "id": "NC2",
+   "what": "the bracket reader is off: \"(טבעוני)\" is the label of a wrong vegan rule, and \"(שיחת\" a badge on \"יווי שבועי)\" again",
    "mutations": [
     {
      "file": "omni_prod/badge_icons.py",
      "old": "        bracketed = _BRACKETED_LABEL.match(label_text)\n",
      "new": "        bracketed = None\n"
-    },
-    {
-     "file": "omni_prod/badge_icons.py",
-     "old": "        elif rest and _HEBREW_START.match(rest) and not _BINDS_TO.match(rest):",
-     "new": "        elif False:"
     }
    ],
    "targets": [
@@ -30,29 +25,12 @@
    ]
   },
   {
-   "id": "NC2",
-   "what": "a bracketed badge label is not read as one: \"(טבעוני)\" is the label and the vegan rule is wrong",
-   "mutations": [
-    {
-     "file": "omni_prod/badge_icons.py",
-     "old": "        bracketed = _BRACKETED_LABEL.match(label_text)\n",
-     "new": "        bracketed = None\n"
-    }
-   ],
-   "targets": [
-    "tests/test_badge_table_false_rules.py"
-   ],
-   "expect_failed": [
-    "test_a_bracketed_badge_label_keeps_its_rule"
-   ]
-  },
-  {
    "id": "NC3",
-   "what": "a Hebrew icon list after a colon binds a badge again",
+   "what": "the plural icon word with a colon list binds a badge again (\"פולי\" on four items)",
    "mutations": [
     {
      "file": "omni_prod/badge_icons.py",
-     "old": "        elif rest and _HEBREW_START.match(rest) and not _BINDS_TO.match(rest):",
+     "old": "        elif rest and _depicted_list(source_text, label_text):",
      "new": "        elif False:"
     }
    ],
