@@ -600,7 +600,8 @@ class PostgresSubscriptionService:
                                 "AND created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')",
                                 (user_id, build_id))
                     earlier = int(cur.fetchone()[0])
-                    counted = same_cycle and earlier >= FREE_FAILED_BUILDS_PER_MONTH
+                    counted = earlier >= FREE_FAILED_BUILDS_PER_MONTH
+                    counted = counted and same_cycle   # an earlier cycle's meters are not touched at all
                     if same_cycle:
                         cur.execute("UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), "
                                     "provider_spend_usd = GREATEST(0, provider_spend_usd - %s + %s) WHERE user_id=%s",
