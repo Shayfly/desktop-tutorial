@@ -28,8 +28,8 @@
    "mutations": [
     {
      "file": "omni_prod/model_policy.py",
-     "old": "    if state.external_calls + 1 > policy.max_external_calls_per_build:",
-     "new": "    if state.external_calls + 1 > policy.max_external_calls_per_build + 1000:"
+     "old": "    if not continuation and state.external_calls - state.continuation_calls + 1 > policy.max_external_calls_per_build:",
+     "new": "    if not continuation and state.external_calls - state.continuation_calls + 1 > policy.max_external_calls_per_build + 1000:"
     }
    ],
    "targets": [

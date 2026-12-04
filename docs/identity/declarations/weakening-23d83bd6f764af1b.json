@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_owner_usage_pg.py",
+ "line_sha256": "c5dbc4a06eb2edc23d33f6e8ee5a54251903dac3226a4ec7d1a6446290a617a0",
+ "count": 1,
+ "reason": "Owner order 2026-11-29: the real-PostgreSQL test skips with its reason when M4D2_DATABASE_URL is unset, exactly as tests/test_owner_costs_pg.py does; the intake-budget-pg job (which has the database) runs it",
+ "pr": "measure-every-change",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it upgrades measurement: every customer change records its measured provider cost per account, so the customer's future cost can be estimated"
+}

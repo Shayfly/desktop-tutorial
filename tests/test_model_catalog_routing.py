@@ -105,7 +105,7 @@ class CostAwareRoutingTests(unittest.TestCase):
     def test_cheapest_model_meeting_quality_is_used(self):
         gw = _gateway()
         self.assertEqual(gw.complete(system="s", user="u", max_tokens=500), "ok:groq-mid")
-        self.assertEqual(_FakeGateway.calls, [("groq-mid", 500)])
+        self.assertEqual(_FakeGateway.calls, [("groq-mid", 2000)])   # owner 2026-11-29: the model's own maximum, not the request
 
     def test_quality_preference_picks_best(self):
         gw = _gateway(routing=RoutingPolicy(minimum_quality=70, prefer_cost=False))
@@ -126,7 +126,7 @@ class CostAwareRoutingTests(unittest.TestCase):
         gw = _gateway()
         user = "x" * 1000
         gw.complete(system="", user=user, max_tokens=1000)
-        expected = (Decimal(1000 + 64) * Decimal("0.15") + Decimal(1000) * Decimal("0.60")) / Decimal(1_000_000)
+        expected = (Decimal(1000 + 64) * Decimal("0.15") + Decimal(2000) * Decimal("0.60")) / Decimal(1_000_000)   # worst case at the model maximum (2000)
         self.assertEqual(gw.state.external_spend_usd, expected)
 
     def test_zero_cost_mode_blocks_external_catalog(self):

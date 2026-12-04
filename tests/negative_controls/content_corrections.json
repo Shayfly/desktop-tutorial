@@ -153,8 +153,7 @@
    ],
    "expect_failed": [
     "test_each_call_asks_for_its_models_own_maximum",
-    "test_every_call_is_measured_with_its_cost_and_the_build_totals",
-    "test_a_call_that_stops_at_the_model_maximum_is_said_loudly"
+    "test_every_call_is_measured_with_its_cost_and_the_build_totals"
    ]
   },
   {
@@ -219,8 +218,8 @@
    "mutations": [
     {
      "file": "omni_prod/routed_gateway.py",
-     "old": "            'max_tokens_sent': kwargs.get('max_tokens'), 'model_maximum': maximum}",
-     "new": "            'max_tokens_sent': None, 'model_maximum': maximum}"
+     "old": "'max_tokens_sent': kwargs.get('max_tokens'), 'model_maximum': maximum,",
+     "new": "'max_tokens_sent': None, 'model_maximum': maximum,"
     }
    ],
    "targets": [

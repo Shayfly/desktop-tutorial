@@ -425,3 +425,130 @@ def render_html(report: dict) -> str:
         + rows(report['per_outcome'].items(), lambda k, v: (k, v['builds'], _money(v['known_cost_usd']),
                                                              _money(v['loss_usd'])))
         + f"</table></div><h2>כל בנייה</h2>{builds}<p><small>{e(report['basis'])}</small></p></body></html>")
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Usage per account and action type (the owner, 2026-11-29: "measure every change, so we know how to estimate the
+# customer's cost in the future"; the base of a future monthly subscription with a usage view). Read-only. It reads the
+# records that already exist and adds nothing to them; the one new record is the change's `measurement` evidence
+# (worker_tasks.change_measurement). Owner only: the route that serves it is the founder account's (403 for every other
+# account), and a customer's own views carry none of these fields.
+# --------------------------------------------------------------------------------------------------------------------
+USAGE_SCHEMA = 'owner-usage/1'
+ACTION_TYPES = ('new_build', 'modification', 'repair', 'screenshot_fix', 'conversation_turn', 'direction_sketch')
+# an intake reservation whose quote names one of these tasks is that action; every other one is a conversation turn
+INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix')
+_MEASURED_BUILD_BASIS = ('ACTUAL', 'COMPUTED_FROM_USAGE')
+
+
+def _build_action(row) -> dict:
+    """A new build. Its cost is the build's own cost_record (the settlement's, written at the source); a record that
+    fell back to the reservation (CONSERVATIVE_RESERVATION) or is incomplete is NOT a measured cost."""
+    bid, account, project, status, created, actual, record, credits, res_status = row
+    record = _json(record)
+    basis = record.get('basis')
+    if actual is not None:
+        cost, kind = _d(actual), 'measured'
+    elif basis in _MEASURED_BUILD_BASIS and record.get('complete') and record.get('total_usd') is not None:
+        cost, kind = _d(record['total_usd']), 'measured'
+    else:
+        cost, kind = None, 'estimated' if record.get('total_usd') is not None else 'unmeasured'
+    estimate = _d(record['total_usd']) if kind == 'estimated' and basis != 'CONSERVATIVE_RESERVATION' else None
+    return {'id': bid, 'account': account, 'project': project, 'action': 'new_build', 'status': status, 'cost': cost,
+            'basis': kind, 'estimate': estimate, 'credits': credits, 'reservation': res_status, 'at': created}
+
+
+def _change_action(row) -> dict:
+    """A modification, free repair or screenshot fix: the `measurement` block its worker wrote. A change made before
+    that block existed has none: its cost is unmeasured (None), and it counts as a `modification`."""
+    mid, account, project, status, created, measurement, credits, res_status = row
+    m = _json(measurement)
+    raw = m.get('provider_cost_usd')
+    cost = _d(raw) if raw is not None else None
+    kind = m.get('cost_basis') or 'unmeasured'
+    if cost is None and kind == 'measured':
+        kind = 'unmeasured'          # a measured basis with no cost is a malformed record, never a zero
+    return {'id': mid, 'account': account, 'project': project, 'action': m.get('action_type') or 'modification',
+            'status': status, 'cost': cost, 'basis': kind,
+            'estimate': _d(m['authorized_usd']) if kind == 'estimated' and m.get('authorized_usd') is not None else None,
+            'credits': credits, 'reservation': res_status, 'at': created}
+
+
+def _intake_action(row) -> dict:
+    """A conversation turn or a direction sketch (intake_reservations): measured only when the provider confirmed the
+    cost (CONFIRMED, CONFIRMED_ZERO); an ESTIMATED settlement keeps its amount as the estimate."""
+    rid, account, project, state, cost_state, actual, task, reserved_at = row
+    measured = state == 'SETTLED' and cost_state in ('CONFIRMED', 'CONFIRMED_ZERO') and actual is not None
+    return {'id': rid, 'account': account, 'project': project,
+            'action': task if task in INTAKE_TASK_ACTIONS else 'conversation_turn', 'status': state,
+            'cost': _d(actual) if measured else None,
+            'basis': 'measured' if measured else ('estimated' if state == 'SETTLED' and actual is not None
+                                                  else 'unmeasured'),
+            'estimate': _d(actual) if state == 'SETTLED' and actual is not None and not measured else None,
+            'credits': 0, 'reservation': None, 'at': reserved_at}
+
+
+def summarize_usage(actions, *, days: int, now: datetime) -> dict:
+    """Per account and action type. `measured_cost_usd` adds the measured costs only; an action without a measured cost
+    is counted in `unmeasured_actions` and never adds 0 (the same rule as `missing_cost_data`). `estimated_cost_usd` is
+    reported on its own and is None when nothing was estimated. Credits come from the change's reservation: charged =
+    SETTLED, released = RELEASED."""
+    table: dict = {}
+    for a in actions:
+        row = table.setdefault((a['account'], a['action']), {
+            'account_id': a['account'], 'action_type': a['action'], 'actions': 0, 'measured_actions': 0,
+            'unmeasured_actions': 0, 'measured_cost_usd': Decimal('0'), 'estimated_cost_usd': None,
+            'credits_charged': 0, 'credits_released': 0, 'projects': set()})
+        row['actions'] += 1
+        row['projects'].add(a['project'])
+        if a['cost'] is not None:
+            row['measured_actions'] += 1
+            row['measured_cost_usd'] += a['cost']
+        else:
+            row['unmeasured_actions'] += 1
+        if a['estimate'] is not None:
+            row['estimated_cost_usd'] = (row['estimated_cost_usd'] or Decimal('0')) + a['estimate']
+        credits = int(a['credits'] or 0)
+        if a['reservation'] == 'SETTLED':
+            row['credits_charged'] += credits
+        elif a['reservation'] == 'RELEASED':
+            row['credits_released'] += credits
+    rows = []
+    for key in sorted(table, key=lambda k: (str(k[0]), str(k[1]))):
+        r = table[key]
+        rows.append({**r, 'measured_cost_usd': _s(r['measured_cost_usd']) if r['measured_actions'] else None, 'projects': len(r['projects']),
+                     'estimated_cost_usd': None if r['estimated_cost_usd'] is None else _s(r['estimated_cost_usd']),
+                     'average_measured_cost_usd': (_s(r['measured_cost_usd'] / r['measured_actions'])
+                                                   if r['measured_actions'] else None)})
+    return {'schema': USAGE_SCHEMA, 'days': days, 'generated_at': now.isoformat(), 'per_account_action': rows,
+            'basis': ('measured = provider-reported cost, or tokens x the source-backed price, or no external call '
+                      '(a build: its settlement cost_record when complete). Everything else is unmeasured or estimated '
+                      'and is never added as 0. Credits: the change reservation (SETTLED = charged, RELEASED = given back).')}
+
+
+def usage_by_account_action(pool, *, days: int = 30, now: datetime | None = None) -> dict:
+    """The owner's usage summary for the last `days` days, read-only (SELECT only). Raises ValueError on a day count
+    outside 1..90. Not for customers: nothing here is reachable from a customer route."""
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
+        raise ValueError(f'days must be an integer 1..{MAX_DAYS}')
+    now = now or datetime.now(timezone.utc)
+    since = now - timedelta(days=days)
+    with pool.connection() as conn:
+        builds = conn.execute(
+            "SELECT bj.id, br.user_id, COALESCE(cr.project_id, br.internal_project_id), bj.status, bj.created_at, "
+            "       bj.actual_provider_cost_usd, bj.evidence_json->'economics_settlement'->'cost_record', "
+            "       cr.credits_reserved, cr.status "
+            "FROM build_jobs bj JOIN build_requests br ON br.build_id = bj.id "
+            "LEFT JOIN credit_reservations cr ON cr.build_id = bj.id WHERE bj.created_at >= %s AND bj.created_at < %s",
+            (since, now)).fetchall()
+        changes = conn.execute(
+            "SELECT mr.id, mr.user_id, mr.project_id, mr.status, mr.created_at, mr.evidence_json->'measurement', "
+            "       cr.credits_reserved, cr.status "
+            "FROM modification_requests mr LEFT JOIN credit_reservations cr ON cr.build_id = mr.id "
+            "WHERE mr.created_at >= %s AND mr.created_at < %s", (since, now)).fetchall()
+        intake = conn.execute(
+            "SELECT id, account_id, project_id, state, cost_state, actual_usd, COALESCE(quote->>'task', ''), reserved_at "
+            "FROM intake_reservations WHERE reserved_at >= %s AND reserved_at < %s AND state <> 'RELEASED'",
+            (since, now)).fetchall()
+    actions = [_build_action(r) for r in builds] + [_change_action(r) for r in changes] + [_intake_action(r) for r in intake]
+    return summarize_usage(actions, days=days, now=now)

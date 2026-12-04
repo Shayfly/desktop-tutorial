@@ -299,6 +299,14 @@ The owner's goal: he builds games in production, nobody else yet. Four gaps from
   call and a second invalid one fails the build before anything is played; a game the probe cannot win is repaired with the probe's findings
   and played again; a game that is never playable never shows as ready); `tests/test_game_profile_routing.py` 16 passed; controls `game2d`
   25/25 (15 plain, 25 with `NC_ENV=game`). The identity digest of main and of this branch are equal (`fd3a45bf...`).
+# 2026-11-29 — An old build failure is marked superseded once a newer build succeeded (Claude Code; branch `claude/failed-then-ready-superseded`)
+
+- **Bug (owner's phone, 2026-11-29 17:10Z, project "148 דלתות"):** the chat showed the stored message "לא הצלחנו לבנות את האתר הפעם ... [לנסות לבנות שוב]" and under it the live line "הבנייה הסתיימה בהצלחה." with the pill "נבנה".
+  Root cause: the failure message is written once per failed build X (`build_announcement.announce_if_failed`, `build-failed:{build_id}`) and stays; the status line is rendered live from `S.build`, a later build Y. The message already carries X in its action (`retry_build.build_id`, exposed to the screen as `actions` by `_conversation_message`), but `renderChat` never compared it with `S.build`.
+- **Fix (client only, `omni_prod/assets/app.js`):** `failureSuperseded(m, build)`: a `build_failed` message whose action names a build different from the current build, when the current build is `ready`, shows "בנייה חדשה יותר הצליחה." (he/en/ar `buildSuperseded`) and no retry/edit button. Stored messages are not changed or deleted. A failure with no newer ready build keeps its button.
+- **Evidence:** `tests/test_failed_then_ready_superseded.py` 6 passed (real `message_for`, store and `_conversation_message`, real `renderChat` under node). Controls `tests/negative_controls/failed_then_ready_superseded.json`: 4/4 PASS (NC1 line removed, NC2 button kept, NC3 any newer build supersedes, NC4 the failed build itself supersedes).
+- **Not done:** the live status line does not name its build or time (not required). Not seen on a phone or a real build; only node-executed `renderChat` with DOM stubs.
+
 # 2026-11-28 — The customer's channels with icons, warehouse 155 (Claude Code; branch `claude/practical-hopper-oi3qj2-wh155`, PR #582; flag `OMNI_SITE_CHANNELS` off)
 
 - **Owner decision (2026-11-28):** item 155 out of the warehouse, "סט אייקונים מורחב מאוד בבקשה". Before: only WhatsApp (button and
@@ -5626,3 +5634,16 @@ The owner's decisions (inbox/003, PR #550): the first sketch of a project is on 
 **CI of 51591f5:** `negative-controls (2)` (run 46196420888) was cancelled at its 18-minute step limit, not on a stale expectation. The new unit tests are in `tests/test_shot_fix_review.py` (3 s against 8 s) so that their controls are cheap; the number of controls of this PR is 35 + 23.
 
 **Not built:** S2 (edit scope bound to the marked component): the scope is bounded by file, size and share, not by component. Browser tests: only `tests/shot_fix_browser.cjs` ran locally.
+
+## 2026-11-29 -- No output limit stops an agent: real model maximums + bounded continuation (Claude Code)
+
+Owner order 2026-11-29 ~18:25Z (DECISIONS.md, verbatim): no agent or model call may fail on an output length limit; costs are only measured. Dollar caps stay (answer of ~18:27Z).
+
+**Implemented and verified locally (HTTP faked; no paid call):**
+- `omni_prod/output_continuation.py`: the one shared rule (cut reasons, bound 8 by `OMNI_MODEL_MAX_CONTINUATIONS`, an unknown value raises, stitch, log markers `MODEL_OUTPUT_CONTINUED` / `MODEL_OUTPUT_TRUNCATED_FINAL`).
+- `OpenAICompatibleGateway.complete` continues a cut answer (finish_reason length / max_tokens, or a JSON document left open); `RoutedModelGateway` asks every route for ITS model's catalogue maximum and authorizes + records each continuation as its own attempt (`_ContinuationLedger`), so budget, call limit and the attempt ledger measure it.
+- A dollar cap that stops a call now names itself: cap, amount, spent so far (`model_policy.authorize_model_call`).
+- The customer's own text is no longer cut to 1,500 / 1,500 / 400 / 6,000 characters in g_apple reviewers, the game builder and the design review (ceiling 60,000).
+- Evidence: tests/test_output_continuation.py 7 passed; `scripts/run_negative_controls.py no_token_limit_continuation` 7/7 PASS.
+
+**Not done:** the Venice intake path (`providers/venice.py`, `venice_gateway.py`) and the intake interpreter's own limits (MAX_MESSAGE_CHARS 8,000, recent_messages 180, context 2,400) are PR #608's files; the shared module is ready for them. The catalogue's `max_output_tokens` values are the operator's numbers (not checked against provider pages here). The full suite was not run here (the main session runs it).

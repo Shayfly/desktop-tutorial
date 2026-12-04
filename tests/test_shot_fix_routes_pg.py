@@ -541,7 +541,8 @@ def test_K1_a_screenshot_fix_runs_through_the_real_worker_and_its_row_and_reserv
         # real provider cost is on record (billing 'measure_only', charged 0, the cost and whether it was measured)
         ev = row['evidence']
         assert ev['kind'] == 'shot_fix' and (ev['billing'], ev['customer_charged_usd']) == ('measure_only', '0')
-        assert ev['provider_cost_usd'] == ev['provider_spend_usd'] and ev['cost_measured'] is True and ev['cost_basis'] == WT.SPEND_BASIS
+        assert ev['measurement']['action_type'] == 'screenshot_fix' and ev['measurement']['cost_basis'] in ('measured', 'estimated')
+        assert not {'provider_cost_usd', 'cost_basis', 'cost_measured'} & set(ev)     # the cost is the measurement, in one place
         assert _reserved_credits(applied) == 0
         # rejected by our own gates: not billed, the reservation given back, the customer reads words (no text of ours)
         rejected = _a_stored_fix_applied(a, png(1720, 1000))
@@ -677,7 +678,9 @@ def test_a_screenshot_fix_apply_takes_no_credits_in_measure_mode_and_its_cost_is
     assert _credits_used(a.account_id) == before                              # settled, and the customer was never charged
     (cost,) = _sql('SELECT actual_provider_cost_usd FROM credit_reservations WHERE build_id = %s', (applied,))
     from decimal import Decimal
-    assert cost[0] is not None and Decimal(cost[0]) == Decimal(row['evidence']['provider_cost_usd'])   # the same cost, on both records
+    m = row['evidence']['measurement']                                        # the one record of the cost (merge of #591)
+    assert m['cost_basis'] == 'measured' and m['provider_cost_usd'] is not None
+    assert cost[0] is not None and Decimal(cost[0]) == Decimal(m['provider_cost_usd'])   # the same cost, on both records
 
 
 def test_every_other_modification_keeps_its_credits_and_still_settles(world):
