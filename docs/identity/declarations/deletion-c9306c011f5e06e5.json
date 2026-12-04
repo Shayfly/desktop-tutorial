@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/verification_group.py",
+ "deleted_sha256": "435ded53d8b82cd9795559bab092285f36fb0e01648051581451d4b4e02fd082",
+ "reason": "the layer table gains GameProbeExecutor: BEHAVIOR (the closing brace moves to the new line); a game probe crash is a behaviour failure, not a test failure (review of #646, N2)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: GameProbeExecutor was unknown to the layer table, so its crash was GAMEPROBE_EXCEPTION and made the sandbox tests row FAIL on a game whose unit tests passed; the replaced line is the table's last entry and keeps its text. Test and control: tests/test_release_policy.py, release_policy_chain_row NC2"
+}
