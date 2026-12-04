@@ -158,12 +158,16 @@ def _approved_lines(full_prompt: str) -> list[str]:
 # what the picture shows. A reply is the answer only when it reads as one (read_picture_answer); when in doubt it is not
 # recorded and the question is asked once more, within ASK_PICTURE_AT_MOST.
 # "I don't know / skip / you decide" (he, en, ar): the stated default, at once -- never an answer.
+_BUILD_WITHOUT = r"(?:תבנ[וה]|בנו|תמשיכ[וי]|תעשו|תעשה)\s+בלי"
+_PICTURE_WORD = r"(?:תמונ\S*|צילומ\S*|צילום|איור\S*|אותה|אותן|אותם)"
 _DECLINE = re.compile(
     r"(?<![\wא-ת])(?:לא\s+(?:יודע|יודעת|יודעים|בטוח|בטוחה|משנה|צריך|חשוב)|אין\s+לי\s+(?:מושג|רעיון)|אין\s+מושג|"
     r"תחליטו|תחליט|תבחרו|תבחר|דלגו|תדלגו|דלג|מה\s+ש(?:נראה|תרצו|בא|מתאים)|בלי\s+תמונ\S*|"
     # production 2026-12-01 (bld_0637acc5, bld_40a6bd0c): "לא העלתי תמונה , תבנה בלי" was recorded as the picture's subject
     # and a picture of a valley was generated for a customer who had said to build without one
-    r"לא\s+העל(?:יתי|ינו)\s+(?:תמונ\S*|דבר)|(?:תבנ[וה]|בנו|תמשיכ[וי]|תעשו|תעשה)\s+בלי|"
+    # "build without" declines only when "בלי" ends the clause or names the picture: "חוף ים בשקיעה, תעשה בלי אנשים" is
+    # a subject (review of 81476d27, S1), "תבנה בלי" and "תבנו בלי תמונה" are declines
+    r"לא\s+העל(?:יתי|ינו)\s+(?:תמונ\S*|דבר)|" + _BUILD_WITHOUT + r"(?:\s+" + _PICTURE_WORD + r")?(?=\s*(?:$|[.,!;:]))|"
     r"תעשו\s+מה)(?![\wא-ת])"
     r"|\b(?:no\s+idea|not\s+sure|i\s+don'?t\s+know|don'?t\s+know|dunno|idk|skip(?:\s+it)?|whatever|you\s+decide|"
     r"up\s+to\s+you|your\s+call|you\s+choose|no\s+pictures?)\b"
@@ -179,6 +183,10 @@ _CHANGE = re.compile(
 # "ח״כל הפריטים תזים תמונות" (production 2026-12-02, bld_d3f15032): "all the items ..." says no item, and was recorded as one
 _ALL_OF_THEM = re.compile(r"כל\s+ה?(?:פריט|פריטים|דבר|דברים|מוצר|מוצרים|מנה|מנות|שירות|שירותים)(?![\wא-ת])"
                           r"|\b(?:all|every)\s+(?:the\s+|of\s+the\s+)?(?:items?|products?|dishes|services)\b", re.I)
+# "כן, תבנו בלי מפה" while the picture question waits: a "build without" something that is not the picture, with nothing else
+# said, answers another question -- not the picture's subject and not a decline (review of 81476d27, S1)
+_WITHOUT_OTHER = re.compile(_BUILD_WITHOUT + r"\s+[^,.;!:]+")
+_FILLER = re.compile(r"(?<![\wא-ת])(?:כן|לא|אוקיי|אוקי|טוב|בסדר|סבבה|ok|okay|yes|no)(?![\wא-ת])|[\W_]+", re.I)
 _LONG_NUMBER = re.compile(r"\d[\d\s\-]{4,}\d")             # a phone or another number, never an item or a picture
 
 
@@ -210,6 +218,8 @@ def read_picture_answer(text: str, qid: str) -> tuple[str, object]:
         return 'decline', None
     if _CHANGE.search(text):
         return 'unread', 'a change to the request'
+    if _WITHOUT_OTHER.search(text) and not _FILLER.sub('', _WITHOUT_OTHER.sub(' ', text)):
+        return 'unread', 'building without something other than the picture'
     from .fact_canon import fact_spans
     if _LONG_NUMBER.search(text) or fact_spans(text):
         return 'unread', 'a phone, an address or another fact'
