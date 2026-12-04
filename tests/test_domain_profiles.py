@@ -2,10 +2,13 @@
 and the sectors without a domain file have a profile-only file. The generator turns them into `typical_sections`,
 `objects` and `questions` in omni_prod/domain_registry.json; the committed file is generated, never hand-written
 (AGENTS.md rule 3). A malformed profile fails loudly, naming the domain and the field."""
+import ast
+import json
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from omni_prod import domain_registry as D
 from omni_prod import vertical_palettes as VP
@@ -156,7 +159,7 @@ class AMalformedProfileFailsLoudly(unittest.TestCase):
         self.only(_swap(GELATO, '| flavour.tags |', '| flavour.colour |'), 'fills', 'flavour.colour')
 
     def test_a_question_with_an_unknown_source(self):
-        self.only(_swap(GELATO, '| research-2026-12-04 |', '| somewhere |'), 'source', 'somewhere')
+        self.only(_swap(GELATO, '| author |', '| somewhere |'), 'source', 'somewhere')
 
     def test_prose_inside_a_part(self):
         self.only(_swap(GELATO, '### Typical sections\n', '### Typical sections\n\nSome free text here.\n'), 'not a table row')
@@ -236,6 +239,198 @@ class TheGeneratorChecksTheWholeMap(unittest.TestCase):
             with mock.patch.object(D, 'DOCS', Path(tmp)):
                 self.assertEqual(D.main(['--check']), 1)
                 self.assertEqual(D.main(['--write']), 1)             # and --write never writes a half-built registry
+
+
+def _section_12(extra=''):
+    return '\n## 12. Site profile\n' + extra
+
+
+class ADuplicateHeadingOrRowFailsLoudly(unittest.TestCase):
+    """Review of #668, S1 and N1: a repeated heading used to keep the last body and drop the first; an empty row or a
+    row of dashes was skipped like a separator."""
+
+    def fails(self, call, *words):
+        with self.assertRaises(D.DomainError) as ctx:
+            call()
+        for w in words:
+            self.assertIn(w, str(ctx.exception))
+
+    def test_a_second_site_profile_in_a_domain_file(self):
+        self.fails(lambda: D.parse(SALON + _section_12('\n### Typical sections\n'), 'hair-salon'),
+                   'hair-salon.md', '12. Site profile', 'twice')
+
+    def test_a_second_site_profile_in_a_profile_only_file(self):
+        self.fails(lambda: D.parse_profile_only(GELATO + _section_12(), 'gelato-shop'),
+                   'gelato-shop.md', '12. Site profile', 'twice')
+
+    def test_any_repeated_heading_fails_not_only_section_12(self):
+        self.fails(lambda: D.parse(SALON + '\n## 7. Legal\nother\n', 'hair-salon'), 'hair-salon.md', '7. Legal', 'twice')
+        self.fails(lambda: D._sections('## 1. A\nx\n## 1. A\ny\n', 'f.md'), 'f.md', '1. A')
+
+    def test_a_row_of_empty_cells(self):
+        self.fails(lambda: D.parse_profile_only(_swap(GELATO, '| 1 | Hero with', '|  |  |  |  |\n| 1 | Hero with'),
+                                                'gelato-shop'), 'gelato-shop', 'empty or dash-only')
+
+    def test_a_row_of_dashes_after_the_separator(self):
+        self.fails(lambda: D.parse_profile_only(_swap(GELATO, '| 1 | Hero with', '| - | - | - | - |\n| 1 | Hero with'),
+                                                'gelato-shop'), 'empty or dash-only')
+
+    def test_a_second_separator_row(self):
+        self.fails(lambda: D.parse_profile_only(_swap(GELATO, '| 1 | Hero with', '|---|---|---|---|\n| 1 | Hero with'),
+                                                'gelato-shop'), 'empty or dash-only')
+
+    def test_a_table_without_its_separator_row(self):
+        self.fails(lambda: D.parse_profile_only(_swap(GELATO, '| # | Section | Level | Why | When |\n|---|---|---|---|---|\n',
+                                                      '| # | Section | Level | Why | When |\n'), 'gelato-shop'),
+                   'separator row')
+
+    def test_a_malformed_separator_cell(self):
+        self.fails(lambda: D.parse_profile_only(_swap(GELATO, '|---|---|---|---|---|', '|---|--|---|---|---|'),
+                                                'gelato-shop'), 'separator row')
+
+
+class ATypicalSectionMayCarryACondition(unittest.TestCase):
+    """Review of #668, S3: a `must` that applies only to some businesses (kashrut, a table reservation) says so in the
+    optional `When` column. Parsed, validated, exposed; no reader uses it yet."""
+
+    def test_every_section_carries_when_and_it_is_a_known_condition_or_none(self):
+        reg = D.load()
+        every = [d['profile'] for d in reg['domains'].values()] + [d['profile'] for d in reg['profile_only'].values()]
+        self.assertEqual(len(every), 38)
+        for p in every:
+            for sec in p['typical_sections']:
+                self.assertIn('when', sec)
+                self.assertTrue(sec['when'] is None or sec['when'] in D.CONDITIONS)
+
+    def test_the_kashrut_sections_apply_only_to_a_kosher_business(self):
+        for slug in ('butcher-deli', 'cafe-bakery', 'food-stall', 'restaurant', 'catering', 'gelato-shop'):
+            with self.subTest(slug):
+                sec = {s['name']: s for s in D.profile_by_slug(slug)['profile']['typical_sections']}['Kashrut']
+                self.assertEqual((sec['level'], sec['when']), ('must', 'kosher'))
+
+    def test_the_parser_reads_the_condition_of_a_row(self):
+        sections = {x['name']: x for x in D.parse_profile_only(GELATO, 'gelato-shop')['profile']['typical_sections']}
+        self.assertEqual(sections['Kashrut']['when'], 'kosher')
+        self.assertIsNone(sections['Allergens table']['when'])
+
+    def test_the_table_reservation_of_a_cafe_and_a_restaurant_needs_seats(self):
+        for slug in ('cafe-bakery', 'restaurant'):
+            sec = {s['name']: s for s in D.profile_by_slug(slug)['profile']['typical_sections']}['Table reservation']
+            self.assertEqual(sec['when'], 'seated_service')
+
+    def test_a_table_without_the_column_means_no_condition(self):
+        # only the typical-sections rows had a fifth cell; drop it there, leave the other tables alone
+        out, in_sections = [], False
+        for line in GELATO.splitlines():
+            if line.startswith('### '):
+                in_sections = line == '### Typical sections'
+            if in_sections and line.startswith('|'):
+                cells = line.strip().strip('|').split('|')
+                line = '|' + '|'.join(cells[:4]) + '|'
+            out.append(line)
+        p = D.parse_profile_only('\n'.join(out), 'gelato-shop')['profile']
+        self.assertTrue(all(s['when'] is None for s in p['typical_sections']))
+
+    def test_an_unknown_condition_is_an_error_naming_the_section(self):
+        with self.assertRaises(D.DomainError) as ctx:
+            D.parse_profile_only(_swap(GELATO, '| kosher |', '| halal |'), 'gelato-shop')
+        for w in ('gelato-shop', 'Kashrut', 'halal', 'condition'):
+            self.assertIn(w, str(ctx.exception))
+
+    def test_a_condition_cell_missing_from_a_row_is_an_error(self):
+        with self.assertRaises(D.DomainError) as ctx:
+            D.parse_profile_only(_swap(GELATO, '| kosher |', '|'), 'gelato-shop')
+        self.assertIn('cells', str(ctx.exception))
+
+
+class ANoCustomerReaderTakesAProfile(unittest.TestCase):
+    """Review of #668, S2: profiles are unverified drafts. Until layer B marks them "assumed", nothing but the registry
+    module may read them: no other module of omni_prod names profile_for or profile_by_slug."""
+    GUARDED = ('profile_for', 'profile_by_slug')
+
+    @classmethod
+    def callers(cls, source: str) -> list[str]:
+        found = []
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Name) and node.id in cls.GUARDED:
+                found.append(node.id)
+            elif isinstance(node, ast.Attribute) and node.attr in cls.GUARDED:
+                found.append(node.attr)
+            elif isinstance(node, ast.ImportFrom):
+                found += [a.name for a in node.names if a.name in cls.GUARDED]
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in cls.GUARDED:
+                found.append(node.value)                 # getattr(module, 'profile_for')
+        return found
+
+    def test_the_scanner_sees_every_way_of_naming_them(self):
+        for src in ('profile_for(c)', 'DR.profile_by_slug(s)', 'from .domain_registry import profile_for',
+                    'getattr(DR, "profile_for")', 'import x\nf = x.profile_for'):
+            with self.subTest(src):
+                self.assertTrue(self.callers(src), src)
+        self.assertEqual(self.callers('domain_for(c)\nprofiles = 1'), [])
+
+    def test_only_domain_registry_names_them(self):
+        root = Path(D.__file__).parent
+        files = [p for p in sorted(root.rglob('*.py')) if p.name != 'domain_registry.py']
+        self.assertGreater(len(files), 100)
+        offenders = {str(p.relative_to(root)): self.callers(p.read_text(encoding='utf-8')) for p in files}
+        self.assertEqual({k: v for k, v in offenders.items() if v}, {})
+
+
+class TheProvenanceIsHonest(unittest.TestCase):
+    """Review of #668, S4: the 2026-12-04 research kept no URL, so no line may claim it as a source."""
+
+    def test_every_question_of_every_profile_is_the_authors(self):
+        reg = D.load()
+        every = [d['profile'] for d in reg['domains'].values()] + [d['profile'] for d in reg['profile_only'].values()]
+        sources = {q['source'] for p in every for q in p['questions']}
+        self.assertEqual(sources, {'author'})
+        self.assertEqual(D.SOURCES, ('author',))
+
+    def test_the_old_research_label_is_refused(self):
+        with self.assertRaises(D.DomainError) as ctx:
+            D.parse_profile_only(_swap(GELATO, '| author |', '| research-2026-12-04 |'), 'gelato-shop')
+        self.assertIn('research-2026-12-04', str(ctx.exception))
+
+    def test_no_profile_text_in_the_docs_still_carries_the_old_label(self):
+        for p in D.DOCS.rglob('*.md'):
+            self.assertNotIn('research-2026-12-04', p.read_text(encoding='utf-8'), str(p))
+
+
+class TheRegistryIsParsedOncePerFileVersion(unittest.TestCase):
+    """Review of #668, N5: load() read and parsed 580 KB on every intake and build lookup."""
+
+    def test_a_second_load_does_not_read_the_file_again(self):
+        D.load()
+        with mock.patch.object(D.json, 'loads', side_effect=AssertionError('parsed again')):
+            D.load()
+            D.domain_for('hair_salons')
+            D.profile_for('hair_salons')
+
+    def test_a_changed_file_is_read_again(self):
+        data = json.loads(D.DATA.read_text(encoding='utf-8'))
+        with tempfile.TemporaryDirectory() as tmp:
+            edited = Path(tmp, 'domain_registry.json')
+            with mock.patch.object(D, 'DATA', edited):
+                data['_about'] = 'first'
+                edited.write_text(json.dumps(data), encoding='utf-8')
+                self.assertEqual(D.load()['_about'], 'first')
+                data['_about'] = 'second version'               # the same path, new content
+                edited.write_text(json.dumps(data), encoding='utf-8')
+                self.assertEqual(D.load()['_about'], 'second version')
+        self.assertNotIn(D.load()['_about'], ('first', 'second version'))
+
+    def test_a_record_a_caller_changes_does_not_change_the_registry(self):
+        record = D.domain_for('hair_salons')
+        record['mandatory_facts'].clear()
+        record['name'] = 'mutated'
+        again = D.domain_for('hair_salons')
+        self.assertTrue(again['mandatory_facts'])
+        self.assertNotEqual(again['name'], 'mutated')
+        prof = D.profile_for('hair_salons')
+        prof['profile']['questions'].clear()
+        self.assertTrue(D.profile_for('hair_salons')['profile']['questions'])
+        self.assertTrue(D.domain_by_slug('hair-salon')['terms'])
 
 
 if __name__ == '__main__':

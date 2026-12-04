@@ -397,15 +397,15 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 ### Typical sections
 
-| # | Section | Level | Why |
-|---|---|---|---|
-| 1 | Hero with what and where | must | A stall is found by place. |
-| 2 | Menu with prices | must | Short and clear. |
-| 3 | Where and when | must | A truck changes place; hours incl. Friday. |
-| 4 | Order by phone or WhatsApp | must | Fast ordering. |
-| 5 | Kashrut | must | Decides the customer. |
-| 6 | Events and catering | premium | Extra income. |
-| 7 | Gallery | premium | Appetite. |
+| # | Section | Level | Why | When |
+|---|---|---|---|---|
+| 1 | Hero with what and where | must | A stall is found by place. | |
+| 2 | Menu with prices | must | Short and clear. | |
+| 3 | Where and when | must | A truck changes place; hours incl. Friday. | |
+| 4 | Order by phone or WhatsApp | must | Fast ordering. | |
+| 5 | Kashrut | must | Decides the customer. | kosher |
+| 6 | Events and catering | premium | Extra income. | |
+| 7 | Gallery | premium | Appetite. | |
 
 ### Objects
 

@@ -504,8 +504,8 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | What classes do you run, and when? | class.start_time | research-2026-12-04 |
-| 2 | What plans do you offer: membership, punch card, trial? | plan.price | research-2026-12-04 |
-| 3 | Who are the trainers? | section:Trainers | research-2026-12-04 |
-| 4 | Is the first class free or discounted? | section:Trial lesson | research-2026-12-04 |
-| 5 | Where do you train? | branch.address | research-2026-12-04 |
+| 1 | What classes do you run, and when? | class.start_time | author |
+| 2 | What plans do you offer: membership, punch card, trial? | plan.price | author |
+| 3 | Who are the trainers? | section:Trainers | author |
+| 4 | Is the first class free or discounted? | section:Trial lesson | author |
+| 5 | Where do you train? | branch.address | author |

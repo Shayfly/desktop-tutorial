@@ -450,8 +450,8 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | Which areas do you practise? | practice_area.name | research-2026-12-04 |
-| 2 | Who are the lawyers, and what are their licences? | lawyer.licence | research-2026-12-04 |
-| 3 | Is the first meeting free, and how long? | section:First meeting and fees | research-2026-12-04 |
-| 4 | What tone: formal or approachable? | section:Hero with the consultation action | research-2026-12-04 |
-| 5 | Which articles do you want to publish? | section:Articles | research-2026-12-04 |
+| 1 | Which areas do you practise? | practice_area.name | author |
+| 2 | Who are the lawyers, and what are their licences? | lawyer.licence | author |
+| 3 | Is the first meeting free, and how long? | section:First meeting and fees | author |
+| 4 | What tone: formal or approachable? | section:Hero with the consultation action | author |
+| 5 | Which articles do you want to publish? | section:Articles | author |

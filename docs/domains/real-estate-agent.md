@@ -455,8 +455,8 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | Do you sell, rent, or both? | listing.deal | research-2026-12-04 |
-| 2 | Which areas do you cover? | section:Areas served | research-2026-12-04 |
-| 3 | Where do your listings come from? | section:Listings | research-2026-12-04 |
-| 4 | What is your licence? | agent.licence | research-2026-12-04 |
-| 5 | Do you offer a free valuation? | section:Valuation request | research-2026-12-04 |
+| 1 | Do you sell, rent, or both? | listing.deal | author |
+| 2 | Which areas do you cover? | section:Areas served | author |
+| 3 | Where do your listings come from? | section:Listings | author |
+| 4 | What is your licence? | agent.licence | author |
+| 5 | Do you offer a free valuation? | section:Valuation request | author |

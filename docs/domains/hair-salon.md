@@ -463,9 +463,9 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | What treatments do you offer, with price and duration? | service.price | research-2026-12-04 |
-| 2 | Do you use a booking system, or WhatsApp? | section:Online booking | research-2026-12-04 |
-| 3 | Who is on the team, and what does each do? | stylist.specialty | research-2026-12-04 |
-| 4 | Do you have before-and-after photos you can publish? | section:Before and after | research-2026-12-04 |
-| 5 | Do you sell products? | section:Products sold | research-2026-12-04 |
-| 6 | What are the hours, including Friday? | branch.hours | research-2026-12-04 |
+| 1 | What treatments do you offer, with price and duration? | service.price | author |
+| 2 | Do you use a booking system, or WhatsApp? | section:Online booking | author |
+| 3 | Who is on the team, and what does each do? | stylist.specialty | author |
+| 4 | Do you have before-and-after photos you can publish? | section:Before and after | author |
+| 5 | Do you sell products? | section:Products sold | author |
+| 6 | What are the hours, including Friday? | branch.hours | author |

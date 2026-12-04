@@ -498,8 +498,8 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | Which treatments do you offer, with price and duration? | treatment.price | research-2026-12-04 |
-| 2 | Do you take bookings online and payment in advance? | section:Prepayment and cancellation policy | research-2026-12-04 |
-| 3 | Who treats, and what are their licences? | practitioner.licence | research-2026-12-04 |
-| 4 | Do you have before-and-after photos with the client's consent? | section:Before and after | research-2026-12-04 |
-| 5 | What are the hours, including Friday? | branch.hours | research-2026-12-04 |
+| 1 | Which treatments do you offer, with price and duration? | treatment.price | author |
+| 2 | Do you take bookings online and payment in advance? | section:Prepayment and cancellation policy | author |
+| 3 | Who treats, and what are their licences? | practitioner.licence | author |
+| 4 | Do you have before-and-after photos with the client's consent? | section:Before and after | author |
+| 5 | What are the hours, including Friday? | branch.hours | author |

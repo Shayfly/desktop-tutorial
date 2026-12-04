@@ -447,19 +447,19 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 ### Typical sections
 
-| # | Section | Level | Why |
-|---|---|---|---|
-| 1 | Hero with the main action | must | Reserve a table or order. |
-| 2 | Menu in HTML with prices | must | Not only a PDF: search engines and phones need text. |
-| 3 | Table reservation | must | The main action for a sit-down restaurant. |
-| 4 | Location, map and hours | must | Incl. Friday and Saturday night. |
-| 5 | Kashrut | must | The certifying body decides who comes. |
-| 6 | Take-away and delivery links | must | Wolt, 10bis, the site. |
-| 7 | Accessibility statement | must | Public service in Israel. |
-| 8 | The chef and the story | premium | Gives the place a face. |
-| 9 | Private room and events | premium | A high-value booking. |
-| 10 | Business lunch and kids menu | premium | Different menus for different hours. |
-| 11 | Wine list | premium | For a restaurant with a list. |
+| # | Section | Level | Why | When |
+|---|---|---|---|---|
+| 1 | Hero with the main action | must | Reserve a table or order. | |
+| 2 | Menu in HTML with prices | must | Not only a PDF: search engines and phones need text. | |
+| 3 | Table reservation | must | The main action for a sit-down restaurant. | seated_service |
+| 4 | Location, map and hours | must | Incl. Friday and Saturday night. | |
+| 5 | Kashrut | must | The certifying body decides who comes. | kosher |
+| 6 | Take-away and delivery links | must | Wolt, 10bis, the site. | |
+| 7 | Accessibility statement | must | Public service in Israel; the exemption threshold and the current standard are not verified. | |
+| 8 | The chef and the story | premium | Gives the place a face. | |
+| 9 | Private room and events | premium | A high-value booking. | |
+| 10 | Business lunch and kids menu | premium | Different menus for different hours. | |
+| 11 | Wine list | premium | For a restaurant with a list. | |
 
 ### Objects
 
@@ -507,11 +507,11 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | What are the prices in the dinner, lunch, kids and drinks menus? | dish.price | research-2026-12-04 |
-| 2 | Do you take table reservations, and through what? | reservation_rule.provider | research-2026-12-04 |
-| 3 | Do you have a private room? | section:Private room and events | research-2026-12-04 |
-| 4 | Who is the chef, and what is the story? | section:The chef and the story | research-2026-12-04 |
-| 5 | Do you do take-away, and through which service? | order_link.provider | research-2026-12-04 |
-| 6 | What is the kashrut? | branch.kashrut | research-2026-12-04 |
-| 7 | What are the hours, including Friday and after Shabbat? | branch.hours | research-2026-12-04 |
-| 8 | Which dishes are vegan or gluten-free? | dish.tags | research-2026-12-04 |
+| 1 | What are the prices in the dinner, lunch, kids and drinks menus? | dish.price | author |
+| 2 | Do you take table reservations, and through what? | reservation_rule.provider | author |
+| 3 | Do you have a private room? | section:Private room and events | author |
+| 4 | Who is the chef, and what is the story? | section:The chef and the story | author |
+| 5 | Do you do take-away, and through which service? | order_link.provider | author |
+| 6 | What is the kashrut? | branch.kashrut | author |
+| 7 | What are the hours, including Friday and after Shabbat? | branch.hours | author |
+| 8 | Which dishes are vegan or gluten-free? | dish.tags | author |

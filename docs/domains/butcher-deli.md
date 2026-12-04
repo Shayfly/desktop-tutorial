@@ -450,16 +450,16 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 ### Typical sections
 
-| # | Section | Level | Why |
-|---|---|---|---|
-| 1 | Hero with the main action | must | Order or find the shop. |
-| 2 | Products and cuts | must | Shown by category with price per kilo. |
-| 3 | Kashrut | must | The certifying body decides the customer. |
-| 4 | Hours incl. Friday morning | must | Friday before Shabbat is the peak. |
-| 5 | Orders for Shabbat and holidays | must | Cut-off time and pick-up window. |
-| 6 | Platters and catering | premium | Events and holiday trays. |
-| 7 | Delivery | premium | Area and minimum. |
-| 8 | Our story | premium | Sourcing is the trust. |
+| # | Section | Level | Why | When |
+|---|---|---|---|---|
+| 1 | Hero with the main action | must | Order or find the shop. | |
+| 2 | Products and cuts | must | Shown by category with price per kilo. | |
+| 3 | Kashrut | must | The certifying body decides the customer. | kosher |
+| 4 | Hours incl. Friday morning | must | Friday before Shabbat is the peak. | |
+| 5 | Orders for Shabbat and holidays | must | Cut-off time and pick-up window. | |
+| 6 | Platters and catering | premium | Events and holiday trays. | |
+| 7 | Delivery | premium | Area and minimum. | |
+| 8 | Our story | premium | Sourcing is the trust. | |
 
 ### Objects
 

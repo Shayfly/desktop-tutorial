@@ -458,8 +458,8 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | Which treatments are booked online, and which only by phone? | section:Online booking or phone | research-2026-12-04 |
-| 2 | Which health funds and insurers do you work with? | section:Insurance and health funds | research-2026-12-04 |
-| 3 | What are the doctors' licences? | doctor.licence | research-2026-12-04 |
-| 4 | Who approves the medical content? | section:Licences and who approves content | research-2026-12-04 |
-| 5 | What are the hours, including Friday? | branch.hours | research-2026-12-04 |
+| 1 | Which treatments are booked online, and which only by phone? | section:Online booking or phone | author |
+| 2 | Which health funds and insurers do you work with? | section:Insurance and health funds | author |
+| 3 | What are the doctors' licences? | doctor.licence | author |
+| 4 | Who approves the medical content? | section:Licences and who approves content | author |
+| 5 | What are the hours, including Friday? | branch.hours | author |
