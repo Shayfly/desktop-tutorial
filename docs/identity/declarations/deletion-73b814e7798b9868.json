@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_channels.py",
+ "deleted_sha256": "bcdc531f8f16dce0c004bcef22865d5788209db81d55d2547012bbcc908c4155",
+ "reason": "PR-5 site menu drawer: the pinned hash of the flag-off page re-pinned (one line replaced); the page changed only by the menu drawer's script tag, nav id and style",
+ "pr": "site-menu-drawer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner ordered a proper site menu (inbox/010 item 2); the pinned hash follows the upgraded page"
+}
