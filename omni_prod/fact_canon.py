@@ -119,7 +119,10 @@ def parse_phone(raw: str, cc: str = 'IL') -> PhoneResult:
         return PhoneResult(False, reason='AMBIGUOUS')
     if s.startswith('0'):
         s = s[1:]
-    if re.fullmatch(r'0+', s) or re.fullmatch(r'(\d)\1+', s) or s in ('12345678', '123456789'):
+    if re.fullmatch(r'0+', s) or re.fullmatch(r'(\d)\1+', s) or s in ('12345678', '123456789') or s.endswith('0' * 7):
+        # "050-0000000": a prefix and seven zeros is a template's sample number, never a subscriber (production
+        # 2026-12-01/02, bld_314cc774, bld_d3f15032, bld_898aa3a7: it was recorded as the customer's phone, the approved
+        # brief ordered "a tel: link to +972500000000", and G10 then blocked the page for the placeholder it was told to show)
         return PhoneResult(False, reason='DUMMY')
     if len(s) == 9 and re.match(r'5\d', s):
         kind = 'mobile'
@@ -264,16 +267,71 @@ class Canon:
         return c
 
 
+# ---- an unfilled template slot is not a fact (production 2026-12-01/02) ------------------------------------------------
+# Three customers pasted a prompt template and left its slots as written: "טלפון: [050-0000000]", "כתובת: [רחוב יפת 20,
+# יפו]", "אינסטגרם [@kala.jaffa]" (bld_314cc774, bld_d3f15032, bld_898aa3a7). The slot was recorded as the customer's
+# phone and address, the approved brief ordered a tel: link to it, and G10 failed the page it had ordered. A value in
+# square brackets is the template's sample, not the customer's: it is never a fact, and the fact it stands for is NEEDED
+# (missing_needed): the customer is asked for the real value, and only a recorded waiver builds without it (OMIT).
+_SLOT = re.compile(r'\[([^\[\]\n]{1,80})\]')
+_HANDLE_SLOT = re.compile(r'\[\s*@[\w.\-]+\s*\]')
+
+
+def slot_ranges(text: str) -> list[tuple[int, int]]:
+    """(start, end) of every square-bracketed span of a text."""
+    return [m.span() for m in _SLOT.finditer(text or '')]
+
+
+def in_slot(ranges, start: int, end: int) -> bool:
+    return any(a <= start and end <= b for a, b in ranges)
+
+
+def _outside_slots(text: str, rx) -> list:
+    ranges = slot_ranges(text)
+    return [m for m in rx.finditer(text) if not in_slot(ranges, *m.span())]
+
+
+def _span_in_slot(text: str, span: str) -> bool:
+    """True when every place the span is written is inside a template slot (one place outside it is the customer's)."""
+    ranges = slot_ranges(text)
+    found = [m.start() for m in re.finditer(re.escape(span), text)] if span else []
+    return bool(found) and all(in_slot(ranges, at, at + len(span)) for at in found)
+
+
+def slot_needs(text: str) -> dict[str, str]:
+    """{fact: the slot as written} for every fact the customer left as a template slot: a phone (a phone-like value in
+    brackets, or a sample number such as 050-0000000 anywhere) and an address (a street address in brackets)."""
+    clean = decode_entities(text or '')
+    out: dict[str, str] = {}
+    for m in _SLOT.finditer(clean):
+        inner = m.group(1)
+        if 'phone' not in out and _PHONE.search(inner):
+            out['phone'] = m.group(0)
+        if 'address' not in out and _STREET.search(inner):
+            out['address'] = m.group(0)
+    if 'phone' not in out:
+        dummy = next((m.group(0) for m in _PHONE.finditer(clean) if parse_phone(m.group(0)).reason == 'DUMMY'), None)
+        if dummy:
+            out['phone'] = dummy
+    return {k: out[k] for k in ('phone', 'address') if k in out}
+
+
+def handle_slots(text: str) -> list[str]:
+    """The social handles the customer left as template slots ("[@kala.jaffa]"), each once, in order."""
+    return list(dict.fromkeys(' '.join(m.group(0).split()) for m in _HANDLE_SLOT.finditer(decode_entities(text or ''))))
+
+
 def fact_spans(text: str) -> list[str]:
     """#335 (Michael 2026-11-13): the customer's own spans for facts a page may show -- phone, e-mail, address,
     opening hours (a closed day included) -- verbatim, in order, without duplicates. Read from EVERY customer
-    message, so a fact the brief's fields lose in the conversation still reaches the approved request and the canon."""
+    message, so a fact the brief's fields lose in the conversation still reaches the approved request and the canon.
+    A value inside a template slot ("[050-0000000]") is not the customer's and is not a span (slot_needs)."""
     from .opening_hours import spans as hour_spans
     clean = decode_entities(text or '')
-    found = [m.group(0) for m in _PHONE.finditer(clean) if parse_phone(m.group(0)).ok]
-    found += [m.group(0) for m in _EMAIL.finditer(clean)]
-    found += [m.group(0) for m in _STREET.finditer(clean)]
-    found += hour_spans(clean)
+    found = [m.group(0) for m in _outside_slots(clean, _PHONE) if parse_phone(m.group(0)).ok]
+    found += [m.group(0) for m in _outside_slots(clean, _EMAIL)]
+    found += [m.group(0) for m in _outside_slots(clean, _STREET)]
+    found += [s for s in hour_spans(clean) if not _span_in_slot(clean, s)]
     out = []
     for span in (' '.join(f.split()).strip() for f in found):
         if span and span not in out:
@@ -302,13 +360,13 @@ def build_canon(request_text: str, *, source: str = 'brief') -> Canon:
             seen.add((key, value))
             canon.facts.append(Fact(key, value, source, ref.strip()))
 
-    for m in _PHONE.finditer(text):
+    for m in _outside_slots(text, _PHONE):           # a template slot is not a fact (slot_needs)
         parsed = parse_phone(m.group(0))
         if parsed.ok:
             add('phone', parsed.e164, m.group(0))
-    for m in _EMAIL.finditer(text):
+    for m in _outside_slots(text, _EMAIL):
         add('email', m.group(0).lower(), m.group(0))
-    for m in _STREET.finditer(text):
+    for m in _outside_slots(text, _STREET):
         if any(f.key == 'address' and same_place(f.source_ref, m.group(0)) for f in canon.facts):
             continue                     # the same place spelled again (see same_place): the first spelling stands
         add('address', norm_address(m.group(0)), m.group(0))
@@ -486,36 +544,52 @@ _NEEDS = {
                         r'click[- ]to[- ]call', re.I),
     'hours': re.compile(r'שעות\s+(?:ה)?(?:פתיחה|פעילות)|opening\s+hours|business\s+hours', re.I),
 }
-_PROVIDES = {'phone': ('phone',), 'hours': ('hours', 'hours_day')}
+NEED_KEYS = ('phone', 'hours', 'address')            # the order needs are asked and listed in
+_PROVIDES = {'phone': ('phone',), 'hours': ('hours', 'hours_day'), 'address': ('address',)}
 OMIT = {'phone': 'phone -- show no call or WhatsApp button and no phone number anywhere',
-        'hours': 'opening hours -- leave out the opening-hours section and any day or time'}
+        'hours': 'opening hours -- leave out the opening-hours section and any day or time',
+        'address': 'address -- show no street address and no map or navigation link to one'}
 _NEEDED_TEXT = {
     'he': {'needed': 'ביקשתם {what}, אבל לא כתבתם {fact}. מה {fact}? אפשר לכתוב בהודעה, או לאשר בנייה בלעדיו — '
                      'ואז {omit} (לא נמציא).',
+           'slot': 'במקום {fact} כתבתם {slot}, וזו דוגמה מתבנית ולא הערך שלכם. מה {fact}? אפשר לכתוב בהודעה, או לאשר '
+                   'בנייה בלעדיו — ואז {omit} (לא נמציא).',
+           'handles': 'נשארו בבקשה דוגמאות מתבנית: {slots}. כתבו לנו בהודעה את הערך שלכם; בלעדיו הקישור לא יופיע באתר.',
            'waived': 'אישרתם לבנות בלי {fact}: {omit}.',
-           'what': {'phone': 'כפתור חיוג או וואטסאפ', 'hours': 'אזור שעות פתיחה'},
-           'fact': {'phone': 'מספר הטלפון', 'hours': 'שעות הפתיחה'},
-           'omit': {'phone': 'הכפתור והמספר לא יופיעו', 'hours': 'אזור השעות יושמט'}},
+           'what': {'phone': 'כפתור חיוג או וואטסאפ', 'hours': 'אזור שעות פתיחה', 'address': 'כתובת באתר'},
+           'fact': {'phone': 'מספר הטלפון', 'hours': 'שעות הפתיחה', 'address': 'הכתובת'},
+           'omit': {'phone': 'הכפתור והמספר לא יופיעו', 'hours': 'אזור השעות יושמט', 'address': 'הכתובת לא תופיע'}},
     'en': {'needed': 'You asked for {what}, but did not give {fact}. What is it? Send it in a message, or approve '
                      'building without it -- then {omit} (we never invent it).',
+           'slot': 'For {fact} you wrote {slot}, a template\'s sample and not your own value. What is it? Send it in a '
+                   'message, or approve building without it -- then {omit} (we never invent it).',
+           'handles': 'Template samples are still in the request: {slots}. Send your own value in a message; without '
+                      'it the link is left out.',
            'waived': 'You approved building without {fact}: {omit}.',
-           'what': {'phone': 'a call or WhatsApp button', 'hours': 'an opening-hours section'},
-           'fact': {'phone': 'the phone number', 'hours': 'the opening hours'},
-           'omit': {'phone': 'the button and the number are left out', 'hours': 'the hours section is left out'}},
+           'what': {'phone': 'a call or WhatsApp button', 'hours': 'an opening-hours section', 'address': 'an address'},
+           'fact': {'phone': 'the phone number', 'hours': 'the opening hours', 'address': 'the address'},
+           'omit': {'phone': 'the button and the number are left out', 'hours': 'the hours section is left out',
+                    'address': 'the address is left out'}},
 }
+# The approved brief's line for template handles (handle_slots): the generator never shows a template's sample as a link.
+HANDLE_SLOTS_LINE = ('Template samples the customer left unfilled (not their values; show no link or handle for them, '
+                     'never these as written): ')
 
 
 def needs_in(text: str) -> list[str]:
-    """Which facts a customer text makes the page need (a call button -> phone, an hours section -> hours)."""
-    return [k for k, rx in _NEEDS.items() if rx.search(text or '')]
+    """Which facts a customer text makes the page need (a call button -> phone, an hours section -> hours, a template
+    slot left for a phone or an address -> that fact)."""
+    slots = slot_needs(text)
+    return [k for k in NEED_KEYS if (k in _NEEDS and _NEEDS[k].search(text or '')) or k in slots]
 
 
 def missing_needed(customer_text: str, canon: 'Canon', needs=()) -> list[str]:
-    """The facts the customer's own words need on the page but never gave (order: phone, hours). `needs`: needs
+    """The facts the customer's own words need on the page but never gave (order: NEED_KEYS). `needs`: needs
     read from EVERY customer message (brief.assets.facts.needs) -- production 2026-11-13, the cafe: the request said
     'כפתור הזמנת שולחן' and only a later message said it dials a number."""
-    return [k for k, rx in _NEEDS.items()
-            if (k in needs or rx.search(customer_text or '')) and not any(canon.values(f) for f in _PROVIDES[k])]
+    own = needs_in(customer_text)
+    return [k for k in NEED_KEYS
+            if (k in needs or k in own) and not any(canon.values(f) for f in _PROVIDES[k])]
 
 
 def gate_view(request_text: str, *, customer_text: str, family: str | None = None, lang: str = 'he',
@@ -527,9 +601,13 @@ def gate_view(request_text: str, *, customer_text: str, family: str | None = Non
     missing = missing_needed(customer_text, build_canon(request_text), needs)
     open_ = [k for k in missing if k not in waived]
     t = _NEEDED_TEXT['he' if lang == 'he' else 'en']
-    view['lines'] = (list(view['lines'])
-                     + [t['needed'].format(what=t['what'][k], fact=t['fact'][k], omit=t['omit'][k]) for k in open_]
-                     + [t['waived'].format(fact=t['fact'][k], omit=t['omit'][k]) for k in missing if k in waived])
+    slots = slot_needs(customer_text)
+    asks = [t['slot'].format(slot=slots[k], fact=t['fact'][k], omit=t['omit'][k]) if k in slots else
+            t['needed'].format(what=t['what'][k], fact=t['fact'][k], omit=t['omit'][k]) for k in open_]
+    handles = handle_slots(customer_text)
+    view['lines'] = (list(view['lines']) + asks
+                     + [t['waived'].format(fact=t['fact'][k], omit=t['omit'][k]) for k in missing if k in waived]
+                     + ([t['handles'].format(slots=', '.join(handles))] if handles else []))
     view['missing_needed'] = open_
     view['waived'] = [k for k in missing if k in waived]
     if open_:
@@ -558,7 +636,7 @@ def needs_customer_input(messages, prompt: str) -> list[str]:
     prompt = prompt or ''
     at = prompt.rfind(MISSING_PREFIX)
     line = prompt[at + len(MISSING_PREFIX):].split('.', 1)[0] if at >= 0 else ''
-    listed = [k for k in _NEEDS if re.search(rf'(?<![a-z]){k}(?![a-z])', line)]
+    listed = [k for k in _INVENTED if re.search(rf'(?<![a-z]){k}(?![a-z])', line)]
     return [k for k in listed if _INVENTED[k] in text]
 
 

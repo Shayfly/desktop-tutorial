@@ -1382,6 +1382,10 @@ def requirements_text(brief: Brief) -> str:
     if missing:
         lines.append('Not given by the customer (approved without it; never invent it): '
                      + '; '.join(OMIT[k] for k in missing) + '.')
+    from .fact_canon import HANDLE_SLOTS_LINE, handle_slots
+    handles = handle_slots(customer_text(brief))
+    if handles:       # production 2026-12-02 (bld_d3f15032 "[@kala.jaffa]"): a template's sample handle is no link of theirs
+        lines.append(HANDLE_SLOTS_LINE + ', '.join(handles) + '.')
     login = v.get('login', 'none')
     scope = v.get('access_scope')
     if scope == 'add_login':
