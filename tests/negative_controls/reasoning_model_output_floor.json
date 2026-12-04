@@ -1,0 +1,60 @@
+{
+ "pr": "reasoning-model-output-floor",
+ "sha256": [
+  "tests/test_reasoning_model_output_floor.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the router ignores the model's output floor on the budget-limited path: luna gets the call site's 200 and answers empty (finish_reason=length)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "out_tokens = min(max(requested, int(getattr(model, 'min_output_tokens', 0))), out_tokens)",
+     "new": "out_tokens = min(requested, out_tokens)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_model_output_floor.py"
+   ],
+   "expect_failed": [
+    "test_image_prompt_translation_on_luna_is_answered_on_the_first_call"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the shipped catalog drops luna's min_output_tokens",
+   "mutations": [
+    {
+     "file": "infra/worker-host/model-catalog.json",
+     "old": "    \"min_output_tokens\": 2048,\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_model_output_floor.py"
+   ],
+   "expect_failed": [
+    "test_image_prompt_translation_on_luna_is_answered_on_the_first_call",
+    "test_the_floor_is_the_models_own_and_never_above_its_maximum"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the catalog loader accepts a floor above the model's maximum",
+   "mutations": [
+    {
+     "file": "omni_prod/model_catalog.py",
+     "old": "if not 0 <= min_out <= max_out:",
+     "new": "if not 0 <= min_out:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_model_output_floor.py"
+   ],
+   "expect_failed": [
+    "test_a_floor_above_the_maximum_is_refused"
+   ]
+  }
+ ]
+}
