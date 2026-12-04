@@ -12,10 +12,8 @@ from decimal import Decimal
 
 import pytest
 
-# unittest loads this module as tests.test_continuation_stop (scripts/timed_unittest.py), which does not put tests/ on
-# the path; the bare sibling import then depended on which module the same worker had loaded before (CI shard 2, #645)
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import test_output_continuation as T
+sys.path.insert(0, os.path.dirname(__file__))
+import test_output_continuation as T  # noqa: E402
 from omni_prod.build_control import BuildCancelled, BuildControl, BuildDeadline
 from omni_prod.intake.reservation_worker import meter
 

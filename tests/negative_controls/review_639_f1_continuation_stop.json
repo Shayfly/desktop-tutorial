@@ -81,8 +81,8 @@
    "mutations": [
     {
      "file": "tests/test_continuation_stop.py",
-     "old": "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\nimport test_output_continuation as T",
-     "new": "import test_output_continuation as T"
+     "old": "sys.path.insert(0, os.path.dirname(__file__))\nimport test_output_continuation as T  # noqa: E402",
+     "new": "import test_output_continuation as T  # noqa: E402"
     }
    ],
    "targets": [
