@@ -93,9 +93,9 @@ class TheGate(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop('OMNI_STAGE_ROUTING', None)
             self.assertEqual(S.stage_routing_mode(), 'off')
-            self.assertIsNone(S.plan_for(OWNER))
+            self.assertIsNone(S.plan_for(OWNER, {}))
             gw = _gw()
-            self.assertIsNone(S.bind(gw, OWNER))
+            self.assertIsNone(S.bind(gw, OWNER, {}))
             self.assertIsNone(gw.stage_plan)
 
     def test_an_unknown_flag_value_fails_loudly_and_there_is_no_all(self):
@@ -103,15 +103,15 @@ class TheGate(unittest.TestCase):
         for bad in ('all', 'yes', '1', 'true', 'Owner2'):
             with mock.patch.dict(os.environ, {'OMNI_STAGE_ROUTING': bad}):
                 with self.assertRaises(ValueError, msg=bad):
-                    S.plan_for(OWNER)
+                    S.plan_for(OWNER, {})
 
     def test_only_the_owner_account_gets_the_plan_and_the_founder_list_does_not_widen_it(self):
         from omni_prod import stage_routing as S
         with _on(), mock.patch.dict(os.environ, {'OMNI_FOUNDER_ACCOUNT_IDS': f'{OWNER},usr_partner'}):
-            self.assertIsNotNone(S.plan_for(OWNER))
-            self.assertIsNone(S.plan_for('usr_partner'))
-            self.assertIsNone(S.plan_for(None))
-            self.assertIsNone(S.plan_for(''))
+            self.assertIsNotNone(S.plan_for(OWNER, {}))
+            self.assertIsNone(S.plan_for('usr_partner', {}))
+            self.assertIsNone(S.plan_for(None, {}))
+            self.assertIsNone(S.plan_for('', {}))
 
     def test_the_real_worker_binding_carries_the_plan_into_the_evidence_for_the_owner_only(self):
         from omni_prod.worker_tasks import bind_model_budget_to_reservation
@@ -131,7 +131,7 @@ class TheGate(unittest.TestCase):
         from omni_prod import stage_routing as S
         gw = _gw(_catalog(with_fable=False))
         with _on(), self.assertRaises(ModelGatewayError) as ctx:
-            S.bind(gw, OWNER)
+            S.bind(gw, OWNER, {})
         self.assertIn(FABLE, str(ctx.exception))
         self.assertIsNone(gw.stage_plan)
 
@@ -149,7 +149,7 @@ class TheRouting(unittest.TestCase):
         from omni_prod import stage_routing as S
         self.gw = _gw()
         with _on():
-            S.bind(self.gw, OWNER)
+            S.bind(self.gw, OWNER, {})
 
     def call(self, task, **kw):
         return self.gw.complete_json(system='s', user='u', max_tokens=kw.pop('max_tokens', 2000), task=task, **kw)
@@ -170,7 +170,7 @@ class TheRouting(unittest.TestCase):
                   _model(FABLE, 'claude-fable-5-2', 1, '8', '40', 64000)))
         from omni_prod import stage_routing as S
         with _on():
-            S.bind(gw, OWNER)
+            S.bind(gw, OWNER, {})
         gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
         self.assertEqual(_Provider.calls, [(OPUS, 16384)])
 
@@ -206,7 +206,7 @@ class TheRouting(unittest.TestCase):
             ModelEndpoint(name='fb', base_url='https://x.invalid', model='claude-sonnet-5-5', api_key='k', external=True),
             Decimal('0.01'), declared_quality=95),))
         with _on():
-            S.bind(gw, OWNER)
+            S.bind(gw, OWNER, {})
         _Provider.fail = {OPUS}
         with self.assertRaises(ModelGatewayError):
             gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
@@ -416,18 +416,42 @@ class TheRealCatalogAndTheNightlyBuild(unittest.TestCase):
                   _model(OPUS, 'claude-opus-5-5', 1, '4', '20', maxima['claude-opus-5-5']),
                   _model(FABLE, 'claude-fable-5-2', 1, '8', '40', maxima['claude-fable-5-2'])))
         with _on():
-            S.bind(gw, OWNER)
+            S.bind(gw, OWNER, {})
         gw.complete_json(system='s', user='u', max_tokens=64000, task='codegen')
         (name, tokens), = _Provider.calls
         self.assertEqual(name, OPUS)
         self.assertGreaterEqual(tokens, 32000)
 
     def test_the_nightly_self_test_build_takes_no_stage_plan_even_on_the_owner_account(self):
+        """Review of #645, B1. The real path: the admission (investor_app._m5_build_economics_quote) inside the self-test's
+        container writes `nightly_selftest: True` into the quote; the WORKER, whose environment never has
+        OMNI_NIGHTLY_SELFTEST, binds the build with the real bind_model_budget_to_reservation. The env var is removed for
+        the worker step, so only the quote can keep the plan off. The owner's ordinary build, admitted the same way without
+        the marker, does take the plan on the same worker: the quote is what decides."""
+        from tests.test_nightly_selftest_review import S2WorkerFollowsTheQuote as Admission
+        from omni_prod.worker_tasks import bind_model_budget_to_reservation
+        nightly, ordinary = Admission.admitted(True), Admission.admitted(False)
+        self.assertIs(nightly['economics_quote']['components']['nightly_selftest'], True)
+        worker_env = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_NIGHTLY')}
+        worker_env['OMNI_STAGE_ROUTING'] = 'owner'
+        with mock.patch.dict(os.environ, worker_env, clear=True):
+            self.assertNotIn('OMNI_NIGHTLY_SELFTEST', os.environ)
+            gw = _gw()
+            out = bind_model_budget_to_reservation(gw, nightly)
+            self.assertNotIn('stage_routing', out)
+            self.assertIsNone(gw.stage_plan)
+            gw2 = _gw()
+            out2 = bind_model_budget_to_reservation(gw2, ordinary)
+            self.assertEqual(out2['stage_routing']['binding'], 'stage_routing')
+            self.assertIsNotNone(gw2.stage_plan)
+
+    def test_a_missing_quote_or_a_bad_marker_raises_and_is_never_read_as_an_ordinary_build(self):
         from omni_prod import stage_routing as S
         with _on():
-            self.assertIsNotNone(S.plan_for(OWNER))
-            with mock.patch.dict(os.environ, {'OMNI_NIGHTLY_SELFTEST': '1'}):
-                self.assertIsNone(S.plan_for(OWNER))
-                gw = _gw()
-                self.assertIsNone(S.bind(gw, OWNER))
-                self.assertIsNone(gw.stage_plan)
+            with self.assertRaises(TypeError):
+                S.plan_for(OWNER, None)
+            for bad in ('true', 1, 'yes', None):
+                with self.assertRaises(ValueError, msg=repr(bad)):
+                    S.plan_for(OWNER, {'nightly_selftest': bad})
+            self.assertIsNone(S.plan_for(OWNER, {'nightly_selftest': True}))
+            self.assertIsNotNone(S.plan_for(OWNER, {'nightly_selftest': False}))

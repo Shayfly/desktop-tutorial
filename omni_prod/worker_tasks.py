@@ -843,7 +843,7 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
         # The owner's per-stage model plan (omni_prod.stage_routing): bound last, after the class restriction has settled
         # which models the gateway holds. None (the normal case) adds nothing to the evidence.
         from .stage_routing import bind as _bind_stage_routing
-        staged = _bind_stage_routing(gateway, request.get('user_id'))
+        staged = _bind_stage_routing(gateway, request.get('user_id'), components)   # the quote: a nightly self-test build takes no plan
         if staged is not None:
             out['stage_routing'] = staged
         return out

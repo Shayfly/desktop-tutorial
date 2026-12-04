@@ -85,7 +85,7 @@ class TheModelCatalog(unittest.TestCase):
         others = parse_model_catalog(self.text, {'GEMINI_API_KEY': 'g' * 30, 'OPENAI_API_KEY': 'o' * 30, 'ANTHROPIC_API_KEY': ''})
         gw = _gw(others)
         with _on(), self.assertRaises(ModelGatewayError) as ctx:
-            S.bind(gw, OWNER)
+            S.bind(gw, OWNER, {})
         self.assertIn(OPUS, str(ctx.exception))
 
     def test_a_stage_only_entry_must_be_a_real_boolean_and_an_enabled_one_routes_normally_with_no_second_endpoint(self):
@@ -118,7 +118,7 @@ class TheModelCatalog(unittest.TestCase):
         from omni_prod import stage_routing as S
         gw = _gw(self.catalog)
         with _on():
-            S.bind(gw, OWNER)
+            S.bind(gw, OWNER, {})
         for task in ('architecture', 'codegen', 'review', 'repair'):
             gw.complete_json(system='s', user='u', max_tokens=2000, task=task)
         self.assertEqual([n for n, _ in _Provider.calls], [FABLE, OPUS, OPUS, SONNET])
@@ -127,7 +127,7 @@ class TheModelCatalog(unittest.TestCase):
         from omni_prod import stage_routing as S
         gw = _gw(self.catalog)
         with _on():
-            self.assertIsNone(S.bind(gw, 'usr_someone_else'))
+            self.assertIsNone(S.bind(gw, 'usr_someone_else', {}))
         gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
         self.assertEqual([n for n, _ in _Provider.calls], [SONNET])
 
