@@ -1,0 +1,204 @@
+{
+ "pr": "red-evidence",
+ "sha256": [
+  "tests/test_postdeploy_crash_gate_workflow.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the workflow ignores a failing crash-guard and kills the worker anyway",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "if [ \"$rc\" = 0 ]; then run crash-guard || rc=1; fi",
+     "new": "if [ \"$rc\" = 0 ]; then run crash-guard || true; fi  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_the_guard_failing_means_no_kill_and_a_failing_step"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the workflow kills the worker before running the guard",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "run crash-create || rc=1\n",
+     "new": "run crash-create || rc=1\n          docker kill \"$(docker compose ps -q worker)\" >/dev/null  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_a_recheck_that_says_no_means_no_kill",
+    "test_collateral_is_checked_after_the_kill_and_before_the_recovery_pass",
+    "test_the_build_not_reaching_the_kill_point_means_no_kill",
+    "test_the_gate_is_asked_again_between_the_guard_and_the_kill",
+    "test_the_guard_failing_means_no_kill_and_a_failing_step",
+    "test_when_the_guard_passes_the_kill_comes_after_it"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the gate is not asked again before the kill (no recheck)",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "if ! run crash-recheck; then",
+     "new": "if false; then  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_a_recheck_that_says_no_means_no_kill",
+    "test_the_gate_is_asked_again_between_the_guard_and_the_kill"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the recheck's answer is ignored: it is asked, and the kill happens anyway",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "if ! run crash-recheck; then",
+     "new": "if ! { run crash-recheck || true; }; then  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_a_recheck_that_says_no_means_no_kill"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "no collateral check after the kill",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "          run crash-collateral || rc=1\n",
+     "new": "          true  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_collateral_is_checked_after_the_kill_and_before_the_recovery_pass"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the collateral check runs but its failure does not fail the stage",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "run crash-collateral || rc=1",
+     "new": "run crash-collateral || true  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_collateral_is_checked_after_the_kill_and_before_the_recovery_pass"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an image whose kill gate is too old is accepted",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "if [ \"$((10#$gate))\" -lt \"$CRASH_GATE_MIN_VERSION\" ]; then",
+     "new": "if false; then  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_an_image_older_than_the_gate_is_refused_before_any_build",
+    "test_the_label_is_not_the_proof"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the minimum gate version is lowered to the old guard's",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "CRASH_GATE_MIN_VERSION: \"2\"",
+     "new": "CRASH_GATE_MIN_VERSION: \"1\"  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_an_image_older_than_the_gate_is_refused_before_any_build",
+    "test_the_label_is_not_the_proof"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the gate version is not required to be one integer (two lines, text)",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "if ! [[ \"$gate\" =~ ^[0-9]+$ ]]; then",
+     "new": "if false; then  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_a_gate_version_that_is_not_one_integer_is_refused",
+    "test_an_image_older_than_the_gate_is_refused_before_any_build"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the gate version is read from a path that is not the image's postdeploy_checks.py",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "/app/omni_prod/postdeploy_checks.py 2>/dev/null)",
+     "new": "/nonexistent 2>/dev/null)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_the_gate_is_read_from_the_image_not_the_checkout"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the crash stage's timeout is back at 45 minutes, below the worst-case waits",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "timeout-minutes: ${{ inputs.stage == 'crash' && 70 || 45 }}",
+     "new": "timeout-minutes: 45"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_the_crash_stage_gets_70_minutes_and_every_other_stage_45"
+   ]
+  }
+ ]
+}
