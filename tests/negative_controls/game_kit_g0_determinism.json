@@ -236,7 +236,8 @@
     "tests/test_game_kit.py::TheLayersAreSealedInThePage"
    ],
    "expect_failed": [
-    "test_the_api_object_is_frozen"
+    "test_the_api_object_is_frozen",
+    "test_the_api_holds_exactly_what_a_layer_is_promised"
    ],
    "envs": [
     "browser"
@@ -490,7 +491,7 @@
   },
   {
    "id": "NC15",
-   "what": "the rider hands over no state(): the hash covers only its mirror (x, y, score, lives)",
+   "what": "the rider hands over no state(): the hash covers only its mirror (x, y, score, lives) (and G.world, with the camera draw() writes, is back in the hash: the frame loop and fastForward hash apart)",
    "mutations": [
     {
      "file": "omni_prod/game_kit/rider.js",
@@ -504,7 +505,8 @@
    ],
    "expect_failed": [
     "test_the_hash_includes_the_riders_closure_state",
-    "test_the_trajectories_are_the_recorded_ones"
+    "test_the_trajectories_are_the_recorded_ones",
+    "test_the_frame_loop_and_fast_forward_reach_the_same_state"
    ],
    "envs": [
     "browser"

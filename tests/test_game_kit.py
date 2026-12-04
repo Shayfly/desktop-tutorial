@@ -403,9 +403,9 @@ tries('palette', function () { api.palette.item = '#000000'; });
 tries('snapshot', function () { api.snapshot().score = 999999; });
 out.keys = Object.keys(api).sort();
 var mine = { name: 'probe', event: function (ev) { tries('event', function () { ev.data.x = 1; }); tries('event-type', function () { ev.type = 'x'; });
+  tries('layer', function () { mine.extra = 1; });          // a registered layer is frozen: nothing can be added to it, or taken from it
   out.seen = (out.seen || 0) + 1; } };
 api.addLayer(mine);
-tries('layer', function () { mine.event = null; });
 out.snap = api.snapshot();
 """
 
