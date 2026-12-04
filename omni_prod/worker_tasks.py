@@ -2374,6 +2374,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             control = BuildControl(control_jobs, modification_id)
             if hasattr(gateway, 'before_call'):
                 gateway.before_call = control.before_model_call
+                gateway.time_left = control.time_left   # review of #645 (S2)
             executor = ControlledExecutor(executor, control)
             control.log('phase', 'מתחיל לעבד את בקשת השינוי')
             control.checkpoint()

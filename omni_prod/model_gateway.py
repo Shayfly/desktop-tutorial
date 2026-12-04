@@ -109,6 +109,15 @@ ANTHROPIC_STREAM_WALL_SECONDS = 3600.0
 _STREAM_ERROR_STATUS = {'overloaded_error': 529, 'rate_limit_error': 429, 'api_error': 500, 'timeout_error': 504}
 
 
+def stream_wall_seconds(time_left: Callable[[], float] | None) -> float:
+    """The bound of one streaming call: ANTHROPIC_STREAM_WALL_SECONDS, or the time left until the build's stop time when
+    that is shorter (never below 1 s: a build already out of time was stopped by before_call, this only keeps the bound
+    positive)."""
+    if time_left is None:
+        return ANTHROPIC_STREAM_WALL_SECONDS
+    return min(ANTHROPIC_STREAM_WALL_SECONDS, max(1.0, float(time_left())))
+
+
 def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monotonic) -> dict:
     """The response document a non-streaming request would have returned (model, id, content text blocks, stop_reason,
     usage), assembled from the server-sent events of a streaming Messages request. An `error` event raises (HTTP-like
@@ -314,6 +323,9 @@ class OpenAICompatibleGateway:
     def __init__(self, endpoint: ModelEndpoint, *, urlopen: Callable[..., Any] | None = None):
         self.endpoint = endpoint
         self._urlopen = urlopen or request.urlopen
+        # Review of #645 (S2): seconds before the build's hard stop (BuildControl.time_left), set by the router; a streaming
+        # call never outlives it (the queue's job timeout must never be what ends a build).
+        self.build_time_left: Callable[[], float] | None = None
         # M5 Task 8: provider-reported usage of the most recent call (None until a
         # response body is received). Captured before content validation, because
         # a call that returns an unusable body is still a billed call.
@@ -361,7 +373,7 @@ class OpenAICompatibleGateway:
             if self.endpoint.stream:
                 body['stream'] = True
                 _LOG.info('MODEL_STREAM model=%s max_tokens=%s idle_timeout_s=%s wall_s=%s', self.endpoint.model,
-                          max_tokens, self.endpoint.timeout_seconds, ANTHROPIC_STREAM_WALL_SECONDS)
+                          max_tokens, self.endpoint.timeout_seconds, stream_wall_seconds(self.build_time_left))
             if output_schema is not None and not so_far:
                 # Repair JSON (production, 14 days to 2026-11-22): 99 of 310 Sonnet repair answers were rejected, every
                 # one for prose before the JSON ("I need to see the project config..."), although the system prompt
@@ -404,7 +416,14 @@ class OpenAICompatibleGateway:
             with self._urlopen(req, timeout=self.endpoint.timeout_seconds) as resp:
                 response_headers = getattr(resp, 'headers', None)
                 if body.get('stream') is True:
-                    payload = _read_anthropic_stream(resp)
+                    try:
+                        payload = _read_anthropic_stream(resp, wall_seconds=stream_wall_seconds(self.build_time_left))
+                    except Exception as stream_exc:
+                        # Review of #645 (S1): HTTP 200 was answered, so whatever fails from here (an error event, a cut
+                        # stream, the wall bound, a dropped socket) failed AFTER the provider accepted the request: output
+                        # may be billed. The router reads this and records the attempt as possibly spent.
+                        stream_exc.served = True
+                        raise
                 else:
                     payload = json.loads(resp.read().decode('utf-8'))
         except error.HTTPError as exc:

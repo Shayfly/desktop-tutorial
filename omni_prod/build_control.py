@@ -176,6 +176,7 @@ def install(engine, gateway, control: BuildControl):
     """Attach the control to a live engine and its gateway. Returns the engine."""
     if hasattr(gateway, 'before_call'):
         gateway.before_call = control.before_model_call
+        gateway.time_left = control.time_left       # review of #645 (S2): a stream never outlives the build's stop time
     if getattr(engine, 'executor', None) is not None:
         engine.executor = ControlledExecutor(engine.executor, control)
     # the repair loop asks before each round (autonomous_core): a build that is out of time stops repairing and is
