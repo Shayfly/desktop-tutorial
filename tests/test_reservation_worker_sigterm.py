@@ -18,6 +18,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tests.fake_modules import fake_modules
+
 ROOT = Path(__file__).resolve().parents[1]
 # Scheduling allowance for loaded CI hosts; still far below the 600 s loop.
 EXIT_WITHIN_SECONDS = 30
@@ -180,7 +182,7 @@ class StopFlagTests(unittest.TestCase):
 
         def run():
             result.append(RW.relay_main(['maintain', '--loop', '600']))
-        with mock.patch.dict(os.environ, env), mock.patch.dict(sys.modules, {'omni_prod.db': db}), \
+        with mock.patch.dict(os.environ, env), fake_modules({'omni_prod.db': db}), \
                 mock.patch.object(budget, 'ReservationService', Svc), mock.patch.object(threading, 'Event', WaitHoldingItsLock), \
                 mock.patch('select.select', select_with_the_signal), \
                 mock.patch.object(signal, 'set_wakeup_fd', lambda fd, **kw: wakeup_calls.append(fd) or -1), \
