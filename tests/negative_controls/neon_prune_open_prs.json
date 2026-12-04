@@ -10,16 +10,28 @@
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "        elif name[len(PREFIX):] in open_refs:\n            replace.append(original[name])",
-     "new": "        elif False:\n            replace.append(original[name])"
+     "old": "        elif b['name'][len(PREFIX):] in open_refs:\n            replace.append(original[b['id']])",
+     "new": "        elif False:\n            replace.append(original[b['id']])"
     }
    ],
    "targets": [
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
+    "test_a_423_forever_fails_loudly_after_the_last_backoff_with_the_ref",
+    "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
+    "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried",
+    "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
+    "test_a_missing_bootstrap_file_fails_before_the_delete",
+    "test_a_pr_that_is_only_on_page_two_protects_its_branch",
+    "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
     "test_an_old_open_pr_branch_is_replaced_not_kept",
-    "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried"
+    "test_an_operation_that_failed_fails_at_once",
+    "test_an_operation_that_never_finishes_fails_after_the_bound_naming_the_ref",
+    "test_any_other_status_is_not_retried",
+    "test_psql_missing_after_the_delete_is_reported_with_its_type",
+    "test_the_create_waits_until_the_delete_operation_is_finished",
+    "test_the_run_stops_at_the_first_failed_replace"
    ]
   },
   {
@@ -36,7 +48,10 @@
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_a_branch_younger_than_an_hour_is_kept_with_its_own_warning"
+    "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
+    "test_a_branch_younger_than_an_hour_is_kept_with_its_own_warning",
+    "test_a_pr_that_is_only_on_page_two_protects_its_branch",
+    "test_the_create_waits_until_the_delete_operation_is_finished"
    ]
   },
   {
@@ -53,8 +68,22 @@
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
+    "test_a_200_that_is_not_a_list_fails",
+    "test_a_423_forever_fails_loudly_after_the_last_backoff_with_the_ref",
+    "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
+    "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried",
+    "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
+    "test_a_missing_bootstrap_file_fails_before_the_delete",
+    "test_a_pr_that_is_only_on_page_two_protects_its_branch",
+    "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
+    "test_an_error_on_page_two_fails_and_deletes_nothing",
     "test_an_old_open_pr_branch_is_replaced_not_kept",
-    "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried"
+    "test_an_operation_that_failed_fails_at_once",
+    "test_an_operation_that_never_finishes_fails_after_the_bound_naming_the_ref",
+    "test_any_other_status_is_not_retried",
+    "test_psql_missing_after_the_delete_is_reported_with_its_type",
+    "test_the_create_waits_until_the_delete_operation_is_finished",
+    "test_the_run_stops_at_the_first_failed_replace"
    ]
   },
   {
@@ -71,8 +100,9 @@
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_a_protected_branch_is_untouched_and_its_warning_does_not_promise_a_deletion",
     "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
+    "test_a_pr_that_is_only_on_page_two_protects_its_branch",
+    "test_a_protected_branch_is_untouched_and_its_warning_does_not_promise_a_deletion",
     "test_a_protected_branch_with_an_unreadable_date_is_protected"
    ]
   },
@@ -82,15 +112,23 @@
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "            failed += bool(why)",
-     "new": "            failed += 0"
+     "old": "                failed += 1\n                print(f'::error title=customer data in preview::{b[\"name\"]} (ref",
+     "new": "                failed += 0\n                print(f'::error title=customer data in preview::{b[\"name\"]} (ref"
     }
    ],
    "targets": [
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried"
+    "test_a_423_forever_fails_loudly_after_the_last_backoff_with_the_ref",
+    "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried",
+    "test_a_missing_bootstrap_file_fails_before_the_delete",
+    "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
+    "test_an_operation_that_failed_fails_at_once",
+    "test_an_operation_that_never_finishes_fails_after_the_bound_naming_the_ref",
+    "test_any_other_status_is_not_retried",
+    "test_psql_missing_after_the_delete_is_reported_with_its_type",
+    "test_the_run_stops_at_the_first_failed_replace"
    ]
   },
   {
@@ -125,8 +163,8 @@
    ],
    "expect_failed": [
     "test_a_missing_none_garbage_or_naive_created_at_never_crashes_and_is_never_touched",
-    "test_an_unknown_age_branch_is_kept_even_with_a_zero_minimum_age",
-    "test_a_protected_branch_with_an_unreadable_date_is_protected"
+    "test_a_protected_branch_with_an_unreadable_date_is_protected",
+    "test_an_unknown_age_branch_is_kept_even_with_a_zero_minimum_age"
    ]
   },
   {
@@ -169,15 +207,163 @@
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "        else:\n            delete.append(original[name])",
-     "new": "        else:\n            replace.append(original[name])"
+     "old": "        else:\n            delete.append(original[b['id']])",
+     "new": "        else:\n            replace.append(original[b['id']])"
     }
    ],
    "targets": [
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_an_old_closed_branch_is_deleted_and_not_created_again"
+    "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
+    "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
+    "test_an_old_closed_branch_is_deleted_and_not_created_again",
+    "test_the_create_waits_until_the_delete_operation_is_finished",
+    "test_the_run_stops_at_the_first_failed_replace"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the create does not wait for the delete's operations",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "why = wait_for_operations(project, data, token)",
+     "new": "why = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_an_operation_that_failed_fails_at_once",
+    "test_an_operation_that_never_finishes_fails_after_the_bound_naming_the_ref",
+    "test_the_create_waits_until_the_delete_operation_is_finished"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a 423 on the create is not retried",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "if status != 423 or delay is None:",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_423_forever_fails_loudly_after_the_last_backoff_with_the_ref",
+    "test_a_423_is_retried_with_the_backoff_and_then_succeeds"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "every status is retried, not only 423",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "if status != 423 or delay is None:",
+     "new": "if delay is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
+    "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried",
+    "test_any_other_status_is_not_retried",
+    "test_the_run_stops_at_the_first_failed_replace"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "only RuntimeError is caught after the delete",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    except Exception as exc:                      # noqa: BLE001",
+     "new": "    except RuntimeError as exc:                      # noqa: BLE001"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
+    "test_psql_missing_after_the_delete_is_reported_with_its_type"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the bootstrap file is not read before the delete",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        bootstrap = boot.read_text(encoding='utf-8')\n    except OSError",
+     "new": "        bootstrap = ''\n    except OSError"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_bootstrap_file_fails_before_the_delete"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the run goes on after a failed replace",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "                    still += len(replace) - i - 1\n                break",
+     "new": "                    still += len(replace) - i - 1"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_the_run_stops_at_the_first_failed_replace"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "open_pr_refs stops after page one (reviewer M1)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if len(data) < 100:\n            return refs",
+     "new": "        if True:\n            return refs"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_pr_that_is_only_on_page_two_protects_its_branch",
+    "test_an_error_on_page_two_fails_and_deletes_nothing"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "open_pr_refs counts a non-list 200 as empty (reviewer M4)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if not isinstance(data, list):\n            sys.exit(f'::error title=github::listing open PRs: page {page} is not a list')",
+     "new": "        if not isinstance(data, list):\n            data = []"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_200_that_is_not_a_list_fails"
    ]
   }
  ]

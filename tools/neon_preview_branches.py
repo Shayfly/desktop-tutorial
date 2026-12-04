@@ -28,6 +28,7 @@ import datetime as dt
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -138,6 +139,8 @@ def open_pr_refs(repo: str, token: str) -> set[str]:
                          'application/vnd.github+json')
         if st != 200:
             sys.exit(f'::error title=github::listing open PRs failed: HTTP {st}')
+        if not isinstance(data, list):
+            sys.exit(f'::error title=github::listing open PRs: page {page} is not a list')
         refs |= {p['head']['ref'] for p in data}
         if len(data) < 100:
             return refs
@@ -179,10 +182,6 @@ def _created_at(branch: dict) -> dt.datetime | None:
     return at if at.tzinfo is not None else None
 
 
-def is_protected(branch: dict) -> bool:
-    return bool(branch.get('protected') or branch.get('default') or branch.get('primary'))
-
-
 def schema_only_plan(branches: list[dict], open_refs: set[str], *, min_age_hours: float,
                      now: dt.datetime) -> tuple[list[dict], list[dict], list[tuple[dict, str]]]:
     """(delete, replace, keep-with-reason) over the preview branches that hold a copy of Production data (warehouse 110:
@@ -191,21 +190,20 @@ def schema_only_plan(branches: list[dict], open_refs: set[str], *, min_age_hours
     created again schema-only, so the PR keeps a preview database and no customer row. A branch with no readable
     creation time is never touched: plan() sees it as created now, and whatever it would delete is kept as 'age unknown'."""
     dirty = [b for b in branches if holds_customer_data(b)]
-    unknown = {b['name'] for b in dirty if _created_at(b) is None}
-    probe = [{**b, 'created_at': now.isoformat()} if b['name'] in unknown else b for b in dirty]
-    original = {b['name']: b for b in dirty}
+    unknown = {b['id'] for b in dirty if _created_at(b) is None}
+    probe = [{**b, 'created_at': now.isoformat()} if b['id'] in unknown else b for b in dirty]
+    original = {b['id']: b for b in dirty}
     old, kept = plan(probe, set(), only=None, min_age_hours=min_age_hours, now=now)
     delete, replace, keep = [], [], []
     for b in old:
-        name = b['name']
-        if name in unknown:
-            keep.append((original[name], 'age unknown'))
-        elif name[len(PREFIX):] in open_refs:
-            replace.append(original[name])
+        if b['id'] in unknown:
+            keep.append((original[b['id']], 'age unknown'))
+        elif b['name'][len(PREFIX):] in open_refs:
+            replace.append(original[b['id']])
         else:
-            delete.append(original[name])
+            delete.append(original[b['id']])
     for b, why in kept:
-        keep.append((original[b['name']], why if why == 'protected' or b['name'] not in unknown else 'age unknown'))
+        keep.append((original[b['id']], why if why == 'protected' or b['id'] not in unknown else 'age unknown'))
     return delete, replace, keep
 
 
@@ -264,56 +262,123 @@ KEEP_TEXT = {
 }
 
 
+OPERATION_WAIT_SECONDS = 120      # the whole wait for Neon's asynchronous delete
+OPERATION_POLL_SECONDS = 5        # fixed interval
+CREATE_BACKOFF_SECONDS = (2, 4, 8, 16)   # retries after HTTP 423 only: one try plus four retries
+_clock = time.monotonic
+_sleep = time.sleep
+
+
+def wait_for_operations(project: str, delete_response, token: str) -> str:
+    """Polls every operation the DELETE returned until it is 'finished'. '' on success, else the reason. Bounded."""
+    ops = [o.get('id') for o in ((delete_response or {}).get('operations') or []) if isinstance(o, dict)]
+    deadline = _clock() + OPERATION_WAIT_SECONDS
+    for op in ops:
+        while True:
+            st, data = _call(NEON, 'GET', f'/projects/{project}/operations/{op}', token)
+            status = ((data or {}).get('operation') or {}).get('status') if st == 200 else None
+            if st != 200:
+                return f'operation {op}: HTTP {st}'
+            if status == 'finished':
+                break
+            if status in ('failed', 'error', 'cancelled', 'skipped'):
+                return f'operation {op} ended {status!r}'
+            if _clock() + OPERATION_POLL_SECONDS > deadline:
+                return f'operation {op} still {status!r} after {OPERATION_WAIT_SECONDS} s'
+            _sleep(OPERATION_POLL_SECONDS)
+    return ''
+
+
 def replace_schema_only(project: str, branch: dict, branches: list[dict], token: str) -> str:
-    """Deletes `branch` and creates preview/<ref> again, schema-only, through create_schema_only (the --create-schema-only
-    path). Returns '' on success, else the reason. No retry: the caller reports it and the run fails."""
+    """Deletes `branch`, waits for Neon to finish deleting it, and creates preview/<ref> again, schema-only, through
+    create_schema_only (the --create-schema-only path). Returns '' on success, else the reason. The bootstrap file is read
+    BEFORE the delete. After the delete ANY exception is returned as text with its type: the ref is never lost. HTTP 423
+    on the create (the name is still locked) is retried with a backoff; any other status fails at once."""
     import pathlib
-    st, _ = _call(NEON, 'DELETE', f'/projects/{project}/branches/{branch["id"]}', token)
-    if st not in (200, 202):
-        return f'not deleted: HTTP {st}'
     boot = pathlib.Path(__file__).resolve().parents[1] / 'infra/staging/bootstrap_neon_empty.sql'
     try:
+        bootstrap = boot.read_text(encoding='utf-8')
+    except OSError as exc:
+        return f'not deleted: the bootstrap file is unreadable ({type(exc).__name__}: {exc})'
+    st, data = _call(NEON, 'DELETE', f'/projects/{project}/branches/{branch["id"]}', token)
+    if st not in (200, 202):
+        return f'not deleted: HTTP {st}'
+    seen = {'created': False}
+
+    def create_call(*args):
+        for delay in (*CREATE_BACKOFF_SECONDS, None):
+            status, body = _call_json(*args)
+            if status != 423 or delay is None:
+                seen['created'] = status in (200, 201)
+                return status, body
+            _sleep(delay)
+
+    stage = 'waiting for the delete'
+    try:
+        why = wait_for_operations(project, data, token)
+        if why:
+            return f'DELETED but not created again: {why}'
+        stage = 'creating'
         create_schema_only(project, branch['name'][len(PREFIX):], [b for b in branches if b['id'] != branch['id']],
-                           token, boot.read_text(encoding='utf-8'))
-    except RuntimeError as exc:
-        return f'DELETED but not created again: {exc}'
+                           token, bootstrap, call_json=create_call)
+    except Exception as exc:                      # noqa: BLE001 - after the delete nothing may hide the ref
+        if seen['created']:
+            return (f'DELETED, then the schema-only branch WAS created but its bootstrap failed '
+                    f'({type(exc).__name__}: {exc}); it exists without the schema')
+        return f'DELETED but not created again while {stage} ({type(exc).__name__}: {exc})'
     return ''
 
 
 def check_schema_only(a, branches: list[dict], neon_key: str, gh_token: str) -> int:
-    """warehouse 110, acceptance 2: no preview branch keeps customer rows. Dry run: red for each. --apply: delete the old
-    ones, and REPLACE (delete, create schema-only) the old ones whose PR is open; young ones are kept with a warning."""
+    """warehouse 110, acceptance 2: no preview branch keeps customer rows. Dry run: red for each, saying what --apply would
+    do. --apply: delete the old ones, REPLACE (delete, wait, create schema-only) the old ones whose PR is open, keep the
+    young ones with a warning, fail on an unknown age. The first failed replace stops the run: the rest is untouched."""
     delete, replace, keep = schema_only_plan(branches, open_pr_refs(a.repo, gh_token), min_age_hours=a.min_age_hours,
                                              now=dt.datetime.now(dt.timezone.utc))
     holding = delete + replace + [b for b, why in keep if why != 'protected']
-    failed = 0
+    failed, still = 0, 0
     if not a.apply:
-        for b in holding:
+        for b, verb in [(b, 'would be deleted') for b in delete] + [(b, 'would be replaced by a schema-only branch') for b in replace]:
             print(f'::error title=customer data in preview::{b["name"]} holds a copy of Production '
-                  f'(init_source={b.get("init_source")!r})')
+                  f'(init_source={b.get("init_source")!r}); --apply: {verb}')
         for b, why in keep:
             if why == 'age unknown':
-                print(f'::error title=customer data in preview::{b["name"]} has no readable created_at; kept, age unknown')
+                print(f'::error title=customer data in preview::{b["name"]} has no readable created_at; kept, age unknown '
+                      f'(--apply: fails)')
+            elif why == 'protected':
+                print(f'::notice title=customer data in preview::{b["name"]} ({KEEP_TEXT[why]})')
+            else:
+                print(f'::error title=customer data in preview::{b["name"]} holds a copy of Production '
+                      f'(init_source={b.get("init_source")!r}); --apply: kept, {KEEP_TEXT[why]}')
+        still = len(holding)
     else:
         for b, why in keep:
             if why == 'age unknown':
                 failed += 1
+                still += 1
                 print(f'::error title=customer data in preview::{b["name"]} has no readable created_at; kept, age unknown')
             else:
+                still += why != 'protected'
                 print(f'::warning title=customer data in preview kept::{b["name"]} ({KEEP_TEXT[why]})')
         for b in delete:
             st, _ = _call(NEON, 'DELETE', f'/projects/{a.project}/branches/{b["id"]}', neon_key)
             level, word = ('notice', 'deleted') if st in (200, 202) else ('error', 'not deleted')
             failed += st not in (200, 202)
+            still += st not in (200, 202)
             print(f'::{level} title=customer data in preview::{word} {b["name"]} (init_source={b.get("init_source")!r}) HTTP {st}')
-        for b in replace:
+        for i, b in enumerate(replace):
             why = replace_schema_only(a.project, b, branches, neon_key)
-            failed += bool(why)
             if why:
+                failed += 1
                 print(f'::error title=customer data in preview::{b["name"]} (ref {b["name"][len(PREFIX):]}): {why}')
-            else:
-                print(f'::notice title=customer data in preview::replaced {b["name"]}: schema-only again')
-    print(f'::notice title=schema-only summary::{len(holding)} preview branches hold production data')
+                if replace[i + 1:]:
+                    print(f'::error title=customer data in preview::stopped; not replaced: '
+                          f'{", ".join(x["name"] for x in replace[i + 1:])}')
+                    still += len(replace) - i - 1
+                break
+            print(f'::notice title=customer data in preview::replaced {b["name"]}: schema-only again')
+    print(f'::notice title=schema-only summary::{still} preview branches {"hold" if not a.apply else "still hold"} '
+          f'production data')
     return 1 if (holding and not a.apply) or failed else 0
 
 

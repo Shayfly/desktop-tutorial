@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-04",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops the schema-only apply from deleting open PRs' previews and leaves no Production customer row in any preview; the replaced lines are the old unprotected delete loop and its docs"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the rewritten lines are the old schema-only apply loop and its docs, which deleted every preview branch holding Production rows, including those of open PRs, with no age rule. The new behaviour: an old open-PR preview is replaced by a schema-only branch (delete, wait for Neon, create again) so no customer row survives and the PR keeps a database; an old branch with no PR is deleted; young and age-unknown branches are kept (age-unknown fails the run red); protected, default and primary branches are never touched."
 }
