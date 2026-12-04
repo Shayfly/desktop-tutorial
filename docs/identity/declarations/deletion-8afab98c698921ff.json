@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/domain_registry.py",
+ "deleted_sha256": "b52363be26824dc9f10698d19743115baf543801045038e40727514331221935",
+ "reason": "the docstring ending, the heading check, the record return and the build return are rewritten to carry the optional section 12 and the profile maps; every behaviour they had is kept and tested (tests/test_domain_registry.py unchanged)",
+ "pr": "claude/domain-profiles (PR number on the pull request)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it gives the platform the data of what an excellent site in each sector contains (sections, objects, informed questions), the base for intake suggestions and a sector-aware renderer, and the generator fails loudly on a malformed profile."
+}
