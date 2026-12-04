@@ -245,7 +245,6 @@ class TheStopIsReported(unittest.TestCase):
         self.assertIn('plan_edit_refused', render_html(report))
 
 
-@unittest.skipUnless(__import__('shutil').which('node'), 'node is required to execute app.js stopReasonLine()')
 class TheCustomerReadsTheNewStop(unittest.TestCase):
     """The words exist in all three languages (the regex test of test_repair_stop_reason_ui.py covers he and en only), say
     "twice" only for the stop that is a real second refusal, and the first-refusal-on-the-last-round stop says rounds."""
