@@ -244,6 +244,42 @@ class TheRequestAsksForPages(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(SP.asks_for_pages(text), 'pages named: about, contact')
 
+    REFUSED_OR_ELSEWHERE = (     # review of #645 (second round), S3: each is ONE page, said in he / en / ar
+        'אתר למאפייה. בלי עמוד אודות ובלי עמוד צור קשר', 'אתר למאפייה, ללא עמוד אודות וללא עמוד גלריה',
+        'a bakery website, no about page and no contact page please', 'a bakery site without an about page or a contact page',
+        "a site for my bakery, we don't need a gallery page or a menu page", 'a site for my bakery. no need for a blog page',
+        'موقع لمخبز. بدون صفحة من نحن وبدون صفحة اتصل بنا', 'موقع لمخبز بدون صفحة المعرض ولا صفحة المدونة',
+        'a site for my bakery. we already have a gallery page and a menu page on instagram',
+        'a site for my bakery. link the footer to our blog page and our shop page on etsy',
+        'אתר למאפייה. כבר יש לנו עמוד גלריה ועמוד תפריט באינסטגרם', 'אתר למאפייה, עמוד חנות ועמוד בלוג באטסי',
+        'موقع لمخبز. لدينا بالفعل صفحة المعرض وصفحة القائمة على انستغرام',
+    )
+    WANTED_BESIDES_A_REFUSAL = (    # a refusal removes ITS page only; the pages still wanted are still several
+        'a bakery website with home, menu and about pages but no contact page',
+        'אתר למאפייה עם עמוד בית, עמוד תפריט ועמוד אודות, בלי עמוד גלריה',
+        'a site with an about page and a menu page. we already have a gallery page on instagram',
+        'موقع لمخبز مع صفحة من نحن وصفحة المعرض وصفحة اتصل بنا',
+    )
+
+    def test_a_page_the_customer_refuses_or_says_exists_elsewhere_is_not_a_page_of_the_site(self):
+        for text in self.REFUSED_OR_ELSEWHERE:
+            with self.subTest(text=text):
+                self.assertIsNone(SP.asks_for_pages(text))
+                self.assertEqual(self.kind(text), SP.LANDING)
+
+    def test_the_pages_still_wanted_beside_a_refusal_are_still_several(self):
+        for text in self.WANTED_BESIDES_A_REFUSAL:
+            with self.subTest(text=text):
+                self.assertNotEqual(self.kind(text), SP.LANDING)
+
+    def test_one_page_per_item_is_several_pages_through_the_route_not_the_landing(self):
+        # before: kind_for matched the one-page words first ("one page", "עמוד אחד"), so the route answered LANDING
+        for text in ('one page per service, an about page and a contact page', 'one page per service',
+                     'עמוד אחד לכל שירות, עמוד אודות ועמוד צור קשר', 'עמוד אחד לכל שירות', 'صفحة واحدة لكل خدمة'):
+            with self.subTest(text=text):
+                self.assertNotEqual(self.kind(text), SP.LANDING)
+        self.assertEqual(self.kind('one page for my bakery'), SP.LANDING)       # the plain one-page request is unchanged
+
     def test_one_page_or_a_lone_page_name_stays_the_landing(self):
         for text in ('a landing page for my bakery', 'I need a home page for my shop', 'אתר עם עמוד אחד', 'a site with 1 page',
                      'a 1-page website', 'עמוד הבית של העסק ודף פייסבוק', 'the home page and the homepage'):
