@@ -398,6 +398,13 @@ class VisualQAExecutor:
         self.last_visual: dict | None = None
         self.visual_rounds: list[dict] = []
 
+    def _whole_site(self, repository, run):
+        """The whole-page pictures for the reviewers; None, with no browser run, on a game (a site's review)."""
+        if not self.full_page_review:
+            return None
+        full, self.last_visual['full_page'] = full_page_shots(repository, run)
+        return full
+
     def __getattr__(self, item):
         return getattr(self._inner, item)
 
@@ -474,9 +481,9 @@ class VisualQAExecutor:
                                    'counts': {v: e.get('counts', {}) for v, e in viewports.items()}})
         if not blocking:
             full = None
-            if full_page_mode() == 'on' and self.full_page_review:
+            if full_page_mode() == 'on':
                 # the whole site for the reviewers, only on a round this check passed (every picture is a browser run)
-                full, self.last_visual['full_page'] = full_page_shots(repository, run)
+                full = self._whole_site(repository, run)
                 self.last_full_shots = full
             critic = self.design_critic
             if critic is not None:

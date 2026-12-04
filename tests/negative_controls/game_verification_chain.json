@@ -323,12 +323,12 @@
   },
   {
    "id": "NC18",
-   "what": "the worker installs FLOW on a game: its touch and canvas buttons read as dead (review of #646, S-C)",
+   "what": "the worker does not tell FLOW that a game build is not a site: it is installed on a game and its touch and canvas buttons read as dead (review of #646, S-C)",
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "applicable=not _is_game(request))",
-     "new": "applicable=True)"
+     "old": "core', engine).flow_applicable = not _is_game(request)",
+     "new": "core', engine).flow_applicable = True"
     }
    ],
    "targets": [
