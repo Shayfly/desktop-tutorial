@@ -62,7 +62,12 @@ jobs:
   checks:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: [self-hosted, omni-worker]
-    timeout-minutes: 45
+    # The crash stage is the longest: its waits add up to 44.8 min in the worst case (crash_at=round: the kill point 900 s
+    # + the guard's wait for the build to run 120 s + the registration expiry 170 s + the recovered build 1500 s = 2690 s),
+    # plus the discovery and plan calls before them, the image check, the janitor pass and container starts. 45 min cut
+    # a worst-case drill off before crash-verify; 70 leaves 25 min for all of that. Other stages are unchanged: each is far
+    # shorter and the verify-replay step keeps its own 50 min.
+    timeout-minutes: 70
     defaults:
       run:
         working-directory: /home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial/infra/worker-host
@@ -128,8 +133,26 @@ jobs:
         if: inputs.stage == 'crash'
         env:
           CRASH_AT: ${{ inputs.crash_at }}
+          # the oldest kill gate (CRASH_GATE_VERSION in omni_prod/postdeploy_checks.py) the deployed worker image may carry
+          CRASH_GATE_MIN_VERSION: "2"
         run: |
           set -uo pipefail
+          # The drill runs the code of the IMAGE ($IMG, the running worker's), not of this checkout. A gate that is merged but
+          # not deployed protects nothing: read the revision the image was built from (docker-compose.yml label) and require
+          # that its postdeploy_checks.py carries a gate of at least CRASH_GATE_MIN_VERSION. Refused before crash-create, so
+          # no QA money is spent on a drill that would run the old, weaker guard.
+          rev=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMG" 2>/dev/null)
+          case "$rev" in
+            ''|unknown|'<no value>') echo "::error title=postdeploy crash::the worker image has no org.opencontainers.image.revision label (got '${rev}'): cannot tell which code the drill would run; redeploy the worker from the merged commit. Nothing was started"; exit 1;;
+          esac
+          if ! git -C ../.. cat-file -e "${rev}^{commit}" 2>/dev/null; then
+            echo "::error title=postdeploy crash::the worker image's revision $rev is not in this checkout (shallow clone, or a build from elsewhere): cannot verify its kill gate. Nothing was started"; exit 1
+          fi
+          gate=$(git -C ../.. show "${rev}:omni_prod/postdeploy_checks.py" 2>/dev/null | sed -n 's/^CRASH_GATE_VERSION = \([0-9][0-9]*\)$/\1/p')
+          if [ "${gate:-0}" -lt "$CRASH_GATE_MIN_VERSION" ]; then
+            echo "::error title=postdeploy crash::the worker image was built from $rev, whose kill gate is version '${gate:-none}' (need $CRASH_GATE_MIN_VERSION or newer). Redeploy the worker from a commit that contains the new gate. Nothing was started"; exit 1
+          fi
+          echo "::notice title=postdeploy crash::worker image revision $rev carries kill gate version $gate"
           run() { docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres $QA_ENV \
                     -e POSTDEPLOY_CRASH_AT="${CRASH_AT:-spec}" -v "$RUNNER_TEMP/pd:/out" "$IMG" python -m omni_prod.postdeploy_checks "$1" 2>&1 \
                     | grep -E '^(::|POSTDEPLOY|Traceback|[A-Za-z]+Error)' ; }
@@ -138,12 +161,20 @@ jobs:
           # the kill and recover_now(1) touch every running build of the host: only when the drill's build is the only one
           if [ "$rc" = 0 ]; then run crash-guard || rc=1; fi
           if [ "$rc" != 0 ]; then
-            echo "::error title=postdeploy crash::the worker was NOT killed (the drill's build did not reach its kill point, or another build is queued or running); the drill's own build runs to its end under its cap"
+            echo "::error title=postdeploy crash::the worker was NOT killed (the drill's build did not reach its kill point, or other work is queued, running or could not be verified); the drill's own build runs to its end under its cap"
+            exit 1
+          fi
+          # The guard's answer can be minutes old (TOCTOU): ask the same gate again, in this shell, immediately before the
+          # kill. `run` is a pipeline under pipefail, so a failed or busy answer is a failed `run`, and no kill.
+          if ! run crash-recheck; then
+            echo "::error title=postdeploy crash::the worker was NOT killed: the gate was asked again right before the kill and said no (other work appeared, or the drill build is no longer running); the drill's own build runs to its end under its cap"
             exit 1
           fi
           echo "::notice title=postdeploy crash::killing the build worker (SIGKILL, no drain), crash_at=${CRASH_AT:-spec}"
           docker kill "$(docker compose ps -q worker)" >/dev/null
           docker compose start worker
+          # collateral: any other build or modification running now was hit by the kill; named in an ::error, the stage fails
+          run crash-collateral || rc=1
           sleep 170  # the killed worker's registration (ttl 135 s) must expire first
           docker compose run --rm --no-deps -T janitor python -c \
             'import json; from omni_prod.maintenance import recover_now; print("::notice title=postdeploy recovery pass::" + json.dumps(recover_now(1)))'
