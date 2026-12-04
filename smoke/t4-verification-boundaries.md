@@ -12,7 +12,7 @@
 | `omni_prod/visual_qa.py` | `c541b63268d4000029f8a8b66d49d19c60f35f98b2818c9ebcf9333fdf7d86f9` | — |
 | `omni_prod/behavior_acceptance.py` | `c8e32d382d151fd24d6883250003639590b4711571797d9bad63f3c8fdcfcd87` | — |
 | `omni_prod/preview_smoke.py` | `a7d91098f68d95b05bffb97ab1569df11b46fdc40ab411496bee56017401163e` | — |
-| `omni_prod/verification_group.py` | `73c35d2082a2e596eba432364282f3e7c35516c96bee36694abc74f57772358a` | — |
+| `omni_prod/verification_group.py` | `6a14a8eb49035abac27400f284073ea38e890005516ad262c854da11a2fd39b6` | — |
 | `tools/redteam_verification_boundaries.py` | `b7bf43a075963c3d626b1817f23fc3ad9a34d0f7195bc1b123e3ecfe3e45fbf1` | — |
 
 ## The 26 original cases
