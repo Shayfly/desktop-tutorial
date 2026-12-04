@@ -12,6 +12,9 @@ from pathlib import Path
 from .schema import direction, validate
 
 RUNTIME = (Path(__file__).with_name('runtime.js')).read_text(encoding='utf-8')
+# A kind with a layer file of its own (game plan G4a): the layer goes in a script BEFORE the runtime and registers itself in
+# window.__148aiKinds; the runtime hands it its host. Only the layer of the definition's own kind is in the page.
+LAYERS = {'rider': (Path(__file__).with_name('rider.js')).read_text(encoding='utf-8')}
 
 _CSS = """
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none;
@@ -59,5 +62,6 @@ def build_html(defn: dict) -> str:
         '<div id="touch" hidden></div>\n'
         '<div id="rotate" role="status" hidden></div>\n'
         f'<script id="game-def" type="application/json">{data}</script>\n'
-        f'<script>{RUNTIME}</script>\n</body>\n</html>\n'
+        + (f'<script>{LAYERS[defn["kind"]]}</script>\n' if defn['kind'] in LAYERS else '')
+        + f'<script>{RUNTIME}</script>\n</body>\n</html>\n'
     )

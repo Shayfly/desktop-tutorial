@@ -1,0 +1,201 @@
+{
+ "pr": "game-g4a-rider",
+ "sha256": [
+  "tests/test_game_rider.py",
+  "omni_prod/game_kit/rider.js",
+  "omni_prod/game_kit/rider.py",
+  "omni_prod/game_kit/probe.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the wheel spring is removed: the wheels keep only their damper",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "var fn = Math.max(0, P.k * pen - P.c * vn)",
+     "new": "var fn = Math.max(0, 0 * pen - P.c * vn)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderEngine"
+   ],
+   "expect_failed": [
+    "test_the_engine_places_the_collectibles_on_the_jump_arcs",
+    "test_the_pilot_wins_and_holding_gas_alone_does_not",
+    "test_the_wheel_springs_carry_the_rider"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an unknown ground piece is accepted by the schema (read as flat)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.py",
+     "old": "    if not isinstance(p, dict) or p.get('piece') not in PIECES:\n",
+     "new": "    if not isinstance(p, dict):  # NEGATIVE CONTROL\n"
+    },
+    {
+     "file": "omni_prod/game_kit/rider.py",
+     "old": "    keys, (lo, hi), hr = PIECES[p['piece']]\n",
+     "new": "    keys, (lo, hi), hr = PIECES.get(p['piece'], PIECES['flat'])  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderSchema"
+   ],
+   "expect_failed": [
+    "test_an_unknown_ground_piece_is_refused"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the engine builds an unknown ground piece instead of refusing it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "if (!PIECES[p.piece]) throw new Error",
+     "new": "if (false) throw new Error"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderEngine"
+   ],
+   "expect_failed": [
+    "test_the_engine_refuses_an_unknown_ground_piece"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a crash does not cost a life",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "      S.lives -= 1; S.crashes += 1;\n",
+     "new": "      S.crashes += 1;  // NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderEngine"
+   ],
+   "expect_failed": [
+    "test_every_crash_costs_one_life_and_the_last_one_ends_the_game",
+    "test_the_pilot_wins_and_holding_gas_alone_does_not"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a gap needs no landing ground after it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.py",
+     "old": "        if not after or after['piece'] != 'flat' or after['len'] < LANDING_TILES:\n",
+     "new": "        if not after:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderSchema"
+   ],
+   "expect_failed": [
+    "test_a_gap_without_a_run_up_or_a_landing_is_refused"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the collectibles are not placed by the engine (none at all)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "    var out = [], per = def.items.per_jump;\n",
+     "new": "    var out = [], per = 0;  // NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderEngine"
+   ],
+   "expect_failed": [
+    "test_the_engine_places_the_collectibles_on_the_jump_arcs"
+   ]
+  },
+  {
+   "id": "NCB1",
+   "what": "the physics step follows the real clock: the frame loop and fastForward drift apart",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "for (var i = 0; i < SUB && S.status === 'playing'; i++) sub(STEP / SUB, input);",
+     "new": "var dtc = (typeof document !== 'undefined' && document.hasFocus && performance.now() % 3 < 1) ? STEP * 1.01 : STEP; for (var i = 0; i < SUB && S.status === 'playing'; i++) sub(dtc / SUB, input);  // NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderPlays::test_the_frame_loop_and_fast_forward_play_the_same_run_as_node"
+   ],
+   "expect_failed": [
+    "test_the_frame_loop_and_fast_forward_play_the_same_run_as_node"
+   ]
+  },
+  {
+   "id": "NCB2",
+   "what": "the points text is not isolated: \"+300\" turns into \"300+\" in right-to-left text",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "function pointsText(n) { return '\\u2066+' + n + '\\u2069'; }",
+     "new": "function pointsText(n) { return '+' + n; }  // NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderPlays::test_points_stay_plus_then_number_inside_right_to_left_text"
+   ],
+   "expect_failed": [
+    "test_points_stay_plus_then_number_inside_right_to_left_text"
+   ]
+  },
+  {
+   "id": "NCB3",
+   "what": "the rider game is no longer played on the tablet",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "TABLET_KINDS = ('rider',)",
+     "new": "TABLET_KINDS = ()  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderPlays::test_the_probe_passes_on_the_computer_the_phone_and_the_tablet"
+   ],
+   "expect_failed": [
+    "test_the_probe_passes_on_the_computer_the_phone_and_the_tablet"
+   ]
+  },
+  {
+   "id": "NCB4",
+   "what": "the probe's rider player does nothing: the probe never sees the rider score",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "        kb.down('ArrowRight')\n        held = None\n        for _ in range(600):",
+     "new": "        return  # NEGATIVE CONTROL\n        kb.down('ArrowRight')\n        held = None\n        for _ in range(600):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderPlays::test_the_probe_passes_on_the_computer_the_phone_and_the_tablet"
+   ],
+   "expect_failed": [
+    "test_the_probe_passes_on_the_computer_the_phone_and_the_tablet"
+   ]
+  }
+ ]
+}
