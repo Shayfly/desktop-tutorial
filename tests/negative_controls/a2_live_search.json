@@ -1,0 +1,249 @@
+{
+ "pr": "a2-live-search",
+ "sha256": [
+  "tests/test_a2_live_search.py",
+  "tests/test_a2_live_search_pg.py",
+  "omni_prod/a2/search.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the run cap is removed: a run may spend past $0.50 (spec 3.1)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "RUN_CAP_USD = Decimal('0.50')",
+     "new": "RUN_CAP_USD = Decimal('1000')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_every_call_is_reserved_and_executing_before_it_is_sent_and_settled_after",
+    "test_the_run_cap_refuses_the_call_before_it_is_sent"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the month cap is removed: A2 live search may spend past $5 in a calendar month",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "MONTH_CAP_USD = Decimal('5')",
+     "new": "MONTH_CAP_USD = Decimal('5000')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_call_in_flight_counts_against_the_month_at_its_full_quote",
+    "test_every_call_is_reserved_and_executing_before_it_is_sent_and_settled_after",
+    "test_the_month_cap_counts_every_run_of_this_month_from_the_database"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the cap check is removed from the call: the ledger reserves with caps nothing reaches",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "caps=B.Caps(project_usd=RUN_CAP_USD, campaign_usd=MONTH_CAP_USD), lane=B.CAMPAIGN",
+     "new": "caps=B.Caps(project_usd=Decimal('1e9'), campaign_usd=Decimal('1e9')), lane=B.CAMPAIGN"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_call_in_flight_counts_against_the_month_at_its_full_quote",
+    "test_every_call_is_reserved_and_executing_before_it_is_sent_and_settled_after",
+    "test_the_month_cap_counts_every_run_of_this_month_from_the_database",
+    "test_the_run_cap_refuses_the_call_before_it_is_sent"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the monthly total ignores the current month's other spend: each run counts only its own scope",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "return f'a2-live-{now:%Y-%m}'",
+     "new": "return f'a2-live-{now:%Y-%m-%d%H%M%S%f}'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_call_in_flight_counts_against_the_month_at_its_full_quote",
+    "test_every_call_is_reserved_and_executing_before_it_is_sent_and_settled_after",
+    "test_last_months_spend_does_not_count_this_month",
+    "test_the_month_cap_counts_every_run_of_this_month_from_the_database",
+    "test_the_run_cap_refuses_the_call_before_it_is_sent"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the monthly total ignores the month boundary: last month's spend blocks this month",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "return f'a2-live-{now:%Y-%m}'",
+     "new": "return 'a2-live-all-time'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_call_in_flight_counts_against_the_month_at_its_full_quote",
+    "test_a_failed_call_keeps_its_quote_held",
+    "test_every_call_is_reserved_and_executing_before_it_is_sent_and_settled_after",
+    "test_last_months_spend_does_not_count_this_month",
+    "test_the_month_cap_counts_every_run_of_this_month_from_the_database",
+    "test_the_run_cap_refuses_the_call_before_it_is_sent"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the per-vertical cache is bypassed: every customer pays for the same research again",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "    hit = ledger.cached(key, now)\n",
+     "new": "    hit = None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_second_customer_in_the_same_vertical_costs_nothing",
+    "test_the_cache_lasts_thirty_days_and_no_longer"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the cache never expires: a vertical is never researched again",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "CACHE_DAYS = 30",
+     "new": "CACHE_DAYS = 3650  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_cache_lasts_thirty_days_and_no_longer"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an unknown model price is allowed (priced as the default model): a call with no source-backed price",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "row, fee = price_at(model, when), price_at(GROUNDING_PRICE, when)",
+     "new": "row, fee = price_at(model, when) or price_at(DEFAULT_MODEL, when), price_at(GROUNDING_PRICE, when)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_model_price_means_no_call"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "an unknown model price is allowed, on the real ledger: the call is reserved and sent",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "row, fee = price_at(model, when), price_at(GROUNDING_PRICE, when)",
+     "new": "row, fee = price_at(model, when) or price_at(DEFAULT_MODEL, when), price_at(GROUNDING_PRICE, when)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_model_price_means_no_call_and_no_reservation"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the call is sent before its reservation is committed as EXECUTING",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "        if not self.svc.mark_executing(claimed, lease_seconds=LEASE_SECONDS):\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_call_keeps_its_quote_held",
+    "test_a_run_that_did_not_answer_every_tier_is_not_reused",
+    "test_a_second_customer_in_the_same_vertical_costs_nothing",
+    "test_every_call_is_reserved_and_executing_before_it_is_sent_and_settled_after",
+    "test_last_months_spend_does_not_count_this_month",
+    "test_the_cache_lasts_thirty_days_and_no_longer",
+    "test_the_customers_words_are_never_sent_and_never_stored"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the outbox row of an A2 call is left undelivered: the relay may hand it to the intake worker and the deploy gate lists it as pending work",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "        self.svc.mark_enqueued(r.id)\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_every_call_is_reserved_and_executing_before_it_is_sent_and_settled_after"
+   ]
+  }
+ ]
+}
