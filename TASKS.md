@@ -2,6 +2,7 @@
 
 | ID | Owner | Status | Evidence |
 |---|---|---|---|
+| G4A-RIDER (game plan G4a, inbox/010 order 2) | Claude Code | Implemented, verified locally (node + Chromium, controls 6/6 and 4/4); draft PR, CI on the exact SHA pending; builder wiring is G4b | `claude/game-g4a-rider`; `tests/test_game_rider.py`; `tests/negative_controls/game_rider.json` |
 | TURN-ON-UPGRADES / #631 follow-up | `owner_vision_implementation` and Codex | Owner full-page review fixed in the candidate. HOLD for exact-head CI, authorized release and the budgeted owner build | [#631](https://github.com/Shayfly/desktop-tutorial/issues/631) · integrated code `041ff91f28b32de87c1efd0c67829058679bcb9b` · `tests/negative_controls/owner_visual_review.json` 10/10 · 147 focused tests after integration · STATUS.md 2026-12-02 |
 | TURN-ON-UPGRADES (site pages on request, prompt cache, owner stage routing, logo spend log, credit alert) | Claude Code | Implemented, verified locally; flags default on in write-env.sh; no live build yet; PR HOLD, not merged | `claude/turn-on-upgrades`; tests `tests/test_turn_on_upgrades.py`, `tests/test_logo_spend_log.py`, `tests/test_credit_alert.py`, `tests/test_site_pages_route.py`; controls `turn_on_upgrades.json` |
 | IMAGE-429-RETRY | Claude Code | Implemented, verified locally (16 tests, controls 10/10, non-browser suite compared); PR and CI on the exact SHA pending | `claude/replicate-rate-limit`; `tests/test_image_rate_limit.py`; controls `tests/negative_controls/replicate_rate_limit.json`; STATUS.md 2026-12-02 |

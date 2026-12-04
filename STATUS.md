@@ -1,3 +1,10 @@
+# 2026-12-04 — Game plan G4a: the `rider` game kind (Claude Code; branch `claude/game-g4a-rider`, built on main `7e66df5`)
+
+- **Order:** inbox/010 order 2 (designer-level games), game plan step G4a. An original 2D trick-riding kind: a rider on two spring wheels crosses ground built from a closed list (flat, hill, slope, ramp, bumps, gap), jumps, flips, lands, crashes and respawns at a checkpoint.
+- **Implemented and verified locally:** `omni_prod/game_kit/rider.js` (engine + page layer, events `{type, step, data}`, its own effects RNG), `omni_prod/game_kit/rider.py` (schema `148ai.game/3`), `samples/rider.json`, the runtime's layer hook, the assembler's layer script, the probe's rider player and its 1024x600 tablet pass (rider only). Collectibles are placed by the engine on the arcs a pilot really flies. "+300" stays "+300" under RTL (a left-to-right isolate).
+- **Evidence:** `tests/test_game_rider.py` 20 passed (Chromium); trace hash 4193060556 over 937 steps is the same in node, in the real frame loop (813 frames) and in fastForward; holding gas alone loses the sample (3 crashes at the first gap, lives 2,1,0), the pilot wins in 14.9 s; controls `game_rider.json` 6/6 (v24-ci) + 4/4 (browser).
+- **Not done:** the builder does not write rider definitions yet (G4b; `builder.py` untouched, PR #646 changes it); the tablet pass covers the rider kind only; one probe run on a loaded machine (load 48 on 4 cores) measured 26 fps on the computer pass.
+
 # 2026-12-02 — Owner full-page design review (#631; Codex candidate)
 
 - [#631](https://github.com/Shayfly/desktop-tutorial/issues/631) reproduced `NOT_RUN` when the owner plan chose Opus for screenshots and the vision evidence gate refused it. The candidate selects Sonnet 5.5 for owner image review and Opus for owner text review. Other accounts follow normal routing. The existing authorization, vision evidence and write-ahead controls govern both cases.
