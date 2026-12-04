@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/rehearsal.py",
+ "deleted_sha256": "3982b215caf444837815f71cfa7d9169e50b070051efd30cba21b3aadc8023ee",
+ "reason": "PR-A1: the trace-line extras tuple gains plan_edit_refused; the line is replaced whole with its addition. Nothing is removed.",
+ "pr": "repair-plan-restored",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the repair loop no longer stops a build as 'no progress' without telling the repairer that its acceptance-plan edit was refused (9 production builds 2026-11-08..17); the refusal is named, the repairer gets one informed round, the loop trace reaches the build evidence, 4 negative controls prove each part, and the deleted line is rewritten in place with one key added."
+}
