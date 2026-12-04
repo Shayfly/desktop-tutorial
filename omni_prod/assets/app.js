@@ -1226,7 +1226,7 @@ const PROFILE_WORDS = {
 };
 // merged into the word tables without an `Object.assign(T.<lang>, {` of its own: tests read the last such table as the one that wins
 for (const [lang, words] of Object.entries(PROFILE_WORDS)) Object.assign(T[lang], words);
-const normName = v => String(v || '').split(/\s+/).filter(Boolean).join(' ');
+const normName = v => String(v || '').normalize('NFC').split(/\s+/).filter(Boolean).join(' ');
 const PROFILE_ASKED = id => `148ai_profile_asked_${id}`;
 function profileAsked() {
   try { return Boolean(S.me && localStorage.getItem(PROFILE_ASKED(S.me.id))); } catch { return false; }

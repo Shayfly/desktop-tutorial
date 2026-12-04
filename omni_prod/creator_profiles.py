@@ -25,6 +25,8 @@ from datetime import datetime, timezone
 LANGS = ('he', 'en', 'ar')
 DISPLAY_NAME_MAX = 80
 BUSINESS_NAME_MAX = 120
+_JOINERS_MAX = 8
+_BLANKS = frozenset('\u3164\u2800\u115f\u1160\uffa0')     # letters/symbols that draw nothing: Hangul fillers, Braille blank
 _JOINERS = ('\u200c', '\u200d')          # ZWNJ, ZWJ: the only invisible format characters a name may hold
 
 
@@ -74,13 +76,21 @@ def _text(field: str, value, *, maximum: int) -> str:
     bad = next((c for c in text if unicodedata.category(c) in ('Cc', 'Cs', 'Co')), None)
     if bad is not None:
         raise ProfileError(field, 'contains a control character')
-    # Invisible format characters (category Cf: zero-width space, bidi overrides, BOM, word joiner, LRM/RLM...) are refused,
-    # except ZWNJ and ZWJ, which real names need (Persian/Arabic-script words, emoji sequences). So a name made only of
-    # invisible characters, or one that reorders the text around it, cannot be stored; and the exception is not a loophole:
-    # a name needs at least one character that is not a format character.
+    # Invisible characters. (1) Format characters (category Cf: zero-width space, bidi overrides and isolates, BOM, word
+    # joiner, soft hyphen, ALM, LRM/RLM, tag characters...) are refused, except ZWNJ and ZWJ, which real names need
+    # (Persian/Arabic-script words, emoji sequences); the two are capped (not adjacent, at most _JOINERS_MAX in all).
+    # (2) The text must hold at least one character that draws something: a letter, number, symbol or punctuation
+    # (categories L*, N*, S*, P*), not one of the blank-looking letters/symbols below. So a name made of format
+    # characters, combining marks or variation selectors alone, or of Hangul fillers or Braille blanks, cannot be stored.
+    # Known limit (decided with the review of #665): the England/Scotland/Wales flags are tag sequences and are refused.
     hidden = next((c for c in text if unicodedata.category(c) == 'Cf' and c not in _JOINERS), None)
-    if hidden is not None or all(unicodedata.category(c) == 'Cf' for c in text):
+    if hidden is not None:
         raise ProfileError(field, 'contains an invisible formatting character')
+    if sum(c in _JOINERS for c in text) > _JOINERS_MAX or any(a in _JOINERS and b in _JOINERS for a, b in zip(text, text[1:])):
+        raise ProfileError(field, 'contains too many joiner characters')
+    if not any(unicodedata.category(c)[0] in 'LNSP' and c not in _BLANKS for c in text):
+        raise ProfileError(field, 'contains an invisible formatting character' if all(unicodedata.category(c) == 'Cf' for c in text)
+                           else 'must contain a visible letter, number, symbol or punctuation mark')
     return text
 
 

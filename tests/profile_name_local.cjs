@@ -35,6 +35,12 @@ const scriptMutations = {
   later_forgotten: ["try { localStorage.setItem(PROFILE_ASKED(S.me.id), '1'); } catch { /* asked again next time: harmless */ }", ''],
   // the client counts UTF-16 units, so 80 emoji (160 units) are refused although the server accepts 80 characters
   name_counted_in_units: ["if (name && [...name].length <= 80)", 'if (name && name.length <= 80)'],
+  // the settings form and the prompt count UTF-16 units for the name (saveProfile), so 80 emoji are refused
+  save_name_units: ["if (!name || [...name].length > 80) { msg.textContent", 'if (!name || name.length > 80) { msg.textContent'],
+  // ... and for the business name
+  save_business_units: ["if (business !== null && [...business].length > 120)", 'if (business !== null && business.length > 120)'],
+  // a decomposed name (NFD) is not normalised, so 80 letters typed as base + accent count 160, where the server counts 80
+  name_not_normalised: ["String(v || '').normalize('NFC').split(", "String(v || '').split("],
   // the name is put into the page as markup
   name_as_html: ["$('profileName').value = S.me.display_name || '';", "$('profileName').value = S.me.display_name || ''; document.body.insertAdjacentHTML('beforeend', `<i id=\"nameEcho\">${S.me.display_name || ''}</i>`);"],
 };
@@ -135,6 +141,8 @@ function runMutations() {
       });
       assert.equal(answers.eighty, '\u{1F600}'.repeat(80), '80 characters made of 160 UTF-16 units are accepted, as the server accepts them');
       assert.equal(answers.eightyOne, '', '81 characters are refused');
+      const nfd = await page.evaluate(() => { $('firstName').value = 'e\u0301'.repeat(80); return registerName(); });
+      assert.equal(nfd, '\u00e9'.repeat(80), '80 letters typed decomposed (NFD) are 80 characters, as the server counts them after NFC');
       await page.context().close();
       console.log('PASS the 80-character limit counts characters, not UTF-16 units');
     }
@@ -215,6 +223,26 @@ function runMutations() {
       assert.equal((await meFields(page)).b, null, 'an empty business field clears it (sent as null)');
       await page.context().close();
       console.log('PASS settings edit name, language and business');
+    }
+    // 4b: the settings form and the prompt share saveProfile: 80 characters of name and 120 of business are accepted, one more is refused
+    {
+      const page = await nameless(browser);
+      const run = (name, business) => page.evaluate(async ([n, b]) => {
+        const msg = document.createElement('div');
+        const ok = await saveProfile({ display_name: n, preferred_lang: null, business_name: b }, msg);
+        return { ok, text: msg.textContent };
+      }, [name, business]);
+      const e = '\u{1F600}';
+      assert.equal((await run(e.repeat(80), e.repeat(120))).ok, true, '80 emoji of name and 120 emoji of business are accepted');
+      assert.deepEqual(await meFields(page), { n: e.repeat(80), l: null, b: e.repeat(120) }, 'and stored as sent');
+      const longName = await run(e.repeat(81), null);
+      assert.equal(longName.ok, false, 'an 81st character of the name is refused');
+      assert.match(longName.text, /80/, 'and the limit is said');
+      const longBusiness = await run('Maya', e.repeat(121));
+      assert.equal(longBusiness.ok, false, 'a 121st character of the business is refused');
+      assert.match(longBusiness.text, /120/);
+      await page.context().close();
+      console.log('PASS the settings and prompt limits count characters (80 name, 120 business)');
     }
     // 5: markup is text
     {

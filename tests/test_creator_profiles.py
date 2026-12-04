@@ -54,12 +54,71 @@ def test_a_bad_display_name_is_refused_by_name(value):
 
 def test_invisible_format_characters_are_refused_in_both_text_fields():
     # zero-width space (alone, twice, inside), right-to-left override (alone, inside), BOM, word joiner, LRM, only joiners
-    for value in ('\u200b', '\u200b\u200b', '\u202e', '\ufeff', '\u2060', '\u200e', '\u200d', '\u200c\u200d', 'No\u202ea', 'a\u200bb'):
+    for value in ('\u200b', '\u200b\u200b', '\u202e', '\ufeff', '\u2060', '\u200e', '\u200d', 'No\u202ea', 'a\u200bb'):
         for field in ('display_name', 'business_name'):
             kwargs = {'display_name': 'Noa', 'preferred_lang': None, 'business_name': None} | {field: value}
             with pytest.raises(cp.ProfileError) as e:
                 cp.validate(**kwargs)
             assert e.value.field == field and 'invisible' in str(e.value), (field, value)
+
+
+def _refused(value, *, field='display_name'):
+    kwargs = {'display_name': 'Noa', 'preferred_lang': None, 'business_name': None} | {field: value}
+    with pytest.raises(cp.ProfileError) as e:
+        cp.validate(**kwargs)
+    assert e.value.field == field
+    return str(e.value)
+
+
+def test_the_whole_format_category_is_refused_not_a_list_of_tested_characters():
+    import sys
+    import unicodedata
+    # the explicit cases a review named: isolates, embeddings/overrides, a tag character, ALM, soft hyphen
+    named = [chr(c) for c in (*range(0x2066, 0x206a), *range(0x202a, 0x202e), 0xE0041, 0x061C, 0x00AD)]
+    for ch in named:
+        for field in ('display_name', 'business_name'):
+            _refused('Noa' + ch + 'x', field=field)
+            _refused(ch, field=field)
+    # and every other Cf character of this Python's Unicode tables, except the two joiners
+    cf = [chr(c) for c in range(sys.maxunicode + 1) if unicodedata.category(chr(c)) == 'Cf' and chr(c) not in '\u200c\u200d']
+    assert len(cf) > 100
+    assert [ch for ch in cf if not _is_refused('Noa' + ch)] == []
+
+
+def _is_refused(value):
+    try:
+        cp.validate(display_name=value, preferred_lang=None, business_name=None)
+    except cp.ProfileError:
+        return True
+    return False
+
+
+def test_a_text_with_nothing_visible_is_refused_in_both_fields():
+    blanks = ['\u3164', '\u2800', '\u115f', '\u1160', '\uffa0', '\u034f', '\u0301', '\ufe0f', '\u200d\u3164', '\u3164\u2800',
+              '\u0301\ufe0f']          # Hangul filler, Braille blank, fillers, CGJ, a lone combining mark, VS16, mixes
+    for value in blanks:
+        for field in ('display_name', 'business_name'):
+            _refused(value, field=field)
+    # a visible character anywhere is enough: a name with a combining mark on a letter, or a blank beside a letter
+    for ok in ('e\u0301', 'Noa\u3164', '\u2800x', '\u05e0\u05d5\u05e2\u05d4', '\u062f\u0627\u0646\u0627', '\u2764\ufe0f', '7', '!'):
+        import unicodedata
+        assert cp.validate(display_name=ok, preferred_lang=None, business_name=ok)[0] == unicodedata.normalize('NFC', ok)
+
+
+def test_joiners_are_capped_and_never_adjacent():
+    _refused('a\u200c\u200cb')                   # two in a row
+    _refused('a\u200d\u200cb')
+    _refused('\u200d'.join('abcdefghij'))          # nine joiners in all
+    _refused('\u200c'.join('abcdefghij'), field='business_name')
+    eight = '\u200d'.join('abcdefghi')             # eight, none adjacent
+    assert cp.validate(display_name=eight, preferred_lang=None, business_name=None)[0] == eight
+
+
+def test_a_decomposed_name_counts_as_its_composed_length():
+    import unicodedata
+    nfd = unicodedata.normalize('NFD', '\u00e9' * 80)
+    assert len(nfd) == 160
+    assert cp.validate(display_name=nfd, preferred_lang=None, business_name=None)[0] == '\u00e9' * 80
 
 
 def test_joiners_stay_inside_real_names():

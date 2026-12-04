@@ -474,24 +474,25 @@
   },
   {
    "id": "NC25",
-   "what": "a name made only of invisible format characters (U+200B) or with a bidi override is stored",
+   "what": "an invisible format character (U+200B, a bidi override, a tag character...) is stored",
    "mutations": [
     {
      "file": "omni_prod/creator_profiles.py",
-     "old": "    if hidden is not None or all(unicodedata.category(c) == 'Cf' for c in text):",
-     "new": "    if False:"
+     "old": "    if hidden is not None:\n        raise",
+     "new": "    if False:\n        raise"
     }
    ],
    "targets": [
     "tests/test_creator_profiles.py"
    ],
    "expect_failed": [
-    "test_invisible_format_characters_are_refused_in_both_text_fields"
+    "test_invisible_format_characters_are_refused_in_both_text_fields",
+    "test_the_whole_format_category_is_refused_not_a_list_of_tested_characters"
    ]
   },
   {
    "id": "NC26",
-   "what": "every Cf character is refused, so a Persian word with ZWNJ or an emoji family is rejected",
+   "what": "every Cf character is refused, so a Persian word with ZWNJ or an emoji family is rejected (and the joiner cap is lost with it)",
    "mutations": [
     {
      "file": "omni_prod/creator_profiles.py",
@@ -503,7 +504,77 @@
     "tests/test_creator_profiles.py"
    ],
    "expect_failed": [
+    "test_joiners_are_capped_and_never_adjacent",
     "test_joiners_stay_inside_real_names"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the format-character rule is a blocklist of a few tested characters instead of the whole Cf category",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "unicodedata.category(c) == 'Cf' and c not in _JOINERS), None)",
+     "new": "c in '\\u200b\\u202e\\ufeff\\u2060\\u200e'), None)"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_format_category_is_refused_not_a_list_of_tested_characters"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a name with no visible letter, number, symbol or punctuation mark (a lone combining mark, VS16, CGJ) is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "    if not any(unicodedata.category(c)[0] in 'LNSP' and c not in _BLANKS for c in text):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_text_with_nothing_visible_is_refused_in_both_fields",
+    "test_invisible_format_characters_are_refused_in_both_text_fields"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "Hangul fillers and Braille blanks count as a visible character",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "and c not in _BLANKS for c in text",
+     "new": "for c in text"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_text_with_nothing_visible_is_refused_in_both_fields"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "ZWNJ/ZWJ are not capped, so a name can be made of a hundred joiners between letters",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "    if sum(c in _JOINERS for c in text) > _JOINERS_MAX or any(a in _JOINERS and b in _JOINERS for a, b in zip(text, text[1:])):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_joiners_are_capped_and_never_adjacent"
    ]
   }
  ]
