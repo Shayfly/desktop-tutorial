@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_turn_on_upgrades.py",
+ "deleted_sha256": "e7b2800aa56f2e78cc5e21812bafc6020abb2c84334aae85daa76c7d3fca78d0",
+ "reason": "Modified lines of the review fixes of #645 (B1 S3 N1 N2): each removed line is replaced by its changed form (a new argument, a new condition or window, a control's new text); nothing is dropped",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the nightly self-test follow its quote on the worker, streams the long Opus/Fable answers instead of timing them out, counts a failure in the month it was reserved, and stops the money guard from false alarms"
+}
