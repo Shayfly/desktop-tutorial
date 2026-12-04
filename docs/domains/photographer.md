@@ -426,3 +426,56 @@ Risk seen in reference 7: a full-screen interactive experience before any conten
 8. Three candidate sites failed to load and were replaced (section 9).
 9. The brief asked for references dated 2026-11-21. The fetches ran on 2026-11-22, and that is the date recorded.
 10. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with a signature photo | must | The work is the pitch. |
+| 2 | Portfolio by genre | must | Weddings, portraits, products. |
+| 3 | About | must | Style and person. |
+| 4 | Packages and prices | must | Or the decision not to show. |
+| 5 | Booking and availability | must | Date enquiry. |
+| 6 | Testimonials | premium | Trust. |
+| 7 | Blog or full galleries | premium | Search traffic. |
+| 8 | Client gallery login | premium | Delivery; needs accounts. |
+
+### Objects
+
+#### gallery
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Gallery. |
+| genre | text | yes | Type. |
+| photos | list | yes | Own images only. |
+
+#### package
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Package. |
+| price | money | no | Or by request. |
+| includes | list | yes | Hours, images. |
+
+#### enquiry
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| date | date | yes | Event date. |
+| event_type | text | yes | Type. |
+| contact | phone | yes | Contact. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which genres do you shoot? | gallery.genre | author |
+| 2 | Which photos are your best? | gallery.photos | author |
+| 3 | Do you want prices on the site? | package.price | author |
+| 4 | How far ahead do customers book? | enquiry.date | author |
+| 5 | Do you deliver through an online gallery? | section:Client gallery login | author |

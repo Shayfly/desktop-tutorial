@@ -459,3 +459,64 @@ Risk seen in references 1 and 8: when the hotel is presented as a destination, t
 8. None of the references' home pages showed cancellation terms in the extraction; where they place them was not observed.
 9. Four candidate sites did not load and were not replaced by other small-guesthouse sites.
 10. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the booking action | must | Check availability. |
+| 2 | Rooms and prices | must | Each room with photos and rates. |
+| 3 | Location and getting there | must | Distance to the sights. |
+| 4 | Amenities | must | Pool, breakfast, parking. |
+| 5 | Booking or enquiry | must | Which the host supports. |
+| 6 | Policies | must | Check-in, cancellation, kashrut, pets. |
+| 7 | Accessibility | must | Rooms and paths. |
+| 8 | Reviews | premium | Trust. |
+| 9 | Nearby attractions | premium | Reasons to stay. |
+
+### Objects
+
+#### room
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Room. |
+| capacity | number | yes | Guests. |
+| price_per_night | money | no | From. |
+| amenities | list | no | Features. |
+| photos | list | yes | Own photos. |
+
+#### policy
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| check_in | text | yes | Times. |
+| cancellation | longtext | yes | Terms. |
+| kashrut | text | no | If relevant. |
+| pets | bool | no | Allowed. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What rooms do you have, and what are the rates? | room.price_per_night | author |
+| 2 | How do guests book: a system, a call, WhatsApp? | section:Booking or enquiry | author |
+| 3 | What are the check-in and cancellation terms? | policy.cancellation | author |
+| 4 | Is breakfast included, and is it kosher? | policy.kashrut | author |
+| 5 | Is the property accessible? | section:Accessibility | author |
+| 6 | Are pets allowed? | policy.pets | author |

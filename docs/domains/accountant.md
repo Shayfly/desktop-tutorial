@@ -417,3 +417,62 @@ Risk seen in references 7 and 8: a navigation with dozens of services and guides
 8. The savings figure on reference 2 and the review and award claims on reference 7 are the sites' own claims, not checked.
 9. The claim that most practices already use software with a client portal is the author's belief, supported only by the login links seen on three references.
 10. No references in Hebrew, Arabic or any non-Latin script.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the first-step action | must | A free first call or a form. |
+| 2 | Services through the year | must | People recognise what they need when they read it. |
+| 3 | Who we serve | must | A visitor must see themselves in the first line. |
+| 4 | Credentials | must | Licence and professional body; a wrong title can be an offence. |
+| 5 | Fees or the decision not to show them | must | Hiding is allowed; inventing is not. |
+| 6 | How we work | must | The first conversation and what follows. |
+| 7 | Contact and office | must | Where, and how to reach. |
+| 8 | Resources and deadlines | premium | Tax calendar and guides bring return visits. |
+| 9 | Client portal link | premium | Only if the firm already has one. |
+
+### Objects
+
+#### service
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Service name. |
+| description | longtext | yes | In plain words. |
+| audience | text | no | Employees, self-employed, companies. |
+| price | money | no | Or a package. |
+
+#### credential
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | The licensed title. |
+| body | text | yes | The issuing body. |
+| number | text | no | Own licence number. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Are you an accountant, a tax adviser or a bookkeeper, and what is your licence? | credential.title | author |
+| 2 | Whom do you serve? | section:Who we serve | author |
+| 3 | What do you do for a client through the year? | service.description | author |
+| 4 | Do you want prices or packages on the site? | service.price | author |
+| 5 | Is the first conversation free, and how long is it? | section:How we work | author |
+| 6 | Where is your office, and do you meet remotely? | branch.address | author |

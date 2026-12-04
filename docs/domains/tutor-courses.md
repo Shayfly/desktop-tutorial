@@ -425,3 +425,50 @@ Image-to-text ratio: **estimate**, from structure only (no image references retu
 7. External calendar and account links in the references were not followed.
 8. Sub-pages (course pages, fees pages, policies) were not fetched; observations are of home pages only.
 9. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the enrol action | must | Enrol or a trial. |
+| 2 | Subjects and levels | must | What is taught. |
+| 3 | The tutor | must | Qualifications. |
+| 4 | Prices and packages | must | Or the decision not to show. |
+| 5 | Schedule and format | must | Online or in person. |
+| 6 | Trial lesson | premium | Low risk. |
+| 7 | Results and testimonials | premium | Consent needed. |
+| 8 | Resources | premium | Search traffic. |
+
+### Objects
+
+#### course
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Course. |
+| level | text | no | Level. |
+| format | enum:online/in_person/both | yes | How. |
+| price | money | no | Price. |
+| schedule | text | no | When. |
+
+#### tutor
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name. |
+| qualification | text | no | Own qualification. |
+| photo | image | no | Own photo. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which subjects and levels do you teach? | course.level | author |
+| 2 | Online, in person or both? | course.format | author |
+| 3 | What are the prices? | course.price | author |
+| 4 | Do you offer a trial lesson? | section:Trial lesson | author |
+| 5 | What are your qualifications? | tutor.qualification | author |
