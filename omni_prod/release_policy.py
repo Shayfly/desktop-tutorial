@@ -306,6 +306,15 @@ def build_report(*, build_id: str, artifact_sha256: str, result, evidence: dict,
 
     add(Check('rights', 'rights_clear', PASS if rights.publish_allowed else FAIL, True, 'platform:rights_ip', True,
               'medium'))
+    if is_game:
+        r.product_family = 'game'      # the behaviour evidence's source says it (review of #646, N3)
+    # A failed chain is never READY (review of #646, B1). A stage's own "could not run" id (VISUAL_UNVERIFIED, REVIEW_EXCEPTION,
+    # BEHAVIOR_UNVERIFIED, a game's probe id...) belongs to that stage and leaves the tests row honest; but its row may be advisory
+    # (visual, review), so nothing above would block. The chain's own verdict is then a required row of its own.
+    if not chain_passed and not r.blocking:
+        named = ', '.join(sorted(failing_ids)) or f'status {getattr(result, "status", "?")}'
+        add(Check('release', 'verification_chain_passed', FAIL, True, 'platform:release_policy', True, 'critical',
+                  f'the verification chain did not pass: {named}'[:300]))
     return r
 
 
