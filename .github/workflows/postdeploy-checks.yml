@@ -139,7 +139,7 @@ jobs:
           set -uo pipefail
           # The drill runs the code of the IMAGE ($IMG, the running worker's), not of this checkout. A gate that is merged but
           # not deployed protects nothing. The image's own file is read (/app is the Dockerfile's WORKDIR and COPY target): the
-          # revision label is NOT proof of the code (deploy-worker.yml checks out deploy_ref, write-env.sh labels GITHUB_SHA,
+          # revision label is NOT proof of the code (deploy-worker.yml checks out deploy_ref, the env-writer script labels GITHUB_SHA,
           # so a manual dispatch can label one commit and build another), so it is only logged. Fail closed: the version must be
           # exactly one line holding a single integer of at least CRASH_GATE_MIN_VERSION. Refused before crash-create, so no QA
           # money is spent on a drill that would run the old, weaker guard.
