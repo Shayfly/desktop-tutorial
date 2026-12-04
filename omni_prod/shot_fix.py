@@ -137,20 +137,21 @@ def apply_credits(credits: int, mode: str) -> int:
     return 0
 
 
-def apply_measured(spent, data_missing, basis: str, mode: str, credits_reserved: int = 0) -> dict:
-    """The billing fields of an APPLIED fix's evidence, the same names as the image-read line (`measured`): what the customer was
-    charged and what the apply build cost the provider, from the build's own spend ledger. What the customer was charged is the
-    reservation's own `credits_reserved`, never a literal: 0 credits is `customer_charged_usd` '0' and billing `measure_only`;
+def apply_measured(mode: str, credits_reserved: int = 0) -> dict:
+    """The CUSTOMER-side billing fields of an APPLIED fix's evidence: what the customer was charged. What the apply build cost the
+    provider is NOT written here: the change's `measurement` block (worker_tasks.change_measurement, written on every change by the
+    same worker) is the one record of cost, with `provider_cost_usd`, `cost_basis` ('measured' or 'estimated') and its detail. A
+    second copy of those names at the top level of the same evidence had a different meaning (the authorized spend ledger, marked
+    measured whatever the gaps), so there is none (merge of #591 into main 42ed306, 2026-11-29). What the customer was charged is
+    the reservation's own `credits_reserved`, never a literal: 0 credits is `customer_charged_usd` '0' and billing `measure_only`;
     a reservation that holds credits (one made before the apply became free) is charged, so its billing word is 'settled', its
-    `customer_charged_usd` is None (the credits have no dollar value here) and the credits are named. `cost_measured` is True only
-    when the build named no gap in its cost data (worker_tasks.cost_data_missing)."""
+    `customer_charged_usd` is None (the credits have no dollar value here) and the credits are named."""
     if mode != 'measure_only':
         raise ValueError(f'no billing mode {mode!r}; the modes are {BILLING_MODES}')
     if isinstance(credits_reserved, bool) or not isinstance(credits_reserved, int) or credits_reserved < 0:
         raise ValueError(f'credits_reserved must be a whole number of credits, not {credits_reserved!r}')
     free = credits_reserved == 0
-    return {'billing': mode if free else 'settled', 'cost_basis': basis, 'cost_measured': not data_missing,
-            'provider_cost_usd': str(spent), 'customer_charged_credits': credits_reserved,
+    return {'billing': mode if free else 'settled', 'customer_charged_credits': credits_reserved,
             'customer_charged_usd': '0' if free else None}
 
 

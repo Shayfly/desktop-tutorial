@@ -48,6 +48,92 @@ class RouteEvent:
     call_id: str = ''      # the logical call this event belongs to (same id as its AttemptRecords)
 
 
+class _ContinuationLedger:
+    """Authorizes and records ONE continuation request of a cut answer, as its own attempt (owner order 2026-11-29: no
+    output limit stops an agent, and every cost is measured). It is the same bookkeeping as RoutedModelGateway._attempt:
+    the dollar budget and the call limit are asked first (a refusal ends the continuation loop; no cap is raised), the
+    attempt is written ahead and flushed, and the usage the provider reports prices it (catalog price x tokens)."""
+
+    def __init__(self, router, gateway, route, method, kwargs, reason, *, task, option, rank, candidate_set, call_id):
+        self.router, self.gateway, self.route = router, gateway, route
+        self.method, self.kwargs, self.reason = method, kwargs, reason
+        self.task, self.option, self.rank, self.candidate_set, self.call_id = task, option, rank, candidate_set, call_id
+
+    def _estimate(self, system, user, so_far, max_tokens, images) -> Decimal:
+        from .output_continuation import CONTINUE_USER
+        if self.option is None:                       # a configured route has no catalog price: its own worst case
+            return self.route.max_estimated_cost_usd
+        size = sum(len((t or '').encode('utf-8')) for t in (system, user, so_far, CONTINUE_USER))
+        return estimated_cost(self.option, input_tokens=size + 64 + 3000 * len(images or ()),
+                              output_tokens=int(max_tokens))
+
+    def begin(self, n, *, system, user, so_far, max_tokens, images):
+        from .model_policy import ModelPolicyViolation
+        from .output_continuation import ContinuationRefused
+        router, route = self.router, self.route
+        if router.before_call is not None:
+            try:
+                router.before_call(self.task)        # the build's stop button reaches a continuation too
+            except Exception as stop:
+                # Review of #639 (F1): a stop or deadline here (BuildCancelled / BuildDeadline) was wrapped by _attempt
+                # into ModelGatewayError and the route loop escalated to the next model -- a fresh paid call after the
+                # owner pressed stop. The hook's own exception is marked so _attempt and _route re-raise it unchanged.
+                router._stop_signal = stop
+                raise
+        estimate = self._estimate(system, user, so_far, max_tokens, images)
+        paid = ProviderRoute(route.endpoint, estimate)
+        try:
+            authorize_model_call(endpoint=route.endpoint, policy=router.policy, state=router.state,
+                                 estimated_cost_usd=estimate, continuation=True)
+        except ModelPolicyViolation as refusal:
+            raise ContinuationRefused(str(refusal)) from refusal
+        record = AttemptRecord(
+            task_type=self.task or 'general', attempt_seq=router.recorder.next_seq(), kind='provider_call',
+            outcome='unknown', provider=route.endpoint.name, model=route.endpoint.model,
+            policy_version=router.policy_version, routing_policy_version=router.routing_policy_version,
+            prompt_version=content_version('prompt', system),
+            price_catalog_version=router.price_catalog_version if self.option is not None else None,
+            selection_reason=f'{self.reason}; continuation #{n} of an answer cut at the output limit',
+            selected_candidate=route.endpoint.name, candidate_set=self.candidate_set, fallback_rank=self.rank,
+            authorized_cost_usd=estimate, call_id=self.call_id)
+        router.recorder.add(record)
+        if router.on_attempt_start is not None:
+            try:
+                router.on_attempt_start()
+            except Exception as exc:
+                if route.endpoint.external:
+                    router.state.external_calls -= 1
+                    router.state.continuation_calls -= 1
+                    router.state.external_spend_usd -= estimate
+                record.outcome = 'error'
+                record.metered_cost_usd = Decimal('0')
+                record.failure_reason = 'attempt ledger unavailable before a continuation request'
+                raise ContinuationRefused(record.failure_reason) from exc    # no paid call without its evidence
+        return record, paid, max_tokens
+
+    def end(self, ticket, usage, reason, elapsed_s, exc) -> None:
+        router, gateway = self.router, self.gateway
+        record, paid, max_tokens = ticket
+        elapsed = int(elapsed_s * 1000)
+        router.usage.record(usage)
+        router._fill(record, gateway, usage, self.option, elapsed)
+        router._settle(paid, record)
+        maximum = next((int(m.max_output_tokens) for m in router.ranked
+                        if getattr(getattr(m, 'endpoint', None), 'name', None) == paid.endpoint.name), None)
+        router.attempt_output[record.attempt_seq] = {'finish_reason': reason, 'max_tokens_sent': max_tokens,
+                                                     'model_maximum': maximum, 'continuations': 0}
+        if exc is None:
+            record.outcome = 'ok'
+        else:
+            if usage is None and isinstance(exc, ModelHTTPError):
+                router._release_rejected(paid, record)
+            record.outcome = 'error' if usage is not None else router._outcome_of(exc)
+            record.failure_reason = f'{type(exc).__name__}: {exc}'[:500]
+        router._record(RouteEvent(paid.endpoint.name, paid.endpoint.external, exc is None, elapsed,
+                                  '' if exc is None else str(exc)[:300], request_id=getattr(usage, 'request_id', None),
+                                  call_id=self.call_id, **router._decision(paid, self.method, record.selection_reason)))
+
+
 class RoutedModelGateway:
     """OpenAI-compatible model gateway: local primary and/or priced catalog routes.
 
@@ -290,7 +376,7 @@ class RoutedModelGateway:
         seen = self.__dict__.setdefault('near_bounds', [])
         named = {item['bound'] for item in seen}
         for name, used, limit in (
-                ('external_calls', Decimal(self.state.external_calls), Decimal(self.policy.max_external_calls_per_build)),
+                ('external_calls', Decimal(self.state.external_calls - self.state.continuation_calls), Decimal(self.policy.max_external_calls_per_build)),
                 ('external_authorized_usd', Decimal(str(self.state.external_spend_usd)),
                  Decimal(str(self.policy.external_budget_usd)))):
             wanted = used + Decimal(str((refused or {}).get('requested') or 0)) \
@@ -383,6 +469,11 @@ class RoutedModelGateway:
             if 'cache_breaks' in kwargs and not getattr(gateway, 'accepts_cache_breaks', False):
                 # a provider gateway without prompt-cache breakpoints sees no new keyword; the prompt is the same text
                 kwargs = {k: v for k, v in kwargs.items() if k != 'cache_breaks'}
+            if hasattr(gateway, 'continuation_ledger'):
+                # a cut answer is continued by the client; each continuation is authorized and written here
+                gateway.continuation_ledger = _ContinuationLedger(
+                    self, gateway, route, method, kwargs, reason, task=task, option=option, rank=rank,
+                    candidate_set=candidate_set, call_id=call_id)
             value = getattr(gateway, method)(**kwargs)
         except Exception as exc:
             elapsed = int((time.monotonic() - started) * 1000)
@@ -415,6 +506,8 @@ class RoutedModelGateway:
             self._record(RouteEvent(route.endpoint.name, route.endpoint.external, False, elapsed, str(exc)[:300],
                                     request_id=getattr(usage, 'request_id', None), call_id=call_id,
                                     **self._decision(route, method, reason)))
+            if exc is self._stop_signal:
+                raise                                 # a stop from before_call is not a model failure: never wrapped
             if isinstance(exc, ModelGatewayError):
                 raise
             raise ModelGatewayError(f'{route.endpoint.name} failed: {exc}') from exc
@@ -469,7 +562,8 @@ class RoutedModelGateway:
                         if getattr(getattr(m, 'endpoint', None), 'name', None) == route.endpoint.name), None)
         self.attempt_output[record.attempt_seq] = {
             'finish_reason': getattr(gateway, 'last_finish_reason', None) if gateway is not None else None,
-            'max_tokens_sent': kwargs.get('max_tokens'), 'model_maximum': maximum}
+            'max_tokens_sent': kwargs.get('max_tokens'), 'model_maximum': maximum,
+            'continuations': int(getattr(gateway, 'last_continuations', 0) or 0) if gateway is not None else 0}
 
     @staticmethod
     def _fill(record: AttemptRecord, gateway, usage, option, elapsed: int) -> None:
@@ -567,10 +661,24 @@ class RoutedModelGateway:
                 continue
             if policy.maximum_latency_ms is not None and option.latency_ms > policy.maximum_latency_ms:
                 continue
-            out_tokens = min(requested, model.max_output_tokens)
+            # Owner order 2026-11-29: no output limit stops an agent. Every route is asked for ITS model's own output
+            # maximum (the catalogue's max_output_tokens), whatever the call site requested; a cut answer is continued
+            # (model_gateway.complete) and the money cap still holds -- the worst case is authorized at the maximum,
+            # and fit_to_budget cuts it back, never below what the call site asked for, when the remaining budget
+            # cannot cover it. The ORDER of the routes is still by the cost of what the call site asked for.
+            out_tokens = int(model.max_output_tokens)
             cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)
-            order = ((cost, -option.quality, option.latency_ms, model.endpoint.name)
-                     if policy.prefer_cost else (-option.quality, cost, option.latency_ms, model.endpoint.name))
+            # The money invariant stays (owner 2026-11-29: dollar caps remain): the model's maximum is asked for only when
+            # its worst case is at most HALF of the budget that is left, so one long answer never starves the calls
+            # after it and a reservation (a conversation turn's quote) is never exceeded. Otherwise the call keeps the
+            # allowance its call site asked for, as before; a cut answer is continued either way.
+            left = self.policy.external_budget_usd - self.state.external_spend_usd
+            if cost * 2 > left:
+                out_tokens = min(requested, out_tokens)
+                cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)
+            asked_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=min(requested, out_tokens))
+            order = ((asked_cost, -option.quality, option.latency_ms, model.endpoint.name)
+                     if policy.prefer_cost else (-option.quality, asked_cost, option.latency_ms, model.endpoint.name))
             candidates.append((order, ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, option))
         floor = self.task_quality_floor(task)
         # Agent OS spec §4: the reviewer is not the author. Among models that
@@ -593,7 +701,7 @@ class RoutedModelGateway:
     # likely truncated and the call is wasted.
     MIN_FITTED_OUTPUT = {'codegen': 12000, 'repair': 6000, 'modification': 6000}
 
-    def fit_to_budget(self, route: ProviderRoute, call_kwargs: dict, option, task: str):
+    def fit_to_budget(self, route: ProviderRoute, call_kwargs: dict, option, task: str, requested: int | None = None):
         """A model at or above the task's quality floor whose worst case does
         not fit the remaining budget gets one more try with the largest output
         allowance that does fit (never below MIN_FITTED_OUTPUT), instead of
@@ -605,8 +713,15 @@ class RoutedModelGateway:
         oscillated without converging. Real repair responses were 1-3k tokens.
         Returns (route, kwargs) or None. The cut call is still authorized
         against the budget like any other."""
+        # `requested`: what the call site asked for. Routes are now authorized at the model's own maximum, so a route
+        # whose worst case at that maximum does not fit is cut back to the largest allowance that does -- never below
+        # what the call site asked (a below-floor model, which MIN_FITTED_OUTPUT never covered, included).
         minimum = self.MIN_FITTED_OUTPUT.get(task)
-        if option is None or minimum is None or option.quality < self.task_quality_floor(task):
+        if option is not None and minimum is not None and option.quality < self.task_quality_floor(task):
+            minimum = None
+        if requested is not None and int(requested) > 0:
+            minimum = int(requested) if minimum is None else min(minimum, int(requested))
+        if option is None or minimum is None:
             return None
         current = int(call_kwargs.get('max_tokens', 0))
         text = f"{call_kwargs.get('system', '')}{call_kwargs.get('user', '')}"
@@ -626,6 +741,8 @@ class RoutedModelGateway:
     # Directive 2026-10-09 §10: a build's stop/live-log hook (BuildControl).
     # Runs before any provider is contacted; raising here costs nothing.
     before_call: Callable[[str], None] | None = None
+    # The exception before_call raised inside a continuation (_ContinuationLedger.begin): re-raised as is, no escalation.
+    _stop_signal: BaseException | None = None
     # Called after a provider attempt is written ahead (worker: flush the ledger).
     on_attempt_start: Callable[[], None] | None = None
 
@@ -738,6 +855,8 @@ class RoutedModelGateway:
                     return result
                 except Exception as exc:
                     last_error = exc
+                    if exc is self._stop_signal:          # a stop is not a route failure: no escalation
+                        raise
                     if isinstance(exc, AttemptLedgerUnavailable):
                         raise
                     if isinstance(exc, ModelPolicyViolation):
@@ -746,7 +865,7 @@ class RoutedModelGateway:
                         # authorized). Every other policy error stops the call
                         # rather than bypassing budget/zero-cost controls.
                         if 'budget exceeded' in str(exc):
-                            fitted = self.fit_to_budget(route, call_kwargs, option, task)
+                            fitted = self.fit_to_budget(route, call_kwargs, option, task, requested=kwargs.get('max_tokens'))
                             if fitted is not None:
                                 # Same model, smaller output allowance that fits: one attempt.
                                 f_route, f_kwargs = fitted
@@ -758,6 +877,8 @@ class RoutedModelGateway:
                                                          call_id=call_id)
                                 except Exception as fitted_exc:
                                     last_error = fitted_exc
+                                    if fitted_exc is self._stop_signal:
+                                        raise
                                     if isinstance(fitted_exc, AttemptLedgerUnavailable):
                                         raise
                                     if isinstance(fitted_exc, ModelPolicyViolation) and 'budget exceeded' not in str(fitted_exc):
@@ -799,7 +920,8 @@ class RoutedModelGateway:
                     delay = self.retry_delays[min(retry, len(self.retry_delays) - 1)]
                     self.sleep(min(self.max_retry_delay, hint if hint is not None else delay))
         if budget_skips and all('remaining budget' in f or 'skipped' in f for f in failures):
-            raise ModelPolicyViolation('external model budget exceeded')
+            raise ModelPolicyViolation(f'external model budget exceeded (cap: the build budget ${self.policy.external_budget_usd}, '
+                                       f'spent or reserved so far ${self.state.external_spend_usd}): ' + '; '.join(failures[-3:]))
         if self.depleted_routes:
             # This is emitted only when no route served the request. A quota
             # failure in one provider does NOT prevent a valid fallback.

@@ -2272,6 +2272,51 @@ def resolve_modification_billing(subscriptions, *, modification_id: str, billabl
     return 'released'
 
 
+MEASUREMENT_SCHEMA = 'change-measurement/1'
+
+
+def change_measurement(gateway, *, action_type: str, account_id: str | None, project_id: str | None) -> dict:
+    """The owner, 2026-11-29: "measure every change, so we know how to estimate the customer's cost in the future".
+    What ONE customer-initiated change (a modification, a free repair, a screenshot fix) cost us, written into the
+    change's own evidence (modification_requests.evidence_json['measurement']) next to the account and project it
+    belongs to. The credits it charged are on the change's reservation (credit_reservations: account_id, project_id,
+    credits_reserved, status), the one record of credits; the owner's usage query joins them.
+
+    `provider_cost_usd` is the MEASURED cost only: provider-reported, or reported tokens x the catalog price, or a true
+    zero when no external call was made. Anything else is None with `cost_basis` 'estimated': never 0, never the
+    authorized worst case relabelled as a cost (that ledger, `authorized_usd`, is what the settlement still uses and is
+    kept here only as the estimate). A gap named by cost_data_missing also makes the cost unmeasured."""
+    spent, calls = spend_snapshot(gateway)
+    gaps = cost_data_missing(gateway)
+    cost, basis = None, 'UNKNOWN'
+    if calls == 0 and not gaps:
+        cost, basis = Decimal('0'), 'NO_EXTERNAL_CALLS'
+    elif not gaps:
+        ledger = getattr(gateway, 'usage', None) if gateway is not None else None
+        if isinstance(ledger, ProviderUsageLedger):
+            cost = ledger.actual_external_cost_usd(authorized_external_calls=calls)
+            basis = 'PROVIDER_REPORTED'
+        if cost is None:
+            cost, detail = metered_llm_cost(gateway, calls)
+            basis = detail['llm']
+    return {
+        'schema': MEASUREMENT_SCHEMA, 'action_type': action_type, 'account_id': account_id, 'project_id': project_id,
+        'provider_cost_usd': None if cost is None else str(cost),
+        'cost_basis': 'measured' if cost is not None else 'estimated',
+        'cost_basis_detail': basis,
+        'authorized_usd': str(spent) if calls else None,
+        'external_model_calls': calls,
+        'unmeasured_items': len(gaps),
+    }
+
+
+def _measurement_action(outcome) -> str:
+    """screenshot_fix; repair (the free classes: system_bug, missing_requirement); modification (everything else)."""
+    if getattr(outcome, 'kind', 'change') == 'shot_fix':
+        return 'screenshot_fix'
+    return 'repair' if outcome.assessment.category in ('system_bug', 'missing_requirement') else 'modification'
+
+
 # A change request (modification_requests) can end FAILED with a code of its own: every check passed but the repair left
 # the repository exactly as it was. Not a build code; app.js says it in modErrCodes.
 NO_CHANGE_PRODUCED = 'no_change_produced'
@@ -2370,7 +2415,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             evidence_json={'billing': billing, 'provider_spend_usd': str(spent),
                            'provider_usage': provider_usage_evidence(gateway),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
-                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway)},
+                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),
+                           'measurement': change_measurement(gateway, action_type='modification',
+                                                             account_id=request['user_id'], project_id=project_id)},
         )
         return 'CANCELLED'
     except Exception as exc:
@@ -2382,7 +2429,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             evidence_json={'billing': billing, 'provider_spend_usd': str(spent),
                            'provider_usage': provider_usage_evidence(gateway),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
-                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway)},
+                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),
+                           'measurement': change_measurement(gateway, action_type='modification',
+                                                             account_id=request['user_id'], project_id=project_id)},
         )
         raise
 
@@ -2394,6 +2443,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['provider_spend_basis'] = SPEND_BASIS
     evidence['model_budget_binding'] = change_binding
     evidence['cost_data_missing'] = cost_data_missing(gateway)
+    evidence['measurement'] = change_measurement(
+        gateway, action_type=_measurement_action(outcome), account_id=request['user_id'], project_id=project_id)
 
     error_code = error_message = None
     if status == 'FAILED' and outcome.gates is not None and outcome.gates.passed:
@@ -2432,9 +2483,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     if outcome.billable:
         # the owner, 2026-11-29: the apply is free to the customer while the billing flag is measure_only. The reservation was
         # admitted with 0 credits (investor_app._apply_credits) and is still SETTLED, so the build's real provider cost is
-        # written on it; the evidence carries the same fields as the image-read line. A reservation made before this change
+        # written on it; the evidence carries what the customer was charged here and what it cost us in `measurement`. A reservation made before this change
         # (30 credits) is the one case the worker does not rewrite.
-        evidence.update(SF.apply_measured(spent, evidence['cost_data_missing'], SPEND_BASIS, shot_billing, shot_credits))
+        evidence.update(SF.apply_measured(shot_billing, shot_credits))   # the cost is evidence['measurement'], only
     else:
         evidence['billing'] = 'released'
     try:
@@ -2457,7 +2508,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                 error_message=f'{type(exc).__name__}'[:500],
                 evidence_json={'billing': 'released', 'provider_spend_usd': str(spent), 'external_model_calls': calls,
                                'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': change_binding,
-                               'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__},
+                               'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__,
+                               'measurement': change_measurement(gateway, action_type=_measurement_action(outcome),
+                                                                 account_id=request['user_id'], project_id=project_id)},
             )
         raise
     try:

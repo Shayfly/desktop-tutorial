@@ -1698,10 +1698,9 @@ def v28_me(request: Request) -> dict:
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
 
-def _owner_cost_report(request: Request, days: int, scope: str) -> dict:
-    """The owner, 2026-11-26: what builds cost us. The founder account only (pricing.m5_founder_account): any other
-    signed-in account gets 403 before anything is read, no session gets 401. No account id, e-mail, prompt or project
-    id leaves (omni_prod.owner_costs)."""
+def _owner_guard(request: Request, what: str):
+    """The owner-only gate of the cost reports: the founder account only (pricing.m5_founder_account): any other
+    signed-in account gets 403 before anything is read, no session gets 401. Returns (pool, founder ids)."""
     try:
         account = _v28.account(_v28_bearer(request))
     except PermissionError as exc:
@@ -1709,14 +1708,34 @@ def _owner_cost_report(request: Request, days: int, scope: str) -> dict:
     if not _founder(account.id):
         raise HTTPException(403, 'This report is for the owner account only.')
     if _v28_pool is None:
-        raise HTTPException(503, 'The cost report reads the durable database (PostgreSQL), which is not configured here.')
-    from .owner_costs import cost_report
+        raise HTTPException(503, f'The {what} reads the durable database (PostgreSQL), which is not configured here.')
     from .pricing import _FOUNDER_DEFAULT
-    ids = {x.strip() for x in os.getenv('OMNI_FOUNDER_ACCOUNT_IDS', _FOUNDER_DEFAULT).split(',') if x.strip()}
+    return _v28_pool, {x.strip() for x in os.getenv('OMNI_FOUNDER_ACCOUNT_IDS', _FOUNDER_DEFAULT).split(',') if x.strip()}
+
+
+def _owner_cost_report(request: Request, days: int, scope: str) -> dict:
+    """The owner, 2026-11-26: what builds cost us. The founder account only (_owner_guard). No account id, e-mail,
+    prompt or project id leaves (omni_prod.owner_costs)."""
+    pool, ids = _owner_guard(request, 'cost report')
+    from .owner_costs import cost_report
     try:
-        return cost_report(_v28_pool, days=days, scope=scope, founder_ids=ids)
+        return cost_report(pool, days=days, scope=scope, founder_ids=ids)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@app.get('/api/v28/owner/usage')
+def v28_owner_usage(request: Request, days: int = 30):
+    """The owner, 2026-11-29: what each account's actions cost us, per action type (omni_prod.owner_costs.usage_by_account_action).
+    Read-only, founder account only, never served to a customer."""
+    from fastapi.encoders import jsonable_encoder
+    pool, _ids = _owner_guard(request, 'usage report')
+    from .owner_costs import usage_by_account_action
+    try:
+        report = usage_by_account_action(pool, days=days)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return JSONResponse(jsonable_encoder(report), headers={'Cache-Control': 'private, no-store'})
 
 
 @app.get('/api/v28/owner/costs')

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/model_gateway.py",
+ "deleted_sha256": "4e6480f4f736acadc31901f0c6d931f970b5e84c3f193737cb8ff61643fda3e9",
+ "reason": "owner order 2026-11-29: no token limits. Lines replaced: the request-size clamp / customer-text cut / cap message become the model maximum / a 60,000 ceiling / a message naming the cap; tests updated to the new authorization. Re-measured after the merge of main 97d71391 (#640 prompt-cache breakpoints): complete() became _request_once()/complete() and both carry cache_breaks; the earlier digest 79a4afac5fb2 covered the pre-merge lines",
+ "pr": "609",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; owner order 2026-11-29: no token limits; digest re-measured on 2026-12-04 after merging main, same deleted change, same signature"
+}

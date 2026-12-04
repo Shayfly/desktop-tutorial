@@ -23,6 +23,7 @@ INTERNAL_SECTIONS = frozenset({
     'provider_spend_usd', 'provider_spend_basis', 'external_model_calls',
     'estimated_cost_usd', 'maximum_authorized_cost_usd',
     'build_incident',     # warehouse 156: repo, issue number, worker commit, error lines are the platform's, not the customer's
+    'measurement',       # 2026-11-29: what one change cost us, per account (worker_tasks.change_measurement)
 })
 # Customer-facing plan fields (plan price, allowance, limits) are allowed by
 # decision #29 even though some contain words like "price" or "cost"; the
