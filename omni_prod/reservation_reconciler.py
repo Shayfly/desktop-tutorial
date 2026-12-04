@@ -60,20 +60,27 @@ def is_terminal(cur, build_id: str) -> bool:
 
 def verdict(cur, build_id: str) -> tuple[str, Decimal, str]:
     """('release'|'release_metered'|'hold', metered_total, reason) from the build's provider-call attempts."""
+    return classify(cur, build_id)[:3]
+
+
+def classify(cur, build_id: str) -> tuple[str, Decimal, str, bool]:
+    """verdict() plus whether any of the total is a worst-case charge (a price-unknown stand-in or a call left unknown over
+    UNKNOWN_ATTEMPT_STALE_HOURS) rather than a metered cost. Review of #645 (B1): such a total is an authorization, not a
+    measurement, so the caller must not record it as the provider's ACTUAL."""
     from .attempt_ledger import price_unknown
     cur.execute("SELECT outcome, metered_cost_usd, selection_reason, authorized_cost_usd, "
                 "created_at < now() - make_interval(hours => %s) AS stale FROM task_attempts "
                 "WHERE build_id = %s AND kind = 'provider_call'", (UNKNOWN_ATTEMPT_STALE_HOURS, build_id))
     rows = [tuple(r) + (None,) * (5 - len(r)) for r in cur.fetchall()]
     if any(not stale for o, m, why, a, stale in rows if o == 'unknown'):
-        return 'hold', Decimal('0'), 'a provider call has outcome unknown'
+        return 'hold', Decimal('0'), 'a provider call has outcome unknown', False
     unknown_stale = [(o, m, why, a) for o, m, why, a, stale in rows if o == 'unknown' and stale]
     rows = [r[:4] for r in rows if r[0] != 'unknown']
     # Money review S2 (2026-11-26): a completed call whose PRICE is known to be missing is not unknown liability --
     # it is charged its authorized stand-in worst case (the same amount settlement charges) instead of holding for ever.
     stand_in = [(o, m, why, a) for o, m, why, a in rows if o == 'ok' and m is None and price_unknown(why)]
     if any(outcome == 'ok' and metered is None and not price_unknown(why) for outcome, metered, why, _ in rows):
-        return 'hold', Decimal('0'), 'a completed provider call has no metered cost'
+        return 'hold', Decimal('0'), 'a completed provider call has no metered cost', False
     total = sum((Decimal(str(m)) for _, m, _, _ in rows if m is not None), Decimal('0'))
     total += sum((Decimal(str(a or 0)) for *_, a in stand_in), Decimal('0'))
     total += sum((Decimal(str(a or 0)) for *_, a in unknown_stale), Decimal('0'))
@@ -82,8 +89,9 @@ def verdict(cur, build_id: str) -> tuple[str, Decimal, str]:
                                           + (f' (of it {len(stand_in)} price-unknown call(s) at the stand-in)'
                                              if stand_in else '')
                                           + (f' (of it {len(unknown_stale)} call(s) left unknown over {UNKNOWN_ATTEMPT_STALE_HOURS}h '
-                                             f'at their authorized worst case)' if unknown_stale else ''))
-    return 'release', total, f'{len(rows)} finished call(s), nothing metered'
+                                             f'at their authorized worst case)' if unknown_stale else '')
+                                          ), bool(stand_in or unknown_stale)
+    return 'release', total, f'{len(rows)} finished call(s), nothing metered', False
 
 
 def reconcile(subscriptions, pool, *, apply: bool, older_than_minutes: int = MIN_AGE_MINUTES,

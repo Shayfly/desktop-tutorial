@@ -161,6 +161,108 @@
    "expect_failed": [
     "test_the_nightly_money_guard_does_not_call_stuck_what_the_reconciler_still_holds"
    ]
+  },
+  {
+   "id": "NC9",
+   "what": "B1 of the review of #645: every reservation counts as made in the row's cycle again, so a last-month reservation released now subtracts from this month's meters",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "    return bool(row[0])\n",
+     "new": "    return True  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_reservation_of_last_month_released_now_leaves_this_months_meters_alone",
+    "test_release_and_settle_of_last_months_reservation_do_not_touch_this_months_meters_either"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "B1: release_failed (the reconciler's path) subtracts from the current meters whatever the reservation's cycle",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                    if same_cycle:\n                        cur.execute(\"UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), \"",
+     "new": "                    if True:  # NEGATIVE CONTROL\n                        cur.execute(\"UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), \""
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_reservation_of_last_month_released_now_leaves_this_months_meters_alone"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "B1: release() of a last-month reservation subtracts from this month's meters",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                    if not reservation_in_row_cycle(cur, build_id, user_id):\n                        return  # an earlier",
+     "new": "                    if False:  # NEGATIVE CONTROL\n                        return  # an earlier"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_release_and_settle_of_last_months_reservation_do_not_touch_this_months_meters_either"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "B1: settle() of a last-month reservation refunds this month's meters",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "elif settlement_basis != estimated_cost and not reservation_in_row_cycle(cur, build_id, user_id):",
+     "new": "elif False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_release_and_settle_of_last_months_reservation_do_not_touch_this_months_meters_either"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "B1: the reconciler passes its total as the provider's ACTUAL again (a worst case labelled ACTUAL)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "            released = self.release_failed(\n                build_id=build_id, computed_provider_cost_usd=total,\n                provider_cost_truth='CONSERVATIVE_RESERVATION' if worst_case else 'COMPUTED_FROM_USAGE')",
+     "new": "            released = self.release_failed(build_id=build_id, actual_provider_cost_usd=total)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_reservation_of_last_month_released_now_leaves_this_months_meters_alone",
+    "test_the_reconciler_never_labels_a_cost_it_did_not_receive_as_actual"
+   ]
   }
  ]
 }

@@ -202,5 +202,111 @@ class TheReservationReconciler(unittest.TestCase):
         self.assertEqual(self.guard_count(), before + 2)
 
 
+    # ---- Review of #645, B1: the meters belong to the cycle the reservation was made in ------------------------------
+    def last_month(self, build_id):
+        """Make the reservation (and its attempts) 5 days before the start of this UTC month: a build of last month's
+        cycle, as the owner's two of 2026-11-16 are in December."""
+        with self.pool.connection() as conn:
+            when = "((date_trunc('month', now() AT TIME ZONE 'UTC') - interval '5 days') AT TIME ZONE 'UTC')"
+            conn.execute(f"UPDATE credit_reservations SET created_at = {when} WHERE build_id = %s", (build_id,))
+            conn.execute(f"UPDATE task_attempts SET created_at = {when} WHERE build_id = %s", (build_id,))
+            conn.commit()
+
+    def set_counters(self, credits, spend):
+        """This cycle's own usage, as the rollover left it (it reset to 0 and the account has since built)."""
+        with self.pool.connection() as conn:
+            conn.execute('UPDATE creator_subscriptions SET credits_used = %s, provider_spend_usd = %s WHERE user_id = %s',
+                         (credits, spend, self.user))
+            conn.commit()
+
+    def settled_row(self, build_id):
+        with self.pool.connection() as conn:
+            return conn.execute('SELECT status, actual_provider_cost_usd, settled_provider_cost_usd '
+                                'FROM credit_reservations WHERE build_id = %s', (build_id,)).fetchone()
+
+    def test_a_reservation_of_last_month_released_now_leaves_this_months_meters_alone(self):
+        """The probe of the review: December meters 100 / $1.00, a November reservation (90 credits, $0.70) whose only
+        call was left unknown 18 days ago. Before: the reconciler subtracted November's 90 and $0.70 from December's usage
+        (100 -> 10). The reservation is RELEASED with its settled cost on the row; this cycle's meters do not move."""
+        bid = self.reserved_build(build_status='failed', attempts=[('unknown', Decimal('0.27'), None)])
+        self.last_month(bid)
+        self.set_counters(100, Decimal('1.00'))
+        result = self.reconcile()[bid]
+        self.assertEqual((result['action'], result['applied']), ('release_metered', True))
+        self.assertEqual(self.counters(), (100, Decimal('1.00')))
+        status, actual, settled = self.settled_row(bid)
+        self.assertEqual((status, Decimal(str(settled))), ('RELEASED', Decimal('0.27')))
+        self.assertIsNone(actual)                         # a worst case is not what the provider reported
+        from tests.evidence_notice import notice
+        notice('B1 PASS', f'last month reservation released: this month meters stay {self.counters()}, settled={settled}')
+
+    def test_a_reservation_of_this_month_still_gives_its_meters_back(self):
+        """The same release in the same cycle behaves as before: only the reservation's own 90 credits and $0.70 go."""
+        self.set_counters(100, Decimal('1.00'))
+        bid = self.reserved_build(build_status='cancelled', attempts=[('error', Decimal('0.05'), None)])
+        self.assertEqual(self.counters(), (190, Decimal('1.70')))
+        self.reconcile()
+        self.assertEqual(self.counters(), (100, Decimal('1.00')))
+
+    def test_a_row_the_rollover_has_not_reset_yet_still_gets_its_own_meters_back(self):
+        """The comparison is with the cycle the row holds, not with the clock: a row still in last month's cycle holds
+        last month's reservation in its meters (the next load zeroes them anyway), so they come back as before."""
+        bid = self.reserved_build(build_status='cancelled', attempts=[('error', Decimal('0.05'), None)])
+        self.last_month(bid)
+        with self.pool.connection() as conn:
+            prior = (conn.execute("SELECT to_char((date_trunc('month', now() AT TIME ZONE 'UTC') - interval '5 days'), 'YYYY-MM')").fetchone()[0])
+            conn.execute('UPDATE creator_subscriptions SET cycle = %s, credits_used = 190, provider_spend_usd = 1.70 WHERE user_id = %s',
+                         (prior, self.user))
+            conn.commit()
+        self.reconcile()
+        with self.pool.connection() as conn:
+            row = conn.execute('SELECT cycle, credits_used, provider_spend_usd FROM creator_subscriptions WHERE user_id = %s',
+                               (self.user,)).fetchone()
+        self.assertEqual((row[0], row[1], Decimal(str(row[2]))), (prior, 100, Decimal('1.00')))
+
+    def test_release_and_settle_of_last_months_reservation_do_not_touch_this_months_meters_either(self):
+        for how in ('release', 'settle'):
+            with self.subTest(how):
+                bid = self.reserved_build(build_status='failed', attempts=[])
+                self.last_month(bid)
+                self.set_counters(100, Decimal('1.00'))
+                if how == 'release':
+                    self.subs.release(build_id=bid)
+                else:
+                    self.subs.settle(build_id=bid, actual_provider_cost_usd=Decimal('0.12'))   # below the estimate: a refund
+                self.assertEqual(self.counters(), (100, Decimal('1.00')))
+                self.assertEqual(self.status(bid), 'RELEASED' if how == 'release' else 'SETTLED')
+
+    def test_the_reconciler_never_labels_a_cost_it_did_not_receive_as_actual(self):
+        """Review of #645, B1 (second half): the reconciler passed its total as actual_provider_cost_usd, so _basis labelled
+        a worst-case charge ACTUAL (company_loss_events.evidence.provider_cost_truth, release_failed's return). Metered from
+        usage is COMPUTED_FROM_USAGE; any worst-case part makes it CONSERVATIVE_RESERVATION (and, by the loss ledger's own
+        rule 'never an estimate', no loss row). The reservation's actual_provider_cost_usd stays NULL."""
+        measured = self.reserved_build(build_status='failed', attempts=[('ok', Decimal('0.30'), Decimal('0.12'))])
+        worst = self.reserved_build(build_status='failed', attempts=[('unknown', Decimal('0.30'), None)])
+        self.age(worst, reservation_hours=30, attempt_hours=30)
+        out = self.reconcile()
+        self.assertEqual(out[measured]['action'], 'release_metered')
+        self.assertEqual(out[worst]['action'], 'release_metered')
+        with self.pool.connection() as conn:
+            truths = {b: conn.execute("SELECT evidence->>'provider_cost_truth' FROM company_loss_events WHERE build_id = %s",
+                                      (b,)).fetchall() for b in (measured, worst)}
+        self.assertEqual(truths[measured], [('COMPUTED_FROM_USAGE',)])
+        self.assertEqual(truths[worst], [])                                   # an estimate is not a loss
+        for b, cost in ((measured, '0.12'), (worst, '0.30')):
+            status, actual, settled = self.settled_row(b)
+            self.assertIsNone(actual, b)
+            self.assertEqual(Decimal(str(settled)), Decimal(cost), b)
+
+    def test_release_failed_refuses_an_unknown_label_and_a_label_on_a_reported_cost(self):
+        bid = self.reserved_build(build_status='failed', attempts=[])
+        with self.assertRaises(ValueError):
+            self.subs.release_failed(build_id=bid, computed_provider_cost_usd=Decimal('0.1'), provider_cost_truth='ACTUAL')
+        with self.assertRaises(ValueError):
+            self.subs.release_failed(build_id=bid, actual_provider_cost_usd=Decimal('0.1'),
+                                     provider_cost_truth='COMPUTED_FROM_USAGE')
+        self.assertEqual(self.status(bid), 'RESERVED')
+
+
 if __name__ == '__main__':
     unittest.main()
