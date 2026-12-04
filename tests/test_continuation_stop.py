@@ -6,11 +6,14 @@ stop), the worker's `except BuildCancelled` was never reached, and the original 
 previous continuation's cost counted twice. The REAL path: BuildControl -> RoutedModelGateway -> OpenAICompatibleGateway
 -> request.Request, with only the HTTP transport and the build-jobs store faked."""
 import json
+import os
+import sys
 from decimal import Decimal
 
 import pytest
 
-from tests import test_output_continuation as T
+sys.path.insert(0, os.path.dirname(__file__))
+import test_output_continuation as T  # noqa: E402
 from omni_prod.build_control import BuildCancelled, BuildControl, BuildDeadline
 from omni_prod.intake.reservation_worker import meter
 
