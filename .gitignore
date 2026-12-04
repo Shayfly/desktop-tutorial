@@ -44,3 +44,4 @@ Thumbs.db
 .claude/worktrees/
 corpus/collected/*.lock
 corpus/collected/*.tmp
+corpus/collected/*.partial-*.json

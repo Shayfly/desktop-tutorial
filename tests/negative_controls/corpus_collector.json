@@ -21,9 +21,11 @@
    "expect_failed": [
     "test_a_call_that_would_pass_the_cap_is_never_sent",
     "test_a_category_stopped_by_the_budget_keeps_its_accepted_sites_apart_from_the_complete_ones",
+    "test_a_meter_at_624_allows_one_credit_and_then_stops",
     "test_a_new_month_starts_from_zero_and_keeps_the_old_months_in_the_ledger",
     "test_a_run_over_the_monthly_cap_stops_loudly_with_the_ask_and_exit_3",
     "test_a_run_stops_at_the_cap_and_writes_the_ledger",
+    "test_a_second_checkout_with_an_empty_ledger_and_a_used_up_meter_refuses_with_no_paid_call",
     "test_earlier_runs_count_from_the_ledger",
     "test_spend_made_by_someone_else_on_the_same_key_counts",
     "test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask",
@@ -152,7 +154,8 @@
     "test_a_new_month_starts_from_zero_and_keeps_the_old_months_in_the_ledger",
     "test_a_run_over_the_monthly_cap_stops_loudly_with_the_ask_and_exit_3",
     "test_earlier_runs_count_from_the_ledger",
-    "test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask"
+    "test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask",
+    "test_the_start_is_the_larger_of_the_ledger_and_the_meter"
    ]
   },
   {
@@ -187,8 +190,10 @@
     "tests/test_corpus_collector.py"
    ],
    "expect_failed": [
+    "test_a_meter_at_624_allows_one_credit_and_then_stops",
     "test_a_new_month_starts_from_zero_and_keeps_the_old_months_in_the_ledger",
     "test_a_run_over_the_monthly_cap_stops_loudly_with_the_ask_and_exit_3",
+    "test_a_second_checkout_with_an_empty_ledger_and_a_used_up_meter_refuses_with_no_paid_call",
     "test_earlier_runs_count_from_the_ledger",
     "test_the_cap_cannot_be_raised_and_the_price_cannot_be_lowered",
     "test_the_cap_is_five_dollars_per_month_at_the_list_price",
@@ -228,6 +233,7 @@
    ],
    "expect_failed": [
     "test_a_run_over_the_monthly_cap_stops_loudly_with_the_ask_and_exit_3",
+    "test_a_second_checkout_with_an_empty_ledger_and_a_used_up_meter_refuses_with_no_paid_call",
     "test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask"
    ]
   },
@@ -262,25 +268,7 @@
     "tests/test_corpus_collector.py"
    ],
    "expect_failed": [
-    "test_usage_failing_after_paid_calls_still_leaves_their_spend_in_the_ledger"
-   ]
-  },
-  {
-   "id": "NC15",
-   "what": "the ledger is no longer saved in `finally`: a run that ends in an error writes nothing",
-   "mutations": [
-    {
-     "file": "omni_prod/corpus_collector.py",
-     "old": "    finally:\n        guard.save_ledger()                     # every way out",
-     "new": "    finally:\n        pass                     # every way out"
-    }
-   ],
-   "targets": [
-    "tests/test_corpus_collector.py"
-   ],
-   "expect_failed": [
-    "test_a_run_stops_at_the_cap_and_writes_the_ledger",
-    "test_usage_failing_after_paid_calls_still_leaves_their_spend_in_the_ledger"
+    "test_saving_never_calls_the_meter"
    ]
   },
   {
@@ -332,6 +320,7 @@
     "tests/test_corpus_collector.py"
    ],
    "expect_failed": [
+    "test_a_mapped_private_or_link_local_address_is_refused_and_a_mapped_public_one_is_not",
     "test_hosts_that_resolve_to_a_private_or_local_address_are_refused_before_any_connection",
     "test_the_collector_rejects_such_candidates_without_a_connection",
     "test_the_real_resolver_refuses_the_literal_forms_without_any_network"
@@ -412,15 +401,161 @@
    "mutations": [
     {
      "file": "omni_prod/corpus_collector.py",
-     "old": "                partial = getattr(exc, 'partial', None)",
-     "new": "                partial = None"
+     "old": "            partial = getattr(exc, 'partial', None)",
+     "new": "            partial = None"
     }
    ],
    "targets": [
     "tests/test_corpus_collector.py"
    ],
    "expect_failed": [
-    "test_a_category_stopped_by_the_budget_keeps_its_accepted_sites_apart_from_the_complete_ones"
+    "test_a_category_stopped_by_the_budget_keeps_its_accepted_sites_apart_from_the_complete_ones",
+    "test_no_dns_stops_the_run_writes_no_complete_category_and_names_the_cause"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the meter's absolute reading at the start is ignored: a second checkout with an empty ledger spends the month again (B1)",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "self.start = max(self.prior, self.baseline)",
+     "new": "self.start = self.prior"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_meter_at_624_allows_one_credit_and_then_stops",
+    "test_a_second_checkout_with_an_empty_ledger_and_a_used_up_meter_refuses_with_no_paid_call",
+    "test_the_start_is_the_larger_of_the_ledger_and_the_meter"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a category whose every page failed to fetch or resolve is written as complete (no DNS: exit 0)",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "        if tried and not fetched:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_no_dns_stops_the_run_writes_no_complete_category_and_names_the_cause",
+    "test_the_collector_rejects_such_candidates_without_a_connection"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "dedupe by scheme://netloc spelling instead of the host: www., case, scheme and port make a second site",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "                if host_of(home) in seen:",
+     "new": "                if home in seen:"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_full_category_writes_what_the_insert_script_reads",
+    "test_a_site_in_an_earlier_complete_file_is_skipped_but_a_partial_one_is_not",
+    "test_case_www_scheme_and_port_do_not_make_a_second_site",
+    "test_the_same_site_is_never_taken_twice"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "sites accepted in earlier runs' category files are not skipped",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "        seen = collected_hosts(out_dir)\n    except",
+     "new": "        seen = set()\n    except"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_collected_file_in_an_unknown_shape_refuses_the_run",
+    "test_a_site_in_an_earlier_complete_file_is_skipped_but_a_partial_one_is_not"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the ledger is not written before the paid call: a SIGKILL during or between calls loses the spend",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "        self.save_ledger()                # on disk BEFORE the request: a kill during the call still counts its worst case\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_non_numeric_usage_credits_in_a_response_stops_cleanly_and_keeps_the_reservation",
+    "test_at_every_paid_request_the_ledger_already_holds_the_worst_case_so_far",
+    "test_the_ledger_is_replaced_atomically_and_a_failed_replace_keeps_the_old_one"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a run that crosses a UTC month boundary keeps charging the old month",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "        if self._now().strftime('%Y-%m') != self.month:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_crosses_a_month_boundary_stops_at_the_next_charge"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a non-numeric usage.credits in a response escapes as a raw error instead of a clean stop",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "            if isinstance(actual, bool) or not isinstance(actual, int) or actual < 0:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_non_numeric_usage_credits_in_a_response_stops_cleanly_and_keeps_the_reservation"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the page read has no total wall-clock deadline (a trickle never ends)",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "                        raise TimeoutError(f'the page was still arriving after {FETCH_DEADLINE:.0f} s')",
+     "new": "                        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_slow_trickle_is_cut_by_the_total_deadline_not_by_per_read_timeouts"
    ]
   }
  ]
