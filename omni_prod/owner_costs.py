@@ -135,6 +135,11 @@ def _assemble(builds, attempts, usage, losses, refunds, intake, project_builds, 
     agg_stage = defaultdict(lambda: {'calls': 0, 'known_cost_usd': Decimal('0'), 'calls_without_cost': 0,
                                      'builds': set()})
     agg_outcome = defaultdict(lambda: {'builds': 0, 'known_cost_usd': Decimal('0'), 'loss_usd': Decimal('0')})
+    # Why the repair loop stopped (evidence.repair_stop_reason), and what its repair calls cost: 30 days to 2026-12-04,
+    # 23 of 48 builds that entered the loop stopped on "no progress" -- a stop with no repair_stop_reason is named
+    # 'not_recorded', never folded into another reason.
+    agg_stop = defaultdict(lambda: {'builds': 0, 'ready': 0, 'known_cost_usd': Decimal('0'),
+                                    'repair_cost_usd': Decimal('0'), 'repair_calls': 0})
 
     def gap(kind, name, why, build_id, when, calls=0, tokens=0):
         key = (kind, name, why)
@@ -285,6 +290,16 @@ def _assemble(builds, attempts, usage, losses, refunds, intake, project_builds, 
         ao['builds'] += 1
         ao['known_cost_usd'] += build_cost
         ao['loss_usd'] += loss_usd
+        stop_reason = evidence.get('repair_stop_reason') or 'not_recorded'
+        # a value that is not text (a hand-edited or corrupt evidence row) is its own bucket, never 'not_recorded' (absent)
+        stop_reason = stop_reason if isinstance(stop_reason, str) else 'not_text'
+        repair = stages.get('repair') or {'calls': 0, 'known_cost_usd': Decimal('0')}
+        st = agg_stop[stop_reason]
+        st['builds'] += 1
+        st['ready'] += status == 'ready'
+        st['known_cost_usd'] += build_cost
+        st['repair_cost_usd'] += repair['known_cost_usd']
+        st['repair_calls'] += repair['calls']
         stage_rows = {k: {**v, 'known_cost_usd': _s(v['known_cost_usd'])} for k, v in stages.items()}
         stage_rows['images'] = {k: (_s(v) if k == 'known_cost_usd' else v) for k, v in images.items()}
         stage_rows['intake_conversation'] = {k: (_s(v) if k == 'known_cost_usd' else v) for k, v in talk.items()}
@@ -299,6 +314,7 @@ def _assemble(builds, attempts, usage, losses, refunds, intake, project_builds, 
             'created_at': created.isoformat() if hasattr(created, 'isoformat') else str(created),
             'duration_seconds': int((finished - started).total_seconds()) if finished and started else None,
             'repair_rounds': repair_rounds,
+            'repair_stop_reason': stop_reason,
             'provider_cost_known_usd': _s(build_cost),
             'stand_in_charged_usd': _s(stand_in),      # NOT a cost: the authorized worst case of price-unknown calls
             'cost_complete': unknown_items + conv['calls_without_cost'] == 0,
@@ -352,6 +368,7 @@ def _assemble(builds, attempts, usage, losses, refunds, intake, project_builds, 
         'per_model': {k: fin(v) for k, v in sorted(agg_model.items())},
         'per_stage': {k: fin(agg_stage[k]) for k in STAGES if k in agg_stage},
         'per_outcome': {k: fin(v) for k, v in sorted(agg_outcome.items())},
+        'per_repair_stop_reason': {k: fin(v) for k, v in sorted(agg_stop.items())},
         'builds': per_build,
         'basis': ('model calls: provider-reported cost, else tokens x the source-backed price schedule '
                   '(task_attempts.metered_cost_usd); images: actual, else computed_from_usage, else the quoted estimate; '
@@ -424,6 +441,11 @@ def render_html(report: dict) -> str:
           "<th>הפסד</th></tr>"
         + rows(report['per_outcome'].items(), lambda k, v: (k, v['builds'], _money(v['known_cost_usd']),
                                                              _money(v['loss_usd'])))
+        + "</table></div><h2>לפי סיבת עצירת התיקון</h2><div class='wrap'><table><tr><th>סיבה</th><th>בניות</th>"
+          "<th>הצליחו</th><th>עלות ידועה</th><th>עלות התיקון</th><th>קריאות תיקון</th></tr>"
+        + rows(report['per_repair_stop_reason'].items(),
+               lambda k, v: (k, v['builds'], v['ready'], _money(v['known_cost_usd']), _money(v['repair_cost_usd']),
+                             v['repair_calls']))
         + f"</table></div><h2>כל בנייה</h2>{builds}<p><small>{e(report['basis'])}</small></p></body></html>")
 
 
@@ -435,10 +457,12 @@ def render_html(report: dict) -> str:
 # account), and a customer's own views carry none of these fields.
 # --------------------------------------------------------------------------------------------------------------------
 USAGE_SCHEMA = 'owner-usage/1'
-ACTION_TYPES = ('new_build', 'modification', 'repair', 'screenshot_fix', 'conversation_turn', 'direction_sketch',
-                'a2_grounding')
+ACTION_TYPES = ('new_build', 'modification', 'repair', 'screenshot_fix', 'conversation_turn', 'direction_sketch')
 # an intake reservation whose quote names one of these tasks is that action; every other one is a conversation turn
-INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix', 'a2_grounding')
+INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix')
+# A2 live search (#658): its grounding calls are intake reservations of task a2_grounding, an action of their own
+ACTION_TYPES = ACTION_TYPES + ('a2_grounding',)
+INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('a2_grounding',)
 _MEASURED_BUILD_BASIS = ('ACTUAL', 'COMPUTED_FROM_USAGE')
 
 

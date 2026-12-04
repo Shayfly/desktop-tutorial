@@ -332,8 +332,8 @@
    "mutations": [
     {
      "file": "omni_prod/owner_costs.py",
-     "old": "INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix', 'a2_grounding')",
-     "new": "INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix')"
+     "old": "INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('a2_grounding',)\n",
+     "new": "pass  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
