@@ -277,10 +277,9 @@ class _StopFlag:
     Any byte on the pipe therefore means "stop" (only SIGTERM and SIGINT have a Python handler in this process)."""
 
     def __init__(self):
-        import os as _os
-        self._r, self._w = _os.pipe()
-        _os.set_blocking(self._r, False)
-        _os.set_blocking(self._w, False)
+        self._r, self._w = os.pipe()
+        os.set_blocking(self._r, False)
+        os.set_blocking(self._w, False)
         self._set = False
 
     def set(self) -> None:

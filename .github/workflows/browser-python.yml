@@ -373,20 +373,12 @@ jobs:
           done
           echo "::error title=playwright install::failed 3 times; the click-through controls cannot run"
           exit 1
-      # 7 min, measured 2026-12-04 on main (run of this job): 4 min 42 s, so 7 keeps a 50% margin; the 2 minutes go to the port-squatter step below, because a job's step caps plus 1 may not pass its 20 (tests/test_click_flow.py).
       - name: Negative controls (browser)
-        timeout-minutes: 7
+        timeout-minutes: 9
         env:
           NC_ENV: browser
           NC_JOBS: "2"
         run: NC_SCOPE=declared python scripts/run_negative_controls.py click_flow
-      # 2026-12-04 (#664): NC2 of click_flow_port_squatter (a server that forked must not outlive the probe) needs Chromium: envs browser.
-      - name: Negative controls (browser, port squatter)
-        timeout-minutes: 3
-        env:
-          NC_ENV: browser
-          NC_JOBS: "2"
-        run: NC_SCOPE=declared python scripts/run_negative_controls.py click_flow_port_squatter
 
   # The owner, 2026-11-27 (answer 11, 2D games): a game is BUILT by the real worker (the game agents on the autonomous engine,
   # the real gateway over loopback, real PostgreSQL) and PLAYED in a real Chromium at a computer's and a phone's width. It needs

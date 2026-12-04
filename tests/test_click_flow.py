@@ -8,6 +8,7 @@ on a skip. The judging (judge_action, judge_facts, attribute, the executor in wa
 import inspect
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,17 @@ from omni_prod.product_spec import AcceptanceCriterion
 from omni_prod.sandbox_request_policy import validate_command, validate_snapshot
 from omni_prod.skill_units import gate as G
 
-PORT = 18491
+def _free_port() -> int:
+    """A port of this process's own. A fixed one made two controls run in parallel (NC_JOBS=2) collide: the second probe saw
+    the first one's server answer, said "already answers" and turned NOT_RUN, the target test failed and the control passed
+    whatever the mutation did (review of #664, B1)."""
+    import socket
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        return probe.getsockname()[1]
+
+
+PORT = _free_port()
 CHROMIUM = os.environ.get('OMNI_CHROMIUM') or os.environ.get('CHROMIUM_PATH') or '/opt/pw-browsers/chromium'
 try:
     import playwright  # noqa: F401
@@ -210,9 +221,16 @@ class LocalBrowserSandbox:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text, encoding='utf-8')
             env = dict(os.environ, OMNI_CHROMIUM=CHROMIUM)
-            done = subprocess.run([sys.executable, *argv[1:]], cwd=root, capture_output=True, text=True,
-                                  timeout=CF.WALL_SECONDS + 60, env=env)
-        return {'returncode': done.returncode, 'stdout': done.stdout, 'stderr': done.stderr}
+            # Its own group: on a timeout the whole probe, and not only its first process, is taken down (review of #664, S1).
+            proc = subprocess.Popen([sys.executable, *argv[1:]], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, env=env, start_new_session=True)
+            try:
+                stdout, stderr = proc.communicate(timeout=CF.WALL_SECONDS + 60)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.communicate()
+                raise
+        return {'returncode': proc.returncode, 'stdout': stdout, 'stderr': stderr}
 
 
 def walk(repo, mode='warn', brief=BRIEF, criteria=()):
@@ -559,6 +577,86 @@ class ASquatterOnTheProductsPortIsNotTheProduct(unittest.TestCase):
         self.assertEqual(verdict['status'], 'NOT_RUN')
         self.assertIn('already answers', json.dumps(verdict['not_run']))
 
+    def _probe_with_a_forking_server(self):
+        """A probe in its own group, started and left running: its server forks a child. Returns (probe, server pid, child pid)."""
+        import socket
+        import time
+        probe_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(probe_dir, ignore_errors=True))
+        with socket.socket() as probe_socket:
+            probe_socket.bind(('127.0.0.1', 0))
+            port = probe_socket.getsockname()[1]
+        (probe_dir / '.omni').mkdir()
+        (probe_dir / 'app.py').write_text(
+            'import os, subprocess, sys\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\n'
+            'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])\n'
+            'open(os.path.join(os.environ["DATA_DIR"], "pids"), "w").write("%d %d" % (os.getpid(), child.pid))\n'
+            'class H(BaseHTTPRequestHandler):\n'
+            '    def do_GET(self):\n'
+            '        self.send_response(200); self.end_headers(); self.wfile.write(b"<button>x</button>")\n'
+            'HTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()\n')
+        (probe_dir / '.omni' / 'project.json').write_text(json.dumps(
+            {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': [sys.executable, 'app.py'], 'port': port, 'health_path': '/'}))
+        probe = subprocess.Popen([sys.executable, '-c', CF._probe_source(), 'phone'], cwd=probe_dir, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, start_new_session=True,
+                                 env={**os.environ, 'OMNI_SCRATCH_DIR': str(probe_dir), 'OMNI_CHROMIUM': CHROMIUM})
+
+        def reap():
+            try:
+                os.killpg(probe.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            probe.communicate()
+        self.addCleanup(reap)
+        pids_file = probe_dir / 'pids'
+        for _ in range(120):
+            if pids_file.exists() and len(pids_file.read_text().split()) == 2:
+                break
+            time.sleep(0.25)
+        else:
+            self.fail('the probe never started its server')
+        server, child = (int(x) for x in pids_file.read_text().split())
+        self.addCleanup(lambda: [self._kill(p) for p in (server, child)])
+        return probe, server, child
+
+    @staticmethod
+    def _kill(pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+    def _gone(self, pid, seconds=10):
+        import time
+        for _ in range(int(seconds * 4)):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            try:                                   # a zombie of this test's own child is not alive either
+                if Path(f'/proc/{pid}/stat').read_text().split(')')[-1].split()[0] == 'Z':
+                    return True
+            except OSError:
+                return True
+            time.sleep(0.25)
+        return False
+
+    def test_a_signal_to_the_probes_group_takes_its_server_and_the_servers_child_with_it(self):
+        """S1 of the review of #664: the server runs in its own session, so `kill -TERM -- -pgid` of the probe's group
+        never reached it. The probe's own handler now stops the server's group first."""
+        probe, server, child = self._probe_with_a_forking_server()
+        os.killpg(probe.pid, signal.SIGTERM)
+        self.assertTrue(self._gone(server), f'server pid {server} still alive after the probe was signalled')
+        self.assertTrue(self._gone(child), f'the server\'s child pid {child} still alive')
+
+    def test_a_probe_that_is_killed_outright_does_not_leave_its_server(self):
+        """SIGKILL gives the probe no handler: on Linux the kernel ends the server (PR_SET_PDEATHSIG)."""
+        if not sys.platform.startswith('linux'):
+            self.skipTest('PR_SET_PDEATHSIG is Linux only')
+        probe, server, child = self._probe_with_a_forking_server()
+        os.kill(probe.pid, signal.SIGKILL)
+        self.assertTrue(self._gone(server), f'server pid {server} outlived a killed probe')
+
     @browser_case
     def test_a_server_that_forked_leaves_no_process_behind(self):
         """N3 of the review of #664: the probe started the server in its own process but not its own group, so a server that
@@ -598,6 +696,29 @@ class ASquatterOnTheProductsPortIsNotTheProduct(unittest.TestCase):
     def test_a_free_port_starts_the_product_as_before(self):
         m = self._run_probe(listener_on_port=False)
         self.assertTrue(m['started'], m['errors'])
+
+
+class TheClickFlowControlsRunTheSquatterSpecToo(unittest.TestCase):
+    """S2 of the review of #664: run_negative_controls.py selects specs by file-name prefix, so the click-flow controls step of
+    browser-python.yml already runs click_flow_port_squatter.json; a step of its own ran NC2 twice. This holds the selection."""
+
+    def test_the_click_flow_step_selects_the_squatter_spec_and_its_browser_control(self):
+        import yaml
+        root = Path(__file__).resolve().parents[1]
+        wf = yaml.safe_load((root / '.github/workflows/browser-python.yml').read_text(encoding='utf-8'))
+        runs = [s.get('run', '') for s in wf['jobs']['click-flow-controls']['steps']]
+        step = [r for r in runs if 'run_negative_controls.py click_flow' in r]
+        self.assertEqual(len(step), 1, runs)
+        prefix = step[0].split('run_negative_controls.py')[1].split()[0]
+        self.assertEqual(prefix, 'click_flow')
+        names = sorted(p.name for p in (root / 'tests/negative_controls').glob('*.json') if p.name.startswith(prefix))
+        self.assertIn('click_flow_port_squatter.json', names)
+        spec = json.loads((root / 'tests/negative_controls/click_flow_port_squatter.json').read_text(encoding='utf-8'))
+        nc2 = next(c for c in spec['controls'] if c['id'] == 'NC2')
+        self.assertEqual(nc2.get('envs'), ['browser'])
+        for job in wf['jobs'].values():                       # and no second step runs the same spec by its own name
+            for s in job['steps']:
+                self.assertNotIn('click_flow_port_squatter', s.get('run', ''))
 
 
 class WithoutABrowser(unittest.TestCase):
