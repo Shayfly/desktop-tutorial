@@ -120,8 +120,11 @@ def kind_for(palette: str, text: str | None = None, *, outline: bool = False) ->
 def asks_for_pages(text: str | None) -> str | None:
     """The customer's own words that ask for a catalogue or several pages (site_plans.json `multi_page_words`), or None."""
     t = (text or '').lower()
-    word = next((w for w in DATA['multi_page_words'] if w.lower() in t), None)
-    return word or _explicit_pages(t)
+    return _word_that_asks_for_pages(t) or _explicit_pages(t)
+
+
+def _word_that_asks_for_pages(t: str) -> str | None:
+    return next((w for w in DATA['multi_page_words'] if w.lower() in t), None)
 
 
 _NUMBER_WORDS = {'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
