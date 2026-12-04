@@ -131,6 +131,7 @@ jobs:
             tests/test_site_publish_routes_pg.py \
             tests/test_site_publish_migration_pg.py \
             tests/test_preview_build_queue_pg.py \
+            tests/test_creator_profiles_pg.py \
             tests/test_maintenance_live_postgres.py \
             tests/test_preview_access.py \
             tests/test_release_policy.py

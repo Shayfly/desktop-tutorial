@@ -1,0 +1,46 @@
+{
+ "pr": "sibling-import-path",
+ "sha256": [
+  "tests/test_sibling_imports_have_path.py",
+  "tests/test_continuation_stop.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "test_continuation_stop loses its sys.path.insert again",
+   "envs": [],
+   "mutations": [
+    {
+     "file": "tests/test_continuation_stop.py",
+     "old": "sys.path.insert(0, os.path.dirname(__file__))\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_sibling_imports_have_path.py"
+   ],
+   "expect_failed": [
+    "test_every_sibling_import_is_preceded_by_a_path_insert",
+    "test_continuation_stop_imports_in_a_fresh_process_from_the_repo_root"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the guard ignores `from x import y` statements",
+   "envs": [],
+   "mutations": [
+    {
+     "file": "tests/test_sibling_imports_have_path.py",
+     "old": "    if isinstance(stmt, ast.ImportFrom) and stmt.level == 0 and stmt.module:\n        return [stmt.module.split('.')[0]]\n",
+     "new": "    if False:\n        return []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_sibling_imports_have_path.py"
+   ],
+   "expect_failed": [
+    "test_the_guard_sees_plain_and_from_imports_on_a_fixture"
+   ]
+  }
+ ]
+}
