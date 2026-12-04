@@ -36,6 +36,9 @@
    ],
    "expect_failed": [
     "test_a_server_that_forked_leaves_no_process_behind"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]
