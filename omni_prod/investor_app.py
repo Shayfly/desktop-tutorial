@@ -858,6 +858,7 @@ def _verification_executor(gateway=None, *, game_stage=None):
         # above, never run); the visual check follows it, so every stage reports together in the one group
         probe=game_stage(preview)
         visual=VisualQAExecutor(probe,enabled=os.getenv('OMNI_VISUAL_QA','1')!='0')
+        visual.full_page_review=False       # OMNI_REVIEW_FULL_PAGE=on is the site's whole-page review: no browser runs of it on a game
         stages=[preview,probe,visual]
     # Agent OS §4/§10 (2026-10-08): QA Verifier with the web skills' checklists and static checks. Since 2026-10-19 it
     # is the LAST post-build check of the group (after the build it always runs; its findings go to the same repair).

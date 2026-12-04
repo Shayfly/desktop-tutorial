@@ -288,7 +288,7 @@ class TheExecutor(unittest.TestCase):
                                                                {'kind': 'score_never_rose', 'where': 'computer', 'message': 'b'}]}
         report = self.run_it(repo, lambda html, defn, *, files=None: findings)
         self.assertEqual([(f.acceptance_id, f.message.split(' ')[0]) for f in report.failures],
-                         [('A2', 'no_touch_controls'), ('A1', 'score_never_rose')])
+                         [('BEHAVIOR', 'no_touch_controls'), ('BEHAVIOR', 'score_never_rose')])
 
         def boom(html, defn, *, files=None):
             raise OSError('chromium crashed')

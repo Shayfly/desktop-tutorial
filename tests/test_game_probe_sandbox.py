@@ -115,7 +115,7 @@ class TheGameIsPlayedInTheBrowserSandbox(unittest.TestCase):
         report = executor_over(runner([], answer=lambda p: out)).execute(repository=repo, spec=spec())
         self.assertFalse(report.passed)
         self.assertEqual([(f.acceptance_id, f.message.split(' ')[0]) for f in report.failures],
-                         [('A1', 'input_ignored'), ('A2', 'no_touch_controls')])
+                         [('BEHAVIOR', 'input_ignored'), ('BEHAVIOR', 'no_touch_controls')])
 
     def test_no_result_is_not_run_and_a_failure_never_a_pass(self):
         requests = []

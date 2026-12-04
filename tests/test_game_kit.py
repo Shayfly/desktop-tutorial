@@ -255,10 +255,6 @@ class TheGameIsPlayedInTheBrowserSandbox(unittest.TestCase):
 
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 @unittest.skipUnless(HAVE_BROWSER, 'playwright is required to judge the game page')
 class TheGamePageIsJudgedByTheVisualCheck(unittest.TestCase):
     """Review of #646 (S2): a game now goes through the production chain, whose visual check (omni_prod.visual_qa) runs after
@@ -279,10 +275,27 @@ class TheGamePageIsJudgedByTheVisualCheck(unittest.TestCase):
         from omni_prod.autonomous_core import ExecutionReport
         from omni_prod.visual_qa import VisualQAExecutor
         from tests.test_game_probe_sandbox import game_repository, remote, runner, spec
-        repo, _ = game_repository()
+        import socket
+        repo, defn = game_repository()
         self.assertIn('.omni/project.json', repo)
-        requests = []
-        stage = VisualQAExecutor(remote(runner(requests)))
+        with socket.socket() as probe:                       # the manifest says port 8000, where another server may be listening:
+            probe.bind(('127.0.0.1', 0))                     # the measured page must be the game's own, never a foreign server's
+            port = probe.getsockname()[1]
+        manifest = json.loads(repo['.omni/project.json'])
+        manifest['port'] = port
+        repo['.omni/project.json'] = json.dumps(manifest)
+        self.assertIn('id="game-def"', repo['index.html'])
+        self.assertIn(f"<title>{defn['title']}</title>", repo['index.html'])
+        requests, plain = [], runner([])
+
+        def own_port_only(req, timeout=None):
+            with socket.socket() as s:
+                s.settimeout(2)
+                if s.connect_ex(('127.0.0.1', port)) == 0:
+                    raise AssertionError(f'a server is already listening on {port}: the measured page could be a foreign one')
+            requests.append(json.loads(req.data.decode()))
+            return plain(req, timeout)
+        stage = VisualQAExecutor(remote(own_port_only))
         before = ExecutionReport(True, (), 'threshold passed', 1)
         after = stage.check(repository=repo, spec=spec(), report=before)
         visual = stage.last_visual
@@ -293,3 +306,7 @@ class TheGamePageIsJudgedByTheVisualCheck(unittest.TestCase):
             self.assertGreater(entry['screenshot_bytes'], 0, name)          # the page was really drawn
             self.assertGreater(int(entry['controls'] or 0) + int(entry['text_elements'] or 0), 0, name)
         self.assertEqual([r['profile'] for r in requests], ['browser', 'browser'])
+
+
+if __name__ == '__main__':
+    unittest.main()

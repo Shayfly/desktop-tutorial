@@ -1654,7 +1654,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # gate that can fail a build (G-APPLE warns and its own rule keeps it last) on purpose: it costs two sandbox browser runs, so it runs only on a round that all of them passed
         # (in warn mode: once per build). The cost is said in omni_prod/click_flow.py.
         from .click_flow import install as install_click_flow
-        install_click_flow(engine, prompt=prompt)
+        from .game_kit.builder import is_game_build as _is_game
+        install_click_flow(engine, prompt=prompt, applicable=not _is_game(request))     # a game is played by game_probe, not clicked
         # G-APPLE (the owner 2026-11-17): the design contract is locked and the gate installed LAST, right before the
         # build; it warns until it is calibrated. Its two reviewers use the build's own routed, budgeted gateway.
         from .g_apple import install as install_apple_gate

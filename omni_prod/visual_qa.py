@@ -392,6 +392,7 @@ class VisualQAExecutor:
         self._enabled = enabled
         self.screenshot_sink = None
         self.design_critic = None          # design_review.DesignCritic, installed per build (2026-11-09)
+        self.full_page_review = True       # False on a game: OMNI_REVIEW_FULL_PAGE is for a site's pages, a game has one canvas
         self.last_shots = None             # {viewport: screenshot bytes} of the last check (G-APPLE's reviewers read them)
         self.last_full_shots = None        # OMNI_REVIEW_FULL_PAGE=on: every page whole, [{'page', 'viewport', 'image', 'cut'}]
         self.last_visual: dict | None = None
@@ -473,7 +474,7 @@ class VisualQAExecutor:
                                    'counts': {v: e.get('counts', {}) for v, e in viewports.items()}})
         if not blocking:
             full = None
-            if full_page_mode() == 'on':
+            if full_page_mode() == 'on' and self.full_page_review:
                 # the whole site for the reviewers, only on a round this check passed (every picture is a browser run)
                 full, self.last_visual['full_page'] = full_page_shots(repository, run)
                 self.last_full_shots = full

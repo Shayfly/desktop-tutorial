@@ -850,6 +850,23 @@
    "envs": [
     "game"
    ]
+  },
+  {
+   "id": "NC46",
+   "what": "a game that failed its probe is reported as passed on the local-browser path (the injected or this machine's probe; review of #646, nit 4: NC24 moved to the sandbox path)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if result['ok']:\n",
+     "new": "        if True:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art.py"
+   ],
+   "expect_failed": [
+    "test_the_probes_findings_become_failures_and_a_probe_that_cannot_run_is_a_failure_not_a_pass"
+   ]
   }
  ]
 }

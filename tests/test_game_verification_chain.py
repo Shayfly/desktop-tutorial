@@ -104,6 +104,7 @@ class TheGameGoesThroughTheProductionChain(unittest.TestCase):
         self.assertIn('NOT_RUN', played.failures[0].message)
         rows = {c.check: c.status for c in report_of(engine, played, repo).checks}
         self.assertEqual((rows['behavioural_acceptance'], rows['browser_flow']), (NOT_RUN, NOT_RUN))
+        self.assertEqual(rows['sandbox_build_and_tests'], PASS, 'a probe that could not run says nothing about the unit tests (S-A)')
 
     def test_a_game_that_fails_a_probe_finding_fails_the_chain(self):
         bad = 'OMNI_GAME_PROBE ' + json.dumps({'ok': False, 'findings': [{'kind': 'never_scores', 'where': 'computer', 'message': 'no score'}], 'measures': {}})
@@ -180,6 +181,146 @@ class TheWebDesignContractIsNotAGamesCriterion(unittest.TestCase):
     def test_a_site_build_keeps_the_gate(self):
         h = self.run_job(game=False)
         self.assertNotEqual(h.final['evidence_json']['g_apple']['mode'], 'not_applicable')
+
+
+class TheGamesRoundsAreRecordedAndRankedAsBehaviour(unittest.TestCase):
+    """Review of #646, S-A and S-B."""
+
+    def failing_round(self):
+        bad = 'OMNI_GAME_PROBE ' + json.dumps({'ok': False, 'findings': [{'kind': 'no_touch_controls', 'where': 'phone', 'message': 'no buttons'},
+                                                                      {'kind': 'never_scores', 'where': 'computer', 'message': 'no score'}], 'measures': {}})
+        engine = built_engine(answering(lambda name: {'game_probe.py': bad, 'visual_qa.py': OK_VISUAL}.get(name, ''), []))
+        repo, _ = game_repository()
+        return engine, repo, engine.executor.execute(repository=repo, spec=spec())
+
+    def test_a_failed_probe_is_a_behaviour_failure_and_does_not_fail_the_tests_row(self):
+        """S-A: game_probe's ids were A1 / A2; the release policy reads any id outside the post-test stages as a failed test run,
+        so the sandbox row said FAIL for a game whose unit tests passed (law 6), and stage_rank read the failure as a test's."""
+        from omni_prod.autonomous_core import AutonomousProductEngine
+        engine, repo, played = self.failing_round()
+        ids = {f.acceptance_id for f in played.failures}
+        self.assertIn('BEHAVIOR', ids)
+        self.assertFalse(ids & {'A1', 'A2'}, ids)
+        self.assertEqual({AutonomousProductEngine.stage_rank(f) for f in played.failures if f.acceptance_id == 'BEHAVIOR'}, {5})
+        rows = {c.check: c.status for c in report_of(engine, played, repo).checks}
+        self.assertEqual(rows['behavioural_acceptance'], 'FAIL')
+        self.assertEqual(rows['sandbox_build_and_tests'], PASS, 'the unit tests passed; the probe failed')
+
+    def test_the_round_evidence_records_the_games_play_as_its_behaviour(self):
+        """S-B: RoundEvidence._current reads a game's behaviour from game_probe (the site's plan stage is not in the chain)."""
+        from omni_prod.worker_tasks import RoundEvidence
+        engine, repo, played = self.failing_round()
+        tracker = RoundEvidence(engine)
+        tracker.capture(0, 'sha-1')
+        recorded = tracker.for_version('sha-1')['evidence']['behavior_acceptance']
+        self.assertIsNotNone(recorded)
+        self.assertEqual((recorded['status'], recorded['source']), ('FAIL', 'game_probe'))
+        self.assertIn('no_touch_controls', recorded['summary'])
+
+    def test_the_rows_name_game_probe_and_the_platforms_test_as_their_source(self):
+        """Nits 1 and S-D: not "model-written steps" / "model-written tests" / platform:browser_probe on a game."""
+        engine, repo, played = self.failing_round()
+        by = {c.check: c for c in report_of(engine, played, repo).checks}
+        self.assertIn('game_probe', by['behavioural_acceptance'].verifier)
+        self.assertNotIn('model-written', by['behavioural_acceptance'].verifier)
+        self.assertEqual(by['browser_flow'].verifier, 'platform:game_probe')
+        self.assertIn('platform-written', by['sandbox_build_and_tests'].verifier)
+        self.assertNotIn('generating model', by['sandbox_build_and_tests'].detail)
+        self.assertTrue(by['sandbox_build_and_tests'].required, 'the required set is unchanged in this PR (G7/G8 decide a game\'s own)')
+
+
+class AGameIsNotClickedThroughByFlow(unittest.TestCase):
+    """Review of #646, S-C: FLOW clicks the links, anchors and forms of a site; a game's touch and canvas buttons would read as dead."""
+
+    def test_flow_installs_nothing_on_a_game_and_says_not_applicable(self):
+        from omni_prod import click_flow as F
+        executor = object()
+        game = SimpleNamespace(executor=executor)
+        self.assertEqual(F.install(game, prompt='x', applicable=False), 'not_applicable')
+        self.assertIs(game.executor, executor)
+        self.assertEqual(F.report(game), {'gate': 'FLOW', 'mode': 'not_applicable', 'last': None})
+        site = SimpleNamespace(executor=executor)               # the control: the same call on a site installs the gate
+        with mock.patch.dict('os.environ', {'OMNI_GATE_FLOW': 'warn'}):
+            self.assertEqual(F.install(site, prompt='x'), 'warn')
+        self.assertIsNot(site.executor, executor)
+
+    def test_the_production_job_for_a_game_marks_flow_not_applicable_and_a_site_keeps_it(self):
+        from tests.test_m3_preview_logic import BuildHarness
+        for game in (True, False):
+            with self.subTest(game=game):
+                h = BuildHarness()
+                with mock.patch('omni_prod.game_kit.builder.is_game_build', return_value=game):
+                    h.run()
+                mode = h.final['evidence_json']['click_flow']['mode']
+                self.assertEqual(mode == 'not_applicable', game, mode)
+
+    def test_the_release_policy_row_is_not_applicable_and_not_a_dead_button_failure(self):
+        from omni_prod.release_policy import NA, build_report
+        engine, repo, played = TheGamesRoundsAreRecordedAndRankedAsBehaviour().failing_round()
+        ok = SimpleNamespace(passed=True, score=90, minimum_score=80)
+        result = SimpleNamespace(status='failed', spec=spec(), repository=repo, report=played)
+        report = build_report(build_id='b', artifact_sha256='x', result=result, evidence={'click_flow': {'mode': 'not_applicable', 'last': None}},
+                              quality=ok, security=SimpleNamespace(passed=True, findings=()), rights=SimpleNamespace(publish_allowed=True))
+        row = next(c for c in report.checks if c.check == 'click_through_actions')
+        self.assertEqual((row.status, row.required), (NA, False))
+
+
+class TheDesignCriticIsNotInstalledOnAGame(unittest.TestCase):
+    """Review of #646, B-NEW: a game goes through the chain that has VisualQAExecutor, so install_design_critic would install the
+    paid vision critic on the owner's game; its must_fix findings ask for "styles and markup only", which the game repairer cannot
+    satisfy. The owner is a REAL founder account (usr_GCWlMxENgr9vpwph, the code's default), resolved as production resolves it."""
+
+    def engine(self):
+        from omni_prod.verification_group import VerificationGroup
+        from omni_prod.visual_qa import VisualQAExecutor
+        visual = VisualQAExecutor(object())
+        return SimpleNamespace(executor=VerificationGroup(object(), (visual,)), repairer=SimpleNamespace(gateway=object())), visual
+
+    def install(self, family, mode='founder', owner=OWNER_ACCOUNT_ID):
+        from omni_prod.design_review import install_design_critic
+        engine, visual = self.engine()
+        env_ = {'OMNI_DESIGN_REVIEW': mode}
+        with mock.patch.dict('os.environ', env_), mock.patch.dict('os.environ', {}) as e:
+            e.pop('OMNI_FOUNDER_ACCOUNT_IDS', None)
+            on = install_design_critic(engine, {'user_id': owner, 'build_contract': {'output_family': family}}, 'prompt')
+        return on, visual
+
+    def test_the_owner_is_a_founder_account_as_production_resolves_it(self):
+        from omni_prod.pricing import m5_founder_account
+        with mock.patch.dict('os.environ', {}) as e:
+            e.pop('OMNI_FOUNDER_ACCOUNT_IDS', None)
+            self.assertTrue(m5_founder_account(OWNER_ACCOUNT_ID))
+
+    def test_no_critic_on_a_game_in_either_mode_and_one_on_a_site_of_the_same_owner(self):
+        for mode in ('founder', 'all'):
+            with self.subTest(mode):
+                on, visual = self.install('game', mode)
+                self.assertFalse(on)
+                self.assertIsNone(visual.design_critic)
+                on, visual = self.install('site', mode)               # the control: the same owner, the same chain, a site
+                self.assertTrue(on)
+                self.assertIsNotNone(visual.design_critic)
+
+    def test_the_full_page_review_does_not_run_on_a_game(self):
+        """OMNI_REVIEW_FULL_PAGE=on (on in production) takes whole-page browser runs after a passed round: not for a game."""
+        from omni_prod.investor_app import _verification_executor
+        from omni_prod.visual_qa import VisualQAExecutor
+        from omni_prod.behavior_acceptance import find_in_chain
+        with mock.patch.dict('os.environ', {'OMNI_SANDBOX_RUNNER_URL': 'http://sandbox-runner:8010', 'OMNI_SANDBOX_SHARED_SECRET': 's' * 40}):
+            game = _verification_executor(None, game_stage=lambda preview: preview)
+            site = _verification_executor(None)
+        self.assertFalse(find_in_chain(game, VisualQAExecutor).full_page_review)
+        self.assertTrue(find_in_chain(site, VisualQAExecutor).full_page_review)
+
+    def test_a_game_round_takes_no_whole_page_browser_run_with_the_flag_on(self):
+        from omni_prod import visual_qa as V
+        engine = built_engine(answering(all_pass, []))
+        repo, _ = game_repository()
+        with mock.patch.dict('os.environ', {V.FULL_PAGE_FLAG: 'on'}), \
+                mock.patch.object(V, 'full_page_shots', return_value=([], {'status': 'called'})) as shots:
+            played = engine.executor.execute(repository=repo, spec=spec())
+        self.assertTrue(played.passed, [f.message for f in played.failures])
+        shots.assert_not_called()
 
 
 if __name__ == '__main__':

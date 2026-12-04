@@ -19,11 +19,16 @@
     "tests/test_game_verification_chain.py"
    ],
    "expect_failed": [
+    "test_a_failed_probe_is_a_behaviour_failure_and_does_not_fail_the_tests_row",
+    "test_a_game_round_takes_no_whole_page_browser_run_with_the_flag_on",
     "test_a_game_that_fails_a_probe_finding_fails_the_chain",
     "test_a_game_the_probe_could_not_play_is_not_run_by_name_never_passed",
     "test_a_played_game_runs_every_stage_and_the_report_has_no_stage_not_run",
     "test_a_visual_check_that_cannot_run_is_named_in_the_same_round",
-    "test_every_stage_of_the_chain_is_in_the_game_engines_executor"
+    "test_every_stage_of_the_chain_is_in_the_game_engines_executor",
+    "test_the_release_policy_row_is_not_applicable_and_not_a_dead_button_failure",
+    "test_the_round_evidence_records_the_games_play_as_its_behaviour",
+    "test_the_rows_name_game_probe_and_the_platforms_test_as_their_source"
    ]
   },
   {
@@ -40,11 +45,16 @@
     "tests/test_game_verification_chain.py"
    ],
    "expect_failed": [
+    "test_a_failed_probe_is_a_behaviour_failure_and_does_not_fail_the_tests_row",
+    "test_a_game_round_takes_no_whole_page_browser_run_with_the_flag_on",
     "test_a_game_that_fails_a_probe_finding_fails_the_chain",
     "test_a_game_the_probe_could_not_play_is_not_run_by_name_never_passed",
     "test_a_played_game_runs_every_stage_and_the_report_has_no_stage_not_run",
     "test_a_visual_check_that_cannot_run_is_named_in_the_same_round",
-    "test_every_stage_of_the_chain_is_in_the_game_engines_executor"
+    "test_every_stage_of_the_chain_is_in_the_game_engines_executor",
+    "test_the_full_page_review_does_not_run_on_a_game",
+    "test_the_round_evidence_records_the_games_play_as_its_behaviour",
+    "test_the_rows_name_game_probe_and_the_platforms_test_as_their_source"
    ]
   },
   {
@@ -61,6 +71,7 @@
     "tests/test_game_verification_chain.py"
    ],
    "expect_failed": [
+    "test_a_failed_probe_is_a_behaviour_failure_and_does_not_fail_the_tests_row",
     "test_a_game_that_fails_a_probe_finding_fails_the_chain",
     "test_a_game_the_probe_could_not_play_is_not_run_by_name_never_passed"
    ]
@@ -96,9 +107,10 @@
     "tests/test_game_verification_chain.py"
    ],
    "expect_failed": [
-    "test_a_game_that_fails_a_probe_finding_fails_the_chain",
     "test_a_played_game_runs_every_stage_and_the_report_has_no_stage_not_run",
-    "test_a_visual_check_that_cannot_run_is_named_in_the_same_round"
+    "test_a_visual_check_that_cannot_run_is_named_in_the_same_round",
+    "test_the_round_evidence_records_the_games_play_as_its_behaviour",
+    "test_the_rows_name_game_probe_and_the_platforms_test_as_their_source"
    ]
   },
   {
@@ -132,6 +144,8 @@
     "tests/test_game_verification_chain.py"
    ],
    "expect_failed": [
+    "test_a_failed_probe_is_a_behaviour_failure_and_does_not_fail_the_tests_row",
+    "test_a_game_the_probe_could_not_play_is_not_run_by_name_never_passed",
     "test_a_played_game_runs_every_stage_and_the_report_has_no_stage_not_run"
    ]
   },
@@ -218,6 +232,162 @@
    ],
    "expect_failed": [
     "test_the_secret_is_made_per_run_masked_and_never_printed"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the design critic is installed on a game build (review of #646, B-NEW): the paid vision critic asks a game for styles and markup",
+   "mutations": [
+    {
+     "file": "omni_prod/design_review.py",
+     "old": "    if is_game_build(request):\n        # a game goes through",
+     "new": "    if False and is_game_build(request):\n        # a game goes through"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_no_critic_on_a_game_in_either_mode_and_one_on_a_site_of_the_same_owner"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the whole-page browser review (OMNI_REVIEW_FULL_PAGE=on) applies to a game's visual check",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "visual.full_page_review=False ",
+     "new": "visual.full_page_review=True "
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_a_game_round_takes_no_whole_page_browser_run_with_the_flag_on",
+    "test_the_full_page_review_does_not_run_on_a_game"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "game_probe failures carry the spec's A1 id again: the release policy reads them as a failed unit-test run",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "from ..behavior_acceptance import BEHAVIOR_FAILURE_ID as GAME_PROBE_FAILURE_ID\n",
+     "new": "GAME_PROBE_FAILURE_ID = 'A1'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_probe_is_a_behaviour_failure_and_does_not_fail_the_tests_row",
+    "test_a_game_the_probe_could_not_play_is_not_run_by_name_never_passed"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a stage's own could-not-run id (BEHAVIOR_UNVERIFIED) turns the sandbox tests row FAIL",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "        if {_layer_of(i) for i in failing_ids} - after_tests:",
+     "new": "        if failing_ids - after_tests:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_a_game_the_probe_could_not_play_is_not_run_by_name_never_passed"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "RoundEvidence does not read a game's behaviour from game_probe: every round of a game has no behavioural evidence (review of #646, S-B)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                                        or game_behavior(chain)),\n",
+     "new": "                                        or None),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_the_round_evidence_records_the_games_play_as_its_behaviour"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the worker installs FLOW on a game: its touch and canvas buttons read as dead (review of #646, S-C)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "applicable=not _is_game(request))",
+     "new": "applicable=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_the_production_job_for_a_game_marks_flow_not_applicable_and_a_site_keeps_it"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "FLOW ignores that it is not applicable and installs itself on a game",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    m = mode() if applicable else NOT_APPLICABLE ",
+     "new": "    m = mode() "
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_flow_installs_nothing_on_a_game_and_says_not_applicable",
+    "test_the_production_job_for_a_game_marks_flow_not_applicable_and_a_site_keeps_it"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the release policy reads FLOW's not_applicable as a gate that did not run",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "flow.get('mode') == 'not_applicable':",
+     "new": "flow.get('mode') == 'never':"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_the_release_policy_row_is_not_applicable_and_not_a_dead_button_failure"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the release policy words a game's rows as a site's (model-written tests and steps, browser_probe)",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "get('source') == 'game_probe'\n",
+     "new": "get('source') == 'never'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_the_rows_name_game_probe_and_the_platforms_test_as_their_source"
    ]
   }
  ]

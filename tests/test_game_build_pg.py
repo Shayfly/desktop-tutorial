@@ -111,6 +111,11 @@ def with_real_contract(pool, build_id, message=None):
     return contract
 
 
+def jobs_account(run):
+    from omni_prod.job_repository import PostgresBuildRepository
+    return PostgresBuildRepository(TheGameBuild.pool).get_request(run.build_id)['user_id']
+
+
 def sample(kind='platformer'):
     return json.loads((ROOT / 'omni_prod/game_kit/samples' / f'{kind}.json').read_text(encoding='utf-8'))
 
@@ -316,7 +321,8 @@ class TheGameBuild(unittest.TestCase):
                     game_engine_for(jobs, build_id, object(), gateway=None)
 
     def test_a_game_is_written_validated_played_and_released(self):
-        run = self.build([answer(sample())])
+        # the strictest settings production can have: the design review for every account and the whole-page review on
+        run = self.build([answer(sample())], env={'OMNI_DESIGN_REVIEW': 'all', 'OMNI_REVIEW_FULL_PAGE': 'on'})
         self.assertEqual(run.status, 'ready', (run.status, run.error, run.evidence.get('build_log_tail')))
         self.assertEqual(len(run.model.requests), 1, 'one model call writes the whole game')
         self.assertTrue(run.evidence['skill_gates']['G5']['status'] == 'pass', run.evidence['skill_gates']['G5'])
@@ -341,16 +347,21 @@ class TheGameBuild(unittest.TestCase):
         self.assertGreaterEqual(probe['computer']['fps'], 30)
         self.assertGreater(probe['phone']['score'], 0)
         # The stages the worker installs on top of the chain run on a passing game round, as in production (review of #646, S1):
-        # G8 loads the served game, RTL measures its Hebrew page in a real browser, FLOW clicks it through at two widths. In
-        # their warn mode a finding is recorded and never fails the build (FLOW reports the canvas's touch buttons as dead: a
-        # canvas changes no DOM; that is why this game is still ready).
+        # G8 loads the served game and RTL measures its Hebrew page in a real browser. FLOW is not applicable to a game (review of
+        # #646, S-C): it clicks the links and forms of a site, and a game's touch buttons are a canvas's, so it would call them
+        # dead; game_probe plays the game instead.
         ev = run.evidence
         self.assertEqual((ev['runtime_load']['mode'], ev['runtime_load']['last']['status']), ('warn', 'pass'), ev['runtime_load'])
         self.assertEqual((ev['rtl_verify']['mode'], ev['rtl_verify']['last']['status']), ('warn', 'pass'), ev['rtl_verify'])
         self.assertTrue(ev['rtl_verify']['last']['browser_started'], ev['rtl_verify'])
-        self.assertEqual(ev['click_flow']['mode'], 'warn')
-        self.assertIn('desktop', ev['click_flow']['last']['walk'], ev['click_flow'])
-        self.assertIn('phone', ev['click_flow']['last']['walk'], ev['click_flow'])
+        self.assertEqual((ev['click_flow']['mode'], ev['click_flow']['last']), ('not_applicable', None), ev['click_flow'])
+        # The design critic (paid, vision) is not installed on a game, though this owner is a founder account as production
+        # resolves one and the review is on for every account (review of #646, B-NEW); the whole-page review does not run either.
+        from omni_prod.pricing import m5_founder_account
+        self.assertTrue(m5_founder_account(jobs_account(run)), 'the build is the owner\'s: a founder account')
+        self.assertEqual(ev['design_review']['enabled'], False, ev['design_review'])
+        self.assertEqual(ev['design_review']['reviews'], [])
+        self.assertNotIn('full_page', ev['visual_qa'], 'OMNI_REVIEW_FULL_PAGE=on took a whole-page browser run on a game')
         # A full game round against the build's hard stop (queueing.BUILD_STOP_AT_SECONDS): the whole build, measured here
         from omni_prod.queueing import BUILD_STOP_AT_SECONDS
         self.assertLess(run.seconds, BUILD_STOP_AT_SECONDS)
