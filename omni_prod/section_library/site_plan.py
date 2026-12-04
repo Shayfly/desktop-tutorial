@@ -245,9 +245,19 @@ _NEGATOR = re.compile(
     r"بدون|بلا|لا\s+(?:أريد|اريد|نريد|أحتاج|احتاج|نحتاج)|لا)\s*(?:(?:an?|the|any|our|my|separate|extra|כל|ال)\s+)*$")
 _PLATFORM = (r'instagram|facebook|etsy|tiktok|linkedin|twitter|youtube|pinterest|shopify|wix|wordpress|amazon|ebay|whatsapp|telegram|'
              r'yelp|tripadvisor|google|אינסטגרם|פייסבוק|אטסי|טיקטוק|לינקדאין|יוטיוב|ווטסאפ|גוגל|אינסטא|انستغرام|فيسبوك|يوتيوب|واتساب')
-_ELSEWHERE_AFTER = re.compile(r'\b(?:on|at|via|from|in)\s+(?:our\s+|my\s+|the\s+)?(?:' + _PLATFORM + r')\b|'
-                              r'\s(?:ב|מ|ל)?(?:' + _PLATFORM + r')|\s(?:على|في|عبر)\s+(?:' + _PLATFORM + r')')
-_ELSEWHERE_BEFORE = re.compile(r'already|existing|כבר\s+(?:יש|קיים|קיימים|קיימת)|קיים\s+כבר|بالفعل|لدينا\s+بالفعل')
+_ANY_NAME = '(?:' + '|'.join((_EN_NAME, _HE_NAME, _AR_NAME)) + ')'
+# "... on instagram": the PAGE itself lives on the platform. It must stand right after the page (or after more pages of the
+# same list: "a gallery page and a menu page on instagram"), with at most "is / are / already ..." between; "a google map on the
+# contact page", "a whatsapp button", "a link to our instagram", "a yelp-rated restaurant" are not that (review of #645, S3).
+_ELSEWHERE_AFTER = re.compile(
+    r'^(?:\s*(?:,|and|&|ו)\s*(?:(?:an?|the|our|my)\s+)*(?:עמוד\s+|דף\s+|صفحة\s+)?' + _ANY_NAME + r'(?:\s+pages?)?)*'
+    r"\s*(?:(?:is|are|lives?|exists?|already\s+\w+|כבר\s+\w+)\s+)?"
+    r'(?:(?:on|at|in|via|from)\s+(?:(?:our|my|the)\s+)?(?:' + _PLATFORM + r')|(?:ב|מ)(?:' + _PLATFORM + r')|'
+    r'(?:على|في|عبر)\s+(?:' + _PLATFORM + r'))(?![\w-])')
+# "we already have a gallery page": "already" governs only the page that stands right after it.
+_ELSEWHERE_BEFORE = re.compile(
+    r"(?:already\s+(?:have|has|got|exist\w*)|existing|כבר\s+יש(?:\s+(?:לנו|לי))?|כבר\s+קיים\w*|لدينا\s+بالفعل|عندنا\s+بالفعل)"
+    r"\s*(?:(?:an?|the|our|my)\s+)*$")
 _SENTENCE_END = '.!?;\n؟'
 
 

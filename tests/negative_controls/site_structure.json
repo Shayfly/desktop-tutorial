@@ -1268,6 +1268,40 @@
    "expect_failed": [
     "test_one_page_per_item_is_several_pages_through_the_route_not_the_landing"
    ]
+  },
+  {
+   "id": "NC68",
+   "what": "S3 false negatives: any platform name after a page drops it again (a google map, a whatsapp button, a link to our instagram)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "_ELSEWHERE_AFTER.search(after):",
+     "new": "re.search(_PLATFORM, after):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_platform_or_an_already_that_is_not_about_the_page_does_not_drop_the_pages"
+   ],
+   "expect_failed": [
+    "test_a_platform_or_an_already_that_is_not_about_the_page_does_not_drop_the_pages"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "S3 false negatives: 'already' anywhere before a page drops it again (I already have a logo, and I need home, about and contact pages)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "_ELSEWHERE_BEFORE.search(before)",
+     "new": "re.search(r'already|כבר', before)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_platform_or_an_already_that_is_not_about_the_page_does_not_drop_the_pages"
+   ],
+   "expect_failed": [
+    "test_a_platform_or_an_already_that_is_not_about_the_page_does_not_drop_the_pages"
+   ]
   }
  ]
 }

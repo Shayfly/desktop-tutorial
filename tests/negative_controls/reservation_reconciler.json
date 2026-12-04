@@ -283,6 +283,86 @@
    "expect_failed": [
     "test_release_settle_and_release_failed_without_a_subscription_row_still_resolve_the_reservation"
    ]
+  },
+  {
+   "id": "NC15",
+   "what": "S-a of the review of #645: reserve() takes the new cycle from the host's Python clock again (a skewed host clock reopens B1)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "        current_cycle = str(row[4])        # the database's clock",
+     "new": "        current_cycle = self._cycle_now()  # NEGATIVE CONTROL: the database's clock"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_cycle_comes_from_the_databases_clock_so_a_skewed_host_clock_cannot_reopen_b1"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "S-b: release_failed of an earlier cycle records a +credits refund again",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                    if credits_reserved and not same_cycle:\n",
+     "new": "                    if False and credits_reserved and not same_cycle:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_release_of_an_earlier_cycle_is_not_recorded_as_a_refund"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "S-b: release() of an earlier cycle leaves no ledger row",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                        record_lapsed_release(cur, build_id)\n                        return  # an earlier cycle's meters",
+     "new": "                        return  # an earlier cycle's meters"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_release_of_an_earlier_cycle_is_not_recorded_as_a_refund"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "S-c: settle() of an earlier cycle hides a cost above the estimate",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                        if settlement_basis > estimated_cost:\n                            record_overrun(\n                                cur, source='build_reservation', idempotency_key=build_id,\n                                quoted_usd=estimated_cost, actual_usd=settlement_basis,\n                                cause=BUDGET_CAPPED_SHORTFALL, build_id=build_id, account_id=user_id,\n                                evidence={'shortfall_usd': str(settlement_basis - estimated_cost),\n                                          'charged_to_customer_usd': '0'",
+     "new": "                        if False:  # NEGATIVE CONTROL\n                            record_overrun(\n                                cur, source='build_reservation', idempotency_key=build_id,\n                                quoted_usd=estimated_cost, actual_usd=settlement_basis,\n                                cause=BUDGET_CAPPED_SHORTFALL, build_id=build_id, account_id=user_id,\n                                evidence={'shortfall_usd': str(settlement_basis - estimated_cost),\n                                          'charged_to_customer_usd': '0'"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_above_the_estimate_of_an_earlier_cycle_reservation_is_still_a_company_loss"
+   ]
   }
  ]
 }

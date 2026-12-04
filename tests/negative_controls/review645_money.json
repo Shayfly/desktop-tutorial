@@ -90,6 +90,41 @@
    "expect_failed": [
     "test_a_real_build_control_installs_its_time_left_on_the_gateway"
    ]
+  },
+  {
+   "id": "NC6",
+   "what": "S-d: a served failure of a continuation is recorded 'error' with metered NULL again",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                record.outcome = 'unknown'      # review of #645 (S-d): the same rule as a first request's failure\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_review645_money.py"
+   ],
+   "expect_failed": [
+    "test_a_served_failure_of_a_continuation_is_unknown_and_the_reconciler_holds_it"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "S2: a read may block for the whole idle timeout, past the stream bound",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "on_read_budget(left if idle_seconds is None else min(idle_seconds, left))",
+     "new": "on_read_budget(idle_seconds or left)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_review645_money.py"
+   ],
+   "expect_failed": [
+    "test_each_read_is_given_the_shorter_of_the_idle_timeout_and_the_time_left",
+    "test_a_real_socket_that_stalls_is_cut_at_the_bound_not_at_the_idle_timeout"
+   ]
   }
  ]
 }

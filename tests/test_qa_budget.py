@@ -157,14 +157,14 @@ class ReservationSeparationTests(unittest.TestCase):
 
     def test_free_plan_without_qa_is_still_refused(self):
         svc = _service()
-        decision = svc.reserve(_Cur(("free", svc._cycle_now(), 0, Decimal("0")), None), build_id="b", user_id="u",
+        decision = svc.reserve(_Cur(("free", svc._cycle_now(), 0, Decimal("0"), svc._cycle_now()), None), build_id="b", user_id="u",
                                project_id="p", cost_class="standard", credits=50,
                                estimated_provider_cost_usd=Decimal("0.40"))
         self.assertFalse(decision.allowed)
 
     def test_customer_reservation_sql_is_unchanged(self):
         svc = _service()
-        cur = _Cur(("pro", svc._cycle_now(), 0, Decimal("0")), None)
+        cur = _Cur(("pro", svc._cycle_now(), 0, Decimal("0"), svc._cycle_now()), None)
         svc.reserve(cur, build_id="b", user_id="u", project_id="p", cost_class="standard", credits=1,
                     estimated_provider_cost_usd=Decimal("0.10"))
         insert = [s for s, _ in cur.calls if "INSERT INTO credit_reservations" in s][0]

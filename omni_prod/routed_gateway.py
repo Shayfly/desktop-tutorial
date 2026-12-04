@@ -128,6 +128,8 @@ class _ContinuationLedger:
             if usage is None and isinstance(exc, ModelHTTPError) and not exc.served:   # served: kept (S-1)
                 router._release_rejected(paid, record)
             record.outcome = 'error' if usage is not None else router._outcome_of(exc)
+            if usage is None and router._served(exc):
+                record.outcome = 'unknown'      # review of #645 (S-d): the same rule as a first request's failure
             record.failure_reason = f'{type(exc).__name__}: {exc}'[:500]
         router._record(RouteEvent(paid.endpoint.name, paid.endpoint.external, exc is None, elapsed,
                                   '' if exc is None else str(exc)[:300], request_id=getattr(usage, 'request_id', None),

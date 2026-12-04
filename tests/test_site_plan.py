@@ -272,6 +272,22 @@ class TheRequestAsksForPages(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertNotEqual(self.kind(text), SP.LANDING)
 
+    SEVERAL_DESPITE_A_PLATFORM_OR_ALREADY = (     # review of #645 (round 3), S3 false negatives: each asks for several pages
+        'I need home, about and contact pages, with a google map on the contact page',
+        'I want home, about and contact pages with a whatsapp button',
+        'I want home, about and contact pages and a link to our instagram',
+        'אני צריך עמודים: בית, אודות וצור קשר, עם קישור לאינסטגרם',
+        'I already have a logo, and I need home, about and contact pages',
+        'כבר יש לנו לוגו ואנחנו צריכים עמודי בית, אודות וצור קשר',
+        'I need home, about, and contact pages for my yelp-rated restaurant',
+        'I need home, about and contact pages. We already have a facebook page.',
+    )
+
+    def test_a_platform_or_an_already_that_is_not_about_the_page_does_not_drop_the_pages(self):
+        for text in self.SEVERAL_DESPITE_A_PLATFORM_OR_ALREADY:
+            with self.subTest(text=text):
+                self.assertNotEqual(self.kind(text), SP.LANDING)
+
     def test_one_page_per_item_is_several_pages_through_the_route_not_the_landing(self):
         # before: kind_for matched the one-page words first ("one page", "עמוד אחד"), so the route answered LANDING
         for text in ('one page per service, an about page and a contact page', 'one page per service',

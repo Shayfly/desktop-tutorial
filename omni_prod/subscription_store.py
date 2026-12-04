@@ -45,6 +45,23 @@ def _class_free(user_id) -> bool:
     return founder_no_build_limit(user_id)
 
 
+# Review of #645 (S-a): the cycle a row rolls to and the month of a reservation's created_at must come from ONE clock. The row's
+# cycle used to come from the host's Python clock, a reservation's month from the database's now(): a skew at the month
+# boundary made a current-month reservation look like an earlier cycle's and a release erased its meters. Both are now the
+# database's, in the same statement.
+_SELECT_ROW_WITH_DB_CYCLE = ("SELECT plan_code,cycle,credits_used,provider_spend_usd,to_char(now() AT TIME ZONE 'UTC','YYYY-MM') "
+                             "FROM creator_subscriptions WHERE user_id=%s")
+
+
+def record_lapsed_release(cur, build_id: str) -> None:
+    """Review of #645 (S-b): the release of an earlier cycle's reservation gave no credits back (that cycle's meters are gone),
+    so its credit_ledger row says delta 0 under its own reason, never +credits_reserved; same idempotency key as the refund
+    row of the same cycle (`failed-build-release:<id>`), which owner_costs reads as 'released' credits."""
+    cur.execute("INSERT INTO credit_ledger(account_id, project_id, delta, reason, idempotency_key) "
+                "SELECT account_id, project_id, 0, 'failed_build_released_lapsed_cycle', %s FROM credit_reservations "
+                "WHERE build_id=%s ON CONFLICT (idempotency_key) DO NOTHING", (f'failed-build-release:{build_id}', build_id))
+
+
 def reservation_in_row_cycle(cur, build_id: str, user_id: str) -> bool:
     """True when the reservation was made in the cycle the subscription row is in NOW, so its meters are still on that
     row. Review of #645 (B1): _load()/reserve() RESET credits_used and provider_spend_usd to 0 when the month changes;
@@ -157,20 +174,20 @@ class PostgresSubscriptionService:
     def _ensure(self, user_id: str, conn) -> None:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO creator_subscriptions(user_id,plan_code,cycle,credits_used,provider_spend_usd) VALUES(%s,'free',%s,0,0) ON CONFLICT(user_id) DO NOTHING",
-                (user_id, self._cycle_now()),
+                "INSERT INTO creator_subscriptions(user_id,plan_code,cycle,credits_used,provider_spend_usd) VALUES(%s,'free',to_char(now() AT TIME ZONE 'UTC','YYYY-MM'),0,0) ON CONFLICT(user_id) DO NOTHING",
+                (user_id,),
             )
 
     def _load(self, user_id: str, conn, *, for_update: bool = False):
         self._ensure(user_id, conn)
         suffix = ' FOR UPDATE' if for_update else ''
         with conn.cursor() as cur:
-            cur.execute('SELECT plan_code,cycle,credits_used,provider_spend_usd FROM creator_subscriptions WHERE user_id=%s'+suffix, (user_id,))
+            cur.execute(_SELECT_ROW_WITH_DB_CYCLE+suffix, (user_id,))
             row = cur.fetchone()
         if not row:
             raise RuntimeError('subscription row missing')
         plan = PlanCode(str(row[0])); cycle = str(row[1]); credits = int(row[2]); spend = Decimal(str(row[3]))
-        current = self._cycle_now()
+        current = str(row[4])
         if cycle != current:
             with conn.cursor() as cur:
                 cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 WHERE user_id=%s', (current, user_id))
@@ -324,7 +341,7 @@ class PostgresSubscriptionService:
                                  'internal QA budget', False)
 
         # Load user sub strictly for update
-        cur.execute('SELECT plan_code,cycle,credits_used,provider_spend_usd FROM creator_subscriptions WHERE user_id=%s FOR UPDATE', (user_id,))
+        cur.execute(_SELECT_ROW_WITH_DB_CYCLE + ' FOR UPDATE', (user_id,))
         row = cur.fetchone()
         if not row: raise RuntimeError('subscription row missing')
 
@@ -333,7 +350,7 @@ class PostgresSubscriptionService:
         used = int(row[2])
         spend = Decimal(str(row[3]))
 
-        current_cycle = self._cycle_now()
+        current_cycle = str(row[4])        # the database's clock, as a reservation's created_at (review of #645, S-a)
         if cycle != current_cycle:
             cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 WHERE user_id=%s', (current_cycle, user_id))
             cycle, used, spend = current_cycle, 0, Decimal('0')
@@ -434,8 +451,16 @@ class PostgresSubscriptionService:
                     elif settlement_basis != estimated_cost and not reservation_in_row_cycle(cur, build_id, user_id):
                         # B1 of the review of #645: made in an earlier cycle, settled in this one. The earlier cycle's
                         # meters were reset by the rollover, so neither the refund nor the shortfall may touch this
-                        # cycle's. The settled cost stays on the reservation row.
-                        pass
+                        # cycle's. The settled cost stays on the reservation row. Review of #645 (S-c): a cost ABOVE the
+                        # estimate is still a company loss, recorded as the same-cycle path records it (G5): no meter can
+                        # absorb it, so the whole shortfall is the loss.
+                        if settlement_basis > estimated_cost:
+                            record_overrun(
+                                cur, source='build_reservation', idempotency_key=build_id,
+                                quoted_usd=estimated_cost, actual_usd=settlement_basis,
+                                cause=BUDGET_CAPPED_SHORTFALL, build_id=build_id, account_id=user_id,
+                                evidence={'shortfall_usd': str(settlement_basis - estimated_cost),
+                                          'charged_to_customer_usd': '0', 'lapsed_cycle': True})
                     elif settlement_basis < estimated_cost:
                         refund = estimated_cost - settlement_basis
                         cur.execute("UPDATE creator_subscriptions SET provider_spend_usd = GREATEST(0, provider_spend_usd - %s) WHERE user_id=%s", (refund, user_id))
@@ -516,7 +541,9 @@ class PostgresSubscriptionService:
                                     (build_id,))
                         # internal QA never touched the customer plan counters; a reservation of an EARLIER cycle has no
                         # meters left to give back (B1 of the review of #645: rollover resets them).
-                        if row[4] != 'internal_qa' and reservation_in_row_cycle(cur, build_id, user_id):
+                        if row[4] != 'internal_qa' and not reservation_in_row_cycle(cur, build_id, user_id):
+                            record_lapsed_release(cur, build_id)
+                        elif row[4] != 'internal_qa':
                             cur.execute("UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), "
                                         "provider_spend_usd = GREATEST(0, provider_spend_usd - %s) WHERE user_id=%s",
                                         (credits_reserved, estimated_cost, user_id))
@@ -608,12 +635,15 @@ class PostgresSubscriptionService:
                         cur.execute("UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), "
                                     "provider_spend_usd = GREATEST(0, provider_spend_usd - %s + %s) WHERE user_id=%s",
                                     (credits_reserved, estimated, basis if counted else Decimal('0'), user_id))
-                    if credits_reserved:
+                    if credits_reserved and not same_cycle:
+                        record_lapsed_release(cur, build_id)
+                    elif credits_reserved:
                         cur.execute("INSERT INTO credit_ledger(account_id, project_id, delta, reason, idempotency_key) "
                                     "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (idempotency_key) DO NOTHING",
                                     (user_id, row[5], credits_reserved, 'failed_build_released',
                                      f'failed-build-release:{build_id}'))
-                    return {'build_id': build_id, 'action': 'released_failed', 'credits_refunded': credits_reserved,
+                    return {'build_id': build_id, 'action': 'released_failed',
+                            'credits_refunded': credits_reserved if same_cycle else 0,
                             'provider_cost_basis_usd': str(basis),
                             'provider_cost_truth': truth,
                             'counted_against_plan_budget': counted,
@@ -642,5 +672,6 @@ class PostgresSubscriptionService:
                     if row[4] == 'internal_qa':
                         return  # internal QA never touched the customer plan counters
                     if not reservation_in_row_cycle(cur, build_id, user_id):
+                        record_lapsed_release(cur, build_id)
                         return  # an earlier cycle's meters are gone (rollover resets them): nothing to give back
                     cur.execute("UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), provider_spend_usd = GREATEST(0, provider_spend_usd - %s) WHERE user_id=%s", (credits_reserved, estimated_cost, user_id))

@@ -319,6 +319,63 @@ class TheReservationReconciler(unittest.TestCase):
                                  "VALUES (%s, 'pro', %s, 0, 0)", (self.user, self.subs._cycle_now()))
                     conn.commit()
 
+    def test_the_cycle_comes_from_the_databases_clock_so_a_skewed_host_clock_cannot_reopen_b1(self):
+        """Review of #645 (S-a). The row's cycle came from Python's clock, a reservation's month from the database's now(): with
+        the host clock a month behind at the boundary, a CURRENT reservation looked like an earlier cycle's and its release
+        left the meters alone (the probe: 90 credits stuck) -- or, the other way round, erased another's. Both are now the
+        database's clock: the patched Python clock changes nothing."""
+        from unittest import mock
+        from omni_prod.subscription_store import PostgresSubscriptionService as P
+        with self.pool.connection() as conn:
+            db_cycle = conn.execute("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM')").fetchone()[0]
+            prev = conn.execute("SELECT to_char(now() AT TIME ZONE 'UTC' - interval '1 month', 'YYYY-MM')").fetchone()[0]
+        self.set_counters(0, Decimal('0'))
+        with mock.patch.object(P, '_cycle_now', staticmethod(lambda: prev)):
+            a = self.reserved_build(build_status='failed', attempts=[])
+            self.subs.snapshot(self.user)
+            b = self.reserved_build(build_status='failed', attempts=[])
+            self.assertEqual(self.counters(), (180, Decimal('1.40')))
+            self.subs.release_failed(build_id=a, computed_provider_cost_usd=Decimal('0.1'))
+        self.assertEqual(self.counters()[0], 90)                      # A's 90 went back, B's stayed
+        with self.pool.connection() as conn:
+            self.assertEqual(conn.execute('SELECT cycle FROM creator_subscriptions WHERE user_id=%s', (self.user,)).fetchone()[0], db_cycle)
+        self.assertEqual(self.status(b), 'RESERVED')
+
+    def test_the_release_of_an_earlier_cycle_is_not_recorded_as_a_refund(self):
+        """Review of #645 (S-b): nothing was given back, so the ledger says delta 0 under its own reason and the result says
+        credits_refunded 0; the same cycle still records +credits (tests above)."""
+        for how in ('release_failed', 'release'):
+            with self.subTest(how):
+                bid = self.reserved_build(build_status='failed', attempts=[])
+                self.last_month(bid)
+                self.set_counters(100, Decimal('1.00'))
+                result = (self.subs.release_failed(build_id=bid, computed_provider_cost_usd=Decimal('0.1'))
+                          if how == 'release_failed' else self.subs.release(build_id=bid))
+                if how == 'release_failed':
+                    self.assertEqual(result['credits_refunded'], 0)
+                    self.assertFalse(result['current_cycle_meters_changed'])
+                with self.pool.connection() as conn:
+                    ledger = conn.execute('SELECT delta, reason FROM credit_ledger WHERE idempotency_key = %s',
+                                          (f'failed-build-release:{bid}',)).fetchall()
+                self.assertEqual(ledger, [(0, 'failed_build_released_lapsed_cycle')])
+                self.assertEqual(self.counters(), (100, Decimal('1.00')))
+
+    def test_a_cost_above_the_estimate_of_an_earlier_cycle_reservation_is_still_a_company_loss(self):
+        """Review of #645 (S-c): reserved Nov 30, settled Dec 1 above its $0.70 estimate. The meters stay (their cycle is gone)
+        but the overrun is recorded in company_loss_events as the same-cycle path records it."""
+        same = self.reserved_build(build_status='ready', attempts=[])
+        lapsed = self.reserved_build(build_status='ready', attempts=[])
+        self.last_month(lapsed)
+        self.set_counters(100, Decimal('1.00'))
+        self.subs.settle(build_id=lapsed, actual_provider_cost_usd=Decimal('0.95'))
+        self.assertEqual(self.counters(), (100, Decimal('1.00')))
+        with self.pool.connection() as conn:
+            rows = conn.execute("SELECT quoted_usd, actual_usd, overrun_usd FROM company_loss_events WHERE build_id = %s",
+                                (lapsed,)).fetchall()
+        self.assertEqual([(Decimal(str(a)), Decimal(str(b)), Decimal(str(c))) for a, b, c in rows],
+                         [(Decimal('0.70'), Decimal('0.95'), Decimal('0.25'))])
+        self.assertEqual(self.settled_row(lapsed)[0], 'SETTLED')
+
     def test_release_failed_refuses_an_unknown_label_and_a_label_on_a_reported_cost(self):
         bid = self.reserved_build(build_status='failed', attempts=[])
         with self.assertRaises(ValueError):

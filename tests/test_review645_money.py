@@ -111,5 +111,61 @@ class TheStreamNeverOutlivesTheBuild(unittest.TestCase):
         self.assertLess(gw.time_left(), MG.ANTHROPIC_STREAM_WALL_SECONDS)
 
 
+class AContinuationThatFailsAfterHttp200IsPossiblySpent(unittest.TestCase):
+    def test_a_served_failure_of_a_continuation_is_unknown_and_the_reconciler_holds_it(self):
+        """Review of #645 (S-d): the continuation's own attempt row was written 'error' with metered NULL, which `classify`
+        released at $0. A cut answer, continued by a second request whose stream fails after HTTP 200."""
+        gw = _routed(T._StreamWire(T._stream(['x' * 3000], stop='max_tokens'), T._stream(['y' * 100], extra=(_OVERLOADED,))))
+        gw.complete(system='s', user='u', max_tokens=32000)            # the first part is returned, the cut says so
+        first, cont = gw.recorder.records
+        self.assertEqual(first.outcome, 'ok')
+        self.assertEqual((cont.outcome, cont.metered_cost_usd), ('unknown', None))
+        rows = [(r.outcome, r.metered_cost_usd, r.selection_reason, r.authorized_cost_usd, False) for r in gw.recorder.records]
+        self.assertEqual(R.classify(_Cur(rows), 'b')[0], 'hold')
+
+
+class TheReadNeverBlocksPastTheBound(unittest.TestCase):
+    def test_each_read_is_given_the_shorter_of_the_idle_timeout_and_the_time_left(self):
+        ticks = iter([0, 0, 40, 70, 95, 99, 99.5, 100, 101])
+        budgets = []
+
+        class Silent:                      # events trickle in; none ends the stream
+            def readline(self):
+                return b'event: ping\n'
+        with self.assertRaisesRegex(MG.ModelGatewayError, 'bound'):
+            MG._read_anthropic_stream(Silent(), wall_seconds=100, idle_seconds=300, clock=lambda: next(ticks),
+                                      on_read_budget=budgets.append)
+        self.assertEqual(budgets, [100, 60, 30, 5, 1, 0.5])
+
+    def test_a_real_socket_that_stalls_is_cut_at_the_bound_not_at_the_idle_timeout(self):
+        """Before: the wall clock was read between reads only, so a stall lasted the whole 300 s socket timeout."""
+        import socket
+        import threading
+        import time
+        from urllib import request
+        srv = socket.socket()
+        srv.bind(('127.0.0.1', 0))
+        srv.listen(1)
+
+        def serve():
+            conn, _ = srv.accept()
+            conn.recv(65536)
+            conn.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n'
+                         b'data: {"type": "message_start", "message": {"id": "m", "model": "x", "usage": {}}}\n\n')
+            time.sleep(8)                  # then silence
+            conn.close()
+        threading.Thread(target=serve, daemon=True).start()
+        opener = request.build_opener(request.ProxyHandler({}))
+        req = request.Request(f'http://127.0.0.1:{srv.getsockname()[1]}/', data=b'{}', method='POST')
+        started = time.monotonic()
+        with opener.open(req, timeout=300) as resp:
+            sock = MG._socket_of(resp)
+            self.assertIsNotNone(sock)
+            with self.assertRaises(Exception):
+                MG._read_anthropic_stream(resp, wall_seconds=1.5, idle_seconds=300, on_read_budget=sock.settimeout)
+        self.assertLess(time.monotonic() - started, 5)
+        srv.close()
+
+
 if __name__ == '__main__':
     unittest.main()

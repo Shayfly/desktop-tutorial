@@ -118,7 +118,13 @@ def stream_wall_seconds(time_left: Callable[[], float] | None) -> float:
     return min(ANTHROPIC_STREAM_WALL_SECONDS, max(1.0, float(time_left())))
 
 
-def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monotonic) -> dict:
+def _socket_of(resp):
+    """The socket under an http.client response (urlopen's), or None for anything else (a test's BytesIO)."""
+    return getattr(getattr(getattr(resp, 'fp', None), 'raw', None), '_sock', None)
+
+
+def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monotonic, idle_seconds: float | None = None,
+                           on_read_budget: Callable[[float], None] | None = None) -> dict:
     """The response document a non-streaming request would have returned (model, id, content text blocks, stop_reason,
     usage), assembled from the server-sent events of a streaming Messages request. An `error` event raises (HTTP-like
     status where the API names one), a stream that ends before `message_stop` or passes the wall-clock bound raises:
@@ -129,8 +135,12 @@ def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monot
     blocks: dict = {}
     stopped = False
     while True:
-        if clock() - started > wall:
+        left = wall - (clock() - started)
+        if left <= 0:
             raise ModelGatewayError(f'model stream passed its {wall:.0f} s bound')
+        if on_read_budget is not None:
+            # Review of #645 (S2): one read may block for the whole socket timeout; it never outlives the stream bound.
+            on_read_budget(left if idle_seconds is None else min(idle_seconds, left))
         raw = resp.readline()
         if not raw:
             break
@@ -417,7 +427,11 @@ class OpenAICompatibleGateway:
                 response_headers = getattr(resp, 'headers', None)
                 if body.get('stream') is True:
                     try:
-                        payload = _read_anthropic_stream(resp, wall_seconds=stream_wall_seconds(self.build_time_left))
+                        sock = _socket_of(resp)
+                        payload = _read_anthropic_stream(
+                            resp, wall_seconds=stream_wall_seconds(self.build_time_left),
+                            idle_seconds=self.endpoint.timeout_seconds,
+                            on_read_budget=None if sock is None else sock.settimeout)
                     except Exception as stream_exc:
                         # Review of #645 (S1): HTTP 200 was answered, so whatever fails from here (an error event, a cut
                         # stream, the wall bound, a dropped socket) failed AFTER the provider accepted the request: output

@@ -87,7 +87,7 @@ class ReservationTests(unittest.TestCase):
 
     def test_reservation_shortfall_denies_without_insert(self):
         # Amateur (persisted as legacy 'basic') cap defaults to $2.50; LIGHT is its M5 build class (CEO 2026-10-19); already reserved/spent $2.30.
-        cur=ScriptedCursor([('basic', self.service()._cycle_now(), 0, Decimal('2.30')), None])
+        cur=ScriptedCursor([('basic', self.service()._cycle_now(), 0, Decimal('2.30'), self.service()._cycle_now()), None])
         d=self.service().reserve(
             cur, build_id='b1', user_id='u1', project_id='p1', cost_class='light', credits=1,
             estimated_provider_cost_usd=Decimal('0.30'),
@@ -97,7 +97,7 @@ class ReservationTests(unittest.TestCase):
         self.assertFalse(any('INSERT INTO credit_reservations' in sql for sql,_ in cur.calls))
 
     def test_reservation_takes_user_budget_row_lock_before_deciding(self):
-        cur=ScriptedCursor([('basic', self.service()._cycle_now(), 0, Decimal('0')), None], rowcounts=[1,1])
+        cur=ScriptedCursor([('basic', self.service()._cycle_now(), 0, Decimal('0'), self.service()._cycle_now()), None], rowcounts=[1,1])
         d=self.service().reserve(
             cur, build_id='b1', user_id='u1', project_id='p1', cost_class='light', credits=1,
             estimated_provider_cost_usd=Decimal('0.30'),
@@ -109,7 +109,7 @@ class ReservationTests(unittest.TestCase):
 
     def test_replaying_same_reservation_does_not_consume_allowance_twice(self):
         cur=ScriptedCursor([
-            ('basic', self.service()._cycle_now(), 60, Decimal('0.30')),
+            ('basic', self.service()._cycle_now(), 60, Decimal('0.30'), self.service()._cycle_now()),
             ('u1', 'p1', 60, Decimal('0.30'), 'RESERVED'),
         ])
         decision=self.service().reserve(
@@ -123,7 +123,7 @@ class ReservationTests(unittest.TestCase):
 
     def test_reservation_key_cannot_be_reused_for_a_different_project(self):
         cur=ScriptedCursor([
-            ('basic', self.service()._cycle_now(), 60, Decimal('0.30')),
+            ('basic', self.service()._cycle_now(), 60, Decimal('0.30'), self.service()._cycle_now()),
             ('u1', 'other-project', 60, Decimal('0.30'), 'RESERVED'),
         ])
         with self.assertRaisesRegex(ValueError, 'different scope or reserved amount'):
@@ -135,7 +135,7 @@ class ReservationTests(unittest.TestCase):
 
     def test_resolved_reservation_key_cannot_be_reused(self):
         cur=ScriptedCursor([
-            ('basic', self.service()._cycle_now(), 60, Decimal('0.30')),
+            ('basic', self.service()._cycle_now(), 60, Decimal('0.30'), self.service()._cycle_now()),
             ('u1', 'p1', 60, Decimal('0.30'), 'SETTLED'),
         ])
         decision=self.service().reserve(
