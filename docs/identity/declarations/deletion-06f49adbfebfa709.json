@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "1c3efa633976cd03d9c3f227b10544cd220d7b6f89e67fb1f63d943547c22a43",
+ "reason": "in-place edit of lines in a root-cause fix of the failed builds of 2026-12-01..04 (#647): the replaced lines are rewritten with the fix, nothing is removed without a replacement",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops production builds from failing on causes the platform owns (customer-written phone, step-icon list, kept Hebrew name, 'build without' reply)."
+}
