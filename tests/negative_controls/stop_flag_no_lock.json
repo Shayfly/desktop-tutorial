@@ -1,0 +1,45 @@
+{
+ "pr": "stop-flag-no-lock",
+ "sha256": [
+  "tests/test_reservation_worker_sigterm.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the maintain loop's stop flag is a threading.Event again: its set() in the SIGTERM handler takes the lock that the interrupted Event.wait holds, and the handler waits for itself forever (the 35 s TimeoutExpired of CI job 145194193795)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "    stop = _StopFlag()\n",
+     "new": "    import threading  # NEGATIVE CONTROL\n    stop = threading.Event()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_worker_sigterm.py"
+   ],
+   "expect_failed": [
+    "test_sigterm_during_the_sleep_exits_0_within_seconds",
+    "test_sigterm_mid_pass_lets_the_pass_finish_then_exits_0",
+    "test_the_c_level_wakeup_fd_covers_the_gap_before_select_and_is_removed_after",
+    "test_the_handler_does_not_need_a_lock_the_interrupted_wait_holds"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the C-level wakeup fd is not installed: a SIGTERM that lands between the Python-level check and the select() call is slept through (the one hang in 800 stress runs of the first version of the flag)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        signal.set_wakeup_fd(stop._w, warn_on_full_buffer=False)\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_worker_sigterm.py"
+   ],
+   "expect_failed": [
+    "test_the_c_level_wakeup_fd_covers_the_gap_before_select_and_is_removed_after"
+   ]
+  }
+ ]
+}
