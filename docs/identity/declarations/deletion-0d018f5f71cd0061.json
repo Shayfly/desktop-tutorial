@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/repository_assets.py",
+ "deleted_sha256": "a1be0be6bd960218bdb88fe4734ba091ee50a199c34386e66793c9c58cfd9f91",
+ "reason": "Warehouse 137 review 2 (S-B, nit): the two dict literals MIME_EXT and EXT_MIME and the _HEAD regex are edited in place to carry video/mp4 / .mp4 (they were extended after the fact, with a dead duplicate _HEAD). The three deleted lines are replaced by the same lines plus the video entry; nothing is dropped.",
+ "pr": "660",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the change closes a hole review 2 found (an assets/*.mp4 envelope was opened with an ftyp check only, a 2.87 MB shell-text file passed the sandbox snapshot policy) by putting the video type in the carriage tables once and opening it only through hero_video.check; the three lines it rewrites are the tables themselves."
+}
