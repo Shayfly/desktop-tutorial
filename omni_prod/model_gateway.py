@@ -367,9 +367,21 @@ class OpenAICompatibleGateway:
 
     last_finish_reason = None
     last_continuations = 0
+    # None: output_continuation.max_continuations() (8 unless configured). A caller with a fixed, owner-approved cost
+    # sets its own bound; 0 = never continue, a cut answer is returned cut and logged MODEL_OUTPUT_TRUNCATED_FINAL
+    # (review of #639, F3: the vision probe documents "2 calls per model").
+    continuation_bound: int | None = None
     # Set by the routed gateway: authorizes and records each continuation request (routed_gateway._ContinuationLedger).
     continuation_ledger = None
     _expect_json = False
+
+    def _continuation_bound(self) -> int:
+        bound = self.continuation_bound
+        if bound is None:
+            return _OC.max_continuations()
+        if isinstance(bound, bool) or not isinstance(bound, int) or bound < 0:
+            raise ValueError(f'continuation_bound must be None or an integer >= 0, got {bound!r}')
+        return bound
 
     def complete(self, *, system: str, user: str, temperature: float = 0.1,
                  max_tokens: int = 4096, idempotency_key: str | None = None, images: tuple = (),
@@ -381,10 +393,11 @@ class OpenAICompatibleGateway:
         attempt ledger; without one its usage is added into last_usage so no cost goes unmeasured."""
         kw = dict(system=system, user=user, temperature=temperature, max_tokens=max_tokens, images=images,
                   output_schema=output_schema, cache_breaks=cache_breaks)
+        bound = self._continuation_bound()          # a bad bound raises before any paid request
         text = self._request_once(idempotency_key=idempotency_key, **kw)
         first_usage, reason = self.last_usage, self.last_finish_reason
         self.last_continuations = 0
-        bound, model, why = _OC.max_continuations(), self.endpoint.model, ''
+        model, why = self.endpoint.model, ''
         total_usage = first_usage
         while True:
             cut = _OC.is_truncated_reason(reason) or (self._expect_json and _OC.json_is_unfinished(text))
