@@ -11,6 +11,7 @@ from .model_gateway import (ModelEndpoint, OpenAICompatibleGateway, ModelGateway
 from .model_policy import ModelUsePolicy, ModelUseState, authorize_model_call
 from .provider_usage import ProviderUsageLedger
 from .model_router import RoutingPolicy, estimated_cost
+from .model_catalog import floored_output_tokens
 from .attempt_ledger import (AttemptLedgerUnavailable, AttemptRecord, AttemptRecorder, content_version, metered_cost,
                              new_call_id)
 import os
@@ -298,7 +299,7 @@ class RoutedModelGateway:
             model = have.get(name)
             if model is None or not model.option.enabled:
                 raise ModelGatewayError(f'stage routing: {name} is not enabled in the catalog (task {task})')
-            out_tokens = min(max(requested, getattr(model, 'min_output_tokens', 0)), model.max_output_tokens)
+            out_tokens = floored_output_tokens(requested, getattr(model, 'min_output_tokens', 0), model.max_output_tokens)
             cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
             out.append((ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
         return out
@@ -676,9 +677,11 @@ class RoutedModelGateway:
             if cost * 2 > left:
                 # ... but never below the model's own floor (catalog min_output_tokens): a reasoning model given the
                 # call site's 200 spends it all on hidden reasoning and answers empty (finish_reason=length).
-                out_tokens = min(max(requested, int(getattr(model, 'min_output_tokens', 0))), out_tokens)
+                out_tokens = floored_output_tokens(requested, getattr(model, 'min_output_tokens', 0), out_tokens)
                 cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)
-            asked_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=min(requested, out_tokens))
+            # ordered by what the call really costs: the ask raised to the model's floor (a reasoning model is never sent less)
+            asked_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=floored_output_tokens(
+                requested, getattr(model, 'min_output_tokens', 0), out_tokens))
             order = ((asked_cost, -option.quality, option.latency_ms, model.endpoint.name)
                      if policy.prefer_cost else (-option.quality, asked_cost, option.latency_ms, model.endpoint.name))
             candidates.append((order, ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, option))
@@ -698,6 +701,13 @@ class RoutedModelGateway:
         candidates.sort(key=lambda c: (c[3].quality < floor, c[1].endpoint.name in authors,
                                        rank.get(c[1].endpoint.name, len(rank)), c[0]))
         return [(route, kw, option) for _, route, kw, option in candidates]
+
+    def _model_floor(self, route: ProviderRoute) -> int:
+        """The catalog `min_output_tokens` of the model behind this route (0 = none)."""
+        for m in (*self.ranked, *getattr(self, 'stage_models', {}).values()):
+            if m.endpoint.name == route.endpoint.name:
+                return int(getattr(m, 'min_output_tokens', 0) or 0)
+        return 0
 
     # Smallest output allowance still useful per task: below it a response is
     # likely truncated and the call is wasted.
@@ -736,6 +746,11 @@ class RoutedModelGateway:
         input_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=0)
         allowance = int(((remaining - input_cost) / out_price) * Decimal('0.98'))
         if allowance < minimum or allowance >= current:
+            return None
+        # Never fit a reasoning model below its own floor: it would spend the allowance on hidden reasoning, answer empty
+        # (finish_reason=length) and the call would still be paid. None moves the router on to the next model.
+        floor = self._model_floor(route)
+        if allowance < floor:
             return None
         cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=allowance)
         return ProviderRoute(route.endpoint, cost), {**call_kwargs, 'max_tokens': allowance}

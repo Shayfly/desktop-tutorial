@@ -57,6 +57,10 @@
     "output_per_million": "0.50",
     "max_output_tokens": 16384,
     "min_output_tokens": 2048,
+    "extra_body": {
+      "reasoning_effort": "low"
+    },
+    "_thinking_basis": "same setting the catalog already uses for gpt-6.1-sol: reasoning_effort=low keeps hidden reasoning from spending max_completion_tokens before the first visible token (the cause of the empty finish_reason=length answers recorded in _min_output_basis). The floor stays: effort low shortens reasoning, it does not bound it",
     "_min_output_basis": "production builds 2026-12-01..03 (bld_314cc774, bld_0637acc5, bld_151eb8e4, bld_d3f15032, bld_c4c42fae, bld_528a4096): task general, max_tokens=200 -> 'empty model response (finish_reason=length)' on gpt-6-luna every time; no reasoning_effort is set, so hidden reasoning spends the allowance. 2048 at $0.50/M output is at most $0.001 per call",
     "_price_source": "https://developers.openai.com/api/docs/pricing (standard, short context, checked 2026-10-08)",
     "_quality_basis": "OpenAI's low-cost tier; not benchmarked by 148AI. GPT-6-class chat completions reject max_tokens and a non-default temperature (api=openai_reasoning)"
