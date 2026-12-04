@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/postdeploy-checks.yml",
+ "deleted_sha256": "07ad530298b18933aa2ec8eb578b1e94cb020aa908edb0c4d4f089902885db64",
+ "reason": "#661 review SF1/SF2/N4: replaced lines are the job timeout (45 to 70 min), the crash step's env block and error text (now covering every job kind and gaining the image-version check) and the lines around the kill; nothing removed that checked something",
+ "pr": "661",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the crash drill's kill gate becomes the deploy gate's own code (law 9, one gate), is asked again right before the kill, checks the kill's collateral and refuses a worker image older than the gate"
+}
