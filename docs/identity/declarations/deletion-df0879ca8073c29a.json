@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/postdeploy_checks.py",
+ "deleted_sha256": "09cbc8cfa0b510dd91f1d3af965a66652f700b48367941aa0a5dadfd216170d6",
+ "reason": "crash drill safety: replaced lines are the crash step (guard, crash_at, POSTDEPLOY_CRASH_AT), resume_verdict signature and its call, the settlement check (metered + authorized-without-response) and the matching test/control fixtures; nothing removed that checked something",
+ "pr": "TBD",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the production crash drill no longer kills a worker under a customer's build and checks the settlement by the rule the settlement uses"
+}
