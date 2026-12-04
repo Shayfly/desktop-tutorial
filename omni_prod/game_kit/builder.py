@@ -371,19 +371,19 @@ def game_engine(gateway, *, build_id: str, executor_wrapper=None, art_source=Non
     chain RAISES: that is the road on which the stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
     state = GameState(build_id=build_id, art_source=art_source)
-    probe_stage = GameProbeExecutor(probe, sandbox)
+    executor = GameProbeExecutor(probe, sandbox)       # the game_probe stage
     if verification is None and sandbox is not None:
         raise ValueError('a game build needs its verification chain (verification=...): game_probe alone leaves the consistency, '
                          'dependency, sandbox, preview and visual checks unrun')
-    executor = verification(probe_stage.attach) if verification is not None else probe_stage
+    chain = verification(executor.attach) if verification is not None else executor
     engine = AutonomousProductEngine(
         architect=GameArchitect(state), generator=GameGenerator(TaskTaggedGateway(gateway, 'codegen'), state),
         repairer=GameRepairer(TaskTaggedGateway(gateway, 'repair'), state),
-        executor=executor_wrapper(executor) if executor_wrapper else executor,
+        executor=executor_wrapper(chain) if executor_wrapper else chain,
         max_repair_rounds=max_repair_rounds, repair_ceiling=max(3, max_repair_rounds))
     engine.no_progress_retries = 1
     engine.game_state = state
-    probe_stage.core = engine
+    executor.core = engine
     return engine
 
 

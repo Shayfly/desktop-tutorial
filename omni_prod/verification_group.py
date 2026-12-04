@@ -52,8 +52,7 @@ def _summary_line(report) -> str:
 
 
 _LAYER_IDS = {'PreviewReadyExecutor': 'PREVIEW', 'BehaviorAcceptanceExecutor': 'BEHAVIOR', 'BrowserFlowExecutor': 'BROWSER',
-              'VisualQAExecutor': 'VISUAL', 'ProductReviewExecutor': 'REVIEW',
-              'GameProbeExecutor': 'BROWSER'}       # game_probe plays the page in the browser in place of the site's click-through
+              'VisualQAExecutor': 'VISUAL', 'ProductReviewExecutor': 'REVIEW'}
 
 
 def layer_id(stage) -> str:
