@@ -44,6 +44,11 @@ EXPECTED_VERSIONS = tuple(sorted(EXPECTED_VERSIONS + (53,)))
 if REQUIRED_MIGRATION < 53:
     REQUIRED_MIGRATION, REQUIRED_MIGRATION_NAME = 53, '053_intake_message_20000'
 
+# 054 (creator profiles, 2026-11-29; the owner approved it as 054 on 2026-11-30, 053 being the intake message length), again on lines of its own; the newest migration is the one required.
+EXPECTED_VERSIONS = tuple(sorted(EXPECTED_VERSIONS + (54,)))
+if REQUIRED_MIGRATION < 54:
+    REQUIRED_MIGRATION, REQUIRED_MIGRATION_NAME = 54, '054_creator_profiles'
+
 
 def db_fingerprint(host, dbname) -> str:
     """Comparable identity of a database without exposing a URL: host and

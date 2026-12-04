@@ -1209,9 +1209,86 @@ function applyLang() {
   if (window.VE) VE.render();
 }
 
+/* ---------- profile (the owner 2026-11-29: every user has a name, language and business) ----------
+   S.me.display_name / preferred_lang / business_name come from GET /api/v28/me, null until the customer gives them. The
+   name is asked at sign-up and, for an account that has none, once in a small prompt; it is never invented, and it is
+   always put on the page as text (textContent), never as HTML. */
+const PROFILE_WORDS = {
+  he: { firstName: 'שם פרטי (ליצירת חשבון חדש)', needName: 'כתבו שם פרטי (עד 80 תווים).', profileTitle: 'הפרופיל שלי', profileName: 'שם',
+    profileLang: 'שפה מועדפת', profileLangNone: 'לא נבחרה', profileBusiness: 'שם העסק (לא חובה)', profileSave: 'שמירה', profileSaved: 'נשמר.',
+    profilePromptTitle: 'איך לקרוא לך?', profilePromptLater: 'אחר כך', profileBusinessLong: 'שם העסק ארוך מדי (עד 120 תווים).' },
+  en: { firstName: 'First name (when creating an account)', needName: 'Enter a first name (up to 80 characters).', profileTitle: 'My profile', profileName: 'Name',
+    profileLang: 'Preferred language', profileLangNone: 'Not chosen', profileBusiness: 'Business name (optional)', profileSave: 'Save', profileSaved: 'Saved.',
+    profilePromptTitle: 'What should we call you?', profilePromptLater: 'Later', profileBusinessLong: 'The business name is too long (up to 120 characters).' },
+  ar: { firstName: 'الاسم الأول (عند إنشاء حساب جديد)', needName: 'أدخلوا الاسم الأول (حتى 80 حرفًا).', profileTitle: 'ملفي', profileName: 'الاسم',
+    profileLang: 'اللغة المفضلة', profileLangNone: 'غير محددة', profileBusiness: 'اسم العمل (اختياري)', profileSave: 'حفظ', profileSaved: 'تم الحفظ.',
+    profilePromptTitle: 'كيف نناديك؟', profilePromptLater: 'لاحقًا', profileBusinessLong: 'اسم العمل طويل جدًا (حتى 120 حرفًا).' },
+};
+// merged into the word tables without an `Object.assign(T.<lang>, {` of its own: tests read the last such table as the one that wins
+for (const [lang, words] of Object.entries(PROFILE_WORDS)) Object.assign(T[lang], words);
+const normName = v => String(v || '').split(/\s+/).filter(Boolean).join(' ');
+const PROFILE_ASKED = id => `148ai_profile_asked_${id}`;
+function profileAsked() {
+  try { return Boolean(S.me && localStorage.getItem(PROFILE_ASKED(S.me.id))); } catch { return false; }
+}
+function registerName() {
+  // the sign-up asks for the first name: without it the field is focused, the reason is said and no account is created
+  const name = normName($('firstName').value);
+  if (name && name.length <= 80) return name;
+  $('firstName').focus();
+  $('authMsg').className = 'msg'; $('authMsg').textContent = t('needName');
+  return '';
+}
+function renderProfile() {
+  if (!S.me) { $('profilePrompt').hidden = true; return; }
+  const sel = $('profileLang');
+  if (!sel.options.length) sel.append(h('option', { value: '' }, t('profileLangNone')), ...Object.entries(LANGS).map(([code, l]) => h('option', { value: code, lang: code, dir: l.dir }, l.name)));
+  sel.options[0].textContent = t('profileLangNone');
+  $('profileName').value = S.me.display_name || '';
+  sel.value = S.me.preferred_lang || '';
+  $('profileBusiness').value = S.me.business_name || '';
+  syncProfilePrompt();
+}
+/* The prompt shows where the customer is not inside a project (the welcome, an empty workspace): it takes room from the chat
+   column, and an open conversation (a build card, its buttons) must keep all of it. Called from renderProfile and selectProject (every change of S.projectId passes there). */
+function syncProfilePrompt() {
+  // profile_ready false (the server is ahead of migration 054): the name is unknown, not missing, so nothing is asked
+  $('profilePrompt').hidden = !S.me || S.me.profile_ready !== true || Boolean(S.me.display_name) || Boolean(S.projectId) || profileAsked();
+}
+async function saveProfile(fields, msg) {
+  msg.className = 'msg'; msg.textContent = '';
+  const name = normName(fields.display_name), business = fields.business_name === null ? null : normName(fields.business_name);
+  if (!name || name.length > 80) { msg.textContent = t('needName'); return false; }
+  if (business !== null && business.length > 120) { msg.textContent = t('profileBusinessLong'); return false; }
+  try {
+    const d = await api('/api/v28/me/profile', { method: 'PUT', body: { display_name: name, preferred_lang: fields.preferred_lang, business_name: business || null } });
+    Object.assign(S.me, { display_name: d.profile.display_name, preferred_lang: d.profile.preferred_lang, business_name: d.profile.business_name });
+    renderProfile();
+    if (!S.projectId) renderChat();                          // the welcome says the new name at once
+    msg.className = 'msg ok'; msg.textContent = t('profileSaved');
+    return true;
+  } catch (e) { msg.textContent = explain(e); return false; }
+}
+function wireProfile() {
+  $('profileForm').addEventListener('submit', e => {
+    e.preventDefault();
+    saveProfile({ display_name: $('profileName').value, preferred_lang: $('profileLang').value || null, business_name: $('profileBusiness').value }, $('profileMsg'));
+  });
+  $('profilePrompt').addEventListener('submit', async e => {
+    e.preventDefault();
+    // the prompt only gives the name: language and business stay as they are (null when never given)
+    await saveProfile({ display_name: $('profilePromptName').value, preferred_lang: S.me.preferred_lang || null, business_name: S.me.business_name || null }, $('profilePromptMsg'));
+  });
+  $('profilePromptLater').addEventListener('click', () => {
+    try { localStorage.setItem(PROFILE_ASKED(S.me.id), '1'); } catch { /* asked again next time: harmless */ }
+    $('profilePrompt').hidden = true;
+  });
+}
+
 /* ---------- auth ---------- */
 function signOutLocal() {
   S.signedIn = false; S.me = null; S.projectId = ''; writeProjectLink('');
+  $('profilePrompt').hidden = true;
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
   S.lastShownProject = null;
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
@@ -1226,8 +1303,12 @@ async function authSubmit(kind) {
   const email = $('email').value.trim(), password = $('password').value;
   const msg = $('authMsg'); msg.className = 'msg'; msg.textContent = '';
   if (!email.includes('@') || password.length < 10) { msg.textContent = t('needEmail'); return; }
+  const displayName = kind === 'register' ? registerName() : null;
+  if (kind === 'register' && !displayName) return;
   try {
     const path = kind === 'register' ? '/api/v28/auth/register' : '/api/v28/auth/login';
+    if (kind === 'register') await api(path, { method: 'POST', body: { email, password, display_name: displayName } });
+    else
     await api(path, { method: 'POST', body: { email, password } });
     $('password').value = '';
     $('password').type = 'password';
@@ -1294,6 +1375,7 @@ async function enterWorkspace() {
   await loadStatus();
   loadOwnerAlerts();
   showView();
+  renderProfile();
   await loadProjects({ entering: true });
 }
 
@@ -1486,6 +1568,7 @@ async function selectProject(id) {
     else projectDrafts.delete(S.lastShownProject);
   }
   S.projectId = id || ''; writeProjectLink(S.projectId);
+  syncProfilePrompt();                                  // the name prompt shows only outside a project
   S.buildCard = null; S.buildCardKey = '';
   S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
   S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
@@ -3838,6 +3921,7 @@ function wire() {
   // opening the settings pushes the menu down and brings them into view (the menu scrolls; the project list keeps its height)
   $('sbSettings').addEventListener('toggle', () => { if ($('sbSettings').open) $('sbSettings').scrollIntoView({ block: 'end' }); });
   wireWorkspace();
+  wireProfile();
   $('renameBtn').addEventListener('click', () => dialogAction(async () => {
     await api(`/api/v28/projects/${pid()}`, { method: 'PATCH', body: { title: $('renameInput').value.trim() } });
     await loadProjects();
