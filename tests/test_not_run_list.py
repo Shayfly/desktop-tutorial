@@ -141,6 +141,17 @@ class TheCustomerReadsTheList(unittest.TestCase):
             for name in names:
                 self.assertIn(f'{name}:', block, name)
 
+    def test_every_language_names_every_check_the_hebrew_table_names(self):
+        # 2026-12-04 (#646): verification_chain_passed was added to he and en only, and the browser check
+        # tests/ui_languages_browser.cjs was the first to see Arabic fall back to English. Same gap as click_through_actions (#579).
+        source = APP.read_text(encoding='utf-8')
+        found = re.findall(r'(?m)^ {2,4}checkNames:\s*\{([^}]*)\}', source)
+        self.assertEqual(len(found), 3, 'a checkNames table for each of he, en and ar')
+        keys = [set(re.findall(r'["\']?([a-z_]+)["\']?\s*:', block)) for block in found]
+        self.assertTrue(keys[0])
+        for lang, ks in zip(('he', 'en', 'ar'), keys):
+            self.assertEqual(sorted(keys[0] - ks), [], f'{lang} checkNames lacks keys the he table has')
+
     def test_no_report_on_a_failed_build_means_no_check_ran_only_when_the_engine_died(self):
         # review 2026-11-15: the sentence is for the failure codes the worker emits before any check ran
         for code in ('worker_exception', 'model_budget_exhausted', 'model_unavailable', 'provider_quota_exhausted',
