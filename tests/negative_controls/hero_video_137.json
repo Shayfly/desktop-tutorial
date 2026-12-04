@@ -91,7 +91,8 @@
     "test_on_a_desktop_the_video_plays_and_the_button_pauses_and_plays_it_by_mouse_and_keyboard",
     "test_on_a_390_phone_only_the_poster_is_shown_and_no_video_is_fetched",
     "test_with_reduced_motion_only_the_poster_is_shown_and_no_video_is_fetched",
-    "test_with_save_data_only_the_poster_is_shown_and_no_video_is_fetched"
+    "test_with_save_data_only_the_poster_is_shown_and_no_video_is_fetched",
+    "test_a_visitor_who_switches_to_reduced_motion_while_it_plays_stops_the_video"
    ]
   },
   {
