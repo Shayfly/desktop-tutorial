@@ -135,11 +135,11 @@ def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monot
     blocks: dict = {}
     stopped = False
     while True:
-        left = wall - (clock() - started)
-        if left <= 0:
+        if clock() - started > wall:
             raise ModelGatewayError(f'model stream passed its {wall:.0f} s bound')
         if on_read_budget is not None:
             # Review of #645 (S2): one read may block for the whole socket timeout; it never outlives the stream bound.
+            left = max(wall - (clock() - started), 0.001)
             on_read_budget(left if idle_seconds is None else min(idle_seconds, left))
         raw = resp.readline()
         if not raw:

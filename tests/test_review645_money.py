@@ -126,7 +126,7 @@ class AContinuationThatFailsAfterHttp200IsPossiblySpent(unittest.TestCase):
 
 class TheReadNeverBlocksPastTheBound(unittest.TestCase):
     def test_each_read_is_given_the_shorter_of_the_idle_timeout_and_the_time_left(self):
-        ticks = iter([0, 0, 40, 70, 95, 99, 99.5, 100, 101])
+        ticks = iter([0, 0, 0, 40, 40, 70, 70, 95, 95, 99, 99, 99.5, 99.5, 101])
         budgets = []
 
         class Silent:                      # events trickle in; none ends the stream

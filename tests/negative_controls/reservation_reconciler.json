@@ -212,8 +212,8 @@
    "mutations": [
     {
      "file": "omni_prod/subscription_store.py",
-     "old": "                    if not reservation_in_row_cycle(cur, build_id, user_id):\n                        return  # an earlier",
-     "new": "                    if False:  # NEGATIVE CONTROL\n                        return  # an earlier"
+     "old": "                    if not reservation_in_row_cycle(cur, build_id, user_id):\n                        record_lapsed_release(cur, build_id)\n                        return  # an earlier",
+     "new": "                    if False:  # NEGATIVE CONTROL\n                        record_lapsed_release(cur, build_id)\n                        return  # an earlier"
     }
    ],
    "targets": [
