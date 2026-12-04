@@ -72,7 +72,14 @@ class _ContinuationLedger:
         from .output_continuation import ContinuationRefused
         router, route = self.router, self.route
         if router.before_call is not None:
-            router.before_call(self.task)            # the build's stop button reaches a continuation too
+            try:
+                router.before_call(self.task)        # the build's stop button reaches a continuation too
+            except Exception as stop:
+                # Review of #639 (F1): a stop or deadline here (BuildCancelled / BuildDeadline) was wrapped by _attempt
+                # into ModelGatewayError and the route loop escalated to the next model -- a fresh paid call after the
+                # owner pressed stop. The hook's own exception is marked so _attempt and _route re-raise it unchanged.
+                router._stop_signal = stop
+                raise
         estimate = self._estimate(system, user, so_far, max_tokens, images)
         paid = ProviderRoute(route.endpoint, estimate)
         try:
@@ -499,6 +506,8 @@ class RoutedModelGateway:
             self._record(RouteEvent(route.endpoint.name, route.endpoint.external, False, elapsed, str(exc)[:300],
                                     request_id=getattr(usage, 'request_id', None), call_id=call_id,
                                     **self._decision(route, method, reason)))
+            if exc is self._stop_signal:
+                raise                                 # a stop from before_call is not a model failure: never wrapped
             if isinstance(exc, ModelGatewayError):
                 raise
             raise ModelGatewayError(f'{route.endpoint.name} failed: {exc}') from exc
@@ -732,6 +741,8 @@ class RoutedModelGateway:
     # Directive 2026-10-09 §10: a build's stop/live-log hook (BuildControl).
     # Runs before any provider is contacted; raising here costs nothing.
     before_call: Callable[[str], None] | None = None
+    # The exception before_call raised inside a continuation (_ContinuationLedger.begin): re-raised as is, no escalation.
+    _stop_signal: BaseException | None = None
     # Called after a provider attempt is written ahead (worker: flush the ledger).
     on_attempt_start: Callable[[], None] | None = None
 
@@ -844,6 +855,8 @@ class RoutedModelGateway:
                     return result
                 except Exception as exc:
                     last_error = exc
+                    if exc is self._stop_signal:          # a stop is not a route failure: no escalation
+                        raise
                     if isinstance(exc, AttemptLedgerUnavailable):
                         raise
                     if isinstance(exc, ModelPolicyViolation):
@@ -864,6 +877,8 @@ class RoutedModelGateway:
                                                          call_id=call_id)
                                 except Exception as fitted_exc:
                                     last_error = fitted_exc
+                                    if fitted_exc is self._stop_signal:
+                                        raise
                                     if isinstance(fitted_exc, AttemptLedgerUnavailable):
                                         raise
                                     if isinstance(fitted_exc, ModelPolicyViolation) and 'budget exceeded' not in str(fitted_exc):

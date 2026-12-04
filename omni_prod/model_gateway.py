@@ -402,6 +402,13 @@ class OpenAICompatibleGateway:
             except _OC.ContinuationRefused as refusal:
                 why = f'continuation {n} refused: {refusal}'
                 break
+            except BaseException:
+                # Review of #639 (F1): a stop or deadline raised by the router's hook. last_usage still held the previous
+                # continuation's usage, which end() had already recorded; the router then recorded it a second time and
+                # the original request's usage was lost. It is the original request's usage again, as on return.
+                self.last_usage = first_usage if self.continuation_ledger is not None else total_usage
+                self.last_finish_reason = reason
+                raise
             _OC.log_continued(model, n, bound, len(text), reason)
             started = time.monotonic()
             try:
