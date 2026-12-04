@@ -1234,7 +1234,7 @@ function profileAsked() {
 function registerName() {
   // the sign-up asks for the first name: without it the field is focused, the reason is said and no account is created
   const name = normName($('firstName').value);
-  if (name && name.length <= 80) return name;
+  if (name && [...name].length <= 80) return name;       // code points, as the server counts them (not UTF-16 units)
   $('firstName').focus();
   $('authMsg').className = 'msg'; $('authMsg').textContent = t('needName');
   return '';
@@ -1258,8 +1258,8 @@ function syncProfilePrompt() {
 async function saveProfile(fields, msg) {
   msg.className = 'msg'; msg.textContent = '';
   const name = normName(fields.display_name), business = fields.business_name === null ? null : normName(fields.business_name);
-  if (!name || name.length > 80) { msg.textContent = t('needName'); return false; }
-  if (business !== null && business.length > 120) { msg.textContent = t('profileBusinessLong'); return false; }
+  if (!name || [...name].length > 80) { msg.textContent = t('needName'); return false; }
+  if (business !== null && [...business].length > 120) { msg.textContent = t('profileBusinessLong'); return false; }
   try {
     const d = await api('/api/v28/me/profile', { method: 'PUT', body: { display_name: name, preferred_lang: fields.preferred_lang, business_name: business || null } });
     Object.assign(S.me, { display_name: d.profile.display_name, preferred_lang: d.profile.preferred_lang, business_name: d.profile.business_name });

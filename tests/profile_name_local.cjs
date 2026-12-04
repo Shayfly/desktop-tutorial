@@ -33,6 +33,8 @@ const scriptMutations = {
   prompt_over_project: ["  syncProfilePrompt();                                  // the name prompt shows only outside a project\n", ''],
   // "later" is forgotten, so the prompt comes back on every visit
   later_forgotten: ["try { localStorage.setItem(PROFILE_ASKED(S.me.id), '1'); } catch { /* asked again next time: harmless */ }", ''],
+  // the client counts UTF-16 units, so 80 emoji (160 units) are refused although the server accepts 80 characters
+  name_counted_in_units: ["if (name && [...name].length <= 80)", 'if (name && name.length <= 80)'],
   // the name is put into the page as markup
   name_as_html: ["$('profileName').value = S.me.display_name || '';", "$('profileName').value = S.me.display_name || ''; document.body.insertAdjacentHTML('beforeend', `<i id=\"nameEcho\">${S.me.display_name || ''}</i>`);"],
 };
@@ -122,6 +124,19 @@ function runMutations() {
       assert.deepEqual(page.errors, []);
       await page.context().close();
       console.log('PASS sign-up asks for the name and /me returns it');
+    }
+    // 2b: "up to 80 characters" means characters (code points), as the server counts them, not UTF-16 units
+    {
+      const page = await newPage(browser);
+      await page.goto('/');
+      const answers = await page.evaluate(() => {
+        const ask = value => { $('firstName').value = value; return registerName(); };
+        return { eighty: ask('\u{1F600}'.repeat(80)), eightyOne: ask('\u{1F600}'.repeat(81)) };
+      });
+      assert.equal(answers.eighty, '\u{1F600}'.repeat(80), '80 characters made of 160 UTF-16 units are accepted, as the server accepts them');
+      assert.equal(answers.eightyOne, '', '81 characters are refused');
+      await page.context().close();
+      console.log('PASS the 80-character limit counts characters, not UTF-16 units');
     }
     // 3: an account without a name is asked once
     {

@@ -52,6 +52,23 @@ def test_a_bad_display_name_is_refused_by_name(value):
     assert e.value.field == 'display_name'
 
 
+def test_invisible_format_characters_are_refused_in_both_text_fields():
+    # zero-width space (alone, twice, inside), right-to-left override (alone, inside), BOM, word joiner, LRM, only joiners
+    for value in ('\u200b', '\u200b\u200b', '\u202e', '\ufeff', '\u2060', '\u200e', '\u200d', '\u200c\u200d', 'No\u202ea', 'a\u200bb'):
+        for field in ('display_name', 'business_name'):
+            kwargs = {'display_name': 'Noa', 'preferred_lang': None, 'business_name': None} | {field: value}
+            with pytest.raises(cp.ProfileError) as e:
+                cp.validate(**kwargs)
+            assert e.value.field == field and 'invisible' in str(e.value), (field, value)
+
+
+def test_joiners_stay_inside_real_names():
+    # decision: ZWNJ and ZWJ are Cf but real names need them (Persian/Arabic-script words, emoji sequences)
+    persian = 'می\u200cخواهم'
+    family = '\U0001F468\u200d\U0001F469\u200d\U0001F467'
+    assert cp.validate(display_name=persian, preferred_lang=None, business_name=family) == (persian, None, family)
+
+
 @pytest.mark.parametrize('lang', ['fr', 'HE', '', 'he ', 3, ['he']], ids=['fr', 'upper', 'empty', 'trailing-space', 'number', 'list'])
 def test_an_unknown_language_is_refused_not_defaulted(lang):
     with pytest.raises(cp.ProfileError) as e:
@@ -183,3 +200,58 @@ def test_the_page_never_puts_the_name_in_as_html():
     app_js = (Path(__file__).resolve().parents[1] / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
     block = app_js.split('/* ---------- profile')[1].split('/* ---------- auth')[0]
     assert 'innerHTML' not in block and 'insertAdjacentHTML' not in block
+
+
+# ---- the "not installed yet" catch is narrow: only a missing table is ProfileNotReady, every other database error stays an error
+
+class _BrokenPool:
+    """A pool whose connection() raises `error`: the real Postgres repository code runs, only the database is gone."""
+
+    def __init__(self, error):
+        self._error = error
+
+    def connection(self):
+        raise self._error
+
+
+def _other_db_errors():
+    import psycopg
+    import psycopg_pool
+    return [psycopg_pool.PoolTimeout('couldn\'t get a connection after 30 s'), psycopg.OperationalError('server closed the connection')]
+
+
+def test_another_database_error_propagates_from_the_read_and_write_paths():
+    for error in _other_db_errors():
+        repo = cp.PostgresProfileRepository(_BrokenPool(error))
+        with pytest.raises(type(error)):
+            repo.get('acc_1')
+        with pytest.raises(type(error)):
+            repo.upsert('acc_1', display_name='Noa', preferred_lang=None, business_name=None)
+
+
+def test_a_missing_table_is_still_profile_not_ready_through_the_same_pool():
+    import psycopg
+    repo = cp.PostgresProfileRepository(_BrokenPool(psycopg.errors.UndefinedTable('relation "creator_profiles" does not exist')))
+    with pytest.raises(cp.ProfileNotReady):
+        repo.get('acc_1')
+    with pytest.raises(cp.ProfileNotReady):
+        repo.upsert('acc_1', display_name='Noa', preferred_lang=None, business_name=None)
+
+
+def test_me_and_the_profile_put_do_not_call_another_database_error_a_missing_migration(monkeypatch):
+    client, r = _register('Noa')
+    assert r.status_code == 200
+    for error in _other_db_errors():
+        monkeypatch.setattr(IA, '_profiles', cp.ProfileService(cp.PostgresProfileRepository(_BrokenPool(error))))
+        monkeypatch.setattr(cp, '_NOT_READY_LOGGED', [])
+        quiet = TestClient(IA.app, client=('10.9.8.7', 40000), raise_server_exceptions=False)
+        quiet.headers['Authorization'] = client.headers['Authorization']
+        me = quiet.get('/api/v28/me')
+        assert me.status_code == 500, me.text                          # an error, not a signed-in answer that says "not ready"
+        assert 'profile_ready' not in me.text and 'missing_migration' not in me.text
+        assert cp._NOT_READY_LOGGED == [], 'a pool timeout was logged as a pending migration'
+        put = quiet.put('/api/v28/me/profile', json={'display_name': 'Noa', 'preferred_lang': None, 'business_name': None})
+        assert put.status_code == 500, put.text
+        assert 'missing_migration' not in put.text
+        got = quiet.get('/api/v28/me/profile')
+        assert got.status_code == 500 and 'missing_migration' not in got.text

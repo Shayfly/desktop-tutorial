@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 LANGS = ('he', 'en', 'ar')
 DISPLAY_NAME_MAX = 80
 BUSINESS_NAME_MAX = 120
+_JOINERS = ('\u200c', '\u200d')          # ZWNJ, ZWJ: the only invisible format characters a name may hold
 
 
 class ProfileError(ValueError):
@@ -73,6 +74,13 @@ def _text(field: str, value, *, maximum: int) -> str:
     bad = next((c for c in text if unicodedata.category(c) in ('Cc', 'Cs', 'Co')), None)
     if bad is not None:
         raise ProfileError(field, 'contains a control character')
+    # Invisible format characters (category Cf: zero-width space, bidi overrides, BOM, word joiner, LRM/RLM...) are refused,
+    # except ZWNJ and ZWJ, which real names need (Persian/Arabic-script words, emoji sequences). So a name made only of
+    # invisible characters, or one that reorders the text around it, cannot be stored; and the exception is not a loophole:
+    # a name needs at least one character that is not a format character.
+    hidden = next((c for c in text if unicodedata.category(c) == 'Cf' and c not in _JOINERS), None)
+    if hidden is not None or all(unicodedata.category(c) == 'Cf' for c in text):
+        raise ProfileError(field, 'contains an invisible formatting character')
     return text
 
 
