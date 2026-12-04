@@ -45,6 +45,7 @@ class PriceRow:
     per_video_second: Decimal | None = None
     per_song: Decimal | None = None
     per_transcription_minute: Decimal | None = None
+    per_request: Decimal | None = None   # a fee per request the provider runs for the call (a grounding search query)
     units_note: str = ''
 
     def active_on(self, day: date) -> bool:
@@ -64,12 +65,14 @@ def _d(x) -> Decimal | None:
 
 
 def _row(provider, model, *, src, frm='2026-10-01', until=None, tier='paid standard', inp=None, cached=None, out=None,
-         image=None, audio_s=None, video_s=None, song=None, minute=None, note='', reasoning='billed as output tokens', verified=None):
+         image=None, audio_s=None, video_s=None, song=None, minute=None, note='', reasoning='billed as output tokens', verified=None,
+         request=None):
     return PriceRow(provider=provider, model=model, effective_from=date.fromisoformat(frm),
                     effective_until=date.fromisoformat(until) if until else None, source_url=src, verified_at=verified or VERIFIED,
                     applicable_tier=tier, input_per_million=_d(inp), cached_input_per_million=_d(cached),
                     output_per_million=_d(out), per_image=_d(image), per_audio_second=_d(audio_s),
                     per_video_second=_d(video_s), per_song=_d(song), per_transcription_minute=_d(minute),
+                    per_request=_d(request),
                     units_note=note, reasoning_accounting=reasoning)
 
 
@@ -100,6 +103,13 @@ SCHEDULE: tuple[PriceRow, ...] = (
     _row('gemini', 'lyria-3.5', src=GOOGLE, song='0.08', note='full song'),
     _row('gemini', 'lyria-3-clip-preview', src=GOOGLE, song='0.04', note='30 s clip; preview'),
     _row('gemini', 'gemini-embedding-2', src=GOOGLE, inp='0.20', note='text'),
+    # -- Gemini tool fees. docs/spec/gemini-a2.md section 8, from aistudio.google.com/docs/pricing read 2026-11-15:
+    # Grounding with Google Search, 5,000 requests a month free (shared by Gemini 3 and later), then $14 per 1,000.
+    # Priced here at the paid rate for every query: the free share is not counted, so a recorded cost is never below
+    # the bill (A2 live search, omni_prod/a2/search.py).
+    _row('gemini', 'google-search-grounding', src='https://aistudio.google.com/docs/pricing', frm='2026-11-15',
+         request='0.014', verified='2026-11-15',
+         note='per search query the model runs; the first 5,000 a month are free and are not subtracted here'),
     # -- OpenAI
     _row('openai', 'gpt-6-luna', src=OPENAI, inp='0.10', cached='0.01', out='0.50'),
     _row('openai', 'gpt-6.1-sol', src=OPENAI, inp='2.00', cached='0.10', out='10.00'),
@@ -187,7 +197,7 @@ def validate(schedule=SCHEDULE) -> list[str]:
         if not r.source_url.startswith('https://'):
             problems.append(f'{r.model}: source_url must be an https URL')
         units = [r.input_per_million, r.output_per_million, r.per_image, r.per_audio_second, r.per_video_second,
-                 r.per_song, r.per_transcription_minute]
+                 r.per_song, r.per_transcription_minute, r.per_request]
         if not any(u is not None for u in units):
             problems.append(f'{r.model}: no billable unit')
         if any(u is not None and u < 0 for u in units):
