@@ -1,0 +1,25 @@
+{
+ "pr": "build-failures-2026-12-intake-ideas",
+ "sha256": [
+  "tests/test_intake_ideas_in_sentences.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "The system prompt no longer says to give ideas in running sentences.",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "when the customer asks for ideas or '\n          'options, give them in running sentences",
+     "new": "when the customer asks for ideas or '\n          'options, give them in a numbered list"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_the_system_prompt_tells_the_model_to_write_ideas_in_running_sentences"
+   ]
+  }
+ ]
+}
