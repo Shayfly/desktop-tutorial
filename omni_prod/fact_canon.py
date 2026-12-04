@@ -307,6 +307,9 @@ def sample_phone_shape(raw: str) -> bool:
     s = _SPLIT_SECOND.split(_EXT_MARK.split(s)[0])[0]
     if _SERVICE.match(s.strip()):
         return False
+    first = re.match(r'[\s(]*\+?(\d+)', s)
+    if first and first.group(1) == '0' and re.search(r'\d', s[first.end():]):
+        return False                    # a lone 0 split from the rest ("0 50000000", a table cell, "0 - 20000000") is no trunk prefix
     s = re.sub(r'[^\d+]', '', s)
     if s.count('+') > 1:
         return False
@@ -343,7 +346,8 @@ def slot_needs(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for m in _SLOT.finditer(clean):
         inner = m.group(1)
-        if 'phone' not in out and _PHONE.search(inner):
+        if 'phone' not in out and any(parse_phone(c.group(0)).ok or sample_phone_in(c.group(0))
+                                      for c in _PHONE.finditer(inner)):
             out['phone'] = m.group(0)
         if 'address' not in out and _STREET.search(inner):
             out['address'] = m.group(0)

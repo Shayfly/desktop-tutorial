@@ -1,0 +1,44 @@
+{
+ "pr": "build-failures-2026-12-review4",
+ "sha256": [
+  "tests/test_review4_phone_slots.py"
+ ],
+ "controls": [
+  {
+   "id": "P1",
+   "what": "any digits in brackets are a phone need again (S-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "if 'phone' not in out and any(parse_phone(c.group(0)).ok or sample_phone_in(c.group(0))\n                                      for c in _PHONE.finditer(inner)):",
+     "new": "if 'phone' not in out and _PHONE.search(inner):"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_phone_slots.py"
+   ],
+   "expect_failed": [
+    "test_no_phone_need_and_no_question"
+   ]
+  },
+  {
+   "id": "P2",
+   "what": "a lone 0 split from the rest is a trunk prefix again (N-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    if first and first.group(1) == '0' and re.search(r'\\d', s[first.end():]):\n        return False",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_review4_phone_slots.py"
+   ],
+   "expect_failed": [
+    "test_no_phone_need_and_no_question",
+    "test_the_shape",
+    "test_the_truth_gate_does_not_block_them"
+   ]
+  }
+ ]
+}
