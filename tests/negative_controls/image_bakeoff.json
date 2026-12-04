@@ -366,13 +366,18 @@
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
+    "test_a_run_that_has_not_started_and_this_run_need_no_ledger",
     "test_a_single_short_page_is_one_run_listing_request",
+    "test_an_earlier_attempt_of_this_run_is_still_counted",
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
     "test_both_hops_of_the_ledger_read_are_bounded_before_the_size_check",
     "test_every_run_of_the_workflow_is_read_for_its_ledgers",
+    "test_one_ledger_among_the_runs_does_not_excuse_another_run_without_one",
     "test_other_artifacts_in_a_run_are_ignored",
     "test_prior_spend_sums_every_earlier_ledger_and_never_sends_the_token_to_the_blob_host",
     "test_the_repo_wide_listing_is_never_used",
-    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page"
+    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page",
+    "test_the_time_bounds_fit_the_job_timeout"
    ]
   },
   {
@@ -458,7 +463,8 @@
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_main_refuses_when_the_prior_spend_cannot_be_read"
+    "test_main_refuses_when_the_prior_spend_cannot_be_read",
+    "test_main_writes_the_empty_ledger_before_it_reads_or_calls_anything"
    ]
   },
   {
@@ -510,6 +516,7 @@
    ],
    "expect_failed": [
     "test_a_missing_expired_flag_is_refused",
+    "test_a_missing_run_id_or_run_status_is_refused",
     "test_prior_spend_fails_closed"
    ]
   },
@@ -597,6 +604,7 @@
    ],
    "expect_failed": [
     "test_an_artifact_listing_of_one_run_that_never_ends_is_refused",
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
     "test_other_artifacts_in_a_run_are_ignored"
    ]
   },
@@ -857,16 +865,21 @@
    ],
    "expect_failed": [
     "test_a_redirect_that_is_not_https_is_refused",
+    "test_a_run_that_has_not_started_and_this_run_need_no_ledger",
     "test_a_single_short_page_is_one_run_listing_request",
     "test_an_artifact_listing_of_one_run_that_never_ends_is_refused",
+    "test_an_earlier_attempt_of_this_run_is_still_counted",
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
     "test_both_hops_of_the_ledger_read_are_bounded_before_the_size_check",
     "test_every_run_of_the_workflow_is_read_for_its_ledgers",
     "test_no_earlier_run_is_a_prior_spend_of_zero",
+    "test_one_ledger_among_the_runs_does_not_excuse_another_run_without_one",
     "test_other_artifacts_in_a_run_are_ignored",
     "test_prior_spend_fails_closed",
     "test_prior_spend_sums_every_earlier_ledger_and_never_sends_the_token_to_the_blob_host",
     "test_the_repo_wide_listing_is_never_used",
-    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page"
+    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page",
+    "test_the_time_bounds_fit_the_job_timeout"
    ]
   },
   {
@@ -1054,6 +1067,281 @@
    ],
    "expect_failed": [
     "test_the_workflow_is_manual_only_with_read_permissions"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "An earlier run without a ledger artifact is counted as zero again (the refusal is removed).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if not ledgers and str(seen_id) != str(run_id) and status in ('completed', 'in_progress'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
+    "test_one_ledger_among_the_runs_does_not_excuse_another_run_without_one"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "The refusal also applies to the running run itself, which has no ledger until its end.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if not ledgers and str(seen_id) != str(run_id) and status",
+     "new": "if not ledgers and status"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_has_not_started_and_this_run_need_no_ledger"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "A queued run (nothing spent) needs a ledger too, so a waiting run blocks this one.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "status in ('completed', 'in_progress'):",
+     "new": "True:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_has_not_started_and_this_run_need_no_ledger",
+    "test_every_run_of_the_workflow_is_read_for_its_ledgers",
+    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "The run id is not checked: a missing GITHUB_RUN_ID passes.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if not re.fullmatch(r'\\d+', str(run_id or '')):\n        raise PriorSpendUnreadable('GITHUB_RUN_ID is missing or malformed')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_run_id_or_run_status_is_refused"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "main does not write the empty ledger first.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    _write_empty_ledger(Path(args.out))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_main_writes_the_empty_ledger_before_it_reads_or_calls_anything"
+   ]
+  },
+  {
+   "id": "NC66",
+   "what": "The empty ledger is written as a positive spend, or not written.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "json.dumps({'run_spend_usd': '0'}), encoding='utf-8')\n\n\ndef main",
+     "new": "json.dumps({'run_spend_usd': '1'}), encoding='utf-8')\n\n\ndef main"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_main_writes_the_empty_ledger_before_it_reads_or_calls_anything"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "The workflow does not create the empty ledger before the container starts.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "printf '{\"run_spend_usd\": \"0\"}' > bakeoff-out/ledger.json",
+     "new": "true"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_exists_before_the_container_starts_and_the_run_id_reaches_it"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "The workflow does not hand GITHUB_RUN_ID to the container.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "-e GITHUB_RUN_ID worker",
+     "new": "worker"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_exists_before_the_container_starts_and_the_run_id_reaches_it"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "The container step wipes the out dir again (and the ledger made before it).",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "          rc=0\n",
+     "new": "          rm -rf bakeoff-out && mkdir -p bakeoff-out/images\n          rc=0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_exists_before_the_container_starts_and_the_run_id_reaches_it"
+   ]
+  },
+  {
+   "id": "NC70",
+   "what": "The concurrency block is removed: two bake-offs can read the same prior spend.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "concurrency:\n  group: image-bakeoff\n  cancel-in-progress: false\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_serialises_runs_and_never_cancels_one_that_is_spending"
+   ]
+  },
+  {
+   "id": "NC71",
+   "what": "A newer run cancels a bake-off that is spending.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "  cancel-in-progress: false\n",
+     "new": "  cancel-in-progress: true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_serialises_runs_and_never_cancels_one_that_is_spending"
+   ]
+  },
+  {
+   "id": "NC72",
+   "what": "The concurrency group is renamed, so it no longer serialises this workflow's runs by the pinned name.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "  group: image-bakeoff\n",
+     "new": "  group: ${{ github.run_id }}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_serialises_runs_and_never_cancels_one_that_is_spending"
+   ]
+  },
+  {
+   "id": "NC73",
+   "what": "_download allows more requests than the time bound counts.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "for _ in range(DOWNLOAD_ATTEMPTS):",
+     "new": "for _ in range(DOWNLOAD_ATTEMPTS + 2):"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_time_bounds_fit_the_job_timeout"
+   ]
+  },
+  {
+   "id": "NC74",
+   "what": "The per-image bound goes back to the three-request estimate.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "PER_IMAGE_WORST_S = POLL_LIMIT_S + POLL_EVERY_S + HTTP_TIMEOUT_S + DOWNLOAD_ATTEMPTS * HTTP_TIMEOUT_S",
+     "new": "PER_IMAGE_WORST_S = POLL_LIMIT_S + 3 * HTTP_TIMEOUT_S"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_time_bounds_fit_the_job_timeout"
+   ]
+  },
+  {
+   "id": "NC75",
+   "what": "The ledger read bound forgets the second hop of the artifact redirect.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "PRIOR_WORST_S = PRIOR_FETCH_LIMIT_S + GH_GET_HOPS * HTTP_TIMEOUT_S",
+     "new": "PRIOR_WORST_S = PRIOR_FETCH_LIMIT_S + HTTP_TIMEOUT_S"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_time_bounds_fit_the_job_timeout"
+   ]
+  },
+  {
+   "id": "NC76",
+   "what": "The job timeout goes back to 40 minutes, too short for the measured worst case.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "timeout-minutes: 50",
+     "new": "timeout-minutes: 40"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_time_bounds_fit_the_job_timeout"
    ]
   }
  ]

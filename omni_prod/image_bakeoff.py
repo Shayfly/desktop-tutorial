@@ -14,9 +14,12 @@ Rules that make the cost safe:
   * every wait is bounded (POLL_LIMIT_S), every download is capped (MAX_IMAGE_BYTES) and only from the output hosts;
   * the cap is TOTAL across runs (owner: US$2 in all): --prior-spend github reads the ledger.json of every earlier
     `image-bakeoff-ledger` artifact through the Actions API and refuses to start if prior + plan passes the cap. If the
-    prior spend cannot be read (API error, expired artifact, bad file) the run is refused: fail closed;
+    prior spend cannot be read (API error, expired artifact, bad file) the run is refused: fail closed. An earlier run
+    (completed or still running, other than this one) that has NO ledger artifact is also refused: its spend is unknown,
+    never counted as zero. For that to hold, main writes ledger.json (run_spend 0) first of all, before it reads
+    anything, and the workflow creates it before the container starts and uploads it `if: always()`;
   * authenticated calls use an opener that refuses redirects, so a token can never follow a redirect to another host;
-  * the whole run stops starting new images after RUN_BUDGET_S, so the job timeout (workflow: 40 min) always holds.
+  * the whole run stops starting new images after RUN_BUDGET_S, so the job timeout (workflow: 50 min) always holds.
 
     python -m omni_prod.image_bakeoff --out /out          # on the worker host (it holds REPLICATE_API_TOKEN)
 """
@@ -45,11 +48,16 @@ POLL_LIMIT_S = 180
 POLL_EVERY_S = 2
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
 HTTP_TIMEOUT_S = 90
-# Time budget (the workflow's timeout-minutes must cover all three, a test ties them together):
+# Time budget (the workflow's timeout-minutes must cover all three plus the other steps; a test derives the worst case
+# from the real timeouts and attempt counts below by running the code with a clock that charges every call in full):
 RUN_BUDGET_S = 1200                                          # no new image starts after this
-PER_IMAGE_WORST_S = POLL_LIMIT_S + 3 * HTTP_TIMEOUT_S         # submit + last poll + download, after the poll limit
-PRIOR_FETCH_LIMIT_S = 300                                    # reading the earlier ledgers
-PRIOR_WORST_S = PRIOR_FETCH_LIMIT_S + HTTP_TIMEOUT_S
+DOWNLOAD_ATTEMPTS = 4                                        # _download: the first GET and at most 3 redirects, each up to HTTP_TIMEOUT_S
+GH_GET_HOPS = 2                                              # _gh_get: the API call and the artifact redirect, each up to HTTP_TIMEOUT_S
+# worst image: the last poll starts at most POLL_EVERY_S after the poll limit passes and may take HTTP_TIMEOUT_S, and a
+# prediction that succeeds there is then downloaded (DOWNLOAD_ATTEMPTS requests); the submit is inside the poll limit
+PER_IMAGE_WORST_S = POLL_LIMIT_S + POLL_EVERY_S + HTTP_TIMEOUT_S + DOWNLOAD_ATTEMPTS * HTTP_TIMEOUT_S
+PRIOR_FETCH_LIMIT_S = 300                                    # reading the earlier ledgers: no new request starts after this
+PRIOR_WORST_S = PRIOR_FETCH_LIMIT_S + GH_GET_HOPS * HTTP_TIMEOUT_S      # the request that starts at the limit
 GITHUB_API = 'https://api.github.com'
 LEDGER_PREFIX = 'image-bakeoff-ledger-'          # the workflow names each ledger <prefix><run id>-<run attempt>
 LEDGER_NAME_RE = re.compile(r'image-bakeoff-ledger-\d+-\d+')
@@ -238,7 +246,7 @@ def _first_url(output) -> str:
 def _download(url: str, urlopen=None) -> bytes:
     """GET an output image WITHOUT credentials. A redirect is followed (at most 3) only to another allow-listed https host."""
     opener = urlopen or _OPEN
-    for _ in range(4):
+    for _ in range(DOWNLOAD_ATTEMPTS):
         try:
             with opener(request.Request(url), timeout=HTTP_TIMEOUT_S) as resp:
                 return resp.read(MAX_IMAGE_BYTES + 1)
@@ -345,11 +353,16 @@ def _ledger_from_zip(raw: bytes) -> Decimal:
     return amount
 
 
-def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic) -> Decimal:
+def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic, *, run_id: str) -> Decimal:
     """The sum of run_spend_usd over every earlier `image-bakeoff-ledger-<run>-<attempt>` artifact. The runs of THIS
     workflow are listed (a repo-wide artifact listing is thousands of entries long), then each run's artifacts, then the
     ledger-named ones are read. Any failure to read it, an expired artifact or a listing that does not end included,
-    raises PriorSpendUnreadable: the run is refused."""
+    raises PriorSpendUnreadable: the run is refused. So does an earlier run (completed, or still running) without any
+    ledger artifact: it may have spent, and an unknown spend is never counted as zero. `run_id` is THIS run (GITHUB_RUN_ID):
+    its own artifacts are read (an earlier attempt of it holds a ledger) but, not having uploaded yet, it is not required
+    to have one."""
+    if not re.fullmatch(r'\d+', str(run_id or '')):
+        raise PriorSpendUnreadable('GITHUB_RUN_ID is missing or malformed')
     if not re.fullmatch(r'[\w.-]+/[\w.-]+', repo or ''):
         raise PriorSpendUnreadable('GITHUB_REPOSITORY is missing or malformed')
     if not token:
@@ -368,23 +381,25 @@ def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic) -> De
         return items
 
     try:
-        run_ids = []
+        runs_seen = []
         for page in range(1, MAX_RUN_PAGES + 1):
             runs = listing(f'{GITHUB_API}/repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs'
                            f'?per_page={LIST_PER_PAGE}&page={page}', 'workflow_runs')
-            run_ids += [int(r['id']) for r in runs]
+            runs_seen += [(int(r['id']), str(r['status'])) for r in runs]
             if len(runs) < LIST_PER_PAGE:
                 break                                          # the last page
         else:
             raise PriorSpendUnreadable(f'the run listing did not end in {MAX_RUN_PAGES} pages')
-        for run_id in run_ids:
+        for seen_id, status in runs_seen:
+            ledgers = 0
             for page in range(1, MAX_RUN_ARTIFACT_PAGES + 1):
-                arts = listing(f'{GITHUB_API}/repos/{repo}/actions/runs/{run_id}/artifacts'
+                arts = listing(f'{GITHUB_API}/repos/{repo}/actions/runs/{seen_id}/artifacts'
                                f'?per_page={LIST_PER_PAGE}&page={page}', 'artifacts')
                 for art in arts:
                     name = art['name']
                     if not name.startswith(LEDGER_PREFIX):
                         continue                               # the images artifact
+                    ledgers += 1
                     if not LEDGER_NAME_RE.fullmatch(name):
                         raise PriorSpendUnreadable(f'a ledger artifact has an unexpected name: {name[:60]!r}')
                     if art['expired']:
@@ -393,7 +408,9 @@ def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic) -> De
                 if len(arts) < LIST_PER_PAGE:
                     break
             else:
-                raise PriorSpendUnreadable(f'the artifact listing of run {run_id} did not end in {MAX_RUN_ARTIFACT_PAGES} pages')
+                raise PriorSpendUnreadable(f'the artifact listing of run {seen_id} did not end in {MAX_RUN_ARTIFACT_PAGES} pages')
+            if not ledgers and str(seen_id) != str(run_id) and status in ('completed', 'in_progress'):
+                raise PriorSpendUnreadable(f'run {seen_id} ({status}) has no ledger artifact: its spend is unknown')
     except PriorSpendUnreadable:
         raise
     except Exception as exc:   # noqa: BLE001 - every other failure is the same answer: unreadable, refuse
@@ -461,6 +478,13 @@ def run(models: list[str], out_dir: Path, cap: Decimal, token: str, prior: Decim
     return 1 if (failed or stopped) else 0
 
 
+def _write_empty_ledger(out_dir: Path) -> None:
+    """First act of a run: the ledger file exists (spend 0, true until a charge) before anything is read or called, so
+    the workflow's upload always has a file and no run is ever left without a ledger artifact."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / 'ledger.json').write_text(json.dumps({'run_spend_usd': '0'}), encoding='utf-8')
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--out', required=True, help='directory for images/, results.json, ledger.json and index.html')
@@ -469,6 +493,7 @@ def main(argv=None) -> int:
     ap.add_argument('--prior-spend', required=True,
                     help='"github": read every earlier ledger artifact (GITHUB_REPOSITORY, GITHUB_TOKEN); or a US$ amount')
     args = ap.parse_args(argv)
+    _write_empty_ledger(Path(args.out))
     token = os.environ.get('REPLICATE_API_TOKEN', '').strip()
     gh_token = os.environ.get('GITHUB_TOKEN', '').strip()
     if not token:
@@ -476,7 +501,7 @@ def main(argv=None) -> int:
         return 2
     try:
         if args.prior_spend == 'github':
-            prior = prior_spend(os.environ.get('GITHUB_REPOSITORY', ''), gh_token)
+            prior = prior_spend(os.environ.get('GITHUB_REPOSITORY', ''), gh_token, run_id=os.environ.get('GITHUB_RUN_ID', ''))
         else:
             prior = Decimal(args.prior_spend)
         return run([s.strip() for s in args.models.split(',') if s.strip()], Path(args.out), Decimal(args.cap), token, prior)
