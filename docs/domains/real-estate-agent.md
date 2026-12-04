@@ -410,3 +410,53 @@ Image-to-text ratio: **estimate**. Image-led: reference 1 returned 18 images aga
 9. References were checked on 2026-11-22, one day after the date given in the brief (2026-11-21), because that is when they were loaded.
 10. Prices, statistics and review counts mentioned in the reference notes are what the pages stated on the day.
 11. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with search by area | must | Buyers start with an area. |
+| 2 | Listings | must | Pulled from the source the agent uses. |
+| 3 | Listing page | must | Photos, price, size, rooms, floor. |
+| 4 | About the agent and licence | must | The licence is a legal fact. |
+| 5 | Selling or renting with me | must | Seller leads. |
+| 6 | Areas served | must | Local. |
+| 7 | Valuation request | premium | A seller lead. |
+| 8 | Testimonials | premium | Trust. |
+
+### Objects
+
+#### listing
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Headline. |
+| address | text | yes | Address or area. |
+| price | money | no | Or on request. |
+| rooms | number | yes | Rooms. |
+| area_sqm | number | yes | Size. |
+| floor | number | no | Floor. |
+| photos | list | yes | Own images. |
+| deal | enum:sale/rent | yes | Type. |
+
+#### agent
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name. |
+| licence | text | no | Own licence. |
+| phone | phone | yes | Phone. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Do you sell, rent, or both? | listing.deal | research-2026-12-04 |
+| 2 | Which areas do you cover? | section:Areas served | research-2026-12-04 |
+| 3 | Where do your listings come from? | section:Listings | research-2026-12-04 |
+| 4 | What is your licence? | agent.licence | research-2026-12-04 |
+| 5 | Do you offer a free valuation? | section:Valuation request | research-2026-12-04 |

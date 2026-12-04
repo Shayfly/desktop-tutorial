@@ -409,3 +409,60 @@ Risk seen in references 3, 5 and 6: long paragraphs written for search engines, 
 8. Whether reference 5 shows content to a visitor without scripts was not tested; only the notice in the extracted text was seen.
 9. The hospital-referral wording in rule 1 is a placeholder for the practice's own approved wording, not clinical guidance.
 10. No references in Hebrew, Arabic or any non-Latin script.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with Book Now | must | The main action. |
+| 2 | Treatments | must | Check-up, whitening, implants, orthodontics. |
+| 3 | The dentists | must | Name and licence. |
+| 4 | Hours and location | must | Friday. |
+| 5 | Insurance and funds | must | Who pays. |
+| 6 | First visit | must | Reduces fear. |
+| 7 | Emergency | premium | Pain brings new patients. |
+| 8 | Before and after | premium | Needs patient consent. |
+
+### Objects
+
+#### dentist
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name. |
+| licence | text | no | Own licence. |
+| specialty | text | no | Field. |
+| photo | image | no | Own photo. |
+
+#### treatment
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Treatment. |
+| description | longtext | yes | Plain text approved by the dentist. |
+| price | money | no | Or on request. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which treatments do you offer? | treatment.name | author |
+| 2 | Who are the dentists, and what are their licences? | dentist.licence | author |
+| 3 | Which funds and insurers do you accept? | section:Insurance and funds | author |
+| 4 | Do you take emergencies? | section:Emergency | author |
+| 5 | What are the hours, including Friday? | branch.hours | author |
