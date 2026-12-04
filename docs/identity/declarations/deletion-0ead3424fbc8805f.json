@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/owner_costs.py",
+ "deleted_sha256": "254bb5ddcbfb556f3c5546293a00b56c092d5cb176021437263f94e833539d73",
+ "reason": "A2 live search (#658): two lines of the owner cost report extended with the new action a2_grounding (the ACTION_TYPES tuple wrapped, INTAKE_TASK_ACTIONS gained a member); nothing removed",
+ "pr": "658",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- A2 live search calls were reported to the owner as conversation turns; they now show as their own action, which the owner needs to see the small capped spend (inbox/011 order 4)"
+}
