@@ -96,10 +96,25 @@ class FailedBuildsOffTheCap(unittest.TestCase):
         for _ in range(3):
             self.fail()
         with self.pool.connection() as conn:
-            conn.execute("UPDATE credit_reservations SET resolved_at = date_trunc('month', now()) - interval '1 day' "
+            conn.execute("UPDATE credit_reservations SET resolved_at = date_trunc('month', now()) - interval '1 day', "
+                         "created_at = date_trunc('month', now()) - interval '2 days' "
                          "WHERE account_id=%s", (self.user,))
             conn.commit()
         self.assertFalse(self.fail()['counted_against_plan_budget'])
+
+    def test_a_last_month_build_released_this_month_does_not_take_this_months_place(self):
+        """Review of #645 (N1). The reconciler releases builds that were stuck for weeks (bld_426addd3, bld_0e142230:
+        reserved 2026-11-16, released in December). Such a release is resolved this month, but the failure was last
+        month's: this month's three free places stay for this month's failures."""
+        late = self.reserve()
+        with self.pool.connection() as conn:
+            conn.execute("UPDATE credit_reservations SET created_at = date_trunc('month', now()) - interval '18 days' "
+                         "WHERE build_id=%s", (late,))
+            conn.commit()
+        self.subs.release_failed(build_id=late, computed_provider_cost_usd=COST)       # resolved now, made last month
+        outs = [self.fail() for _ in range(3)]
+        self.assertEqual([o['counted_against_plan_budget'] for o in outs], [False, False, False])
+        self.assertEqual(outs[-1]['failed_builds_with_cost_this_month'], 3)
 
     def test_two_failures_at_once_cannot_both_take_the_last_place(self):
         self.fail()

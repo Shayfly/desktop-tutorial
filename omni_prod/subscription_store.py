@@ -547,11 +547,14 @@ class PostgresSubscriptionService:
                     # monthly budget -- up to FREE_FAILED_BUILDS_PER_MONTH failures with a cost in the UTC calendar month
                     # (the subscription's cycle). Counted under the subscription row lock, so two failures settling at
                     # once cannot both take the last free place. The cost stays on the reservation either way.
+                    # Review of #645 (N1): the month of a failure is the month its reservation was made (created_at), not
+                    # the month it was released: a November build the reconciler releases in December took one of
+                    # December's free places when the window was resolved_at.
                     cur.execute("SELECT 1 FROM creator_subscriptions WHERE user_id=%s FOR UPDATE", (user_id,))
                     cur.execute("SELECT COUNT(*) FROM credit_reservations WHERE account_id=%s AND build_id<>%s "
                                 "AND status='RELEASED' AND settled_provider_cost_usd IS NOT NULL "
                                 "AND funding_source IS DISTINCT FROM 'internal_qa' "
-                                "AND resolved_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')",
+                                "AND created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')",
                                 (user_id, build_id))
                     earlier = int(cur.fetchone()[0])
                     counted = earlier >= FREE_FAILED_BUILDS_PER_MONTH

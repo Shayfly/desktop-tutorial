@@ -23,7 +23,8 @@
    "expect_failed": [
     "test_three_failures_are_free_and_the_fourth_counts",
     "test_last_months_failures_do_not_use_this_months_places",
-    "test_two_failures_at_once_cannot_both_take_the_last_place"
+    "test_two_failures_at_once_cannot_both_take_the_last_place",
+    "test_a_last_month_build_released_this_month_does_not_take_this_months_place"
    ]
   },
   {
@@ -56,7 +57,7 @@
    "mutations": [
     {
      "file": "omni_prod/subscription_store.py",
-     "old": "                                \"AND resolved_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')\",",
+     "old": "                                \"AND created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')\",",
      "new": "                                \"AND TRUE\",  # NEGATIVE CONTROL"
     }
    ],
@@ -64,7 +65,28 @@
     "tests/test_failed_builds_off_cap_pg.py"
    ],
    "expect_failed": [
-    "test_last_months_failures_do_not_use_this_months_places"
+    "test_last_months_failures_do_not_use_this_months_places",
+    "test_a_last_month_build_released_this_month_does_not_take_this_months_place"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the month of a failure is the month it was released (resolved_at): a last-month build released late takes one of this month's free places (review of #645, N1)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                                \"AND created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')\",",
+     "new": "                                \"AND resolved_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')\","
+    }
+   ],
+   "targets": [
+    "tests/test_failed_builds_off_cap_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_last_month_build_released_this_month_does_not_take_this_months_place"
    ]
   }
  ],
