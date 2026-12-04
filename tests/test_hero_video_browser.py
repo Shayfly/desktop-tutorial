@@ -175,6 +175,26 @@ class TheVideoInARealBrowser(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_a_visitor_who_switches_to_reduced_motion_while_it_plays_stops_the_video(self):
+        """Review 2 (S-C): the page's matchMedia change listener. The video plays at 1440; the visitor then asks for reduced
+        motion (emulate_media, as the operating system's switch does): the video is paused, its time stops, the button says
+        "play". Switching back does not restart it by itself: the visitor's button does."""
+        page, ctx, mp4 = self.open(1440, 900)
+        try:
+            page.wait_for_function("() => document.querySelector('video[data-hero-video]').currentTime > 0.3", timeout=10_000)
+            self.assertFalse(page.evaluate(STATE)['paused'])
+            page.emulate_media(reduced_motion='reduce')
+            page.wait_for_function("() => document.querySelector('video[data-hero-video]').paused", timeout=5_000)
+            stopped = page.evaluate(STATE)
+            self.assertEqual(stopped['label'], HV.LABELS['he']['play'])
+            page.wait_for_timeout(600)
+            self.assertEqual(page.evaluate(STATE)['time'], stopped['time'], 'asked for reduced motion, yet the video moved')
+            page.emulate_media(reduced_motion='no-preference')
+            page.wait_for_timeout(400)
+            self.assertTrue(page.evaluate(STATE)['paused'], 'switching back restarted it without the visitor')
+        finally:
+            ctx.close()
+
 
 if not HAVE_BROWSER:      # v24-ci installs no Python playwright: nothing is collected there; `site-video` has it and fails on an empty run
     del TheVideoInARealBrowser
