@@ -255,5 +255,169 @@ class TheGameIsPlayedInTheBrowserSandbox(unittest.TestCase):
 
 
 
+# ===================== game plan G0 (2026-12-04): events, layers, a separate effects RNG, determinism =====================
+
+TRAJECTORIES = ROOT / 'tests/fixtures/game_g0_trajectories.json'
+
+
+def replay_script(kind):
+    """A fixed input per kind, keyed by simulation step (not by wall time), and the step at which the state is hashed.
+    Each one plays long enough to score and to throw sparks: the density test below requires sparks, so it cannot pass
+    on a game where nothing happened."""
+    s = []
+    if kind == 'platformer':
+        s.append([0, 'right', True])
+        for t in range(20, 470, 45):
+            s += [[t, 'jump', True], [t + 12, 'jump', False]]
+        return s, 480
+    if kind == 'runner':
+        for t in range(30, 590, 50):
+            s += [[t, 'jump', True], [t + 8, 'jump', False]]
+        return s, 600
+    if kind == 'shooter':
+        s.append([0, 'fire', True])
+        for i, t in enumerate(range(0, 600, 60)):
+            k = 'left' if i % 2 else 'right'
+            s += [[t, k, True], [t + 50, k, False]]
+        return sorted(s, key=lambda e: e[0]), 600
+    if kind == 'match':                    # walk the board: select a cell, step right, select again (a swap or a miss)
+        keys, c0, r0 = [], 0, 0
+        for r in range(SAMPLES['match']['levels'][0]['rows']):
+            for c in range(SAMPLES['match']['levels'][0]['cols'] - 1):
+                keys += ['left'] * max(0, c0 - c) + ['right'] * max(0, c - c0) + ['down'] * max(0, r - r0)
+                keys += ['jump', 'right', 'jump']
+                c0, r0 = c + 1, r
+        return [[i * 3, k, True] for i, k in enumerate(keys)], len(keys) * 3 + 3
+    raise ValueError(f'no replay script for {kind}')
+
+
+class TheLayersArePutIn(unittest.TestCase):
+    """runtime.js holds one marker; assemble.py puts every layers/NN-name.js in there, in name order, each in a function of
+    its own, plus the count the runtime checks. Anything unexpected raises: a page is never assembled from a part."""
+
+    def test_every_layer_file_is_in_the_page_in_name_order_and_the_marker_is_gone(self):
+        files = sorted(assemble.LAYERS_DIR.iterdir())
+        self.assertEqual([f.name for f in files][:2], ['10-effects.js', '20-sound.js'])
+        html = build_html(SAMPLES['runner'])
+        at = [html.index(f.read_text(encoding='utf-8').rstrip()) for f in files]
+        self.assertEqual(at, sorted(at))
+        self.assertNotIn(assemble.LAYER_MARK, html)
+        self.assertIn(f'var LAYERS_EXPECTED = {len(files)};', html)
+        self.assertEqual(assemble.RUNTIME_SOURCE.count(assemble.LAYER_MARK), 1)
+
+    def layers(self, tmp, files):
+        d = Path(tmp) / 'layers'
+        d.mkdir()
+        for name, text in files.items():
+            (d / name).write_text(text, encoding='utf-8')
+        return d
+
+    def refused(self, source, files, words):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError) as e:
+                assemble.assemble_runtime(source, self.layers(tmp, files))
+        self.assertIn(words, str(e.exception))
+
+    def test_a_runtime_without_the_marker_or_with_two_is_refused(self):
+        ok = {'10-a.js': 'addLayer({name: "a"});'}
+        self.refused('x', ok, 'exactly once, found 0')
+        self.refused(assemble.LAYER_MARK * 2, ok, 'exactly once, found 2')
+
+    def test_a_layer_file_named_otherwise_is_refused(self):
+        self.refused(assemble.LAYER_MARK, {'effects.js': 'addLayer({name: "a"});'}, 'named NN-name.js')
+
+    def test_an_empty_layer_or_one_that_could_close_the_script_is_refused(self):
+        self.refused(assemble.LAYER_MARK, {'10-a.js': '  \n'}, 'is empty')
+        self.refused(assemble.LAYER_MARK, {'10-a.js': 'var s = "</SCRIPT>";'}, 'closing script tag')
+        self.refused(assemble.LAYER_MARK, {}, 'no layer files')
+
+    def test_the_effects_do_not_draw_from_the_games_random_source(self):
+        text = (assemble.LAYERS_DIR / '10-effects.js').read_text(encoding='utf-8')
+        self.assertIsNone(__import__('re').search(r'(?<![A-Za-z])rnd\(', text))
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'playwright is required to play the games')
+class TheTrajectoryIsDeterministic(unittest.TestCase):
+    """Game plan G0. The same definition and the same input script give the same state hash: through the real frame loop
+    (requestAnimationFrame, Enter pressed on the keyboard) and through fastForward, twice; with twice the sparks the hash
+    does not move; and the hash is the recorded one (tests/fixtures/game_g0_trajectories.json), so a change to the rules
+    of a game (gravity, speed, a score) is seen even when it is deterministic. The hash covers what the simulation owns:
+    status, score, lives, time, level, steps, the game's random state, the held input and the whole world -- not a spark."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from omni_prod.game_kit.probe import _chromium, _launch
+        cls.runs, cls.errors = {}, []
+        with tempfile.TemporaryDirectory() as tmp, _chromium()() as p:
+            browser = _launch(p)
+            try:
+                pages = {}
+                for kind in KINDS:
+                    f = Path(tmp) / f'{kind}.html'
+                    f.write_text(build_html(SAMPLES[kind]), encoding='utf-8')
+                    for run in ('frames', 'ff1', 'ff1-again', 'ff2'):
+                        page = browser.new_page(viewport={'width': 1280, 'height': 720})
+                        page.on('pageerror', lambda e, k=kind, r=run: cls.errors.append(f'{k} {r}: {e}'))
+                        page.goto(f.as_uri())
+                        page.wait_for_function('() => window.__game && window.__game.state().frames > 3', timeout=20000)
+                        script, until = replay_script(kind)
+                        page.evaluate('(a) => { window.__game.setLayer("effects", {density: a[2]}); window.__game.replay(a[0], a[1]); }',
+                                      [script, until, 2 if run == 'ff2' else 1])
+                        if run == 'frames':
+                            page.keyboard.press('Enter')        # the real loop steps it from here, frame by frame
+                        else:
+                            page.evaluate('(u) => { window.dispatchEvent(new KeyboardEvent("keydown", {code: "Enter"}));'
+                                          ' return window.__game.fastForward(u / 60 + 1); }', until)
+                        pages[(kind, run)] = page
+                for (kind, run), page in pages.items():
+                    page.wait_for_function('() => window.__game.replayed() !== null', timeout=180000)
+                    cls.runs[(kind, run)] = page.evaluate(
+                        '() => { var g = window.__game, e = g.events();'
+                        ' return { replayed: g.replayed(), counts: e.counts, layers: g.layers(), frames: g.state().frames,'
+                        '   frozen: e.log.every(function (x) { return Object.isFrozen(x) && Object.isFrozen(x.data); }),'
+                        '   types: e.log.map(function (x) { return x.type; }), steps: e.log.map(function (x) { return x.step; }) }; }')
+            finally:
+                browser.close()
+
+    def test_no_page_error(self):
+        self.assertEqual(self.errors, [])
+
+    def test_the_frame_loop_and_fast_forward_reach_the_same_state(self):
+        for kind in KINDS:
+            frames, ff, again = (self.runs[(kind, r)] for r in ('frames', 'ff1', 'ff1-again'))
+            self.assertGreater(frames['frames'], 30, f'{kind}: the real loop did not run')
+            self.assertEqual(frames['replayed'], ff['replayed'], kind)
+            self.assertEqual(ff['replayed'], again['replayed'], kind)
+
+    def test_twice_the_sparks_leave_the_game_unchanged(self):
+        for kind in KINDS:
+            one, two = self.runs[(kind, 'ff1')], self.runs[(kind, 'ff2')]
+            self.assertGreater(one['layers']['effects']['spawned'], 0, f'{kind}: no spark was thrown, the test proves nothing')
+            self.assertEqual(two['layers']['effects']['spawned'], 2 * one['layers']['effects']['spawned'], kind)
+            self.assertEqual(one['replayed'], two['replayed'], f'{kind}: the number of sparks changed the game')
+
+    def test_the_simulation_tells_what_happened_through_frozen_events(self):
+        for kind in KINDS:
+            r = self.runs[(kind, 'ff1')]
+            self.assertTrue(r['frozen'], kind)
+            self.assertEqual(r['types'][0], 'start', kind)
+            self.assertEqual(r['counts']['start'], 1, kind)
+            self.assertGreater(r['counts']['score'], 0, kind)
+            self.assertGreater(r['replayed']['counts']['score'], 0, f'{kind}: nothing scored before the hashed step')
+            self.assertEqual(r['steps'], sorted(r['steps']), kind)
+            self.assertEqual(set(r['layers']), {'effects', 'sound'}, kind)
+        self.assertGreater(self.runs[('platformer', 'ff1')]['counts']['jump'], 0)
+        self.assertGreater(self.runs[('platformer', 'ff1')]['counts']['land'], 0)
+        self.assertGreater(self.runs[('shooter', 'ff1')]['counts']['fire'], 0)
+        self.assertGreater(self.runs[('match', 'ff1')]['counts']['clear'], 0)
+
+    def test_the_trajectories_are_the_recorded_ones(self):
+        recorded = json.loads(TRAJECTORIES.read_text(encoding='utf-8'))['trajectories']
+        got = {kind: self.runs[(kind, 'ff1')]['replayed'] for kind in KINDS}
+        self.assertEqual(got, recorded)
+
+
 if __name__ == '__main__':
     unittest.main()

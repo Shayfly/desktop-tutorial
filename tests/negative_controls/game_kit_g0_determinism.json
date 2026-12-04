@@ -1,0 +1,87 @@
+{
+ "pr": "game-g0-event-seam",
+ "sha256": [
+  "tests/test_game_kit.py",
+  "tests/fixtures/game_g0_trajectories.json",
+  "omni_prod/game_kit/runtime.js",
+  "omni_prod/game_kit/assemble.py",
+  "omni_prod/game_kit/layers/10-effects.js"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the sparks draw from the game's random source again: twice the sparks change the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/layers/10-effects.js",
+     "old": "vx: (fxRnd() - 0.5) * 360, vy: (fxRnd() - 0.8) * 360",
+     "new": "vx: (rnd() - 0.5) * 360, vy: (rnd() - 0.8) * 360"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheTrajectoryIsDeterministic"
+   ],
+   "expect_failed": [
+    "test_twice_the_sparks_leave_the_game_unchanged",
+    "test_the_trajectories_are_the_recorded_ones"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the platformer's gravity goes from 1800 to 1700: still deterministic, but not the recorded trajectory",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "      p.vy = Math.min(p.vy + 1800 * dt, 900);\n      this.move(p, p.vx * dt, p.vy * dt);",
+     "new": "      p.vy = Math.min(p.vy + 1700 * dt, 900);\n      this.move(p, p.vx * dt, p.vy * dt);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheTrajectoryIsDeterministic"
+   ],
+   "expect_failed": [
+    "test_the_trajectories_are_the_recorded_ones"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the assembler takes a layer file of any name",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": "        if not f.is_file() or not _LAYER_NAME.match(f.name):",
+     "new": "        if not f.is_file():"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersArePutIn"
+   ],
+   "expect_failed": [
+    "test_a_layer_file_named_otherwise_is_refused"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the assembler takes an empty layer file",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": "        if not text.strip():\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersArePutIn"
+   ],
+   "expect_failed": [
+    "test_an_empty_layer_or_one_that_could_close_the_script_is_refused"
+   ]
+  }
+ ]
+}

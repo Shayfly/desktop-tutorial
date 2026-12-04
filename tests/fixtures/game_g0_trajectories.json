@@ -1,0 +1,77 @@
+{
+ "_about": "Game plan G0 (2026-12-04): the state hash of each sample game after its replay script (tests/test_game_kit.py replay_script), from omni_prod/game_kit/runtime.js with its layers in Chromium (playwright 1.63.0). A change to the rules of a game changes it; a change to an effect, a sound or the HUD must not. Recorded by tests/test_game_kit.py::TheTrajectoryIsDeterministic's own runs.",
+ "trajectories": {
+  "platformer": {
+   "hash": "85a3ed0d:4504",
+   "step": 480,
+   "status": "playing",
+   "counts": {
+    "start": 1,
+    "jump": 9,
+    "land": 11,
+    "score": 3,
+    "hit": 1,
+    "fire": 0,
+    "miss": 0,
+    "clear": 0,
+    "level": 0,
+    "win": 0,
+    "lose": 0
+   }
+  },
+  "shooter": {
+   "hash": "ff4dc6cb:642",
+   "step": 600,
+   "status": "playing",
+   "counts": {
+    "start": 1,
+    "jump": 0,
+    "land": 0,
+    "score": 5,
+    "hit": 0,
+    "fire": 43,
+    "miss": 0,
+    "clear": 0,
+    "level": 0,
+    "win": 0,
+    "lose": 0
+   }
+  },
+  "match": {
+   "hash": "1eb422b3:445",
+   "step": 507,
+   "status": "playing",
+   "counts": {
+    "start": 1,
+    "jump": 0,
+    "land": 0,
+    "score": 7,
+    "hit": 0,
+    "fire": 0,
+    "miss": 38,
+    "clear": 28,
+    "level": 0,
+    "win": 0,
+    "lose": 0
+   }
+  },
+  "runner": {
+   "hash": "a7e26779:683",
+   "step": 600,
+   "status": "playing",
+   "counts": {
+    "start": 1,
+    "jump": 12,
+    "land": 11,
+    "score": 34,
+    "hit": 2,
+    "fire": 0,
+    "miss": 0,
+    "clear": 0,
+    "level": 0,
+    "win": 0,
+    "lose": 0
+   }
+  }
+ }
+}

@@ -2,16 +2,49 @@
 
 The page is the tested runtime (runtime.js, byte for byte) plus the definition as JSON. No network, no external
 file: it opens from a file, a preview or a deployment the same way, on the phone and on the computer.
+
+Game plan G0 (2026-12-04): runtime.js holds one marker, LAYER_MARK, where the layer files (layers/NN-name.js: effects,
+sound, later the HUD and touch) are put in, in the order of their names, each in a function of its own, followed by the
+count the runtime checks. A later step adds a file and edits no line of runtime.js. RUNTIME is the runtime WITH its
+layers -- the script the page carries. Anything unexpected (no marker or two, a file named otherwise, an empty file, a
+file that could close the script block) raises when this module is imported: a page is never assembled from a part.
 """
 from __future__ import annotations
 
 import html
 import json
+import re
 from pathlib import Path
 
 from .schema import direction, validate
 
-RUNTIME = (Path(__file__).with_name('runtime.js')).read_text(encoding='utf-8')
+LAYER_MARK = '/*@@148AI-LAYERS@@*/'
+LAYERS_DIR = Path(__file__).with_name('layers')
+_LAYER_NAME = re.compile(r'^[0-9]{2}-[a-z]+\.js$')
+
+
+def assemble_runtime(source: str, layers_dir: Path) -> str:
+    """runtime.js with every layer file put in at its one marker; raises ValueError naming the problem."""
+    if source.count(LAYER_MARK) != 1:
+        raise ValueError(f'runtime.js must hold the layer marker exactly once, found {source.count(LAYER_MARK)}')
+    files = sorted(layers_dir.iterdir()) if layers_dir.is_dir() else []
+    if not files:
+        raise ValueError(f'no layer files in {layers_dir}')
+    parts = []
+    for f in files:
+        if not f.is_file() or not _LAYER_NAME.match(f.name):
+            raise ValueError(f'{f.name}: a layer is a file named NN-name.js')
+        text = f.read_text(encoding='utf-8')
+        if not text.strip():
+            raise ValueError(f'{f.name}: the layer file is empty')
+        if LAYER_MARK in text or re.search(r'</script|<!--', text, re.IGNORECASE):
+            raise ValueError(f'{f.name}: the layer holds the marker, a closing script tag or a comment opener')
+        parts.append(f'(function () {{ // layers/{f.name}\n{text.rstrip()}\n}})();\n')
+    return source.replace(LAYER_MARK, ''.join(parts) + f'var LAYERS_EXPECTED = {len(files)};')
+
+
+RUNTIME_SOURCE = (Path(__file__).with_name('runtime.js')).read_text(encoding='utf-8')
+RUNTIME = assemble_runtime(RUNTIME_SOURCE, LAYERS_DIR)
 
 _CSS = """
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none;
