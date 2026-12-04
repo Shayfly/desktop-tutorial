@@ -165,6 +165,14 @@ def plan(branches: list[dict], open_refs: set[str], *, only: str | None, min_age
     return delete, keep
 
 
+def schema_only_plan(branches: list[dict], open_refs: set[str], *, min_age_hours: float,
+                     now: dt.datetime) -> tuple[list[dict], list[tuple[dict, str]]]:
+    """(delete, keep-with-reason) over the preview branches that hold a copy of Production data. It is plan() applied to
+    those branches, so the open-PR, minimum-age and protected rules are the same ones, not a second copy of them."""
+    dirty = [b for b in branches if holds_customer_data(b)]
+    return plan(dirty, open_refs, only=None, min_age_hours=min_age_hours, now=now)
+
+
 def _ts(value: str | None) -> dt.datetime | None:
     return dt.datetime.fromisoformat(value.replace('Z', '+00:00')) if value else None
 
@@ -247,8 +255,15 @@ def main(argv=None) -> int:
     if a.check_schema_only:
         failed = 0
         dirty = [b for b in branches if holds_customer_data(b) and not (b.get('protected') or b.get('default') or b.get('primary'))]
+        delete, keep = schema_only_plan(branches, open_pr_refs(a.repo, gh_token) if a.apply else set(),
+                                        min_age_hours=a.min_age_hours, now=dt.datetime.now(dt.timezone.utc))
+        for b, why in keep:
+            if a.apply:
+                print(f'::warning title=customer data in preview kept::{b["name"]} ({why}); it is deleted in a later run')
         for b in dirty:
             if a.apply:
+                if b not in delete:
+                    continue                               # kept by plan(): open PR, younger than the minimum age
                 st, _ = _call(NEON, 'DELETE', f'/projects/{a.project}/branches/{b["id"]}', neon_key)
                 level, word = ('notice', 'deleted') if st in (200, 202) else ('error', 'not deleted')
                 failed += st not in (200, 202)
