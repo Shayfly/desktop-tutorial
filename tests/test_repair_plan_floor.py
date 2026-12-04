@@ -125,9 +125,12 @@ class BuildLoop(unittest.TestCase):
         self.assertEqual((result.status, result.repair_rounds), ('ready', 2))
 
     def test_a_repair_that_only_cut_the_plan_is_unchanged_not_a_new_paid_check(self):
-        e, plans, _ = self.engine([[{'path': '.omni/project.json', 'content': ROUND1}]])
+        # PR-A1 (2026-12-04): still no paid check for the restored state, but the refusal is named and the repairer
+        # is told once (tests/test_repair_plan_refused.py); the second plan-only answer stops by its own name
+        e, plans, inputs = self.engine([[{'path': '.omni/project.json', 'content': ROUND1}]] * 2)
         result = e.build('p')
-        self.assertEqual((result.stop_reason, len(plans)), ('no_progress_repository_unchanged', 1))
+        self.assertEqual((result.stop_reason, result.repair_rounds, len(plans)), ('plan_edit_refused', 2, 1))
+        self.assertEqual(inputs, [['A3'], ['A3', plan_floor.PLAN_EDIT_REFUSED_ID]])
 
 
 
