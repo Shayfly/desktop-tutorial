@@ -382,6 +382,11 @@ def badge_table(text: str, items: tuple[str, ...] | None = None) -> dict:
         if not head:
             continue
         label, rest = head.group(0), label_text[head.end():].strip()
+        if label[:1] in '([{':
+            # "שלושה שלבים עם אייקונים (שיחת היכרות, תוכנית אישית, ליווי שבועי)": the brackets list what each icon DEPICTS (one
+            # icon per step), not "a badge, and the items that carry it" -- production 2026-12-02, bld_898aa3a7, where the
+            # table read "(שיחת" as a badge and "יווי שבועי)" as an item and failed six repair rounds on it
+            continue
         excepted: list[str] = []
         found = _EXCEPT.search(' ' + rest)
         if found:
@@ -581,8 +586,10 @@ class BadgeTableExecutor:
 
 
 def install_acceptance(engine, table: dict) -> bool:
-    """Put the badge-table check on the engine's executor. False (nothing installed) when the table binds no badge."""
-    if not table.get('rows'):
+    """Put the badge-table check on the engine's executor. False (nothing installed) when the table binds no badge: the rows
+    are the page's items, and a request with no badge rule has nothing to compare them to (production 2026-12-02,
+    bld_d3f15032: one picture-answer "item" with no rule failed the build as "not on the page, so its badges (none)")."""
+    if not table.get('rows') or not table.get('rules'):
         return False
     core = getattr(engine, 'core', engine)
     core.badge_checker = core.executor = BadgeTableExecutor(core.executor, table)

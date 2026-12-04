@@ -176,6 +176,9 @@ _CHANGE = re.compile(
     r"העבירו|אפשר\s+(?:להוסיף|לשנות|להוריד|להחליף)|גם\s+(?:כתובת|טלפון|שעות|מייל))(?![\wא-ת])"
     r"|\b(?:change|add|remove|delete|replace|move|can\s+you|could\s+you|please|also)\b"
     r"|(?<![\wء-ي])(?:غيروا|غيّروا|أضيفوا|اضيفوا|احذفوا|انقلوا|استبدلوا)(?![\wء-ي])", re.I)
+# "ח״כל הפריטים תזים תמונות" (production 2026-12-02, bld_d3f15032): "all the items ..." says no item, and was recorded as one
+_ALL_OF_THEM = re.compile(r"כל\s+ה?(?:פריט|פריטים|דבר|דברים|מוצר|מוצרים|מנה|מנות|שירות|שירותים)(?![\wא-ת])"
+                          r"|\b(?:all|every)\s+(?:the\s+|of\s+the\s+)?(?:items?|products?|dishes|services)\b", re.I)
 _LONG_NUMBER = re.compile(r"\d[\d\s\-]{4,}\d")             # a phone or another number, never an item or a picture
 
 
@@ -211,6 +214,8 @@ def read_picture_answer(text: str, qid: str) -> tuple[str, object]:
     if _LONG_NUMBER.search(text) or fact_spans(text):
         return 'unread', 'a phone, an address or another fact'
     label, colon, listed = text.partition(":")
+    if qid == 'image_items' and _ALL_OF_THEM.search(listed if colon else text):     # not the label ("תמונה לכל אחד מאלה:")
+        return 'unread', 'a phrase for all the items, not a list of them'
     if qid == 'image_subject':
         if colon and not re.search(r"תמונה|picture|image|photo|صورة", label, re.I):
             return 'unread', 'a labelled field'

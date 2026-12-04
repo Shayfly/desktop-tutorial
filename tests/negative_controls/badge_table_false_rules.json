@@ -1,0 +1,60 @@
+{
+ "pr": "build-failures-2026-12-badge-table",
+ "sha256": [
+  "tests/test_badge_table_false_rules.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "A bracketed list after 'icons' is read as a badge and its items again.",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "if label[:1] in '([{':",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_a_bracketed_list_of_what_the_icons_depict_binds_nothing",
+    "test_so_no_acceptance_check_is_installed"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "The badge-table check is installed for a request with items and no badge rule.",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "if not table.get('rows') or not table.get('rules'):",
+     "new": "if not table.get('rows'):"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_items_without_a_badge_rule_install_no_check"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "'All the items' is recorded as the one item of the pictures list.",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "if qid == 'image_items' and _ALL_OF_THEM.search(listed if colon else text):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_the_production_answer_is_not_recorded_as_a_list"
+   ]
+  }
+ ]
+}
