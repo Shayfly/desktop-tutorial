@@ -1,7 +1,8 @@
 {
  "pr": "game-verification-chain",
  "sha256": [
-  "tests/test_game_verification_chain.py"
+  "tests/test_game_verification_chain.py",
+  "tests/test_game_build_in_ci.py"
  ],
  "controls": [
   {
@@ -149,6 +150,74 @@
    ],
    "expect_failed": [
     "test_the_spec_a_games_generator_is_given_has_no_design_contract_criterion"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the game tests run without a sandbox runner instead of saying NOT_RUN (review of #646, B1)",
+   "mutations": [
+    {
+     "file": "tests/test_game_build_pg.py",
+     "old": "    if not url:\n        return 'NOT_RUN: needs the sandbox runner",
+     "new": "    if False:\n        return 'NOT_RUN: needs the sandbox runner"
+    }
+   ],
+   "targets": [
+    "tests/test_game_build_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_game_tests_say_not_run_without_a_runner"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the production chain without a runner and without docker builds an executor instead of raising",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if not shutil.which('docker'): raise RuntimeError('docker or OMNI_SANDBOX_RUNNER_URL is required for live generated-code execution')\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_build_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_chain_without_a_runner_and_without_docker_raises"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the game-build job starts the runner without the host's docker socket, unlike production's compose",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "-v /var/run/docker.sock:/var/run/docker.sock ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_build_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_runner_gets_the_composes_environment_and_volumes"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the game-build job prints the shared secret",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "          echo \"::add-mask::$secret\"\n",
+     "new": "          echo \"the secret is $secret\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_build_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_secret_is_made_per_run_masked_and_never_printed"
    ]
   }
  ]

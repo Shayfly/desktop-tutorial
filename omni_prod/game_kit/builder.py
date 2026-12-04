@@ -308,7 +308,8 @@ class GameProbeExecutor:
         except Exception as exc:       # noqa: BLE001 -- a probe that could not run is a failed probe, never a pass
             self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
             return failed('A1', f'NOT_RUN: the game could not be played ({type(exc).__name__}): {str(exc)[:300]}')
-        self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings']}
+        self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings'],
+                           'measures': result.get('measures')}     # in the chain the round's report is the threshold's: the play is read here
         if result['ok']:
             return ExecutionReport(True, (), json.dumps({'game_probe': result['measures']}, ensure_ascii=False)[:3000], 1)
         failures = tuple(AcceptanceFailure('A2' if f['kind'] in _A2_KINDS else 'A1', f"{f['kind']} ({f['where']}): {f['message']}")
@@ -353,7 +354,7 @@ class GameProbeExecutor:
         if int(result.get('returncode', 0) or 0) != 0:
             self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}"}
             return failed(f"NOT_RUN: the game probe exited {result.get('returncode')} (a result line does not override a failed process)")
-        self.last_probe = {'status': 'passed' if out['ok'] else 'failed', 'findings': out['findings']}
+        self.last_probe = {'status': 'passed' if out['ok'] else 'failed', 'findings': out['findings'], 'measures': out.get('measures')}
         if out['ok']:
             return ExecutionReport(True, (), json.dumps({'game_probe': out['measures']}, ensure_ascii=False)[:3000], 1)
         failures = tuple(AcceptanceFailure('A2' if f.get('kind') in _A2_KINDS else 'A1', f"{f.get('kind')} ({f.get('where')}): {f.get('message')}")
