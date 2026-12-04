@@ -337,6 +337,16 @@ Best folded into 123, or done after it.
 | **Cost per build** | $0. |
 | **Warehouse** | none. |
 
+### S7. Background video in the hero (warehouse 137; released by the owner 2026-12-04, inbox/011 order 3)
+
+| | |
+|---|---|
+| **What** | A `video` variant of the hero (`omni_prod/section_library/hero_video.py`): the site's own short MP4 behind the headline, the hero picture as its poster, the words on a card of the page colour at a computed opacity, a pause/play button at the inline end. The file is named in `data-src` only; the page's script sets it on a screen of at least 768 px without Save-Data and without reduced motion. |
+| **Acceptance** | (1) MP4 H.264 only, at most 2 MB, 10 s and 720p; a file over a limit is refused with `VideoRefused` naming the limit and the measured value, never dropped. (2) A video that is not one of the site's own files (`assets/148ai-video-N.mp4`) raises: no hot-link. (3) Chromium at 1440: the video plays (`currentTime` advances), the button pauses and resumes it by mouse and keyboard. (4) Chromium at 390, with reduced motion and with Save-Data: the poster only and zero `.mp4` requests (counted). (5) Every text colour of the card keeps 4.5:1 over a black and a white frame in every palette, at the smallest such opacity. (6) G3, G4, G5 and `static.check` pass; the page stays under 45,000 characters; a page without a video is unchanged. Tests: `tests/test_hero_video.py`, `tests/test_hero_video_browser.py` (job `site-video`). |
+| **Mutations** | NC1-NC10 in `tests/negative_controls/hero_video_137.json`: the video loads on a phone; reduced motion or Save-Data ignored; the button missing or not pausing; the size, length or resolution limit removed; a hot-link accepted; the scrim too light; an MP4 envelope over other bytes. |
+| **Cost per build** | $0 (no provider; the customer's own file or the synthetic fixture). |
+| **Warehouse** | 137 (released for site background video only; song, generated video and a media provider stay in 137 / 153). Not built yet: a customer upload of video (the conversation attachments refuse video by schema, migration 038; a migration is the owner's), the content route's binding, Pexels (needs a key). |
+
 ### Order and dependencies
 
 `S0 -> S1 -> S2` (no spend, no owner decision except the one verification build) `-> S3` (after 118 is seen in
