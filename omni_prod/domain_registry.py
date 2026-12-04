@@ -346,7 +346,8 @@ def parse(text: str, slug: str) -> dict:
     return record
 
 
-def build(docs: Path = DOCS, profiles: Path | None = None) -> dict:
+def build(docs: Path | None = None, profiles: Path | None = None) -> dict:
+    docs = DOCS if docs is None else docs          # read at call time, so a test (or a caller) can point DOCS elsewhere
     files = sorted(p for p in docs.glob('*.md') if p.name != 'README.md')
     if not files:
         raise DomainError(f'no domain files in {docs}')

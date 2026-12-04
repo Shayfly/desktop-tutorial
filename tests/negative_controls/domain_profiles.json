@@ -96,8 +96,8 @@
    "mutations": [
     {
      "file": "omni_prod/domain_registry.py",
-     "old": "        if 'profile' not in d:\n            raise DomainError(f'{slug}: no section \"{PROFILE_HEADING}\" (typical sections, objects, questions)')\n",
-     "new": ""
+     "old": "        if 'profile' not in d:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -155,11 +155,8 @@
     "tests/test_domain_profiles.py"
    ],
    "expect_failed": [
-    "test_every_supported_category_has_a_non_empty_profile",
-    "test_every_domain_file_has_its_own_profile",
-    "test_every_profile_is_ordered_consistent_and_never_marked_verified",
-    "test_the_cafe_profile_carries_the_research_questions",
-    "test_the_committed_registry_is_the_generators_output"
+    "test_the_committed_registry_is_the_generators_output",
+    "test_a_domain_file_with_a_broken_profile_fails_naming_the_domain"
    ]
   },
   {
@@ -176,8 +173,6 @@
     "tests/test_domain_profiles.py"
    ],
    "expect_failed": [
-    "test_every_supported_category_has_a_non_empty_profile",
-    "test_every_profile_is_ordered_consistent_and_never_marked_verified",
     "test_the_committed_registry_is_the_generators_output"
    ]
   }

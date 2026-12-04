@@ -229,8 +229,13 @@ class TheGeneratorChecksTheWholeMap(unittest.TestCase):
 
     def test_the_cli_reports_a_broken_profile_and_exits_1(self):
         from unittest import mock
-        with mock.patch.object(D, 'DOCS', Path('/nonexistent-domains-dir')):
-            self.assertEqual(D.main(['--check']), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            self._copy(tmp)
+            broken = Path(tmp, 'profiles', 'vet-clinic.md')
+            broken.write_text(_swap(broken.read_text(encoding='utf-8'), '| must |', '| optional |'), encoding='utf-8')
+            with mock.patch.object(D, 'DOCS', Path(tmp)):
+                self.assertEqual(D.main(['--check']), 1)
+                self.assertEqual(D.main(['--write']), 1)             # and --write never writes a half-built registry
 
 
 if __name__ == '__main__':
