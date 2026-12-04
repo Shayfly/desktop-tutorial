@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/routed_gateway.py",
+ "deleted_sha256": "2510ca1c960b15c399335cd966c82c1bb1cdf932f031eceb1872cf94439aecd1",
+ "reason": "luna output floor: the line that capped a route at the call site's request is replaced by the same line with the model's own min_output_tokens floor (PR 651; test_reasoning_model_output_floor)",
+ "pr": "651",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a reasoning model no longer answers empty at a 200-token cap, which removes a failed call and an escalation per affected build"
+}

@@ -5,6 +5,46 @@
 - **Verified locally:** real Chromium on the content route's production row (bld_b0eb47a5) and a parallax hero: 19 passed; controls `visual_motion` 6/6 PASS (4 browser-only). Non-browser files that touch visual QA: 336 passed, 19 skipped. CI job `visual-motion` in browser-python.
 - **Not done:** not enforced (no build fails on it yet); not measured on a stored production build; the local full non-browser suite of the branch waited for a machine slot (main baseline: 2 failures, test_m4_acceptance W and test_resolve_evidence_runs).
 
+# 2026-12-04 — Production crash-resume drill made safe and correct (Claude Code; branch `claude/crash-drill-safety`, not run on GitHub or on the worker host)
+
+- Root (Claude's drill, never run since S4.2 landed 2026-11-26; last manual run 2026-11-21, run 44941296147): the `crash` step SIGKILLed the worker and ran `recover_now(1)` without checking for customer builds; its settlement check compared `settled` to the metered sum although the settlement adds the authorized amount of the call that was cut (predicted in the S4.2 entry of 2026-11-26); it could only kill at the second model call; the $2.00 cap was only a shell check.
+- Now: stage `crash-guard` runs before the kill and fails (no kill, `::error`, exit 1) when another build is queued or running; the step also does not kill when `crash-create` failed. Settlement is compared to metered + authorized-without-response (the rule of `build_checkpoint.recorded_spend`). Input `crash_at` (`spec` default, `round` = kill only after a `round` checkpoint is in the record; then `resume_verdict` also needs the killed worker's finished codegen). The `build_jobs` row (status, recovery fields, checkpoint label) is recorded before the kill and after recovery. `crash_cap()` stops the stage before any build when `OMNI_QA_BUILD_MAX_USD` is unset or outside (0, 2.00]; crash-verify checks the reservation is within 2.00.
+- Evidence: `tests/test_postdeploy_crash_drill_safety.py` (the DB seam `sql` is replaced, no PostgreSQL in the container; not run on a real database); controls `crash_drill_safety` 3/3 (NC1 guard disabled, NC2 metered-only comparison, NC3 round = spec checkpoint) and the three existing postdeploy crash sets 5/5, 3/3, 2/2 after their fixtures followed the new signature.
+- Not done: the drill was not dispatched; no production write.
+
+# 2026-11-29 — A profile per account: name, language and business (migration 054), Claude Code; branch `claude/user-profile`
+
+- **Owner request (2026-11-29):** "every user has a profile, so the system knows them by name and data". Before: `creator_accounts`
+  held only id, email, password hash, salt and created_at, so no screen could say a customer's name.
+- **Implemented, verified locally (no production database touched):** `infra/postgres/054_creator_profiles.sql` (additive; one row per
+  account; CHECK limits for name 1-80 trimmed, language he/en/ar or null, business 1-120 trimmed or null; `ON DELETE CASCADE`), its down
+  file `infra/postgres/rollback/054_creator_profiles.down.sql`, `omni_prod/schema_manifest.py` (054 required), the regenerated Neon bootstrap.
+  `omni_prod/creator_profiles.py` (validation, memory and PostgreSQL repositories). Routes: `GET` and `PUT /api/v28/me/profile` (the account
+  comes from the session, no identifier in the request; PUT replaces the whole profile and refuses a missing or unknown key with 422),
+  `POST /api/v28/auth/register` takes an optional `display_name` (refused before the account is made when bad; never renames an existing
+  account), `GET /api/v28/me` carries `display_name`, `preferred_lang`, `business_name` (each null until given; nothing is invented).
+  Web: the sign-up asks for the first name (required in the form), an account without a name is asked once by a small prompt that does not
+  block the workspace ("later" is remembered per account), and a profile form in Settings edits name, language and business.
+- **The field the welcome screen reads:** `S.me.display_name` (string or null); the first word is the first name. Put it on the page with
+  `textContent`, never as HTML.
+- **2026-12-04 update (Claude Code, merged with main `475c5eb`):** the release order would have broken sign-in. A `[release]` merge puts
+  the API on Vercel at once, while `deploy-worker.yml` applies migrations (`python -m omni_prod.migrate`) only after draining running builds
+  (up to 20 minutes). On a database at 053 the branch answered **500 on sign-up and on `GET /api/v28/me`** (reproduced locally). Fixed:
+  a missing table raises `ProfileNotReady`; `/me` and sign-up answer 200 with `profile_ready: false` (logged once per process); the profile
+  routes answer 503 `{error: profile_not_ready, missing_migration: 054_creator_profiles}`; the name prompt asks nothing unless
+  `profile_ready` is true; once 054 is applied the same process serves the profile. Evidence: `tests/test_creator_profiles_pg.py::
+  ProfilesOnPostgres::test_sign_up_and_me_work_before_054_and_the_profile_says_it_is_not_ready` (8/8 pass on local PostgreSQL 16);
+  controls `user_profile` NC1-NC11 and NC22 12/12 PASS (v24-ci set), NC12-NC21 10/10 PASS (`NC_ENV=pg`); `tests/profile_name_local.cjs`
+  5 PASS and 6/6 mutations caught (with `ready_ignored`); `tests/test_tenant_isolation_pg.py` 858 passed on a database migrated to 054.
+  The profile form now sits in the menu's settings body (menu v2 from main); the welcome greets by `S.me.display_name`.
+- **Production migration:** applied by `deploy-worker.yml` on the `[release]` merge, not by hand. CLAUDE.md section 5 before it: Neon backup
+  branch `backup-before-migration-054-2026-12-04`, dry check (054 absent, 053 the newest version), then the release; separate verification
+  after the deploy (`creator_profiles` exists, `schema_migrations` has 54 with the file's checksum). Not done yet: it waits for green CI and
+  the main session's go.
+- **Not done / not verified:** the preferred language is stored only; it does not switch the screen. The full `tests/` suite comparison is in
+  the PR body.
+- **Signature:** `docs/identity/declarations/weakening-6b78491e540a53fc.json` (the PG test skips without a database) is signed `shai` under
+  the owner's standing approval; `scripts/weakening_declared.py origin/main` passes.
 # 2026-12-02 — Owner full-page design review (#631; Codex candidate)
 
 - [#631](https://github.com/Shayfly/desktop-tutorial/issues/631) reproduced `NOT_RUN` when the owner plan chose Opus for screenshots and the vision evidence gate refused it. The candidate selects Sonnet 5.5 for owner image review and Opus for owner text review. Other accounts follow normal routing. The existing authorization, vision evidence and write-ahead controls govern both cases.
