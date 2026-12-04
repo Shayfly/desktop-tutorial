@@ -90,3 +90,19 @@ def note(lost: list[str]) -> dict:
                        f'({PLAN_PATH}, {PLAN_KEY}); the original plan was put back and the product is checked '
                        'against it. Do not remove or change its steps -- fix the application so it passes them',
             'evidence': 'removed or changed: ' + '; '.join(lost)[:600]}
+
+
+PLAN_EDIT_REFUSED_ID = 'REPAIR_PLAN_EDIT_REFUSED'
+
+
+def refused_note(lost: list[str]) -> dict:
+    """The repair's ONLY change was to the plan, and all of it was put back (9 production builds, 2026-11-08..17: the
+    repairer cut "data_delete" from a content site's required kinds, the guard restored it, the repository was
+    unchanged, and the loop stopped as "no progress" without ever telling the repairer why)."""
+    return {'acceptance_id': PLAN_EDIT_REFUSED_ID,
+            'message': 'Your whole answer was one change to the behavioural acceptance plan '
+                       f'({PLAN_PATH}, {PLAN_KEY}), and it was refused: the plan is the floor this product is checked '
+                       'against, so the original plan was put back. Nothing else changed, so nothing was checked. Do '
+                       'not edit the plan again -- change the application code so that it passes every step and kind '
+                       'listed below. A second plan-only answer stops the repair.',
+            'evidence': 'refused (put back): ' + '; '.join(lost)[:600]}
