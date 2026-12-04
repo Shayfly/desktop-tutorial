@@ -615,7 +615,7 @@ class AcceptanceV(unittest.TestCase):
 
         # First reserve(): no reservation exists; insert it and update usage.
         cur1 = ScriptedCursor(
-            fetch=[('pro', current_cycle, 0, Decimal('0')), None],
+            fetch=[('pro', current_cycle, 0, Decimal('0'), current_cycle), None],
             rowcounts=[1, 1, 1, 1],
         )
         d1 = subs.reserve(cur1, build_id='mod_1', user_id='u1', project_id='p1',
@@ -628,7 +628,7 @@ class AcceptanceV(unittest.TestCase):
         # Retry with the SAME id and parameters returns the existing reservation.
         cur2 = ScriptedCursor(
             fetch=[
-                ('pro', current_cycle, 30, Decimal('0')),
+                ('pro', current_cycle, 30, Decimal('0'), current_cycle),
                 ('u1', 'p1', 30, Decimal('0.25'), 'RESERVED'),
             ],
             rowcounts=[1, 1],

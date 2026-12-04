@@ -15,7 +15,7 @@ class PlanReserveAllowanceTests(TestCase):
     def preview(self, *, spend, used=0):
         quote = SimpleNamespace(total_authorized_variable_usd=Decimal('0.35'))
         service = PostgresSubscriptionService(pool=Pool(ScriptedCursor([])))
-        cur = ScriptedCursor([('basic', service._cycle_now(), used, Decimal(spend))])
+        cur = ScriptedCursor([('basic', service._cycle_now(), used, Decimal(spend), service._cycle_now())])
         service = PostgresSubscriptionService(pool=Pool(cur))
         def authorize(q):
             return service.authorize(user_id='u1', cost_class='light', credits=60,
