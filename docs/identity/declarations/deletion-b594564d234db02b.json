@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_font_pair_range.py",
+ "deleted_sha256": "069324d9449cb587df2f4b5ebf3e6387e97f79d51b397cca8dec5640fb67c71e",
+ "reason": "PR-5 site menu drawer: the font stylesheet regex now skips the site's own assets/menu.css link",
+ "pr": "branch claude/site-menu-drawer (PR-5, number set on opening)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the site menu becomes a real accessible drawer, owner order inbox/010 item 2; these test lines only follow the new menu.css stylesheet link and the new page hash"
+}
