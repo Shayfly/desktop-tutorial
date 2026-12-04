@@ -1,0 +1,43 @@
+{
+ "pr": "site-latency-probe",
+ "sha256": [
+  "tests/test_measure_site_latency.py",
+  "scripts/measure_site_latency.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a 503 page is averaged in as a speed number instead of failing loud",
+   "mutations": [
+    {
+     "file": "scripts/measure_site_latency.py",
+     "old": "        if not 200 <= row['status'] < 300:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_measure_site_latency.py"
+   ],
+   "expect_failed": [
+    "test_a_failing_page_is_an_error_not_a_number"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "every sample is labelled later, so the cold-start penalty disappears from the report",
+   "mutations": [
+    {
+     "file": "scripts/measure_site_latency.py",
+     "old": "row['kind'] = 'first' if i == 0 else 'later'",
+     "new": "row['kind'] = 'later'"
+    }
+   ],
+   "targets": [
+    "tests/test_measure_site_latency.py"
+   ],
+   "expect_failed": [
+    "test_the_first_sample_carries_the_cold_start_and_the_summary_shows_it"
+   ]
+  }
+ ]
+}

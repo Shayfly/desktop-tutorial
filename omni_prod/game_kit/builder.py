@@ -22,6 +22,7 @@ import os
 import re
 
 from ..autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
+from ..output_continuation import customer_text
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import art as ART
@@ -79,6 +80,7 @@ class GameState:
     def __init__(self, *, build_id: str, art_source=None):
         self.build_id, self.art_source = build_id, art_source
         self.request = ''
+        self.request_cut: dict | None = None        # the CUSTOMER_TEXT_CUT note when the spec summary was cut
         self.definition: dict | None = None          # the model's version 1 definition
         self.theme = ''
         self.art_report: ART.ArtReport | None = None
@@ -125,10 +127,15 @@ class GameArchitect:
             raise ValueError('prompt cannot be empty')
         self.state.request = prompt.strip()
         title = ' '.join(prompt.split())[:60]
+        # The customer's request is in the spec ONCE, as its summary (review of #639, F4: R1 carried a second full copy
+        # of it, up to 60,000 characters twice in every stored spec and checkpoint). A request over the ceiling is cut
+        # loudly (CUSTOMER_TEXT_CUT) and the note is kept on the state for the evidence.
+        summary, self.state.request_cut = customer_text(prompt.strip(), where='game_kit.spec.summary')
         return ProductSpec.from_dict({
-            'title': title, 'summary': prompt.strip()[:1500], 'stack': ['html', 'canvas', 'javascript'],
+            'title': title, 'summary': summary, 'stack': ['html', 'canvas', 'javascript'],
             'requirements': [
-                {'id': 'R1', 'text': 'A 2D game the customer plays in the browser: ' + prompt.strip()[:400], 'kind': 'functional'},
+                {'id': 'R1', 'text': "A 2D game the customer plays in the browser: the game the customer's request (the "
+                                     'summary) describes', 'kind': 'functional'},
                 {'id': 'R2', 'text': 'It is playable on a phone with on-screen buttons and on a computer with the keyboard', 'kind': 'quality'}],
             'acceptance': [
                 {'id': 'A1', 'requirement_id': 'R1', 'text': 'game_probe plays it: it starts, answers input, scores and ends with its end screen'},

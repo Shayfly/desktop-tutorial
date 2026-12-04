@@ -850,6 +850,9 @@ Object.assign(T.ar, { buildCardTitle:'الموقع الذي بُني', buildCard
   shotOldVersion:'هذا الإصلاح أُعدّ لنسخة سابقة من الموقع، ولذلك لا يمكن تطبيقه على النسخة الحالية. التقطوا لقطة جديدة للنسخة الحالية.',
   shotFixFollowup:'إصلاح حسب اللقطة التي رفعتموها' });
 
+Object.assign(T.he, { buildSuperseded:'בנייה חדשה יותר הצליחה.' });
+Object.assign(T.en, { buildSuperseded:'A newer build succeeded.' });
+Object.assign(T.ar, { buildSuperseded:'نجح بناء أحدث.' });
 Object.assign(T.he, {
   workspaceHero: 'מה תרצו ליצור היום?',
   workspaceLead: 'אתרים ואפליקציות מתחילים בשיחה. מאשרים את התוכנית, רואים את התוצאה ומשנים מה שצריך.',
@@ -3410,6 +3413,14 @@ function pickRestoreFocus(box, key) {
   const el = box.querySelector(`[data-fk="${want}"]`) || (want.endsWith('-grid') ? box.querySelector('.pickGrid input, .pickGrid') : null);
   if (el && el.focus) el.focus({ preventScroll: false });
 }
+// A failure message belongs to the build its action names; once the project's current build is a different one that is
+// ready, the failure is history: no retry or edit button, one line saying so. The stored message is never changed.
+function failureSuperseded(m, build) {
+  const kinds = ['retry_build', 'edit_requirements'];
+  if (!m || m.role !== 'assistant' || m.intent !== 'build_failed') return false;
+  const own = (m.actions || []).find(a => kinds.includes(a.type) && a.build_id);
+  return Boolean(own && build && build.id && String(build.status).toLowerCase() === 'ready' && build.id !== own.build_id);
+}
 function renderChat() {
   const box = $('thread'); if (!box) return;
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
@@ -3446,6 +3457,8 @@ function renderChat() {
     const specAct = i === lastAssistant ? (m.actions && m.actions.length ? m.actions : ((S.chat.turn && S.chat.turn.actions) || []))
       .find(a => a.type === 'approve_spec' && a.card) : null;
     if (specAct) { bubble.lastChild.replaceWith(specCard(specAct.card)); bubble.classList.add('withCard'); }
+    const superseded = failureSuperseded(m, S.build);
+    if (superseded) bubble.append(h('p', { class: 'hint superseded' }, t('buildSuperseded')));
     if (m.role === 'assistant' && m.ai_status === 'fallback')
       bubble.append(h('p', { class: 'hint aiFallback' }, t('aiFallback')));
     if (m.attachments && m.attachments.length) bubble.append(h('div', { class: 'thumbs' }, m.attachments.map(a =>
@@ -3460,8 +3473,10 @@ function renderChat() {
       // pending questions as a fallback (Venice asks in words; the server sends none while she leads).
       const qs = (S.chat.turn && S.chat.turn.questions) || [];
       if (qs.length) bubble.append(quickReplies(qs, m.content));
+      if (!superseded) {                                  // a failure a newer build superseded offers no retry
       const acts = actionButtons(m.actions && m.actions.length ? m.actions : ((S.chat.turn && S.chat.turn.actions) || []));
       if (acts) bubble.append(acts);
+      }
     }
     kids.push(bubble);
   });

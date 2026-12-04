@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_worker_runner_checkout_safe.py",
+ "deleted_sha256": "cbdcd412c46b85eb9c459b9e92f5142719b3c7d36c813de6f61ac064ec7d322a",
+ "reason": "KNOWN_UNPROTECTED emptied: #600 gives the two registry jobs a protected checkout, so the test itself demands the entries be removed ('a listed exception that is now protected')",
+ "pr": "bundle-2026-12-02-a",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-02",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the exception list of unprotected worker checkouts shrinks to empty, the check gets stricter, nothing is weakened"
+}

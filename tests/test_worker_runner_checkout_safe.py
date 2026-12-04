@@ -13,12 +13,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / '.github' / 'workflows'
 
-# Known, reported hazards that predate this check: they commit evidence and never read the worker's .env, but their
-# checkout still cleans it. Do not add to this list; give the new job a `path:` or a write-env.sh step.
-KNOWN_UNPROTECTED = {
-    ('148ai-registry-refresh.yml', 'refresh'),
-    ('t01-registry-repair.yml', 'refresh'),
-}
+# Known, reported hazards that predate this check. Empty since #600 protected the last two. Do not add to this list;
+# give the new job a `path:` or a write-env.sh step.
+KNOWN_UNPROTECTED = set()
 
 
 def on_worker(job) -> bool:

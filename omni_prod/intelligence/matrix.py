@@ -198,6 +198,11 @@ def validate(matrix: dict | None = None, catalog: list[dict] | None = None) -> l
                             f'{row.input_per_million}/{row.output_per_million} (effective {row.effective_from})')
         if lifecycle.state(c['model'], AS_OF) == lifecycle.RETIRED:
             problems.append(f'{c["name"]}: RETIRED model in the catalog')
+    from . import media_providers
+    inv_adapters = {e.adapter_implementation_path for e in INVENTORY if e.adapter_implementation_path}
+    for name in media_providers.PRODUCTION_PROVIDERS:
+        if not any(name in a for a in inv_adapters):
+            problems.append(f'media provider {name} is registered for production without an inventory entry')
     names = {c['name'] for c in catalog}
     for key in inv_catalog:
         if key not in names:

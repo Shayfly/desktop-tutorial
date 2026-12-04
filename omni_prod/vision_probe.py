@@ -11,6 +11,10 @@ Bounded: 2 calls per model, at most MAX_MODELS models, max_tokens per call cappe
 catalog's own timeout. It does not go through the router, on purpose: the router would send images only to the
 models already listed, and the probe exists to test the others too.
 
+A cut answer is NOT continued (review of #639, F3): the model client continues a cut answer up to 8 more requests
+(owner order 2026-11-29), which would break the bound above. run() gives every client continuation_bound 0, and an
+answer that stopped at the output limit is a failed probe whose error says it was cut.
+
     python -m omni_prod.vision_probe            # on the worker host (it holds the catalog and the keys)
 """
 from __future__ import annotations
@@ -20,6 +24,8 @@ import os
 import struct
 import sys
 import zlib
+
+from .output_continuation import is_truncated_reason
 
 MAX_MODELS = 12
 MAX_TOKENS = 1200          # reasoning models count thinking tokens against the cap
@@ -89,7 +95,28 @@ def run(catalog, gateway_factory) -> list[dict]:
         raise SystemExit('vision probe: the model catalog is empty (OMNI_MODEL_CATALOG_JSON) -- nothing was probed')
     if len(models) > MAX_MODELS:
         raise SystemExit(f'vision probe: {len(models)} models exceeds the bound {MAX_MODELS}')
+    gateway_factory = _bounded(gateway_factory)
     return [probe_model(gateway_factory(m.endpoint), m.endpoint.model) for m in models]
+
+
+class _NoContinuation:
+    """One provider request per picture: the client does not continue a cut answer, and a cut answer raises."""
+
+    def __init__(self, gateway):
+        gateway.continuation_bound = 0
+        self._gateway = gateway
+
+    def complete(self, **kwargs):
+        text = self._gateway.complete(**kwargs)
+        finish = getattr(self._gateway, 'last_finish_reason', None)
+        if is_truncated_reason(finish):
+            raise ValueError(f"answer cut at the output limit ({kwargs.get('max_tokens')} tokens, "
+                             f'finish_reason={finish}); not continued: the probe is bounded to 2 calls per model')
+        return text
+
+
+def _bounded(gateway_factory):
+    return lambda endpoint: _NoContinuation(gateway_factory(endpoint))
 
 
 def report(results: list[dict], listed) -> int:
