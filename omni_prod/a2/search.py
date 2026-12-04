@@ -21,6 +21,7 @@ The customer's free description is never stored: only its sha256 (the library mu
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -88,11 +89,15 @@ MONTH_CAP_USD = Decimal('5')                          # all of A2 live search, p
 CACHE_DAYS = 30
 TASK = 'a2_grounding'                                 # not a task of the intake worker: a stray delivery is released
 LEDGER_ACCOUNT = 'a2-live'
-MAX_OUTPUT_TOKENS = 2048                              # thinking included: Gemini bills it as output
-TOOL_INPUT_TOKENS_BOUND = 20_000                      # the search results the provider adds to the prompt, bounded
-MAX_SEARCH_QUERIES_PER_CALL = 5                       # the quote's bound; a call that ran more is settled as an overrun
+MAX_OUTPUT_TOKENS = 2048                              # thinking included: documented as a hard cutoff by Google
+# The two bounds below are ASSUMPTIONS of the estimate; the Gemini API documents no parameter that enforces them, so
+# nothing stops a call from exceeding them. The caps are therefore hard only against HEADROOM x the estimate.
+TOOL_INPUT_TOKENS_BOUND = 20_000                      # the search results the provider adds to the prompt (estimate)
+MAX_SEARCH_QUERIES_PER_CALL = 5                       # searches per call (estimate)
+HEADROOM = 2                                          # a call is admitted only if counted + HEADROOM x estimate <= cap
 URLS_PER_TIER = 20                                    # 3 x 20 = 60, the schema's ceiling
-TIMEOUT_SECONDS = 90
+TIMEOUT_SECONDS = 90                                  # urllib applies it per socket operation, not per request
+TOTAL_DEADLINE_SECONDS = 150                          # the body read of one request stops here (< LEASE_SECONDS)
 LEASE_SECONDS = 180                                   # > TIMEOUT_SECONDS: an expired lease is UNKNOWN, never released
 MAX_BODY_BYTES = 2_000_000
 GENERATE_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
@@ -187,6 +192,19 @@ def actual_cost(usage: dict, search_queries: int, quote: dict) -> Decimal | None
         + Decimal(search_queries) * Decimal(quote['per_search_query'])
 
 
+def _public_host(host: str) -> bool:
+    """False for 'localhost' and for an IP literal that is private, loopback, link-local, reserved, multicast or
+    unspecified (a candidate is a public site; an internal address is never one)."""
+    host = (host or '').strip().lower().rstrip('.')
+    if host == 'localhost' or host.endswith('.localhost'):
+        return False
+    try:
+        ip = ipaddress.ip_address(host.strip('[]'))
+    except ValueError:
+        return True
+    return ip.is_global and not ip.is_multicast
+
+
 def _domain(value: str) -> str | None:
     value = (value or '').strip().lower().rstrip('.')
     if value.startswith('www.'):
@@ -204,13 +222,20 @@ def parse_grounded(payload: dict) -> dict:
     for chunk in meta.get('groundingChunks') or []:
         web = chunk.get('web') or {} if isinstance(chunk, dict) else {}
         for d in (_domain(web.get('title', '')), _domain(urlsplit(web.get('uri', '')).hostname or '')):
-            if d and not d.endswith(_REDIRECT_HOST):
+            if d and not d.endswith(_REDIRECT_HOST) and _public_host(d):
                 sources.add(d)
     urls, seen, dropped = [], set(), 0
     for raw in _URL.findall(text):
         u = raw.rstrip('.;:!?\'"').split('#', 1)[0]
-        host = _domain(urlsplit(u).hostname or '')
-        if not host or host.endswith(_REDIRECT_HOST) or len(u) > 2000:
+        try:
+            raw_host = urlsplit(u).hostname or ''
+        except ValueError:
+            raw_host = ''
+        host = _domain(raw_host)
+        if not _public_host(raw_host) or len(u) > 2000:    # localhost, private, link-local, metadata addresses
+            dropped += 1
+            continue
+        if not host or host.endswith(_REDIRECT_HOST):
             dropped += 1
             continue
         if not any(host == d or host.endswith('.' + d) for d in sources):
@@ -232,8 +257,19 @@ def http_transport(model: str, body: dict, api_key: str) -> dict:
     req = request.Request(GENERATE_URL.format(model=model), data=json.dumps(body).encode('utf-8'), method='POST',
                           headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key,
                                    'User-Agent': '148AI-a2-search/1'})
+    import time
+    deadline = time.monotonic() + TOTAL_DEADLINE_SECONDS
+    chunks, size = [], 0
     with request.build_opener(NoRedirect()).open(req, timeout=TIMEOUT_SECONDS) as response:
-        raw = response.read(MAX_BODY_BYTES + 1)
+        while size <= MAX_BODY_BYTES:
+            if time.monotonic() > deadline:
+                raise TimeoutError('Gemini response exceeded the total deadline')
+            chunk = response.read(min(65536, MAX_BODY_BYTES + 1 - size))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+    raw = b''.join(chunks)
     if len(raw) > MAX_BODY_BYTES:
         raise RuntimeError('Gemini response exceeds the byte limit')
     return json.loads(raw)
@@ -296,9 +332,14 @@ class Ledger:
         SETTLE. A tier this run already answered is returned without a call."""
         from ..intake import budget as B
         month = self.month_id(now)
+        # the ledger holds HEADROOM x the estimate and checks every scope against that: one call that costs up to
+        # HEADROOM x the estimate cannot cross a cap; a larger one is settled as an overrun (record_overrun) and the
+        # next call finds the scope full
+        held = B.Quote((quote.amount_usd * HEADROOM).quantize(B.Q, rounding=ROUND_CEILING),
+                       {**quote.envelope, 'estimate_usd': str(quote.amount_usd), 'headroom': HEADROOM})
         try:
             r = self.svc.reserve(
-                idempotency_key=f'a2g:{run_key}:{tier}', account_id=LEDGER_ACCOUNT, project_id=run_key, quote_=quote,
+                idempotency_key=f'a2g:{run_key}:{tier}', account_id=LEDGER_ACCOUNT, project_id=run_key, quote_=held,
                 caps=B.Caps(project_usd=RUN_CAP_USD, campaign_usd=MONTH_CAP_USD), lane=B.CAMPAIGN, campaign_id=month,
                 payload={'task': TASK, 'tier': tier, 'cache_key': quote.envelope['cache_key']})
         except B.BudgetExceeded as exc:
@@ -318,29 +359,41 @@ class Ledger:
         if not self.svc.mark_executing(claimed, lease_seconds=LEASE_SECONDS):
             self.svc.release(claimed.id, reason='a2: could not mark executing; never sent')
             raise LiveSearchRefused('rate_limited', f'tier {tier} of {run_key} lost its claim before the call')
+        why = None
         try:
             payload = send()
             parsed = parse_grounded(payload)
+            result = {'ok': True, 'urls': parsed['urls'], 'cut': parsed['cut'],
+                      'dropped_ungrounded': parsed['dropped_ungrounded'], 'search_queries': parsed['search_queries']}
+            usage = parsed['usage']
+            metering = {'contacted': True, 'search_queries': parsed['search_queries'],
+                        'input_tokens': usage.get('promptTokenCount'), 'output_tokens': usage.get('candidatesTokenCount')}
+            cost = actual_cost(usage, parsed['search_queries'], quote.envelope)
         except Exception as exc:                       # sent, or maybe sent: the quote stays held
             code = getattr(exc, 'code', None)
             why = f'a2 grounding call failed after it was sent: {type(exc).__name__}' + (f' HTTP {code}' if code else '')
-            self.svc.settle(claimed, cost_state=B.COST_UNKNOWN, actual_usd=None, failure_reason=why,
-                            provider='gemini', model=model)
-            raise LiveSearchFailed(why) from None
-        result = {'ok': True, 'urls': parsed['urls'], 'cut': parsed['cut'],
-                  'dropped_ungrounded': parsed['dropped_ungrounded'], 'search_queries': parsed['search_queries']}
-        usage = parsed['usage']
-        metering = {'contacted': True, 'search_queries': parsed['search_queries'],
-                    'input_tokens': usage.get('promptTokenCount'), 'output_tokens': usage.get('candidatesTokenCount')}
-        cost = actual_cost(usage, parsed['search_queries'], quote.envelope)
-        if cost is None:
-            self.svc.settle(claimed, cost_state=B.COST_UNKNOWN, actual_usd=None, provider='gemini', model=model,
-                            failure_reason='a2 grounding answered without usage: cost unknown, quote held',
-                            result=result, metering=metering)
+        if why is not None:
+            self._settle_or_fail(claimed, why, model, cost_state=B.COST_UNKNOWN, actual_usd=None)
+        elif cost is None:
+            self._settle_or_fail(claimed, 'a2 grounding answered without usage: cost unknown, quote held', model,
+                                 cost_state=B.COST_UNKNOWN, actual_usd=None, result=result, metering=metering)
         else:
-            self.svc.settle(claimed, cost_state=B.ESTIMATED, actual_usd=cost, provider='gemini', model=model,
-                            result=result, metering=metering)
+            self._settle_or_fail(claimed, None, model, cost_state=B.ESTIMATED, actual_usd=cost, result=result,
+                                 metering=metering)
         return result, True
+
+    def _settle_or_fail(self, claimed, why, model, *, cost_state, actual_usd, result=None, metering=None):
+        """Settle; a call that failed (why set) raises LiveSearchFailed. A lease that expired during the call
+        (StaleClaim) is LiveSearchFailed too: the reservation is not settled, it stays held and reconciles to UNKNOWN."""
+        from ..intake import budget as B
+        try:
+            self.svc.settle(claimed, cost_state=cost_state, actual_usd=actual_usd, provider='gemini', model=model,
+                            failure_reason=why if cost_state == B.COST_UNKNOWN else None, result=result,
+                            metering=metering)
+        except B.StaleClaim:
+            raise LiveSearchFailed('a2 grounding call outlived its lease: the quote stays held (UNKNOWN)') from None
+        if why is not None and result is None:
+            raise LiveSearchFailed(why)
 
 
 @dataclass

@@ -435,9 +435,10 @@ def render_html(report: dict) -> str:
 # account), and a customer's own views carry none of these fields.
 # --------------------------------------------------------------------------------------------------------------------
 USAGE_SCHEMA = 'owner-usage/1'
-ACTION_TYPES = ('new_build', 'modification', 'repair', 'screenshot_fix', 'conversation_turn', 'direction_sketch')
+ACTION_TYPES = ('new_build', 'modification', 'repair', 'screenshot_fix', 'conversation_turn', 'direction_sketch',
+                'a2_grounding')
 # an intake reservation whose quote names one of these tasks is that action; every other one is a conversation turn
-INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix')
+INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix', 'a2_grounding')
 _MEASURED_BUILD_BASIS = ('ACTUAL', 'COMPUTED_FROM_USAGE')
 
 
