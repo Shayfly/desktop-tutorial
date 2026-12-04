@@ -35,11 +35,14 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 
 from .autonomous_core import AcceptanceFailure, ExecutionReport
 from .browser_probe import BROWSER_PROFILE
 from .sandbox_script import staged_script
+
+log = logging.getLogger(__name__)
 
 VISUAL_FAILURE_ID = 'VISUAL'
 VIEWPORTS = {'desktop': {'width': 1440, 'height': 900, 'mobile': False},
@@ -351,6 +354,289 @@ def full_page_shots(repository, run) -> tuple[list[dict], dict]:
     return shots, {'status': status, 'pages': pages or [], 'more_pages': more, 'sheets': sheets, 'not_captured': missed}
 
 
+# ---- motion: the page as a visitor who scrolls sees it (PR-1 of the visual plan, 2026-12-04) ---------------------------------
+# The two-viewport check above opens "/" and never scrolls, and the whole-page capture asks for reduced motion, so nothing
+# measured that the section library's motion (vendor/motion.js: the sections fade in after the first scroll, the hero photo
+# moves with it) runs at all, or that it never leaves content hidden. OMNI_VISUAL_MOTION = off | warn (default warn; any other
+# value raises). On warn, one more browser run walks the page to its end at both viewports, and once more with reduced
+# motion, and records what it measured in the evidence as `motion` (evidence key visual_qa.motion). It never fails a build:
+# the checks are reported, not enforced, until stored builds show they hold. A run that could not measure is NOT_RUN with
+# its reason, never PASS. Content left hidden at the end of the page is named first, in `content_hidden` and `alerts`.
+#
+#   reveal          after the first scroll at least one [data-reveal] element was hidden, and later shown in full
+#   end_visible     after scrolling to the end every [data-reveal] element is at opacity 1 (content never stays hidden)
+#   parallax        a [data-parallax] element's transform changes when the page scrolls
+#   reduced_motion  with reduced motion: no animation (document.getAnimations()), nothing hidden, no transform moved
+#   no_h_scroll     the page never scrolls sideways while it moves
+MOTION_FLAG = 'OMNI_VISUAL_MOTION'
+MOTION_MODES = ('off', 'warn')
+MOTION_CHECKS = ('reveal', 'end_visible', 'parallax', 'reduced_motion', 'no_h_scroll')
+MOTION_BUDGET_S = 60            # the walks of one run, after the server answered; the browser sandbox stops a run at 150 s
+MOTION_MAX_STEPS = 40           # scroll steps of one walk
+
+
+def motion_mode() -> str:
+    """OMNI_VISUAL_MOTION: off | warn. Any other value raises; never a silent default."""
+    value = os.environ.get(MOTION_FLAG, 'warn').strip().lower()
+    if value not in MOTION_MODES:
+        raise ValueError(f'{MOTION_FLAG} must be one of {MOTION_MODES}, not {value!r}')
+    return value
+
+
+# Runs inside the sandbox; no argv. Free of omni_prod imports. It only measures: the checks are motion_evidence() below.
+MOTION_SCRIPT = r'''
+import json, os, subprocess, sys, time, urllib.request
+BUDGET, MAX_STEPS = %(budget)d, %(steps)d
+c = json.load(open(".omni/project.json"))
+port = int(c["port"])
+env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
+srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+base = "http://127.0.0.1:%%d" %% port
+for _ in range(60):
+    try:
+        urllib.request.urlopen(base + c.get("health_path", "/"), timeout=2); break
+    except Exception:
+        time.sleep(0.5)
+STATE = r"""(mobile) => {
+  const eff = (el) => { let o = 1, gone = false;
+    for (let a = el; a && a.nodeType === 1; a = a.parentElement) { const s = getComputedStyle(a); o *= parseFloat(s.opacity || '1'); if (s.display === 'none') gone = true; }
+    return [Math.round(o * 1000) / 1000, (gone || getComputedStyle(el).visibility === 'hidden') ? 1 : 0]; };
+  const doc = document.documentElement, A = document.getAnimations();
+  return {reveal: [...document.querySelectorAll('[data-reveal]')].map(eff),
+          parallax: [...document.querySelectorAll('[data-parallax]')].map(el => getComputedStyle(el).transform),
+          sw: doc.scrollWidth, limit: mobile ? Math.min(innerWidth, screen.width) : innerWidth, y: Math.round(scrollY),
+          max_y: Math.max(0, doc.scrollHeight - innerHeight), vh: innerHeight,
+          anims: A.length, running: A.filter(a => a.playState === 'running').length};
+}"""
+NAMES = r"""() => [...document.querySelectorAll('[data-reveal]')].map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')
+  + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''))"""
+INFO = r"""(mobile) => {
+  const vis = (el) => { if (!el) return false; const s = getComputedStyle(el), r = el.getBoundingClientRect();
+    return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const imgs = [...document.images];
+  const details = document.querySelector('header details');
+  const toggle = document.querySelector('header button[aria-expanded], header [aria-controls]');
+  let menu = 'none';
+  if (details && vis(details.querySelector('summary'))) menu = details.classList.contains('menu--sheet') ? 'sheet' : 'disclosure';
+  else if (vis(toggle)) menu = 'toggle';
+  else if ([...document.querySelectorAll('header nav a[href]')].some(vis)) menu = 'inline';
+  return {images: {total: imgs.length, loaded: imgs.filter(i => i.complete && i.naturalWidth > 0).length,
+                   lazy: imgs.filter(i => i.loading === 'lazy').length},
+          menu: menu,
+          effects: {reveal: document.querySelectorAll('[data-reveal]').length, parallax: document.querySelectorAll('[data-parallax]').length,
+                    gsap: !!window.gsap, scroll_trigger: !!window.ScrollTrigger, animations: document.getAnimations().length,
+                    scripts: [...document.scripts].map(s => (s.getAttribute('src') || '').split('/').pop()).filter(Boolean).slice(0, 12)}};
+}"""
+HIDDEN = lambda s: {i for i, (o, gone) in enumerate(s["reveal"]) if gone or o < 0.05}
+SHOWN = lambda s: {i for i, (o, gone) in enumerate(s["reveal"]) if not gone and o >= 0.999}
+
+
+def walk(page, mobile, deadline):
+    w = {"complete": False, "steps": 0, "samples": 0, "h_overflow": [], "animations_max": 0, "running_max": 0,
+         "parallax_moved": False, "hidden_max": 0}
+    page.goto(base + "/", wait_until="load", timeout=15000)
+    s = page.evaluate(STATE, mobile)                          # the first frame after load: a running entrance shows here
+    w["animations_at_load"], w["running_at_load"] = s["anims"], s["running"]
+    page.wait_for_timeout(600)
+    s0 = page.evaluate(STATE, mobile)
+    names = page.evaluate(NAMES)
+    w["info"] = page.evaluate(INFO, mobile)
+    w["reveal_elements"], w["parallax_elements"] = len(s0["reveal"]), len(s0["parallax"])
+    w["hidden_before_scroll"] = len(HIDDEN(s0))
+    ever, back = set(), set()
+
+    def take(first=False):
+        s = page.evaluate(STATE, mobile)
+        hidden = HIDDEN(s)
+        back.update(i for i in SHOWN(s) if i in ever)
+        ever.update(hidden)
+        w["samples"] += 1
+        w["hidden_max"] = max(w["hidden_max"], len(hidden))
+        w["animations_max"] = max(w["animations_max"], s["anims"])
+        w["running_max"] = max(w["running_max"], s["running"])
+        if s["parallax"] != s0["parallax"]:
+            w["parallax_moved"] = True
+        if s["sw"] > s["limit"] + 2 and len(w["h_overflow"]) < 5:
+            w["h_overflow"].append({"y": s["y"], "page_width": s["sw"], "viewport": s["limit"]})
+        if first:
+            w["hidden_after_first_scroll"] = len(hidden)
+        return s
+
+    page.evaluate("() => window.scrollTo(0, Math.round(innerHeight * 0.6))")     # the visitor's first scroll
+    page.wait_for_timeout(120)
+    take(first=True)
+    page.wait_for_timeout(480)
+    s = take()
+    while w["steps"] < MAX_STEPS and time.monotonic() < deadline and s["y"] < s["max_y"]:
+        page.evaluate("(y) => window.scrollTo(0, y)", min(s["max_y"], s["y"] + int(s["vh"] * 0.75)))
+        w["steps"] += 1
+        page.wait_for_timeout(120)
+        take()                                                # mid-animation: a sideways scroll while it moves shows here
+        page.wait_for_timeout(330)
+        s = take()
+    if s["y"] < s["max_y"]:
+        w["stopped"] = "the walk stopped at y %%d of %%d (%%s)" %% (s["y"], s["max_y"],
+                                                               "deadline" if time.monotonic() >= deadline else "step limit")
+        return w
+    page.wait_for_timeout(1000)                               # the last entrance (0.6 s) ends
+    end = take()
+    w["still_hidden_at_end"] = [names[i] if i < len(names) else str(i) for i in range(len(end["reveal"])) if i not in SHOWN(end)]
+    w["hidden_then_revealed"] = len(back)
+    w["complete"] = True
+    return w
+
+
+out = {"walks": {}, "error": None}
+try:
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=os.environ.get("OMNI_CHROMIUM", "/usr/bin/chromium"),
+                              args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
+        deadline = time.monotonic() + BUDGET
+        try:
+            for key, (w_, h_, mobile, reduced) in (("desktop", (1440, 900, False, "no-preference")),
+                                                   ("mobile", (390, 844, True, "no-preference")),
+                                                   ("reduced", (1440, 900, False, "reduce"))):
+                ctx = b.new_context(viewport={"width": w_, "height": h_}, is_mobile=mobile, has_touch=mobile,
+                                    device_scale_factor=1, locale="he-IL", reduced_motion=reduced)
+                try:
+                    out["walks"][key] = walk(ctx.new_page(), mobile, deadline)
+                except Exception as e:
+                    out["walks"][key] = {"complete": False, "stopped": ("%%s: %%s" %% (type(e).__name__, e))[:300]}
+                ctx.close()
+        finally:
+            b.close()
+except Exception as e:
+    out["error"] = ("%%s: %%s" %% (type(e).__name__, e))[:300]
+srv.terminate()
+print("OMNI_VISUAL_MOTION " + json.dumps(out, ensure_ascii=False))
+''' % {'budget': MOTION_BUDGET_S, 'steps': MOTION_MAX_STEPS}
+
+
+def parse_motion(stdout: str) -> dict | None:
+    report = None
+    for line in str(stdout).splitlines():
+        if line.startswith('OMNI_VISUAL_MOTION '):
+            try:
+                report = json.loads(line[len('OMNI_VISUAL_MOTION '):])
+            except ValueError:
+                report = None
+    if not (isinstance(report, dict) and isinstance(report.get('walks'), dict)):
+        return None
+    return report
+
+
+def _check(status: str, detail: str, **more) -> dict:
+    return {'status': status, 'detail': detail, **more}
+
+
+def motion_evidence(data: dict) -> dict:
+    """The five checks from what MOTION_SCRIPT measured. A walk that did not reach the end makes the checks that need it
+    NOT_RUN, never PASS; a page with no element of a kind makes its check NOT_APPLICABLE."""
+    if data.get('error'):
+        return {'status': 'NOT_RUN', 'mode': 'warn', 'reason': str(data['error'])[:300]}
+    walks = data['walks']
+    moving = {k: walks.get(k) or {'complete': False, 'stopped': 'not measured'} for k in ('desktop', 'mobile')}
+    reduced = walks.get('reduced') or {'complete': False, 'stopped': 'not measured'}
+    checks: dict[str, dict] = {}
+    not_run = {k: w.get('stopped') or 'incomplete' for k, w in {**moving, 'reduced': reduced}.items() if not w.get('complete')}
+    if any(k in not_run for k in moving):
+        why = '; '.join(f'{k}: {v}' for k, v in not_run.items() if k in moving)
+        for name in ('reveal', 'end_visible', 'parallax', 'no_h_scroll'):
+            checks[name] = _check('NOT_RUN', why)
+    else:
+        reveal = {k: int(w.get('reveal_elements') or 0) for k, w in moving.items()}
+        if not any(reveal.values()):
+            checks['reveal'] = _check('NOT_APPLICABLE', 'no [data-reveal] element on the page')
+            checks['end_visible'] = _check('NOT_APPLICABLE', 'no [data-reveal] element on the page')
+        else:
+            missed = [k for k, w in moving.items() if reveal[k] and not w.get('hidden_then_revealed')]
+            checks['reveal'] = _check('FAIL' if missed else 'PASS',
+                                      (f'no element was hidden after the first scroll and then shown ({", ".join(missed)})'
+                                       if missed else 'sections were hidden after the first scroll and shown as they came in'),
+                                      **{k: {'elements': reveal[k], 'hidden_before_scroll': w.get('hidden_before_scroll'),
+                                             'hidden_after_first_scroll': w.get('hidden_after_first_scroll'),
+                                             'hidden_then_revealed': w.get('hidden_then_revealed')} for k, w in moving.items()})
+            hidden = {k: list(w.get('still_hidden_at_end') or []) for k, w in moving.items()}
+            stuck = {k: v for k, v in hidden.items() if v}
+            checks['end_visible'] = _check('FAIL' if stuck else 'PASS',
+                                           ('content left hidden after scrolling to the end: '
+                                            + '; '.join(f'{k}: {", ".join(v[:8])}' for k, v in stuck.items()))
+                                           if stuck else 'every [data-reveal] element is at opacity 1 at the end of the page',
+                                           still_hidden=stuck)
+        if not any(int(w.get('parallax_elements') or 0) for w in moving.values()):
+            checks['parallax'] = _check('NOT_APPLICABLE', 'no [data-parallax] element on the page')
+        else:
+            still = [k for k, w in moving.items() if int(w.get('parallax_elements') or 0) and not w.get('parallax_moved')]
+            checks['parallax'] = _check('FAIL' if still else 'PASS',
+                                        f'the parallax transform did not change on scroll ({", ".join(still)})' if still
+                                        else 'the parallax transform changed on scroll')
+        over = {k: w.get('h_overflow') for k, w in moving.items() if w.get('h_overflow')}
+        checks['no_h_scroll'] = _check('FAIL' if over else 'PASS',
+                                       'the page scrolled sideways while it moved' if over
+                                       else 'no sideways scroll at any sample of either walk', samples=over)
+    if 'reduced' in not_run:
+        checks['reduced_motion'] = _check('NOT_RUN', f"reduced: {not_run['reduced']}")
+    else:
+        found = {'animations': max(int(reduced.get('animations_max') or 0), int(reduced.get('animations_at_load') or 0)),
+                 'running': max(int(reduced.get('running_max') or 0), int(reduced.get('running_at_load') or 0)),
+                 'hidden': int(reduced.get('hidden_max') or 0),
+                 'still_hidden_at_end': len(reduced.get('still_hidden_at_end') or []),
+                 'parallax_moved': bool(reduced.get('parallax_moved'))}
+        bad = [k for k, v in found.items() if v]
+        checks['reduced_motion'] = _check('FAIL' if bad else 'PASS',
+                                          f'with reduced motion the page still moved: {", ".join(bad)}' if bad
+                                          else 'with reduced motion nothing animates and nothing is hidden', **found)
+    states = [c['status'] for c in checks.values()]
+    status = ('WARN' if 'FAIL' in states else 'NOT_RUN' if 'NOT_RUN' in states
+              else 'PASS' if 'PASS' in states else 'NOT_APPLICABLE')
+    content_hidden = (checks.get('end_visible') or {}).get('still_hidden') or {}
+    alerts = []
+    if content_hidden:
+        alerts.append(checks['end_visible']['detail'])
+    alerts += [f'{k}: {c["detail"]}' for k, c in checks.items() if c['status'] == 'FAIL' and k != 'end_visible']
+    alerts += [f'{k}: NOT_RUN ({c["detail"]})' for k, c in checks.items() if c['status'] == 'NOT_RUN']
+    counts = {k: w.get('info') for k, w in walks.items() if isinstance(w, dict) and w.get('info')}
+    return {'status': status, 'mode': 'warn', 'content_hidden': content_hidden, 'alerts': alerts[:8], 'checks': checks,
+            'counts': counts,
+            'walks': {k: {f: w.get(f) for f in ('complete', 'stopped', 'steps', 'samples')}
+                      for k, w in walks.items() if isinstance(w, dict)}}
+
+
+MOTION_MARKERS = ('data-reveal', 'data-parallax', 'assets/motion.js')
+
+
+def site_has_motion(repository) -> bool:
+    """The site carries scroll motion: a page of it marks an element to reveal or to move, or names the section library's
+    motion.js. Only such a site costs the extra browser run; for any other product the evidence says why none ran."""
+    return any(isinstance(text, str) and path.endswith('.html') and any(m in text for m in MOTION_MARKERS)
+               for path, text in dict(repository or {}).items())
+
+
+def motion_not_run(reason: str) -> dict:
+    return {'status': 'NOT_RUN', 'mode': 'warn', 'reason': reason}
+
+
+def motion_pass(repository, run) -> dict:
+    """One browser run of MOTION_SCRIPT and its evidence. Never raises for a failed run (a cancel, a deadline or a budget
+    stop still ends the build); a run that measured nothing is NOT_RUN with its reason."""
+    from .verification_verdict import reraise_control
+    try:
+        staged, argv = staged_script(repository, 'visual_motion', MOTION_SCRIPT)
+        result = run(staged, argv, 'visual-motion', profile=BROWSER_PROFILE)
+    except Exception as exc:
+        reraise_control(exc)
+        return motion_not_run(f'{type(exc).__name__}: {exc}'[:200])
+    data = parse_motion(result.get('stdout', ''))
+    if data is None:
+        return {'status': 'NOT_RUN', 'mode': 'warn', 'reason': 'no motion report',
+                'tail': (str(result.get('stdout', '')) + str(result.get('stderr', '')))[-300:]}
+    evidence = motion_evidence(data)
+    if evidence['status'] != 'PASS':
+        log.warning('visual_qa.motion %s: %s', evidence['status'], '; '.join(evidence.get('alerts') or [evidence.get('reason', '')]))
+    return evidence
+
+
 def parse(stdout: str) -> tuple[dict | None, bytes | None]:
     report, shot = None, None
     for line in str(stdout).splitlines():
@@ -406,6 +692,23 @@ class VisualQAExecutor:
             return report
         return self.check(repository=repository, spec=spec, report=report)
 
+    def _motion(self, repository, run, skip: str | None) -> dict:
+        """visual_qa.motion (warn mode: never decides the build). The browser run happens only on a round the visual check
+        passed, for a site that carries motion; otherwise the evidence names why it did not run."""
+        if motion_mode() == 'off':
+            return {'status': 'OFF', 'mode': 'off', 'reason': f'{MOTION_FLAG}=off'}
+        if not site_has_motion(repository):
+            return {'status': 'NOT_APPLICABLE', 'mode': 'warn',
+                    'reason': 'no page of the site marks an element to reveal or move, and none names motion.js'}
+        if skip:
+            return motion_not_run(f'{skip}: the motion pass runs on a round it passed')
+        try:
+            return motion_pass(repository, run)
+        except Exception as exc:          # the evidence never decides a build by crashing
+            from .verification_verdict import reraise_control
+            reraise_control(exc)
+            return motion_not_run(f'{type(exc).__name__}: {exc}'[:200])
+
     def check(self, *, repository, spec, report):
         """This stage's own check on a report in which everything before it passed (VerificationGroup runs it
         directly; execute() keeps the standalone short-circuit)."""
@@ -457,18 +760,21 @@ class VisualQAExecutor:
         blocking = [(v, f) for v, e in viewports.items() for f in e.get('findings', []) if f['kind'] in enforce]
         if status == 'NOT_RUN' and not blocking:       # T4: a viewport that was not inspected verified nothing
             self.last_visual = {'status': 'NOT_RUN', 'mode': 'enforce' if enforce else 'shadow', 'viewports': viewports}
+            self.last_visual['motion'] = self._motion(repository, run, 'a viewport of the visual check was not inspected')
             self.visual_rounds.append({'status': 'NOT_RUN', 'counts': {}})
             why = '; '.join(f"{v}: {e.get('reason')}" for v, e in viewports.items() if e.get('status') == 'NOT_RUN')
             return unverified(VISUAL_FAILURE_ID, why, report.build_log)
         inspected = sum(int(e.get('controls') or 0) + int(e.get('text_elements') or 0) for e in viewports.values())
         if not blocking and inspected == 0 and not any(e.get('findings') for e in viewports.values()):
             self.last_visual = {'status': 'NO_CHECKS', 'mode': 'enforce' if enforce else 'shadow', 'viewports': viewports}
+            self.last_visual['motion'] = self._motion(repository, run, 'the visual check inspected nothing')
             self.visual_rounds.append({'status': 'NO_CHECKS', 'counts': {}})
             return no_checks(VISUAL_FAILURE_ID, 'no control and no text element was inspected', report.build_log)
         if status == 'PASS' and any(e.get('findings') for e in viewports.values()):
             status = 'FINDINGS'
         self.last_visual = {'status': 'FAIL' if blocking else status, 'mode': 'enforce' if enforce else 'shadow',
                             'enforced_rules': sorted(enforce), 'viewports': viewports}
+        self.last_visual['motion'] = self._motion(repository, run, 'the visual check failed this round' if blocking else None)
         self.visual_rounds.append({'status': self.last_visual['status'],
                                    'counts': {v: e.get('counts', {}) for v, e in viewports.items()}})
         if not blocking:

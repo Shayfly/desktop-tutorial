@@ -1,0 +1,141 @@
+{
+ "pr": "visual-motion",
+ "sha256": [
+  "tests/test_visual_motion.py",
+  "omni_prod/visual_qa.py",
+  "omni_prod/section_library/vendor/motion.js",
+  "omni_prod/section_library/library.css"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "motion.js ignores reduced motion: a visitor who asked for none still gets the sections hidden and faded in",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/motion.js",
+     "old": "if (!g || !S || window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches) return;",
+     "new": "if (!g || !S) return;"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "\"sha256\": \"c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433\",\n   \"bytes\": 1211,",
+     "new": "\"sha256\": \"e2507b7f13c726818b3b14444c3aaa0c0720c1f2e75358232cffbafbc0cb34e6\",\n   \"bytes\": 1146,"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_pass_is_PASS_on_both_sites",
+    "test_with_reduced_motion_nothing_animates_and_nothing_is_hidden"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the ScrollTrigger never fires: the sections hidden on the first scroll are never shown again",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/motion.js",
+     "old": "scrollTrigger: { trigger: el, start: \"top 92%\", once: true }",
+     "new": "scrollTrigger: { trigger: el, start: \"top -1000%\", once: true }"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "\"sha256\": \"c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433\",\n   \"bytes\": 1211,",
+     "new": "\"sha256\": \"dce30b8b103dcfd82bb48e2c2e3a15507c017b49bf5d62e11ae25b8f7553da2b\",\n   \"bytes\": 1214,"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_after_scrolling_to_the_end_no_content_stays_hidden",
+    "test_after_the_first_scroll_a_section_is_hidden_and_then_shown",
+    "test_the_whole_pass_is_PASS_on_both_sites"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the content route turns the motion off (render.py sets motion 'none'): no section of a built site is revealed",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    c['motion'] = 'scroll'          # 2026-11-30",
+     "new": "    c['motion'] = 'none'          # 2026-11-30"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_after_scrolling_to_the_end_no_content_stays_hidden",
+    "test_after_the_first_scroll_a_section_is_hidden_and_then_shown",
+    "test_the_evidence_counts_images_the_menu_and_the_effects"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the library's reduced-motion block is gone: the hero's entrance animates for a visitor who asked for no motion",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "@media (prefers-reduced-motion: reduce) {\n  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }\n}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_pass_is_PASS_on_both_sites",
+    "test_with_reduced_motion_nothing_animates_and_nothing_is_hidden"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a walk that stopped before the end of the page is judged on what it saw: an unmeasured page reads PASS",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    if any(k in not_run for k in moving):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_walk_that_did_not_reach_the_end_is_NOT_RUN_never_PASS"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "every product pays the motion browser run, also one that has no motion",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    return any(isinstance(text, str) and path.endswith('.html') and any(m in text for m in MOTION_MARKERS)",
+     "new": "    return True or any(isinstance(text, str) and path.endswith('.html') and any(m in text for m in MOTION_MARKERS)"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_site_without_motion_costs_no_browser_run_and_says_so"
+   ]
+  }
+ ]
+}
