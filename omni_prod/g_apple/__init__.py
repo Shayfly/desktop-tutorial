@@ -214,15 +214,25 @@ def _route_contract(core, contract: dict) -> dict:
     return held
 
 
-def install(engine, *, prompt: str, gateway=None) -> str:
+NOT_APPLICABLE = 'not_applicable'
+
+
+def install(engine, *, prompt: str, gateway=None, applicable: bool = True) -> str:
     """Lock the contract, give it to the generator, and install the gate in its mode. Returns the prompt the engine
-    builds from. Installed last, right before the build."""
+    builds from. Installed last, right before the build.
+
+    `applicable=False` (a canvas game: the contract is a web page's tokens, its criterion asks the served page for
+    `--color-primary`) installs nothing, and says so: the gate's mode in the evidence is `not_applicable`. bld_9f402362: the
+    criterion was added to the game's spec, no game check traces it, and the quality gate held the build at 66% traceability."""
     from ..skill_units import gate as G
     core = getattr(engine, 'core', engine)
-    mode = G.mode(GATE)
+    mode = G.mode(GATE) if applicable else NOT_APPLICABLE       # a bad OMNI_GATE_APPLE still raises on an applicable build
     modes = dict(getattr(core, 'gate_modes', None) or {})
     modes[GATE] = mode
     core.gate_modes = modes
+    if not applicable:
+        _LOG.info('GATE_NOT_APPLICABLE gate=%s: the design contract is a web page\'s; this build is not one', GATE)
+        return prompt
     if mode == 'off':
         _LOG.warning('GATE_OFF gate=%s (OMNI_GATE_%s): this build is NOT checked by %s', GATE, GATE, GATE)
         return prompt

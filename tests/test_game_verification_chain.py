@@ -134,5 +134,53 @@ class AGameWithASandboxAndNoChainIsRefused(unittest.TestCase):
         self.assertIn('verification chain', str(caught.exception))
 
 
+class TheWebDesignContractIsNotAGamesCriterion(unittest.TestCase):
+    """The worker installs G-APPLE on every build; its contract adds DESIGN-CONTRACT to the spec ("GET / contains
+    --color-primary"), a criterion no game check traces (bld_9f402362: traceability 66%, score 72 of 80)."""
+
+    def run_job(self, *, game):
+        """The production job through the BuildHarness. Whether a stored contract says `game` is is_game_build's own business
+        (tests/test_game_planner_rollout.py compiles and verifies a real game contract); here it is the worker's answer."""
+        from tests.test_m3_preview_logic import BuildHarness
+        h = BuildHarness()
+        with mock.patch('omni_prod.game_kit.builder.is_game_build', return_value=game):
+            h.run()
+        return h
+
+    def test_a_game_build_says_the_gate_is_not_applicable_and_installs_no_contract(self):
+        from omni_prod.g_apple import ContractArchitect
+        h = self.run_job(game=True)
+        self.assertEqual(h.final['evidence_json']['g_apple']['mode'], 'not_applicable')
+        self.assertNotIsInstance(h.engine.architect, ContractArchitect)
+
+    def given_to_the_generator(self, **install_kw):
+        """The real build loop with the real install: the spec the generator is given."""
+        from omni_prod import g_apple as A
+        from omni_prod.autonomous_core import AutonomousProductEngine
+        from tests.test_g_apple_contract_carried import PROMPT, Architect, Executor, Generator
+        generator = Generator()
+        engine = AutonomousProductEngine(architect=Architect(), generator=generator, executor=Executor(), repairer=None,
+                                         max_repair_rounds=0)
+        with mock.patch.dict('os.environ', {}, clear=False):
+            __import__('os').environ.pop('OMNI_GATE_APPLE', None)
+            engine.build(A.install(engine, prompt=PROMPT, **install_kw))
+        return generator.specs[0], A.report(engine)
+
+    def test_the_spec_a_games_generator_is_given_has_no_design_contract_criterion(self):
+        from omni_prod import g_apple as A
+        spec_given, report = self.given_to_the_generator(applicable=False)
+        self.assertNotIn(A.CONTRACT_REQUIREMENT, [a.id for a in spec_given.acceptance])
+        self.assertEqual(report['mode'], 'not_applicable')
+
+    def test_the_same_install_on_a_site_adds_it(self):          # the control that makes the test above mean something
+        from omni_prod import g_apple as A
+        spec_given, _ = self.given_to_the_generator()
+        self.assertIn(A.CONTRACT_REQUIREMENT, [a.id for a in spec_given.acceptance])
+
+    def test_a_site_build_keeps_the_gate(self):
+        h = self.run_job(game=False)
+        self.assertNotEqual(h.final['evidence_json']['g_apple']['mode'], 'not_applicable')
+
+
 if __name__ == '__main__':
     unittest.main()

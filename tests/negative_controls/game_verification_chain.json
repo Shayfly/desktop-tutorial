@@ -101,6 +101,23 @@
    ]
   },
   {
+   "id": "NC6",
+   "what": "the worker installs the web design contract on a game build",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "applicable=not is_game_build(request),",
+     "new": "applicable=True,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_a_game_build_says_the_gate_is_not_applicable_and_installs_no_contract"
+   ]
+  },
+  {
    "id": "NC7",
    "what": "the game's verify command is a command no test runner counts",
    "mutations": [
@@ -115,6 +132,23 @@
    ],
    "expect_failed": [
     "test_a_played_game_runs_every_stage_and_the_report_has_no_stage_not_run"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the design-contract gate ignores that it is not applicable",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/__init__.py",
+     "old": "    if not applicable:\n        _LOG.info",
+     "new": "    if False:\n        _LOG.info"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_the_spec_a_games_generator_is_given_has_no_design_contract_criterion"
    ]
   }
  ]
