@@ -1,3 +1,10 @@
+# 2026-12-04 — visual_qa.motion: the site's scroll motion measured in a real browser (Claude Code; branch `claude/visual-motion-measure`, on main `67d1f97a`)
+
+- **Gap:** nothing proved that a built site's motion runs, or that it never leaves content hidden: `tests/test_open_resources.py` reads string positions in motion.js, and the gate's whole-page capture asks for reduced motion.
+- **Implemented (warn mode, changes no pixel of a site):** `omni_prod/visual_qa.py` `MOTION_SCRIPT` + `motion_evidence()`; `last_visual['motion']` (evidence `visual_qa.motion`) with five checks (reveal, end_visible, parallax, reduced_motion, no_h_scroll) and counts (images, menu, effects). Never fails a build; a run that could not measure is NOT_RUN; hidden content is named first. One extra browser run per passing visual round, only for a site that carries motion; `OMNI_VISUAL_MOTION=off|warn`.
+- **Verified locally:** real Chromium on the content route's production row (bld_b0eb47a5) and a parallax hero: 19 passed; controls `visual_motion` 6/6 PASS (4 browser-only). Non-browser files that touch visual QA: 336 passed, 19 skipped. CI job `visual-motion` in browser-python.
+- **Not done:** not enforced (no build fails on it yet); not measured on a stored production build; the local full non-browser suite of the branch waited for a machine slot (main baseline: 2 failures, test_m4_acceptance W and test_resolve_evidence_runs).
+
 # 2026-12-02 — Owner full-page design review (#631; Codex candidate)
 
 - [#631](https://github.com/Shayfly/desktop-tutorial/issues/631) reproduced `NOT_RUN` when the owner plan chose Opus for screenshots and the vision evidence gate refused it. The candidate selects Sonnet 5.5 for owner image review and Opus for owner text review. Other accounts follow normal routing. The existing authorization, vision evidence and write-ahead controls govern both cases.
