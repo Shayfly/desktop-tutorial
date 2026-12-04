@@ -387,3 +387,49 @@ Risk seen in reference 8: when the maker's attention moves to another product, t
 6. The checkout, sign-up and download flows behind the references' actions were not followed; whether their prices match at checkout was not checked.
 7. The brief asked for references dated 2026-11-21. The fetches ran on 2026-11-22, and that is the date recorded.
 8. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with one promise and one action | must | A landing page has one job. |
+| 2 | Proof | must | Numbers, logos, quotes. |
+| 3 | Benefits | must | What the visitor gets. |
+| 4 | How it works | premium | Reduces doubt. |
+| 5 | Pricing | premium | If the offer has a price. |
+| 6 | FAQ | premium | Answers objections. |
+| 7 | Final call to action | must | Repeats the one action. |
+| 8 | Contact and legal links | must | Privacy and terms. |
+
+### Objects
+
+#### offer
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| headline | text | yes | The promise. |
+| action_label | text | yes | The button text. |
+| action_url | url | yes | Where it leads. |
+| price | money | no | If any. |
+
+#### proof_item
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| kind | enum:number/logo/quote | yes | Type. |
+| text | text | yes | Content. |
+| source | text | no | Where it comes from. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What is the one thing a visitor should do? | offer.action_label | author |
+| 2 | What is the promise in one line? | offer.headline | author |
+| 3 | What proof do you have: numbers, clients, quotes? | proof_item.text | author |
+| 4 | What is the price, if any? | offer.price | author |
+| 5 | Which objections do customers raise? | section:FAQ | author |
