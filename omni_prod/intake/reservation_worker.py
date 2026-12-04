@@ -255,11 +255,6 @@ def rq_execute(reservation_id: str) -> dict:
         return execute_reservation(pool, reservation_id)
     finally:
         pool.close()
-        if wakeup_installed:
-            signal.set_wakeup_fd(-1)
-        for sig, old in previous.items():             # a late signal must not write to a closed (maybe reused) descriptor
-            signal.signal(sig, old if old is not None else signal.SIG_DFL)
-        stop.close()
 
 
 class _StopFlag:
@@ -353,9 +348,9 @@ def relay_main(argv: list[str] | None = None) -> int:
             previous[sig] = signal.signal(sig, _on_term)
         except ValueError:   # not the main thread (embedded use): keep the default handling
             pass
-    wakeup_installed = False
+    wakeup_installed, previous_wakeup = False, -1
     try:
-        signal.set_wakeup_fd(stop._w, warn_on_full_buffer=False)
+        previous_wakeup = signal.set_wakeup_fd(stop._w, warn_on_full_buffer=False)
         wakeup_installed = True
     except ValueError:       # not the main thread
         pass
@@ -380,7 +375,7 @@ def relay_main(argv: list[str] | None = None) -> int:
     finally:
         pool.close()
         if wakeup_installed:
-            signal.set_wakeup_fd(-1)
+            signal.set_wakeup_fd(previous_wakeup)
         for sig, old in previous.items():             # a late signal must not write to a closed (maybe reused) descriptor
             signal.signal(sig, old if old is not None else signal.SIG_DFL)
         stop.close()

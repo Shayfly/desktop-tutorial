@@ -560,6 +560,41 @@ class ASquatterOnTheProductsPortIsNotTheProduct(unittest.TestCase):
         self.assertIn('already answers', json.dumps(verdict['not_run']))
 
     @browser_case
+    def test_a_server_that_forked_leaves_no_process_behind(self):
+        """N3 of the review of #664: the probe started the server in its own process but not its own group, so a server that
+        forked (a worker, a reloader) outlived the run: the source of the leftover app.py that held port 18491 for hours."""
+        import socket
+        import time
+        probe_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(probe_dir, ignore_errors=True))
+        with socket.socket() as probe_socket:
+            probe_socket.bind(('127.0.0.1', 0))
+            port = probe_socket.getsockname()[1]
+        (probe_dir / '.omni').mkdir()
+        (probe_dir / 'app.py').write_text(
+            'import os, subprocess, sys\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\n'
+            'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])\n'
+            'open(os.path.join(os.environ["DATA_DIR"], "grandchild.pid"), "w").write(str(child.pid))\n'
+            'class H(BaseHTTPRequestHandler):\n'
+            '    def do_GET(self):\n'
+            '        self.send_response(200); self.end_headers(); self.wfile.write(b"<button>x</button>")\n'
+            'HTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()\n')
+        (probe_dir / '.omni' / 'project.json').write_text(json.dumps(
+            {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': [sys.executable, 'app.py'], 'port': port, 'health_path': '/'}))
+        subprocess.run([sys.executable, '-c', CF._probe_source(), 'phone'], cwd=probe_dir, capture_output=True, text=True,
+                       timeout=120, env={**os.environ, 'OMNI_SCRATCH_DIR': str(probe_dir), 'OMNI_CHROMIUM': CHROMIUM})
+        pid = int((probe_dir / 'grandchild.pid').read_text())
+        for _ in range(20):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.25)
+        else:
+            os.kill(pid, 9)
+            self.fail(f'the server forked a process (pid {pid}) and it outlived the probe')
+
+    @browser_case
     def test_a_free_port_starts_the_product_as_before(self):
         m = self._run_probe(listener_on_port=False)
         self.assertTrue(m['started'], m['errors'])

@@ -121,7 +121,7 @@ def is_own_origin(u, port):
 
 # Runs inside the sandbox (browser profile). argv[1] = viewport name. Prints one line: "CLICK-FLOW <json>".
 _PROBE = r'''
-import json, os, re, subprocess, sys, tempfile, time, urllib.request
+import json, os, re, signal, subprocess, sys, tempfile, time, urllib.request
 from urllib.parse import urlsplit, urljoin
 #OWN#
 VIEW = #VIEWPORTS#[sys.argv[1]]
@@ -145,7 +145,9 @@ busy = _answers()
 for _ in range(4):                       # the previous viewport's server may still be going down: give it a moment
     if not busy: break
     time.sleep(0.5); busy = _answers()
-srv = None if busy else subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+# its own session: the whole process group can be taken down at the end, grandchildren included
+srv = None if busy else subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                         start_new_session=True)
 out = {"viewport": sys.argv[1], "started": False, "errors": [], "page_errors": [], "links": [], "text": "", "actions": [],
        "not_run": [], "not_clicked": [], "left_out": [], "pages": [], "blocked_on_load": [], "enumerated": 0,
        "settle_limit_ms": LIM["settle_max_ms"]}
@@ -558,10 +560,12 @@ if out["started"]:
         out["blocked_scripts"] = blocked_scripts
         try: b.close()
         except Exception: pass
-if srv is not None and srv.poll() is None:
-    srv.terminate()
-    try: srv.wait(5)
-    except Exception: srv.kill()
+if srv is not None:
+    for _sig in (signal.SIGTERM, signal.SIGKILL):          # the group, so a server that forked leaves nothing behind
+        try: os.killpg(srv.pid, _sig)
+        except OSError: break
+        try: srv.wait(3); break
+        except Exception: pass
 def emit(o):
     if len(o["not_run"]) > LIM["max_not_run"]:
         o["not_run_total"] = len(o["not_run"]); o["not_run"] = o["not_run"][:LIM["max_not_run"]]

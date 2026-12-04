@@ -215,5 +215,36 @@ class StopFlagTests(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 5)
 
 
+class RqExecuteTests(unittest.TestCase):
+    """rq_execute is the omni-intake job entry. Its `finally` once carried the signal cleanup of relay_main (commit 2587ecd5, a
+    Claude paste error): every job raised NameError there, and a failing job lost its own error behind it. No test called it."""
+
+    def _run(self, execute):
+        from omni_prod.intake import reservation_worker as RW
+        closed = []
+        db = types.ModuleType('omni_prod.db')
+        db.DatabasePool = type('DatabasePool', (), {'__init__': lambda self, url: None, 'close': lambda self: closed.append(1)})
+        env = {'OMNI_INTAKE_MODEL': '1', 'OMNI_DATABASE_URL': 'postgresql://fake/db'}
+        with mock.patch.dict(os.environ, env), fake_modules({'omni_prod.db': db}), \
+                mock.patch.object(RW, 'execute_reservation', execute):
+            try:
+                return RW.rq_execute('res-1'), closed
+            except Exception as exc:                     # noqa: BLE001 - the test inspects exactly what came out
+                return exc, closed
+
+    def test_a_normal_job_returns_its_result_and_closes_the_pool(self):
+        result, closed = self._run(lambda pool, rid: {'ok': True, 'state': 'SETTLED'})
+        self.assertEqual(result, {'ok': True, 'state': 'SETTLED'})
+        self.assertEqual(closed, [1])
+
+    def test_a_failing_job_raises_its_own_error_and_still_closes_the_pool(self):
+        def boom(pool, rid):
+            raise ValueError('the real error')
+        result, closed = self._run(boom)
+        self.assertIsInstance(result, ValueError)
+        self.assertEqual(str(result), 'the real error')
+        self.assertEqual(closed, [1])
+
+
 if __name__ == '__main__':
     unittest.main()

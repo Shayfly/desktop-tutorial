@@ -20,6 +20,23 @@
    "expect_failed": [
     "test_a_port_that_already_answers_is_not_started_over_and_not_judged"
    ]
+  },
+  {
+   "id": "NC2",
+   "what": "the probe's server shares the probe's process group again and only the server itself is stopped: a server that forked leaves its child running (the leftover app.py of 2026-12-04)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        try: os.killpg(srv.pid, _sig)\n",
+     "new": "        try: os.kill(srv.pid, _sig)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
+   ],
+   "expect_failed": [
+    "test_a_server_that_forked_leaves_no_process_behind"
+   ]
   }
  ]
 }
