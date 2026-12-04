@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/visual_qa.py",
+ "deleted_sha256": "1641e0ebd4098921a5c1bb4a903fc01d55685b26e4be91ad4a4fab64d916020d",
+ "reason": "One line: VisualQAExecutor.check's signature gains others_failed (default False), the group context VerificationGroup passes to a stage with group_context = True, as product_review.py does. Review of #662 (B1): the evidence-only motion pass must not run on a round another check failed. Every existing caller (keyword arguments, no others_failed) behaves as before; tests/test_visual_qa.py and tests/test_verification_group.py pass unchanged.",
+ "pr": "662",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the visual check learns whether the round already failed, so the new motion measurement can never spend a failing round's time; no check is removed or weakened"
+}
