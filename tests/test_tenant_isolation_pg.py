@@ -510,6 +510,7 @@ _STATE_SQL = {
     'live_builds': 'owner_id = %(live)s', 'live_artifacts': 'owner_id = %(live)s', 'live_sessions': 'user_id = %(live)s',
     # the account itself and everything else keyed by the account, the public id or the internal key
     'creator_accounts': 'id = %(account)s', 'creator_subscriptions': 'user_id = %(account)s',
+    'creator_profiles': 'account_id = %(account)s',
     'creator_consents': 'user_id = %(account)s', 'creator_privacy_requests': 'user_id = %(account)s',
     'creator_identity_tokens': 'user_id = %(account)s', 'project_memory': 'project_id IN (%(project)s, %(key)s)',
     'modification_candidates': 'project_id = %(key)s',

@@ -10,6 +10,39 @@
 - **Stuck reservations (nightly money guard):** `credit_reservations` for `bld_426addd3...` and `bld_0e142230...` (owner account, 500 credits, estimated $2.00 each, RESERVED since 2026-11-16, builds `failed`) were held by `reservation_reconciler.verdict` because each build has one `task_attempts` row left `outcome='unknown'` (a worker killed mid call; `final_outcome='running'`). Root cause is code: an unknown attempt held for ever. Fix: after 24h on a terminal build the call is charged its authorized worst case ($0.27255400 and $0.14172750) and the reservation releases metered. Controls NC4, NC5; on real PostgreSQL NC6 (reservation_reconciler 8/8 with NC_ENV=pg). Backup branch `backup-before-stuck-reservations-2026-12-04` (`br-sweet-butterfly-b9e9g7ku`) taken before the deploy; the rows are resolved by the janitor's reconciler through the real path after the deploy (old value RESERVED, new value expected RELEASED); verification is in the PR.
 
 
+# 2026-11-29 — A profile per account: name, language and business (migration 054), Claude Code; branch `claude/user-profile`
+
+- **Owner request (2026-11-29):** "every user has a profile, so the system knows them by name and data". Before: `creator_accounts`
+  held only id, email, password hash, salt and created_at, so no screen could say a customer's name.
+- **Implemented, verified locally (no production database touched):** `infra/postgres/054_creator_profiles.sql` (additive; one row per
+  account; CHECK limits for name 1-80 trimmed, language he/en/ar or null, business 1-120 trimmed or null; `ON DELETE CASCADE`), its down
+  file `infra/postgres/rollback/054_creator_profiles.down.sql`, `omni_prod/schema_manifest.py` (054 required), the regenerated Neon bootstrap.
+  `omni_prod/creator_profiles.py` (validation, memory and PostgreSQL repositories). Routes: `GET` and `PUT /api/v28/me/profile` (the account
+  comes from the session, no identifier in the request; PUT replaces the whole profile and refuses a missing or unknown key with 422),
+  `POST /api/v28/auth/register` takes an optional `display_name` (refused before the account is made when bad; never renames an existing
+  account), `GET /api/v28/me` carries `display_name`, `preferred_lang`, `business_name` (each null until given; nothing is invented).
+  Web: the sign-up asks for the first name (required in the form), an account without a name is asked once by a small prompt that does not
+  block the workspace ("later" is remembered per account), and a profile form in Settings edits name, language and business.
+- **The field the welcome screen reads:** `S.me.display_name` (string or null); the first word is the first name. Put it on the page with
+  `textContent`, never as HTML.
+- **2026-12-04 update (Claude Code, merged with main `475c5eb`):** the release order would have broken sign-in. A `[release]` merge puts
+  the API on Vercel at once, while `deploy-worker.yml` applies migrations (`python -m omni_prod.migrate`) only after draining running builds
+  (up to 20 minutes). On a database at 053 the branch answered **500 on sign-up and on `GET /api/v28/me`** (reproduced locally). Fixed:
+  a missing table raises `ProfileNotReady`; `/me` and sign-up answer 200 with `profile_ready: false` (logged once per process); the profile
+  routes answer 503 `{error: profile_not_ready, missing_migration: 054_creator_profiles}`; the name prompt asks nothing unless
+  `profile_ready` is true; once 054 is applied the same process serves the profile. Evidence: `tests/test_creator_profiles_pg.py::
+  ProfilesOnPostgres::test_sign_up_and_me_work_before_054_and_the_profile_says_it_is_not_ready` (8/8 pass on local PostgreSQL 16);
+  controls `user_profile` NC1-NC11 and NC22 12/12 PASS (v24-ci set), NC12-NC21 10/10 PASS (`NC_ENV=pg`); `tests/profile_name_local.cjs`
+  5 PASS and 6/6 mutations caught (with `ready_ignored`); `tests/test_tenant_isolation_pg.py` 858 passed on a database migrated to 054.
+  The profile form now sits in the menu's settings body (menu v2 from main); the welcome greets by `S.me.display_name`.
+- **Production migration:** applied by `deploy-worker.yml` on the `[release]` merge, not by hand. CLAUDE.md section 5 before it: Neon backup
+  branch `backup-before-migration-054-2026-12-04`, dry check (054 absent, 053 the newest version), then the release; separate verification
+  after the deploy (`creator_profiles` exists, `schema_migrations` has 54 with the file's checksum). Not done yet: it waits for green CI and
+  the main session's go.
+- **Not done / not verified:** the preferred language is stored only; it does not switch the screen. The full `tests/` suite comparison is in
+  the PR body.
+- **Signature:** `docs/identity/declarations/weakening-6b78491e540a53fc.json` (the PG test skips without a database) is signed `shai` under
+  the owner's standing approval; `scripts/weakening_declared.py origin/main` passes.
 # 2026-12-02 — Owner full-page design review (#631; Codex candidate)
 
 - [#631](https://github.com/Shayfly/desktop-tutorial/issues/631) reproduced `NOT_RUN` when the owner plan chose Opus for screenshots and the vision evidence gate refused it. The candidate selects Sonnet 5.5 for owner image review and Opus for owner text review. Other accounts follow normal routing. The existing authorization, vision evidence and write-ahead controls govern both cases.
