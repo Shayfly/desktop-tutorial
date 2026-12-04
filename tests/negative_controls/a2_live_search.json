@@ -378,8 +378,15 @@
    "expect_failed": [
     "test_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
     "test_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_a_server_that_goes_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
+    "test_a_ssl_read_on_a_socket_the_watchdog_closed_is_a_timeout_not_a_value_error",
     "test_a_status_line_and_headers_dripped_forever_are_cut_at_the_deadline",
-    "test_a_trailer_dripped_forever_is_cut_at_the_deadline"
+    "test_a_trailer_dripped_forever_is_cut_at_the_deadline",
+    "test_https_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_https_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_https_a_server_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
+    "test_https_a_trailer_dripped_forever_is_cut_at_the_deadline",
+    "test_https_headers_dripped_forever_are_cut_at_the_deadline"
    ]
   },
   {
@@ -488,9 +495,13 @@
     }
    ],
    "targets": [
-    "tests/test_a2_live_search.py"
+    "tests/test_a2_live_search.py::SlowDrip::test_a_ssl_read_on_a_socket_the_watchdog_closed_is_a_timeout_not_a_value_error",
+    "tests/test_a2_live_search.py::SlowDrip::test_an_incomplete_read_after_the_watchdog_fired_is_a_timeout",
+    "tests/test_a2_live_search.py::SlowDrip::test_a_status_line_and_headers_dripped_forever_are_cut_at_the_deadline"
    ],
    "expect_failed": [
+    "test_a_ssl_read_on_a_socket_the_watchdog_closed_is_a_timeout_not_a_value_error",
+    "test_an_incomplete_read_after_the_watchdog_fired_is_a_timeout",
     "test_a_status_line_and_headers_dripped_forever_are_cut_at_the_deadline"
    ]
   },
@@ -510,9 +521,17 @@
    "expect_failed": [
     "test_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
     "test_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_a_server_that_goes_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
+    "test_a_ssl_read_on_a_socket_the_watchdog_closed_is_a_timeout_not_a_value_error",
     "test_a_status_line_and_headers_dripped_forever_are_cut_at_the_deadline",
+    "test_a_tls_handshake_that_never_answers_is_cut_at_the_deadline",
     "test_a_trailer_dripped_forever_is_cut_at_the_deadline",
-    "test_a_server_that_goes_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout"
+    "test_https_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_https_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_https_a_server_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
+    "test_https_a_trailer_dripped_forever_is_cut_at_the_deadline",
+    "test_https_headers_dripped_forever_are_cut_at_the_deadline",
+    "test_three_unreachable_addresses_do_not_get_a_full_timeout_each"
    ]
   },
   {
@@ -530,7 +549,6 @@
    ],
    "expect_failed": [
     "test_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
-    "test_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
     "test_a_server_that_goes_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
     "test_a_trailer_dripped_forever_is_cut_at_the_deadline"
    ]
@@ -541,7 +559,7 @@
    "mutations": [
     {
      "file": "omni_prod/a2/search.py",
-     "old": "sock.shutdown(socket.SHUT_RDWR)",
+     "old": "current.shutdown(socket.SHUT_RDWR)",
      "new": "pass  # NEGATIVE CONTROL"
     }
    ],
@@ -551,8 +569,14 @@
    "expect_failed": [
     "test_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
     "test_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_a_server_that_goes_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
     "test_a_status_line_and_headers_dripped_forever_are_cut_at_the_deadline",
-    "test_a_trailer_dripped_forever_is_cut_at_the_deadline"
+    "test_a_trailer_dripped_forever_is_cut_at_the_deadline",
+    "test_https_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_https_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_https_a_server_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
+    "test_https_a_trailer_dripped_forever_is_cut_at_the_deadline",
+    "test_https_headers_dripped_forever_are_cut_at_the_deadline"
    ]
   },
   {
@@ -586,7 +610,7 @@
    "mutations": [
     {
      "file": "omni_prod/a2/search.py",
-     "old": "if not queries and meta.get('groundingChunks'):",
+     "old": "if not queries and _search_ran(meta, payload.get('usageMetadata') or {}):",
      "new": "if False:"
     }
    ],
@@ -674,19 +698,210 @@
   },
   {
    "id": "NC34",
-   "what": "the connection timeout is not cut to the time remaining: a server silent after the headers holds the read for the per-read timeout",
+   "what": "a connect that gets the full per-read timeout for every address instead of the time left (the mutation sets sock.settimeout(per_step) in _connect_within)",
    "mutations": [
     {
      "file": "omni_prod/a2/search.py",
-     "old": "self.timeout = min(self.timeout or TIMEOUT_SECONDS, left)",
-     "new": "self.timeout = self.timeout or TIMEOUT_SECONDS"
+     "old": "sock.settimeout(_step_timeout(dog, per_step))\n            if source_address",
+     "new": "sock.settimeout(per_step)\n            if source_address"
     }
    ],
    "targets": [
     "tests/test_a2_live_search.py"
    ],
    "expect_failed": [
-    "test_connect_waits_only_for_what_is_left_of_the_deadline"
+    "test_three_unreachable_addresses_do_not_get_a_full_timeout_each"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "HTTPS (the production path) is not watched: the connection is a plain HTTPSConnection",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "return self.do_open(_watched(http.client.HTTPSConnection, dog), r, context=self._context)",
+     "new": "return self.do_open(http.client.HTTPSConnection, r, context=self._context)"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_a_tls_handshake_that_never_answers_is_cut_at_the_deadline",
+    "test_https_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_https_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_https_a_server_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
+    "test_https_a_trailer_dripped_forever_is_cut_at_the_deadline",
+    "test_https_headers_dripped_forever_are_cut_at_the_deadline",
+    "test_three_unreachable_addresses_do_not_get_a_full_timeout_each"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "the watchdog timer is not cancelled when the call ends (a live Timer thread per call)",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "    finally:\n        dog.cancel()",
+     "new": "    finally:\n        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_the_timer_is_cancelled_when_the_call_ends"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "a ValueError from an SSL read on a closed socket is not mapped to TimeoutError",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "except (OSError, ValueError, http.client.HTTPException) as exc:",
+     "new": "except (OSError, http.client.HTTPException) as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_a_ssl_read_on_a_socket_the_watchdog_closed_is_a_timeout_not_a_value_error"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "a timeout of the connect or the handshake stays a URLError",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "if isinstance(reason, TimeoutError) and not isinstance(exc, TimeoutError):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py::SlowDrip::test_one_unreachable_address_times_out_as_a_timeout_error_not_a_url_error"
+   ],
+   "expect_failed": [
+    "test_one_unreachable_address_times_out_as_a_timeout_error_not_a_url_error"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "tool-use tokens do not prove that a search ran (fee 0 despite the evidence)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "or (chunks is not None and not isinstance(chunks, list)) or usage.get('toolUsePromptTokenCount'))",
+     "new": "or (chunks is not None and not isinstance(chunks, list)))"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py",
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_search_fee_of_zero_needs_proof_that_no_search_ran",
+    "test_a_search_that_left_other_marks_but_no_query_is_never_settled_as_zero_fee"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "a search entry point or grounding supports do not prove that a search ran",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "return bool(meta.get('searchEntryPoint') or meta.get('groundingSupports') or chunks",
+     "new": "return bool(chunks"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py",
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_search_fee_of_zero_needs_proof_that_no_search_ran",
+    "test_a_search_that_left_other_marks_but_no_query_is_never_settled_as_zero_fee"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "a groundingChunks value that is not a list does not prove that a search ran",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "or (chunks is not None and not isinstance(chunks, list)) or usage",
+     "new": "or usage"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py",
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_search_fee_of_zero_needs_proof_that_no_search_ran",
+    "test_a_search_that_left_other_marks_but_no_query_is_never_settled_as_zero_fee"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "IPv4-compatible, IPv4-mapped and SIIT IPv6 forms are public",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "if any(ip in net for net in _V6_EMBEDDING):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_reserved_and_special_use_names_are_refused"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "a NAT64 address with an embedded private address is public",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "if ip in _NAT64:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_reserved_and_special_use_names_are_refused"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "the de facto internal TLDs (.corp, .home, .intranet, .private, .alt, .localdomain) are public",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "'corp', 'home', 'intranet', 'private', 'alt', 'localdomain')",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_reserved_and_special_use_names_are_refused"
    ]
   }
  ]

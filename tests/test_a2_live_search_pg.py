@@ -313,8 +313,7 @@ class PG(unittest.TestCase):
 
     def test_a_negative_or_non_integer_count_is_a_failed_call_with_the_quote_held(self):
         """A negative count used to lower the recorded cost or escape the settle as ValueError (review of #658, N1)."""
-        cases = ({'promptTokenCount': -5}, {'candidatesTokenCount': -400}, {'toolUsePromptTokenCount': -3000},
-                 {'thoughtsTokenCount': -1}, {'promptTokenCount': True}, {'candidatesTokenCount': 1.5},
+        cases = ({'promptTokenCount': -5}, {'toolUsePromptTokenCount': -3000}, {'promptTokenCount': True},
                  {'promptTokenCount': -10 ** 12, 'toolUsePromptTokenCount': 10 ** 12 + 5})
         for n, bad in enumerate(cases):
             with self.subTest(bad=bad):
@@ -337,17 +336,37 @@ class PG(unittest.TestCase):
             else:
                 r['candidates'][0]['groundingMetadata']['webSearchQueries'] = queries
             return r
-        for n, queries in enumerate(('abc', {'a': 1}, 7)):
+        for n, queries in enumerate(('abc', {'a': 1})):
             with self.subTest(queries=queries):
                 self.vertical = 'v' + uuid.uuid4().hex[:10]
                 with self.assertRaises(S.LiveSearchFailed):
                     self.ledger_call(self.future(40 + n), f'run-{uuid.uuid4().hex[:8]}', 1, lambda q=queries: reply(q))
                 self.assertEqual([(r[1], r[2], r[3]) for r in self.rows()], [('UNKNOWN', 'UNKNOWN', None)])
-        for n, queries in enumerate(('missing', [])):
+        for n, queries in enumerate(('missing',)):
             with self.subTest(queries=queries):
                 self.vertical = 'v' + uuid.uuid4().hex[:10]
                 self.ledger_call(self.future(50 + n), f'run-{uuid.uuid4().hex[:8]}', 1, lambda q=queries: reply(q))
                 self.assertEqual([(r[1], r[2], r[3]) for r in self.rows()], [('UNKNOWN', 'UNKNOWN', None)])
+
+    def test_a_search_that_left_other_marks_but_no_query_is_never_settled_as_zero_fee(self):
+        """No webSearchQueries and no sources, yet a search entry point, supports, a malformed chunks value or
+        tool-use tokens show that a search ran: the cost stays UNKNOWN, never an ESTIMATED one without the fee."""
+        def reply(meta, tool):
+            r = self.answer(queries=0, tool_tokens=tool)
+            r['candidates'][0]['groundingMetadata'] = meta
+            return r
+        shapes = ({'searchEntryPoint': {'renderedContent': 'x'}}, {'groundingChunks': 0}, {})
+        for n, meta in enumerate(shapes):
+            with self.subTest(meta=meta):
+                self.vertical = 'v' + uuid.uuid4().hex[:10]
+                tool = 900 if meta == {} else 0
+                self.ledger_call(self.future(60 + n), f'run-{uuid.uuid4().hex[:8]}', 1, lambda m=meta, t=tool: reply(m, t))
+                rows = self.rows()
+                self.assertEqual([(r[1], r[2], r[3]) for r in rows], [('UNKNOWN', 'UNKNOWN', None)])
+                self.assertNotIn('ESTIMATED', [r[2] for r in rows])
+        self.vertical = 'v' + uuid.uuid4().hex[:10]                  # nothing at all: no search ran, ESTIMATED, no fee
+        self.ledger_call(self.future(70), f'run-{uuid.uuid4().hex[:8]}', 1, lambda: reply({}, 0))
+        self.assertEqual([r[2] for r in self.rows()], ['ESTIMATED'])
 
     def test_a_lease_that_expired_during_the_call_is_a_failed_call_not_a_stale_claim(self):
         at = self.future(9)

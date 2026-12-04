@@ -1,7 +1,11 @@
 """A2 1.1 live search (Gemini grounding), the parts that need no database: the flag, the quote from the price table,
 the request and the parsing of a grounded answer. The money path (reserve before the call, the caps, the cache) runs on
 real PostgreSQL in tests/test_a2_live_search_pg.py."""
+import os
 import socket
+import ssl
+import subprocess
+import tempfile
 import threading
 import time
 import unittest
@@ -158,6 +162,38 @@ class Parse(unittest.TestCase):
                                     'usageMetadata': {'promptTokenCount': 1, 'candidatesTokenCount': 1}})
         self.assertEqual(nothing['search_queries'], 0)     # no grounding at all: no search ran, no fee
 
+    def test_a_search_fee_of_zero_needs_proof_that_no_search_ran(self):
+        q = S.quote_call('x', model='gemini-3.5-flash-lite', cache_key='k', tier=1, when=date(2026, 12, 4))
+        usage = {'promptTokenCount': 10, 'candidatesTokenCount': 10}
+
+        def run(meta, usage_=usage):
+            cand = {'content': {'parts': [{'text': ''}]}}
+            if meta is not None:
+                cand['groundingMetadata'] = meta
+            got = S.parse_grounded({'candidates': [cand], 'usageMetadata': usage_})
+            return got['search_queries'], S.actual_cost(got['usage'], got['search_queries'], q.envelope)
+        shapes = {'searchEntryPoint only': {'searchEntryPoint': {'renderedContent': '<div/>'}},
+                  'groundingSupports only': {'groundingSupports': [{'segment': {}}]},
+                  'groundingChunks as a dict': {'groundingChunks': {'web': {}}},
+                  'groundingChunks as 0': {'groundingChunks': 0},
+                  'groundingChunks as an empty string': {'groundingChunks': ''},
+                  'groundingChunks as False': {'groundingChunks': False}}
+        for name, meta in shapes.items():
+            with self.subTest(shape=name):
+                self.assertEqual(run(meta), (None, None))
+        with self.subTest(shape='tool-use tokens and no metadata'):
+            self.assertEqual(run(None, {**usage, 'toolUsePromptTokenCount': 900}), (None, None))
+        with self.subTest(shape='tool-use tokens and an empty metadata block'):
+            self.assertEqual(run({}, {**usage, 'toolUsePromptTokenCount': 1}), (None, None))
+        for name, (meta, use) in {'no metadata, no tool tokens': (None, usage),
+                                  'an empty metadata block': ({}, usage),
+                                  'an empty chunk list': ({'groundingChunks': []}, usage),
+                                  'tool tokens 0': (None, {**usage, 'toolUsePromptTokenCount': 0})}.items():
+            with self.subTest(searched_nothing=name):
+                count, cost = run(meta, use)
+                self.assertEqual(count, 0)
+                self.assertIsNotNone(cost)                # a call that searched nothing owes no search fee
+
     def test_a_backslash_or_userinfo_in_the_authority_is_never_a_candidate(self):
         bad = ['https://127.0.0.1\\@good.example.com/', 'https://169.254.169.254\\@good.example.com/latest',
                'https://evil.example.org@good.example.com/', 'https://good.example.com%2f@evil.example.org/']
@@ -171,7 +207,15 @@ class Parse(unittest.TestCase):
                      'a.fuf.me', '7f000001.c0a80001.rbndr.us'):
             with self.subTest(host=host):
                 self.assertFalse(S._public_host(host))
-        for host in ('example.com', 'good.example.org', 'testing.co.il', 'lan.example.com', 'internal.com'):
+        for host in ('localhost.localdomain', 'a.corp', 'x.home', 'a.b.intranet', 'a.private', 'a.alt', 'x.localdomain'):
+            with self.subTest(host=host):
+                self.assertFalse(S._public_host(host))
+        for host in ('64:ff9b::7f00:1', '[64:ff9b::a00:1]', '64:ff9b::c0a8:1', '::127.0.0.1', '[::10.0.0.1]', '::0.0.0.2',
+                     '::ffff:0:7f00:1', '[::ffff:0:a00:1]', '::ffff:93.184.216.34', '::ffff:0:5db8:d822'):
+            with self.subTest(host=host):                # IPv4 in disguise: NAT64 to an internal address, compatible, SIIT, mapped
+                self.assertFalse(S._public_host(host))
+        self.assertTrue(S._public_host('64:ff9b::5db8:d822'))   # NAT64 to a public IPv4 address is a public one
+        for host in ('example.com', 'good.example.org', 'testing.co.il', 'lan.example.com', 'internal.com', 'home.example.com'):
             with self.subTest(host=host):
                 self.assertTrue(S._public_host(host))
 
@@ -213,25 +257,64 @@ class Parse(unittest.TestCase):
 
 
 class SlowDrip(unittest.TestCase):
-    """The total deadline of http_transport on a real socket, in every phase. A server that sends a byte before each
-    socket timeout is never cut by a per-read timeout (it restarts on every byte), and http.client's own readline
-    loops (header lines, chunk-size lines, trailers) are not bounded by it either. Each case: per-read timeout 1 s,
-    total deadline 1.5 s, one byte every 0.3 s for much longer than that."""
+    """The total deadline of http_transport on real sockets, in every phase and on both schemes. A server that sends a
+    byte before each socket timeout is never cut by a per-read timeout (it restarts on every byte), http.client's own
+    readline loops (header lines, chunk-size lines, trailers) are not bounded by it either, and create_connection gives
+    every address of a name the full timeout. Each drip case: per-read timeout 1 s, total deadline 1.5 s, one byte every
+    0.3 s for much longer than that. The TLS cases run through the real HTTPSConnection of urllib (Watched subclass)
+    against a local server with a self-signed certificate made here."""
 
     OK = b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n'
     CHUNKED = OK + b'Transfer-Encoding: chunked\r\n\r\n'
+    HOST = 'gemini.invalid-probe'                      # resolved by a fake resolver in the connect cases
 
-    def serve(self, script):
-        """script: a list of (bytes, gap): each piece is sent one byte at a time with `gap` seconds between bytes."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.cert, cls.key = os.path.join(cls.tmp.name, 'cert.pem'), os.path.join(cls.tmp.name, 'key.pem')
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes',
+                        '-keyout', cls.key, '-out', cls.cert, '-days', '2', '-subj', '/CN=127.0.0.1',
+                        '-addext', 'subjectAltName=IP:127.0.0.1,DNS:localhost',
+                        '-addext', 'basicConstraints=critical,CA:TRUE'], check=True, capture_output=True)
+
+    def listener(self, addr='127.0.0.1', backlog=5):
         srv = socket.socket()
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        srv.bind(('127.0.0.1', 0))
-        srv.listen(1)
+        srv.bind((addr, 0))
+        srv.listen(backlog)
         self.addCleanup(srv.close)
+        return srv
+
+    def blackhole(self, addr):
+        """A listener whose accept queue is full: a new SYN is dropped and connect() hangs until its timeout."""
+        srv = self.listener(addr, 0)
+        for _ in range(3):
+            c = socket.socket()
+            c.setblocking(False)
+            try:
+                c.connect(srv.getsockname())
+            except BlockingIOError:
+                pass
+            self.addCleanup(c.close)
+        time.sleep(0.2)
+        return srv.getsockname()
+
+    def serve(self, script, *, tls=False, stall_handshake=False, addr='127.0.0.1'):
+        """script: a list of (bytes, gap): each piece is sent one byte at a time with `gap` seconds between bytes."""
+        srv = self.listener(addr)
 
         def run():
             try:
                 c, _ = srv.accept()
+                if stall_handshake:
+                    c.recv(65536)                        # the ClientHello, never answered
+                    time.sleep(10)
+                    return
+                if tls:
+                    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                    ctx.load_cert_chain(self.cert, self.key)
+                    c = ctx.wrap_socket(c, server_side=True)
                 c.recv(65536)
                 for data, gap in script:
                     for b in data:
@@ -240,78 +323,174 @@ class SlowDrip(unittest.TestCase):
                             time.sleep(gap)
                 time.sleep(0.2)                          # let the client's request body drain: no reset
                 c.close()
-            except OSError:
+            except (OSError, ValueError):
                 pass                                     # the client gave up: that is what the test wants
         threading.Thread(target=run, daemon=True).start()
         return srv.getsockname()[1]
 
-    def transport(self, port, *, timeout=1, deadline=1.5):
-        with mock.patch.object(S, 'GENERATE_URL', f'http://127.0.0.1:{port}/{{model}}'), \
-                mock.patch.object(S, 'TIMEOUT_SECONDS', timeout), mock.patch.object(S, 'TOTAL_DEADLINE_SECONDS', deadline), \
-                mock.patch.dict('os.environ', {'NO_PROXY': '*', 'no_proxy': '*'}):
-            started = time.monotonic()
-            try:
-                return S.http_transport('m', {}, 'k'), time.monotonic() - started
-            except Exception as exc:                     # noqa: BLE001 - the type is asserted by the caller
-                return exc, time.monotonic() - started
+    def transport(self, url, *, timeout=1, deadline=1.5, addrs=None):
+        patches = [mock.patch.object(S, 'GENERATE_URL', url), mock.patch.object(S, 'TIMEOUT_SECONDS', timeout),
+                   mock.patch.object(S, 'TOTAL_DEADLINE_SECONDS', deadline),
+                   mock.patch.dict('os.environ', {'NO_PROXY': '*', 'no_proxy': '*', 'SSL_CERT_FILE': self.cert})]
+        if addrs is not None:                           # a fake resolver: the name has these addresses, in this order
+            real = socket.getaddrinfo
 
-    def assertCut(self, script, *, timeout=1, deadline=1.5):
-        out, wall = self.transport(self.serve(script), timeout=timeout, deadline=deadline)
+            def resolve(host, port, *a, **k):
+                if host == self.HOST:
+                    return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', addr) for addr in addrs]
+                return real(host, port, *a, **k)
+            patches.append(mock.patch('socket.getaddrinfo', resolve))
+        for p in patches:
+            p.start()
+        started = time.monotonic()
+        try:
+            out = S.http_transport('m', {}, 'k')
+        except Exception as exc:                         # noqa: BLE001 - the type is asserted by the caller
+            out = exc
+        wall = time.monotonic() - started
+        for p in reversed(patches):
+            p.stop()
+        return out, wall
+
+    def http(self, port):
+        return f'http://127.0.0.1:{port}/{{model}}'
+
+    def https(self, port, host='127.0.0.1'):
+        return f'https://{host}:{port}/{{model}}'
+
+    def assertCut(self, url, *, timeout=1, deadline=1.5, addrs=None):
+        out, wall = self.transport(url, timeout=timeout, deadline=deadline, addrs=addrs)
         self.assertIsInstance(out, TimeoutError, repr(out))
         self.assertLessEqual(wall, deadline + 0.6, f'the call ran {wall:.2f}s past a {deadline}s deadline')
+
+    BODY = [(OK + b'Content-Length: 80\r\n\r\n', 0), (b'{"candidates": []}' + b' ' * 62, 0.3)]
+    SILENT = [(OK + b'Content-Length: 100\r\n\r\n{', 0), (b' ', 5)]
+    SIZE = [(CHUNKED, 0), (b'0' * 60, 0.3)]
+    TRAILER = [(CHUNKED, 0), (b'12\r\n{"candidates": []}\r\n0\r\n', 0), (b'X-Trailer: ' + b'a' * 60, 0.3)]
+    HEADERS = [(b'HTTP/1.1 200 OK\r\nX-Pad: ' + b'a' * 80, 0.3)]
 
     def test_the_total_deadline_is_inside_the_lease_and_not_below_the_read_timeout(self):
         self.assertLess(S.TOTAL_DEADLINE_SECONDS, S.LEASE_SECONDS)
         self.assertGreaterEqual(S.TOTAL_DEADLINE_SECONDS, S.TIMEOUT_SECONDS)
 
-    def test_connect_waits_only_for_what_is_left_of_the_deadline(self):
-        seen = {}
-
-        class Base:
-            timeout = 90
-
-            def connect(self):
-                seen['timeout'] = self.timeout
-                self.sock, self.peer = socket.socketpair()
-        dog = S._Watchdog(time.monotonic() + 0.5)
-        conn = S._watched(Base, dog)()
-        try:
-            conn.connect()
-            self.assertLessEqual(seen['timeout'], 0.5)
-            self.assertIsNotNone(dog.timer)               # the watchdog is armed on the connected socket
-        finally:
-            dog.cancel()
-            conn.sock.close()
-            conn.peer.close()
-        late = S._watched(Base, S._Watchdog(time.monotonic() - 1))()
-        with self.assertRaises(TimeoutError):
-            late.connect()
-        self.assertEqual(len(seen), 1)                     # the late one never reached connect()
-
+    # -- plain HTTP ---------------------------------------------------------------------------------------------------
     def test_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline(self):
-        self.assertCut([(self.OK + b'Content-Length: 80\r\n\r\n', 0), (b'{"candidates": []}' + b' ' * 62, 0.3)])
+        self.assertCut(self.http(self.serve(self.BODY)))
 
     def test_a_server_that_goes_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout(self):
-        self.assertCut([(self.OK + b'Content-Length: 100\r\n\r\n{', 0), (b' ', 5)], timeout=30)
+        self.assertCut(self.http(self.serve(self.SILENT)), timeout=30)
 
     def test_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline(self):
-        self.assertCut([(self.CHUNKED, 0), (b'0' * 60, 0.3)])
+        self.assertCut(self.http(self.serve(self.SIZE)))
 
     def test_a_trailer_dripped_forever_is_cut_at_the_deadline(self):
-        self.assertCut([(self.CHUNKED, 0), (b'12\r\n{"candidates": []}\r\n0\r\n', 0), (b'X-Trailer: ' + b'a' * 60, 0.3)])
+        self.assertCut(self.http(self.serve(self.TRAILER)))
 
     def test_a_status_line_and_headers_dripped_forever_are_cut_at_the_deadline(self):
-        self.assertCut([(b'HTTP/1.1 200 OK\r\nX-Pad: ' + b'a' * 80, 0.3)])
+        self.assertCut(self.http(self.serve(self.HEADERS)))
 
     def test_a_prompt_answer_still_returns(self):
-        out, wall = self.transport(self.serve([(self.OK + b'Content-Length: 18\r\n\r\n{"candidates": []}', 0)]), timeout=5,
-                                   deadline=5)
+        out, _ = self.transport(self.http(self.serve([(self.OK + b'Content-Length: 18\r\n\r\n{"candidates": []}', 0)])),
+                                timeout=5, deadline=5)
         self.assertEqual(out, {'candidates': []})
 
     def test_a_prompt_chunked_answer_still_returns(self):
-        out, _ = self.transport(self.serve([(self.CHUNKED + b'12\r\n{"candidates": []}\r\n0\r\n\r\n', 0)]), timeout=5,
-                                deadline=5)
+        out, _ = self.transport(self.http(self.serve([(self.CHUNKED + b'12\r\n{"candidates": []}\r\n0\r\n\r\n', 0)])),
+                                timeout=5, deadline=5)
         self.assertEqual(out, {'candidates': []})
+
+    # -- HTTPS: the production path -----------------------------------------------------------------------------------
+    def test_https_a_prompt_answer_still_returns(self):
+        out, _ = self.transport(self.https(self.serve([(self.OK + b'Content-Length: 18\r\n\r\n{"candidates": []}', 0)],
+                                                      tls=True)), timeout=5, deadline=5)
+        self.assertEqual(out, {'candidates': []})
+
+    def test_https_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline(self):
+        self.assertCut(self.https(self.serve(self.BODY, tls=True)))
+
+    def test_https_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline(self):
+        self.assertCut(self.https(self.serve(self.SIZE, tls=True)))
+
+    def test_https_a_trailer_dripped_forever_is_cut_at_the_deadline(self):
+        self.assertCut(self.https(self.serve(self.TRAILER, tls=True)))
+
+    def test_https_headers_dripped_forever_are_cut_at_the_deadline(self):
+        self.assertCut(self.https(self.serve(self.HEADERS, tls=True)))
+
+    def test_https_a_server_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout(self):
+        self.assertCut(self.https(self.serve(self.SILENT, tls=True)), timeout=30)
+
+    def test_a_tls_handshake_that_never_answers_is_cut_at_the_deadline(self):
+        self.assertCut(self.https(self.serve([], stall_handshake=True)), timeout=30)
+
+    # -- connect: every address, then TLS, share one deadline ---------------------------------------------------------
+    def test_two_unreachable_addresses_do_not_get_a_full_timeout_each(self):
+        addrs = [self.blackhole('127.0.0.2'), self.blackhole('127.0.0.3')]
+        self.assertCut(self.https(443, self.HOST), timeout=0.9, deadline=1.5, addrs=addrs)
+
+    def test_three_unreachable_addresses_do_not_get_a_full_timeout_each(self):
+        addrs = [self.blackhole(f'127.0.0.{n}') for n in (2, 3, 4)]
+        self.assertCut(self.https(443, self.HOST), timeout=0.9, deadline=1.5, addrs=addrs)
+
+    def test_a_dropped_syn_and_then_a_stalled_handshake_share_one_deadline(self):
+        stalled = ('127.0.0.5', self.serve([], stall_handshake=True, addr='127.0.0.5'))
+        self.assertCut(self.https(443, self.HOST), timeout=0.9, deadline=1.5, addrs=[self.blackhole('127.0.0.2'), stalled])
+
+    def test_a_refused_first_address_falls_through_to_the_next(self):
+        port = self.serve([(self.OK + b'Content-Length: 18\r\n\r\n{"candidates": []}', 0)])
+        closed = self.listener('127.0.0.6')
+        dead = closed.getsockname()
+        closed.close()                                   # nothing listens here: connection refused at once
+        out, _ = self.transport(f'http://{self.HOST}:{port}/{{model}}', timeout=5, deadline=5,
+                                addrs=[dead, ('127.0.0.1', port)])
+        self.assertEqual(out, {'candidates': []})
+
+    def test_a_ssl_read_on_a_socket_the_watchdog_closed_is_a_timeout_not_a_value_error(self):
+        """After the shutdown an SSLSocket read can raise ValueError (seen 1 time in 60); it must read as TimeoutError."""
+        import http.client
+        port = self.serve([(self.OK + b'Content-Length: 18\r\n\r\n{"candidates": []}', 0)])
+
+        def late_value_error(self_, *a, **k):
+            time.sleep(1.0)                              # past the 0.5 s deadline: the watchdog has fired
+            raise ValueError('Read on closed or unwrapped SSL socket.')
+        with mock.patch.object(http.client.HTTPResponse, 'read', late_value_error):
+            out, _ = self.transport(self.http(port), timeout=5, deadline=0.5)
+        self.assertIsInstance(out, TimeoutError, repr(out))
+
+    def test_an_incomplete_read_after_the_watchdog_fired_is_a_timeout(self):
+        import http.client
+        port = self.serve([(self.OK + b'Content-Length: 18\r\n\r\n{"candidates": []}', 0)])
+
+        def late_incomplete(self_, *a, **k):
+            time.sleep(1.0)                              # past the 0.5 s deadline
+            raise http.client.IncompleteRead(b'{')
+        with mock.patch.object(http.client.HTTPResponse, 'read', late_incomplete):
+            out, _ = self.transport(self.http(port), timeout=5, deadline=0.5)
+        self.assertIsInstance(out, TimeoutError, repr(out))
+
+    def test_one_unreachable_address_times_out_as_a_timeout_error_not_a_url_error(self):
+        # per-step timeout 0.9 s < deadline 1.5 s: the connect times out on its own, before the watchdog fires
+        out, wall = self.transport(self.https(443, self.HOST), timeout=0.9, deadline=1.5, addrs=[self.blackhole('127.0.0.2')])
+        self.assertIsInstance(out, TimeoutError, repr(out))
+        self.assertLessEqual(wall, 1.5 + 0.6)
+
+    def test_a_value_error_with_no_deadline_passed_is_not_hidden(self):
+        import http.client
+        port = self.serve([(self.OK + b'Content-Length: 18\r\n\r\n{"candidates": []}', 0)])
+
+        def broken(self_, *a, **k):
+            raise ValueError('something else')
+        with mock.patch.object(http.client.HTTPResponse, 'read', broken):
+            out, _ = self.transport(self.http(port), timeout=5, deadline=5)
+        self.assertIsInstance(out, ValueError)
+        self.assertNotIsInstance(out, TimeoutError)
+
+    def test_the_timer_is_cancelled_when_the_call_ends(self):
+        out, _ = self.transport(self.http(self.serve([(self.OK + b'Content-Length: 18\r\n\r\n{"candidates": []}', 0)])),
+                                timeout=5, deadline=5)
+        self.assertEqual(out, {'candidates': []})
+        time.sleep(0.3)
+        self.assertEqual([t for t in threading.enumerate() if isinstance(t, threading.Timer)], [])
 
 
 class OwnerCostReport(unittest.TestCase):

@@ -210,7 +210,10 @@ def actual_cost(usage: dict, search_queries: int, quote: dict) -> Decimal | None
 _WILDCARD_DNS = ('nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me', 'traefik.me', 'localhost.direct', 'vcap.me',
                  'lacolhost.com', 'local.gd', 'localho.st', 'fuf.me', 'rbndr.us')
 # Reserved or special-use names (RFC 6761, 6762, 7686, 8375): never a public site.
-_SPECIAL_USE = ('internal', 'local', 'lan', 'home.arpa', 'localhost', 'test', 'invalid', 'example', 'onion')
+_SPECIAL_USE = ('internal', 'local', 'lan', 'home.arpa', 'localhost', 'test', 'invalid', 'example', 'onion',
+                'corp', 'home', 'intranet', 'private', 'alt', 'localdomain')       # the last six: de facto internal names
+_V6_EMBEDDING = tuple(ipaddress.ip_network(n) for n in ('::/96', '::ffff:0:0/96', '::ffff:0:0:0/96'))
+_NAT64 = ipaddress.ip_network('64:ff9b::/96')
 _NUMERIC_LABEL = re.compile(r'0x[0-9a-f]*|[0-9]+')
 
 
@@ -254,8 +257,11 @@ def _public_host(host: str) -> bool:
             ip = ipaddress.ip_address(bare.split('%', 1)[0])
         except ValueError:
             return False                                # not parseable as IPv6: refused, not guessed
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-            ip = ip.ipv4_mapped
+        if isinstance(ip, ipaddress.IPv6Address):
+            if any(ip in net for net in _V6_EMBEDDING):  # IPv4-compatible, IPv4-mapped, SIIT: an IPv4 address in disguise
+                return False
+            if ip in _NAT64:                            # 64:ff9b::/96: the embedded IPv4 address decides
+                ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
     elif _NUMERIC_LABEL.fullmatch(bare.rsplit('.', 1)[-1]):   # the last label of a real name is never a number
         ip = _inet_aton_value(bare)
         if ip is None:
@@ -270,6 +276,15 @@ def _domain(value: str) -> str | None:
     if value.startswith('www.'):
         value = value[4:]
     return value if re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', value) else None
+
+
+def _search_ran(meta: dict, usage: dict) -> bool:
+    """True when the answer shows that a Google search ran although it names no query: sources, supports, a search
+    entry point, a groundingChunks value that is not a list, or tool-use tokens (the search results fed to the model).
+    Only an answer with none of these is a call that searched nothing and owes no search fee."""
+    chunks = meta.get('groundingChunks')
+    return bool(meta.get('searchEntryPoint') or meta.get('groundingSupports') or chunks
+                or (chunks is not None and not isinstance(chunks, list)) or usage.get('toolUsePromptTokenCount'))
 
 
 def parse_grounded(payload: dict) -> dict:
@@ -314,8 +329,8 @@ def parse_grounded(payload: dict) -> dict:
     queries = meta.get('webSearchQueries')
     if queries is not None and not isinstance(queries, list):
         raise ValueError('malformed webSearchQueries: the search fee cannot be counted')
-    if not queries and meta.get('groundingChunks'):
-        count = None                # sources without the queries that found them: the fee is unknown, never $0
+    if not queries and _search_ran(meta, payload.get('usageMetadata') or {}):
+        count = None                # evidence of a search without the queries that ran it: the fee is unknown, never $0
     else:
         count = len(queries or [])
     return {'urls': urls[:URLS_PER_TIER], 'cut': max(0, len(urls) - URLS_PER_TIER), 'dropped_ungrounded': dropped,
@@ -324,45 +339,98 @@ def parse_grounded(payload: dict) -> dict:
 
 
 class _Watchdog:
-    """One bound over every phase of a request (connect, TLS, status line, headers, body, chunk sizes, trailers).
-    urllib's timeout restarts on every byte, and http.client reads chunk-size lines and trailers in loops of its own, so
-    a server that sends a byte before each timeout is never cut by a per-read timeout. After the connection exists a
-    timer shuts its socket down at the deadline: every blocked or looping read then ends, and the caller reports
-    TimeoutError. DNS resolution (getaddrinfo) takes no timeout and is the one phase this does not bound."""
+    """One bound over every phase of a request (DNS-ordered connects, TLS, status line, headers, body, chunk sizes,
+    trailers). urllib's timeout restarts on every byte, and http.client reads chunk-size lines and trailers in readline
+    loops of its own, so a server that sends a byte before each timeout is never cut by a per-read timeout. From the
+    first socket on, a timer shuts down the socket currently in use at the deadline: every blocked or looping read then
+    ends, and the caller reports TimeoutError. The connect and TLS steps that a shutdown cannot interrupt (a SYN that
+    is dropped) are bounded by their own timeout, recomputed from the time left before each address and each step
+    (_connect_within, _watched). The one phase not bounded: DNS resolution itself (getaddrinfo takes no timeout), and the
+    proxy CONNECT handshake, which is bounded by the shutdown only."""
 
     def __init__(self, deadline: float):
         self.deadline = deadline
         self.fired = threading.Event()
         self.timer = None
+        self.sock = None
+        self.lock = threading.Lock()
 
     def remaining(self) -> float:
         return self.deadline - time.monotonic()
 
-    def arm(self, sock) -> None:
-        def fire():
-            self.fired.set()
-            try:
-                sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass                                    # already closed: the read it was blocking has ended anyway
-        self.timer = threading.Timer(max(0.0, self.remaining()), fire)
-        self.timer.daemon = True
-        self.timer.start()
+    def watch(self, sock) -> None:
+        """The socket the timer will shut down: the latest one handed over. The timer starts with the first."""
+        with self.lock:
+            self.sock = sock
+            if self.timer is None:
+                def fire():
+                    self.fired.set()
+                    with self.lock:
+                        current = self.sock
+                    try:
+                        current.shutdown(socket.SHUT_RDWR)
+                    except (OSError, ValueError):
+                        pass                            # already closed: the read it was blocking has ended anyway
+                self.timer = threading.Timer(max(0.0, self.remaining()), fire)
+                self.timer.daemon = True
+                self.timer.start()
 
     def cancel(self) -> None:
         if self.timer is not None:
             self.timer.cancel()
 
 
+def _step_timeout(dog: _Watchdog, per_step: float) -> float:
+    left = dog.remaining()
+    if left <= 0:
+        raise TimeoutError('Gemini call exceeded the total deadline')
+    return min(per_step, left)
+
+
+def _connect_within(host, port, per_step, source_address, dog: _Watchdog):
+    """socket.create_connection, but the timeout of each address is recomputed from the time left: create_connection
+    gives every address the full timeout, so N unreachable addresses took N x the timeout."""
+    last = None
+    for af, kind, proto, _canon, addr in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
+        sock = socket.socket(af, kind, proto)
+        try:
+            dog.watch(sock)
+            sock.settimeout(_step_timeout(dog, per_step))
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(addr)
+            return sock
+        except TimeoutError as exc:
+            sock.close()
+            if dog.remaining() <= 0:
+                raise
+            last = exc
+        except OSError as exc:
+            sock.close()
+            last = exc
+    raise last or OSError(f'no address for {host}')
+
+
 def _watched(base, dog: _Watchdog):
+    import http.client
+    https = issubclass(base, http.client.HTTPSConnection)
+
     class Watched(base):
         def connect(self):
-            left = dog.remaining()
-            if left <= 0:
-                raise TimeoutError('Gemini call exceeded the total deadline before it connected')
-            self.timeout = min(self.timeout or TIMEOUT_SECONDS, left)       # connect, and the TLS handshake
-            super().connect()
-            dog.arm(self.sock)
+            per_step = self.timeout or TIMEOUT_SECONDS
+            self.sock = _connect_within(self.host, self.port, per_step, self.source_address, dog)
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            if self._tunnel_host:
+                self._tunnel()
+            if https:
+                plain = self.sock
+                tls = self._context.wrap_socket(plain, server_hostname=self._tunnel_host or self.host,
+                                                do_handshake_on_connect=False)
+                self.sock = tls
+                dog.watch(tls)
+                tls.settimeout(_step_timeout(dog, per_step))
+                tls.do_handshake()
+            self.sock.settimeout(per_step)               # the reads that follow; the watchdog bounds their sum
     return Watched
 
 
@@ -371,6 +439,7 @@ def http_transport(model: str, body: dict, api_key: str) -> dict:
     The whole call, from connect to the last byte, is bounded by TOTAL_DEADLINE_SECONDS (_Watchdog); past it, TimeoutError."""
     import http.client
     from urllib import request
+    from urllib.error import URLError
     from ..model_discovery import NoRedirect
     req = request.Request(GENERATE_URL.format(model=model), data=json.dumps(body).encode('utf-8'), method='POST',
                           headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key,
@@ -394,7 +463,12 @@ def http_transport(model: str, body: dict, api_key: str) -> dict:
                     break
                 chunks.append(chunk)
                 size += len(chunk)
-    except (OSError, http.client.HTTPException) as exc:     # a socket shut down mid-read ends as OSError/IncompleteRead
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        # a socket shut down mid-read ends as OSError, IncompleteRead or (SSL) ValueError; urllib wraps a timeout of
+        # the connect or the handshake in URLError
+        reason = exc.reason if isinstance(exc, URLError) else exc
+        if isinstance(reason, TimeoutError) and not isinstance(exc, TimeoutError):
+            raise TimeoutError(f'Gemini call timed out: {reason}') from exc
         if dog.fired.is_set() and not isinstance(exc, TimeoutError):
             raise TimeoutError('Gemini response exceeded the total deadline') from exc
         raise
