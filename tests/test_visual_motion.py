@@ -153,7 +153,8 @@ class TheMotionOfARealSite(unittest.TestCase):
             self.assertEqual(check['status'], 'PASS', (name, check))
             self.assertEqual((check['animations'], check['running'], check['hidden'], check['parallax_moved']),
                              (0, 0, 0, False), name)
-            self.assertEqual(check['gsap_tweens'], 0, name)          # gsap is on the page; its timeline stays empty
+            if self.evidence(name)['counts']['reduced']['effects']['gsap']:      # gsap on the page: its timeline stays empty
+                self.assertEqual(check['gsap_tweens'], 0, name)
 
     def test_nothing_scrolls_sideways_while_the_page_moves(self):
         for name in ('production', 'parallax'):
