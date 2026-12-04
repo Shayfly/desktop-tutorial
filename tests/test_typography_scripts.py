@@ -258,7 +258,7 @@ class ThePage(unittest.TestCase):
             with self.subTest(pair=pair_id):
                 contract = demo_contract(T.contract_fonts(T.pair(pair_id)))
                 doc, _ = page(copy.deepcopy(D.CONTENT), contract)
-                links = re.findall(r'<link rel="stylesheet" href="([^"]+)"', doc)
+                links = re.findall(r'<link rel="stylesheet" href="((?!assets/)[^"]+)"', doc)     # not the site's own vendored style (assets/menu.css)
                 p = T.pair(pair_id)
                 expected = (f"https://fonts.googleapis.com/css2?family={p['body']['family'].replace(' ', '+')}:wght@400;700"
                             f"&family={p['display']['family'].replace(' ', '+')}:wght@"
