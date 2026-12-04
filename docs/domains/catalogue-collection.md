@@ -418,3 +418,42 @@ Image-to-text ratio: **estimate**. Mixed: reference 4 returned 13 images against
 8. The default of 24 items per page is an estimate.
 9. Stock sizes, collection sizes and other numbers mentioned in the reference notes are what the pages stated on the day.
 10. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero | must | What the collection is. |
+| 2 | Browse by category | must | A visitor looks for a kind of item. |
+| 3 | Item page | must | Images, facts, source. |
+| 4 | Search and filters | must | Large collections need them. |
+| 5 | About the collection | must | Who keeps it and why. |
+| 6 | Provenance and rights | must | Where each item comes from and who may reuse it. |
+| 7 | Contact or request access | premium | Researchers ask. |
+
+### Objects
+
+#### item
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Item title. |
+| category | text | yes | Group. |
+| description | longtext | no | Short text. |
+| year | text | no | Date or period. |
+| source | text | no | Where it came from. |
+| rights | text | no | Reuse terms. |
+| images | list | yes | Images. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What is in the collection, and how many items? | section:Browse by category | author |
+| 2 | How should items be grouped? | item.category | author |
+| 3 | Who may reuse the images? | item.rights | author |
+| 4 | Who keeps the collection? | section:About the collection | author |

@@ -403,3 +403,48 @@ Image-to-text ratio: **estimate**. Reference 2 has one code block per step and n
 7. Only the home pages of references 4 to 8 were fetched; reference 1 and 3 each had one article page fetched as well. Two other article fetches failed (section 9).
 8. The brief asked for references dated 2026-11-21. The fetches ran on 2026-11-22, and that is the date recorded.
 9. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Home with search | must | Readers come to find an answer. |
+| 2 | Getting started | must | First success. |
+| 3 | Guides by task | must | Task-based. |
+| 4 | Reference | must | Complete, exact. |
+| 5 | Changelog | premium | Trust. |
+| 6 | Support and community | premium | Where help is. |
+| 7 | Versions | premium | Docs differ by version. |
+
+### Objects
+
+#### doc_page
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Title. |
+| body | longtext | yes | Content. |
+| section | text | yes | Where in the tree. |
+| version | text | no | Which version. |
+
+#### release
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| version | text | yes | Number. |
+| date | date | yes | When. |
+| notes | longtext | yes | What changed. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What is the product? | section:Home with search | author |
+| 2 | Who reads the docs? | section:Getting started | author |
+| 3 | How is the content grouped? | doc_page.section | author |
+| 4 | Which versions are supported? | doc_page.version | author |
+| 5 | Where do users get help? | section:Support and community | author |
