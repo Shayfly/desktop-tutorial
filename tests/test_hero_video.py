@@ -113,6 +113,161 @@ class TheLimits(unittest.TestCase):
         self.assertRefused(OK[:at] + struct.pack('>I', len(OK)) + OK[at + 4:], 'unreadable')
 
 
+def _box_span(data: bytes, kind: bytes) -> tuple[int, int]:
+    """(start, end) of the first box of that type in a file made of a few levels of boxes (found by its name)."""
+    at = data.index(kind) - 4
+    return at, at + struct.unpack('>I', data[at:at + 4])[0]
+
+
+def with_box_body(data: bytes, kind: bytes, body: bytes) -> bytes:
+    """The file with the first box of that type holding `body` instead, its own size and the moov's size following it."""
+    a, b = _box_span(data, kind)
+    new = struct.pack('>I4s', 8 + len(body), kind) + body
+    out = data[:a] + new + data[b:]
+    m, _ = _box_span(out, b'moov')
+    return out[:m] + struct.pack('>I', struct.unpack('>I', out[m:m + 4])[0] + len(new) - (b - a)) + out[m + 4:]
+
+
+def poke(data: bytes, kind: bytes, offset: int, value: bytes) -> bytes:
+    """The file with `value` written at `offset` of the first box of that type's body."""
+    a, _ = _box_span(data, kind)
+    at = a + 8 + offset
+    return data[:at] + value + data[at + len(value):]
+
+
+class TheReader(unittest.TestCase):
+    """Review of PR #660 (probes p1, p2, p3): the limits are read from every place the file states them, and a damaged box is
+    VideoRefused('unreadable'), never another exception."""
+
+    def refused(self, data: bytes, code: str) -> HV.VideoRefused:
+        with self.assertRaises(HV.VideoRefused) as caught:
+            HV.check(data)
+        self.assertEqual(caught.exception.code, code)
+        return caught.exception
+
+    def test_a_movie_header_that_is_empty_unknown_or_shorter_than_its_fields_is_unreadable(self):
+        empty_at_eof = OK[:_box_span(OK, b'ftyp')[1]] + struct.pack('>I4s', 16, b'moov') + struct.pack('>I4s', 8, b'mvhd')
+        for name, data in {
+            'an empty mvhd that ends the file': empty_at_eof,
+            'version 7': poke(OK, b'mvhd', 0, b'\x07'),
+            'a version-0 body of 10 bytes': with_box_body(OK, b'mvhd', b'\x00' * 10),
+            'a version-1 body of 20 bytes': with_box_body(OK, b'mvhd', b'\x01' + b'\x00' * 19),
+        }.items():
+            with self.subTest(name):
+                self.refused(data, 'unreadable')
+        self.refused(poke(OK, b'mdhd', 0, b'\x07'), 'unreadable')       # the track's header is held to the same rule
+
+    def test_a_sample_description_with_no_entry_is_unreadable(self):
+        self.assertEqual(struct.unpack('>I', OK[OK.index(b'stsd') + 8:OK.index(b'stsd') + 12])[0], 1)
+        self.refused(poke(OK, b'stsd', 4, struct.pack('>I', 0)), 'unreadable')
+
+    def test_the_resolution_is_the_larger_of_the_track_header_and_the_coded_size(self):
+        entry = OK.index(b'stsd') + 4 + 8      # the first sample entry
+        self.assertEqual(struct.unpack('>HH', OK[entry + 32:entry + 36]), (1280, 720))
+        big = OK[:entry + 32] + struct.pack('>HH', 3840, 2160) + OK[entry + 36:]     # tkhd still says 1280x720
+        self.assertEqual(HV.probe(big)['width'], 3840)
+        self.assertIn('3840x2160 is over 720p', self.refused(big, 'too_big_resolution').reason)
+
+    def test_the_duration_is_the_larger_of_the_movie_header_and_the_video_tracks_own(self):
+        ts, du = struct.unpack('>II', OK[OK.index(b'mdhd') + 16:OK.index(b'mdhd') + 24])
+        long = poke(OK, b'mdhd', 16, struct.pack('>I', ts * 60))                    # mvhd still says 4 s
+        self.assertEqual(HV.probe(long)['seconds'], 60.0)
+        self.assertIn('60.0 s is over the limit of 10 s', self.refused(long, 'too_long').reason)
+        self.assertEqual(du / ts, 4.0)
+
+    def test_a_cut_short_box_is_never_a_stray_exception(self):
+        for end in range(12, len(OK), 97):                # the file cut at many points
+            with self.subTest(end=end):
+                try:
+                    HV.check(OK[:end])
+                except HV.VideoRefused:
+                    pass
+
+
+class TheFacts(unittest.TestCase):
+    """within() judges a page's own content (data): a wrong type is refused, never an AttributeError or a TypeError."""
+    GOOD = dict(HV.check(OK), src='assets/148ai-video-1.mp4')
+
+    def test_the_good_facts_pass_and_every_wrong_type_is_a_video_refused(self):
+        HV.within(self.GOOD)
+        bad = [('codec', 5), ('codec', None), ('codec', b'avc1'), ('bytes', '1'), ('bytes', True), ('seconds', '4'),
+               ('seconds', None), ('width', True), ('width', '1280'), ('height', [720]), ('sha256', 'x'), ('sha256', 7),
+               ('sha256', 'A' * 64), ('sha256', 'g' * 64), ('sha256', 'a' * 63)]
+        for key, value in bad:
+            with self.subTest(key=key, value=value):
+                with self.assertRaises(HV.VideoRefused) as caught:
+                    HV.within(dict(self.GOOD, **{key: value}))
+                self.assertEqual(caught.exception.code, 'bad_facts')
+                self.assertIsInstance(caught.exception, ValueError)
+        with self.assertRaises(HV.VideoRefused):
+            HV.within({k: v for k, v in self.GOOD.items() if k != 'sha256'})
+        with self.assertRaises(HV.VideoRefused):
+            HV.page_video(dict(self.GOOD, codec=5))
+        HV.within(dict(self.GOOD, width=1280.0, seconds=4))      # a float or an int is a number
+
+    def test_the_card_text_that_sits_between_the_two_ends_is_not_ok(self):
+        # grey #767676 keeps 4.5:1 against black and against white, yet over a mid-grey frame it is as dark as the frame
+        self.assertFalse(HV.card_ok('#767676', '#ffffff', 0.0))
+        self.assertTrue(HV.card_ok('#000000', '#ffffff', 1.0))
+
+
+class TheMediaStoreSource(unittest.TestCase):
+    def setUp(self):
+        from omni_prod.media_store import TenantMediaStore
+        from tests.test_media_store import Allow, real_store
+        self.TenantMediaStore, self.Allow = TenantMediaStore, Allow
+        self.s3, _ = real_store()
+
+    def test_a_file_over_2_mb_by_its_stated_size_is_refused_before_a_single_byte_is_read(self):
+        from omni_prod.media_store import MediaRef
+        calls = []
+
+        class Counting:
+            def read(self, ref):
+                calls.append('read')
+                return b''
+
+            def deliver(self, ref):
+                calls.append('deliver')
+                return b''
+        ref = MediaRef(key='tenants/usr_a/projects/prj_1/media/' + 'a' * 64 + '.mp4', sha256='a' * 64,
+                       size=HV.MAX_BYTES + 1, mime='video/mp4')
+        with self.assertRaises(HV.VideoRefused) as caught:
+            HV.from_media_store(Counting(), ref)
+        self.assertEqual(caught.exception.code, 'too_large')
+        self.assertEqual(calls, [])
+        with self.assertRaises(HV.VideoRefused):               # the exact limit is read (and then judged by its bytes)
+            HV.from_media_store(Counting(), MediaRef(key=ref.key, sha256=ref.sha256, size=HV.MAX_BYTES, mime='video/mp4'))
+        self.assertEqual(calls, ['deliver'])
+
+    def test_a_real_store_is_not_asked_for_a_30_mb_file(self):
+        alice = self.TenantMediaStore(self.s3, 'usr_alice', rights=self.Allow())
+        ref = alice.put('prj_1', OK + free_box(30_000_000), 'video/mp4')
+        read = []
+        original = alice.read
+        alice.read = lambda r: (read.append(r), original(r))[1]
+        with self.assertRaises(HV.VideoRefused) as caught:
+            HV.from_media_store(alice, ref)
+        self.assertEqual((caught.exception.code, read), ('too_large', []))
+
+    def test_a_file_with_no_rights_record_is_refused_and_a_store_without_a_gate_cannot_deliver(self):
+        from omni_prod.asset_rights import RightsMissing
+
+        class Deny:
+            def require(self, **_):
+                raise RightsMissing('no rights record')
+        carol = self.TenantMediaStore(self.s3, 'usr_carol', rights=Deny())
+        ref = carol.put('prj_1', OK, 'video/mp4')
+        self.assertEqual(carol.read(ref), OK)                  # the bytes are there: only the gate refuses
+        with self.assertRaises(RightsMissing):
+            HV.from_media_store(carol, ref)
+        bare = self.TenantMediaStore(self.s3, 'usr_carol', rights=None)
+        with self.assertRaises(RuntimeError):
+            HV.from_media_store(bare, ref)
+        allowed = self.TenantMediaStore(self.s3, 'usr_carol', rights=self.Allow())
+        self.assertEqual(HV.from_media_store(allowed, ref)[1]['sha256'], ref.sha256)
+
+
 class TheCarriedFile(unittest.TestCase):
     def test_the_video_is_a_file_of_the_site_at_its_own_path_with_its_exact_bytes(self):
         carried, video = HV.carry(OK)
@@ -201,11 +356,11 @@ class ThePage(unittest.TestCase):
         self.assertIn('aria-label="השהיית סרטון הרקע"', b)
         self.assertIn('data-play="הפעלת סרטון הרקע"', b)
         self.assertIn(' hidden>', b)
-        self.assertEqual(HV.LABELS['latin']['pause'], 'Pause the background video')
-        bg, button = HV.markup(self.c['hero']['video'], self.c['hero']['image'], 'arabic', L.ea)
+        self.assertEqual(HV.LABELS['en']['pause'], 'Pause the background video')
+        bg, button = HV.markup(self.c['hero']['video'], self.c['hero']['image'], 'ar', L.ea)
         self.assertIn('aria-label="إيقاف فيديو الخلفية مؤقتًا"', button)
         with self.assertRaises(ValueError):
-            HV.markup(self.c['hero']['video'], self.c['hero']['image'], 'cyrillic', L.ea)
+            HV.markup(self.c['hero']['video'], self.c['hero']['image'], 'ru', L.ea)
 
     def test_the_button_sits_at_the_inline_end_so_a_right_to_left_page_has_it_on_the_left(self):
         css = (ROOT / 'omni_prod' / 'section_library' / 'library.css').read_text(encoding='utf-8')

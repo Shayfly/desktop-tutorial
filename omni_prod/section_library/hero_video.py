@@ -7,11 +7,14 @@ A site's hero can play a short, silent, looping video behind its headline. What 
            short side <= 720 px). A file over a limit, of another type or that cannot be read is refused with a
            VideoRefused that names the limit and the measured value (`code`, `reason`, `reason_he`); it is never dropped
            silently and never trimmed or re-encoded here.
+  Facts    the limits are read from every place a file states them: the duration from the movie header and from the video
+           track's own header (the larger counts), the size from the track header and from the sample entry's coded size
+           (the larger counts). A file whose headers disagree is judged by the worst of them.
   Source   the bytes come from the site's own files: `carry` makes the repository entry assets/148ai-video-1.mp4 (the
            envelope of repository_assets, the same carriage as the photos), and the page names that path. A page whose
            video is anything else -- an address with a scheme or a host, a path outside assets/ -- raises: a video is never
-           hot-linked. `from_media_store` reads a customer's file from the tenant media store (media_store.py: their own
-           account prefix, digest checked) and checks it the same way.
+           hot-linked. `from_media_store` reads a customer's file from the tenant media store through its rights gate
+           (media_store.deliver: a file with no rights record is refused) and checks it the same way.
   Loading  the page never names the file in a `src`: the <source> carries it in data-src, and the page's script (SCRIPT)
            sets it only on a screen at least 768 px wide, without Save-Data and without prefers-reduced-motion. In every
            other case nothing is fetched and the poster (the hero picture) is what the visitor sees. Without JavaScript too.
@@ -41,13 +44,14 @@ MAX_BOXES = 4096                # every walk of the file's boxes has a bound
 SCRIM_TEXTS = ('--color-text', '--color-muted', '--color-primary')   # every text colour the hero's card holds
 SCRIM_MIN_RATIO = 4.5
 LOCAL_SRC = re.compile(r'assets/148ai-video-[0-9]{1,3}\.mp4')
+SHA256 = re.compile(r'[0-9a-f]{64}')
 META_KEYS = ('src', 'sha256', 'bytes', 'seconds', 'width', 'height', 'codec')
 
-# the button's accessible name, per script of the page (typography.DECLARED); a script without labels raises
+# the button's accessible name, per language of the page (a language code); a language without labels raises
 LABELS = {
-    'hebrew': {'pause': 'השהיית סרטון הרקע', 'play': 'הפעלת סרטון הרקע'},
-    'arabic': {'pause': 'إيقاف فيديو الخلفية مؤقتًا', 'play': 'تشغيل فيديو الخلفية'},
-    'latin': {'pause': 'Pause the background video', 'play': 'Play the background video'},
+    'he': {'pause': 'השהיית סרטון הרקע', 'play': 'הפעלת סרטון הרקע'},
+    'ar': {'pause': 'إيقاف فيديو الخلفية مؤقتًا', 'play': 'تشغيل فيديو الخلفية'},
+    'en': {'pause': 'Pause the background video', 'play': 'Play the background video'},
 }
 
 
@@ -106,16 +110,33 @@ def probe(data: bytes) -> dict:
     mvhd = _child(data, *moov, b'mvhd')
     if mvhd is None:
         _refuse('unreadable', 'the MP4 has no mvhd box', 'לא הצלחנו לקרוא את קובץ הווידאו.')
-    s = mvhd[0]
     try:
-        if data[s] == 1:
-            timescale, duration = struct.unpack('>IQ', data[s + 20:s + 32])
-        else:
-            timescale, duration = struct.unpack('>II', data[s + 12:s + 20])
-    except struct.error:
-        _refuse('unreadable', 'the mvhd box is cut short', 'לא הצלחנו לקרוא את קובץ הווידאו.')
+        return _facts(data, moov, mvhd)
+    except (struct.error, IndexError):      # any box cut short is an unreadable file, never another exception
+        _refuse('unreadable', 'a box of the video track is cut short', 'לא הצלחנו לקרוא את קובץ הווידאו.')
+
+
+def _time(data: bytes, box: tuple, name: str) -> float:
+    """Seconds of an mvhd or mdhd box (the same layout): version 0 or 1 only, the body as long as the fields it reads."""
+    s, e = box
+    if e <= s or data[s] not in (0, 1):
+        _refuse('unreadable', f'the {name} box has the version {data[s] if e > s else None}, not 0 or 1',
+                'לא הצלחנו לקרוא את קובץ הווידאו.')
+    need = 32 if data[s] == 1 else 20
+    if e - s < need:
+        _refuse('unreadable', f'the {name} box is {e - s} bytes, its fields need {need}',
+                'לא הצלחנו לקרוא את קובץ הווידאו.')
+    if data[s] == 1:
+        timescale, duration = struct.unpack('>IQ', data[s + 20:s + 32])
+    else:
+        timescale, duration = struct.unpack('>II', data[s + 12:s + 20])
     if not timescale:
-        _refuse('unreadable', 'the MP4 has a timescale of 0', 'לא הצלחנו לקרוא את קובץ הווידאו.')
+        _refuse('unreadable', f'the {name} box has a timescale of 0', 'לא הצלחנו לקרוא את קובץ הווידאו.')
+    return duration / timescale
+
+
+def _facts(data: bytes, moov: tuple, mvhd: tuple) -> dict:
+    movie = _time(data, mvhd, 'mvhd')
     for kind, ts, te in _boxes(data, *moov):
         if kind != b'trak':
             continue
@@ -124,15 +145,21 @@ def probe(data: bytes) -> dict:
         if not hdlr or data[hdlr[0] + 8:hdlr[0] + 12] != b'vide':
             continue
         tkhd = _child(data, ts, te, b'tkhd')
+        mdhd = _child(data, *mdia, b'mdhd')
         minf = _child(data, *mdia, b'minf')
         stbl = minf and _child(data, *minf, b'stbl')
         stsd = stbl and _child(data, *stbl, b'stsd')
-        if not tkhd or not stsd or tkhd[1] - tkhd[0] < 84 or stsd[1] - stsd[0] < 16:
-            _refuse('unreadable', 'the video track is missing its header or sample description',
+        if not tkhd or not mdhd or not stsd or tkhd[1] - tkhd[0] < 84 or stsd[1] - stsd[0] < 8 + 36:
+            _refuse('unreadable', 'the video track is missing its headers or sample description',
                     'לא הצלחנו לקרוא את קובץ הווידאו.')
+        if struct.unpack('>I', data[stsd[0] + 4:stsd[0] + 8])[0] < 1:
+            _refuse('unreadable', 'the sample description has no entry', 'לא הצלחנו לקרוא את קובץ הווידאו.')
+        track = _time(data, mdhd, 'mdhd')
         width, height = (v >> 16 for v in struct.unpack('>II', data[tkhd[1] - 8:tkhd[1]]))
-        codec = data[stsd[0] + 12:stsd[0] + 16]
-        return {'seconds': round(duration / timescale, 3), 'width': width, 'height': height,
+        entry = stsd[0] + 8                  # the first sample entry: size, type, 6 + 2 + 16 bytes, then width and height
+        coded_w, coded_h = struct.unpack('>HH', data[entry + 32:entry + 36])
+        codec = data[entry + 4:entry + 8]
+        return {'seconds': round(max(movie, track), 3), 'width': max(width, coded_w), 'height': max(height, coded_h),
                 'codec': codec.decode('latin-1')}
     _refuse('no_video_track', 'the MP4 has no video track', 'בקובץ אין רצועת וידאו.')
 
@@ -151,8 +178,23 @@ def check(data: bytes) -> dict:
 
 
 def within(meta: dict) -> None:
-    """The limits on a video's facts (what `check` measured, or what a page's content says): VideoRefused when any is over."""
-    if meta['codec'].encode('latin-1') not in H264:
+    """The limits on a video's facts (what `check` measured, or what a page's content says): VideoRefused when any is over,
+    or when a fact is of the wrong type (a codec that is not text, a size that is not a number, a digest that is not
+    64 lowercase hex characters): content of a page is data, and a wrong type is refused, never a stray exception."""
+    if not isinstance(meta, dict):
+        _refuse('bad_facts', f'the video facts are {type(meta).__name__}, not a dict', 'פרטי הסרטון אינם תקינים.')
+    for key in ('codec', 'sha256', 'bytes', 'seconds', 'width', 'height'):
+        if key not in meta:
+            _refuse('bad_facts', f'the video facts have no {key!r}', 'פרטי הסרטון אינם תקינים.')
+    if not isinstance(meta['codec'], str):
+        _refuse('bad_facts', f'the codec is {type(meta["codec"]).__name__}, not text', 'פרטי הסרטון אינם תקינים.')
+    for key in ('bytes', 'seconds', 'width', 'height'):
+        v = meta[key]
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            _refuse('bad_facts', f'{key} is {v!r} ({type(v).__name__}), not a number', 'פרטי הסרטון אינם תקינים.')
+    if not isinstance(meta['sha256'], str) or not SHA256.fullmatch(meta['sha256']):
+        _refuse('bad_facts', f'sha256 {meta["sha256"]!r} is not 64 lowercase hex characters', 'פרטי הסרטון אינם תקינים.')
+    if meta['codec'].encode('latin-1', 'replace') not in H264:
         _refuse('not_h264', f'the video is {meta["codec"]!r}, not H.264 (avc1)',
                 'הסרטון אינו בקידוד H.264. אפשר לייצא אותו מחדש כ-MP4 (H.264).')
     if meta['bytes'] > MAX_BYTES:
@@ -177,12 +219,19 @@ def carry(data: bytes, index: int = 1):
 
 
 def from_media_store(store, ref, index: int = 1):
-    """A customer's video from the tenant media store (media_store.TenantMediaStore.read: this account's own file, its
-    digest and size checked), carried as `carry` does. The store's own refusals (MediaNotFound) pass through."""
+    """A customer's video from the tenant media store, carried as `carry` does. It is read through `deliver`, the store's
+    rights gate (media_store.TenantMediaStore.deliver: this account's own file, its digest and size checked, and only with
+    a rights record that allows it): a file with no rights record is refused, never read. The size the reference states
+    is checked first, so a file over the limit costs no read. The store's own refusals (MediaNotFound, RightsError) pass
+    through."""
     if getattr(ref, 'mime', None) != MIME:
         _refuse('not_mp4', f'the stored file is {getattr(ref, "mime", None)!r}, not {MIME}',
                 'הקובץ אינו סרטון MP4. אפשר להעלות סרטון MP4 (H.264).')
-    return carry(store.read(ref), index)
+    size = getattr(ref, 'size', None)
+    if isinstance(size, int) and not isinstance(size, bool) and size > MAX_BYTES:
+        _refuse('too_large', f'{size:,} bytes is over the limit of {MAX_BYTES:,} bytes (2 MB)',
+                f'הסרטון שוקל {size / 1_000_000:.1f} MB; המגבלה היא 2 MB. אפשר לקצר אותו או להקטין את האיכות.')
+    return carry(store.deliver(ref), index)
 
 
 def page_video(video: dict) -> dict:
@@ -250,8 +299,9 @@ SCRIPT = ('<script>(function(){var v=document.querySelector("video[data-hero-vid
           'p?b.getAttribute("data-play"):b.getAttribute("data-pause"));};b.hidden=false;'
           'b.addEventListener("click",function(){if(v.paused){set(false);var r=v.play();if(r&&r.catch)r.catch('
           'function(){set(true);});}else{v.pause();set(true);}});var r=v.play();if(r&&r.catch)r.catch(function(){'
-          'set(true);});window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change",function(e){'
-          'if(e.matches){v.pause();set(true);}});})();</script>')
+          'set(true);});var q=window.matchMedia("(prefers-reduced-motion: reduce)"),f=function(e){'
+          'if(e.matches){v.pause();set(true);}};if(q.addEventListener)q.addEventListener("change",f);else if(q.addListener)'
+          'q.addListener(f);})();</script>')
 
 _PAUSE = ('<svg class="i-pause" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" '
           'focusable="false"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>')
@@ -259,12 +309,12 @@ _PLAY = ('<svg class="i-play" width="24" height="24" viewBox="0 0 24 24" fill="c
          'focusable="false"><path d="M7 4v16l13-8z"/></svg>')
 
 
-def markup(video: dict, poster: dict, script: str, esc) -> tuple[str, str]:
+def markup(video: dict, poster: dict, lang: str, esc) -> tuple[str, str]:
     """(the background: the poster picture and the video over it, the button) of a checked video. `esc` escapes an
-    attribute value. A page script without labels raises."""
-    if script not in LABELS:
-        raise ValueError(f'the video button has no words for script {script!r}; it has {sorted(LABELS)}')
-    words = LABELS[script]
+    attribute value. A page language without labels raises."""
+    if lang not in LABELS:
+        raise ValueError(f'the video button has no words for language {lang!r}; it has {sorted(LABELS)}')
+    words = LABELS[lang]
     size = ''.join(f' {k}="{int(poster[k])}"' for k in ('width', 'height') if poster.get(k))
     bg = (f'<video class="hero-video" data-hero-video muted playsinline loop autoplay preload="metadata" '
           f'poster="{esc(poster["src"])}" aria-hidden="true" tabindex="-1"{size}>'

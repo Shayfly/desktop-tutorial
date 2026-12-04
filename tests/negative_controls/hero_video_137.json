@@ -190,7 +190,9 @@
     "test_a_video_over_720p_is_refused_with_its_size",
     "test_a_file_over_a_limit_is_never_carried",
     "test_the_customers_file_comes_from_their_own_media_store",
-    "test_a_hot_linked_or_unchecked_video_raises"
+    "test_a_hot_linked_or_unchecked_video_raises",
+    "test_the_duration_is_the_larger_of_the_movie_header_and_the_video_tracks_own",
+    "test_the_resolution_is_the_larger_of_the_track_header_and_the_coded_size"
    ]
   },
   {
@@ -208,6 +210,237 @@
    ],
    "expect_failed": [
     "test_an_envelope_that_says_mp4_over_other_bytes_or_sits_under_another_name_is_refused"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "review B1: an mvhd or mdhd of a version other than 0 or 1 is read as version 0",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if e <= s or data[s] not in (0, 1):",
+     "new": "    if e <= s:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_movie_header_that_is_empty_unknown_or_shorter_than_its_fields_is_unreadable"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "review B1: the mvhd body length is not checked against the fields it reads (the next box is read as its fields)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if e - s < need:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_movie_header_that_is_empty_unknown_or_shorter_than_its_fields_is_unreadable"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "review B1: an empty mvhd at the end of the file escapes as an IndexError (neither the guard nor the catch is there)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if e <= s or data[s] not in (0, 1):",
+     "new": "    if data[s] not in (0, 1):"
+    },
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    except (struct.error, IndexError):",
+     "new": "    except struct.error:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_movie_header_that_is_empty_unknown_or_shorter_than_its_fields_is_unreadable"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "review B1: a sample description with no entry is read as if it had one",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if struct.unpack('>I', data[stsd[0] + 4:stsd[0] + 8])[0] < 1:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_sample_description_with_no_entry_is_unreadable"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "review S1: the 720p limit reads the track header only, not the coded size of the sample entry",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "'width': max(width, coded_w), 'height': max(height, coded_h)",
+     "new": "'width': width, 'height': height"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_resolution_is_the_larger_of_the_track_header_and_the_coded_size"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "review S1: the duration limit reads the movie header only, not the video track's own",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "round(max(movie, track), 3)",
+     "new": "round(movie, 3)"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_duration_is_the_larger_of_the_movie_header_and_the_video_tracks_own"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "review S2: a customer file over 2 MB by its stated size is read before it is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if isinstance(size, int) and not isinstance(size, bool) and size > MAX_BYTES:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_file_over_2_mb_by_its_stated_size_is_refused_before_a_single_byte_is_read",
+    "test_a_real_store_is_not_asked_for_a_30_mb_file"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "review S3: the customer's file is read without the rights gate (read, not deliver)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    return carry(store.deliver(ref), index)",
+     "new": "    return carry(store.read(ref), index)"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_file_over_2_mb_by_its_stated_size_is_refused_before_a_single_byte_is_read",
+    "test_a_file_over_2_mb_by_its_stated_size_is_refused_before_a_single_byte_is_read",
+    "test_a_file_with_no_rights_record_is_refused_and_a_store_without_a_gate_cannot_deliver"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "review S4: a codec that is not text passes within() (an AttributeError instead of a refusal)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if not isinstance(meta['codec'], str):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_good_facts_pass_and_every_wrong_type_is_a_video_refused"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "review S4: a size, length or byte count that is a string, a bool or a list passes within()",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if isinstance(v, bool) or not isinstance(v, (int, float)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_good_facts_pass_and_every_wrong_type_is_a_video_refused"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "review S4: a sha256 that is not 64 lowercase hex characters passes within()",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if not isinstance(meta['sha256'], str) or not SHA256.fullmatch(meta['sha256']):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_good_facts_pass_and_every_wrong_type_is_a_video_refused"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the H.264 check is removed: an MPEG-4 part 2 file is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if meta['codec'].encode('latin-1', 'replace') not in H264:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_hot_linked_or_unchecked_video_raises",
+    "test_a_hot_linked_or_unchecked_video_raises",
+    "test_a_video_that_is_not_h264_is_refused"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the card check drops its same-side rule: a text colour between the two ends passes",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    same_side = (ends[0] - t) * (ends[1] - t) > 0",
+     "new": "    same_side = True"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_card_text_that_sits_between_the_two_ends_is_not_ok"
    ]
   }
  ]
