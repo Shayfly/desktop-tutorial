@@ -887,6 +887,17 @@ body.signed-out .topbar .brand b{background:none;color:var(--v-yellow);padding:0
 .shotRow input[type=file]{min-height:44px;max-width:100%}
 .shotRow .shotWidth{margin:0}
 
+/* profile (2026-11-29): the once-only name prompt and the settings form; 44px controls like the rest of the shell */
+.profilePrompt{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.6rem}
+.profilePrompt label{flex:1 1 14rem;margin:0}
+.profilePrompt input,.profileForm input,.profileForm select,.profilePrompt button,.profileForm button{min-height:44px}
+.profileForm{display:grid;gap:.5rem;margin-block-end:.75rem}
+.profileForm h4{margin:0;font-size:.95rem}
+.profileForm label{margin:0}
+/* the sign-up form gained a field (2026-11-29): on a phone the sticky top bar (up to 124px) must not sit over a field the page was
+   scrolled to, so the signed-out top bar scrolls away with the page */
+@media (max-width:560px){ body.signed-out .topbar{position:static} }
+
 /* the welcome on sign-in (the owner, 2026-11-29): the greeting by name and the link to a build still running */
 .welcomeChat .welcomeHi{margin:0 0 4px;font-size:1.125rem;font-weight:600;color:var(--v-ink,var(--ink))}
 .welcomeChat .welcomeBuild{margin:10px 0}
@@ -1013,3 +1024,7 @@ main:focus{outline:none}
 @media(max-width:559px){.logoGrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:359px){.photoGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:no-preference){.pickOpt{transition:box-shadow .12s,border-color .12s}}
+/* the profile form moved into the menu's settings (merge with the menu v2, 2026-12-04): the rail is dark in both themes */
+.sidebar .profileForm h4{color:#fff}
+.sidebar .profileForm input,.sidebar .profileForm select{width:100%;background:var(--v-rail-input);color:#fff;border:1px solid var(--v-rail-input-line);padding-inline:10px}
+.sidebar .profileForm .msg{color:#fff;margin:0}

@@ -228,6 +228,13 @@ class TheMenuHasAnOrderAndSettings(unittest.TestCase):
 
     def test_no_profile_or_billing_link_is_invented(self):
         side = HTML[HTML.index('<aside class="sidebar"'):HTML.index('</aside>')]
+        # 2026-12-04 (#605, migration 054): the profile form in the settings is real, not an invented link: it saves through
+        # PUT /api/v28/me/profile and holds no link. Only that form is set aside; any other profile/billing word still fails.
+        start = side.index('<form class="profileForm" id="profileForm"')
+        form = side[start:side.index('</form>', start) + len('</form>')]
+        self.assertNotIn('<a ', form)
+        self.assertIn("api('/api/v28/me/profile', { method: 'PUT'", APP)
+        side = side.replace(form, '')
         for word in ('profile', 'billing', 'checkout', 'pricing'):
             self.assertNotIn(word, side.lower())
 
