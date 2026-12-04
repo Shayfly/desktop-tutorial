@@ -7,9 +7,13 @@ A site's hero can play a short, silent, looping video behind its headline. What 
            short side <= 720 px). A file over a limit, of another type or that cannot be read is refused with a
            VideoRefused that names the limit and the measured value (`code`, `reason`, `reason_he`); it is never dropped
            silently and never trimmed or re-encoded here.
-  Facts    the limits are read from every place a file states them: the duration from the movie header and from the video
-           track's own header (the larger counts), the size from the track header and from the sample entry's coded size
-           (the larger counts). A file whose headers disagree is judged by the worst of them.
+  Facts    the limits are read from every place a file states them, over EVERY video track (a track is video by its
+           sample entry, not by its handler), and the worst counts: the duration from the movie header, each track's
+           header, its sample table (stts) and its edit list (elst); the size from the track header, the sample entry's
+           coded size, every SPS (in the avcC and in the samples) cropped, and every SPS as coded before cropping. A file
+           whose places disagree on the size is refused; so is one of two boxes of a kind in one place, a sample
+           description of other than one entry, a fragmented MP4 and avc3 (parameter sets in the samples). The samples
+           themselves are walked (stsz, stsc, stco/co64) for SPS NAL units, bounded by MAX_SAMPLES and by the file.
   Source   the bytes come from the site's own files: `carry` makes the repository entry assets/148ai-video-1.mp4 (the
            envelope of repository_assets, the same carriage as the photos), and the page names that path. A page whose
            video is anything else -- an address with a scheme or a host, a path outside assets/ -- raises: a video is never
@@ -40,7 +44,9 @@ MAX_LONG_SIDE = 1280            # 720p: 1280 x 720, either way up
 MAX_SHORT_SIDE = 720
 MIN_WIDTH_PX = 768              # below this width the visitor sees the poster only
 MIME = 'video/mp4'
-H264 = (b'avc1', b'avc3')
+H264 = (b'avc1',)               # avc3 (parameter sets in the samples) is not carried: the SPS must be the one in avcC
+NON_VIDEO = (b'mp4a', b'mebx', b'tx3g', b'Opus', b'ac-3', b'ec-3', b'alac', b'samr', b'text', b'sbtl', b'c608', b'c708')
+MAX_SAMPLES = 200_000           # the sample table is walked for its parameter sets: bounded by count and by the file
 MAX_BOXES = 4096                # every walk of the file's boxes has a bound
 SCRIM_TEXTS = ('--color-text', '--color-muted', '--color-primary')   # every text colour the hero's card holds
 SCRIM_MIN_RATIO = 4.5
@@ -91,15 +97,21 @@ def _boxes(data: bytes, start: int, end: int):
 
 
 def _child(data: bytes, start: int, end: int, kind: bytes):
+    """The one box of that type between start and end, or None. A second one raises: players disagree on which of two
+    copies counts (the first, the last), so a file with two is not judged by either."""
+    found = None
     for k, s, e in _boxes(data, start, end):
         if k == kind:
-            return s, e
-    return None
+            if found is not None:
+                _refuse('unreadable', f'the MP4 has two {kind.decode("latin-1")} boxes in one place', _UNREADABLE_HE)
+            found = (s, e)
+    return found
 
 
 def probe(data: bytes) -> dict:
-    """{'seconds', 'width', 'height', 'codec'} of an MP4 file, read from its own boxes (no external program). The first
-    video track counts. Raises VideoRefused when the file is not an MP4 or has no readable video track."""
+    """{'seconds', 'width', 'height', 'codec'} of an MP4 file, read from its own boxes (no external program): the worst of
+    every place every video track states them (see _facts). Raises VideoRefused when the file is not an MP4, has no readable
+    video track, or states itself in a way that cannot be trusted."""
     if not isinstance(data, (bytes, bytearray)) or not data:
         _refuse('empty', 'the file has no bytes', 'הקובץ ריק.')
     data = bytes(data)
@@ -174,7 +186,7 @@ class _Bits:
 
 
 def _sps_size(nal: bytes) -> tuple:
-    """(width, height) in pixels, cropping applied, of one H.264 sequence parameter set NAL unit (ISO/IEC 14496-10 7.3.2.1.1)."""
+    """((width, height) in pixels, cropping applied; (width, height) before cropping) of one H.264 sequence parameter set NAL unit (ISO/IEC 14496-10 7.3.2.1.1)."""
     if len(nal) < 5 or nal[0] & 0x1f != 7:
         _refuse('unreadable', 'the avcC sequence parameter set is not an SPS NAL unit', _UNREADABLE_HE)
     r = _Bits(nal[1:].replace(b'\x00\x00\x03', b'\x00\x00'))
@@ -220,11 +232,12 @@ def _sps_size(nal: bytes) -> tuple:
     height = (2 - frame_mbs_only) * map_h * 16 - unit_y * (top + bottom)
     if width <= 0 or height <= 0:
         _refuse('unreadable', f'the SPS says a size of {width}x{height}', _UNREADABLE_HE)
-    return width, height
+    return (width, height), (mbs_w * 16, (2 - frame_mbs_only) * map_h * 16)
 
 
-def _avc_sizes(data: bytes, entry: int) -> list:
-    """The (width, height) of every SPS in the avcC box of the sample entry at `entry`; none or an unreadable one raises."""
+def _avc_config(data: bytes, entry: int) -> tuple:
+    """(the SPS sizes of the avcC box of the sample entry at `entry`, as _sps_size reads them; the length-field size of the
+    NAL units in the samples). No avcC, or none or an unreadable SPS, raises."""
     end = entry + struct.unpack('>I', data[entry:entry + 4])[0]
     if end > len(data) or end < entry + 86:
         _refuse('unreadable', 'the sample entry is shorter than a video sample entry', _UNREADABLE_HE)
@@ -243,68 +256,165 @@ def _avc_sizes(data: bytes, entry: int) -> list:
         at += 2 + n
     if not sizes:
         _refuse('unreadable', 'the avcC box holds no SPS', _UNREADABLE_HE)
-    return sizes
+    return sizes, (data[s + 4] & 3) + 1
+
+
+def _table(data: bytes, box: tuple, name: str, width: int, head: int = 8) -> bytes:
+    """The rows of a sample-table box (`head` bytes of version, flags and counts, then rows of `width` bytes): the count
+    the box states must fit in the box."""
+    if box[1] - box[0] < head:
+        _refuse('unreadable', f'the {name} box is cut short', _UNREADABLE_HE)
+    n = struct.unpack('>I', data[box[0] + head - 4:box[0] + head])[0]
+    if n > (box[1] - box[0] - head) // width or n > MAX_SAMPLES:
+        _refuse('unreadable', f'the {name} box says {n} entries and holds fewer (or more than {MAX_SAMPLES})', _UNREADABLE_HE)
+    return data[box[0] + head:box[0] + head + n * width]
 
 
 def _samples_seconds(data: bytes, stbl: tuple, timescale: float) -> float:
     """The video track's length from its own sample table: the sum of count * delta of the stts box, in the track's timescale."""
     stts = _child(data, *stbl, b'stts')
-    if stts is None or stts[1] - stts[0] < 8:
+    if stts is None:
         _refuse('unreadable', 'the video track has no stts (time-to-sample) box', _UNREADABLE_HE)
-    n = struct.unpack('>I', data[stts[0] + 4:stts[0] + 8])[0]
-    if n > (stts[1] - stts[0] - 8) // 8:
-        _refuse('unreadable', f'the stts box says {n} entries and holds fewer', _UNREADABLE_HE)
-    total = sum(c * d for c, d in struct.iter_unpack('>II', data[stts[0] + 8:stts[0] + 8 + 8 * n]))
-    return total / timescale
+    return sum(c * d for c, d in struct.iter_unpack('>II', _table(data, stts, 'stts', 8))) / timescale
+
+
+def _edit_seconds(data: bytes, trak: tuple, movie_scale: int) -> float:
+    """The presentation length the track's edit list states: the sum of every segment_duration (movie timescale), the empty
+    edits (media_time -1) included. No edit list: 0."""
+    edts = _child(data, *trak, b'edts')
+    elst = edts and _child(data, *edts, b'elst')
+    if not elst:
+        return 0.0
+    version = data[elst[0]] if elst[1] > elst[0] else None
+    if version not in (0, 1):
+        _refuse('unreadable', f'the elst box has the version {version}, not 0 or 1', _UNREADABLE_HE)
+    width = 20 if version else 12
+    rows = _table(data, elst, 'elst', width, 8)
+    fmt = '>QqHH' if version else '>IiHH'
+    return sum(row[0] for row in struct.iter_unpack(fmt, rows)) / movie_scale
+
+
+def _sample_sps(data: bytes, stbl: tuple, length_size: int) -> list:
+    """The _sps_size of every SPS NAL unit (type 7) found in the samples themselves, read from where the sample table says
+    each sample is (stsz sizes, stsc chunking, stco or co64 offsets). A sample that does not lie in the file, or whose NAL
+    units do not fill it, is unreadable. Bounded: MAX_SAMPLES samples, and no more NAL units than the file has bytes."""
+    stsz, stsc = _child(data, *stbl, b'stsz'), _child(data, *stbl, b'stsc')
+    stco, co64 = _child(data, *stbl, b'stco'), _child(data, *stbl, b'co64')
+    if stsz is None or stsc is None or (stco is None) == (co64 is None):
+        _refuse('unreadable', 'the video track has no usable sample table (stsz, stsc and one of stco, co64)', _UNREADABLE_HE)
+    if stsz[1] - stsz[0] < 12:
+        _refuse('unreadable', 'the stsz box is cut short', _UNREADABLE_HE)
+    fixed, count = struct.unpack('>II', data[stsz[0] + 4:stsz[0] + 12])
+    if count > MAX_SAMPLES:
+        _refuse('unreadable', f'{count} samples is more than the {MAX_SAMPLES} read', _UNREADABLE_HE)
+    if fixed:
+        sizes = [fixed] * count
+    else:
+        if count > (stsz[1] - stsz[0] - 12) // 4:
+            _refuse('unreadable', 'the stsz box says more samples than it holds', _UNREADABLE_HE)
+        sizes = list(struct.unpack(f'>{count}I', data[stsz[0] + 12:stsz[0] + 12 + 4 * count]))
+    runs = list(struct.iter_unpack('>III', _table(data, stsc, 'stsc', 12)))
+    offsets = [o for (o,) in struct.iter_unpack('>I', _table(data, stco, 'stco', 4))] if stco else \
+        [o for (o,) in struct.iter_unpack('>Q', _table(data, co64, 'co64', 8))]
+    found, nals, sample = [], 0, 0
+    for run, (first, per, desc) in enumerate(runs):
+        last = runs[run + 1][0] - 1 if run + 1 < len(runs) else len(offsets)
+        if desc != 1 or first < 1 or per < 1 or last < first - 1:
+            _refuse('unreadable', 'the stsc box points at a sample description other than the first', _UNREADABLE_HE)
+        for chunk in range(first, last + 1):
+            at = offsets[chunk - 1] if chunk <= len(offsets) else None
+            if at is None:
+                _refuse('unreadable', 'the stsc box names a chunk the file does not have', _UNREADABLE_HE)
+            for _ in range(per):
+                if sample >= count:
+                    break
+                size, end = sizes[sample], at + sizes[sample]
+                if end > len(data):
+                    _refuse('unreadable', f'sample {sample + 1} runs past the end of the file', _UNREADABLE_HE)
+                pos = at
+                while pos < end:
+                    nals += 1
+                    if nals > len(data) or pos + length_size > end:
+                        _refuse('unreadable', 'the NAL units of a sample do not fill it', _UNREADABLE_HE)
+                    n = int.from_bytes(data[pos:pos + length_size], 'big')
+                    pos += length_size
+                    if n < 1 or pos + n > end:
+                        _refuse('unreadable', 'the NAL units of a sample do not fill it', _UNREADABLE_HE)
+                    if data[pos] & 0x1f == 7:
+                        found.append(_sps_size(data[pos:pos + n]))
+                    pos += n
+                at, sample = end, sample + 1
+    if sample != count:
+        _refuse('unreadable', f'the chunks hold {sample} samples and the stsz box says {count}', _UNREADABLE_HE)
+    return found
 
 
 def _facts(data: bytes, moov: tuple, mvhd: tuple) -> dict:
     """Every video track counts, and each states its facts in several places; the worst of them is what is judged: the
-    longest of the movie header, each track's own header and each track's sample table (stts); the largest width and
-    height of the track header, the sample entry's coded size and the SPS in its avcC (cropping applied). A file whose
-    places disagree on the size, within the limits, is refused as `size_mismatch` (the track header may be the SPS size
-    turned a quarter turn)."""
+    longest of the movie header, each track's own header, each track's sample table (stts) and each track's edit list
+    (elst); the largest width and height of the track header, the sample entry's coded size and every SPS (in the avcC and in
+    the samples themselves), and every SPS's size as coded, before its cropping, is held to the same limit. A file whose places disagree on the size, within the limits, is refused
+    as `size_mismatch` (the track header may be the SPS size turned a quarter turn). A track is a video track by its
+    sample entry, not by its handler: it is left out only when its handler says it is not video AND every entry is a
+    known audio, text or metadata kind. A sample description of more than one entry is refused. Two boxes of one kind in
+    one place are refused. A fragmented MP4 is refused."""
     movie = _time(data, mvhd, 'mvhd')
+    movie_scale = struct.unpack('>I', data[mvhd[0] + (20 if data[mvhd[0]] == 1 else 12):][:4])[0]
     if _child(data, *moov, b'mvex') or any(k == b'moof' for k, _, _ in _boxes(data, 0, len(data))):
         _refuse('fragmented', 'the MP4 is fragmented (movie fragments): its length is not in its headers',
                 'הסרטון בנוי מקטעים (fragmented MP4). אפשר לייצא אותו מחדש כ-MP4 רגיל (faststart).')
-    seconds, widths, heights, codec, agree, tracks = movie, [], [], None, True, 0
+    seconds, widths, heights, rw, rh, codec, agree, tracks = movie, [], [], [], [], None, True, 0
     for kind, ts, te in _boxes(data, *moov):
         if kind != b'trak':
             continue
         mdia = _child(data, ts, te, b'mdia')
-        hdlr = mdia and _child(data, *mdia, b'hdlr')
-        if not hdlr or data[hdlr[0] + 8:hdlr[0] + 12] != b'vide':
-            continue
-        tkhd = _child(data, ts, te, b'tkhd')
-        mdhd = _child(data, *mdia, b'mdhd')
+        if not mdia:
+            _refuse('unreadable', 'a track has no mdia box', _UNREADABLE_HE)
+        hdlr = _child(data, *mdia, b'hdlr')
         minf = _child(data, *mdia, b'minf')
         stbl = minf and _child(data, *minf, b'stbl')
         stsd = stbl and _child(data, *stbl, b'stsd')
-        if not tkhd or not mdhd or not stsd or tkhd[1] - tkhd[0] < 84 or stsd[1] - stsd[0] < 8 + 36:
+        if not stsd or stsd[1] - stsd[0] < 8:
+            _refuse('unreadable', 'a track has no sample description', _UNREADABLE_HE)
+        entries = [k for k, _, _ in _boxes(data, stsd[0] + 8, stsd[1])]
+        if struct.unpack('>I', data[stsd[0] + 4:stsd[0] + 8])[0] != 1 or len(entries) != 1:
+            _refuse('unreadable', f'a sample description holds {len(entries)} entries ({struct.unpack(">I", data[stsd[0] + 4:stsd[0] + 8])[0]} '
+                    'stated), not exactly 1', _UNREADABLE_HE)
+        if hdlr and data[hdlr[0] + 8:hdlr[0] + 12] != b'vide' and entries[0] in NON_VIDEO:
+            continue
+        tkhd = _child(data, ts, te, b'tkhd')
+        mdhd = _child(data, *mdia, b'mdhd')
+        if not tkhd or not mdhd or tkhd[1] - tkhd[0] < 84 or stsd[1] - stsd[0] < 8 + 36:
             _refuse('unreadable', 'the video track is missing its headers or sample description', _UNREADABLE_HE)
-        if struct.unpack('>I', data[stsd[0] + 4:stsd[0] + 8])[0] < 1:
-            _refuse('unreadable', 'the sample description has no entry', _UNREADABLE_HE)
         tracks += 1
         track = _time(data, mdhd, 'mdhd')
         at = mdhd[0] + (20 if data[mdhd[0]] == 1 else 12)
         samples = _samples_seconds(data, stbl, struct.unpack('>I', data[at:at + 4])[0])   # _time found the scale non-zero
+        edits = _edit_seconds(data, (ts, te), movie_scale)
         width, height = (v >> 16 for v in struct.unpack('>II', data[tkhd[1] - 8:tkhd[1]]))
         entry = stsd[0] + 8                  # the first sample entry: size, type, 6 + 2 + 16 bytes, then width and height
         coded_w, coded_h = struct.unpack('>HH', data[entry + 32:entry + 36])
         name = data[entry + 4:entry + 8].decode('latin-1')
-        sizes = [(width, height), (coded_w, coded_h)]
+        sizes, raw = [(width, height), (coded_w, coded_h)], []
         if name.encode('latin-1') in H264:
-            sizes += _avc_sizes(data, entry)
-        seconds = max(seconds, track, samples)
+            config, length_size = _avc_config(data, entry)
+            found = config + _sample_sps(data, stbl, length_size)
+            sizes += [c for c, _ in found]
+            raw = [r for _, r in found]
+        seconds = max(seconds, track, samples, edits)
         widths += [w for w, _ in sizes]
         heights += [h for _, h in sizes]
-        spec = sizes[1:]                     # the coded size and the SPS must be the same picture; the track header may be turned
+        rw += [w for w, _ in raw]
+        rh += [h for _, h in raw]
+        spec = sizes[1:]                     # the coded size and every SPS must be the same picture; the track header may be turned
         agree = agree and len(set(spec)) == 1 and (width, height) in (spec[0], spec[0][::-1])
         codec = name if name.encode('latin-1') not in H264 or codec is None else codec   # a track that is not H.264 is named
     if not tracks:
         _refuse('no_video_track', 'the MP4 has no video track', 'בקובץ אין רצועת וידאו.')
     worst = (max(widths), max(heights))
+    if rw and _over_size(max(rw), max(rh)) and not _over_size(*worst):   # a small crop of a picture coded over the limit
+        _refuse('too_big_resolution', f'{max(rw)}x{max(rh)} as coded (before cropping) is over 720p ({MAX_LONG_SIDE}x{MAX_SHORT_SIDE})',
+                f'הסרטון מקודד ברזולוציה {max(rw)}x{max(rh)}; המגבלה היא 720p ({MAX_LONG_SIDE}x{MAX_SHORT_SIDE}).')
     if not agree and not _over_size(*worst):
         _refuse('size_mismatch', 'the video track states its size differently in its track header, its sample entry and its '
                 'SPS', 'הקובץ מצהיר על גדלים שונים לסרטון עצמו, ולכן אי אפשר לסמוך עליו.')
@@ -446,14 +556,15 @@ def scrim(tokens: dict) -> int:
 
 # ---- the page's script --------------------------------------------------------------------------------------------
 # The file is named in data-src only. It is set (and so fetched) only on a wide screen, without Save-Data and without
-# reduced motion; the button shows only when the video is there to control. A play() the browser refuses leaves the
+# reduced motion; the button shows only when the video is there to control, and is hidden again when the video or its source reports an
+# error (a file the browser cannot play leaves the poster and no button). A play() the browser refuses leaves the
 # button on "play". A later switch to reduced motion pauses it.
 SCRIPT = ('<script>(function(){var v=document.querySelector("video[data-hero-video]"),b=document.querySelector('
           '".hero-video-toggle");if(!v||!b)return;var m=function(q){return window.matchMedia(q).matches;},'
           'c=navigator.connection;if(!m("(min-width: ' + str(MIN_WIDTH_PX) + 'px)")||m("(prefers-reduced-motion: reduce)")'
           '||(c&&c.saveData))return;var s=v.querySelector("source[data-src]");s.src=s.getAttribute("data-src");'
           'v.muted=true;v.load();var set=function(p){b.classList.toggle("is-paused",p);b.setAttribute("aria-label",'
-          'p?b.getAttribute("data-play"):b.getAttribute("data-pause"));};b.hidden=false;'
+          'p?b.getAttribute("data-play"):b.getAttribute("data-pause"));};b.hidden=false;var h=function(){b.hidden=true;};v.addEventListener("error",h,true);s.addEventListener("error",h);'
           'b.addEventListener("click",function(){if(v.paused){set(false);var r=v.play();if(r&&r.catch)r.catch('
           'function(){set(true);});}else{v.pause();set(true);}});var r=v.play();if(r&&r.catch)r.catch(function(){'
           'set(true);});var q=window.matchMedia("(prefers-reduced-motion: reduce)"),f=function(e){'

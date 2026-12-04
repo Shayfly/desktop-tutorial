@@ -154,7 +154,9 @@ class TheReader(unittest.TestCase):
             'a version-1 body of 20 bytes': with_box_body(OK, b'mvhd', b'\x01' + b'\x00' * 19),
         }.items():
             with self.subTest(name):
-                self.refused(data, 'unreadable')
+                reason = self.refused(data, 'unreadable').reason
+                if name != 'an empty mvhd that ends the file':      # the others are refused FOR the mvhd, not for the chunk
+                    self.assertIn('mvhd', reason)                    # offsets that a resized moov leaves behind
         self.refused(poke(OK, b'mdhd', 0, b'\x07'), 'unreadable')       # the track's header is held to the same rule
 
     def test_a_sample_description_with_no_entry_is_unreadable(self):
@@ -564,6 +566,78 @@ class TheOneGateOfTheEnvelope(unittest.TestCase):
         for name in ('big.mp4', 'long.mp4', 'mpeg4.mp4', 'long30_lie5.mp4', 'big1080_lie360.mp4', 'two_tracks.mp4', 'frag.mp4'):
             with self.subTest(name), self.assertRaises(RA.AssetCarryError):
                 RA.decode('assets/148ai-video-1.mp4', self.envelope_of((FIX / name).read_bytes()))
+
+
+class TheThirdReading(unittest.TestCase):
+    """Review 3 of PR #660: Chromium played files the gate accepted as 5 s at 640x360 as 1920x1080 and 30 s. Crafted files
+    (tests/fixtures/hero_video, ffmpeg 6.1.1 colour sources, boxes rewritten by hand; each is a small file whose headers and
+    first track say 640x360 and 5 s):
+      a1_hdlr_meta      a second track, 1080p and 30 s, whose handler says 'meta' (it still has an avc1 sample entry)
+      a2_no_hdlr        the same track with no hdlr box at all
+      b_two_stsd        one track, a sample description of two entries (the second 1080p), the chunks use the second
+      c_inband_sps      avcC says 640x360; every keyframe carries a 1920x1080 SPS in the samples
+      c2_inband_differs the in-band SPS is 1280x720 (within the limits) and differs from the avcC one
+      c3_avc3           an avc3 entry (parameter sets in the samples)
+      e_crop_from_1080  an SPS coded 1920x1088 and cropped to 1280x720
+      f_elst_x6         an edit list that plays the 5 s of media six times
+      d2_dup_stts       two stts boxes in one track (the first says 5 s, the second 30 s)
+      g_two_moov        two moov boxes (a 640x360 one and a 1080p 30 s one)
+      audio_first       a real audio track before the video track: it must still pass"""
+
+    def refused(self, name: str, code: str) -> HV.VideoRefused:
+        with self.assertRaises(HV.VideoRefused) as caught:
+            HV.check((FIX / name).read_bytes())
+        self.assertEqual(caught.exception.code, code, caught.exception)
+        return caught.exception
+
+    def test_a_track_is_video_by_its_sample_entry_not_by_its_handler(self):
+        for name in ('a1_hdlr_meta.mp4', 'a2_no_hdlr.mp4'):
+            with self.subTest(name):
+                self.assertIn('30.0 s is over the limit of 10 s', self.refused(name, 'too_long').reason)
+                with self.assertRaises(RA.AssetCarryError):
+                    RA.decode('assets/148ai-video-1.mp4', TheOneGateOfTheEnvelope().envelope_of((FIX / name).read_bytes()))
+
+    def test_a_real_audio_track_is_not_a_video_track(self):
+        self.assertEqual(HV.check((FIX / 'audio_first.mp4').read_bytes())['width'], 320)
+
+    def test_a_sample_description_of_two_entries_is_refused(self):
+        self.assertIn('2 entries', self.refused('b_two_stsd.mp4', 'unreadable').reason)
+
+    def test_a_parameter_set_in_the_samples_is_read_and_held_to_the_limits(self):
+        self.assertIn('1920x1080 is over 720p', self.refused('c_inband_sps.mp4', 'too_big_resolution').reason)
+
+    def test_an_in_band_parameter_set_that_differs_from_the_avcc_one_is_refused_within_the_limits_too(self):
+        self.refused('c2_inband_differs.mp4', 'size_mismatch')
+
+    def test_avc3_is_not_carried(self):
+        self.refused('c3_avc3.mp4', 'not_h264')
+
+    def test_the_size_as_coded_before_cropping_is_held_to_the_limit(self):
+        self.assertIn('1920x1088 as coded (before cropping) is over 720p', self.refused('e_crop_from_1080.mp4', 'too_big_resolution').reason)
+        self.assertEqual(HV.check(OK)['height'], 720)              # a real 720p, and the cropped fixtures above, still pass
+
+    def test_the_edit_list_is_part_of_the_length(self):
+        self.assertIn('30.0 s is over the limit of 10 s', self.refused('f_elst_x6.mp4', 'too_long').reason)
+
+    def test_two_boxes_of_one_kind_in_one_place_are_refused_not_judged_by_the_first(self):
+        self.assertIn('two stts boxes', self.refused('d2_dup_stts.mp4', 'unreadable').reason)
+        self.assertIn('two moov boxes', self.refused('g_two_moov.mp4', 'unreadable').reason)
+
+    def test_a_sample_table_that_does_not_match_the_file_is_unreadable_never_a_stray_exception(self):
+        first = OK.index(b'stco') - 4
+        for end in range(first, len(OK), 61):                    # the file cut inside and after the sample tables
+            with self.subTest(end=end):
+                try:
+                    HV.check(OK[:end])
+                except HV.VideoRefused:
+                    pass
+        bad_offset = poke(OK, b'stco', 8, struct.pack('>I', len(OK) - 4))         # the first chunk starts at the file's end
+        self.assertEqual(self.refused_data(bad_offset).code, 'unreadable')
+
+    def refused_data(self, data: bytes) -> HV.VideoRefused:
+        with self.assertRaises(HV.VideoRefused) as caught:
+            HV.check(data)
+        return caught.exception
 
 
 class TheBrowserHalfRunsInCI(unittest.TestCase):
