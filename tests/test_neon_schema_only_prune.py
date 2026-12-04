@@ -15,18 +15,22 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'tools'))
 import neon_preview_branches as N  # noqa: E402
 
-NOW = dt.datetime.now(dt.timezone.utc)
-OLD = (NOW - dt.timedelta(days=3)).strftime('%Y-%m-%dT%H:%M:%SZ')
-FRESH = (NOW - dt.timedelta(minutes=20)).strftime('%Y-%m-%dT%H:%M:%SZ')
+def ago(**kw):
+    """Read at the moment of the test, not at import: the full suite runs for an hour after the collection."""
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(**kw)).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
-def br(name, created=OLD, **kw):
+UNSET = object()
+
+
+def br(name, created=UNSET, **kw):
+    created = ago(days=3) if created is UNSET else created
     return {'id': 'br-' + name.replace('/', '-'), 'name': name, 'created_at': created, 'init_source': 'parent-data', **kw}
 
 
 def base():
-    return [br('main', default=True, primary=True), br('preview/fix/open-pr'), br('preview/fix/fresh', FRESH),
-            br('preview/fix/fresh-open', FRESH), br('preview/fix/closed-old'),
+    return [br('main', default=True, primary=True), br('preview/fix/open-pr'), br('preview/fix/fresh', ago(minutes=20)),
+            br('preview/fix/fresh-open', ago(minutes=20)), br('preview/fix/closed-old'),
             br('preview/fix/protected', protected=True), br('preview/fix/clean', init_source='schema-only')]
 
 
@@ -152,11 +156,11 @@ class UnknownAge(unittest.TestCase):
                 self.assertEqual(rc, 1)
 
     def test_an_unknown_age_branch_is_kept_even_with_a_zero_minimum_age(self):
-        d, r, k = N.schema_only_plan([br('preview/x', created='nonsense')], set(), min_age_hours=0, now=NOW)
+        d, r, k = N.schema_only_plan([br('preview/x', created='nonsense')], set(), min_age_hours=0, now=dt.datetime.now(dt.timezone.utc))
         self.assertEqual((d, r, [why for _, why in k]), ([], [], ['age unknown']))
 
     def test_a_protected_branch_with_an_unreadable_date_is_protected(self):
-        _, _, k = N.schema_only_plan([br('preview/p', created='nonsense', protected=True)], set(), min_age_hours=1, now=NOW)
+        _, _, k = N.schema_only_plan([br('preview/p', created='nonsense', protected=True)], set(), min_age_hours=1, now=dt.datetime.now(dt.timezone.utc))
         self.assertEqual([why for _, why in k], ['protected'])
 
 
