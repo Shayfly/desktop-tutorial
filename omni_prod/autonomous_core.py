@@ -488,13 +488,14 @@ class AutonomousProductEngine:
         chances = int(getattr(self, 'no_progress_retries', 0) or 0) if loop is None else int(loop['chances'])
         progress_note = notes.get('progress')
         test_refusals = int(notes.get('test_refusals') or 0)      # bld_c64120ec: one more round after a refused test edit
+        plan_refusals = int(notes.get('plan_refusals') or 0)      # one more round after a refused plan-only edit
 
         def loop_state() -> dict:
             """Everything the repair loop decides the next round with (S4.2: a checkpoint carries it, JSON only)."""
             return {'version': LOOP_STATE_VERSION, 'rounds': rounds, 'max_repair_rounds': self.max_repair_rounds,
                     'report': report_to_dict(report), 'seen': sorted(seen), 'stop_reason': stop_reason,
                     'notes': {'discarded': discarded_note, 'plan': plan_note, 'progress': progress_note,
-                              'test': test_note, 'test_refusals': test_refusals},
+                              'test': test_note, 'test_refusals': test_refusals, 'plan_refusals': plan_refusals},
                     'floor': floor, 'test_edits': edit_ledger_to_dict(self.test_edits), 'chances': chances,
                     'trace': [dict(t) for t in self.trace],
                     'taxonomy': [[i, [failure_to_dict(f) for f in fs]] for i, fs in self._taxonomy_rounds],
@@ -644,6 +645,7 @@ class AutonomousProductEngine:
                                          'allowed (an expected value, or the literals of a for-loop tuple).'),
                              'evidence': ''}
                 continue
+            proposed = candidate      # what the repair proposed (after the test guard), before the plan guard
             # Before the fingerprint: a repair that only cut the plan is then "unchanged", not a new state to verify.
             candidate, plan_lost = plan_floor.enforce(candidate, floor, repo)
             self.trace.append({
@@ -653,6 +655,21 @@ class AutonomousProductEngine:
                                  if failures else '',
                 'changed': sorted(p for p in set(candidate) | set(repo) if candidate.get(p) != repo.get(p))[:12],
             })
+            if plan_lost and candidate == repo and proposed != repo:
+                # 9 production builds 2026-11-08..17 ("missing required behavior kinds: data_delete" on a content
+                # site): the repair's only change was to the acceptance plan, the guard put all of it back, and the
+                # loop stopped as no_progress_repository_unchanged -- the repairer was never told its plan edit was
+                # refused, and the trace said "changed: []". That is "the guard refused", not "the model changed
+                # nothing": one more round, told which plan edit was refused and why; a second refusal stops, by name.
+                self.trace[-1]['plan_restored'] = plan_lost
+                self.trace[-1]['plan_edit_refused'] = sorted(p for p in set(proposed) | set(repo)
+                                                             if proposed.get(p) != repo.get(p))[:12]
+                if plan_refusals >= 1 or rounds >= self.max_repair_rounds:
+                    stop_reason = 'plan_edit_refused'
+                    break
+                plan_refusals += 1
+                plan_note = plan_floor.refused_note(plan_lost)
+                continue
             fingerprint = self._fingerprint(candidate)
             if fingerprint in seen:
                 # `repo` and `report` stay paired: the rejected candidate is not adopted.
