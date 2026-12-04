@@ -114,7 +114,7 @@
    "mutations": [
     {
      "file": "omni_prod/domain_registry.py",
-     "old": "            if slug not in only:\n                raise DomainError(f'category {category} points at profile {slug}, which has no file in {pdir}')\n",
+     "old": "            if slug not in only:\n                raise DomainError(f'category {category} points at profile {slug}, which is missing from {pdir}')\n",
      "new": ""
     }
    ],

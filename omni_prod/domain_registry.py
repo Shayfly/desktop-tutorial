@@ -371,7 +371,7 @@ def build(docs: Path | None = None, profiles: Path | None = None) -> dict:
             if slug is None:
                 raise DomainError(f'category {category} has neither a domain file nor a profile-only file')
             if slug not in only:
-                raise DomainError(f'category {category} points at profile {slug}, which has no file in {pdir}')
+                raise DomainError(f'category {category} points at profile {slug}, which is missing from {pdir}')
         reachable[category] = slug
     for slug in only:
         if slug not in reachable.values() and slug not in PROFILE_WITHOUT_CATEGORY:
@@ -416,7 +416,7 @@ def profile_for(category: str | None) -> dict | None:
         return None
     data = load()
     if category not in data['category_profiles']:
-        raise DomainError(f'unknown category {category!r}')
+        raise DomainError(f'unknown category {category!r}: it has no site profile')
     return profile_by_slug(data['category_profiles'][category])
 
 
