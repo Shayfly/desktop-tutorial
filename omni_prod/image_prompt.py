@@ -27,7 +27,8 @@ _NON_LATIN = re.compile(r'[֐-׿؀-ۿ]')
 
 SYSTEM = ('You write prompts for an image generation model. Translate the description below into ONE line of plain '
           'English that describes the image to draw: its subject, then its style and colours. Keep every concrete '
-          'detail; add nothing the description does not say. Output only that line: no quotes, no labels, no '
+          'detail; add nothing the description does not say. Never write a Hebrew or Arabic letter: the picture has no '
+          'text, so a name or a title that is not English is left out. Output only that line: no quotes, no labels, no '
           'explanations.')
 
 
@@ -45,6 +46,20 @@ def source_text(constraints) -> str:
     if colours:
         parts.append(f'Colours: {colours}')
     return '. '.join(p for p in parts if p)
+
+
+_QUOTED_NON_LATIN = re.compile(r'''["'“”‘’«»(][^"'“”‘’«»()]*[֐-׿؀-ۿ][^"'“”‘’«»()]*["'“”‘’«»)]''')
+
+
+def without_foreign_text(text: str) -> str:
+    """The translation with every quoted or bracketed span that holds a Hebrew or Arabic letter (a game's title, a shop's
+    name the model kept as written), and any such word left over, taken out. Production 2026-12-02/03 (bld_c4c42fae,
+    bld_528a4096): the subject said 'with the name "מגיני הכוכבים" at the top', the translation kept the name, and the whole
+    build died with 'the translation is not English'. The picture carries no text (NEGATIVE), so a name that is not
+    English has no place in the prompt; what is left is still checked by validate_english."""
+    kept = _QUOTED_NON_LATIN.sub(' ', text or '')
+    kept = re.sub(r'\S*[֐-׿؀-ۿ]\S*', ' ', kept)
+    return ' '.join(kept.split())
 
 
 def validate_english(text: str) -> str:
@@ -78,7 +93,8 @@ def english_for(constraints, *, translate, store, key) -> str:
     if saved is not None:
         return validate_english(saved)
     source = source_text(constraints)
-    english = validate_english(source if not _NON_LATIN.search(source) else translate(source))
+    translated = source if not _NON_LATIN.search(source) else translate(source)
+    english = validate_english(without_foreign_text(translated) if _NON_LATIN.search(translated or '') else translated)
     if store is not None:
         try:
             store.put_bytes(key, english.encode('utf-8'))

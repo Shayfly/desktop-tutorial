@@ -1,0 +1,26 @@
+{
+ "pr": "build-failures-2026-12-image-prompt",
+ "sha256": [
+  "tests/test_image_prompt_foreign_name.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "Do not take a kept Hebrew name out of the translation: the build stops with 'the translation is not English' again.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "validate_english(without_foreign_text(translated) if _NON_LATIN.search(translated or '') else translated)",
+     "new": "validate_english(translated)"
+    }
+   ],
+   "targets": [
+    "tests/test_image_prompt_foreign_name.py"
+   ],
+   "expect_failed": [
+    "test_the_production_translation_no_longer_stops_the_build",
+    "test_a_bare_foreign_word_is_taken_out_too"
+   ]
+  }
+ ]
+}
