@@ -399,14 +399,15 @@ def _invented_contact(repository: dict, context: dict) -> list[StaticFinding]:
     """skill.copy_quality truth gate (CEO 2026-11-09, Michael 2026-11-10): the served page is compared with the fact
     canon of the approved request, not with a guess. A phone/WhatsApp number (E.164) or a street address (normalised)
     on the page that is not in the canon is invented. Testimonials need a canon source or an "לדוגמה" label."""
-    from .fact_canon import addr_matches, page_phones
+    from .fact_canon import addr_matches, page_dummy_phones, page_phones, page_shows_handle, sample_handles
     canon = _canon(context)
     phones, streets = canon.values('phone'), canon.values('address')
     out = []
     for path, text in _pages(repository, context).items():
         page = _visible_and_links(text)
         shown, odd = page_phones(page)
-        bad_phones = sorted(shown - phones)
+        # a template's sample number (054-0000000) is skipped by page_phones as DUMMY; shown on a page it is invented
+        bad_phones = sorted(shown - phones) + page_dummy_phones(page)
         bad_streets = sorted({m.group(0).strip() for m in _STREET.finditer(page)
                               if not any(addr_matches(m.group(0), s) or _street_core(m.group(0), s) for s in streets)})
         if odd:
@@ -458,6 +459,16 @@ def _invented_contact(repository: dict, context: dict) -> list[StaticFinding]:
                                      'show only the phone/WhatsApp number and address the request gives '
                                      f'(canon {canon.hash}); leave a contact line or button out when it has no real value',
                                      anchor=_anchor(what)))
+        # review 2 of #647 (S-4): a handle the customer left as a template slot ("[@kala.jaffa]") is the template's sample,
+        # not their account; a page that shows or links it points visitors at a stranger's profile
+        samples = [h for h in sample_handles(context.get('request', '') or '') if page_shows_handle(text, h)]
+        if samples:
+            out.append(StaticFinding('skill.copy_quality', 'blocking', path,
+                                     'a social handle the customer left as a template sample is shown or linked: '
+                                     + ', '.join('@' + h for h in samples[:3]),
+                                     'show no link or handle for a value the customer gave only in square brackets; '
+                                     'leave the social link out until they send their own',
+                                     anchor=_anchor(' '.join(samples))))
         head = _TESTIMONIAL_HEAD.search(text)
         if head:
             # 2026-11-10 gate regression: the cafe's request GAVE its three reviews ("..." – דנה); they are canon facts.

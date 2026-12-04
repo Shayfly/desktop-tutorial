@@ -300,7 +300,9 @@ def _span_in_slot(text: str, span: str) -> bool:
 
 def slot_needs(text: str) -> dict[str, str]:
     """{fact: the slot as written} for every fact the customer left as a template slot: a phone (a phone-like value in
-    brackets, or a sample number such as 050-0000000 anywhere) and an address (a street address in brackets)."""
+    brackets, or a sample number such as 050-0000000 anywhere), opening hours (hours in brackets) and an address (a
+    street address in brackets)."""
+    from .opening_hours import spans as hour_spans
     clean = decode_entities(text or '')
     out: dict[str, str] = {}
     for m in _SLOT.finditer(clean):
@@ -309,16 +311,36 @@ def slot_needs(text: str) -> dict[str, str]:
             out['phone'] = m.group(0)
         if 'address' not in out and _STREET.search(inner):
             out['address'] = m.group(0)
+        if 'hours' not in out and (hour_spans(inner) or _HOURS.search(inner)):
+            out['hours'] = m.group(0)
     if 'phone' not in out:
         dummy = next((m.group(0) for m in _PHONE.finditer(clean) if parse_phone(m.group(0)).reason == 'DUMMY'), None)
         if dummy:
             out['phone'] = dummy
-    return {k: out[k] for k in ('phone', 'address') if k in out}
+    return {k: out[k] for k in ('phone', 'hours', 'address') if k in out}
 
 
 def handle_slots(text: str) -> list[str]:
     """The social handles the customer left as template slots ("[@kala.jaffa]"), each once, in order."""
     return list(dict.fromkeys(' '.join(m.group(0).split()) for m in _HANDLE_SLOT.finditer(decode_entities(text or ''))))
+
+
+def sample_handles(text: str) -> list[str]:
+    """The handles (without "@") the customer gave ONLY as a template slot ("[@kala.jaffa]"): the same handle written once
+    outside brackets is theirs and is not listed."""
+    clean = decode_entities(text or '')
+    out = []
+    for slot in handle_slots(clean):
+        name = re.sub(r'[\[\]@\s]', '', slot)
+        own = re.compile(r'@' + re.escape(name) + r'(?![\w.\-]*\w)', re.I)
+        if name and name not in out and not _outside_slots(clean, own):
+            out.append(name)
+    return out
+
+
+def page_shows_handle(page_html: str, name: str) -> bool:
+    """True when the page shows or links the handle (text "@name", a profile URL, a bare name in a href)."""
+    return bool(re.search(r'(?<![\w.\-])' + re.escape(name) + r'(?![\w\-]|\.\w)', decode_entities(page_html or ''), re.I))
 
 
 def fact_spans(text: str) -> list[str]:
@@ -370,12 +392,14 @@ def build_canon(request_text: str, *, source: str = 'brief') -> Canon:
         if any(f.key == 'address' and same_place(f.source_ref, m.group(0)) for f in canon.facts):
             continue                     # the same place spelled again (see same_place): the first spelling stands
         add('address', norm_address(m.group(0)), m.group(0))
-    for m in _HOURS.finditer(text):
+    for m in _outside_slots(text, _HOURS):           # hours in square brackets are the template's sample (slot_needs)
         add('hours', re.sub(r'\s+', ' ', m.group(0)).strip(), m.group(0))
     # #335 (Michael 2026-11-13): hours per DAY, including a day the customer said is closed ("שבת סגור"), so the
     # truth gate can compare a page's hours with the customer's -- the raw 'hours' spans above never could.
     from .opening_hours import encode, parse, spans
     for span in spans(text):
+        if _span_in_slot(text, span):
+            continue
         for value in sorted(encode(parse(span))):
             add('hours_day', value, span)
     for m in _NAME.finditer(text):
@@ -467,6 +491,15 @@ def page_phones(page_text: str) -> tuple[set[str], list[str]]:
     return ok, odd
 
 
+def page_dummy_phones(page_text: str) -> list[str]:
+    """Spans of the page that are a template's sample number ("054-0000000", "tel:+972500000000"): parse_phone calls
+    them DUMMY, so page_phones skips them, and a page that shows one must still be blocked as an invented contact (the
+    customer's canon never holds a DUMMY number: build_canon records only parsed ones, and slot_needs asks for the real
+    value)."""
+    return list(dict.fromkeys(m.group(0).strip() for m in _PHONE.finditer(page_text or '')
+                              if parse_phone(m.group(0)).reason == 'DUMMY'))
+
+
 def validate_canon(canon: Canon, request_text: str) -> list[dict]:
     """Michael's validator, first version: every brief fact must still be in the request; phones must parse."""
     issues = []
@@ -554,6 +587,8 @@ _NEEDED_TEXT = {
                      'ואז {omit} (לא נמציא).',
            'slot': 'במקום {fact} כתבתם {slot}, וזו דוגמה מתבנית ולא הערך שלכם. מה {fact}? אפשר לכתוב בהודעה, או לאשר '
                    'בנייה בלעדיו — ואז {omit} (לא נמציא).',
+           'slot_real': 'את {fact} כתבתם בסוגריים מרובעים: {slot}. ערך בסוגריים לא נרשם אצלנו כעובדה. אם זה {fact} שלכם, '
+                        'כתבו אותו שוב בלי סוגריים; אפשר גם לאשר בנייה בלעדיו — ואז {omit} (לא נמציא).',
            'handles': 'נשארו בבקשה דוגמאות מתבנית: {slots}. כתבו לנו בהודעה את הערך שלכם; בלעדיו הקישור לא יופיע באתר.',
            'waived': 'אישרתם לבנות בלי {fact}: {omit}.',
            'what': {'phone': 'כפתור חיוג או וואטסאפ', 'hours': 'אזור שעות פתיחה', 'address': 'כתובת באתר'},
@@ -563,6 +598,9 @@ _NEEDED_TEXT = {
                      'building without it -- then {omit} (we never invent it).',
            'slot': 'For {fact} you wrote {slot}, a template\'s sample and not your own value. What is it? Send it in a '
                    'message, or approve building without it -- then {omit} (we never invent it).',
+           'slot_real': 'You wrote {fact} in square brackets: {slot}. A value in brackets is not recorded as a fact. If it is '
+                        'yours, send it again without the brackets; or approve building without it -- then {omit} (we '
+                        'never invent it).',
            'handles': 'Template samples are still in the request: {slots}. Send your own value in a message; without '
                       'it the link is left out.',
            'waived': 'You approved building without {fact}: {omit}.',
@@ -602,7 +640,10 @@ def gate_view(request_text: str, *, customer_text: str, family: str | None = Non
     open_ = [k for k in missing if k not in waived]
     t = _NEEDED_TEXT['he' if lang == 'he' else 'en']
     slots = slot_needs(customer_text)
-    asks = [t['slot'].format(slot=slots[k], fact=t['fact'][k], omit=t['omit'][k]) if k in slots else
+    def _slot_key(k):                # a real-looking phone in brackets is not called a template sample (review 2, N-a)
+        real = k == 'phone' and k in slots and any(parse_phone(m.group(0)).ok for m in _PHONE.finditer(slots[k]))
+        return 'slot_real' if real else 'slot'
+    asks = [t[_slot_key(k)].format(slot=slots[k], fact=t['fact'][k], omit=t['omit'][k]) if k in slots else
             t['needed'].format(what=t['what'][k], fact=t['fact'][k], omit=t['omit'][k]) for k in open_]
     handles = handle_slots(customer_text)
     view['lines'] = (list(view['lines']) + asks
