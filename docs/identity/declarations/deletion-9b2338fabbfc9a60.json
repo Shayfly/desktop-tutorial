@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/image_bakeoff.json",
+ "deleted_sha256": "b0544f423d82d0995788a16e619486d41ffbbb9ac80b39b455f9af4beea34786",
+ "reason": "Follow-up to #625 (PR 652): lines replaced when the bake-off refuses an earlier run without a ledger artifact, measures its time bounds from the real timeouts, and raises timeout-minutes 40 to 50; no check is weakened, every replaced assertion is stronger or equal.",
+ "pr": "652",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes a money-safety hole in the image bake-off (an earlier run with no ledger artifact was counted as US$0, contradicting CLAUDE.md s3), pins the concurrency guard that stops two paid runs reading the same prior spend, and makes the job-timeout bound follow the real worst case; the deleted lines are the old signatures, call sites, the 40-minute timeout, the old time constants and the control lists that now name more tests."
+}
