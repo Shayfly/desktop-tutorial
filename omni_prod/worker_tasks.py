@@ -1820,6 +1820,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'infrastructure': infrastructure_evidence,
             'repair_rounds': result.repair_rounds,
             'repair_stop_reason': getattr(result, 'stop_reason', None) or None,
+            # the repair loop's own trace (autonomous_core): what each round failed on, changed, and what a guard
+            # refused -- before this only the agentic repairer's steps were kept, so "changed: []" was all one could see
+            'repair_trace': [dict(t) for t in (getattr(getattr(engine, 'core', engine), 'trace', None) or [])][-40:],
             # DECISIONS 8: every edit the repairer made to a builder's test, and every one it was refused
             'test_edits': (lambda g: g.evidence() if g is not None else None)(
                 getattr(getattr(engine, 'core', engine), 'test_edits', None)),

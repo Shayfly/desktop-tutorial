@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_repair_plan_floor.py",
+ "deleted_sha256": "2676e85fcaa526fc9934184587fa632f01f978410eb4f439c34bbd92bee88a44",
+ "reason": "PR-A1: test_a_repair_that_only_cut_the_plan_is_unchanged_not_a_new_paid_check asserted the old stop no_progress_repository_unchanged, which is the bug this change fixes. The test now gives two plan-only repairs and asserts more, not less: the stop plan_edit_refused, 2 rounds, still only 1 check run (no paid check of the restored state), and that the second repair was told REPAIR_PLAN_EDIT_REFUSED.",
+ "pr": "repair-plan-restored",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the repair loop no longer stops a build as 'no progress' without telling the repairer that its acceptance-plan edit was refused (9 production builds 2026-11-08..17); the refusal is named, the repairer gets one informed round, a first refusal on the last allowed round is not mislabelled as a second one, the loop trace reaches the build evidence, and 10 negative controls (tests/negative_controls/repair_ownership.json NC1-NC10) cover the note, the label, the trace, the second refusal, the resume counter, the last-round stop, the agentic no_change record, the cost-report grouping and the Arabic words; this test is strengthened, not weakened: it keeps the 'no new paid check' assertion and adds three more."
+}
