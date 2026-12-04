@@ -1213,15 +1213,19 @@ function applyLang() {
    S.me.display_name / preferred_lang / business_name come from GET /api/v28/me, null until the customer gives them. The
    name is asked at sign-up and, for an account that has none, once in a small prompt; it is never invented, and it is
    always put on the page as text (textContent), never as HTML. */
-Object.assign(T.he, { firstName: 'שם פרטי (ליצירת חשבון חדש)', needName: 'כתבו שם פרטי (עד 80 תווים).', profileTitle: 'הפרופיל שלי', profileName: 'שם',
-  profileLang: 'שפה מועדפת', profileLangNone: 'לא נבחרה', profileBusiness: 'שם העסק (לא חובה)', profileSave: 'שמירה', profileSaved: 'נשמר.',
-  profilePromptTitle: 'איך לקרוא לך?', profilePromptLater: 'אחר כך', profileBusinessLong: 'שם העסק ארוך מדי (עד 120 תווים).' });
-Object.assign(T.en, { firstName: 'First name (when creating an account)', needName: 'Enter a first name (up to 80 characters).', profileTitle: 'My profile', profileName: 'Name',
-  profileLang: 'Preferred language', profileLangNone: 'Not chosen', profileBusiness: 'Business name (optional)', profileSave: 'Save', profileSaved: 'Saved.',
-  profilePromptTitle: 'What should we call you?', profilePromptLater: 'Later', profileBusinessLong: 'The business name is too long (up to 120 characters).' });
-Object.assign(T.ar, { firstName: 'الاسم الأول (عند إنشاء حساب جديد)', needName: 'أدخلوا الاسم الأول (حتى 80 حرفًا).', profileTitle: 'ملفي', profileName: 'الاسم',
-  profileLang: 'اللغة المفضلة', profileLangNone: 'غير محددة', profileBusiness: 'اسم العمل (اختياري)', profileSave: 'حفظ', profileSaved: 'تم الحفظ.',
-  profilePromptTitle: 'كيف نناديك؟', profilePromptLater: 'لاحقًا', profileBusinessLong: 'اسم العمل طويل جدًا (حتى 120 حرفًا).' });
+const PROFILE_WORDS = {
+  he: { firstName: 'שם פרטי (ליצירת חשבון חדש)', needName: 'כתבו שם פרטי (עד 80 תווים).', profileTitle: 'הפרופיל שלי', profileName: 'שם',
+    profileLang: 'שפה מועדפת', profileLangNone: 'לא נבחרה', profileBusiness: 'שם העסק (לא חובה)', profileSave: 'שמירה', profileSaved: 'נשמר.',
+    profilePromptTitle: 'איך לקרוא לך?', profilePromptLater: 'אחר כך', profileBusinessLong: 'שם העסק ארוך מדי (עד 120 תווים).' },
+  en: { firstName: 'First name (when creating an account)', needName: 'Enter a first name (up to 80 characters).', profileTitle: 'My profile', profileName: 'Name',
+    profileLang: 'Preferred language', profileLangNone: 'Not chosen', profileBusiness: 'Business name (optional)', profileSave: 'Save', profileSaved: 'Saved.',
+    profilePromptTitle: 'What should we call you?', profilePromptLater: 'Later', profileBusinessLong: 'The business name is too long (up to 120 characters).' },
+  ar: { firstName: 'الاسم الأول (عند إنشاء حساب جديد)', needName: 'أدخلوا الاسم الأول (حتى 80 حرفًا).', profileTitle: 'ملفي', profileName: 'الاسم',
+    profileLang: 'اللغة المفضلة', profileLangNone: 'غير محددة', profileBusiness: 'اسم العمل (اختياري)', profileSave: 'حفظ', profileSaved: 'تم الحفظ.',
+    profilePromptTitle: 'كيف نناديك؟', profilePromptLater: 'لاحقًا', profileBusinessLong: 'اسم العمل طويل جدًا (حتى 120 حرفًا).' },
+};
+// merged into the word tables without an `Object.assign(T.<lang>, {` of its own: tests read the last such table as the one that wins
+for (const [lang, words] of Object.entries(PROFILE_WORDS)) Object.assign(T[lang], words);
 const normName = v => String(v || '').split(/\s+/).filter(Boolean).join(' ');
 const PROFILE_ASKED = id => `148ai_profile_asked_${id}`;
 function profileAsked() {
@@ -1246,7 +1250,7 @@ function renderProfile() {
   syncProfilePrompt();
 }
 /* The prompt shows where the customer is not inside a project (the welcome, an empty workspace): it takes room from the chat
-   column, and an open conversation (a build card, its buttons) must keep all of it. Called from renderProfile and renderChat. */
+   column, and an open conversation (a build card, its buttons) must keep all of it. Called from renderProfile and selectProject (every change of S.projectId passes there). */
 function syncProfilePrompt() {
   // profile_ready false (the server is ahead of migration 054): the name is unknown, not missing, so nothing is asked
   $('profilePrompt').hidden = !S.me || S.me.profile_ready !== true || Boolean(S.me.display_name) || Boolean(S.projectId) || profileAsked();
@@ -1564,6 +1568,7 @@ async function selectProject(id) {
     else projectDrafts.delete(S.lastShownProject);
   }
   S.projectId = id || ''; writeProjectLink(S.projectId);
+  syncProfilePrompt();                                  // the name prompt shows only outside a project
   S.buildCard = null; S.buildCardKey = '';
   S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
   S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
@@ -3501,7 +3506,6 @@ function failureSuperseded(m, build) {
 }
 function renderChat() {
   const box = $('thread'); if (!box) return;
-  syncProfilePrompt();
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
   const kids = [];
   if (S.projectId && S.chat && S.chat.history && S.chat.history.has_older && S.chat.history.before != null)

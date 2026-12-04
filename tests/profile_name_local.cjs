@@ -29,6 +29,8 @@ const scriptMutations = {
   prompt_never_shown: ["$('profilePrompt').hidden = !S.me || S.me.profile_ready !== true || Boolean(S.me.display_name) || Boolean(S.projectId) || profileAsked();", "$('profilePrompt').hidden = true;"],
   // before migration 054 (profile_ready false) the name is unknown, yet the prompt asks for it and its answer would get 503
   ready_ignored: ["S.me.profile_ready !== true || ", ''],
+  // opening a project no longer re-checks the prompt, so it stays over the conversation of an open project
+  prompt_over_project: ["  syncProfilePrompt();                                  // the name prompt shows only outside a project\n", ''],
   // "later" is forgotten, so the prompt comes back on every visit
   later_forgotten: ["try { localStorage.setItem(PROFILE_ASKED(S.me.id), '1'); } catch { /* asked again next time: harmless */ }", ''],
   // the name is put into the page as markup
@@ -132,6 +134,13 @@ function runMutations() {
       assert.equal(await page.evaluate(() => { S.me.profile_ready = false; syncProfilePrompt(); const hidden = $('profilePrompt').hidden; S.me.profile_ready = true; syncProfilePrompt(); return hidden; }), true,
         'a server ahead of migration 054 (profile_ready false) is not asked for a name it cannot store');
       assert.equal(await page.locator('#profilePrompt').isVisible(), true);
+      // the real path: open a project the way the menu does (selectProject), then go back to the welcome
+      const overProject = await page.evaluate(async () => {
+        const p = await api('/api/v28/projects', { method: 'POST', body: { title: 'profile prompt probe' } });
+        await selectProject(p.id); const inside = $('profilePrompt').hidden;
+        await selectProject(''); return { inside, outside: $('profilePrompt').hidden };
+      });
+      assert.deepEqual(overProject, { inside: true, outside: false }, 'opening a project hides the prompt and the welcome shows it again');
       await page.locator('#profilePromptName').fill('   ');
       await page.locator('#profilePromptSave').click();
       assert.match(await page.locator('#profilePromptMsg').innerText(), /שם פרטי/, 'an empty name is refused in words');
