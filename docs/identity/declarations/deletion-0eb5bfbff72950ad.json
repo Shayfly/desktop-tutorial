@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "7443113eb0d1e1c80ce6732c143d059843100e3fb4afae3f53c39b2fa64cf33b",
+ "reason": "the assertion that CI runs shards 1..15 now pins 1..16; stricter, not looser",
+ "pr": "668",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the ten new controls of this follow-up plan 551 s in the slowest of fifteen shards, over the 550 s limit of a required test; the test's own rule is to add a shard, which restores room (516 s average of sixteen) without raising a timeout."
+}

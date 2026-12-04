@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "736f8dbe6817951eda5c6b71bb98a51bb056078049247583e178751e283d3fa6",
+ "reason": "the shard list and NC_SHARD gain a sixteenth shard (15 becomes 16); no step, condition or timeout changed",
+ "pr": "668",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the ten new controls of this follow-up plan 551 s in the slowest of fifteen shards, over the 550 s limit of a required test; the test's own rule is to add a shard, which restores room (516 s average of sixteen) without raising a timeout."
+}
