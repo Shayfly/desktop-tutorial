@@ -650,9 +650,7 @@ class ASquatterOnTheProductsPortIsNotTheProduct(unittest.TestCase):
         self.assertTrue(self._gone(child), f'the server\'s child pid {child} still alive')
 
     def test_a_probe_that_is_killed_outright_does_not_leave_its_server(self):
-        """SIGKILL gives the probe no handler: on Linux the kernel ends the server (PR_SET_PDEATHSIG)."""
-        if not sys.platform.startswith('linux'):
-            self.skipTest('PR_SET_PDEATHSIG is Linux only')
+        """SIGKILL gives the probe no handler: the kernel ends the server (PR_SET_PDEATHSIG; the sandbox and CI are Linux)."""
         probe, server, child = self._probe_with_a_forking_server()
         os.kill(probe.pid, signal.SIGKILL)
         self.assertTrue(self._gone(server), f'server pid {server} outlived a killed probe')
