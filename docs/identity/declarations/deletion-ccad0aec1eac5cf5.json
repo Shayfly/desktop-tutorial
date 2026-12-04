@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_build_pg.py",
+ "deleted_sha256": "5de57f1104adcd1142fd929a3e6ae72d37fb61fe9f266dfcac57900525d9a5c7",
+ "reason": "Tap gains attribute pass-through (as the worker's RecordingExecutor), the play's measures are read from the game_probe stage, and the pinned release refusal (an artefact of the opaque Tap) becomes the released verdict with its rows asserted; the passing-game test runs with OMNI_DESIGN_REVIEW=all and OMNI_REVIEW_FULL_PAGE=on, asserts FLOW is not_applicable and that no design critic or whole-page run happens (second review of #646, B-NEW, S-C)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the warn-mode FLOW assertions pinned the dead-button false positive; the replaced lines pin the corrected behaviour on the strictest production settings"
+}

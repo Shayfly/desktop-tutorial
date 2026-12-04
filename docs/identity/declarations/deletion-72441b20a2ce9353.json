@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/visual_qa.py",
+ "deleted_sha256": "6e212d01246f09db4b348e114e1d09cd877adb0a96a23b67c0222c9cb4daf9da",
+ "reason": "the whole-page review line gains `and self.full_page_review` (second review of #646, B-NEW): OMNI_REVIEW_FULL_PAGE=on takes no browser runs of a game",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the whole-page review is a site's; a game would take extra slow browser runs and feed the design critic that is not installed on a game"
+}

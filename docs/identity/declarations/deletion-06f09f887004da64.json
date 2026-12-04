@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_art.py",
+ "deleted_sha256": "97c3c3d07e136000ac67ec6b2adf22d972ec9723e9ca8598317b6bd59212a5a1",
+ "reason": "the expected failure id of game_probe's findings is BEHAVIOR (was A1/A2) (second review of #646, S-A)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the id names the behaviour stage, so the release policy no longer reads a probe failure as a failed unit-test run"
+}
