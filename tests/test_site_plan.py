@@ -172,27 +172,73 @@ class ThePages(unittest.TestCase):
 
 
 class TheRequestAsksForPages(unittest.TestCase):
-    """Review of #640: kind_for_request found only the literal multi_page_words, so a customer who named their pages or
-    gave a count got one page."""
+    """Review of #640 and #645 (S1, S2, N3): kind_for_request found only the literal multi_page_words, so a customer who
+    named their pages or gave a count got one page; the first fix then counted any number before "pages" and any word
+    before "page". A count counts only when it is about the site, a name only when it is a page a website has."""
     PALETTE = next(iter(SP.DATA['palettes']))
+
+    COUNTED = (       # (the request, the words asks_for_pages returns)
+        ('a 3-page site', '3-page site'),
+        ('a 5-page website', '5-page website'),
+        ('three page website', 'three page website'),
+        ('I want a site with 3 pages', 'site with 3 pages'),
+        ('a website with two pages', 'website with two pages'),
+        ('אתר עם 5 עמודים לעסק שלי', 'אתר עם 5 עמודים'),
+        ('אתר בן שלושה דפים', 'אתר בן שלושה דפים'),
+        ('אתר עם שני עמודים', 'אתר עם שני עמודים'),
+        ('אתר תלת עמודי', 'אתר תלת עמודי'),
+        ('אתר דו-עמודי לקליניקה', 'אתר דו-עמודי'),
+        ('אתר עם 4 pages', 'אתר עם 4 pages'),                      # N3: Hebrew and English in one request
+    )
+    NAMED = (         # (the request, the pages it names)
+        ('home, about, services and contact pages', 'about, contact, home, services'),
+        ('pages: home, about, contact', 'about, contact, home'),
+        ('אתר עם עמוד בית, אודות וצור קשר', 'about, contact, home'),
+        ('בעמוד הראשי ועמוד תודה', 'home, thanks'),
+        ('sign up page and thank you page', 'signup, thanks'),
+        ('an about page, a services page and a contact page', 'about, contact, services'),
+        ('a home page, an about page and a contact page', 'about, contact, home'),
+        ('a products page and a pricing page', 'pricing, products'),
+        ('עמוד אודות, עמוד שירותים ועמוד צור קשר', 'about, contact, services'),
+        ('דף בית ודף צור קשר', 'contact, home'),
+        ('אתר עם home page ועמוד אודות', 'about, home'),                          # N3
+        ('I want a website with עמוד בית and a contact page', 'contact, home'),    # N3
+    )
+    NOT_SEVERAL = (
+        'דף פייסבוק ודף אינסטגרם', 'menu is 3 pages', 'the brochure has 12 pages', 'התפריט שלנו 4 עמודים',
+        'front page and back page of the flyer', 'my facebook page and my instagram page',
+        'a website for my restaurant, the menu is 3 pages', 'אתר לעסק, התפריט 6 עמודים', 'page 1 and page 2 of the brochure',
+        'home page with about and contact sections', 'the about section and the contact section', 'a site with 1 page',
+        'I need a home page for my shop', 'האתר צריך עמוד בית יפה', 'make the page look nice', 'בניית אתר לעסק',
+        'a landing page for my bakery', 'אתר עם עמוד אחד', 'דף נחיתה לעסק', 'a single page, an about page',
+    )
 
     def kind(self, text):
         return SP.kind_for_request(self.PALETTE, text)[0]
 
-    def test_an_explicit_count_of_two_or_more_pages_keeps_the_business_kind(self):
-        for text in ('אתר עם 5 עמודים לעסק שלי', 'I want a site with 3 pages', 'אתר בן שלושה דפים', 'a website with two pages',
-                     'אתר עם שני עמודים'):
-            self.assertNotEqual(self.kind(text), SP.LANDING, text)
+    def test_an_explicit_count_of_two_or_more_pages_of_the_site_keeps_the_business_kind(self):
+        for text, words in self.COUNTED:
+            with self.subTest(text=text):
+                self.assertEqual(SP.asks_for_pages(text), words)
+                self.assertNotEqual(self.kind(text), SP.LANDING)
 
-    def test_a_list_of_two_or_more_named_pages_keeps_the_business_kind(self):
-        for text in ('an about page, a services page and a contact page', 'a home page, an about page and a contact page',
-                     'a products page and a pricing page', 'עמוד אודות, עמוד שירותים ועמוד צור קשר', 'דף בית ודף צור קשר'):
-            self.assertNotEqual(self.kind(text), SP.LANDING, text)
+    def test_a_list_of_two_or_more_named_pages_keeps_the_business_kind_and_names_real_pages(self):
+        for text, names in self.NAMED:
+            with self.subTest(text=text):
+                self.assertEqual(SP.asks_for_pages(text), 'pages named: ' + names)
+                self.assertNotEqual(self.kind(text), SP.LANDING)
+
+    def test_a_count_of_something_else_or_pages_that_are_not_the_sites_stay_one_page(self):
+        for text in self.NOT_SEVERAL:
+            with self.subTest(text=text):
+                self.assertIsNone(SP.asks_for_pages(text))
+                self.assertEqual(self.kind(text), SP.LANDING)
 
     def test_one_page_or_a_lone_page_name_stays_the_landing(self):
         for text in ('a landing page for my bakery', 'I need a home page for my shop', 'אתר עם עמוד אחד', 'a site with 1 page',
-                     'דף נחיתה לעסק', 'make the page look nice', 'a single page, an about page', 'בניית אתר לעסק'):
-            self.assertEqual(self.kind(text), SP.LANDING, text)
+                     'a 1-page website', 'עמוד הבית של העסק ודף פייסבוק', 'the home page and the homepage'):
+            with self.subTest(text=text):
+                self.assertEqual(self.kind(text), SP.LANDING)
 
 
 class OnePage(unittest.TestCase):
