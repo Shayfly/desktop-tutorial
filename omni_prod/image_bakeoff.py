@@ -353,16 +353,57 @@ def _ledger_from_zip(raw: bytes) -> Decimal:
     return amount
 
 
-def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic, *, run_id: str) -> Decimal:
+NEVER_STARTED = ('queued', 'pending', 'waiting', 'requested', 'action_required')   # a run in these has not begun a job
+STARTED = ('completed', 'in_progress')
+BAKEOFF_STEP = 'Bake-off'                        # the workflow step name the jobs API is read for (a test ties them)
+JOBS_PER_PAGE = 100
+
+
+def _attempt_number(value) -> int:
+    """A run attempt as the API or the environment gives it: a positive integer, never a bool, a float or text."""
+    if isinstance(value, bool) or not isinstance(value, (int, str)) or not re.fullmatch(r'[1-9]\d{0,5}', str(value)):
+        raise PriorSpendUnreadable('a run attempt is missing or malformed')
+    return int(value)
+
+
+def _bakeoff_never_started(jobs: list) -> bool:
+    """True only when every job shows the Bake-off step never began: a step that is queued, or skipped or cancelled with
+    no started_at, or (a job cancelled or skipped while it waited) a job with no steps at all. Anything else, or
+    anything unexpected in the answer, is False: the attempt may have spent."""
+    if not jobs:
+        return False
+    for job in jobs:
+        steps = job['steps']
+        if not isinstance(steps, list):
+            raise PriorSpendUnreadable('the jobs listing is malformed')
+        mine = [st for st in steps if st['name'] == BAKEOFF_STEP]
+        if len(mine) > 1 or (not mine and steps):
+            return False
+        if not mine:                                              # a job that never got to list its steps
+            if not (job['status'] == 'queued' or job['conclusion'] in ('skipped', 'cancelled')):
+                return False
+            continue
+        st = mine[0]
+        if st['started_at'] is not None:
+            return False
+        if not (st['status'] in ('queued', 'pending', 'waiting') or st['conclusion'] in ('skipped', 'cancelled')):
+            return False
+    return True
+
+
+def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic, *, run_id: str, run_attempt: str) -> Decimal:
     """The sum of run_spend_usd over every earlier `image-bakeoff-ledger-<run>-<attempt>` artifact. The runs of THIS
     workflow are listed (a repo-wide artifact listing is thousands of entries long), then each run's artifacts, then the
     ledger-named ones are read. Any failure to read it, an expired artifact or a listing that does not end included,
-    raises PriorSpendUnreadable: the run is refused. So does an earlier run (completed, or still running) without any
-    ledger artifact: it may have spent, and an unknown spend is never counted as zero. `run_id` is THIS run (GITHUB_RUN_ID):
-    its own artifacts are read (an earlier attempt of it holds a ledger) but, not having uploaded yet, it is not required
-    to have one."""
+    raises PriorSpendUnreadable: the run is refused. Ledgers are per ATTEMPT, so every attempt 1..N of every earlier run
+    (N = the run's `run_attempt` from the listing) must have its own ledger; for THIS run (GITHUB_RUN_ID) the attempts
+    1..GITHUB_RUN_ATTEMPT-1 must, the running attempt not having uploaded yet. An attempt without a ledger is excused
+    only when it provably never began: its run still waits (a status in NEVER_STARTED, latest attempt only) or the jobs
+    API of that attempt shows the Bake-off step never started. A status that is not a known one (also null, or another
+    case) refuses. An unknown spend is never counted as zero."""
     if not re.fullmatch(r'\d+', str(run_id or '')):
         raise PriorSpendUnreadable('GITHUB_RUN_ID is missing or malformed')
+    this_attempt = _attempt_number(run_attempt)
     if not re.fullmatch(r'[\w.-]+/[\w.-]+', repo or ''):
         raise PriorSpendUnreadable('GITHUB_REPOSITORY is missing or malformed')
     if not token:
@@ -380,18 +421,33 @@ def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic, *, ru
             raise PriorSpendUnreadable(f'the {key} listing is malformed')
         return items
 
+    def never_started(rid: int, attempt: int) -> bool:
+        jobs = listing(f'{GITHUB_API}/repos/{repo}/actions/runs/{rid}/attempts/{attempt}/jobs?per_page={JOBS_PER_PAGE}', 'jobs')
+        if len(jobs) >= JOBS_PER_PAGE:
+            raise PriorSpendUnreadable(f'the jobs listing of run {rid} did not end in one page')
+        return _bakeoff_never_started(jobs)
+
     try:
         runs_seen = []
         for page in range(1, MAX_RUN_PAGES + 1):
             runs = listing(f'{GITHUB_API}/repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs'
                            f'?per_page={LIST_PER_PAGE}&page={page}', 'workflow_runs')
-            runs_seen += [(int(r['id']), str(r['status'])) for r in runs]
+            runs_seen += [(int(r['id']), r['status'], r['run_attempt']) for r in runs]
             if len(runs) < LIST_PER_PAGE:
                 break                                          # the last page
         else:
             raise PriorSpendUnreadable(f'the run listing did not end in {MAX_RUN_PAGES} pages')
-        for seen_id, status in runs_seen:
-            ledgers = 0
+        for seen_id, status, listed_attempt in runs_seen:
+            mine = str(seen_id) == str(run_id)
+            if mine:
+                latest = this_attempt - 1                      # the running attempt has not uploaded; earlier ones must have
+            else:
+                if status not in NEVER_STARTED + STARTED:
+                    raise PriorSpendUnreadable(f'run {seen_id} has an unknown status {str(status)[:30]!r}: its spend is unknown')
+                latest = _attempt_number(listed_attempt)
+            if not latest:
+                continue                                       # attempt 1 of this run: nothing earlier to read
+            found = set()
             for page in range(1, MAX_RUN_ARTIFACT_PAGES + 1):
                 arts = listing(f'{GITHUB_API}/repos/{repo}/actions/runs/{seen_id}/artifacts'
                                f'?per_page={LIST_PER_PAGE}&page={page}', 'artifacts')
@@ -399,18 +455,24 @@ def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic, *, ru
                     name = art['name']
                     if not name.startswith(LEDGER_PREFIX):
                         continue                               # the images artifact
-                    ledgers += 1
                     if not LEDGER_NAME_RE.fullmatch(name):
                         raise PriorSpendUnreadable(f'a ledger artifact has an unexpected name: {name[:60]!r}')
                     if art['expired']:
                         raise PriorSpendUnreadable(f'ledger artifact {name} has expired: the earlier spend is unknown')
+                    found.add(name)
                     total += _ledger_from_zip(fetch(str(art['archive_download_url'])))
                 if len(arts) < LIST_PER_PAGE:
                     break
             else:
                 raise PriorSpendUnreadable(f'the artifact listing of run {seen_id} did not end in {MAX_RUN_ARTIFACT_PAGES} pages')
-            if not ledgers and str(seen_id) != str(run_id) and status in ('completed', 'in_progress'):
-                raise PriorSpendUnreadable(f'run {seen_id} ({status}) has no ledger artifact: its spend is unknown')
+            for attempt in range(1, latest + 1):
+                if f'{LEDGER_PREFIX}{seen_id}-{attempt}' in found:
+                    continue
+                if not mine and attempt == latest and status in NEVER_STARTED:
+                    continue                                   # this attempt still waits: it has spent nothing
+                if never_started(seen_id, attempt):
+                    continue                                   # cancelled in the queue / failed before the step
+                raise PriorSpendUnreadable(f'run {seen_id} attempt {attempt} has no ledger artifact: its spend is unknown')
     except PriorSpendUnreadable:
         raise
     except Exception as exc:   # noqa: BLE001 - every other failure is the same answer: unreadable, refuse
@@ -501,7 +563,8 @@ def main(argv=None) -> int:
         return 2
     try:
         if args.prior_spend == 'github':
-            prior = prior_spend(os.environ.get('GITHUB_REPOSITORY', ''), gh_token, run_id=os.environ.get('GITHUB_RUN_ID', ''))
+            prior = prior_spend(os.environ.get('GITHUB_REPOSITORY', ''), gh_token, run_id=os.environ.get('GITHUB_RUN_ID', ''),
+                                run_attempt=os.environ.get('GITHUB_RUN_ATTEMPT', ''))
         else:
             prior = Decimal(args.prior_spend)
         return run([s.strip() for s in args.models.split(',') if s.strip()], Path(args.out), Decimal(args.cap), token, prior)
