@@ -399,3 +399,59 @@ Risk seen in references 4, 6 and 7: when news leads the home page, the route for
 7. The consent basis for the client stories on reference 3 was not checked.
 8. The claim that firms use practice-management and intake software is the author's belief, not sourced.
 9. No references in Hebrew, Arabic or any non-Latin script.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the consultation action | must | A first meeting. |
+| 2 | Areas of practice | must | People search by problem. |
+| 3 | The lawyers | must | Name, licence and experience. |
+| 4 | First meeting and fees | must | Free or paid; hiding is allowed, inventing is not. |
+| 5 | Results or experience | premium | Only what the bar rules allow; not verified. |
+| 6 | Articles | premium | Know-how and search traffic. |
+| 7 | Contact and office | must | Where. |
+| 8 | Professional notice | must | Bar rules on advertising are not verified. |
+
+### Objects
+
+#### practice_area
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Area. |
+| description | longtext | yes | Plain words. |
+
+#### lawyer
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name. |
+| licence | text | no | Own bar licence. |
+| languages | list | no | Spoken. |
+| photo | image | no | Own photo. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which areas do you practise? | practice_area.name | research-2026-12-04 |
+| 2 | Who are the lawyers, and what are their licences? | lawyer.licence | research-2026-12-04 |
+| 3 | Is the first meeting free, and how long? | section:First meeting and fees | research-2026-12-04 |
+| 4 | What tone: formal or approachable? | section:Hero with the consultation action | research-2026-12-04 |
+| 5 | Which articles do you want to publish? | section:Articles | research-2026-12-04 |

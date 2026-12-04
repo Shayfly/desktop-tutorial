@@ -392,3 +392,48 @@ Risk seen in references 5 and 6: when products, classes and books share the home
 8. Only home pages were fetched; project pages of the references were not, so Skeleton A's project page is from general knowledge plus reference 5's project paragraphs.
 9. The brief asked for references dated 2026-11-21. The fetches ran on 2026-11-22, and that is the date recorded.
 10. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with a statement | must | Who and what. |
+| 2 | Selected projects | must | The work. |
+| 3 | Project case pages | must | Brief, role, result. |
+| 4 | About | must | Person. |
+| 5 | Services | premium | What can be hired. |
+| 6 | Clients | premium | Credibility. |
+| 7 | Contact | must | Hire me. |
+
+### Objects
+
+#### project
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Project. |
+| role | text | yes | What you did. |
+| year | number | no | Year. |
+| images | list | yes | Own images. |
+| result | text | no | Outcome with source. |
+
+#### profile
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name. |
+| discipline | text | yes | Field. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What is your discipline? | profile.discipline | author |
+| 2 | Which projects are the best three? | project.title | author |
+| 3 | What was your role in each? | project.role | author |
+| 4 | Which clients can be named? | section:Clients | author |
+| 5 | How should people contact you? | section:Contact | author |

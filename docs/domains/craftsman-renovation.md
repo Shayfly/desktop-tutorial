@@ -403,3 +403,59 @@ Image-to-text ratio: **estimate**. Image-led: references 4 and 5 returned 47 and
 8. References were checked on 2026-11-22, one day after the date given in the brief (2026-11-21), because that is when they were loaded.
 9. Price ranges, guarantee terms, insurance amounts, review scores and project counts mentioned in the reference notes are what the pages stated on the day; they were not checked against any other source.
 10. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the quote action | must | A visitor wants a price or a call. |
+| 2 | Services | must | Each trade and what it covers. |
+| 3 | Projects gallery | must | Before and after is the proof. |
+| 4 | Areas served | must | Local trade; the area decides. |
+| 5 | Licences and insurance | must | Licensed trade is a trust fact; own numbers only. |
+| 6 | How a job goes | must | Quote, start, finish. |
+| 7 | Emergency availability | premium | For plumbers, electricians, locksmiths. |
+| 8 | Reviews | premium | Referral is the main source. |
+| 9 | Price guide | premium | Own numbers only. |
+
+### Objects
+
+#### service
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Service. |
+| description | longtext | no | What is done. |
+| price_from | money | no | Starting price. |
+
+#### project
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Project. |
+| before_photo | image | no | Before. |
+| after_photo | image | no | After. |
+| city | text | no | Where. |
+
+#### licence
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| number | text | yes | Own licence. |
+| body | text | no | Issuer. |
+| insured | bool | no | Insured. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which trades do you work in? | service.name | author |
+| 2 | Which areas do you cover? | section:Areas served | author |
+| 3 | What is your licence number and insurance? | licence.number | author |
+| 4 | Do you work in emergencies, at night? | section:Emergency availability | author |
+| 5 | Do you have before-and-after photos? | project.after_photo | author |
+| 6 | How does a job start: a call, a visit, a quote? | section:How a job goes | author |

@@ -390,3 +390,57 @@ Risk seen in reference 4: a countdown to a price change is persuasive and must b
 7. That many events use an external ticket shop is inferred from one reference's link and general knowledge; the link targets were not followed. Character counts for references 3 to 6 were not measured.
 8. That a code of conduct is not a legal requirement is the author's belief.
 9. No references in Hebrew, Arabic or any non-Latin script.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with date, place and registration | must | The three facts a visitor needs. |
+| 2 | Programme | must | What happens, when. |
+| 3 | Speakers or performers | must | The draw. |
+| 4 | Tickets and registration | must | The main action. |
+| 5 | Venue and directions | must | How to arrive, incl. accessibility. |
+| 6 | FAQ | must | Cuts calls. |
+| 7 | Sponsors | premium | Funding and credibility. |
+| 8 | Gallery of the last event | premium | Proof. |
+
+### Objects
+
+#### session
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Session. |
+| start | date | yes | Date and time. |
+| speaker | text | no | Who. |
+| room | text | no | Where. |
+
+#### ticket
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Ticket type. |
+| price | money | yes | Price. |
+| url | url | no | Where to buy. |
+
+#### venue
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name. |
+| address | text | yes | Address. |
+| accessibility | longtext | no | Access. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What are the date, time and place? | venue.address | author |
+| 2 | Who speaks or performs? | session.speaker | author |
+| 3 | How much are tickets, and where are they sold? | ticket.price | author |
+| 4 | Is the venue accessible? | venue.accessibility | author |
+| 5 | Who are the sponsors? | section:Sponsors | author |

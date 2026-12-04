@@ -27,7 +27,7 @@ from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import art as ART
 from .assemble import build_html
-from .schema import InvalidGame, KINDS, SCHEMA, validate
+from .schema import InvalidGame, KINDS, SCHEMA, SCHEMA_V3, validate
 
 BUILDER_CANVAS_GAME_V1 = 'canvas_game_v1'
 ART_MODES = ('procedural', 'provider')
@@ -40,9 +40,9 @@ _SYSTEM = (
     'lang ("he", "ar" or "en": the language of the customer\'s request), texts {start, win, lose, score} (each 1-120 characters, '
     'in that language), palette {bg, player, enemy, item, ground, text} (each "#rrggbb"), player {speed 1-10, jump 1-10, lives 1-5}, '
     'time_limit_s (10-300), sound (true or false), seed (a whole number 1-2147483647), levels. '
-    'levels by kind: platformer = 1 to 10 of {"rows": [6-13 strings of the SAME width 16-200, using only the tiles . # o E ^ P F]} '
+    'levels by kind: platformer = 1 to 10 of {"rows": [6-13 strings of the SAME width 16-200, using only the tiles . # o E ^ P F]}, all levels together at most 600 columns wide '
     '(# solid, o coin, E enemy, ^ spike, P the one start tile with ground under it, F the one flag tile; the bottom row has ground); '
-    'shooter = exactly 1 of {"waves": [1-20 of {"count": 1-30, "speed": 1-10}]}; '
+    'shooter = exactly 1 of {"waves": [1-20 of {"count": 1-30, "speed": 1-6}]}, all waves together at most 200 enemies; '
     'match = exactly 1 of {"cols": 5-8, "rows": 5-8, "colors": 3-6, "moves": 5-50, "target": 30-5000}; '
     'runner = exactly 1 of {"length_s": 10-120 (not longer than time_limit_s), "obstacle_rate": 1-10, "coin_rate": 0-10}. '
     'Choose the kind that fits the request. Make it winnable by a simple player in the time limit. Every value is checked; '
@@ -87,6 +87,45 @@ class GameState:
         self.model_calls = 0
 
 
+# What the probe's solver can PROVE inside its 45 s wall-clock cap, measured in a real Chromium on a loaded 4-core machine (review
+# of #653, S2; the table is in docs/plans/ENTERPRISE_MEDIA_PLAN_S9_S16.md S12.9). The engine's schema allows more (10 platformer
+# levels of 200 columns, shooter waves of speed 10); the builder asks the model for what the solver can prove and refuses the rest
+# as a problem the model is told, so a customer's game is not failed for a size or a difficulty the probe cannot search.
+# The schema itself is unchanged: a hand-made definition of any size the schema allows still plays.
+PLATFORMER_MAX_COLS = 600       # all levels together: ten levels of 60 won in 9.4 s (1,357,000 steps), two of 200 in 12.5 s
+SHOOTER_MAX_SPEED = 6           # speed 8 and 10 with 20 or 30 enemies a wave: every path of the search ended in wave 1
+SHOOTER_MAX_ENEMIES = 200       # 10 waves of 15 won (1.1 M steps, 3.6 s), 20 of 10 won (1.7 M, 3.5 s); 20 of 30 (600): wave 5 of 20
+
+
+def builder_validate(defn) -> dict:
+    """validate(), and the builder's own door.
+      - The rider kind (schema 148ai.game/3, G4a) is played and proven by the probe but is not a kind the model is asked for
+        (the prompt names four), and the builder does not take it until G4b opens it.
+      - A game bigger or harder than the solver can prove inside its wall-clock cap is refused (the three limits above).
+    Each is a problem the model is told, never a build."""
+    if isinstance(defn, dict) and (defn.get('schema') == SCHEMA_V3 or defn.get('kind') == 'rider'):
+        raise InvalidGame([f'the builder does not take schema {SCHEMA_V3} or the rider kind yet (game plan G4b opens it): '
+                           f'use schema {SCHEMA} and one of the kinds {list(KINDS)}'])
+    validate(defn)
+    problems = []
+    if defn['kind'] == 'platformer':
+        cols = sum(len(lv['rows'][0]) for lv in defn['levels'])
+        if cols > PLATFORMER_MAX_COLS:
+            problems.append(f'the levels are {cols} columns wide together; at most {PLATFORMER_MAX_COLS} (fewer or narrower levels) '
+                            f'so that the game can be proven winnable')
+    if defn['kind'] == 'shooter':
+        waves = defn['levels'][0]['waves']
+        fast = max(w['speed'] for w in waves)
+        total = sum(w['count'] for w in waves)
+        if fast > SHOOTER_MAX_SPEED:
+            problems.append(f'a wave has speed {fast}; at most {SHOOTER_MAX_SPEED} so that the game can be proven winnable')
+        if total > SHOOTER_MAX_ENEMIES:
+            problems.append(f'the waves hold {total} enemies together; at most {SHOOTER_MAX_ENEMIES} so that the game can be proven winnable')
+    if problems:
+        raise InvalidGame(problems)
+    return defn
+
+
 def _parse(data) -> tuple[dict, str]:
     if not isinstance(data, dict) or not isinstance(data.get('definition'), dict):
         raise InvalidGame(['the answer must be {"definition": {...}, "art_theme": "..."}'])
@@ -99,7 +138,7 @@ def _definition_from_model(gateway, state: GameState, user: dict) -> tuple[dict,
     data = gateway.complete_json(system=_SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=8000)
     try:
         defn, theme = _parse(data)
-        return validate(defn), theme
+        return builder_validate(defn), theme
     except InvalidGame as first:
         state.model_calls += 1
         fix = dict(user, invalid_definition=data, problems=first.problems[:40],
@@ -107,7 +146,7 @@ def _definition_from_model(gateway, state: GameState, user: dict) -> tuple[dict,
         data = gateway.complete_json(system=_SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=8000)
         try:
             defn, theme = _parse(data)
-            return validate(defn), theme
+            return builder_validate(defn), theme
         except InvalidGame as second:
             raise ValueError(f'the model returned an invalid game definition twice: {second} (first: {first})') from second
 
@@ -176,6 +215,38 @@ def _core(page: str) -> str | None:
     return m.group(0) if m else None
 
 
+EVIDENCE_CHARS = 8000          # the longest build log a probe report may have; past it the report says it was cut
+
+
+def _evidence(key: str | None, payload) -> str:
+    """The probe's result as the build log, as JSON that always parses. Never cut silently (review of #653, N3: the log was
+    cut at 3000 characters and a solver report of several levels lost its tail). Over the bound the solver's levels are
+    summarised one line each, and if that is still too long the log is the head of the full text with `truncated` and
+    `full_chars` saying so."""
+    text = json.dumps({key: payload} if key else payload, ensure_ascii=False)
+    if len(text) <= EVIDENCE_CHARS:
+        return text
+    if key and isinstance(payload, dict):
+        slim = {}
+        for where, m in payload.items():
+            slim[where] = m
+            if isinstance(m, dict) and isinstance(m.get('solver'), dict):
+                sv = dict(m['solver'])
+                sv['levels'] = [{k: lv.get(k) for k in ('level', 'won_by_solver', 'steps', 'furthest', 'idle_wins', 'loss_reachable',
+                                                       'budget_exhausted', 'wall_capped') if k in lv} for lv in sv.get('levels', ())]
+                slim[where] = dict(m, solver=sv)
+        slim['truncated'] = {'full_chars': len(text), 'what': 'solver levels summarised'}
+        text2 = json.dumps({key: slim}, ensure_ascii=False)
+        if len(text2) <= EVIDENCE_CHARS:
+            return text2
+    keep = EVIDENCE_CHARS - 300
+    while True:          # the head is JSON-escaped (every quote costs two characters): shrink it until the whole line fits
+        out = json.dumps({'truncated': True, 'full_chars': len(text), 'head': text[:keep]}, ensure_ascii=False)
+        if len(out) <= EVIDENCE_CHARS or keep <= 0:
+            return out
+        keep -= max(50, len(out) - EVIDENCE_CHARS)
+
+
 BROWSER_PROBE_SECONDS = 150    # one sandbox attempt's limit: the browser profile in sandbox_service (a test pins the two together)
 
 
@@ -210,7 +281,7 @@ class GameProbeExecutor:
             return ExecutionReport(False, (AcceptanceFailure(aid, message, evidence[:2000]),), message, 0)
         try:
             defn = json.loads(repository[DEFINITION_FILE])
-            validate(defn)
+            builder_validate(defn)
             page = build_html(defn)
         except (KeyError, ValueError) as exc:        # json errors and InvalidGame are ValueErrors
             return failed('A1', f'the game definition is missing or invalid: {exc}'[:900])
@@ -237,10 +308,10 @@ class GameProbeExecutor:
         except Exception as exc:       # noqa: BLE001 -- a probe that could not run is a failed probe, never a pass
             return failed('A1', f'NOT_RUN: the game could not be played ({type(exc).__name__}): {str(exc)[:300]}')
         if result['ok']:
-            return ExecutionReport(True, (), json.dumps({'game_probe': result['measures']}, ensure_ascii=False)[:3000], 1)
+            return ExecutionReport(True, (), _evidence('game_probe', result['measures']), 1)
         failures = tuple(AcceptanceFailure('A2' if f['kind'] in _A2_KINDS else 'A1', f"{f['kind']} ({f['where']}): {f['message']}")
                          for f in result['findings'])
-        return ExecutionReport(False, failures, json.dumps(result['findings'], ensure_ascii=False)[:3000], 1)
+        return ExecutionReport(False, failures, _evidence(None, result['findings']), 1)
 
     def _play_in_sandbox(self, defn: dict, page: str, repository: dict) -> ExecutionReport:
         """The same probe code, run by the sandbox runner in the browser image. Only the game goes in: the assembled page, its
@@ -282,10 +353,10 @@ class GameProbeExecutor:
             return failed(f"NOT_RUN: the game probe exited {result.get('returncode')} (a result line does not override a failed process)")
         self.last_probe = {'status': 'passed' if out['ok'] else 'failed', 'findings': out['findings']}
         if out['ok']:
-            return ExecutionReport(True, (), json.dumps({'game_probe': out['measures']}, ensure_ascii=False)[:3000], 1)
+            return ExecutionReport(True, (), _evidence('game_probe', out['measures']), 1)
         failures = tuple(AcceptanceFailure('A2' if f.get('kind') in _A2_KINDS else 'A1', f"{f.get('kind')} ({f.get('where')}): {f.get('message')}")
                          for f in out['findings'])
-        return ExecutionReport(False, failures, json.dumps(out['findings'], ensure_ascii=False)[:3000], 1)
+        return ExecutionReport(False, failures, _evidence(None, out['findings']), 1)
 
 
 def game_engine(gateway, *, build_id: str, executor_wrapper=None, art_source=None, max_repair_rounds: int = 3,

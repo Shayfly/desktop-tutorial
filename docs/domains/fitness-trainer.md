@@ -450,3 +450,62 @@ Image-to-text ratio: **estimate**. Reference 2 returned only 4 image references 
 7. The claim that most studios use an external booking system rests on the references' "Book" links, whose targets were not followed.
 8. Sub-pages of the references (timetables, price pages, first-timer pages, cancellation policies) were not fetched; observations are of home pages only.
 9. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the first-class action | must | "Book your first class" is the standard call. |
+| 2 | Class schedule | must | Day, hour, level and trainer. |
+| 3 | Plans and prices | must | Membership, punch card, trial. |
+| 4 | Trainers | must | People follow a person. |
+| 5 | Location and hours | must | Incl. Friday. |
+| 6 | Trial lesson | must | A low-risk first step. |
+| 7 | Health declaration | premium | A trainer needs it before a first session. |
+| 8 | Results and testimonials | premium | Only with the person's consent. |
+
+### Objects
+
+#### class
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Class name. |
+| day | enum:sun/mon/tue/wed/thu/fri/sat | yes | Day. |
+| start_time | text | yes | HH:MM. |
+| level | text | no | Beginner, advanced. |
+| trainer | text | no | Who leads. |
+| capacity | number | no | Places. |
+
+#### plan
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Plan name. |
+| price | money | yes | Per month or per card. |
+| terms | longtext | no | Commitment and cancellation. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What classes do you run, and when? | class.start_time | research-2026-12-04 |
+| 2 | What plans do you offer: membership, punch card, trial? | plan.price | research-2026-12-04 |
+| 3 | Who are the trainers? | section:Trainers | research-2026-12-04 |
+| 4 | Is the first class free or discounted? | section:Trial lesson | research-2026-12-04 |
+| 5 | Where do you train? | branch.address | research-2026-12-04 |
