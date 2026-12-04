@@ -1,3 +1,12 @@
+# 2026-12-04 — Game plan G0: event seam, layer files, effects RNG, deterministic trajectories (Claude Code; branch `claude/game-g0-event-seam`, built on main `34459387`)
+
+- **Order:** inbox/010 item 2 (designer-level games), step G0 of the game-quality plan; G1 effects, G2 sound, G3 HUD/touch and G4a `rider` plug into it.
+- **Root cause of the coupling:** the particles drew from the simulation's own seeded RNG (`burst()` called `rnd()`), so the number of sparks changed where the next obstacle appeared; sound and particles were called from inside the simulation.
+- **Implemented:** the simulation emits frozen events `{type, step, data}` (start, jump, land, score, hit, fire, miss, clear, level, win, lose), flushed to layers after each step; particles and sound moved to `omni_prod/game_kit/layers/10-effects.js` and `20-sound.js`, put in by `assemble.py` at one marker in `runtime.js` (a later step adds a file, edits no line of the runtime); the effects use their own RNG (`makeRng`); `window.__game` gains `events()`, `layers()`, `setLayer()`, `stateHash()`, `replay()`, `replayed()`.
+- **Verified locally (Chromium, playwright 1.63.0):** `tests/test_game_kit.py` + `tests/test_game_art.py` 59 passed; the four samples reach the same state hash through the real frame loop, through fastForward twice and with twice the sparks, equal to `tests/fixtures/game_g0_trajectories.json`; controls `game_kit_g0_determinism` 4/4 PASS (sparks back on the game RNG caught, gravity 1800 to 1700 caught), `game_kit` 15/15 PASS. Non-browser suite: branch 0 failed / 8,260 passed; main `34459387` 13 failed (load), none branch-only.
+- **Changed on purpose:** separating the RNG changes the trajectory of every existing game; production has no ready game.
+- **HOLD:** PR and CI on the exact head SHA pending.
+
 # 2026-12-02 — Owner full-page design review (#631; Codex candidate)
 
 - [#631](https://github.com/Shayfly/desktop-tutorial/issues/631) reproduced `NOT_RUN` when the owner plan chose Opus for screenshots and the vision evidence gate refused it. The candidate selects Sonnet 5.5 for owner image review and Opus for owner text review. Other accounts follow normal routing. The existing authorization, vision evidence and write-ahead controls govern both cases.
