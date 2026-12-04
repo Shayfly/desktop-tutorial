@@ -16,6 +16,11 @@
   var STEP = 1 / 60, SUB = 4, GRAV = 1100, TILE = 40, DX = 10, BASE = 400, PIT = 1000;
   var PIECES = { flat: 1, hill: 1, slope: 1, ramp: 1, bumps: 1, gap: 1 };
   var MAX_COMBO = 5;
+  // Everything step() reads or writes that decides how the game goes on. save() copies exactly these (and the items taken, and
+  // which pieces already paid a trick); restore() puts them back. The solver (probe.py) searches by save/restore, so a field
+  // missing here is a search that plays a game the real one is not: tests/test_game_rider.py replays a run from a saved step.
+  var STATE_FIELDS = ['x', 'y', 'a', 'vx', 'vy', 'w', 'wheelRot', 'air', 'rot', 'status', 'score', 'combo', 'steps', 'crashes',
+                      'lives', 'checkpoint', 'jumpCool', 'jumped', 'inv', 'hash', 'botFlip', 'takeoffX'];
 
   // ---- the ground: a closed vocabulary of pieces -> a height field sampled every DX px (y grows downward) ----
   function buildTrack(track) {
@@ -37,6 +42,7 @@
     function idx(px) { var f = Math.max(0, Math.min(last - 0.001, px / DX)); return f; }
     return { ys: ys, pits: pits, dx: DX, len: last * DX, marks: marks, finish: last * DX - 60,
       at: function (px) { var f = idx(px), i = Math.floor(f); return ys[i] + (ys[i + 1] - ys[i]) * (f - i); },
+      pieceAt: function (px) { for (var k = marks.length - 1; k >= 0; k--) if (px >= marks[k].x0) return marks[k].idx; return 0; },
       rim: function (px) { var i = Math.floor(idx(px)); return Math.min(rims[i], rims[i + 1]); },
       pit: function (px) { var i = Math.floor(idx(px)); return pits[i] || pits[i + 1]; },
       slope: function (px) { var i = Math.max(0, Math.min(last - 1, Math.floor(px / DX))); return Math.atan2(ys[i + 1] - ys[i], DX); } };
@@ -52,7 +58,7 @@
               r: 15, half: 26, drop: 14, head: 46, grip: 0.6 + v.grip * 0.05, hop: 430 };
     var S = { x: 80, y: 0, a: 0, vx: 0, vy: 0, w: 0, wheelRot: 0, air: 0, rot: 0, status: 'playing', score: 0, combo: 0, steps: 0,
               items: [], events: [], crashes: 0, lives: v.lives, ground: [false, false], checkpoint: 80, jumpCool: 0, jumped: false,
-              inv: 0, hash: 2166136261, flight: null, flights: [] };
+              inv: 0, hash: 2166136261, flight: null, flights: [], paid: [], takeoffX: 0, botFlip: false };
     S.y = T.at(S.x) - P.drop - P.r;
     var tricks = {}; def.tricks.forEach(function (t) { tricks[t.id] = t; });
     function emit(type, data) { S.events.push({ type: type, step: S.steps, data: data || {} }); }
@@ -94,6 +100,7 @@
       S.x += S.vx * dt; S.y += S.vy * dt; S.a += S.w * dt;
       if (S.x < 20) { S.x = 20; S.vx = 0; }
       if (!contacts) {
+        if (S.air === 0) S.takeoffX = S.x - S.vx * dt;
         S.air += dt; S.rot += S.w * dt;
         if (S.flight) S.flight.push([S.x, S.y]);
         else S.flight = [[S.x, S.y]];
@@ -121,14 +128,21 @@
     function land() {
       var flips = Math.floor(Math.abs(S.rot) / (2 * Math.PI) + 0.2), id = S.rot < 0 ? 'backflip' : 'frontflip', pts;
       if (S.flight && S.air > 0.25) { S.flights.push(S.flight); }
-      if (flips > 0 && tricks[id]) {
+      // A flight pays at most once per ground piece it took off from (hop farming: on 200 flat tiles a rider who only hops
+      // scored 12 "air time" tricks; pressing jump over and over must not be a way to score). A repeat scores nothing and
+      // breaks the combo; the landing still happens.
+      var piece = T.pieceAt(S.takeoffX), repeat = S.paid.indexOf(piece) >= 0;
+      if (repeat) S.combo = 0;
+      else if (flips > 0 && tricks[id]) {
+        S.paid.push(piece);
         S.combo = Math.min(MAX_COMBO, S.combo + 1); pts = tricks[id].points * flips * S.combo; S.score += pts;
         emit('trick', { id: id, label: tricks[id].label, count: flips, combo: S.combo, points: pts, x: S.x, y: S.y });
       } else if (S.air > 0.7 && tricks.air_time) {
+        S.paid.push(piece);
         pts = tricks.air_time.points; S.score += pts; S.combo = 0;
         emit('trick', { id: 'air_time', label: tricks.air_time.label, count: 1, combo: 0, points: pts, x: S.x, y: S.y });
       } else S.combo = 0;
-      emit('land', { air: Math.round(S.air * 100) / 100 });
+      emit('land', { air: Math.round(S.air * 100) / 100, repeat: repeat });
     }
     function mix(v) { var n = Math.round(v * 1000) | 0; S.hash = Math.imul(S.hash ^ (n & 0xffff), 16777619) >>> 0;
       S.hash = Math.imul(S.hash ^ (n >>> 16 & 0xffff), 16777619) >>> 0; }
@@ -149,7 +163,18 @@
                lean: !airborne ? null : level > 0.3 ? 'fwd' : level < -0.3 ? 'back' : null,
                jumpNow: !airborne && !!next && next.x0 - ahead < Math.max(18, S.vx * 0.09) };
     }
-    var game = { S: S, T: T, P: P, step: step, sense: sense };
+    // the whole state of the game as a plain object (the solver's seam, see STATE_FIELDS), and back
+    function save() {
+      var o = {}; STATE_FIELDS.forEach(function (f) { o[f] = S[f]; });
+      o.ground = S.ground.slice(); o.paid = S.paid.slice(); o.got = S.items.map(function (it) { return it.got ? 1 : 0; });
+      return o;
+    }
+    function restore(o) {
+      STATE_FIELDS.forEach(function (f) { if (!(f in o)) throw new Error('rider: a saved state without ' + f); S[f] = o[f]; });
+      S.ground = o.ground.slice(); S.paid = o.paid.slice(); S.items.forEach(function (it, k) { it.got = !!o.got[k]; });
+      S.flight = null; S.events = [];          // the flight trace only places collectibles; the events were already read
+    }
+    var game = { S: S, T: T, P: P, step: step, sense: sense, save: save, restore: restore };
     S.items = opts.items ? opts.items.map(function (it) { return { x: it.x, y: it.y, got: false }; }) : placeItems(def);
     return game;
   }
@@ -209,6 +234,10 @@
     function frnd() { fseed = fseed + 0x6D2B79F5 | 0; var t = Math.imul(fseed ^ fseed >>> 15, 1 | fseed);
       t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
     var fx = { parts: [], pops: [], shake: 0 }, sky = null, soil = null;
+    // A player who asked the system for less motion gets no camera shake at all (prefers-reduced-motion): the one place that
+    // starts a shake asks, each time, so a change of the setting while playing counts for every shake after it.
+    var reduceQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+    function shake(n) { if (!(reduceQuery && reduceQuery.matches)) fx.shake = Math.max(fx.shake, n); }
 
     function sync() { var S = game.S; G.world.p = { x: S.x, y: S.y }; G.score = S.score; G.lives = S.lives; }
     function effects() {
@@ -218,13 +247,13 @@
         if (host.emit) host.emit(e);
         if (e.type === 'item') { for (i = 0; i < 10; i++) fx.parts.push({ x: d.x, y: d.y, vx: (frnd() - 0.5) * 300, vy: (frnd() - 0.7) * 300, t: 0.7, c: P.item, gem: true });
           fx.pops.push({ x: d.x, y: d.y - 20, text: pointsText(d.points), t: 0, small: true }); host.tone(990, 0.05); }
-        else if (e.type === 'trick') { fx.pops.push({ text: d.label + (d.count > 1 ? ' ×' + d.count : ''), pts: pointsText(d.points), t: 0, big: true }); fx.shake = 7;
+        else if (e.type === 'trick') { fx.pops.push({ text: d.label + (d.count > 1 ? ' ×' + d.count : ''), pts: pointsText(d.points), t: 0, big: true }); shake(7);
           for (i = 0; i < 26; i++) fx.parts.push({ x: d.x, y: d.y + 20, vx: (frnd() - 0.5) * 420, vy: (frnd() - 0.9) * 380, t: 0.9, c: i % 2 ? P.item : '#ffffff', gem: true });
           host.tone(880, 0.12); }
-        else if (e.type === 'land') { fx.shake = Math.max(fx.shake, 3);
+        else if (e.type === 'land') { shake(3);
           for (i = 0; i < 8; i++) fx.parts.push({ x: game.S.x - 20 + frnd() * 40, y: game.T.at(game.S.x), vx: (frnd() - 0.5) * 160, vy: -frnd() * 120, t: 0.5, c: host.shade(P.ground, 0.4) }); }
         else if (e.type === 'jump') host.tone(520, 0.05);
-        else if (e.type === 'crash') { fx.shake = 12; host.tone(180, 0.15);
+        else if (e.type === 'crash') { shake(12); host.tone(180, 0.15);
           for (i = 0; i < 16; i++) fx.parts.push({ x: d.x, y: d.y, vx: (frnd() - 0.5) * 360, vy: (frnd() - 0.8) * 360, t: 0.6, c: P.enemy }); }
       }
       fx.parts.forEach(function (p) { p.x += p.vx / 60; p.y += p.vy / 60; p.vy += 700 / 60; p.t -= 1 / 60; });
@@ -249,10 +278,15 @@
         else if (game.S.status === 'lost') host.end(false);
       },
       sense: function () { return game.sense(); },
+      // the runtime's save()/restore() carry this too: the rider's state lives here, not in G (runtime.js)
+      save: function () { return game.save(); },
+      restore: function (o) { game.restore(o); seen = 0; sync(); },
       draw: function () { draw(); },
       api: {
         tape: function (t) { if (typeof t !== 'string') throw new Error('rider: a tape is a string'); tape = t; },
         hash: function () { return game.S.hash; },
+        finish: function () { return game.T.finish; },
+        shake: function () { return fx.shake; },
         snapshot: function () { var S = game.S; return { x: S.x, y: S.y, a: S.a, steps: S.steps, score: S.score, lives: S.lives, crashes: S.crashes,
           status: S.status, checkpoint: S.checkpoint, items: S.items.length, got: S.items.filter(function (i) { return i.got; }).length,
           events: S.events.map(function (e) { return e.type; }) }; },

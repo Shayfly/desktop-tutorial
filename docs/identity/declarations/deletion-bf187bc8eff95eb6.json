@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/active_jobs.py",
+ "deleted_sha256": "32a6d9848fd910fa784bc8c08a560c4fbb45e7a167f7b942ff78500ecd0742ff",
+ "reason": "#661 review SF3: replaced lines are the signatures and calls of _db_part, _redis_part, snapshot and check_once, which gained the exclude_build_ids parameter, and the busy-worker and started-job comprehensions that gained the exclusion filter; nothing removed that checked something",
+ "pr": "661",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the crash drill's kill gate becomes the deploy gate's own code (law 9, one gate), is asked again right before the kill, checks the kill's collateral and refuses a worker image older than the gate"
+}

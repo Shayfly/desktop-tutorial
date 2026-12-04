@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game2d.json",
+ "deleted_sha256": "568c15889b8f6e810d45b77f20174d02fe9bf3853ebfd2f445a6eba4d11ad3be",
+ "reason": "G6 / warehouse 151: lines rewritten for the probe's solver (see PR 653, plan S12.9); no behaviour removed",
+ "pr": "653",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: warehouse 151 (released by the owner 2026-12-04, inbox/012) makes game_probe prove a win, a loss and no idle win before delivery; the changed lines are the probe's docstring and signatures that now carry the solver, the runtime header that now names the solver seam, the warehouse row marked built, and a control's mutation text that follows the changed call. No check is weakened."
+}

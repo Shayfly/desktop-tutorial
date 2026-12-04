@@ -405,3 +405,61 @@ Image-to-text ratio: **estimate**. Mixed: reference 7 is text-heavy because of b
 8. Whether showing patient reviews is lawful for a given profession and country: open in every jurisdiction listed.
 9. The emergency number per country must be confirmed by the customer; the product's table of numbers has not been written or checked.
 10. No references in Hebrew, Arabic or any non-Latin script.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with Book Now | must | Booking sits at the top. |
+| 2 | Treatments and specialties | must | Each with who it is for. |
+| 3 | The doctors | must | Name, field and licence. |
+| 4 | Online booking or phone | must | Which one the clinic really supports. |
+| 5 | Open now and hours | must | "Open Now" is a pattern on one reference; incl. Friday. |
+| 6 | Insurance and health funds | must | Visitors ask who pays. |
+| 7 | Licences and who approves content | must | Medical content needs the doctor's approval. |
+| 8 | Why us | premium | Differentiation. |
+| 9 | SMS reminders | premium | Cuts missed appointments. |
+
+### Objects
+
+#### doctor
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name as published. |
+| specialty | text | yes | The field. |
+| licence | text | no | The customer's own licence number. |
+| photo | image | no | Own photo. |
+
+#### treatment
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Treatment name. |
+| description | longtext | yes | Medical text approved by a doctor. |
+| price | money | no | Or on request. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which treatments are booked online, and which only by phone? | section:Online booking or phone | research-2026-12-04 |
+| 2 | Which health funds and insurers do you work with? | section:Insurance and health funds | research-2026-12-04 |
+| 3 | What are the doctors' licences? | doctor.licence | research-2026-12-04 |
+| 4 | Who approves the medical content? | section:Licences and who approves content | research-2026-12-04 |
+| 5 | What are the hours, including Friday? | branch.hours | research-2026-12-04 |

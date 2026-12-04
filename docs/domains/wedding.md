@@ -384,3 +384,56 @@ Image-to-text ratio: **estimate**. Mixed: reference 1 returned 22 images on its 
 7. Defaults in section 4 (90-day RSVP deletion) are estimates.
 8. Sub-pages of the references (packages, pricing, estimators, enquiry forms) were not fetched, except Hedsor's weddings page and Mindy Weiss's about page.
 9. No references in Hebrew, Arabic or any non-Latin script.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with date and names | must | The couple's own page. |
+| 2 | Our story | premium | Warmth. |
+| 3 | Programme and date | must | What, when. |
+| 4 | Venue and directions | must | Maps, parking, accessibility. |
+| 5 | RSVP | must | Guests answer; needs data handling. |
+| 6 | Registry or gifts | premium | Where guests give. |
+| 7 | Accommodation | premium | For out-of-town guests. |
+| 8 | Gallery | premium | After the event. |
+
+### Objects
+
+#### event_day
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Ceremony, reception. |
+| start | date | yes | Time. |
+| venue | text | yes | Where. |
+
+#### rsvp
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| guest_name | text | yes | Guest. |
+| attending | bool | yes | Yes or no. |
+| party_size | number | no | How many. |
+| dietary | list | no | Needs. |
+
+#### gift_link
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| label | text | yes | Where. |
+| url | url | yes | Link. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What are the date and the venue? | event_day.venue | author |
+| 2 | What is the programme of the day? | event_day.title | author |
+| 3 | Do you want guests to RSVP on the site? | section:RSVP | author |
+| 4 | Do you have a gift link or a registry? | gift_link.url | author |
+| 5 | Do you want an accommodation list? | section:Accommodation | author |

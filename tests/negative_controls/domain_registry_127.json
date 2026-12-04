@@ -44,8 +44,8 @@
    "mutations": [
     {
      "file": "omni_prod/domain_registry.py",
-     "old": "    if tuple(sections) != HEADINGS:\n",
-     "new": "    if not set(HEADINGS) <= set(sections) and False:  # NEGATIVE CONTROL\n"
+     "old": "    if heads not in (HEADINGS, HEADINGS + (PROFILE_HEADING,)):\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
