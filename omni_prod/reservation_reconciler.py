@@ -33,6 +33,11 @@ from decimal import Decimal
 TERMINAL_BUILD = ('failed', 'cancelled')
 TERMINAL_MODIFICATION = ('FAILED', 'CANCELLED', 'REJECTED', 'CONFLICT')
 MIN_AGE_MINUTES = 10
+# An attempt is written 'unknown' BEFORE the provider request and completed after it. A worker killed in between leaves it
+# 'unknown' for ever (2026-11-16: bld_426addd3, bld_0e142230, 18 days RESERVED, so the nightly self-test's money guard failed
+# every night). A TERMINAL build whose unknown attempt is older than this has no live call behind it: the call is charged its
+# authorized worst case (the same stand-in as a price-unknown call) instead of holding the reservation for ever.
+UNKNOWN_ATTEMPT_STALE_HOURS = 24
 
 
 def candidates(cur, *, older_than_minutes: int = MIN_AGE_MINUTES, limit: int = 50) -> list[str]:
@@ -56,11 +61,14 @@ def is_terminal(cur, build_id: str) -> bool:
 def verdict(cur, build_id: str) -> tuple[str, Decimal, str]:
     """('release'|'release_metered'|'hold', metered_total, reason) from the build's provider-call attempts."""
     from .attempt_ledger import price_unknown
-    cur.execute("SELECT outcome, metered_cost_usd, selection_reason, authorized_cost_usd FROM task_attempts "
-                "WHERE build_id = %s AND kind = 'provider_call'", (build_id,))
-    rows = [tuple(r) + (None,) * (4 - len(r)) for r in cur.fetchall()]
-    if any(outcome == 'unknown' for outcome, *_ in rows):
+    cur.execute("SELECT outcome, metered_cost_usd, selection_reason, authorized_cost_usd, "
+                "created_at < now() - make_interval(hours => %s) AS stale FROM task_attempts "
+                "WHERE build_id = %s AND kind = 'provider_call'", (UNKNOWN_ATTEMPT_STALE_HOURS, build_id))
+    rows = [tuple(r) + (None,) * (5 - len(r)) for r in cur.fetchall()]
+    if any(not stale for o, m, why, a, stale in rows if o == 'unknown'):
         return 'hold', Decimal('0'), 'a provider call has outcome unknown'
+    unknown_stale = [(o, m, why, a) for o, m, why, a, stale in rows if o == 'unknown' and stale]
+    rows = [r[:4] for r in rows if r[0] != 'unknown']
     # Money review S2 (2026-11-26): a completed call whose PRICE is known to be missing is not unknown liability --
     # it is charged its authorized stand-in worst case (the same amount settlement charges) instead of holding for ever.
     stand_in = [(o, m, why, a) for o, m, why, a in rows if o == 'ok' and m is None and price_unknown(why)]
@@ -68,10 +76,13 @@ def verdict(cur, build_id: str) -> tuple[str, Decimal, str]:
         return 'hold', Decimal('0'), 'a completed provider call has no metered cost'
     total = sum((Decimal(str(m)) for _, m, _, _ in rows if m is not None), Decimal('0'))
     total += sum((Decimal(str(a or 0)) for *_, a in stand_in), Decimal('0'))
+    total += sum((Decimal(str(a or 0)) for *_, a in unknown_stale), Decimal('0'))
     if total > 0:
         return 'release_metered', total, (f'{len(rows)} finished call(s), metered {total}'
                                           + (f' (of it {len(stand_in)} price-unknown call(s) at the stand-in)'
-                                             if stand_in else ''))
+                                             if stand_in else '')
+                                          + (f' (of it {len(unknown_stale)} call(s) left unknown over {UNKNOWN_ATTEMPT_STALE_HOURS}h '
+                                             f'at their authorized worst case)' if unknown_stale else ''))
     return 'release', total, f'{len(rows)} finished call(s), nothing metered'
 
 

@@ -31,7 +31,7 @@
       "mutations": [
         {
           "file": "omni_prod/reservation_reconciler.py",
-          "old": "    if any(outcome == 'unknown' for outcome, *_ in rows):",
+          "old": "    if any(not stale for o, m, why, a, stale in rows if o == 'unknown'):",
           "new": "    if False:  # NEGATIVE CONTROL"
         }
       ],
@@ -39,7 +39,8 @@
         "tests/test_reservation_reconciler.py"
       ],
       "expect_failed": [
-        "test_unknown_or_unmetered_success_is_held"
+        "test_unknown_or_unmetered_success_is_held",
+        "test_a_recent_unknown_attempt_still_holds_and_the_query_asks_the_database_for_staleness"
       ],
       "expect_failed_pg": [
         "test_unknown_or_unmetered_success_is_held"
@@ -63,6 +64,41 @@
       ],
       "expect_failed_pg": [
         "test_a_test_double_never_enters_the_reconciler"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "an attempt left unknown for ever holds the reservation for ever (the 2026-11-16 stuck pair): staleness is ignored",
+      "mutations": [
+        {
+          "file": "omni_prod/reservation_reconciler.py",
+          "old": "    if any(not stale for o, m, why, a, stale in rows if o == 'unknown'):",
+          "new": "    if any(True for o, m, why, a, stale in rows if o == 'unknown'):"
+        }
+      ],
+      "targets": [
+        "tests/test_reservation_reconciler.py"
+      ],
+      "expect_failed": [
+        "test_an_attempt_left_unknown_past_the_bound_is_charged_its_worst_case_not_held_for_ever",
+        "test_a_stale_unknown_with_no_authorized_cost_and_nothing_metered_is_released"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "a stale unknown attempt is released for free: its authorized worst case is not charged",
+      "mutations": [
+        {
+          "file": "omni_prod/reservation_reconciler.py",
+          "old": "    total += sum((Decimal(str(a or 0)) for *_, a in unknown_stale), Decimal('0'))\n",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_reservation_reconciler.py"
+      ],
+      "expect_failed": [
+        "test_an_attempt_left_unknown_past_the_bound_is_charged_its_worst_case_not_held_for_ever"
       ]
     }
   ]
