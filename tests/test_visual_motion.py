@@ -514,6 +514,7 @@ class TheMotionEvidenceIsHonest(unittest.TestCase):
 
     def test_the_worker_refuses_a_wrong_flag_at_start_and_the_evidence_export_lists_it(self):
         import types
+        from fake_modules import fake_modules
         from omni_prod import evidence_export, worker
 
         class Started(Exception):
@@ -523,7 +524,7 @@ class TheMotionEvidenceIsHonest(unittest.TestCase):
         rq = types.ModuleType('rq')
         rq.Queue = rq.Worker = mock.MagicMock()
         with mock.patch.dict(os.environ, {VQ.MOTION_FLAG: 'enforce', 'OMNI_REDIS_URL': 'redis://127.0.0.1:1'}), \
-                mock.patch.dict(sys.modules, {'redis': redis, 'rq': rq}), \
+                fake_modules({'redis': redis, 'rq': rq}), \
                 mock.patch('omni_prod.secret_redaction.install_log_redaction'), \
                 mock.patch('omni_prod.build_incidents.config_from_env'):
             with self.assertRaises(ValueError):

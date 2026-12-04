@@ -1681,8 +1681,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         else:
             result = engine.build(build_prompt)
         from .visual_qa import motion_after_verification   # visual_qa.motion: once, on the kept version, evidence only
-        motion_after_verification(getattr(engine, 'executor', None), result.repository,
-                                  bool(getattr(result.report, 'passed', False)))
+        motion_after_verification(getattr(engine, 'executor', None), getattr(result, 'repository', None),
+                                  bool(getattr(getattr(result, 'report', None), 'passed', False)))
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')
@@ -2392,8 +2392,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             target_markets=request['target_markets'], rights_evidence=rights_evidence,
         )
         from .visual_qa import motion_after_verification   # visual_qa.motion: once, on the kept version, evidence only
-        motion = motion_after_verification(executor, outcome.candidate_repository or {},
-                                           bool(getattr(outcome.report, 'passed', False)))
+        motion = motion_after_verification(executor, getattr(outcome, 'candidate_repository', None) or {},
+                                           bool(getattr(getattr(outcome, 'report', None), 'passed', False)))
         status = _MODIFICATION_STATUS_MAP.get(outcome.status)
         if status is None:
             # CandidateModificationEngine.propose() never actually returns

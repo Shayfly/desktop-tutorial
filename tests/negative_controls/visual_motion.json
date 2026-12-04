@@ -260,7 +260,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        motion_after_verification(getattr(engine, 'executor', None), result.repository,\n                                  bool(getattr(result.report, 'passed', False)))\n",
+     "old": "        motion_after_verification(getattr(engine, 'executor', None), getattr(result, 'repository', None),\n                                  bool(getattr(getattr(result, 'report', None), 'passed', False)))\n",
      "new": ""
     }
    ],
@@ -277,13 +277,13 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        motion = motion_after_verification(executor, outcome.candidate_repository or {},\n",
-     "new": "        motion = __import__('omni_prod.visual_qa', fromlist=['x']).final_motion(executor, outcome.candidate_repository or {}, lambda: 10.0 ** 6) if (\n"
+     "old": "        motion = motion_after_verification(executor, getattr(outcome, 'candidate_repository', None) or {},\n",
+     "new": "        motion = __import__('omni_prod.visual_qa', fromlist=['x']).final_motion(executor, getattr(outcome, 'candidate_repository', None) or {}, lambda: 10.0 ** 6) if (\n"
     },
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "                                           bool(getattr(outcome.report, 'passed', False)))\n        status = _MODIFICATION_STATUS_MAP",
-     "new": "                                           bool(getattr(outcome.report, 'passed', False))) else None\n        status = _MODIFICATION_STATUS_MAP"
+     "old": "                                           bool(getattr(getattr(outcome, 'report', None), 'passed', False)))\n        status = _MODIFICATION_STATUS_MAP",
+     "new": "                                           bool(getattr(getattr(outcome, 'report', None), 'passed', False))) else None\n        status = _MODIFICATION_STATUS_MAP"
     }
    ],
    "targets": [
@@ -359,6 +359,23 @@
    ],
    "expect_failed": [
     "test_reduced_motion_names_what_it_cannot_see_and_reads_gsaps_timeline"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the modification worker reads outcome.report unguarded when it calls the motion seam: an outcome without a report (a screenshot fix whose result is then refused) fails the job before its row is written -- warn mode changed a modification's outcome",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                                           bool(getattr(getattr(outcome, 'report', None), 'passed', False)))\n        status = _MODIFICATION_STATUS_MAP",
+     "new": "                                           bool(getattr(outcome.report, 'passed', False)))\n        status = _MODIFICATION_STATUS_MAP"
+    }
+   ],
+   "targets": [
+    "tests/test_change_measurement.py"
+   ],
+   "expect_failed": [
+    "test_a_screenshot_fix_whose_result_cannot_be_saved_still_carries_the_measurement"
    ]
   }
  ]

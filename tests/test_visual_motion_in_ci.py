@@ -41,7 +41,9 @@ class TheMotionChecksRunWhereASkipFails(unittest.TestCase):
         browser = [c['id'] for c in SPEC['controls'] if c.get('envs') == ['browser']]
         self.assertEqual(browser, ['NC1', 'NC2', 'NC3', 'NC4'])
         for c in SPEC['controls']:
-            self.assertEqual(c['targets'], ['tests/test_visual_motion.py'], c['id'])
+            # the browser controls run the file this job runs; NC19 guards the modification worker's own test
+            self.assertEqual(c['targets'], ['tests/test_change_measurement.py'] if c['id'] == 'NC19'
+                             else ['tests/test_visual_motion.py'], c['id'])
             self.assertTrue(c['expect_failed'], c['id'])
 
     def test_the_job_is_small_and_its_steps_fit_inside_it(self):
