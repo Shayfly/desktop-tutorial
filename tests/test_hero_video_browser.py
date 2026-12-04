@@ -206,7 +206,7 @@ class TheVideoInARealBrowser(unittest.TestCase):
             state = page.evaluate(STATE)
             self.assertGreaterEqual(len(mp4), 1, 'the video was not even requested')
             self.assertTrue(state['hidden'] and not state['shown'], f'a button for a video that did not load: {state}')
-            self.assertTrue(state['paused'])
+            self.assertEqual(state['time'], 0, 'a file that did not load moved')
             self.assertGreater(state['poster'], 0, 'the poster is not there')
         finally:
             ctx.close()
