@@ -92,7 +92,8 @@
     "test_on_a_390_phone_only_the_poster_is_shown_and_no_video_is_fetched",
     "test_with_reduced_motion_only_the_poster_is_shown_and_no_video_is_fetched",
     "test_with_save_data_only_the_poster_is_shown_and_no_video_is_fetched",
-    "test_a_visitor_who_switches_to_reduced_motion_while_it_plays_stops_the_video"
+    "test_a_visitor_who_switches_to_reduced_motion_while_it_plays_stops_the_video",
+    "test_a_file_the_browser_cannot_play_hides_the_button_and_leaves_the_poster"
    ]
   },
   {
