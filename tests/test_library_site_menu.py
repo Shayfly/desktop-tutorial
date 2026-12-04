@@ -192,11 +192,13 @@ class TheMenuInChromium(unittest.TestCase):
                 locked = pg.evaluate("getComputedStyle(document.documentElement).overflow")
                 pg.mouse.move(width // 2, HEIGHT // 2)
                 pg.mouse.wheel(0, 600)
+                pg.keyboard.press('End')                                       # the keyboard scrolls a page too
                 pg.wait_for_timeout(300)
                 held = pg.evaluate('window.scrollY')
                 pg.keyboard.press('Escape')
                 pg.wait_for_function(CLOSED)
                 pg.mouse.wheel(0, 600)
+                pg.keyboard.press('End')
                 pg.wait_for_function('window.scrollY > 300')
                 self.assertEqual((locked, held), ('hidden', 300))
                 ctx.close()
