@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/runtime.js",
+ "deleted_sha256": "049e0163cabb51a1a9bf04ac69bdf001a843cc7146789e97e6090694dfff746f",
+ "reason": "G0: the sound function and the particle list move to layers/20-sound.js and layers/10-effects.js; burst()/tone() calls in the simulation become emit() events and scored(); G.fx is gone; step/render call the layers. No behaviour of the simulation is removed; separating the RNG changes trajectories (production has no ready game).",
+ "pr": "claude/game-g0-event-seam",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: game plan G0 (inbox/010 item 2) gives every game an event seam, layer files and an effects RNG apart from the game's, proved by a determinism test with recorded trajectories and browser mutations."
+}

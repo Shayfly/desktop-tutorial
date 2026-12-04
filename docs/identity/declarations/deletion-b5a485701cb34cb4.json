@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/assemble.py",
+ "deleted_sha256": "e3fc55437bb343dbbdb14dc30ee95475150b268cf84c419d8f1db464dfa5196d",
+ "reason": "G0: RUNTIME is now runtime.js with its layer files put in at one marker (assemble_runtime); the module docstring and the one-line RUNTIME read are replaced, not dropped.",
+ "pr": "claude/game-g0-event-seam",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: game plan G0 (inbox/010 item 2) gives every game an event seam, layer files and an effects RNG apart from the game's, proved by a determinism test with recorded trajectories and browser mutations."
+}
