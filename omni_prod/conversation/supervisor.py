@@ -824,9 +824,11 @@ class ConversationSupervisor:
             return row
         row = self._collected_skeleton(project_id, account_id, row)
         brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
-        stored = self._messages(project_id)
-        changed = d.note_customer_texts(brief, d.customer_messages(stored))
-        if not d.note_handle_answers(brief, stored) and not changed:      # both run: the handles come from the stored messages
+        if d.note_handle_answers(brief, self._messages(project_id)):      # round 6 of #647: the handles of the stored messages
+            d.note_customer_texts(brief, d.customer_messages(self._messages(project_id)))
+            return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
+                                    expected_revision=row.revision, request_key=None)
+        if not d.note_customer_texts(brief, d.customer_messages(self._messages(project_id))):
             return row
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
                                 expected_revision=row.revision, request_key=None)

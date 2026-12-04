@@ -480,8 +480,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/approval_flow.py",
-     "old": "    if d.note_handle_answers(probe, messages) or collected or",
-     "new": "    if collected or"
+     "old": "    if d.note_handle_answers(probe, messages):          # round 6 of #647: a handle set after approval is a new spec\n        return 'facts_not_collected'",
+     "new": "    if False:\n        return 'facts_not_collected'"
     }
    ],
    "targets": [
