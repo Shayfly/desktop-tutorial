@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "e735917e60811b3760a6d523e48ce4b1df9b0c019c849d0c55d11ac0f9b908dd",
+ "reason": "_verification_executor gains game_stage (def line and the docstring's last line): a game's chain replaces the behaviour plan and click-through with game_probe",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: game builds (bld_9f402362) failed because their verification stages never ran; the deleted lines are replaced by the same lines carrying the game chain"
+}
