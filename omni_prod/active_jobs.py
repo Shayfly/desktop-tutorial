@@ -80,7 +80,7 @@ def _rows(conn, sql: str, errors: list, what: str, kinds: list):
         return None
 
 
-def _db_part(conn, out: dict, ack: set, errors: list, kinds: list) -> None:
+def _db_part(conn, out: dict, ack: set, errors: list, kinds: list, exclude: frozenset = frozenset()) -> None:
     builds = _rows(conn,
                    "SELECT id, status, EXTRACT(EPOCH FROM (now() - COALESCE(heartbeat_at, started_at, created_at)))::int "
                    "FROM build_jobs WHERE status IN ('queued', 'running') ORDER BY created_at", errors, 'build_jobs', kinds)
@@ -91,6 +91,9 @@ def _db_part(conn, out: dict, ack: set, errors: list, kinds: list) -> None:
     pending = _rows(conn, 'SELECT reservation_id FROM intake_outbox WHERE enqueued_at IS NULL', errors, 'intake_outbox', kinds)
     prev = _rows(conn, "SELECT id FROM project_previews WHERE status = 'STARTING'", errors, 'project_previews', kinds)
     if builds is not None:
+        # `exclude`: builds the CALLER expects to be running (the postdeploy crash drill's own build). Never set by the
+        # deploy gate. They are named in out['excluded_build_ids'] so the answer shows what was left out.
+        builds = [b for b in builds if b[0] not in exclude]
         running = [b for b in builds if b[1] == 'running']
         out['running_builds'] = [b[0] for b in running if b[0] not in ack]
         out['acknowledged_stale_builds'] = [b[0] for b in running if b[0] in ack]
@@ -109,7 +112,7 @@ def _db_part(conn, out: dict, ack: set, errors: list, kinds: list) -> None:
         out['starting_previews'] = [p[0] for p in prev]
 
 
-def _redis_part(redis, out: dict, errors: list, kinds: list) -> None:
+def _redis_part(redis, out: dict, errors: list, kinds: list, exclude: frozenset = frozenset()) -> None:
     if redis is None:
         errors.append('redis: OMNI_REDIS_URL is not set, RQ state cannot be read')
         kinds.append(CONFIG)
@@ -135,8 +138,9 @@ def _redis_part(redis, out: dict, errors: list, kinds: list) -> None:
             q = Queue(name, connection=redis)
             ids = StartedJobRegistry(queue=q).get_job_ids()
             rq[name] = {'started': len(ids), 'queued': q.count}
-            started += [f'{name}:{i}' for i in ids]
-        busy_workers = [w.name for w in Worker.all(connection=redis) if w.get_state() == 'busy']
+            started += [f'{name}:{i}' for i in ids if i not in exclude]      # a build's RQ job id is its build id
+        busy_workers = [w.name for w in Worker.all(connection=redis)
+                        if w.get_state() == 'busy' and not (exclude and w.get_current_job_id() in exclude)]
         out['rq'] = rq
         out['rq_started_jobs'] = started
         out['rq_busy_workers'] = busy_workers
@@ -145,19 +149,24 @@ def _redis_part(redis, out: dict, errors: list, kinds: list) -> None:
         kinds.append(classify(exc))                             # RuntimeError / TypeError / KeyError ... -> LOGIC
 
 
-def snapshot(conn, redis=None, acknowledge_stale=(), db_error: tuple[str, str] | None = None) -> dict:
-    """`db_error` = (message, kind) when the connection could not be made (see _connect)."""
+def snapshot(conn, redis=None, acknowledge_stale=(), db_error: tuple[str, str] | None = None,
+             exclude_build_ids=()) -> dict:
+    """`db_error` = (message, kind) when the connection could not be made (see _connect). `exclude_build_ids`: builds the
+    caller expects to be running and does not count (queued, running, their RQ job and the worker busy with it); the
+    deploy gate passes none. Everything else, and every error, still counts."""
     errors: list = []
     kinds: list = []
     out: dict = {'rq': None}
     ack = set(acknowledge_stale)
+    exclude = frozenset(exclude_build_ids)
+    out['excluded_build_ids'] = sorted(exclude)
     if conn is None:
         message, kind = db_error or ('db: no connection', LOGIC)
         errors.append(message)
         kinds.append(kind)
     else:
-        _db_part(conn, out, ack, errors, kinds)
-    _redis_part(redis, out, errors, kinds)
+        _db_part(conn, out, ack, errors, kinds, exclude)
+    _redis_part(redis, out, errors, kinds, exclude)
     blocking = []
     for key in ('running_builds', 'running_modifications', 'running_intake', 'starting_previews',
                 'rq_started_jobs', 'rq_busy_workers'):
@@ -196,10 +205,10 @@ def _redis():
     return Redis.from_url(url, socket_connect_timeout=10, socket_timeout=10)
 
 
-def check_once(acknowledge_stale=()) -> dict:
+def check_once(acknowledge_stale=(), exclude_build_ids=()) -> dict:
     conn, err = _connect()
     try:
-        snap = snapshot(conn, _redis(), acknowledge_stale, db_error=err)
+        snap = snapshot(conn, _redis(), acknowledge_stale, db_error=err, exclude_build_ids=exclude_build_ids)
     finally:
         if conn is not None:
             conn.close()
