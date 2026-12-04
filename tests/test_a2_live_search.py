@@ -1,6 +1,9 @@
 """A2 1.1 live search (Gemini grounding), the parts that need no database: the flag, the quote from the price table,
 the request and the parsing of a grounded answer. The money path (reserve before the call, the caps, the cache) runs on
 real PostgreSQL in tests/test_a2_live_search_pg.py."""
+import socket
+import threading
+import time
 import unittest
 from datetime import date
 from decimal import Decimal
@@ -121,6 +124,16 @@ class Parse(unittest.TestCase):
         q = S.quote_call('x', model='gemini-3.5-flash-lite', cache_key='k', tier=1, when=date(2026, 12, 4))
         self.assertIsNone(S.actual_cost({}, 2, q.envelope))
 
+    def test_a_malformed_token_count_is_refused_never_priced(self):
+        q = S.quote_call('x', model='gemini-3.5-flash-lite', cache_key='k', tier=1, when=date(2026, 12, 4))
+        good = {'promptTokenCount': 10, 'candidatesTokenCount': 10}
+        for field in ('promptTokenCount', 'candidatesTokenCount', 'toolUsePromptTokenCount', 'thoughtsTokenCount'):
+            for bad in (-1, -10 ** 9, True, False, 1.5, 3.0, '7', [1]):
+                with self.subTest(field=field, bad=bad), self.assertRaises(ValueError):
+                    S.actual_cost({**good, field: bad}, 1, q.envelope)
+        self.assertEqual(S.actual_cost({**good, 'toolUsePromptTokenCount': 0, 'thoughtsTokenCount': 0}, 0, q.envelope),
+                         S.actual_cost(good, 0, q.envelope))
+
     def test_internal_hosts_are_never_candidates_even_when_named_as_a_source(self):
         bad = ['https://10.0.0.5/admin', 'https://169.254.169.254/latest/', 'https://127.0.0.1/', 'https://192.168.1.2/',
                'https://localhost/x', 'https://100.64.0.1/']
@@ -132,6 +145,100 @@ class Parse(unittest.TestCase):
     def test_a_public_ip_literal_is_not_rejected_by_the_host_check(self):
         self.assertTrue(S._public_host('93.184.216.34'))
         self.assertFalse(S._public_host('10.0.0.5'))
+
+    def test_every_spelling_of_an_internal_address_is_refused(self):
+        for host in ('127.1', '127.0.1', '0177.0.0.1', '0x7f.1', '2130706433', '0x7f000001', '017700000001', '0',
+                     '10.1', '167772161', '169.254.169.254', '0xa9fea9fe', '192.168.1', '08.1', '0x', '1.2.3.4.5',
+                     '::1', '[::1]', '::', '::ffff:127.0.0.1', '[::ffff:7f00:1]', 'fe80::1', 'fd00::1',
+                     '127.0.0.1.nip.io', 'a.b.sslip.io', 'x.xip.io', 'foo.localtest.me', 'sslip.io', 'LOCALHOST.',
+                     'a.localhost', ''):
+            with self.subTest(host=host):
+                self.assertFalse(S._public_host(host))
+
+    def test_public_names_and_addresses_stay_public(self):
+        for host in ('example.com', 'shop.co.il', 'www.xn--4dbcb.il', '93.184.216.34', '1.1.1.1', '2001:4860:4860::8888',
+                     'nip.io.example.com', 'notnip.io.example.org'):
+            with self.subTest(host=host):
+                self.assertTrue(S._public_host(host))
+
+    def test_an_internal_form_named_as_a_source_and_in_the_text_is_dropped(self):
+        bad = ['https://127.1/', 'https://0177.0.0.1/x', 'https://2130706433/', 'https://0x7f000001/',
+               'https://127.0.0.1.nip.io/', 'https://a.sslip.io/']
+        got = S.parse_grounded(grounded_payload(bad + ['https://good.example.com/'],
+                                                ['127.1', '0177.0.0.1', '2130706433', '0x7f000001',
+                                                 '127.0.0.1.nip.io', 'a.sslip.io', 'good.example.com']))
+        self.assertEqual(got['urls'], ['https://good.example.com/'])
+        self.assertEqual(got['dropped_ungrounded'], len(bad))
+
+
+class SlowDrip(unittest.TestCase):
+    """The total deadline of http_transport on a real socket: a server that sends one byte before every socket timeout
+    runs, with the per-read timeout alone, for ever (the timeout restarts on every byte)."""
+
+    def serve(self, body: bytes, gap: float):
+        srv = socket.socket()
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(('127.0.0.1', 0))
+        srv.listen(1)
+        self.addCleanup(srv.close)
+
+        def run():
+            try:
+                c, _ = srv.accept()
+                c.recv(65536)
+                c.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n' % len(body))
+                for b in body:
+                    c.sendall(bytes([b]))
+                    time.sleep(gap)
+                time.sleep(0.2)                          # let the client's request body drain: no reset
+                c.close()
+            except OSError:
+                pass                                     # the client gave up: that is what the test wants
+        threading.Thread(target=run, daemon=True).start()
+        return srv.getsockname()[1]
+
+    def transport(self, port, *, timeout, deadline):
+        with mock.patch.object(S, 'GENERATE_URL', f'http://127.0.0.1:{port}/{{model}}'), \
+                mock.patch.object(S, 'TIMEOUT_SECONDS', timeout), mock.patch.object(S, 'TOTAL_DEADLINE_SECONDS', deadline), \
+                mock.patch.dict('os.environ', {'NO_PROXY': '*', 'no_proxy': '*'}):
+            started = time.monotonic()
+            try:
+                return S.http_transport('m', {}, 'k'), time.monotonic() - started
+            except Exception as exc:                     # noqa: BLE001 - the type is asserted by the caller
+                return exc, time.monotonic() - started
+
+    def test_the_total_deadline_is_inside_the_lease_and_not_below_the_read_timeout(self):
+        self.assertLess(S.TOTAL_DEADLINE_SECONDS, S.LEASE_SECONDS)
+        self.assertGreaterEqual(S.TOTAL_DEADLINE_SECONDS, S.TIMEOUT_SECONDS)
+
+    def test_a_server_that_drips_a_byte_per_timeout_is_cut_at_the_total_deadline(self):
+        port = self.serve(b'{"candidates": []}' + b' ' * 40, gap=0.3)          # ~17 s of dripping, 1 s timeout
+        out, wall = self.transport(port, timeout=1, deadline=1.5)
+        self.assertIsInstance(out, TimeoutError)
+        self.assertLessEqual(wall, 1.5 + 0.6, f'the call ran {wall:.2f}s past a 1.5s deadline')
+
+    def test_the_last_read_waits_only_for_what_is_left_of_the_deadline(self):
+        # a server that sends the headers and then goes silent: the read timeout is 30 s, the deadline 1 s
+        srv = socket.socket()
+        srv.bind(('127.0.0.1', 0))
+        srv.listen(1)
+        self.addCleanup(srv.close)
+
+        def run():
+            c, _ = srv.accept()
+            c.recv(65536)
+            c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{')
+            time.sleep(5)
+            c.close()
+        threading.Thread(target=run, daemon=True).start()
+        out, wall = self.transport(srv.getsockname()[1], timeout=30, deadline=1)
+        self.assertIsInstance(out, TimeoutError)
+        self.assertLessEqual(wall, 1 + 0.6)
+
+    def test_a_prompt_answer_still_returns(self):
+        port = self.serve(b'{"candidates": []}', gap=0)
+        out, wall = self.transport(port, timeout=5, deadline=5)
+        self.assertEqual(out, {'candidates': []})
 
 
 class OwnerCostReport(unittest.TestCase):

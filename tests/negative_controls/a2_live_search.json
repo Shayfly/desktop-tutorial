@@ -322,6 +322,8 @@
     "tests/test_a2_live_search.py"
    ],
    "expect_failed": [
+    "test_every_spelling_of_an_internal_address_is_refused",
+    "test_an_internal_form_named_as_a_source_and_in_the_text_is_dropped",
     "test_internal_hosts_are_never_candidates_even_when_named_as_a_source",
     "test_a_public_ip_literal_is_not_rejected_by_the_host_check"
    ]
@@ -341,6 +343,169 @@
    ],
    "expect_failed": [
     "test_an_a2_grounding_reservation_is_its_own_action_not_a_conversation_turn"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the total deadline constant is raised to 10**9 (nothing bounds a slow-drip body inside the lease)",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "TOTAL_DEADLINE_SECONDS = 150 ",
+     "new": "TOTAL_DEADLINE_SECONDS = 10**9 "
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_the_total_deadline_is_inside_the_lease_and_not_below_the_read_timeout"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the read timeout is not cut to the time remaining: the timeout restarts on every byte",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "sock.settimeout(min(TIMEOUT_SECONDS, remaining))",
+     "new": "sock.settimeout(TIMEOUT_SECONDS)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_the_last_read_waits_only_for_what_is_left_of_the_deadline"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a negative token count passes the count check",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "isinstance(value, int) and not isinstance(value, bool) and value >= 0",
+     "new": "isinstance(value, int) and not isinstance(value, bool)"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_a_malformed_token_count_is_refused_never_priced"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a bool or float token count passes the count check",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "isinstance(value, int) and not isinstance(value, bool) and value >= 0",
+     "new": "value >= 0"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_a_malformed_token_count_is_refused_never_priced"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the malformed-usage check is gone: a negative count lowers the cost or escapes the settle as ValueError",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "if any(v is not None and not _count_ok(v) for v in counts):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py",
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_malformed_token_count_is_refused_never_priced",
+    "test_a_negative_or_non_integer_count_is_a_failed_call_with_the_quote_held"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "inet_aton spellings (127.1, 0177.0.0.1, 2130706433, 0x7f000001) are read as public names",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "elif _NUMERIC_LABEL.fullmatch(bare.rsplit('.', 1)[-1]):",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_every_spelling_of_an_internal_address_is_refused",
+    "test_an_internal_form_named_as_a_source_and_in_the_text_is_dropped",
+    "test_a_public_ip_literal_is_not_rejected_by_the_host_check",
+    "test_internal_hosts_are_never_candidates_even_when_named_as_a_source"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the wildcard-DNS suffixes are not refused (127.0.0.1.nip.io)",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "if any(host == d or host.endswith('.' + d) for d in _WILDCARD_DNS):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_every_spelling_of_an_internal_address_is_refused",
+    "test_an_internal_form_named_as_a_source_and_in_the_text_is_dropped"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a finished body is read once more on a closed socket (EBADF on every good answer)",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "if response.isclosed():",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_a_prompt_answer_still_returns"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the deadline of the body read is not the total deadline (a slow-drip server runs past it)",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "deadline = time.monotonic() + TOTAL_DEADLINE_SECONDS",
+     "new": "deadline = time.monotonic() + 10**9"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_a_server_that_drips_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_the_last_read_waits_only_for_what_is_left_of_the_deadline"
    ]
   }
  ]

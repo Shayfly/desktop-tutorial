@@ -311,6 +311,22 @@ class PG(unittest.TestCase):
                 rows = self.rows()
                 self.assertEqual([(r[1], r[2], r[3]) for r in rows], [('UNKNOWN', 'UNKNOWN', None)])
 
+    def test_a_negative_or_non_integer_count_is_a_failed_call_with_the_quote_held(self):
+        """A negative count used to lower the recorded cost or escape the settle as ValueError (review of #658, N1)."""
+        cases = ({'promptTokenCount': -5}, {'candidatesTokenCount': -400}, {'toolUsePromptTokenCount': -3000},
+                 {'thoughtsTokenCount': -1}, {'promptTokenCount': True}, {'candidatesTokenCount': 1.5},
+                 {'promptTokenCount': -10 ** 12, 'toolUsePromptTokenCount': 10 ** 12 + 5})
+        for n, bad in enumerate(cases):
+            with self.subTest(bad=bad):
+                self.vertical = 'v' + uuid.uuid4().hex[:10]
+                at = self.future(20 + n)
+                reply = self.answer(queries=2, tool_tokens=1)
+                reply['usageMetadata'] = {**reply['usageMetadata'], **bad}
+                with self.assertRaises(S.LiveSearchFailed):
+                    self.ledger_call(at, f'run-{uuid.uuid4().hex[:8]}', 1, lambda: reply)
+                rows = self.rows()
+                self.assertEqual([(r[1], r[2], r[3]) for r in rows], [('UNKNOWN', 'UNKNOWN', None)])
+
     def test_a_lease_that_expired_during_the_call_is_a_failed_call_not_a_stale_claim(self):
         at = self.future(9)
 

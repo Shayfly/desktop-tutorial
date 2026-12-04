@@ -180,27 +180,82 @@ def quote_call(prompt: str, *, model: str, cache_key: str, tier: int, when):
         'allowed_models': [model]})
 
 
+def _count_ok(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def actual_cost(usage: dict, search_queries: int, quote: dict) -> Decimal | None:
-    """Reported tokens x the quoted prices + queries x the fee. None when the provider reported no usage: never $0."""
-    prompt, out = usage.get('promptTokenCount'), usage.get('candidatesTokenCount')
-    if not isinstance(prompt, int) or not isinstance(out, int):
+    """Reported tokens x the quoted prices + queries x the fee. None when the provider reported no usage: never $0.
+    ValueError on a present but malformed count."""
+    counts = [usage.get(k) for k in ('promptTokenCount', 'candidatesTokenCount', 'toolUsePromptTokenCount',
+                                     'thoughtsTokenCount')]
+    # a count that is present must be a non-negative int (not a bool, float, string or negative number): anything else
+    # is a malformed report. It raises, the caller records a failed call (UNKNOWN, quote held, LiveSearchFailed); it
+    # never lowers the recorded cost and never reaches the ledger's settle as a negative amount
+    if any(v is not None and not _count_ok(v) for v in counts):
+        raise ValueError('malformed usage: a token count is not a non-negative integer')
+    prompt, out, tool, thoughts = counts
+    if prompt is None or out is None:
         return None
-    tool, thoughts = usage.get('toolUsePromptTokenCount') or 0, usage.get('thoughtsTokenCount') or 0
-    tokens_in, tokens_out = prompt + int(tool), out + int(thoughts)
+    tokens_in, tokens_out = prompt + (tool or 0), out + (thoughts or 0)
     return (Decimal(tokens_in) * Decimal(quote['input_per_million'])
             + Decimal(tokens_out) * Decimal(quote['output_per_million'])) / Decimal(1_000_000) \
         + Decimal(search_queries) * Decimal(quote['per_search_query'])
 
 
+# Public wildcard-DNS services: any name under them resolves to the address written in the name (127.0.0.1.nip.io).
+# A suffix list can never be complete, so it only closes the well-known ones.
+_WILDCARD_DNS = ('nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me', 'traefik.me', 'localhost.direct')
+_NUMERIC_LABEL = re.compile(r'0x[0-9a-f]*|[0-9]+')
+
+
+def _inet_aton_value(host: str) -> ipaddress.IPv4Address | None:
+    """The address inet_aton would read from `host` (1 to 4 numeric parts; decimal, 0octal, 0xhex; the last part fills
+    the rest of the 32 bits), or None when it is not made only of numeric parts. A numeric-looking host that is not a
+    valid number (08, 0xzz, too large) is not parsed here and is refused by the caller."""
+    parts = host.split('.')
+    if not 1 <= len(parts) <= 4 or not all(_NUMERIC_LABEL.fullmatch(p) for p in parts):
+        return None
+    values = []
+    for p in parts:
+        try:
+            values.append(int(p, 16) if p.startswith('0x') else int(p, 8) if len(p) > 1 and p[0] == '0' else int(p))
+        except ValueError:
+            return None                                 # '0x' alone, '08'
+    if any(v > 255 for v in values[:-1]) or values[-1] >= 256 ** (5 - len(values)):
+        return None
+    number = 0
+    for v in values[:-1]:
+        number = (number << 8) | v
+    number = (number << (8 * (5 - len(values)))) | values[-1]
+    return ipaddress.IPv4Address(number)
+
+
 def _public_host(host: str) -> bool:
-    """False for 'localhost' and for an IP literal that is private, loopback, link-local, reserved, multicast or
-    unspecified (a candidate is a public site; an internal address is never one)."""
+    """False for 'localhost', for a known wildcard-DNS name, and for an IP that is private, loopback, link-local,
+    reserved, multicast or unspecified, in ANY spelling inet_aton accepts (127.1, 0177.0.0.1, 2130706433, 0x7f000001)
+    or IPv6 (also IPv4-mapped). A candidate is a public site; an internal address is never one.
+
+    This is a check on the NAME only. A name can still resolve to an internal address (DNS rebinding, a private zone):
+    any future code that FETCHES a candidate must check the address it resolved and connect to that address."""
     host = (host or '').strip().lower().rstrip('.')
-    if host == 'localhost' or host.endswith('.localhost'):
+    if not host or host == 'localhost' or host.endswith('.localhost'):
         return False
-    try:
-        ip = ipaddress.ip_address(host.strip('[]'))
-    except ValueError:
+    if any(host == d or host.endswith('.' + d) for d in _WILDCARD_DNS):
+        return False
+    bare = host.strip('[]')
+    if ':' in bare:
+        try:
+            ip = ipaddress.ip_address(bare.split('%', 1)[0])
+        except ValueError:
+            return False                                # not parseable as IPv6: refused, not guessed
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+    elif _NUMERIC_LABEL.fullmatch(bare.rsplit('.', 1)[-1]):   # the last label of a real name is never a number
+        ip = _inet_aton_value(bare)
+        if ip is None:
+            return False
+    else:
         return True
     return ip.is_global and not ip.is_multicast
 
@@ -250,6 +305,15 @@ def parse_grounded(payload: dict) -> dict:
             'usage': payload.get('usageMetadata') or {}}
 
 
+def _response_socket(response):
+    """The socket under an urllib response (http.client.HTTPResponse -> BufferedReader -> SocketIO._sock). Not found:
+    the deadline cannot be enforced, so the call fails closed instead of running unbounded."""
+    sock = getattr(getattr(getattr(response, 'fp', None), 'raw', None), '_sock', None)
+    if sock is None or not hasattr(sock, 'settimeout'):
+        raise RuntimeError('cannot reach the response socket: the total deadline cannot be enforced')
+    return sock
+
+
 def http_transport(model: str, body: dict, api_key: str) -> dict:
     """One POST to Gemini's generateContent, no redirect followed, bounded body -- as providers/google_image.py does."""
     from urllib import request
@@ -260,11 +324,20 @@ def http_transport(model: str, body: dict, api_key: str) -> dict:
     import time
     deadline = time.monotonic() + TOTAL_DEADLINE_SECONDS
     chunks, size = [], 0
-    with request.build_opener(NoRedirect()).open(req, timeout=TIMEOUT_SECONDS) as response:
+    with request.build_opener(NoRedirect()).open(req, timeout=min(TIMEOUT_SECONDS, TOTAL_DEADLINE_SECONDS)) as response:
+        sock = _response_socket(response)
         while size <= MAX_BODY_BYTES:
-            if time.monotonic() > deadline:
+            if response.isclosed():                     # the whole body was read: http.client closed the socket
+                break
+            # urllib's timeout restarts on every byte, so a server that drips one byte per timeout would hold this call
+            # for ever: before each read the socket may wait only for what is left of the total deadline
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 raise TimeoutError('Gemini response exceeded the total deadline')
-            chunk = response.read(min(65536, MAX_BODY_BYTES + 1 - size))
+            sock.settimeout(min(TIMEOUT_SECONDS, remaining))
+            want = min(65536, MAX_BODY_BYTES + 1 - size)
+            # read1: at most one recv, so the bound above holds; read(n) would loop on the socket until n bytes
+            chunk = response.read1(want) if hasattr(response, 'read1') else response.read(want)
             if not chunk:
                 break
             chunks.append(chunk)
