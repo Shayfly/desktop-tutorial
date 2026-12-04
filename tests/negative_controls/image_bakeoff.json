@@ -366,13 +366,25 @@
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
+    "test_a_dispatch_cancelled_before_it_got_a_job_does_not_block_every_later_run",
+    "test_a_queued_rerun_still_needs_the_ledgers_of_its_earlier_attempts",
+    "test_a_rerun_whose_first_attempt_left_no_ledger_is_refused_not_counted_as_zero",
+    "test_a_run_status_that_is_not_a_known_one_is_refused_never_taken_as_not_started",
+    "test_a_run_that_has_not_started_and_this_run_need_no_ledger",
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs",
+    "test_a_run_that_never_reached_the_bakeoff_step_does_not_block_every_later_run",
     "test_a_single_short_page_is_one_run_listing_request",
+    "test_an_earlier_attempt_of_this_run_is_still_counted",
+    "test_an_earlier_run_needs_a_ledger_for_every_attempt_it_ran",
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
     "test_both_hops_of_the_ledger_read_are_bounded_before_the_size_check",
     "test_every_run_of_the_workflow_is_read_for_its_ledgers",
+    "test_one_ledger_among_the_runs_does_not_excuse_another_run_without_one",
     "test_other_artifacts_in_a_run_are_ignored",
     "test_prior_spend_sums_every_earlier_ledger_and_never_sends_the_token_to_the_blob_host",
     "test_the_repo_wide_listing_is_never_used",
-    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page"
+    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page",
+    "test_the_time_bounds_fit_the_job_timeout"
    ]
   },
   {
@@ -458,7 +470,9 @@
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
-    "test_main_refuses_when_the_prior_spend_cannot_be_read"
+    "test_main_refuses_when_the_prior_spend_cannot_be_read",
+    "test_main_refuses_without_a_run_attempt_before_any_request",
+    "test_main_writes_the_empty_ledger_before_it_reads_or_calls_anything"
    ]
   },
   {
@@ -510,6 +524,9 @@
    ],
    "expect_failed": [
     "test_a_missing_expired_flag_is_refused",
+    "test_a_missing_or_malformed_run_attempt_is_refused",
+    "test_a_missing_run_id_or_run_status_is_refused",
+    "test_an_unreadable_jobs_answer_refuses",
     "test_prior_spend_fails_closed"
    ]
   },
@@ -597,7 +614,9 @@
    ],
    "expect_failed": [
     "test_an_artifact_listing_of_one_run_that_never_ends_is_refused",
-    "test_other_artifacts_in_a_run_are_ignored"
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
+    "test_other_artifacts_in_a_run_are_ignored",
+    "test_the_cancelled_dispatch_excuse_is_only_for_the_provably_never_started_shape"
    ]
   },
   {
@@ -692,8 +711,8 @@
    "mutations": [
     {
      "file": ".github/workflows/image-bakeoff.yml",
-     "old": "path: infra/worker-host/bakeoff-out/ledger.json",
-     "new": "path: infra/worker-host/bakeoff-out/results.json"
+     "old": "path: ${{ runner.temp }}/bakeoff-ledger/ledger.json",
+     "new": "path: ${{ runner.temp }}/bakeoff-ledger/results.json"
     }
    ],
    "targets": [
@@ -746,8 +765,8 @@
    "mutations": [
     {
      "file": ".github/workflows/image-bakeoff.yml",
-     "old": "bakeoff-out/ledger.json\n          if-no-files-found: error",
-     "new": "bakeoff-out/ledger.json\n          if-no-files-found: ignore"
+     "old": "bakeoff-ledger/ledger.json\n          if-no-files-found: error",
+     "new": "bakeoff-ledger/ledger.json\n          if-no-files-found: ignore"
     }
    ],
    "targets": [
@@ -763,8 +782,8 @@
    "mutations": [
     {
      "file": ".github/workflows/image-bakeoff.yml",
-     "old": "-${{ github.run_attempt }}\n          path: infra/worker-host/bakeoff-out/ledger.json",
-     "new": "\n          path: infra/worker-host/bakeoff-out/ledger.json"
+     "old": "-${{ github.run_attempt }}\n          path: ${{ runner.temp }}/bakeoff-ledger/ledger.json",
+     "new": "\n          path: ${{ runner.temp }}/bakeoff-ledger/ledger.json"
     }
    ],
    "targets": [
@@ -856,17 +875,32 @@
     "tests/test_image_bakeoff.py"
    ],
    "expect_failed": [
+    "test_a_dispatch_cancelled_before_it_got_a_job_does_not_block_every_later_run",
+    "test_a_ledger_name_that_does_not_fit_the_pattern_is_refused",
+    "test_a_queued_rerun_still_needs_the_ledgers_of_its_earlier_attempts",
     "test_a_redirect_that_is_not_https_is_refused",
+    "test_a_rerun_whose_first_attempt_left_no_ledger_is_refused_not_counted_as_zero",
+    "test_a_run_status_that_is_not_a_known_one_is_refused_never_taken_as_not_started",
+    "test_a_run_that_has_not_started_and_this_run_need_no_ledger",
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs",
+    "test_a_run_that_never_reached_the_bakeoff_step_does_not_block_every_later_run",
+    "test_a_running_run_missing_from_the_run_listing_is_refused",
     "test_a_single_short_page_is_one_run_listing_request",
     "test_an_artifact_listing_of_one_run_that_never_ends_is_refused",
+    "test_an_earlier_attempt_of_this_run_is_still_counted",
+    "test_an_earlier_run_needs_a_ledger_for_every_attempt_it_ran",
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
     "test_both_hops_of_the_ledger_read_are_bounded_before_the_size_check",
     "test_every_run_of_the_workflow_is_read_for_its_ledgers",
     "test_no_earlier_run_is_a_prior_spend_of_zero",
+    "test_one_ledger_among_the_runs_does_not_excuse_another_run_without_one",
     "test_other_artifacts_in_a_run_are_ignored",
     "test_prior_spend_fails_closed",
     "test_prior_spend_sums_every_earlier_ledger_and_never_sends_the_token_to_the_blob_host",
+    "test_the_cancelled_dispatch_excuse_is_only_for_the_provably_never_started_shape",
     "test_the_repo_wide_listing_is_never_used",
-    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page"
+    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page",
+    "test_the_time_bounds_fit_the_job_timeout"
    ]
   },
   {
@@ -977,8 +1011,8 @@
    "mutations": [
     {
      "file": ".github/workflows/image-bakeoff.yml",
-     "old": "      - name: Bake-off\n        working-directory: infra/worker-host",
-     "new": "      - name: Bake-off\n        working-directory: infra"
+     "old": "        id: bakeoff\n        working-directory: infra/worker-host",
+     "new": "        id: bakeoff\n        working-directory: infra"
     }
    ],
    "targets": [
@@ -1054,6 +1088,858 @@
    ],
    "expect_failed": [
     "test_the_workflow_is_manual_only_with_read_permissions"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "An attempt without a ledger artifact is counted as zero again (the refusal is removed).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "raise PriorSpendUnreadable(f'run {seen_id} attempt {attempt} has no ledger artifact: its spend is unknown')",
+     "new": "continue"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_malformed_run_attempt_is_refused",
+    "test_a_queued_rerun_still_needs_the_ledgers_of_its_earlier_attempts",
+    "test_a_rerun_whose_first_attempt_left_no_ledger_is_refused_not_counted_as_zero",
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs",
+    "test_a_run_that_never_reached_the_bakeoff_step_does_not_block_every_later_run",
+    "test_an_earlier_run_needs_a_ledger_for_every_attempt_it_ran",
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
+    "test_one_ledger_among_the_runs_does_not_excuse_another_run_without_one",
+    "test_the_cancelled_dispatch_excuse_is_only_for_the_provably_never_started_shape"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "The running run's own earlier attempts are exempt from the ledger requirement (case A: a re-run counts attempt 1 as US$0).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "latest = this_attempt - 1 ",
+     "new": "latest = 0 "
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_rerun_whose_first_attempt_left_no_ledger_is_refused_not_counted_as_zero",
+    "test_an_earlier_attempt_of_this_run_is_still_counted"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "A run that still waits in the queue (nothing spent) needs a ledger too, so a waiting run blocks this one.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if not mine and attempt == latest and status in NEVER_STARTED:",
+     "new": "if not mine and attempt == latest and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_status_that_is_not_a_known_one_is_refused_never_taken_as_not_started",
+    "test_a_run_that_has_not_started_and_this_run_need_no_ledger",
+    "test_every_run_of_the_workflow_is_read_for_its_ledgers",
+    "test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "The run id is not checked: a missing GITHUB_RUN_ID passes. (the running-run listing check, S-c, also refuses an empty id, so this control removes both)",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if not re.fullmatch(r'\\d+', str(run_id or '')):\n        raise PriorSpendUnreadable('GITHUB_RUN_ID is missing or malformed')\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if str(run_id) not in {str(r[0]) for r in runs_seen}:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_run_id_or_run_status_is_refused",
+    "test_a_running_run_missing_from_the_run_listing_is_refused"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "main does not write the empty ledger first.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    _write_empty_ledger(Path(args.out))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_main_writes_the_empty_ledger_before_it_reads_or_calls_anything"
+   ]
+  },
+  {
+   "id": "NC66",
+   "what": "The empty ledger is written as a positive spend, or not written.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "json.dumps({'run_spend_usd': '0'}), encoding='utf-8')\n\n\ndef main",
+     "new": "json.dumps({'run_spend_usd': '1'}), encoding='utf-8')\n\n\ndef main"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_main_writes_the_empty_ledger_before_it_reads_or_calls_anything"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "The workflow does not create the empty ledger before the container starts.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "printf '{\"run_spend_usd\": \"0\"}' > bakeoff-out/ledger.json",
+     "new": "true"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_exists_before_the_container_starts_and_the_run_id_reaches_it"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "The workflow does not hand GITHUB_RUN_ID to the container.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "-e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT worker",
+     "new": "-e GITHUB_RUN_ATTEMPT worker"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_exists_before_the_container_starts_and_the_run_id_reaches_it"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "The container step wipes the out dir again (and the ledger made before it).",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "          rc=0\n",
+     "new": "          rm -rf bakeoff-out && mkdir -p bakeoff-out/images\n          rc=0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_exists_before_the_container_starts_and_the_run_id_reaches_it"
+   ]
+  },
+  {
+   "id": "NC70",
+   "what": "The concurrency block is removed: two bake-offs can read the same prior spend.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "concurrency:\n  group: image-bakeoff\n  cancel-in-progress: false\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_serialises_runs_and_never_cancels_one_that_is_spending"
+   ]
+  },
+  {
+   "id": "NC71",
+   "what": "A newer run cancels a bake-off that is spending.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "  cancel-in-progress: false\n",
+     "new": "  cancel-in-progress: true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_serialises_runs_and_never_cancels_one_that_is_spending"
+   ]
+  },
+  {
+   "id": "NC72",
+   "what": "The concurrency group is renamed, so it no longer serialises this workflow's runs by the pinned name.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "  group: image-bakeoff\n",
+     "new": "  group: ${{ github.run_id }}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_serialises_runs_and_never_cancels_one_that_is_spending"
+   ]
+  },
+  {
+   "id": "NC73",
+   "what": "_download allows more requests than the time bound counts.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "for _ in range(DOWNLOAD_ATTEMPTS):",
+     "new": "for _ in range(DOWNLOAD_ATTEMPTS + 2):"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_time_bounds_fit_the_job_timeout"
+   ]
+  },
+  {
+   "id": "NC74",
+   "what": "The per-image bound goes back to the three-request estimate.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "PER_IMAGE_WORST_S = POLL_LIMIT_S + POLL_EVERY_S + HTTP_TIMEOUT_S + DOWNLOAD_ATTEMPTS * HTTP_TIMEOUT_S",
+     "new": "PER_IMAGE_WORST_S = POLL_LIMIT_S + 3 * HTTP_TIMEOUT_S"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_time_bounds_fit_the_job_timeout"
+   ]
+  },
+  {
+   "id": "NC75",
+   "what": "The ledger read bound forgets the second hop of the artifact redirect.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "PRIOR_WORST_S = PRIOR_FETCH_LIMIT_S + GH_GET_HOPS * HTTP_TIMEOUT_S",
+     "new": "PRIOR_WORST_S = PRIOR_FETCH_LIMIT_S + HTTP_TIMEOUT_S"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_time_bounds_fit_the_job_timeout"
+   ]
+  },
+  {
+   "id": "NC76",
+   "what": "The job timeout goes back to 40 minutes, too short for the measured worst case.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "timeout-minutes: 50",
+     "new": "timeout-minutes: 40"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_time_bounds_fit_the_job_timeout"
+   ]
+  },
+  {
+   "id": "NC81",
+   "what": "An earlier run is required to hold only its newest attempt's ledger (case B: attempt 1 lost, attempt 2 present).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "for attempt in range(1, latest + 1):",
+     "new": "for attempt in range(latest, latest + 1):"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_queued_rerun_still_needs_the_ledgers_of_its_earlier_attempts",
+    "test_a_rerun_whose_first_attempt_left_no_ledger_is_refused_not_counted_as_zero",
+    "test_an_earlier_run_needs_a_ledger_for_every_attempt_it_ran"
+   ]
+  },
+  {
+   "id": "NC82",
+   "what": "A run status that is not a known one is no longer refused (an unknown status fails open).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if status not in NEVER_STARTED + STARTED:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_status_that_is_not_a_known_one_is_refused_never_taken_as_not_started"
+   ]
+  },
+  {
+   "id": "NC83",
+   "what": "The latest attempt of an earlier run is excused without a ledger whatever the run's status.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "and status in NEVER_STARTED:\n                    continue",
+     "new": "and status:\n                    continue"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_dispatch_cancelled_before_it_got_a_job_does_not_block_every_later_run",
+    "test_a_missing_or_malformed_run_attempt_is_refused",
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs",
+    "test_a_run_that_never_reached_the_bakeoff_step_does_not_block_every_later_run",
+    "test_an_earlier_run_needs_a_ledger_for_every_attempt_it_ran",
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
+    "test_an_unreadable_jobs_answer_refuses",
+    "test_one_ledger_among_the_runs_does_not_excuse_another_run_without_one",
+    "test_the_cancelled_dispatch_excuse_is_only_for_the_provably_never_started_shape"
+   ]
+  },
+  {
+   "id": "NC84",
+   "what": "A malformed or missing GITHUB_RUN_ATTEMPT is accepted (read as 1).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "this_attempt = _attempt_number(run_attempt)",
+     "new": "this_attempt = int(run_attempt or 1)"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_malformed_run_attempt_is_refused",
+    "test_main_refuses_without_a_run_attempt_before_any_request"
+   ]
+  },
+  {
+   "id": "NC85",
+   "what": "The run_attempt of an earlier run is not read from the listing (taken as 1).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "latest = _attempt_number(listed_attempt)",
+     "new": "latest = 1"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_malformed_run_attempt_is_refused",
+    "test_a_queued_rerun_still_needs_the_ledgers_of_its_earlier_attempts",
+    "test_a_run_that_never_reached_the_bakeoff_step_does_not_block_every_later_run",
+    "test_an_earlier_run_needs_a_ledger_for_every_attempt_it_ran",
+    "test_the_cancelled_dispatch_excuse_is_only_for_the_provably_never_started_shape"
+   ]
+  },
+  {
+   "id": "NC86",
+   "what": "The jobs check ignores that a queued Bake-off step has a started_at: a step that began counts as never started.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "st['conclusion'] is None and started_at is None",
+     "new": "st['conclusion'] is None"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs"
+   ]
+  },
+  {
+   "id": "NC87",
+   "what": "The jobs check accepts any step conclusion: a failed Bake-off step counts as never started.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "skipped = st['status'] == 'completed' and st['conclusion'] == 'skipped'",
+     "new": "skipped = st['status'] == 'completed'"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs"
+   ]
+  },
+  {
+   "id": "NC88",
+   "what": "A run with no jobs at all is excused.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "    if not jobs:\n        return False",
+     "new": "    if not jobs:\n        return True"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_malformed_run_attempt_is_refused",
+    "test_a_queued_rerun_still_needs_the_ledgers_of_its_earlier_attempts",
+    "test_a_rerun_whose_first_attempt_left_no_ledger_is_refused_not_counted_as_zero",
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs",
+    "test_a_run_that_never_reached_the_bakeoff_step_does_not_block_every_later_run",
+    "test_an_earlier_run_needs_a_ledger_for_every_attempt_it_ran",
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
+    "test_one_ledger_among_the_runs_does_not_excuse_another_run_without_one",
+    "test_the_cancelled_dispatch_excuse_is_only_for_the_provably_never_started_shape"
+   ]
+  },
+  {
+   "id": "NC89",
+   "what": "A job without a Bake-off step is excused whatever happened to it (failed, succeeded).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if not (job['status'] == 'queued' or job['conclusion'] in ('skipped', 'cancelled')):\n                return False",
+     "new": "if False:\n                return False"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs",
+    "test_the_cancelled_dispatch_excuse_is_only_for_the_provably_never_started_shape"
+   ]
+  },
+  {
+   "id": "NC90",
+   "what": "A job that ran other steps but has no Bake-off step is excused.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if len(mine) > 1 or (not mine and steps):",
+     "new": "if len(mine) > 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs"
+   ]
+  },
+  {
+   "id": "NC91",
+   "what": "The jobs of attempt 1 are read for every attempt.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "/attempts/{attempt}/jobs?",
+     "new": "/attempts/1/jobs?"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_never_reached_the_bakeoff_step_does_not_block_every_later_run"
+   ]
+  },
+  {
+   "id": "NC92",
+   "what": "A full page of jobs (a listing that may go on) is accepted.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if len(jobs) >= JOBS_PER_PAGE:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_jobs_answer_refuses"
+   ]
+  },
+  {
+   "id": "NC93",
+   "what": "The run attempt of the environment is not passed to the check: main reads 1.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "run_attempt=os.environ.get('GITHUB_RUN_ATTEMPT', ''))",
+     "new": "run_attempt='1')"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_main_refuses_without_a_run_attempt_before_any_request",
+    "test_main_writes_the_empty_ledger_before_it_reads_or_calls_anything"
+   ]
+  },
+  {
+   "id": "NC94",
+   "what": "The zero ledger outside the workspace is not written (wrong file name).",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "printf '{\"run_spend_usd\": \"0\"}' > \"$RUNNER_TEMP/bakeoff-ledger/ledger.json\"",
+     "new": "printf '{\"run_spend_usd\": \"0\"}' > \"$RUNNER_TEMP/bakeoff-ledger/zero.json\""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_zero_ledger_is_made_before_the_checkout_and_outside_the_workspace"
+   ]
+  },
+  {
+   "id": "NC95",
+   "what": "A failed copy of the final ledger leaves the stale zero ledger to be uploaded.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "|| { rm -f \"$dest\"; echo",
+     "new": "|| { echo"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_zero_ledger_is_made_before_the_checkout_and_outside_the_workspace"
+   ]
+  },
+  {
+   "id": "NC96",
+   "what": "The final ledger is not copied whatever the Bake-off step did (the zero one stands).",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "[ \"$BAKEOFF_OUTCOME\" = skipped ] && exit 0",
+     "new": "exit 0"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_container_that_cannot_be_confirmed_gone_leaves_no_ledger_to_upload",
+    "test_the_orphan_container_is_removed_before_the_final_ledger_is_carried",
+    "test_the_zero_ledger_is_made_before_the_checkout_and_outside_the_workspace"
+   ]
+  },
+  {
+   "id": "NC97",
+   "what": "The workflow does not hand GITHUB_RUN_ATTEMPT to the container.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "-e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT worker",
+     "new": "-e GITHUB_RUN_ID worker"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_exists_before_the_container_starts_and_the_run_id_reaches_it"
+   ]
+  },
+  {
+   "id": "NC98",
+   "what": "The Bake-off step is renamed, so the jobs check never matches it.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "      - name: Bake-off\n        id: bakeoff",
+     "new": "      - name: Bakeoff\n        id: bakeoff"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_bakeoff_step_name_the_jobs_check_reads_is_the_workflows_step",
+    "test_the_zero_ledger_is_made_before_the_checkout_and_outside_the_workspace"
+   ]
+  },
+  {
+   "id": "NC99",
+   "what": "The zero ledger is created after the checkout, where the checkout can wipe it.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "      - name: Create the zero spend ledger outside the workspace (before checkout)",
+     "new": "      - uses: actions/checkout@v5\n        with:\n          persist-credentials: false\n      - name: Create the zero spend ledger outside the workspace (before checkout)"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_zero_ledger_is_made_before_the_checkout_and_outside_the_workspace"
+   ]
+  },
+  {
+   "id": "NC100",
+   "what": "B-1: the cleanup never removes the orphan container before it copies the ledger.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "          if ! docker rm -f \"$BAKEOFF_CONTAINER\" > /dev/null 2>&1; then echo \"::warning title=bakeoff container::docker rm -f ${BAKEOFF_CONTAINER} did not succeed; the check below decides\"; fi\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_container_has_the_name_that_the_cleanup_removes",
+    "test_the_orphan_container_is_removed_before_the_final_ledger_is_carried"
+   ]
+  },
+  {
+   "id": "NC101",
+   "what": "B-1: an unconfirmed container leaves the (mid-spend) ledger in place instead of deleting it.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "if [ -n \"$left\" ]; then rm -f \"$dest\"; echo",
+     "new": "if [ -n \"$left\" ]; then echo"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_container_that_cannot_be_confirmed_gone_leaves_no_ledger_to_upload",
+    "test_the_container_has_the_name_that_the_cleanup_removes"
+   ]
+  },
+  {
+   "id": "NC102",
+   "what": "B-1: a docker ps that fails (daemon unreachable) is taken as \"container gone\".",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "|| left=unknown",
+     "new": "|| left="
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_container_that_cannot_be_confirmed_gone_leaves_no_ledger_to_upload"
+   ]
+  },
+  {
+   "id": "NC103",
+   "what": "B-1: the container is not named, so the cleanup cannot find it.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "--rm --name \"$BAKEOFF_CONTAINER\" --no-deps",
+     "new": "--rm --no-deps"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_container_has_the_name_that_the_cleanup_removes"
+   ]
+  },
+  {
+   "id": "NC104",
+   "what": "B-1: the ledger is copied before the container is removed (mid-spend value).",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "          if ! docker rm -f \"$BAKEOFF_CONTAINER\" > /dev/null 2>&1; then echo \"::warning title=bakeoff container::docker rm -f ${BAKEOFF_CONTAINER} did not succeed; the check below decides\"; fi\n          left=$(docker ps -aq --filter \"name=^/${BAKEOFF_CONTAINER}\\$\") || left=unknown\n          if [ -n \"$left\" ]; then rm -f \"$dest\"; echo \"::error title=bakeoff container::the container ${BAKEOFF_CONTAINER} could not be confirmed stopped; it may still be spending, so no ledger is uploaded\"; exit 1; fi\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_container_that_cannot_be_confirmed_gone_leaves_no_ledger_to_upload",
+    "test_the_container_has_the_name_that_the_cleanup_removes",
+    "test_the_orphan_container_is_removed_before_the_final_ledger_is_carried"
+   ]
+  },
+  {
+   "id": "NC105",
+   "what": "S-a: a cancelled dispatch with no job is not excused (blocks every later run).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if not jobs and not mine and attempt == latest == 1",
+     "new": "if False and not mine and attempt == latest == 1"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_dispatch_cancelled_before_it_got_a_job_does_not_block_every_later_run"
+   ]
+  },
+  {
+   "id": "NC106",
+   "what": "S-a: the never-got-a-job excuse ignores the run conclusion.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "status == 'completed' and conclusion == 'cancelled' \\\n",
+     "new": "status == 'completed' \\\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs",
+    "test_an_earlier_run_without_a_ledger_artifact_is_refused_never_counted_as_zero",
+    "test_one_ledger_among_the_runs_does_not_excuse_another_run_without_one",
+    "test_the_cancelled_dispatch_excuse_is_only_for_the_provably_never_started_shape"
+   ]
+  },
+  {
+   "id": "NC107",
+   "what": "S-a: the never-got-a-job excuse ignores that the run has artifacts.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "                        and n_artifacts == 0:",
+     "new": "                        and True:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_cancelled_dispatch_excuse_is_only_for_the_provably_never_started_shape"
+   ]
+  },
+  {
+   "id": "NC108",
+   "what": "S-b: the skipped step is excused only with an empty started_at (the old, never-matching test).",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "skipped = st['status'] == 'completed' and st['conclusion'] == 'skipped'",
+     "new": "skipped = st['status'] == 'completed' and st['conclusion'] == 'skipped' and started_at is None"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_never_reached_the_bakeoff_step_does_not_block_every_later_run"
+   ]
+  },
+  {
+   "id": "NC109",
+   "what": "S-b: a cancelled Bake-off step is excused as never started.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "skipped = st['status'] == 'completed' and st['conclusion'] == 'skipped'",
+     "new": "skipped = st['conclusion'] in ('skipped', 'cancelled')"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_may_have_spent_is_never_excused_by_its_jobs"
+   ]
+  },
+  {
+   "id": "NC110",
+   "what": "S-c: the running run missing from the listing is not refused.",
+   "mutations": [
+    {
+     "file": "omni_prod/image_bakeoff.py",
+     "old": "if str(run_id) not in {str(r[0]) for r in runs_seen}:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_a_running_run_missing_from_the_run_listing_is_refused"
+   ]
+  },
+  {
+   "id": "NC111",
+   "what": "Nit: the ledger prep chain `rm -rf && mkdir && chmod` swallows a failure again.",
+   "mutations": [
+    {
+     "file": ".github/workflows/image-bakeoff.yml",
+     "old": "          set -eu\n          rm -rf bakeoff-out\n          mkdir -p bakeoff-out/images\n          chmod 777 bakeoff-out bakeoff-out/images   # the worker runs as uid 10001\n",
+     "new": "          rm -rf bakeoff-out && mkdir -p bakeoff-out/images && chmod 777 bakeoff-out bakeoff-out/images   # the worker runs as uid 10001\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_bakeoff.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_prep_step_fails_when_any_of_its_commands_fails"
    ]
   }
  ]

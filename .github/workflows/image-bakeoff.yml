@@ -6,8 +6,23 @@ name: Image bake-off
 # The US$1.90 cap is TOTAL across runs: this run's spend goes into the small artifact
 # `image-bakeoff-ledger-<run id>-<run attempt>` (ledger.json; the attempt keeps "re-run failed jobs" from colliding on
 # a name) and the next run reads every artifact with that prefix through the Actions API (actions: read) before it calls anything;
-# if it cannot read them (error, expired artifact) it refuses to start. Spend of a run whose artifact upload itself
-# failed is the one thing this cannot see: check the run page before a re-run.
+# if it cannot read them (error, expired artifact) it refuses to start. It also refuses when any earlier run of this
+# workflow has no ledger artifact for EVERY attempt it ran (1..its run_attempt; for the running run 1..attempt-1): the
+# first step creates a zero ledger (outside the workspace, so the checkout cannot wipe it) and the upload always has a
+# file, so a run that never uploaded (runner lost, upload failed) is refused, never counted as US$0. The one excuse is a
+# run or attempt whose jobs show the Bake-off step never began (cancelled while it waited in the queue, or failed before
+# the step, its step concluded `skipped`; or a dispatch cancelled before it got any job at all, with no artifacts): the
+# code reads the jobs API for it and refuses on anything unclear.
+# A cancelled or timed-out run does NOT stop the paid container by itself: `docker compose run` hands the container to
+# dockerd, which keeps it running after the client dies (SIGINT, SIGTERM or SIGKILL; probed by the reviewer of #652).
+# So the container has a fixed name (BAKEOFF_CONTAINER, run id + attempt) and the always() step "Carry the final ledger"
+# first `docker rm -f`s it and confirms it is gone (docker ps -a, with the answer checked) and only then copies the
+# ledger: the copy is the final one, not a mid-spend one. If the container cannot be confirmed gone, the ledger file is
+# deleted so the upload fails loudly and the next run refuses (fail closed): a run that may still be spending is never
+# counted as the zero or mid-spend ledger.
+# The ledger is uploaded once, at the end of the job (`if: always()`), not early: an artifact name cannot be uploaded
+# twice, and an early zero ledger would turn a run that died mid-spend into a silent US$0. To lift a refusal for a
+# run that provably spent nothing, the owner decides how (no code path does it by itself).
 # DEPLOY ORDER: the script lives in the worker image (omni_prod/image_bakeoff.py), so a `[release]` deploy of the
 # worker must ship this module first; until then `python -m omni_prod.image_bakeoff` does not exist in the image and
 # this workflow fails at once (no money is spent).
@@ -22,11 +37,26 @@ concurrency:
 jobs:
   bakeoff:
     runs-on: [self-hosted, omni-worker]
-    timeout-minutes: 40
+    timeout-minutes: 50
+    env:
+      BAKEOFF_CONTAINER: bakeoff-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
+      - name: Create the zero spend ledger outside the workspace (before checkout)
+        run: |
+          set -eu
+          rm -rf "$RUNNER_TEMP/bakeoff-ledger" && mkdir -p "$RUNNER_TEMP/bakeoff-ledger"
+          printf '{"run_spend_usd": "0"}' > "$RUNNER_TEMP/bakeoff-ledger/ledger.json"
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Create the empty spend ledger (the upload below always has a file)
+        working-directory: infra/worker-host
+        run: |
+          set -eu
+          rm -rf bakeoff-out
+          mkdir -p bakeoff-out/images
+          chmod 777 bakeoff-out bakeoff-out/images   # the worker runs as uid 10001
+          printf '{"run_spend_usd": "0"}' > bakeoff-out/ledger.json
       - name: Write environment file
         env:
           WORKER_ENV: ${{ secrets.WORKER_ENV }}
@@ -40,26 +70,42 @@ jobs:
           OMNI_REDIS_URL: ${{ secrets.OMNI_REDIS_URL }}
         run: bash infra/worker-host/write-env.sh
       - name: Bake-off
+        id: bakeoff
         working-directory: infra/worker-host
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -uo pipefail
-          rm -rf bakeoff-out && mkdir -p bakeoff-out/images && chmod 777 bakeoff-out bakeoff-out/images   # the worker runs as uid 10001
           rc=0
-          docker compose run --rm --no-deps -T -v "$PWD/bakeoff-out:/out" -e GITHUB_TOKEN -e GITHUB_REPOSITORY worker python -m omni_prod.image_bakeoff --out /out --prior-spend github > out.txt 2> err.txt || rc=$?
+          docker compose run --rm --name "$BAKEOFF_CONTAINER" --no-deps -T -v "$PWD/bakeoff-out:/out" -e GITHUB_TOKEN -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT worker python -m omni_prod.image_bakeoff --out /out --prior-spend github > out.txt 2> err.txt || rc=$?
           awk '/^::/' out.txt
           awk '!/^::/' out.txt
           tr -d '\r' < err.txt | awk 'NF' | tail -n 5 | while IFS= read -r l; do echo "::warning title=bakeoff stderr::${l//::/ }"; done
           echo "::notice title=bakeoff exit::$rc"
           exit $rc
+      - name: Carry the final ledger to the upload path
+        if: always()
+        env:
+          BAKEOFF_OUTCOME: ${{ steps.bakeoff.outcome }}
+        run: |
+          set -eu
+          dest="$RUNNER_TEMP/bakeoff-ledger/ledger.json"
+          # the Bake-off step never ran (an earlier step failed or the run was cancelled): nothing was spent, the zero ledger stands
+          [ "$BAKEOFF_OUTCOME" = skipped ] && exit 0
+          # the container belongs to dockerd and outlives a cancelled or timed-out client: stop it BEFORE the ledger is read
+          if ! docker rm -f "$BAKEOFF_CONTAINER" > /dev/null 2>&1; then echo "::warning title=bakeoff container::docker rm -f ${BAKEOFF_CONTAINER} did not succeed; the check below decides"; fi
+          left=$(docker ps -aq --filter "name=^/${BAKEOFF_CONTAINER}\$") || left=unknown
+          if [ -n "$left" ]; then rm -f "$dest"; echo "::error title=bakeoff container::the container ${BAKEOFF_CONTAINER} could not be confirmed stopped; it may still be spending, so no ledger is uploaded"; exit 1; fi
+          cp infra/worker-host/bakeoff-out/ledger.json "$dest" || { rm -f "$dest"; echo "::error title=bakeoff ledger::the final ledger could not be copied; no ledger is uploaded"; exit 1; }
       - name: Keep the spend ledger (read by the next run)
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: image-bakeoff-ledger-${{ github.run_id }}-${{ github.run_attempt }}
-          path: infra/worker-host/bakeoff-out/ledger.json
+          path: ${{ runner.temp }}/bakeoff-ledger/ledger.json
           if-no-files-found: error
           retention-days: 90
       - name: Keep the images and the contact sheet
