@@ -771,14 +771,17 @@ CRASH_PROMPT = ('אתר בעברית לרשימת ספרים לקריאה: הו�
 
 CRASH_AT = ('spec', 'round')          # where the drill kills the worker: before the generator is paid / after a round checkpoint
 CRASH_DRILL_MAX_USD = Decimal('2.00')  # the platform's per-build cap; the drill's build runs on the QA account under it
-# Queued or running work the kill and recover_now(1) would hit: other builds (build_jobs.status) and customers' modifications
-# (modification_requests.status, CHECK in infra/postgres/033: 'QUEUED' / 'RUNNING' in capitals). The drill's own build is
-# the only row excluded; a modification id is never a build id, so it needs no filter.
-BUSY_SQL = ("SELECT id, status FROM ("
-            "SELECT id, status, created_at FROM build_jobs WHERE lower(status) IN ('queued', 'running') AND id <> %s "
-            "UNION ALL "
-            "SELECT id, status, created_at FROM modification_requests WHERE lower(status) IN ('queued', 'running')"
-            ") busy ORDER BY created_at LIMIT 20")
+# Version of the kill gate below. postdeploy-checks.yml (stage=crash) reads this line from the source revision that the
+# running worker image was built from (its org.opencontainers.image.revision label) and refuses, before any build is
+# paid for, when the image is older than CRASH_GATE_MIN_VERSION: the drill runs the DEPLOYED image's code, so a gate
+# merged but not deployed protects nothing. Raise this number whenever the gate gets stricter.
+CRASH_GATE_VERSION = 2
+# The gate is omni_prod/active_jobs.py, the deploy-worker drain gate (builds, modifications, intake reservations, STARTING
+# previews, RQ started jobs and busy workers; fail-closed), asked with the drill's own build excluded by id: it is
+# expected to be running. QUEUED work counts too here: the drain gate lets it wait, the drill's kill must not.
+CRASH_QUEUED_KEYS = ('queued_builds', 'queued_modifications', 'queued_intake')
+CRASH_TERMINAL = ('ready', 'failed', 'cancelled')
+GATE_CHECK = 'crash: no other work is active (builds, modifications, intake, previews, RQ jobs)'
 CRASH_RUNNING_WAIT_S = 120.0   # S2: how long the guard waits for the drill build's own row to be 'running' before the kill
 CRASH_RUNNING_POLL_S = 3.0
 
@@ -804,9 +807,37 @@ def crash_cap() -> Decimal:
     return cap
 
 
-def other_active_builds(own_build: str) -> list[tuple]:
-    """Every build or customer modification that is queued or running, except the drill's own build."""
-    return list(sql(BUSY_SQL, (own_build,)))
+def gate_problems(snap: dict, queued: bool = True) -> list[str]:
+    """What the active_jobs snapshot says against a kill: running work, (with `queued`) queued work and every error --
+    a fact that could not be read is not 'quiet'."""
+    problems = [str(x) for x in snap.get('blocking') or []]
+    if queued:
+        problems += [f'{k}:{v}' for k in CRASH_QUEUED_KEYS for v in snap.get(k) or []]
+    problems += [f'unverified:{e}' for e in snap.get('errors') or []]
+    return problems
+
+
+def other_active_work(own_build: str, queued: bool = True) -> list[str]:
+    """Everything active except the drill's own build, from the deploy gate's own code (active_jobs). Fail-closed: when
+    the gate itself raises, the answer is a problem, never an empty list."""
+    from . import active_jobs
+    try:
+        snap = active_jobs.check_once(exclude_build_ids=(own_build,))
+    except Exception as exc:
+        return [f'unverified:gate {type(exc).__name__}']
+    return gate_problems(snap, queued)
+
+
+def wait_drill_running(build_id: str, seconds: float, every: float) -> dict:
+    """The drill build's row once it is 'running' -- or at once when it is already over (a terminal status, or no row):
+    waiting cannot make that build run. Otherwise bounded by `seconds`; the last row is returned either way."""
+    deadline = time.monotonic() + seconds
+    while True:
+        row = build_row(build_id)
+        status = str(row.get('status')).lower()
+        if status == 'running' or status in CRASH_TERMINAL or row.get('status') is None or time.monotonic() >= deadline:
+            return row
+        time.sleep(every)
 
 
 def build_row(build_id: str) -> dict:
@@ -844,29 +875,48 @@ def stage_crash_create(state: dict) -> None:
     record(f'crash: build reached the kill point ({where})', ok, f"{built['build_id']} {json.dumps(build_row(built['build_id']), default=str)}")
 
 
-def stage_crash_guard(state: dict) -> None:
-    """Run right before the kill: the SIGKILL and the janitor's recover_now(1) touch every running build of the host, so
-    they happen only when the drill's build is the only one queued or running. Otherwise: an error and a failing exit,
-    the kill does not happen (the drill's own build then runs to its end under its cap)."""
+def _crash_gate(state: dict, wait_s: float) -> None:
     b = state['crash_build']
     # S2: the kill is meant for the drill's own build, so its own row must be 'running' now (not queued, not finished).
-    # A bounded wait; on timeout a loud failure and no kill.
-    wait(lambda: build_row(b) if str(build_row(b).get('status')).lower() == 'running' else None,
-         CRASH_RUNNING_WAIT_S, CRASH_RUNNING_POLL_S)
-    row = build_row(b)
+    row = wait_drill_running(b, wait_s, CRASH_RUNNING_POLL_S)
     record('crash: state before the kill', True, json.dumps(row, ensure_ascii=False, default=str))
     state['crash_row_before'] = row
     if str(row.get('status')).lower() != 'running':
         record('crash: the drill build is running', False,
-               f"NOT killing the worker: {b} is {row.get('status')!r}, not 'running', after {CRASH_RUNNING_WAIT_S:g} s")
+               f"NOT killing the worker: {b} is {row.get('status')!r}, not 'running' (waited up to {wait_s:g} s)")
         return
     record('crash: the drill build is running', True, f'{b} status={row.get("status")}')
-    busy = other_active_builds(b)
+    busy = other_active_work(b)
     if busy:
-        record('crash: no other build is queued or running', False,
-               f'NOT killing the worker: {len(busy)} other build(s) or modification(s) active {[(i, st) for i, st in busy][:5]}')
+        record(GATE_CHECK, False, f'NOT killing the worker: other work is active or could not be verified {busy[:5]}')
         return
-    record('crash: no other build is queued or running', True, f'only {b} is active')
+    record(GATE_CHECK, True, f'only {b} is active (active_jobs, drill build excluded by id)')
+
+
+def stage_crash_guard(state: dict) -> None:
+    """The first look, with a bounded wait for the drill build to be 'running'. The SIGKILL and the janitor's
+    recover_now(1) touch every running build of the host, so they happen only when the drill's build is the only work
+    there is. Otherwise: an error and a failing exit, the kill does not happen (the drill's own build then runs to its end
+    under its cap)."""
+    _crash_gate(state, CRASH_RUNNING_WAIT_S)
+
+
+def stage_crash_recheck(state: dict) -> None:
+    """The same gate once more, with no wait, run by the workflow immediately before `docker kill`: the guard's answer
+    is old by then (TOCTOU), a customer build may have been queued or started since."""
+    _crash_gate(state, 0.0)
+
+
+def stage_crash_collateral(state: dict) -> None:
+    """Right after the kill: anything other than the drill's build that is running now was running when the worker was
+    killed (or started since) and is collateral. It is named in an ::error and the stage fails; the janitor's
+    recover_now(1) still runs afterwards, because a killed customer build left 'running' is worse than a named one."""
+    b = state['crash_build']
+    hit = other_active_work(b, queued=False)
+    if hit:
+        print(f'::error title=postdeploy crash collateral::the kill hit work other than the drill build {b}: {hit[:10]}', flush=True)
+    record('crash: no other work was running when the worker was killed', not hit,
+           f'collateral {hit[:5]}' if hit else f'only {b} was running')
 
 
 def stage_crash_verify(state: dict) -> None:
@@ -912,7 +962,8 @@ def stage_crash_verify(state: dict) -> None:
 
 STAGES = {'free': stage_free, 'cancel-setup': stage_cancel_setup, 'cancel-verify': stage_cancel_verify,
           'paid-create': stage_paid_create, 'paid-verify': stage_paid_verify,
-          'crash-create': stage_crash_create, 'crash-guard': stage_crash_guard, 'crash-verify': stage_crash_verify}
+          'crash-create': stage_crash_create, 'crash-guard': stage_crash_guard, 'crash-recheck': stage_crash_recheck,
+          'crash-collateral': stage_crash_collateral, 'crash-verify': stage_crash_verify}
 
 
 def main(argv=None) -> int:

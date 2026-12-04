@@ -24,11 +24,12 @@ from unittest import mock
 
 import pytest
 
+from omni_prod import active_jobs as A
 from omni_prod import postdeploy_checks as p
 
 BUILD = 'bld_drill'
 SETTLE = 'crash: lost worker\'s calls are in the ledger and the settlement'
-GUARD = 'crash: no other build is queued or running'
+GUARD = p.GATE_CHECK
 
 
 def at(m):
@@ -41,96 +42,178 @@ def fast_waits(monkeypatch):
     monkeypatch.setattr(p, 'CRASH_RUNNING_POLL_S', 0.01)
 
 
-def guard(busy, own_status='running'):
+def drill_world(monkeypatch, others=(), mods=(), started=None, workers=(), own_status='running'):
+    """The real stage and the real active_jobs gate; only the connections and the RQ classes are stand-ins."""
+    from test_active_jobs_exclude import FakeConn, world
+    conn = FakeConn(builds=[(BUILD, own_status), *others], mods=list(mods))
+    redis = world(monkeypatch, started=started, workers=workers)
+    monkeypatch.setattr(A, 'check_once', lambda ack=(), exclude_build_ids=(): A.snapshot(
+        conn, redis, ack, exclude_build_ids=exclude_build_ids))
+
+
+def guard(monkeypatch, stage='stage_crash_guard', **kw):
+    drill_world(monkeypatch, **kw)
     asked = []
 
     def sql(query, params=()):
         asked.append((query, params))
-        if query.startswith('SELECT id, status FROM ('):
-            return list(busy)
         if query.startswith('SELECT status, recovery_attempts'):
-            return [(own_status, 0, None, {'stage': 'round', 'round': 0})]
+            return [(kw.get('own_status', 'running'), 0, None, {'stage': 'round', 'round': 0})]
         raise AssertionError(query)
     state = {'crash_build': BUILD}
     p.RESULTS.clear()
     with mock.patch.object(p, 'sql', sql):
-        p.stage_crash_guard(state)
+        getattr(p, stage)(state)
     return state, {r['check']: r for r in p.RESULTS}, asked
 
 
-def test_guard_refuses_when_a_customer_build_runs():
-    state, results, asked = guard([('bld_customer', 'running'), ('bld_other', 'QUEUED')])
+def test_guard_refuses_when_a_customer_build_runs(monkeypatch):
+    state, results, asked = guard(monkeypatch, others=[('bld_customer', 'running'), ('bld_other', 'queued')])
     assert results[GUARD]['ok'] is False
     assert 'NOT killing' in results[GUARD]['detail'] and 'bld_customer' in results[GUARD]['detail']
-    assert any(q.startswith('SELECT id, status FROM (') and params == (BUILD,) for q, params in asked)
-    assert "lower(status) IN ('queued', 'running')" in p.BUSY_SQL and 'id <> %s' in p.BUSY_SQL
+    assert not hasattr(p, 'BUSY_SQL') and not hasattr(p, 'other_active_builds')      # one gate, not a second query (law 9)
 
 
-def test_busy_sql_counts_queued_and_running_modifications_too():
-    """S1: run the real BUSY_SQL on a database (sqlite stands in: plain SELECT / UNION ALL / lower(), %s -> ?)."""
-    import sqlite3
-    db = sqlite3.connect(':memory:')
-    db.execute('CREATE TABLE build_jobs (id TEXT, status TEXT, created_at TEXT)')
-    db.execute('CREATE TABLE modification_requests (id TEXT, status TEXT, created_at TEXT)')
-    db.executemany('INSERT INTO build_jobs VALUES (?,?,?)', [
-        (BUILD, 'running', '1'), ('bld_done', 'ready', '2'), ('bld_q', 'queued', '3')])
-    db.executemany('INSERT INTO modification_requests VALUES (?,?,?)', [
-        ('mod_run', 'RUNNING', '4'), ('mod_q', 'QUEUED', '5'), ('mod_ready', 'READY_FOR_REVIEW', '6'),
-        ('mod_acc', 'ACCEPTED', '7'), ('mod_fail', 'FAILED', '8')])
-    rows = db.execute(p.BUSY_SQL.replace('%s', '?'), (BUILD,)).fetchall()
-    assert rows == [('bld_q', 'queued'), ('mod_run', 'RUNNING'), ('mod_q', 'QUEUED')]
+def test_guard_refuses_queued_work_too(monkeypatch):
+    _, results, _ = guard(monkeypatch, others=[('bld_other', 'queued')])
+    assert results[GUARD]['ok'] is False and 'bld_other' in results[GUARD]['detail']
 
 
-def test_guard_refuses_when_a_customer_modification_runs():
-    _, results, _ = guard([('mod_1', 'RUNNING')])
+def test_guard_refuses_when_a_customer_modification_runs(monkeypatch):
+    _, results, _ = guard(monkeypatch, mods=[('mod_1', 'RUNNING')])
     assert results[GUARD]['ok'] is False and 'mod_1' in results[GUARD]['detail']
+
+
+def test_guard_refuses_what_only_the_drain_gate_sees(monkeypatch):
+    """SF3: an RQ job or a busy worker of someone else's is work the old build-and-modification query never saw."""
+    _, results, _ = guard(monkeypatch, started={'omni-builds': [BUILD, 'bld_x']}, workers=[('w2', 'busy', 'bld_x')])
+    assert results[GUARD]['ok'] is False and 'bld_x' in results[GUARD]['detail']
+
+
+def test_guard_passes_with_the_drill_running_on_its_own_rq_job_and_worker(monkeypatch):
+    _, results, _ = guard(monkeypatch, started={'omni-builds': [BUILD]}, workers=[('w1', 'busy', BUILD)])
+    assert results[GUARD]['ok'] is True
+
+
+def test_guard_fails_closed_when_the_gate_cannot_be_read(monkeypatch):
+    def boom(ack=(), exclude_build_ids=()):
+        raise RuntimeError('db down')
+    monkeypatch.setattr(A, 'check_once', boom)
+    assert p.other_active_work(BUILD) == ['unverified:gate RuntimeError']
+    monkeypatch.setattr(A, 'check_once', lambda ack=(), exclude_build_ids=(): {'blocking': [], 'errors': ['redis: x']})
+    assert p.other_active_work(BUILD) == ['unverified:redis: x']
 
 
 RUNNING = 'crash: the drill build is running'
 
 
-def test_guard_refuses_when_the_drill_build_is_not_running_yet():
+def test_guard_refuses_when_the_drill_build_is_not_running_yet(monkeypatch):
     """S2: queued, or already finished, is not a build to kill a worker under: bounded wait, then a loud failure."""
     for status in ('queued', 'ready'):
-        _, results, asked = guard([], own_status=status)
+        _, results, _ = guard(monkeypatch, own_status=status)
         assert results[RUNNING]['ok'] is False and 'NOT killing' in results[RUNNING]['detail'], status
         assert GUARD not in results                     # it never got as far as the busy check
-        assert not any(q.startswith('SELECT id, status FROM (') for q, _ in asked)
 
 
-def test_guard_waits_for_the_drill_build_to_start_running():
+def test_a_finished_drill_build_fails_fast_without_the_wait(monkeypatch):
+    """N2: ready / failed / cancelled / no row cannot become running: one read, no sleeping, no second read per round."""
+    monkeypatch.setattr(p, 'CRASH_RUNNING_WAIT_S', 60.0)
+    for status in ('ready', 'failed', 'cancelled'):
+        reads = []
+        monkeypatch.setattr(p, 'build_row', lambda b, st=status: reads.append(1) or {'status': st})
+        with mock.patch.object(p.time, 'sleep', side_effect=AssertionError('slept')):
+            assert p.wait_drill_running(BUILD, 60.0, 3.0)['status'] == status
+        assert len(reads) == 1
+
+
+def test_the_wait_reads_the_row_once_per_round(monkeypatch):
+    reads = []
+    monkeypatch.setattr(p, 'build_row', lambda b: reads.append(1) or {'status': 'queued' if len(reads) < 3 else 'running'})
+    monkeypatch.setattr(p.time, 'sleep', lambda s: None)
+    assert p.wait_drill_running(BUILD, 60.0, 0.0)['status'] == 'running' and len(reads) == 3
+
+
+def test_guard_waits_for_the_drill_build_to_start_running(monkeypatch):
+    drill_world(monkeypatch)
     seen = iter(['queued', 'queued', 'running', 'running', 'running'])
-    asked = []
 
     def sql(query, params=()):
         if query.startswith('SELECT status, recovery_attempts'):
             return [(next(seen, 'running'), 0, None, None)]
-        asked.append(query)
-        return []
+        raise AssertionError(query)
     p.RESULTS.clear()
     with mock.patch.object(p, 'sql', sql):
         p.stage_crash_guard({'crash_build': BUILD})
     assert {r['check']: r['ok'] for r in p.RESULTS}[RUNNING] is True and GUARD in {r['check'] for r in p.RESULTS}
 
 
-def test_guard_passes_when_only_the_drill_build_is_active_and_records_the_row():
-    state, results, _ = guard([])
+def test_guard_passes_when_only_the_drill_build_is_active_and_records_the_row(monkeypatch):
+    state, results, _ = guard(monkeypatch)
     assert results[GUARD]['ok'] is True
     before = results['crash: state before the kill']
     assert before['ok'] is True and 'round 0' in before['detail'] and '"status": "running"' in before['detail']
     assert state['crash_row_before']['checkpoint'] == 'round 0'
 
 
-def test_guard_failure_makes_the_stage_exit_nonzero(monkeypatch, tmp_path):
+def test_the_recheck_is_the_same_gate_without_a_wait(monkeypatch):
+    """SF1a: stage crash-recheck (run by the workflow right before the kill) refuses on new work, and does not wait."""
+    _, results, _ = guard(monkeypatch, stage='stage_crash_recheck', others=[('bld_late', 'queued')])
+    assert results[GUARD]['ok'] is False and 'bld_late' in results[GUARD]['detail']
+    with mock.patch.object(p.time, 'sleep', side_effect=AssertionError('the recheck waited')):
+        _, results, _ = guard(monkeypatch, stage='stage_crash_recheck', own_status='queued')
+    assert results[RUNNING]['ok'] is False
+
+
+COLLATERAL = 'crash: no other work was running when the worker was killed'
+
+
+def collateral(monkeypatch, capsys, **kw):
+    drill_world(monkeypatch, **kw)
+    p.RESULTS.clear()
+    p.stage_crash_collateral({'crash_build': BUILD})
+    return {r['check']: r for r in p.RESULTS}, capsys.readouterr().out
+
+
+def test_collateral_names_a_customer_build_hit_by_the_kill(monkeypatch, capsys):
+    results, out = collateral(monkeypatch, capsys, others=[('bld_victim', 'running')])
+    assert results[COLLATERAL]['ok'] is False and 'bld_victim' in results[COLLATERAL]['detail']
+    assert '::error title=postdeploy crash collateral::' in out and 'bld_victim' in out
+
+
+def test_collateral_passes_when_only_the_drill_build_was_running_and_ignores_queued_work(monkeypatch, capsys):
+    results, out = collateral(monkeypatch, capsys, others=[('bld_waiting', 'queued')], started={'omni-builds': [BUILD]},
+                              workers=[('w1', 'busy', BUILD)])
+    assert results[COLLATERAL]['ok'] is True and '::error' not in out
+
+
+def test_collateral_failure_makes_the_stage_exit_nonzero(monkeypatch):
+    drill_world(monkeypatch, others=[('bld_victim', 'running')])
     monkeypatch.setattr(p, 'load_state', lambda: {'crash_build': BUILD})
     monkeypatch.setattr(p, 'save_state', lambda s: None)
     monkeypatch.setattr(p, 'store_results', lambda s: None)
     monkeypatch.setattr(p, 'start_api', lambda: None)
-    monkeypatch.setattr(p, 'sql', lambda q, params=(): [('bld_customer', 'running')] if q.startswith('SELECT id') else
-                        [('running', 0, None, None)])
+    p.RESULTS.clear()
+    with mock.patch('builtins.print'):
+        assert p.main(['crash-collateral']) == 1
+
+
+def test_guard_failure_makes_the_stage_exit_nonzero(monkeypatch):
+    drill_world(monkeypatch, others=[('bld_customer', 'running')])
+    monkeypatch.setattr(p, 'load_state', lambda: {'crash_build': BUILD})
+    monkeypatch.setattr(p, 'save_state', lambda s: None)
+    monkeypatch.setattr(p, 'store_results', lambda s: None)
+    monkeypatch.setattr(p, 'start_api', lambda: None)
+    monkeypatch.setattr(p, 'sql', lambda q, params=(): [('running', 0, None, None)])
     p.RESULTS.clear()
     with mock.patch('builtins.print'):
         assert p.main(['crash-guard']) == 1
+
+
+def test_the_gate_version_is_an_integer_line_the_workflow_can_read():
+    import pathlib
+    import re
+    text = pathlib.Path(p.__file__).read_text(encoding='utf-8')
+    assert re.search(r'^CRASH_GATE_VERSION = \d+$', text, re.M) and p.CRASH_GATE_VERSION >= 2
 
 
 def verify(ledger_authorized, settled, estimated='1.00'):
