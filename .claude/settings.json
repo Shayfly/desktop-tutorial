@@ -58,7 +58,8 @@
       "mcp__Neon__describe_table_schema",
       "mcp__Neon__get_database_tables",
       "mcp__Neon__list_branches",
-      "mcp__Neon__describe_project"
+      "mcp__Neon__describe_project",
+      "mcp__Neon"
     ],
     "deny": [
       "Bash(git push --force:*)",
@@ -66,6 +67,9 @@
       "Bash(git push origin main:*)",
       "Bash(git push origin HEAD:main:*)",
       "Bash(git reset --hard origin/main:*)"
+    ],
+    "ask": [
+      "mcp__Neon__delete_project"
     ]
   }
 }
