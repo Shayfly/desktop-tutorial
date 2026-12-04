@@ -366,10 +366,12 @@ class TheRiderPlays(unittest.TestCase):
         self.assertNotIn('solver', r['measures']['tablet'], 'the proof of play runs once, on the computer')
 
     def test_a_track_the_rider_cannot_finish_in_the_time_is_not_proven_winnable(self):
-        """The time limit is the shortest the schema allows: no input sequence reaches the flag in time. The probe fails the game
+        """The track is 524 tiles (37 s at the fastest speed) and the time limit the shortest the schema allows, 20 s: no input sequence reaches the flag in time. The probe fails the game
         and names the furthest point; the builder never delivers it."""
         from omni_prod.game_kit.probe import probe_html
-        d = broken(lambda d: d.update(time_limit_s=10))
+        unit = [{'piece': 'ramp', 'len': 12, 'h': 4}, {'piece': 'flat', 'len': 30}, {'piece': 'gap', 'len': 4}, {'piece': 'flat', 'len': 30},
+                {'piece': 'hill', 'len': 20, 'h': 4}, {'piece': 'flat', 'len': 30}, {'piece': 'bumps', 'len': 16}, {'piece': 'flat', 'len': 30}]
+        d = broken(lambda d: d.update(track=[{'piece': 'flat', 'len': 8}] + unit * 3, time_limit_s=20))   # 524 tiles: 37 s at top speed
         validate(d)
         r = probe_html(build_html(d), d)
         found = [f for f in r['findings'] if f['kind'] == 'not_proven_winnable']
