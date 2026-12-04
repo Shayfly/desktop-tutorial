@@ -1,0 +1,71 @@
+name: Image bake-off
+# Owner 2026-11-30: pick the primary and backup image model for customer sites; US$2 total, the script stops at US$1.90
+# (omni_prod/image_bakeoff.py: 4 prompts x 5 Replicate models, planned US$0.692). Runs on the worker host, which holds
+# REPLICATE_API_TOKEN (the same write-env.sh step as vision-probe). Manual only. Each result line is its own annotation;
+# the images, results.json and the index.html contact sheet are the artifact `image-bakeoff-<run attempt>`.
+# The US$1.90 cap is TOTAL across runs: this run's spend goes into the small artifact
+# `image-bakeoff-ledger-<run id>-<run attempt>` (ledger.json; the attempt keeps "re-run failed jobs" from colliding on
+# a name) and the next run reads every artifact with that prefix through the Actions API (actions: read) before it calls anything;
+# if it cannot read them (error, expired artifact) it refuses to start. Spend of a run whose artifact upload itself
+# failed is the one thing this cannot see: check the run page before a re-run.
+# DEPLOY ORDER: the script lives in the worker image (omni_prod/image_bakeoff.py), so a `[release]` deploy of the
+# worker must ship this module first; until then `python -m omni_prod.image_bakeoff` does not exist in the image and
+# this workflow fails at once (no money is spent).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: image-bakeoff
+  cancel-in-progress: false
+jobs:
+  bakeoff:
+    runs-on: [self-hosted, omni-worker]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Write environment file
+        env:
+          WORKER_ENV: ${{ secrets.WORKER_ENV }}
+          WORKER_ENV_OVERRIDES: ${{ secrets.WORKER_ENV_OVERRIDES }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          VENICE_API_KEY1: ${{ secrets.VENICE_API_KEY1 }}
+          REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          OMNI_DATABASE_URL: ${{ secrets.OMNI_DATABASE_URL }}
+          OMNI_REDIS_URL: ${{ secrets.OMNI_REDIS_URL }}
+        run: bash infra/worker-host/write-env.sh
+      - name: Bake-off
+        working-directory: infra/worker-host
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          rm -rf bakeoff-out && mkdir -p bakeoff-out/images && chmod 777 bakeoff-out bakeoff-out/images   # the worker runs as uid 10001
+          rc=0
+          docker compose run --rm --no-deps -T -v "$PWD/bakeoff-out:/out" -e GITHUB_TOKEN -e GITHUB_REPOSITORY worker python -m omni_prod.image_bakeoff --out /out --prior-spend github > out.txt 2> err.txt || rc=$?
+          awk '/^::/' out.txt
+          awk '!/^::/' out.txt
+          tr -d '\r' < err.txt | awk 'NF' | tail -n 5 | while IFS= read -r l; do echo "::warning title=bakeoff stderr::${l//::/ }"; done
+          echo "::notice title=bakeoff exit::$rc"
+          exit $rc
+      - name: Keep the spend ledger (read by the next run)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: image-bakeoff-ledger-${{ github.run_id }}-${{ github.run_attempt }}
+          path: infra/worker-host/bakeoff-out/ledger.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Keep the images and the contact sheet
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: image-bakeoff-${{ github.run_attempt }}
+          path: infra/worker-host/bakeoff-out
+          if-no-files-found: error
