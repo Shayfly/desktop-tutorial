@@ -12,9 +12,14 @@
    ],
    "mutations": [
     {
-     "file": "omni_prod/section_library/library.css",
+     "file": "omni_prod/section_library/vendor/menu.css",
      "old": "inset-inline: 0 auto; z-index: 2;",
      "new": "left: 0; right: auto; z-index: 2;"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "9d7c203b1eb07fcc6cf54761e79561d624bd334d70cdfa05597c121c4a88aebd",
+     "new": "1f75dda83fbe74cb038bf851d125c236892be83689ae3808a03bbb49c3e8dd71"
     }
    ],
    "targets": [
@@ -112,9 +117,14 @@
    ],
    "mutations": [
     {
-     "file": "omni_prod/section_library/library.css",
+     "file": "omni_prod/section_library/vendor/menu.css",
      "old": ".menu[data-drawer] nav a { padding: var(--space-16) 0; font-size: var(--text-20); min-height: 3rem; color",
      "new": ".menu[data-drawer] nav a { padding: 0; font-size: var(--text-20); color"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "9d7c203b1eb07fcc6cf54761e79561d624bd334d70cdfa05597c121c4a88aebd",
+     "new": "608d6ec7b94e8ac3de6f1a914922d622c986755cc617632b6343a15ad4b634bd"
     }
    ],
    "targets": [

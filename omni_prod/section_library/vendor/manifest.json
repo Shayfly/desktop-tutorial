@@ -68,6 +68,14 @@
    "version": null,
    "licence": "148AI",
    "licence_file": null
+  },
+  "menu.css": {
+   "sha256": "9d7c203b1eb07fcc6cf54761e79561d624bd334d70cdfa05597c121c4a88aebd",
+   "bytes": 4294,
+   "package": null,
+   "version": null,
+   "licence": "148AI",
+   "licence_file": null
   }
  }
 }

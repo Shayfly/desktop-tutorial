@@ -20,6 +20,7 @@ import tempfile
 import unittest
 
 from omni_prod import section_library as L
+from omni_prod.g_apple import static
 from omni_prod.section_library import demo_law_firm as D
 from omni_prod.section_library import open_resources as OR
 from tests.test_site_content_engine import CHROMIUM
@@ -352,16 +353,30 @@ class TheMenuScriptIsAVendoredFile(unittest.TestCase):
         self.assertIn('menu.js', OR.FILES)
         self.assertEqual(OR.FILES['menu.js']['licence'], '148AI')
         self.assertIn('<script src="assets/menu.js" defer></script>', doc)
-        self.assertIn('public/assets/menu.js', OR.site_files(doc))
+        self.assertIn('<link rel="stylesheet" href="assets/menu.css">', doc)       # its style is a vendored file too: the page's own <style> stays small
+        self.assertEqual({'public/assets/menu.js', 'public/assets/menu.css'} - set(OR.site_files(doc)), set())
         self.assertNotIn('data-menu-lock', doc.split('</style>', 1)[1])       # the drawer's behaviour is not in the page
         self.assertNotIn('data-menu-close', doc.split('</style>', 1)[1])
         self.assertLessEqual(len(doc), 45_000)                                 # preview_smoke.SERVED_CUT
+
+    def test_the_menu_style_keeps_the_design_contracts_rules(self):
+        # the style is in a linked file, which G-APPLE's static check (it reads the page's <style>) would never see: put it
+        # through the same check as part of the page's own style
+        contract = D.build()[1]
+        doc = L.page(D.CONTENT, contract)[0]
+        css = OR.read('menu.css')
+        self.assertEqual(static.check(doc, contract), [])
+        self.assertEqual(static.check(doc.replace('</style>', css + '</style>', 1), contract), [])
+        self.assertIsNone(re.search(r'#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(', css))
+        self.assertIsNone(re.search(r'(^|[;{\s])--[\w-]+\s*:', css))               # no custom property of its own
+        self.assertEqual(set(re.findall(r'var\((--[\w-]+)\)', css)) - set(contract['tokens']), set())
 
     def test_a_page_without_a_menu_loads_no_menu_script(self):
         c = dict(D.CONTENT, nav=[])
         doc = L.page(c, D.build()[1])[0]
         self.assertNotIn('class="menu', doc)
         self.assertNotIn('menu.js', doc)
+        self.assertNotIn('menu.css', doc)
 
 
 if __name__ == '__main__':

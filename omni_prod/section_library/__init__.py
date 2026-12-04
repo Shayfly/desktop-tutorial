@@ -1024,9 +1024,10 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     if inner and script_tag == SCRIPT:
         raise ValueError('the page script no longer names the hero: an inner page cannot point it at its opening section')
     header_html = header(c, rendered, site)
+    has_menu = 'class="menu' in header_html
     markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header_html}'
               f'<main id="main">{body}</main>{footer(c, rendered, site)}{mobile_bar(c)}{script_tag}'
-              f'{OR.script_tags(OR.MENU) if 'class="menu' in header_html else ""}'
+              f'{OR.script_tags(OR.MENU) if has_menu else ""}'
               f'{OR.script_tags(OR.MOTION) if motion == "scroll" else ""}'
               f'{OR.script_tags(OR.MAP) if c.get("map") and "contact" in rendered else ""}')
     T.check_headings(markup, script)            # a heading longer than its script's limit raises (warehouse 129)
@@ -1040,6 +1041,7 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             f'{"<meta name=robots content=noindex>" if draft is not None else ""}'
             f'{LP.head_links() if c.get("brand_kit") else ""}'
             f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}{channel_css}</style>'
+            f'{OR.style_tags(OR.MENU_CSS) if has_menu else ""}'
             f'{"" if inner else _schema(c)}')            # the business's structured data is said once, on the home page
     doc = (f'<!doctype html><html {T.html_attrs(script)}><head>{head}</head>'
            f'<body data-direction="{direction}" data-148-kit="section-library/{LIBRARY_VERSION}" '
