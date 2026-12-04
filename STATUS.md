@@ -1,3 +1,8 @@
+# 2026-12-04 — A2 live search: Gemini grounding with hard caps and a per-vertical cache (Claude Code; branch `claude/a2-live-grounding`, PR #658, draft, not merged)
+- **Implemented, verified locally; awaiting external live verification.** `omni_prod/a2/search.py` `live()` (`source: "gemini_grounding"`), behind `OMNI_A2_LIVE` (default off; an unknown value raises). Spend: $0.50 a run and $5 a UTC month, reserved before each call in the intake reservation ledger (migration 037, campaign lane, scope `campaign:a2-live-YYYY-MM`), summed in PostgreSQL; an unknown price (model or the new `google-search-grounding` row in `prices.py`) means no call. A vertical researched once is reused for 30 days ($0 for the next customer). The customer's description is hashed, never sent or stored.
+- **Evidence:** `tests/test_a2_live_search.py` 14 passed; `tests/test_a2_live_search_pg.py` 14 passed on real PostgreSQL 16 (transport injected); controls `tests/negative_controls/a2_live_search.json` 11/11 PASS with `NC_ENV=pg`, 1/1 in v24-ci mode. Non-browser suite: main `7e66df54` 10 failed / 8135 passed, branch 1 failed / 8158 passed, nothing fails only on the branch (the common one is AcceptanceW's 570 s deadline under load). Browser part: `test_click_flow` and `test_site_content_engine` fail the same way on main (re-run alone: main 30, branch 29).
+- **Not checked live (לא נבדק חי):** `GEMINI_API_KEY` is not in the container; no request reached Gemini. Not wired into intake: waits for #647 (intake prompt).
+
 # 2026-11-29 — A profile per account: name, language and business (migration 054), Claude Code; branch `claude/user-profile`
 
 - **Owner request (2026-11-29):** "every user has a profile, so the system knows them by name and data". Before: `creator_accounts`
