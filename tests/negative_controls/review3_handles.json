@@ -1,0 +1,101 @@
+{
+ "pr": "build-failures-2026-12-review3",
+ "sha256": [
+  "tests/test_review3_handles.py"
+ ],
+ "controls": [
+  {
+   "id": "S4",
+   "what": "a handle written outside the brackets no longer ends the sample (SF-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    return any(not in_slot(ranges, *m.span()) for m in own.finditer(clean))",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_review3_handles.py"
+   ],
+   "expect_failed": [
+    "test_the_brief_may_then_show_it",
+    "test_the_message_clears_it_in_the_brief_and_the_gate",
+    "test_the_page_check_follows_the_same_rule",
+    "test_the_three_readers_agree"
+   ]
+  },
+  {
+   "id": "S5",
+   "what": "a bare handle after a social word is not a sample (SF-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "re.fullmatch(r'[A-Za-z][\\w.]{1,29}', inner) and _SOCIAL_WORD.search(before[-30:])",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_review3_handles.py"
+   ],
+   "expect_failed": [
+    "test_every_bracketed_form_is_a_sample",
+    "test_the_page_check_follows_the_same_rule",
+    "test_the_three_readers_agree"
+   ]
+  },
+  {
+   "id": "S6",
+   "what": "a profile URL in brackets is not a sample (SF-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    m = _URL_HANDLE.fullmatch(inner) or re.fullmatch(",
+     "new": "    m = re.fullmatch("
+    }
+   ],
+   "targets": [
+    "tests/test_review3_handles.py"
+   ],
+   "expect_failed": [
+    "test_every_bracketed_form_is_a_sample",
+    "test_the_page_check_follows_the_same_rule",
+    "test_the_three_readers_agree"
+   ]
+  },
+  {
+   "id": "S7",
+   "what": "a handle sent in a later message is not kept (SF-4)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        facts['spans'] += [x for x in own_handle_spans(text or '') if x not in facts['spans']]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_review3_handles.py"
+   ],
+   "expect_failed": [
+    "test_the_brief_may_then_show_it",
+    "test_the_message_clears_it_in_the_brief_and_the_gate"
+   ]
+  },
+  {
+   "id": "S8",
+   "what": "page_shows_handle reads every attribute again (nit)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    seen = decode_entities(re.sub(r'<[^>]+>', ' ', html_)) + ' ' + decode_entities(hrefs)",
+     "new": "    seen = decode_entities(page_html or '')"
+    }
+   ],
+   "targets": [
+    "tests/test_review3_handles.py"
+   ],
+   "expect_failed": [
+    "test_the_page_reads_text_and_href_only"
+   ]
+  }
+ ]
+}

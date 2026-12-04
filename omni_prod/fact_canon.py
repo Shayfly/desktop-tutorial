@@ -274,7 +274,6 @@ class Canon:
 # square brackets is the template's sample, not the customer's: it is never a fact, and the fact it stands for is NEEDED
 # (missing_needed): the customer is asked for the real value, and only a recorded waiver builds without it (OMIT).
 _SLOT = re.compile(r'\[([^\[\]\n]{1,80})\]')
-_HANDLE_SLOT = re.compile(r'\[\s*@[\w.\-]+\s*\]')
 
 
 def slot_ranges(text: str) -> list[tuple[int, int]]:
@@ -357,27 +356,79 @@ def slot_needs(text: str) -> dict[str, str]:
     return {k: out[k] for k in ('phone', 'hours', 'address') if k in out}
 
 
+_SOCIAL_HOST = r'(?:instagram\.com|instagr\.am|facebook\.com|fb\.com|tiktok\.com|twitter\.com|x\.com)'
+_URL_HANDLE = re.compile(r'(?:https?://)?(?:www\.)?' + _SOCIAL_HOST + r'/@?([\w.]+?)/?(?:\?[^\s\]]*)?', re.I)
+_OWN_URL_HANDLE = re.compile(r'(?<![\w.@/-])(?:https?://)?(?:www\.)?' + _SOCIAL_HOST + r'/@?([\w.]*\w)', re.I)
+_OWN_AT_HANDLE = re.compile(r'(?<![\w.@/-])@([\w.\-]*\w)')
+_SOCIAL_WORD = re.compile(r'אינסטגרם|אינסטה|instagram|insta\b|\big\b|פייסבוק|facebook|טיקטוק|tiktok|טוויטר|twitter|סושיאל|social', re.I)
+_HANDLE_BRACKET = re.compile(r'\[([^\[\]\n]{1,160})\]')
+
+
+def _slot_handle(inner: str, before: str) -> str | None:
+    """The handle a bracketed value is, in any of its forms: "@x", an instagram.com/x URL (trailing slash, ?igsh= and all),
+    or a bare "x" after a social word ("אינסטגרם [kala.jaffa]"). None when the brackets hold something else."""
+    inner = inner.strip()
+    m = _URL_HANDLE.fullmatch(inner) or re.fullmatch(r'@([\w.\-]+)', inner)
+    if m:
+        return m.group(1).rstrip('.') or None
+    if re.fullmatch(r'[A-Za-z][\w.]{1,29}', inner) and _SOCIAL_WORD.search(before[-30:]):
+        return inner.rstrip('.')
+    return None
+
+
+def _handle_slot_list(text: str) -> list[tuple[str, str]]:
+    """[(slot as written, handle)] of every bracketed handle, in order, each handle once (case-insensitive)."""
+    clean = decode_entities(text or '')
+    out, seen = [], set()
+    for m in _HANDLE_BRACKET.finditer(clean):
+        name = _slot_handle(m.group(1), clean[:m.start()])
+        if name and name.lower() not in seen:
+            seen.add(name.lower())
+            out.append((' '.join(m.group(0).split()), name))
+    return out
+
+
+def _handle_is_given(clean: str, name: str) -> bool:
+    """The customer wrote the handle outside every bracket (any form: @x, x, a profile URL), any letter case."""
+    ranges = [m.span() for m in _HANDLE_BRACKET.finditer(clean)] + slot_ranges(clean)
+    own = re.compile(r'(?<![\w.\-])' + re.escape(name) + r'(?![\w\-@]|\.\w)', re.I)
+    return any(not in_slot(ranges, *m.span()) for m in own.finditer(clean))
+
+
 def handle_slots(text: str) -> list[str]:
-    """The social handles the customer left as template slots ("[@kala.jaffa]"), each once, in order."""
-    return list(dict.fromkeys(' '.join(m.group(0).split()) for m in _HANDLE_SLOT.finditer(decode_entities(text or ''))))
+    """The template-sample handles the customer left, as written ("[@kala.jaffa]"): the ONE rule of the approved brief's
+    "remaining samples" line, of the gate's question and of the page check. A handle written once outside the brackets
+    (@x, x, or a profile URL) is the customer's own, and is not listed."""
+    clean = decode_entities(text or '')
+    return [slot for slot, name in _handle_slot_list(clean) if not _handle_is_given(clean, name)]
 
 
 def sample_handles(text: str) -> list[str]:
-    """The handles (without "@") the customer gave ONLY as a template slot ("[@kala.jaffa]"): the same handle written once
-    outside brackets is theirs and is not listed."""
+    """The same samples as handle_slots, as bare handles (no "@", no brackets): what the page must not show."""
     clean = decode_entities(text or '')
-    out = []
-    for slot in handle_slots(clean):
-        name = re.sub(r'[\[\]@\s]', '', slot)
-        own = re.compile(r'@' + re.escape(name) + r'(?![\w.\-]*\w)', re.I)
-        if name and name not in out and not _outside_slots(clean, own):
-            out.append(name)
+    return [name for _, name in _handle_slot_list(clean) if not _handle_is_given(clean, name)]
+
+
+def own_handle_spans(text: str) -> list[str]:
+    """The handles a customer message gives outside brackets ("@kala.jaffa", an instagram.com/kala.jaffa link), as
+    "@name", each once: kept in the brief so that a handle sent in a later message answers HANDLE_SLOTS_LINE."""
+    clean = decode_entities(text or '')
+    ranges = [m.span() for m in _HANDLE_BRACKET.finditer(clean)] + slot_ranges(clean)
+    out: list[str] = []
+    for rx in (_OWN_AT_HANDLE, _OWN_URL_HANDLE):
+        for m in rx.finditer(clean):
+            if not in_slot(ranges, *m.span()) and '@' + m.group(1) not in out:
+                out.append('@' + m.group(1))
     return out
 
 
 def page_shows_handle(page_html: str, name: str) -> bool:
-    """True when the page shows or links the handle (text "@name", a profile URL, a bare name in a href)."""
-    return bool(re.search(r'(?<![\w.\-])' + re.escape(name) + r'(?![\w\-]|\.\w)', decode_entities(page_html or ''), re.I))
+    """True when the page shows or links the handle: its visible text ("@name", a bare name) or a href (a profile URL).
+    class=, alt=, data- attributes and an e-mail's local part are not the handle."""
+    html_ = re.sub(r'<(script|style)\b.*?</\1>', ' ', page_html or '', flags=re.S | re.I)
+    hrefs = ' '.join(a or b or c for a, b, c in re.findall(r'\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))', html_, re.I))
+    seen = decode_entities(re.sub(r'<[^>]+>', ' ', html_)) + ' ' + decode_entities(hrefs)
+    return bool(re.search(r'(?<![\w.\-])' + re.escape(name) + r'(?![\w\-@]|\.\w)', seen, re.I))
 
 
 def fact_spans(text: str) -> list[str]:

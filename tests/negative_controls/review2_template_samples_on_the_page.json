@@ -102,8 +102,8 @@
    "mutations": [
     {
      "file": "omni_prod/fact_canon.py",
-     "old": "if name and name not in out and not _outside_slots(clean, own):",
-     "new": "if name and name not in out:"
+     "old": "    return any(not in_slot(ranges, *m.span()) for m in own.finditer(clean))",
+     "new": "    return False"
     }
    ],
    "targets": [

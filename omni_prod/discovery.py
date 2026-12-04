@@ -1157,7 +1157,7 @@ def note_customer_texts(brief: Brief, texts) -> bool:
     """Merge what the customer's own messages state into the brief (Michael 2026-11-13): the fact spans (phone,
     e-mail, address, hours) and what the page needs (a call button -> phone, an hours section -> hours), from EVERY
     message given. Idempotent: the same messages never change the brief twice. Returns whether it changed."""
-    from .fact_canon import fact_spans, needs_in
+    from .fact_canon import fact_spans, needs_in, own_handle_spans
     facts = _facts(brief)
     before = json.dumps(facts, sort_keys=True, ensure_ascii=False)
     own = needs_in(brief.prompt)                           # read from the request itself: not stored again
@@ -1165,6 +1165,8 @@ def note_customer_texts(brief: Brief, texts) -> bool:
     for text in texts:
         clean = ' '.join((text or '').split())
         facts['spans'] += [x for x in _labelled_spans(clean, fact_spans(text or '')) if x not in facts['spans']]
+        # a handle sent in a message ("@kala.jaffa") answers the approved brief's "template samples" line (own_handle_spans)
+        facts['spans'] += [x for x in own_handle_spans(text or '') if x not in facts['spans']]
         facts['needs'] += [k for k in needs_in(text or '') if k not in facts['needs'] and k not in own]
         # warehouse 122: the customer's own words for a required field of the page's category (kosher status, delivery
         # area, projects), from any message; the first words stay (a later message does not replace them)
