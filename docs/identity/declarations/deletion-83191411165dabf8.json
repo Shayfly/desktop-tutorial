@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/postdeploy-checks.yml",
+ "deleted_sha256": "8586a889419e52e75fda1e806cbd86ea5eee06a010b208b3978d2c1e9bf3876f",
+ "reason": "crash drill safety: replaced lines are the crash step (guard, crash_at, POSTDEPLOY_CRASH_AT), resume_verdict signature and its call, the settlement check (metered + authorized-without-response) and the matching test/control fixtures; nothing removed that checked something",
+ "pr": "657",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the production crash drill no longer kills a worker under a customer's build and checks the settlement by the rule the settlement uses"
+}
