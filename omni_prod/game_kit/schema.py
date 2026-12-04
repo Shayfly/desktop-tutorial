@@ -10,6 +10,7 @@ import re
 
 SCHEMA = '148ai.game/1'
 KINDS = ('platformer', 'shooter', 'match', 'runner')
+SCHEMA_V3 = '148ai.game/3'      # the rider kind (game plan G4a): omni_prod/game_kit/rider.py
 SCHEMA_V2 = '148ai.game/2'      # adds the optional `art` block (S12.3): a version 1 definition still plays, with the flat look
 ART_ROLES = ('background', 'player', 'enemy', 'item', 'ground')
 ART_MAX_BYTES = 300_000          # one image file; the images of a game stay under ART_TOTAL_MAX_BYTES
@@ -135,6 +136,9 @@ def _art(problems, art):
 def validate(defn: object) -> dict:
     """Return the definition unchanged when it is playable; raise InvalidGame listing every problem otherwise."""
     problems: list[str] = []
+    if isinstance(defn, dict) and defn.get('schema') == SCHEMA_V3:
+        from .rider import validate_rider       # the rider kind (G4a) has its own module, its own closed lists
+        return validate_rider(defn)
     if isinstance(defn, dict) and defn.get('schema') == SCHEMA_V2:
         # Version 2 = version 1 + the optional `art` block. The whole version 1 check runs on the rest, unchanged; a
         # version 1 file that carries `art` is refused by it below as an unknown key, never quietly accepted.
