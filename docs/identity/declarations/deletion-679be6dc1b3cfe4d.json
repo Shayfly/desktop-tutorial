@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/domains/hair-salon.md",
+ "deleted_sha256": "19f54e8c03e0c8aaba86ebf43719b4775686fb628c06514e23f749b5cb53c18c",
+ "reason": "profile lines labelled research-2026-12-04 are relabelled author (the research kept no URL, so no line can cite a source)",
+ "pr": "668",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops the registry from claiming a research source it cannot show (review of #668, S4)."
+}

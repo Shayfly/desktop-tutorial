@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/domains/lawyer.md",
+ "deleted_sha256": "a8f060b101cbb29d32e2431d0846d274e58b08868f440be7b291054a84197a12",
+ "reason": "profile lines labelled research-2026-12-04 are relabelled author (the research kept no URL, so no line can cite a source)",
+ "pr": "668",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops the registry from claiming a research source it cannot show (review of #668, S4)."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_domain_profiles.py",
+ "deleted_sha256": "9695092fb496754a2df3f8395ef00fecae9759c89c8637a05badb61503c2f5e2",
+ "reason": "the source test now swaps the author label for an unknown one (the old research label is refused), and the import line gains ast, json and mock for the new tests",
+ "pr": "668",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the replaced assertions test the same refusal against the new single allowed source."
+}
