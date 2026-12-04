@@ -15,6 +15,8 @@ to the build evidence on every build.
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 import os
 import re
@@ -135,6 +137,40 @@ def served_copy(found: list[tuple[str, str]], rendered) -> list[tuple[str, str]]
     return [(found[0][0] + ' (as served)', page)]
 
 
+_CUSTOMER_REQUEST: ContextVar = ContextVar('customer_request', default='')
+
+
+@contextmanager
+def customer_request(text):
+    """The customer's own request, for the span of one build. A placeholder-looking value the customer WROTE ("050-0000000"
+    as their phone, in production 2026-12-02 bld_d3f15032 and bld_898aa3a7) is their content, not a leftover: the repair
+    rounds cannot change it, and six of them cost $1.59 to end in the same failure."""
+    token = _CUSTOMER_REQUEST.set(str(text or ''))
+    try:
+        yield
+    finally:
+        _CUSTOMER_REQUEST.reset(token)
+
+
+def _digits(text: str) -> str:
+    return re.sub(r'\D', '', text or '')
+
+
+def _customer_wrote(unit: str, finding: dict) -> bool:
+    """True when the placeholder a copy_placeholder finding names is written, as it stands, in the customer's request."""
+    request = _CUSTOMER_REQUEST.get()
+    if unit != 'copy_placeholder' or not request:
+        return False
+    from .copy_placeholder.probe import _TEXT
+    match = _TEXT.search(str(finding.get('where', '')))
+    if not match:
+        return False
+    token = match.group().strip()
+    if re.search(r'\d', token) and len(_digits(token)) >= 7:
+        return _digits(token) in _digits(request)
+    return token.lower() in request.lower()
+
+
 def check(gate: str, repository: dict[str, str], rendered=None) -> dict:
     """{'status': 'pass'|'fail'|'NOT_RUN', 'failures': [{unit, page, code, findings}], 'checked': [...]}.
     `rendered`: the preview smoke's {'/': html} of this round, when it passed (see served_copy)."""
@@ -153,8 +189,9 @@ def check(gate: str, repository: dict[str, str], rendered=None) -> dict:
             result = run(unit, html, path)
             checked.append(f'{unit} on {path}')
             if result['status'] == 'fail':
-                failures.append({'unit': unit, 'page': path, 'code': result['code'],
-                                 'findings': list(result.get('findings') or [])[:5]})
+                findings = [f for f in result.get('findings') or [] if not _customer_wrote(unit, f)]
+                if findings:
+                    failures.append({'unit': unit, 'page': path, 'code': result['code'], 'findings': findings[:5]})
     return {'status': 'fail' if failures else 'pass', 'failures': failures, 'checked': checked}
 
 

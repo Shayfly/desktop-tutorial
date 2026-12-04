@@ -389,7 +389,9 @@ class AutonomousProductEngine:
         self.resumed_from = None
         result = None
         try:
-            result = self._build(prompt, resume)
+            from .skill_units.gate import customer_request
+            with customer_request(prompt):        # the gates know what the customer wrote themselves
+                result = self._build(prompt, resume)
             return result
         finally:
             self._refresh_taxonomy(result)
