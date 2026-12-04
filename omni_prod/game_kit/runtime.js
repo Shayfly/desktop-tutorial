@@ -2,7 +2,8 @@
  *
  * One tested engine for every game the platform builds. The model never writes engine code: it writes a game
  * DEFINITION (omni_prod/game_kit/schema.py validates it before anything runs), and this file plays it. Four kinds:
- * platformer, shooter (top-down), match (puzzle) and runner. Keyboard on the computer, on-screen buttons on a touch
+ * platformer, shooter (top-down), match (puzzle) and runner; a kind with its own layer file (rider.js, G4a) registers in
+ * window.__148aiKinds and gets the host below. Keyboard on the computer, on-screen buttons on a touch
  * screen, a fixed 60 Hz simulation, a seeded random source, and an end screen in the game's own language.
  *
  * window.__game is the probe's window into the REAL state (omni_prod/game_kit/probe.py). fastForward() steps the same
@@ -17,11 +18,14 @@
   if (DEF.kind === 'match' && window.innerHeight > window.innerWidth) { W = 540; H = 960; }
   var LABELS = {
     he: { left: 'שמאלה', right: 'ימינה', up: 'למעלה', down: 'למטה', jump: 'קפיצה', fire: 'ירייה', start: 'התחלה', again: 'שוב',
-          lives: 'חיים', time: 'זמן', moves: 'מהלכים', paused: 'הפסקה', resume: 'המשך', rotate: 'סובבו את הטלפון לרוחב למשחק נוח יותר' },
+          lives: 'חיים', time: 'זמן', moves: 'מהלכים', paused: 'הפסקה', resume: 'המשך', rotate: 'סובבו את הטלפון לרוחב למשחק נוח יותר',
+          gas: 'גז', lean_back: 'הטיה לאחור', lean_fwd: 'הטיה קדימה' },
     en: { left: 'Left', right: 'Right', up: 'Up', down: 'Down', jump: 'Jump', fire: 'Fire', start: 'Start', again: 'Play again',
-          lives: 'Lives', time: 'Time', moves: 'Moves', paused: 'Paused', resume: 'Resume', rotate: 'Turn your phone sideways for a bigger game' },
+          lives: 'Lives', time: 'Time', moves: 'Moves', paused: 'Paused', resume: 'Resume', rotate: 'Turn your phone sideways for a bigger game',
+          gas: 'Gas', lean_back: 'Lean back', lean_fwd: 'Lean forward' },
     ar: { left: 'يسار', right: 'يمين', up: 'أعلى', down: 'أسفل', jump: 'قفز', fire: 'إطلاق', start: 'ابدأ', again: 'مرة أخرى',
-          lives: 'أرواح', time: 'الوقت', moves: 'حركات', paused: 'إيقاف مؤقت', resume: 'متابعة', rotate: 'أدر الهاتف أفقيًا للعب أكبر' }
+          lives: 'أرواح', time: 'الوقت', moves: 'حركات', paused: 'إيقاف مؤقت', resume: 'متابعة', rotate: 'أدر الهاتف أفقيًا للعب أكبر',
+          gas: 'وقود', lean_back: 'إمالة للخلف', lean_fwd: 'إمالة للأمام' }
   };
   var L = LABELS[DEF.lang];
   if (!L) throw new Error('game: unknown language ' + DEF.lang);
@@ -83,7 +87,8 @@
   // ---- on-screen buttons on a touch screen ----
   var TOUCH = { platformer: [['left', '◀'], ['right', '▶'], ['jump', '⤒']],
                 shooter: [['left', '◀'], ['right', '▶'], ['up', '▲'], ['down', '▼'], ['fire', '●']],
-                runner: [['jump', '⤒']], match: [] }[DEF.kind];
+                runner: [['jump', '⤒']], match: [],
+                rider: [['left', '↺', 'lean_back'], ['down', '↻', 'lean_fwd'], ['jump', '⤒'], ['right', '▶', 'gas']] }[DEF.kind];
   var touchCapable = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window ||
                      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   var pad = document.getElementById('touch'), rotate = document.getElementById('rotate');
@@ -93,7 +98,7 @@
     pad.hidden = false;
     TOUCH.forEach(function (b) {
       var el = document.createElement('button');
-      el.type = 'button'; el.className = 'tb tb-' + b[0]; el.textContent = b[1]; el.setAttribute('aria-label', L[b[0]]);
+      el.type = 'button'; el.className = 'tb tb-' + b[0]; el.textContent = b[1]; el.setAttribute('aria-label', L[b[2] || b[0]]);
       var downAt = 0, timer = null;
       el.addEventListener('pointerdown', function (e) { e.preventDefault(); clearTimeout(timer); downAt = performance.now();
         if (G.status === 'playing') press(b[0], true); });
@@ -402,6 +407,12 @@
   }
 
   var KIND = { platformer: platformer, shooter: shooter, runner: runner, match: match }[DEF.kind];
+  // a kind in its own layer file gets the host: the canvas, the input, the end screen and the shared helpers
+  var LAYERS = window.__148aiKinds || {};
+  if (!KIND && Object.prototype.hasOwnProperty.call(LAYERS, DEF.kind)) {
+    KIND = LAYERS[DEF.kind]({ DEF: DEF, W: W, H: H, ctx: ctx, G: G, input: input, P: P, L: L, end: end, tone: tone, rr: rr, shade: shade,
+      jumpHeld: function () { return jumpBuffer > 0; }, clearJump: function () { jumpBuffer = 0; } });
+  }
 
   // ================= art (schema 148ai.game/2, S12.3) =================
   // Optional images per role (DEF.art: the path of one image file per role, checked by the schema; the page loads it like any file of the build). A role with no image, or an image that has not
@@ -531,6 +542,7 @@
     fastForward: function (seconds) { var n = Math.min(Math.round(seconds * 60), 60 * 400);
       for (var i = 0; i < n && G.status === 'playing'; i++) step(STEP); return G.status; },
     sense: function () { return G.status === 'playing' ? KIND.sense() : {}; },
+    layer: KIND.api || null,
     art: function () { return { declared: Object.keys(DEF.art || {}), loaded: Object.keys(ART), drawn: artDrawn }; },
     hint: function () { return DEF.kind === 'match' ? match.hint() : null; },
     cellCenter: function (c, r) { var w = G.world; if (DEF.kind !== 'match') return null;

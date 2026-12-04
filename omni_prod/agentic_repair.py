@@ -238,6 +238,12 @@ class AgenticRepairAgent:
             self.trace.append({'step': step, 'action': action or '?'})
             history.append({'step': step, 'request': _short(data), 'result': result})
         changed = [{'path': p, 'content': work[p]} for p in sorted(work) if work[p] != base.get(p)]
+        if not changed and submitted:
+            # The repairer submitted and changed nothing (production: "no change needed ... the failures stem from the
+            # check's heuristics"). Recorded by name with its own stated reason, so a no-progress round can be read
+            # from the evidence; the classic repair still answers the round, as before.
+            self.trace.append({'result': 'no_change', 'reason': str(data.get('note', '') if isinstance(data, dict)
+                                                                   else '')[:600], 'then': 'fallback'})
         if not changed:
             # Nothing usable from the agent: the classic one-shot repair answers this round.
             return self.fallback.repair(spec=spec, repo_summary=repo_summary, failures=failures)

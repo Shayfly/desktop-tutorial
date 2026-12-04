@@ -1,7 +1,7 @@
 """game_probe: a built game is played in a real Chromium before anyone calls it ready (warehouse 134, acceptance 2-4).
 
-It opens the page twice, at a computer's width with a keyboard and at a phone's width with a touch screen, and
-reports what a player would meet:
+It opens the page twice, at a computer's width with a keyboard and at a phone's width with a touch screen (a rider game,
+G4a, a third time: a 1024x600 tablet with a touch screen), and reports what a player would meet:
 
   page_error         an uncaught exception or a console error
   blank_canvas       the canvas shows one flat colour: nothing is drawn
@@ -29,6 +29,8 @@ from pathlib import Path
 
 DESKTOP = {'width': 1280, 'height': 800}
 PHONE = {'width': 390, 'height': 844}
+TABLET = {'width': 1024, 'height': 600}
+TABLET_KINDS = ('rider',)          # the kinds also played on a tablet (G4a); the others keep their two widths for now
 MIN_FPS = 30
 MIN_TARGET_PX = 44
 
@@ -252,6 +254,28 @@ def _play_for_score(page, kind, tap=None):
             kb.up(held)
         kb.up('Space')
         return
+    if kind == 'rider':
+        # full gas; a jump at a gap's edge; in the air the lean the rider's own sense() asks for (keys a person would hold)
+        kb.down('ArrowRight')
+        held = None
+        for _ in range(600):
+            s = page.evaluate('() => window.__game.sense()')
+            if s.get('jumpNow'):
+                kb.press('Space')
+            want = s.get('lean')
+            key = {'back': 'ArrowLeft', 'fwd': 'ArrowDown'}.get(want)
+            if key != held:
+                if held:
+                    kb.up(held)
+                if key:
+                    kb.down(key)
+                held = key
+            if _ff(page, 0.05) != 'playing' or _state(page)['score'] > 0:
+                break
+        if held:
+            kb.up(held)
+        kb.up('ArrowRight')
+        return
     if kind == 'runner':
         for _ in range(300):
             if page.evaluate('() => window.__game.sense()').get('obstacleAhead'):
@@ -262,15 +286,15 @@ def _play_for_score(page, kind, tap=None):
     raise ValueError(f'game_probe: unknown kind {kind!r}')
 
 
-def _run(browser, url, *, phone: bool, defn: dict, solver_budget: int) -> tuple[list[dict], dict]:
-    where = 'phone' if phone else 'computer'
+def _run(browser, url, *, phone: bool, defn: dict, solver_budget: int, where: str | None = None) -> tuple[list[dict], dict]:
+    where = where or ('phone' if phone else 'computer')
     texts, time_limit = defn['texts'], defn['time_limit_s']
     findings: list[dict] = []
 
     def find(kind, message):
         findings.append({'kind': kind, 'where': where, 'message': message[:300]})
 
-    opts = {'viewport': PHONE if phone else DESKTOP}
+    opts = {'viewport': TABLET if where == 'tablet' else PHONE if phone else DESKTOP}
     if phone:
         opts.update(has_touch=True, is_mobile=True)
     ctx = browser.new_context(**opts)
@@ -402,10 +426,13 @@ def probe_dir(directory: str, defn: dict, *, launch=None, serve: bool = False,
             browser = (launch or _launch)(p)
             try:
                 findings, measures = [], {}
-                for phone in (False, True):
-                    f, m = _run(browser, url, phone=phone, defn=defn, solver_budget=solver_budget)
+                passes = [('computer', False), ('phone', True)]
+                if defn.get('kind') in TABLET_KINDS:
+                    passes.append(('tablet', True))
+                for where, touch in passes:
+                    f, m = _run(browser, url, phone=touch, defn=defn, solver_budget=solver_budget, where=where)
                     findings += f
-                    measures['phone' if phone else 'computer'] = m
+                    measures[where] = m
             finally:
                 browser.close()
     finally:
