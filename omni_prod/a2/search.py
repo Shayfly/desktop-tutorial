@@ -1,14 +1,35 @@
 """1.1 search (docs/spec/gemini-a2.md section 3): 30-60 candidates covering the three fallback tiers.
 
 Tier 1: the vertical, Hebrew/Israel. Tier 2: the vertical, any language. Tier 3: the vertical's category (one of the 10
-global categories), any language. Offline, the candidates come from a list (`source: "library"`); live Gemini grounding
-is not wired here until the cost is approved, and asking for it fails loudly.
+global categories), any language. Offline, the candidates come from a list (`source: "library"`). Live, they come from
+Gemini with Google Search grounding (`source: "gemini_grounding"`, `live()`), behind the flag OMNI_A2_LIVE (default off;
+an unknown value raises) and the owner's small capped spend (inbox/011 order 4, 2026-12-04):
+
+  * every call is quoted from the source-backed price table (omni_prod/intelligence/prices.py) before anything else:
+    an unknown price of the model or of the grounding fee means no call and no reservation;
+  * every call is reserved BEFORE it is sent, in the intake reservation ledger (migration 037, omni_prod/intake/budget.py),
+    the one place where paid model calls are counted: the scope `campaign:a2-live-YYYY-MM` caps a UTC calendar month at
+    $5 for all of A2 live search, and its nested scope caps one run at $0.50 (spec section 3.1). Both totals are read
+    from the database under the scope locks, never from the branch or a local file (CLAUDE.md section 4);
+  * a run that answered all three tiers is reused for 30 days by every later request for the same vertical, category and
+    city: a second customer in the same vertical costs $0 (spec section 0: the library pays once per vertical);
+  * one run per vertical, category and city per UTC day (spec section 3.1): a tier that already ran today is reused or,
+    if it failed, refused as `rate_limited` -- a failed call is never retried the same day.
 
 The customer's free description is never stored: only its sha256 (the library must not hold a customer's words).
 """
 from __future__ import annotations
 
 import hashlib
+import ipaddress
+import json
+import os
+import re
+import socket
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from decimal import ROUND_CEILING, Decimal
+from urllib.parse import urlsplit
 
 from .contract import candidate_id, checked, now_z, run_id
 
@@ -17,14 +38,19 @@ TIERS = (1, 2, 3)
 _TIER_LANGUAGE = {1: 'he', 2: 'en', 3: 'en'}
 
 
+SOURCES = ('library', 'gemini_grounding', 'manual')
+
+
 class LiveSearchNotEnabled(RuntimeError):
     pass
 
 
 def from_library(*, vertical: str, category: str, audience: str, style: str, entries: list[tuple[str, int]],
-                 description: str | None = None, at: str | None = None) -> dict:
+                 description: str | None = None, at: str | None = None, source: str = 'library') -> dict:
     """entries: (https url, tier) in rank order. Duplicates count once; above 60 the rest is cut and counted.
     Every tier is queried and recorded, also when it returned nothing (a tier with 0 is said, not dropped)."""
+    if source not in SOURCES:
+        raise ValueError(f'source must be one of {SOURCES}, not {source!r}')
     at = at or now_z()
     seen, ranked = set(), []
     for url, tier in entries:
@@ -43,7 +69,7 @@ def from_library(*, vertical: str, category: str, audience: str, style: str, ent
            'vertical': vertical, 'category': category, 'inputs': inputs,
            'queries': [{'tier': t, 'language': _TIER_LANGUAGE[t],
                         'returned': sum(1 for _, x in ranked if x == t)} for t in TIERS],
-           'candidates': [{'candidate_id': candidate_id(u), 'url': u, 'tier': t, 'source': 'library'} for u, t in kept],
+           'candidates': [{'candidate_id': candidate_id(u), 'url': u, 'tier': t, 'source': source} for u, t in kept],
            'coverage': {'tier1': per_tier[1], 'tier2': per_tier[2], 'tier3': per_tier[3], 'status': status},
            'at': at}
     if truncated:
@@ -51,6 +77,386 @@ def from_library(*, vertical: str, category: str, audience: str, style: str, ent
     return checked(doc)
 
 
-def live(**_kw):
-    raise LiveSearchNotEnabled('live search (Gemini grounding) is not enabled: it waits for the cost decision '
-                               '(docs/spec/gemini-a2.md sections 7-8)')
+# ------------------------------------------------------------------------------------------ live: Gemini grounding
+
+LIVE_ENV = 'OMNI_A2_LIVE'
+LIVE_MODES = ('off', 'on')
+MODEL_ENV = 'OMNI_A2_LIVE_MODEL'
+DEFAULT_MODEL = 'gemini-3.5-flash-lite'
+GROUNDING_PRICE = 'google-search-grounding'           # the per-query fee's row in the price table
+RUN_CAP_USD = Decimal('0.50')                         # spec section 3.1: one collect run stops at $0.50
+MONTH_CAP_USD = Decimal('5')                          # all of A2 live search, per UTC calendar month (inbox/011 order 4)
+CACHE_DAYS = 30
+TASK = 'a2_grounding'                                 # not a task of the intake worker: a stray delivery is released
+LEDGER_ACCOUNT = 'a2-live'
+MAX_OUTPUT_TOKENS = 2048                              # thinking included: documented as a hard cutoff by Google
+# The two bounds below are ASSUMPTIONS of the estimate; the Gemini API documents no parameter that enforces them, so
+# nothing stops a call from exceeding them. The caps are therefore hard only against HEADROOM x the estimate.
+TOOL_INPUT_TOKENS_BOUND = 20_000                      # the search results the provider adds to the prompt (estimate)
+MAX_SEARCH_QUERIES_PER_CALL = 5                       # searches per call (estimate)
+HEADROOM = 2                                          # a call is admitted only if counted + HEADROOM x estimate <= cap
+URLS_PER_TIER = 20                                    # 3 x 20 = 60, the schema's ceiling
+TIMEOUT_SECONDS = 90                                  # urllib applies it per socket operation, not per request
+TOTAL_DEADLINE_SECONDS = 150                          # the body read of one request stops here (< LEASE_SECONDS)
+LEASE_SECONDS = 180                                   # > TIMEOUT_SECONDS: an expired lease is UNKNOWN, never released
+MAX_BODY_BYTES = 2_000_000
+GENERATE_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
+_REDIRECT_HOST = 'vertexaisearch.cloud.google.com'    # grounding sources point here; never a candidate
+_URL = re.compile(r'https://[^\s"\'<>()\[\]{},|`]+')
+_CITY = re.compile(r'^[^\W\d_](?:[^\W\d_]|[ \'\-])*$')
+_AUDIENCES, _STYLES = ('public', 'business', 'internal'), ('conservative', 'warm', 'bold')
+
+
+class LiveSearchRefused(RuntimeError):
+    """No call was made, or the run stops before the next one. `code` says why: price_unknown, no_key, spend_disabled,
+    budget_run, budget_month, rate_limited."""
+
+    def __init__(self, code: str, detail: str):
+        super().__init__(f'{code}: {detail}')
+        self.code = code
+
+
+class LiveSearchFailed(RuntimeError):
+    """The provider was (or may have been) contacted and the call did not answer. Its quote stays held (UNKNOWN)."""
+
+
+def live_mode(env=None) -> str:
+    env = os.environ if env is None else env
+    raw = str(env.get(LIVE_ENV, '') or '').strip().lower()
+    if raw in ('', 'off'):
+        return 'off'
+    if raw == 'on':
+        return 'on'
+    raise ValueError(f'{LIVE_ENV}={raw!r} is not one of {LIVE_MODES}')
+
+
+def _words(slug: str) -> str:
+    return slug.replace('_', ' ')
+
+
+def prompt_for(tier: int, *, vertical: str, category: str, city: str | None) -> str:
+    """The question of one tier. Built only from the closed fields (vertical, category, city): never the customer's
+    free description."""
+    answer = ('Answer with the home page URLs only, one per line, each starting with https://, at most '
+              f'{URLS_PER_TIER}. Only sites you found in the search results. No other text.')
+    if tier == 1:
+        where = f' in {city}, Israel' if city else ' in Israel'
+        return (f'Find live websites of businesses whose field is "{_words(vertical)}"{where}, preferably written in '
+                f'Hebrew, with a well-designed home page. {answer}')
+    if tier == 2:
+        return (f'Find live websites, in any language and any country, of businesses whose field is '
+                f'"{_words(vertical)}", chosen for an excellent, modern home page design. {answer}')
+    if tier == 3:
+        return (f'Find live websites, in any language and any country, of businesses in the category '
+                f'"{_words(category)}", chosen for an excellent, modern home page design. {answer}')
+    raise ValueError(f'tier must be one of {TIERS}, not {tier!r}')
+
+
+def request_body(prompt: str) -> dict:
+    return {'contents': [{'role': 'user', 'parts': [{'text': prompt}]}], 'tools': [{'google_search': {}}],
+            'generationConfig': {'maxOutputTokens': MAX_OUTPUT_TOKENS, 'candidateCount': 1}}
+
+
+def quote_call(prompt: str, *, model: str, cache_key: str, tier: int, when):
+    """The worst case of one grounded call, from the price table. Unknown -> LiveSearchRefused('price_unknown')."""
+    from ..intake import budget as B
+    from ..intelligence.prices import price_at
+    row, fee = price_at(model, when), price_at(GROUNDING_PRICE, when)
+    if row is None or row.input_per_million is None or row.output_per_million is None or \
+            row.input_per_million <= 0 or row.output_per_million <= 0:
+        raise LiveSearchRefused('price_unknown', f'no source-backed token price for {model}: no call')
+    if fee is None or fee.per_request is None or fee.per_request <= 0:
+        raise LiveSearchRefused('price_unknown', 'no source-backed price for the grounding fee: no call')
+    input_bound = len(prompt.encode('utf-8')) + 64 + TOOL_INPUT_TOKENS_BOUND
+    worst = (Decimal(input_bound) * row.input_per_million + Decimal(MAX_OUTPUT_TOKENS) * row.output_per_million) \
+        / Decimal(1_000_000) + MAX_SEARCH_QUERIES_PER_CALL * fee.per_request
+    amount = worst.quantize(B.Q, rounding=ROUND_CEILING)
+    return B.Quote(amount, {
+        'task': TASK, 'max_calls': 1, 'transient_retries': 0, 'fallback_calls': 0, 'provider': 'gemini',
+        'model': model, 'tier': tier, 'cache_key': cache_key, 'max_tokens': MAX_OUTPUT_TOKENS,
+        'input_tokens_bound': input_bound, 'search_queries_bound': MAX_SEARCH_QUERIES_PER_CALL,
+        'input_per_million': str(row.input_per_million), 'output_per_million': str(row.output_per_million),
+        'per_search_query': str(fee.per_request), 'price_sources': [row.source_url, fee.source_url],
+        'allowed_models': [model]})
+
+
+def actual_cost(usage: dict, search_queries: int, quote: dict) -> Decimal | None:
+    """Reported tokens x the quoted prices + queries x the fee. None when the provider reported no usage: never $0."""
+    prompt, out = usage.get('promptTokenCount'), usage.get('candidatesTokenCount')
+    if not isinstance(prompt, int) or not isinstance(out, int):
+        return None
+    tool, thoughts = usage.get('toolUsePromptTokenCount') or 0, usage.get('thoughtsTokenCount') or 0
+    tokens_in, tokens_out = prompt + int(tool), out + int(thoughts)
+    return (Decimal(tokens_in) * Decimal(quote['input_per_million'])
+            + Decimal(tokens_out) * Decimal(quote['output_per_million'])) / Decimal(1_000_000) \
+        + Decimal(search_queries) * Decimal(quote['per_search_query'])
+
+
+def _public_host(host: str) -> bool:
+    """False for 'localhost' and for an IP literal that is private, loopback, link-local, reserved, multicast or
+    unspecified (a candidate is a public site; an internal address is never one)."""
+    host = (host or '').strip().lower().rstrip('.')
+    if host == 'localhost' or host.endswith('.localhost'):
+        return False
+    try:
+        ip = ipaddress.ip_address(host.strip('[]'))
+    except ValueError:
+        return True
+    return ip.is_global and not ip.is_multicast
+
+
+def _domain(value: str) -> str | None:
+    value = (value or '').strip().lower().rstrip('.')
+    if value.startswith('www.'):
+        value = value[4:]
+    return value if re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', value) else None
+
+
+def parse_grounded(payload: dict) -> dict:
+    """URLs the model named AND whose site is one of the grounding sources; everything else is dropped and counted.
+    A grounding source's own link (a vertexaisearch redirect) is never a candidate."""
+    cand = (payload.get('candidates') or [{}])[0] or {}
+    text = ' '.join(p.get('text', '') for p in (cand.get('content') or {}).get('parts', []) if isinstance(p, dict))
+    meta = cand.get('groundingMetadata') or {}
+    sources = set()
+    for chunk in meta.get('groundingChunks') or []:
+        web = chunk.get('web') or {} if isinstance(chunk, dict) else {}
+        for d in (_domain(web.get('title', '')), _domain(urlsplit(web.get('uri', '')).hostname or '')):
+            if d and not d.endswith(_REDIRECT_HOST) and _public_host(d):
+                sources.add(d)
+    urls, seen, dropped = [], set(), 0
+    for raw in _URL.findall(text):
+        u = raw.rstrip('.;:!?\'"').split('#', 1)[0]
+        try:
+            raw_host = urlsplit(u).hostname or ''
+        except ValueError:
+            raw_host = ''
+        host = _domain(raw_host)
+        if not _public_host(raw_host) or len(u) > 2000:    # localhost, private, link-local, metadata addresses
+            dropped += 1
+            continue
+        if not host or host.endswith(_REDIRECT_HOST):
+            dropped += 1
+            continue
+        if not any(host == d or host.endswith('.' + d) for d in sources):
+            dropped += 1                                # not in the search results: the model's memory, not a source
+            continue
+        if u not in seen:
+            seen.add(u)
+            urls.append(u)
+    queries = meta.get('webSearchQueries') or []
+    return {'urls': urls[:URLS_PER_TIER], 'cut': max(0, len(urls) - URLS_PER_TIER), 'dropped_ungrounded': dropped,
+            'search_queries': len(queries) if isinstance(queries, list) else 0,
+            'usage': payload.get('usageMetadata') or {}}
+
+
+def http_transport(model: str, body: dict, api_key: str) -> dict:
+    """One POST to Gemini's generateContent, no redirect followed, bounded body -- as providers/google_image.py does."""
+    from urllib import request
+    from ..model_discovery import NoRedirect
+    req = request.Request(GENERATE_URL.format(model=model), data=json.dumps(body).encode('utf-8'), method='POST',
+                          headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key,
+                                   'User-Agent': '148AI-a2-search/1'})
+    import time
+    deadline = time.monotonic() + TOTAL_DEADLINE_SECONDS
+    chunks, size = [], 0
+    with request.build_opener(NoRedirect()).open(req, timeout=TIMEOUT_SECONDS) as response:
+        while size <= MAX_BODY_BYTES:
+            if time.monotonic() > deadline:
+                raise TimeoutError('Gemini response exceeded the total deadline')
+            chunk = response.read(min(65536, MAX_BODY_BYTES + 1 - size))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+    raw = b''.join(chunks)
+    if len(raw) > MAX_BODY_BYTES:
+        raise RuntimeError('Gemini response exceeds the byte limit')
+    return json.loads(raw)
+
+
+_CACHED = """
+SELECT r.project_id, r.quote->>'tier', r.result
+FROM intake_reservations r
+WHERE r.account_id = %s AND r.lane = 'campaign' AND r.state = 'SETTLED'
+  AND r.quote->>'task' = %s AND r.quote->>'cache_key' = %s AND r.settled_at >= %s
+ORDER BY r.settled_at DESC
+LIMIT 300
+"""
+
+
+class Ledger:
+    """The money of live search, in the intake reservation ledger (migration 037): no table of its own.
+
+    Lane `campaign`, campaign id `a2-live-YYYY-MM` (UTC): scope `campaign:a2-live-YYYY-MM` holds every A2 call of the
+    month (cap MONTH_CAP_USD), and `campaign-test:a2-live-YYYY-MM:a2-live:<run>` one run (cap RUN_CAP_USD). reserve()
+    sums each scope from the database under its lock and refuses the call when the quote would cross a cap."""
+
+    def __init__(self, reservations, *, clock=None):
+        self.svc = reservations
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+
+    def now(self) -> datetime:
+        return self.clock().astimezone(timezone.utc)
+
+    @staticmethod
+    def month_id(now: datetime) -> str:
+        return f'a2-live-{now:%Y-%m}'
+
+    def month_scope(self, now: datetime | None = None) -> str:
+        return 'campaign:' + self.month_id(now or self.now())
+
+    def month_counted(self, now: datetime | None = None) -> Decimal:
+        return self.svc.counted(self.month_scope(now))
+
+    def cached(self, cache_key: str, now: datetime) -> dict | None:
+        """{tier: result} of the newest run of this key, settled within CACHE_DAYS, that answered all three tiers."""
+        with self.svc.pool.connection() as conn, conn.cursor() as cur:
+            cur.execute(_CACHED, (LEDGER_ACCOUNT, TASK, cache_key, now - timedelta(days=CACHE_DAYS)))
+            rows = cur.fetchall()
+        runs: dict[str, dict] = {}
+        order: list[str] = []
+        for run, tier, result in rows:
+            if run not in runs:
+                runs[run] = {}
+                order.append(run)
+            if isinstance(result, dict) and result.get('ok') and str(tier).isdigit():
+                runs[run].setdefault(int(tier), result)
+        for run in order:
+            if set(runs[run]) == set(TIERS):
+                return runs[run]
+        return None
+
+    def call(self, *, run_key: str, tier: int, quote, now: datetime, send, model: str) -> tuple[dict, bool]:
+        """(result, sent). Charge before the call: RESERVE (caps checked) -> CLAIM -> EXECUTING (committed) -> send ->
+        SETTLE. A tier this run already answered is returned without a call."""
+        from ..intake import budget as B
+        month = self.month_id(now)
+        # the ledger holds HEADROOM x the estimate and checks every scope against that: one call that costs up to
+        # HEADROOM x the estimate cannot cross a cap; a larger one is settled as an overrun (record_overrun) and the
+        # next call finds the scope full
+        held = B.Quote((quote.amount_usd * HEADROOM).quantize(B.Q, rounding=ROUND_CEILING),
+                       {**quote.envelope, 'estimate_usd': str(quote.amount_usd), 'headroom': HEADROOM})
+        try:
+            r = self.svc.reserve(
+                idempotency_key=f'a2g:{run_key}:{tier}', account_id=LEDGER_ACCOUNT, project_id=run_key, quote_=held,
+                caps=B.Caps(project_usd=RUN_CAP_USD, campaign_usd=MONTH_CAP_USD), lane=B.CAMPAIGN, campaign_id=month,
+                payload={'task': TASK, 'tier': tier, 'cache_key': quote.envelope['cache_key']})
+        except B.BudgetExceeded as exc:
+            code = 'budget_month' if exc.scope == f'campaign:{month}' else 'budget_run'
+            raise LiveSearchRefused(code, f'{exc.scope}: {exc.counted} counted + {exc.quote} quoted > {exc.cap}') from exc
+        if r.state == B.SETTLED and isinstance(r.result, dict) and r.result.get('ok'):
+            return r.result, False
+        if r.state != B.RESERVED:
+            raise LiveSearchRefused('rate_limited', f'tier {tier} of {run_key} already ran today ({r.state})')
+        # the call runs here, never through the intake queue: its outbox row is taken at once, so the relay never
+        # delivers it and the deploy gate (active_jobs) does not list it as undelivered work
+        self.svc.mark_enqueued(r.id)
+        worker = f'a2-search:{socket.gethostname()}:{os.getpid()}'
+        claimed = self.svc.claim(r.id, worker_id=worker, lease_seconds=LEASE_SECONDS)
+        if claimed is None:
+            raise LiveSearchRefused('rate_limited', f'tier {tier} of {run_key} is running elsewhere')
+        if not self.svc.mark_executing(claimed, lease_seconds=LEASE_SECONDS):
+            self.svc.release(claimed.id, reason='a2: could not mark executing; never sent')
+            raise LiveSearchRefused('rate_limited', f'tier {tier} of {run_key} lost its claim before the call')
+        why = None
+        try:
+            payload = send()
+            parsed = parse_grounded(payload)
+            result = {'ok': True, 'urls': parsed['urls'], 'cut': parsed['cut'],
+                      'dropped_ungrounded': parsed['dropped_ungrounded'], 'search_queries': parsed['search_queries']}
+            usage = parsed['usage']
+            metering = {'contacted': True, 'search_queries': parsed['search_queries'],
+                        'input_tokens': usage.get('promptTokenCount'), 'output_tokens': usage.get('candidatesTokenCount')}
+            cost = actual_cost(usage, parsed['search_queries'], quote.envelope)
+        except Exception as exc:                       # sent, or maybe sent: the quote stays held
+            code = getattr(exc, 'code', None)
+            why = f'a2 grounding call failed after it was sent: {type(exc).__name__}' + (f' HTTP {code}' if code else '')
+        if why is not None:
+            self._settle_or_fail(claimed, why, model, cost_state=B.COST_UNKNOWN, actual_usd=None)
+        elif cost is None:
+            self._settle_or_fail(claimed, 'a2 grounding answered without usage: cost unknown, quote held', model,
+                                 cost_state=B.COST_UNKNOWN, actual_usd=None, result=result, metering=metering)
+        else:
+            self._settle_or_fail(claimed, None, model, cost_state=B.ESTIMATED, actual_usd=cost, result=result,
+                                 metering=metering)
+        return result, True
+
+    def _settle_or_fail(self, claimed, why, model, *, cost_state, actual_usd, result=None, metering=None):
+        """Settle; a call that failed (why set) raises LiveSearchFailed. A lease that expired during the call
+        (StaleClaim) is LiveSearchFailed too: the reservation is not settled, it stays held and reconciles to UNKNOWN."""
+        from ..intake import budget as B
+        try:
+            self.svc.settle(claimed, cost_state=cost_state, actual_usd=actual_usd, provider='gemini', model=model,
+                            failure_reason=why if cost_state == B.COST_UNKNOWN else None, result=result,
+                            metering=metering)
+        except B.StaleClaim:
+            raise LiveSearchFailed('a2 grounding call outlived its lease: the quote stays held (UNKNOWN)') from None
+        if why is not None and result is None:
+            raise LiveSearchFailed(why)
+
+
+@dataclass
+class LiveRun:
+    search_run: dict
+    cached: bool
+    calls: int = 0
+    month_id: str = ''
+    tiers: dict = field(default_factory=dict)
+
+
+def cache_key_for(vertical: str, category: str, city: str | None) -> str:
+    return hashlib.sha256('\x1f'.join((vertical, category, (city or '').strip().lower())).encode('utf-8')).hexdigest()[:24]
+
+
+def live(*, vertical: str, category: str | None = None, audience: str | None = None, style: str | None = None,
+         description: str | None = None, city: str | None = None, reservations=None, transport=None, env=None,
+         clock=None, at: str | None = None) -> LiveRun:
+    """1.1 search, live (source "gemini_grounding"). Off unless OMNI_A2_LIVE=on. `reservations` is the intake
+    ReservationService (the ledger); `transport(model, body, api_key) -> response dict` is the HTTP call
+    (http_transport when None). The description is hashed, never sent and never stored."""
+    env = os.environ if env is None else env
+    if live_mode(env) != 'on':
+        raise LiveSearchNotEnabled(f'live search (Gemini grounding) is off: {LIVE_ENV} is not "on"')
+    if not re.fullmatch(r'[a-z][a-z0-9_]{1,40}', vertical or ''):
+        raise ValueError(f'vertical must match ^[a-z][a-z0-9_]{{1,40}}$, not {vertical!r}')
+    from .contract import SCHEMA_PATH
+    categories = json.loads(SCHEMA_PATH.read_text(encoding='utf-8'))['$defs']['category']['enum']
+    if category not in categories:
+        raise ValueError(f'category must be one of {categories}, not {category!r}')
+    if audience not in _AUDIENCES or style not in _STYLES:
+        raise ValueError(f'audience must be one of {_AUDIENCES} and style one of {_STYLES}')
+    if city is not None and (len(city) > 40 or not _CITY.fullmatch(city.strip())):
+        raise ValueError('city must be a place name of letters, spaces, hyphens or apostrophes, at most 40 characters')
+    if reservations is None:
+        raise ValueError('live search needs the reservation ledger (intake ReservationService): no call without it')
+    ledger = Ledger(reservations, clock=clock)
+    now = ledger.now()
+    key = cache_key_for(vertical, category, city)
+
+    def doc_of(results: dict) -> dict:
+        entries = [(u, t) for t in TIERS for u in results[t]['urls']]
+        return from_library(vertical=vertical, category=category, audience=audience, style=style, entries=entries,
+                            description=description, at=at, source='gemini_grounding')
+
+    hit = ledger.cached(key, now)
+    if hit is not None:                                 # the vertical was already researched: $0, no call
+        return LiveRun(doc_of(hit), cached=True, month_id=ledger.month_id(now), tiers=hit)
+    from ..model_policy import external_spend_enabled
+    model = str(env.get(MODEL_ENV, '') or '').strip() or DEFAULT_MODEL
+    prompts = {t: prompt_for(t, vertical=vertical, category=category, city=city) for t in TIERS}
+    quotes = {t: quote_call(prompts[t], model=model, cache_key=key, tier=t, when=now) for t in TIERS}
+    if not external_spend_enabled(env):
+        raise LiveSearchRefused('spend_disabled', 'external spend is off on this host (OMNI_ZERO_COST_MODE / '
+                                                  'OMNI_ALLOW_EXTERNAL_FALLBACK): no call')
+    api_key = str(env.get('GEMINI_API_KEY', '') or '').strip()
+    if not api_key:
+        raise LiveSearchRefused('no_key', 'GEMINI_API_KEY is not set on this host: no call')
+    send_one = transport or http_transport
+    run_key = f'run-{key}-{now:%Y%m%d}'
+    results, calls = {}, 0
+    for t in TIERS:
+        results[t], sent = ledger.call(run_key=run_key, tier=t, quote=quotes[t], now=now, model=model,
+                                       send=lambda t=t: send_one(model, request_body(prompts[t]), api_key))
+        calls += int(sent)
+    return LiveRun(doc_of(results), cached=False, calls=calls, month_id=ledger.month_id(now), tiers=results)
