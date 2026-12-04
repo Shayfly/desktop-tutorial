@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/crash_drill_safety.json",
+ "deleted_sha256": "a204cfea1e5f0176c64f143ed69af5edbe8aa8eef44eac3519baba70ae007cf3",
+ "reason": "#661 review SF3: replaced lines are the NC1 text and mutation target (other_active_builds is now other_active_work), the NC8 control on BUSY_SQL (replaced by a control on the drain gate's modification list) and the closing brace of the list that gained controls; nothing removed that checked something",
+ "pr": "661",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the crash drill's kill gate becomes the deploy gate's own code (law 9, one gate), is asked again right before the kill, checks the kill's collateral and refuses a worker image older than the gate"
+}
