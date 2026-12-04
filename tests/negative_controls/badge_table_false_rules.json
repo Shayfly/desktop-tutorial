@@ -43,7 +43,7 @@
   },
   {
    "id": "NC4",
-   "what": "the generator is told the page is compared when no check is installed",
+   "what": "the generator is told a comparison exists for a table that binds no badge",
    "mutations": [
     {
      "file": "omni_prod/badge_icons.py",
@@ -55,26 +55,24 @@
     "tests/test_badge_table_false_rules.py"
    ],
    "expect_failed": [
-    "test_a_comparison_is_said_exactly_when_it_is_installed",
     "test_no_comparison_no_claim_of_one"
    ]
   },
   {
    "id": "NC5",
-   "what": "items without a rule install the check again",
+   "what": "items without a rule install no item-presence check (the first fix of #647, S-2)",
    "mutations": [
     {
      "file": "omni_prod/badge_icons.py",
-     "old": "    if not binds(table):\n        return False",
-     "new": "    if not table.get('rows'):\n        return False"
+     "old": "    if not table.get('rows'):\n        return False",
+     "new": "    if not binds(table):\n        return False"
     }
    ],
    "targets": [
     "tests/test_badge_table_false_rules.py"
    ],
    "expect_failed": [
-    "test_a_comparison_is_said_exactly_when_it_is_installed",
-    "test_items_without_a_badge_rule_install_no_check"
+    "test_items_without_a_badge_rule_install_the_item_check"
    ]
   },
   {

@@ -438,9 +438,9 @@ def badge_table(text: str, items: tuple[str, ...] | None = None) -> dict:
 
 
 def binds(table: dict) -> bool:
-    """The table binds a badge to an item: it has rows (the page's items) AND a rule. One predicate for what the generator
-    is told (table_block) and for what is checked (install_acceptance), so "the finished page is compared to it" is said
-    exactly when the comparison is installed (review of 81476d27, N2)."""
+    """The table binds a badge to an item: it has rows (the page's items) AND a rule. The generator is told about badges
+    (table_block) only then; the item-presence check does not need a rule and is installed from the rows alone
+    (install_acceptance)."""
     return bool(table.get('rows')) and bool(table.get('rules'))
 
 
@@ -612,10 +612,10 @@ class BadgeTableExecutor:
 
 
 def install_acceptance(engine, table: dict) -> bool:
-    """Put the badge-table check on the engine's executor. False (nothing installed) when the table binds no badge: the rows
-    are the page's items, and a request with no badge rule has nothing to compare them to (production 2026-12-02,
-    bld_d3f15032: one picture-answer "item" with no rule failed the build as "not on the page, so its badges (none)")."""
-    if not binds(table):
+    """Put the badge-table check on the engine's executor. False (nothing installed) only when the table has no rows, i.e.
+    no items of the request. A table with items and NO badge rule still installs: "every item of the request is on the
+    page" is checked with or without a badge (as on main; review 2 of #647, S-2, restored after the first fix dropped it)."""
+    if not table.get('rows'):
         return False
     core = getattr(engine, 'core', engine)
     core.badge_checker = core.executor = BadgeTableExecutor(core.executor, table)

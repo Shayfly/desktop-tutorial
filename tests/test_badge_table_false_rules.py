@@ -69,20 +69,35 @@ class WhatTheGeneratorIsToldIsWhatIsChecked(unittest.TestCase):
         self.assertTrue(table['rows'])
         self.assertEqual(B.table_block(table), '')                       # never "the finished page is compared to it"
 
-    def test_a_comparison_is_said_exactly_when_it_is_installed(self):
+    def test_a_comparison_is_never_said_without_being_installed(self):
         for text in (DIETARY, 'אייקון (טבעוני) ללימון-נענע ולתות', STEPS, 'בלי אייקונים מיוחדים'):
             table = B.badge_table(text, items=ITEMS)
             core = types.SimpleNamespace(executor=object())
             installed = B.install_acceptance(types.SimpleNamespace(core=core), table)
-            self.assertEqual('the finished page is compared to it' in B.table_block(table), installed, text)
+            if 'the finished page is compared to it' in B.table_block(table):
+                self.assertTrue(installed, text)
 
 
-class NoRuleNoItemCheck(unittest.TestCase):
-    def test_items_without_a_badge_rule_install_no_check(self):
-        table = B.badge_table('בלי אייקונים מיוחדים', items=(GARBAGE_ITEM,))
+class ItemsWithoutARuleStillMustBeOnThePage(unittest.TestCase):
+    """Review 2 of #647 (S-2): the first fix required a badge rule before installing the check, so a table with items and
+    no rule no longer checked "every item of the request is on the page" (as main does). Restored: the picture-answer
+    garbage that failed bld_d3f15032 is fixed where it came from (ALL_THE_ITEMS is read as unread), not by dropping the check."""
+    def test_items_without_a_badge_rule_install_the_item_check(self):
+        table = B.badge_table('בלי אייקונים מיוחדים', items=ITEMS)
+        self.assertEqual(table['rules'], [])
         self.assertTrue(table['rows'])
         core = types.SimpleNamespace(executor=object())
-        self.assertFalse(B.install_acceptance(types.SimpleNamespace(core=core), table))
+        self.assertTrue(B.install_acceptance(types.SimpleNamespace(core=core), table))
+        self.assertIs(core.badge_table, table)
+
+    def test_and_a_page_without_the_items_fails_it(self):
+        table = B.badge_table('בלי אייקונים מיוחדים', items=('אספרסו', 'קרואסון'))
+        page = [('index.html', '<html><body><h1>קפה</h1></body></html>')]
+        problems = B.check_page(page, table)['problems']
+        self.assertEqual(len(problems), 2)
+        self.assertIn('the item "אספרסו" is not on the page', problems[0])
+        ok = [('index.html', '<html><body><h1>קפה</h1><p>אספרסו</p><p>קרואסון</p></body></html>')]
+        self.assertEqual(B.check_page(ok, table)['problems'], [])
 
     def test_a_rule_still_installs_it(self):
         table = B.badge_table(DIETARY, items=('לימון-נענע', 'תות', 'קרמל מלוח'))
