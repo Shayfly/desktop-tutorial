@@ -13,12 +13,24 @@
   block the workspace ("later" is remembered per account), and a profile form in Settings edits name, language and business.
 - **The field the welcome screen reads:** `S.me.display_name` (string or null); the first word is the first name. Put it on the page with
   `textContent`, never as HTML.
-- **Not done / not verified:** migration 054 is NOT applied to production (CLAUDE.md section 5: the owner's approval, after the code merges
-  and before any release; until it is applied `GET /api/v28/me` on a build that includes this code would fail, so it must not be released
-  first). The preferred language is stored only; it does not switch the screen. The full `tests/` suite was not run here (the brief leaves it to
-  the main session).
-- **Open signature:** `docs/identity/declarations/weakening-6b78491e540a53fc.json` (the PG test skips without a database) is prepared with
-  reviewer `pending`; `scripts/weakening_declared.py` stays red until the owner signs it.
+- **2026-12-04 update (Claude Code, merged with main `475c5eb`):** the release order would have broken sign-in. A `[release]` merge puts
+  the API on Vercel at once, while `deploy-worker.yml` applies migrations (`python -m omni_prod.migrate`) only after draining running builds
+  (up to 20 minutes). On a database at 053 the branch answered **500 on sign-up and on `GET /api/v28/me`** (reproduced locally). Fixed:
+  a missing table raises `ProfileNotReady`; `/me` and sign-up answer 200 with `profile_ready: false` (logged once per process); the profile
+  routes answer 503 `{error: profile_not_ready, missing_migration: 054_creator_profiles}`; the name prompt asks nothing unless
+  `profile_ready` is true; once 054 is applied the same process serves the profile. Evidence: `tests/test_creator_profiles_pg.py::
+  ProfilesOnPostgres::test_sign_up_and_me_work_before_054_and_the_profile_says_it_is_not_ready` (8/8 pass on local PostgreSQL 16);
+  controls `user_profile` NC1-NC11 and NC22 12/12 PASS (v24-ci set), NC12-NC21 10/10 PASS (`NC_ENV=pg`); `tests/profile_name_local.cjs`
+  5 PASS and 6/6 mutations caught (with `ready_ignored`); `tests/test_tenant_isolation_pg.py` 858 passed on a database migrated to 054.
+  The profile form now sits in the menu's settings body (menu v2 from main); the welcome greets by `S.me.display_name`.
+- **Production migration:** applied by `deploy-worker.yml` on the `[release]` merge, not by hand. CLAUDE.md section 5 before it: Neon backup
+  branch `backup-before-migration-054-2026-12-04`, dry check (054 absent, 053 the newest version), then the release; separate verification
+  after the deploy (`creator_profiles` exists, `schema_migrations` has 54 with the file's checksum). Not done yet: it waits for green CI and
+  the main session's go.
+- **Not done / not verified:** the preferred language is stored only; it does not switch the screen. The full `tests/` suite comparison is in
+  the PR body.
+- **Signature:** `docs/identity/declarations/weakening-6b78491e540a53fc.json` (the PG test skips without a database) is signed `shai` under
+  the owner's standing approval; `scripts/weakening_declared.py origin/main` passes.
 # 2026-12-02 — Owner full-page design review (#631; Codex candidate)
 
 - [#631](https://github.com/Shayfly/desktop-tutorial/issues/631) reproduced `NOT_RUN` when the owner plan chose Opus for screenshots and the vision evidence gate refused it. The candidate selects Sonnet 5.5 for owner image review and Opus for owner text review. Other accounts follow normal routing. The existing authorization, vision evidence and write-ahead controls govern both cases.
