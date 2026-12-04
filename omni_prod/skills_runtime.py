@@ -399,7 +399,8 @@ def _invented_contact(repository: dict, context: dict) -> list[StaticFinding]:
     """skill.copy_quality truth gate (CEO 2026-11-09, Michael 2026-11-10): the served page is compared with the fact
     canon of the approved request, not with a guess. A phone/WhatsApp number (E.164) or a street address (normalised)
     on the page that is not in the canon is invented. Testimonials need a canon source or an "לדוגמה" label."""
-    from .fact_canon import addr_matches, page_dummy_phones, page_phones, page_shows_handle, sample_handles
+    from .fact_canon import (addr_matches, bare_sample_handles, page_dummy_phones, page_links_network, page_phones,
+                             page_shows_handle, removed_networks, sample_handles)
     canon = _canon(context)
     phones, streets = canon.values('phone'), canon.values('address')
     out = []
@@ -461,11 +462,14 @@ def _invented_contact(repository: dict, context: dict) -> list[StaticFinding]:
                                      anchor=_anchor(what)))
         # review 2 of #647 (S-4): a handle the customer left as a template slot ("[@kala.jaffa]") is the template's sample,
         # not their account; a page that shows or links it points visitors at a stranger's profile
-        samples = [h for h in sample_handles(context.get('request', '') or '') if page_shows_handle(text, h)]
+        request = context.get('request', '') or ''
+        bare = {h.lower() for h in bare_sample_handles(request)}
+        samples = ['@' + h for h in sample_handles(request) if page_shows_handle(text, h, bare=h.lower() in bare)]
+        samples += ['a link to ' + n + ' (the customer has none)' for n in removed_networks(request) if page_links_network(text, n)]
         if samples:
             out.append(StaticFinding('skill.copy_quality', 'blocking', path,
                                      'a social handle the customer left as a template sample is shown or linked: '
-                                     + ', '.join('@' + h for h in samples[:3]),
+                                     + ', '.join(samples[:3]),
                                      'show no link or handle for a value the customer gave only in square brackets; '
                                      'leave the social link out until they send their own',
                                      anchor=_anchor(' '.join(samples))))

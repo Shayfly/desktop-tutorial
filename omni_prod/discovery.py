@@ -1097,15 +1097,19 @@ CUSTOMER_FACTS_PREFIX = ('Customer facts (the customer\'s own words from the con
 
 
 def customer_text(brief: Brief) -> str:
-    """The customer's own words: the request and the fact spans from every later message (#335)."""
-    return '\n'.join([brief.prompt or ''] + list((brief.assets.get('facts') or {}).get('spans') or ()))
+    """The customer's own words: the request and the fact spans from every later message (#335), and the lines of their
+    answers to the handle question (round 4 of #647: the same lines requirements_text writes, so the gate, the brief and the
+    page check read one text)."""
+    from .fact_canon import handle_answer_line
+    f = brief.assets.get('facts') or {}
+    return '\n'.join([brief.prompt or ''] + list(f.get('spans') or ()) + [handle_answer_line(e) for e in f.get('handles') or ()])
 
 
 def _facts(brief: Brief) -> dict:
     f = brief.assets.get('facts') or {}
     return {'spans': list(f.get('spans') or ()), 'needs': list(f.get('needs') or ()),
             'waived': list(f.get('waived') or ()), 'page': dict(f.get('page') or {}),
-            'page_asked': list(f.get('page_asked') or ())}
+            'page_asked': list(f.get('page_asked') or ()), 'handles': [dict(e) for e in f.get('handles') or ()]}
 
 
 def _store_facts(brief: Brief, facts: dict) -> None:
@@ -1157,7 +1161,7 @@ def note_customer_texts(brief: Brief, texts) -> bool:
     """Merge what the customer's own messages state into the brief (Michael 2026-11-13): the fact spans (phone,
     e-mail, address, hours) and what the page needs (a call button -> phone, an hours section -> hours), from EVERY
     message given. Idempotent: the same messages never change the brief twice. Returns whether it changed."""
-    from .fact_canon import fact_spans, needs_in, own_handle_spans
+    from .fact_canon import fact_spans, handle_answer_line, needs_in, pending_handle_samples, read_handle_answer
     facts = _facts(brief)
     before = json.dumps(facts, sort_keys=True, ensure_ascii=False)
     own = needs_in(brief.prompt)                           # read from the request itself: not stored again
@@ -1165,8 +1169,11 @@ def note_customer_texts(brief: Brief, texts) -> bool:
     for text in texts:
         clean = ' '.join((text or '').split())
         facts['spans'] += [x for x in _labelled_spans(clean, fact_spans(text or '')) if x not in facts['spans']]
-        # a handle sent in a message ("@kala.jaffa") answers the approved brief's "template samples" line (own_handle_spans)
-        facts['spans'] += [x for x in own_handle_spans(text or '') if x not in facts['spans']]
+        # round 4 of #647: a handle counts only as the answer to the handle question that is open (never free text)
+        if (text or '').strip() and (text or '').strip() != (brief.prompt or '').strip():
+            pending = pending_handle_samples('\n'.join([brief.prompt or ''] + facts['spans']
+                                                      + [handle_answer_line(e) for e in facts['handles']]))
+            facts['handles'] += read_handle_answer(text or '', pending)
         facts['needs'] += [k for k in needs_in(text or '') if k not in facts['needs'] and k not in own]
         # warehouse 122: the customer's own words for a required field of the page's category (kosher status, delivery
         # area, projects), from any message; the first words stay (a later message does not replace them)
@@ -1388,6 +1395,8 @@ def requirements_text(brief: Brief) -> str:
     handles = handle_slots(customer_text(brief))
     if handles:       # production 2026-12-02 (bld_d3f15032 "[@kala.jaffa]"): a template's sample handle is no link of theirs
         lines.append(HANDLE_SLOTS_LINE + ', '.join(handles) + '.')
+    from .fact_canon import handle_answer_line as _answer_line
+    lines.extend(_answer_line(e) for e in _facts(brief)['handles'])     # the customer's answers to that question
     login = v.get('login', 'none')
     scope = v.get('access_scope')
     if scope == 'add_login':

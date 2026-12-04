@@ -361,78 +361,255 @@ def slot_needs(text: str) -> dict[str, str]:
 
 
 _SOCIAL_HOST = r'(?:instagram\.com|instagr\.am|facebook\.com|fb\.com|tiktok\.com|twitter\.com|x\.com)'
-_URL_HANDLE = re.compile(r'(?:https?://)?(?:www\.)?' + _SOCIAL_HOST + r'/@?([\w.]+?)/?(?:\?[^\s\]]*)?', re.I)
-_OWN_URL_HANDLE = re.compile(r'(?<![\w.@/-])(?:https?://)?(?:www\.)?' + _SOCIAL_HOST + r'/@?([\w.]*\w)', re.I)
-_OWN_AT_HANDLE = re.compile(r'(?<![\w.@/-])@([\w.\-]*\w)')
-_SOCIAL_WORD = re.compile(r'אינסטגרם|אינסטה|instagram|insta\b|\big\b|פייסבוק|facebook|טיקטוק|tiktok|טוויטר|twitter|סושיאל|social', re.I)
+_HOST_PREFIX = r'(?:https?://)?(?:(?:www|m|mobile|web)\.)?'
+# the first path segment of these is not a profile (round 4 of #647): a post, a reel, a share, a hashtag ...
+_RESERVED_PATH = {'p', 'reel', 'reels', 'stories', 'explore', 'profile.php', 'home', 'share', 'watch', 'groups', 'events',
+                  'hashtag', 'i', 'intent'}
+_URL_HANDLE = re.compile(_HOST_PREFIX + r'(' + _SOCIAL_HOST + r')/@?([\w.]+?)/?(?:\?[^\s\]]*)?(?![\w.])', re.I)
+_OWN_URL_HANDLE = re.compile(r'(?<![\w.@/-])' + _HOST_PREFIX + r'(' + _SOCIAL_HOST + r')/@?([\w.]*\w)', re.I)
+_AT_HANDLE = re.compile(r'(?<![\w.@/])[@＠]([\w.\-]*\w)')
+_AT_IN_BRACKET = re.compile(r'(?<![\w.@/])[@＠]\s*([\w.\-]*\w)')
+_SOCIAL_WORDS = {
+    'instagram': r'אינסטגרם|אינסטה|instagram|insta\b|\big\b',
+    'facebook': r'פייסבוק|פייס\b|facebook|\bfb\b',
+    'tiktok': r'טיקטוק|tiktok',
+    'twitter': r'טוויטר|twitter',
+}
+_SOCIAL_WORD = re.compile('|'.join(_SOCIAL_WORDS.values()) + r'|סושיאל|social', re.I)
+_HOST_NETWORK = {'instagram.com': 'instagram', 'instagr.am': 'instagram', 'facebook.com': 'facebook', 'fb.com': 'facebook',
+                 'tiktok.com': 'tiktok', 'twitter.com': 'twitter', 'x.com': 'twitter'}
+_NETWORK_HOST = {'instagram': 'instagram.com', 'facebook': 'facebook.com', 'tiktok': 'tiktok.com', 'twitter': 'twitter.com'}
+# words that are never a handle: the platforms and a template's placeholder words (S-3, round 4)
+_NOT_A_HANDLE = {'instagram', 'insta', 'ig', 'facebook', 'fb', 'tiktok', 'twitter', 'x', 'social', 'here', 'link', 'url',
+                 'profile', 'username', 'user', 'handle', 'page', 'account', 'name', 'yours', 'your', 'ours', 'tbd', 'todo',
+                 'אינסטגרם', 'פייסבוק', 'טיקטוק', 'כאן', 'קישור', 'פרופיל', 'שם', 'משתמש', 'דף', 'חשבון'}
+_ANSWER_STOPWORDS = _NOT_A_HANDLE | {
+    'yes', 'no', 'ok', 'okay', 'thanks', 'thank', 'you', 'please', 'sure', 'the', 'and', 'our', 'is', 'it', 'of', 'my', 'we',
+    'to', 'at', 'on', 'in', 'a', 'an', 'for', 'its', 'are', 'was', 'be', 'or', 'with', 'this', 'that', 'by', 'me', 'us',
+    'im', 'i', 'am', 'hi', 'hello', 'bye', 'now', 'just', 'also', 'as', 'so', 'if', 'do', 'not', 'have', 'has', 'id'}
 _HANDLE_BRACKET = re.compile(r'\[([^\[\]\n]{1,160})\]')
+_BARE_HANDLE = re.compile(r'[A-Za-z][\w.]{1,29}')
+_ANSWER_LINE = re.compile(r'^Social handle answer: (\S+) => (given|removed)(?: (\S+))?(?: \((\w+)\))?', re.M)
+HANDLE_ANSWER_PREFIX = 'Social handle answer: '
 
 
-def _slot_handle(inner: str, before: str) -> str | None:
-    """The handle a bracketed value is, in any of its forms: "@x", an instagram.com/x URL (trailing slash, ?igsh= and all),
-    or a bare "x" after a social word ("אינסטגרם [kala.jaffa]"). None when the brackets hold something else."""
-    inner = inner.strip()
-    m = _URL_HANDLE.fullmatch(inner) or re.fullmatch(r'@([\w.\-]+)', inner)
-    if m:
-        return m.group(1).rstrip('.') or None
-    if re.fullmatch(r'[A-Za-z][\w.]{1,29}', inner) and _SOCIAL_WORD.search(before[-30:]):
-        return inner.rstrip('.')
+def _network_of(context: str, url_host: str | None = None) -> str | None:
+    """The social network a slot belongs to: the host of its URL, else the social word just before it."""
+    if url_host:
+        return _HOST_NETWORK.get(url_host.lower())
+    near = context[-30:]
+    for network, rx in _SOCIAL_WORDS.items():
+        if re.search(rx, near, re.I):
+            return network
     return None
 
 
-def _handle_slot_list(text: str) -> list[tuple[str, str]]:
-    """[(slot as written, handle)] of every bracketed handle, in order, each handle once (case-insensitive)."""
+def _slot_handles(inner: str, before: str) -> list[tuple[str, str | None, bool]]:
+    """[(handle, network, written bare)] a bracketed value holds, in any of its forms: "@x" (also after a label, or with a
+    space after the @), an instagram.com/x URL (trailing slash, ?igsh= and all), each one of them when there are several, or
+    a bare "x" after a social word ("אינסטגרם [kala.jaffa]"). A platform name or a placeholder word is never a handle."""
+    out: list[tuple[str, str | None, bool]] = []
+    inner = inner.strip()
+    for m in _URL_HANDLE.finditer(inner):
+        if m.group(2).lower() not in _RESERVED_PATH and m.group(2).lower() not in _NOT_A_HANDLE:
+            out.append((m.group(2).rstrip('.'), _HOST_NETWORK.get(m.group(1).lower()), False))
+    rest = _URL_HANDLE.sub(' ', inner)
+    for m in _AT_IN_BRACKET.finditer(rest):
+        if m.group(1).lower() not in _NOT_A_HANDLE:
+            out.append((m.group(1).rstrip('.'), _network_of(before), False))
+    if not out and _BARE_HANDLE.fullmatch(inner) and _SOCIAL_WORD.search(before[-30:]) \
+            and inner.lower() not in _NOT_A_HANDLE:
+        out.append((inner.rstrip('.'), _network_of(before), True))
+    return out
+
+
+def _handle_slot_list(text: str) -> list[tuple[str, str, str | None, bool]]:
+    """[(slot as written, handle, network, bare)] of every bracketed handle, in order, each handle once (any letter case)."""
     clean = decode_entities(text or '')
     out, seen = [], set()
     for m in _HANDLE_BRACKET.finditer(clean):
-        name = _slot_handle(m.group(1), clean[:m.start()])
-        if name and name.lower() not in seen:
-            seen.add(name.lower())
-            out.append((' '.join(m.group(0).split()), name))
+        for name, network, bare in _slot_handles(m.group(1), clean[:m.start()]):
+            if name and name.lower() not in seen:
+                seen.add(name.lower())
+                out.append((' '.join(m.group(0).split()), name, network, bare))
     return out
+
+
+def handle_answers(text: str) -> dict[str, tuple[str, str | None, str | None]]:
+    """{sample handle (lower case): (given | removed, the customer's value, network)} from the "Social handle answer:" lines
+    the brief writes for the customer's reply to the handle question (the one place a handle of theirs is recorded)."""
+    return {m.group(1).lower(): (m.group(2), m.group(3), m.group(4)) for m in _ANSWER_LINE.finditer(text or '')}
+
+
+def _request_head(text: str) -> str:
+    """The customer's own request: what comes before the approved brief block, where the brief writes its own lines (a form
+    answer, the questions it asked). One reader: the brief and the page check read the customer's words only."""
+    return re.split(r'\n?(?:--- Approved project brief|' + re.escape(HANDLE_ANSWER_PREFIX) + r')', text or '', maxsplit=1)[0]
 
 
 def _handle_is_given(clean: str, name: str) -> bool:
-    """The customer wrote the handle outside every bracket (any form: @x, x, a profile URL), any letter case."""
-    ranges = [m.span() for m in _HANDLE_BRACKET.finditer(clean)] + slot_ranges(clean)
-    own = re.compile(r'(?<![\w.\-])' + re.escape(name) + r'(?![\w\-@]|\.\w)', re.I)
-    return any(not in_slot(ranges, *m.span()) for m in own.finditer(clean))
+    """The customer wrote the handle outside every bracket of their own request (@x or a profile URL), any
+    letter case, or answered the handle question with exactly it. Only "@x" or a profile URL counts, not the same word."""
+    answered = handle_answers(clean).get(name.lower())
+    if answered and answered[0] == 'given' and (answered[1] or '').lstrip('@').lower() == name.lower():
+        return True
+    head = _request_head(clean)
+    ranges = [m.span() for m in _HANDLE_BRACKET.finditer(head)] + slot_ranges(head)
+    # as "@x" or as the path of a profile URL: the same word in a sentence ("kala.jaffa" as the business name) is not a handle
+    own = re.compile(r'(?:(?<![\w.@/])[@＠]|' + _HOST_PREFIX + _SOCIAL_HOST + r'/@?)' + re.escape(name) + r'(?![\w\-@]|\.\w)', re.I)
+    return any(not in_slot(ranges, *m.span()) for m in own.finditer(head))
+
+
+def pending_handle_samples(text: str) -> list[tuple[str, str, str | None]]:
+    """[(slot, handle, network)] the handle question is still open for: a bracketed sample the customer neither wrote outside
+    the brackets of their request nor answered (a given handle, or a removal)."""
+    clean = decode_entities(text or '')
+    answers = handle_answers(clean)
+    return [(s, n, net) for s, n, net, _ in _handle_slot_list(clean)
+            if n.lower() not in answers and not _handle_is_given(clean, n)]
 
 
 def handle_slots(text: str) -> list[str]:
-    """The template-sample handles the customer left, as written ("[@kala.jaffa]"): the ONE rule of the approved brief's
-    "remaining samples" line, of the gate's question and of the page check. A handle written once outside the brackets
-    (@x, x, or a profile URL) is the customer's own, and is not listed."""
-    clean = decode_entities(text or '')
-    return [slot for slot, name in _handle_slot_list(clean) if not _handle_is_given(clean, name)]
+    """The template-sample handles still open, as written ("[@kala.jaffa]"): the ONE rule of the approved brief's "remaining
+    samples" line, of the gate's question and (with sample_handles) of the page check."""
+    return [s for s, _, _ in pending_handle_samples(text)]
 
 
 def sample_handles(text: str) -> list[str]:
-    """The same samples as handle_slots, as bare handles (no "@", no brackets): what the page must not show."""
+    """The sample handles the page must not show, as bare handles: every bracketed sample that is not the customer's own
+    (still open, answered with another handle, or removed). A sample written as the customer's answer is theirs."""
     clean = decode_entities(text or '')
-    return [name for _, name in _handle_slot_list(clean) if not _handle_is_given(clean, name)]
+    return [n for _, n, _, _ in _handle_slot_list(clean) if not _handle_is_given(clean, n)]
 
 
-def own_handle_spans(text: str) -> list[str]:
-    """The handles a customer message gives outside brackets ("@kala.jaffa", an instagram.com/kala.jaffa link), as
-    "@name", each once: kept in the brief so that a handle sent in a later message answers HANDLE_SLOTS_LINE."""
+def bare_sample_handles(text: str) -> list[str]:
+    """The samples that were written without an @ or a URL ("אינסטגרם [kala.jaffa]"): on a page they count only as "@x" or as
+    the path of a profile URL, never as a plain word."""
     clean = decode_entities(text or '')
-    ranges = [m.span() for m in _HANDLE_BRACKET.finditer(clean)] + slot_ranges(clean)
-    out: list[str] = []
-    for rx in (_OWN_AT_HANDLE, _OWN_URL_HANDLE):
-        for m in rx.finditer(clean):
-            if not in_slot(ranges, *m.span()) and '@' + m.group(1) not in out:
-                out.append('@' + m.group(1))
-    return out
+    return [n for _, n, _, bare in _handle_slot_list(clean) if bare and not _handle_is_given(clean, n)]
 
 
-def page_shows_handle(page_html: str, name: str) -> bool:
-    """True when the page shows or links the handle: its visible text ("@name", a bare name) or a href (a profile URL).
-    class=, alt=, data- attributes and an e-mail's local part are not the handle."""
-    html_ = re.sub(r'<(script|style)\b.*?</\1>', ' ', page_html or '', flags=re.S | re.I)
-    hrefs = ' '.join(a or b or c for a, b, c in re.findall(r'\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))', html_, re.I))
-    seen = decode_entities(re.sub(r'<[^>]+>', ' ', html_)) + ' ' + decode_entities(hrefs)
-    return bool(re.search(r'(?<![\w.\-])' + re.escape(name) + r'(?![\w\-@]|\.\w)', seen, re.I))
+def removed_networks(text: str) -> list[str]:
+    """The networks the customer answered "we have none" for: the page shows no handle and no link for them."""
+    return sorted({v[2] for v in handle_answers(text).values() if v[0] == 'removed' and v[2]})
+
+
+def handle_answer_line(entry: dict) -> str:
+    """The line the approved brief carries for one answer of the customer (facts.handles entry)."""
+    if entry.get('kind') == 'removed':
+        net = entry.get('network')
+        return (f"{HANDLE_ANSWER_PREFIX}{entry['sample']} => removed" + (f" {entry.get('value') or '-'} ({net})" if net else ' -')
+                + '. The customer has no such account: show no handle and no link for it.')
+    return (f"{HANDLE_ANSWER_PREFIX}{entry['sample']} => given {entry['value']}"
+            + (f" ({entry['network']})" if entry.get('network') else '')
+            + ". This is the customer's own handle, their answer to the handle question.")
+
+
+_NEGATION = re.compile(
+    r"אין\s+לנו|אין\s+לי|אין\s+אינסטגרם|לא\s+שלנו|לא\s+שלי|תורידו|הורידו|להוריד|תסירו|הסירו|תמחקו|מחקו|בלי|לא\s+צריך|לא\s+רלוונטי|"
+    r"אל\s+תשימו|אל\s+תוסיפו|לא\s+להוסיף|"
+    r"don'?t\s+have|do\s+not\s+have|\bno\s+(?:instagram|facebook|tiktok|account|social)|without|remove|\bdrop\b|delete|"
+    r"not\s+ours?|isn'?t\s+ours?|leave\s+(?:it\s+)?out|skip\s+(?:it|that)|\bnone\b", re.I)
+
+
+def read_handle_answer(message: str, pending: list[tuple[str, str, str | None]]) -> list[dict]:
+    """The customer's reply to the open handle question, as entries for facts.handles (round 4 of #647: free text is never a
+    handle on its own; only the answer to the question the gate asked is).
+      removal ("אין לנו", "תורידו", "בלי אינסטגרם", "don't have", "remove"): the open sample(s) of the network named, else
+        all of them, are REMOVED: no fact is recorded and the page shows no handle or link for that network;
+      otherwise exactly ONE handle-shaped token (@x, a bare x, a profile URL of instagram / facebook / tiktok / x, with
+        m. or www.): recorded as the customer's handle, it resolves the first open sample of its network (else the first);
+      zero or several tokens: [] -- nothing changes and the gate asks the same question again."""
+    if not pending:
+        return []
+    text = decode_entities(message or '')
+    text = _HANDLE_BRACKET.sub(' ', text)
+    for span in fact_spans(text):                       # a phone, e-mail, address or hours the message gives is not a handle
+        text = text.replace(span, ' ')
+    mentioned = {net for net, rx in _SOCIAL_WORDS.items() if re.search(rx, text, re.I)}
+    if _NEGATION.search(text):
+        hit = [p for p in pending if p[2] in mentioned] or list(pending)
+        return [{'sample': n, 'kind': 'removed', 'value': None, 'network': net} for _, n, net in hit]
+    tokens: list[tuple[str, str | None, str]] = []      # (handle, network, value as the fact)
+    for m in re.finditer(_HOST_PREFIX + r'(' + _SOCIAL_HOST + r')/(@?[\w.\-]+)(\?[^\s]*)?', text, re.I):
+        net, seg = _HOST_NETWORK.get(m.group(1).lower()), m.group(2).lstrip('@')
+        if seg.lower() == 'profile.php' and net == 'facebook':
+            idm = re.search(r'[?&]id=(\d+)', m.group(3) or '')
+            if idm:
+                tokens.append((f'profile.php?id={idm.group(1)}', net, f'https://www.facebook.com/profile.php?id={idm.group(1)}'))
+        elif seg.lower() not in _RESERVED_PATH and seg.lower() not in _NOT_A_HANDLE:
+            tokens.append((seg.rstrip('.'), net, '@' + seg.rstrip('.')))
+    text = re.sub(_HOST_PREFIX + r'(?:' + _SOCIAL_HOST + r')/\S*', ' ', text, flags=re.I)
+    text = re.sub(r'https?://\S+|www\.\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|co\.il|il|net|org|io|me|ee)/\S*|[\w.+-]+@[\w-]+(?:\.[\w-]+)+', ' ',
+                  text, flags=re.I)
+    for m in _AT_HANDLE.finditer(text):
+        if m.group(1).lower() not in _NOT_A_HANDLE:
+            tokens.append((m.group(1).rstrip('.'), None, '@' + m.group(1).rstrip('.')))
+    text = _AT_HANDLE.sub(' ', text)
+    for raw in re.split(r'[\s,;:!?()"\'״׳]+', text):
+        tok = raw.strip('.-_')
+        if (_BARE_HANDLE.fullmatch(tok) and tok.lower() not in _ANSWER_STOPWORDS
+                and any(c.isalpha() for c in tok)):
+            tokens.append((tok, None, '@' + tok))
+    distinct = {t[0].lower(): t for t in tokens}
+    if len(distinct) != 1:
+        return []
+    handle, net, value = next(iter(distinct.values()))
+    target = next((p for p in pending if net and p[2] == net), pending[0])
+    return [{'sample': target[1], 'kind': 'given', 'value': value, 'network': net or target[2]}]
+
+
+def _structured_urls(html_: str) -> str:
+    """The profile URLs a page names outside its visible text: JSON-LD sameAs / url values."""
+    import json as _json
+    urls: list[str] = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k in ('sameAs', 'url'):
+                    urls.extend(x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str))
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    for m in re.finditer(r'<script\b[^>]*type\s*=\s*["\']?application/ld\+json["\']?[^>]*>(.*?)</script>', html_, re.S | re.I):
+        try:
+            walk(_json.loads(m.group(1)))
+        except ValueError:
+            urls.extend(re.findall(r'"(?:sameAs|url)"\s*:\s*"([^"]+)"', m.group(1)))
+    return ' '.join(urls)
+
+
+def _page_text_and_links(page_html: str) -> tuple[str, str]:
+    """(visible text, link targets): href, an on* handler, data-href/url/link, JSON-LD sameAs and url. class=, alt= and
+    other attributes are not read."""
+    raw = page_html or ''
+    ld = _structured_urls(raw)
+    html_ = re.sub(r'<(script|style)\b.*?</\1>', ' ', raw, flags=re.S | re.I)
+    attr = r'(?:href|on\w+|data-(?:href|url|link))'
+    links = ' '.join(a or b or c for a, b, c in re.findall(attr + r'\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))', html_, re.I))
+    return decode_entities(re.sub(r'<[^>]+>', ' ', html_)), decode_entities(links + ' ' + ld)
+
+
+def page_shows_handle(page_html: str, name: str, bare: bool = False) -> bool:
+    """True when the page shows or links the handle: its visible text ("@name", or a bare name) or a link target (a profile
+    URL in a href, an on* handler or JSON-LD sameAs / url). class=, alt=, data- attributes and an e-mail's local part are
+    not the handle. bare=True (a sample written without an @): only "@name" text or the path of a social URL counts, never
+    a plain word."""
+    seen, links = _page_text_and_links(page_html)
+    n = re.escape(name)
+    if bare:
+        return bool(re.search(r'(?<![\w.@])[@＠]' + n + r'(?![\w\-@]|\.\w)', seen, re.I)
+                    or re.search(_HOST_PREFIX + _SOCIAL_HOST + r'/@?' + n + r'(?![\w\-@]|\.\w)', links + ' ' + seen, re.I))
+    return bool(re.search(r'(?<![\w.\-])' + n + r'(?![\w\-@]|\.\w)', seen + ' ' + links, re.I))
+
+
+def page_links_network(page_html: str, network: str) -> bool:
+    """True when the page links to the network (its host in a link target): what a removed handle must not leave behind."""
+    host = _NETWORK_HOST.get(network)
+    _, links = _page_text_and_links(page_html)
+    return bool(host) and bool(re.search(r'(?<![\w-])(?:[\w-]+\.)*' + re.escape(host) + r'(?:[/?#"\' ]|$)', links, re.I))
 
 
 def fact_spans(text: str) -> list[str]:

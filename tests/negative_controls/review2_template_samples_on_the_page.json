@@ -102,7 +102,7 @@
    "mutations": [
     {
      "file": "omni_prod/fact_canon.py",
-     "old": "    return any(not in_slot(ranges, *m.span()) for m in own.finditer(clean))",
+     "old": "    return any(not in_slot(ranges, *m.span()) for m in own.finditer(head))",
      "new": "    return False"
     }
    ],

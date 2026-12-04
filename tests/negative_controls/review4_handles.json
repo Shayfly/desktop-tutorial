@@ -1,0 +1,184 @@
+{
+ "pr": "build-failures-2026-12-review4",
+ "sha256": [
+  "tests/test_review4_handles.py"
+ ],
+ "controls": [
+  {
+   "id": "H1",
+   "what": "a removal reply is read as a handle again (round 4 B-1/S-1 branch a)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    if _NEGATION.search(text):\n        hit =",
+     "new": "    if False:\n        hit ="
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_read_handle_answer_unit",
+    "test_resolved_as_removed_and_no_fact",
+    "test_the_page_shows_no_handle_and_no_link_for_the_network"
+   ]
+  },
+  {
+   "id": "H2",
+   "what": "several handle-shaped tokens pick one (branch c)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    if len(distinct) != 1:\n        return []",
+     "new": "    if not distinct:\n        return []"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_zero_or_several_tokens_ask_again"
+   ]
+  },
+  {
+   "id": "H3",
+   "what": "a stopword is a handle token (zero tokens ask again)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "and tok.lower() not in _ANSWER_STOPWORDS",
+     "new": "and True"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_one_handle_shaped_token_resolves_it_in_every_reader",
+    "test_zero_or_several_tokens_ask_again"
+   ]
+  },
+  {
+   "id": "H4",
+   "what": "a handle mentioned with no open question becomes a fact",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "            facts['handles'] += read_handle_answer(text or '', pending)\n",
+     "new": "            facts['handles'] += read_handle_answer(text or '', pending)\n            facts['spans'] += [x for x in re.findall(r'@[\\w.]+', text or '') if x not in facts['spans']]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_inspiration",
+    "test_zero_or_several_tokens_ask_again"
+   ]
+  },
+  {
+   "id": "H5",
+   "what": "the page check and the brief read different text (a form answer clears the sample)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    return re.split(r'\\n?(?:--- Approved project brief|' + re.escape(HANDLE_ANSWER_PREFIX) + r')', text or '', maxsplit=1)[0]",
+     "new": "    return text or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_form_answer_is_not_a_message"
+   ]
+  },
+  {
+   "id": "H6",
+   "what": "a bare sample matches a plain word on the page (S-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    if bare:\n        return bool(",
+     "new": "    if False:\n        return bool("
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_sample_matches_as_at_text_or_a_profile_path_only",
+    "test_through_the_gate"
+   ]
+  },
+  {
+   "id": "H7",
+   "what": "a platform name or placeholder in brackets is a sample (S-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "            and inner.lower() not in _NOT_A_HANDLE:",
+     "new": "            :"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_platform_name_or_a_placeholder_is_no_sample"
+   ]
+  },
+  {
+   "id": "H8",
+   "what": "a bracket gives only its first handle (S-4)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    for m in _AT_IN_BRACKET.finditer(rest):",
+     "new": "    for m in list(_AT_IN_BRACKET.finditer(rest))[:1]:"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_the_page_check_sees_each_of_them",
+    "test_two_handles_are_two_samples"
+   ]
+  },
+  {
+   "id": "H9",
+   "what": "JSON-LD sameAs and url are not read (N-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    ld = _structured_urls(raw)",
+     "new": "    ld = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_json_ld_same_as_and_url"
+   ]
+  },
+  {
+   "id": "H10",
+   "what": "an onclick target is not read (N-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "attr = r'(?:href|on\\w+|data-(?:href|url|link))'",
+     "new": "attr = r'(?:href|data-(?:href|url|link))'"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_an_onclick_target"
+   ]
+  }
+ ]
+}
