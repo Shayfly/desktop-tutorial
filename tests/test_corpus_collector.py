@@ -476,7 +476,7 @@ class _Trickle(io.BytesIO):
         return False
 
     def read(self, n=-1):
-        return b'x' * min(n, 1000)
+        return b'x' * min(n, 65536)
 
 
 class TheFetchHasAWallClockDeadline(Base):
@@ -669,7 +669,7 @@ class TheLedgerIsPerUser(Base):
         with mock.patch.object(C, 'ROOT', clone), mock.patch.object(C, 'OUT_DIR', clone / 'corpus' / 'collected'):
             return C.default_ledger_path(C.OUT_DIR, environ)
 
-    def test_two_separate_clones_see_one_ledger_and_one_lock_and_400_plus_625_becomes_400_plus_225(self):
+    def test_two_separate_clones_see_one_ledger_and_one_lock_and_the_second_gets_only_what_is_left(self):
         with tempfile.TemporaryDirectory() as d:
             a, b, env = _clone_dirs(d)
             pa, pb = self._path_in(a, env), self._path_in(b, env)
@@ -680,33 +680,34 @@ class TheLedgerIsPerUser(Base):
                     with C.ledger_lock(pb):
                         pass
             now = at(2026, 12, 20)
-            ga = C.SpendGuard(lambda: 0, pa, now=now)              # a meter that lags at 0 for the whole run
-            for _ in range(400):
+            cap = 0.08                                               # 10 credits: the reviewer's 400 + 625 scaled to 4 + 10
+            ga = C.SpendGuard(lambda: 0, pa, cap, now=now)           # a meter that lags at 0 for the whole run
+            for _ in range(4):
                 ga.charge(1)
                 ga.settle(1, 1)
-            gb = C.SpendGuard(lambda: 0, pb, now=now)
+            gb = C.SpendGuard(lambda: 0, pb, cap, now=now)
             allowed = 0
             with self.assertRaises(C.BudgetExceeded):
-                for _ in range(700):                                 # bounded: a broken cap must fail, not hang
+                for _ in range(50):                                  # bounded: a broken cap must fail, not hang
                     gb.charge(1)
                     gb.settle(1, 1)
                     allowed += 1
-            self.assertEqual(allowed, 225)
+            self.assertEqual(allowed, 6)
 
     def test_a_meter_reset_mid_month_never_lowers_spent_with_the_per_user_ledger(self):
         with tempfile.TemporaryDirectory() as d:
             _a, _b, env = _clone_dirs(d)
             path = C.shared_ledger_path(env)
             meter = {'v': 0}
-            ga = C.SpendGuard(lambda: meter['v'], path, now=at(2026, 12, 20))
-            for _ in range(600):
+            ga = C.SpendGuard(lambda: meter['v'], path, 0.08, now=at(2026, 12, 20))
+            for _ in range(8):
                 ga.charge(1)
                 meter['v'] += 1
                 ga.settle(1, 1)
             meter['v'] = 0                                           # the key's billing period resets
-            gb = C.SpendGuard(lambda: meter['v'], path, now=at(2026, 12, 20))
+            gb = C.SpendGuard(lambda: meter['v'], path, 0.08, now=at(2026, 12, 20))
             self.assertTrue(any('reset' in n for n in gb.notes), gb.notes)
-            self.assertEqual(gb.recorded(), 600)
+            self.assertEqual(gb.recorded(), 8)
 
     def test_no_home_and_no_state_dir_refuses_and_a_relative_state_dir_too(self):
         for env in ({}, {'HOME': ''}, {'HOME': 'relative'}, {'XDG_STATE_HOME': 'relative'}):

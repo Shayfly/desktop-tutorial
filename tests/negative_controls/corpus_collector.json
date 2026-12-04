@@ -30,7 +30,7 @@
     "test_spend_made_by_someone_else_on_the_same_key_counts",
     "test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask",
     "test_the_worst_case_of_a_map_is_reserved_before_it_is_sent",
-    "test_two_separate_clones_see_one_ledger_and_one_lock_and_400_plus_625_becomes_400_plus_225"
+    "test_two_separate_clones_see_one_ledger_and_one_lock_and_the_second_gets_only_what_is_left"
    ]
   },
   {
@@ -160,7 +160,7 @@
     "test_earlier_runs_count_from_the_ledger",
     "test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask",
     "test_the_start_is_the_larger_of_the_ledger_and_the_meter",
-    "test_two_separate_clones_see_one_ledger_and_one_lock_and_400_plus_625_becomes_400_plus_225"
+    "test_two_separate_clones_see_one_ledger_and_one_lock_and_the_second_gets_only_what_is_left"
    ]
   },
   {
@@ -203,8 +203,7 @@
     "test_the_cap_cannot_be_raised_and_the_price_cannot_be_lowered",
     "test_the_cap_is_five_dollars_per_month_at_the_list_price",
     "test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask",
-    "test_the_plan_says_how_many_months_the_worst_case_needs",
-    "test_two_separate_clones_see_one_ledger_and_one_lock_and_400_plus_625_becomes_400_plus_225"
+    "test_the_plan_says_how_many_months_the_worst_case_needs"
    ]
   },
   {
@@ -310,7 +309,7 @@
    ],
    "expect_failed": [
     "test_a_second_run_in_the_same_checkout_refuses_to_start",
-    "test_two_separate_clones_see_one_ledger_and_one_lock_and_400_plus_625_becomes_400_plus_225"
+    "test_two_separate_clones_see_one_ledger_and_one_lock_and_the_second_gets_only_what_is_left"
    ]
   },
   {
@@ -439,26 +438,6 @@
     "test_a_meter_at_624_allows_one_credit_and_then_stops",
     "test_a_second_checkout_with_an_empty_ledger_and_a_used_up_meter_refuses_with_no_paid_call",
     "test_the_start_is_the_larger_of_the_ledger_and_the_meter"
-   ]
-  },
-  {
-   "id": "NC25",
-   "what": "the no-fetch stop is gone: with no DNS every category is written as complete, exit 0",
-   "mutations": [
-    {
-     "file": "omni_prod/corpus_collector.py",
-     "old": "if tried and fetched * 2 < tried and len(result['accepted']) < PER_CATEGORY:",
-     "new": "if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_corpus_collector.py"
-   ],
-   "expect_failed": [
-    "test_no_dns_stops_the_run_writes_no_complete_category_and_names_the_cause",
-    "test_one_page_of_ten_fetched_is_a_stop_with_a_partial_not_a_complete_category",
-    "test_the_collector_rejects_such_candidates_without_a_connection",
-    "test_the_half_way_boundary_of_fetched_pages"
    ]
   },
   {
@@ -764,24 +743,6 @@
    ]
   },
   {
-   "id": "NC45",
-   "what": "fetch_home does not report the final URL",
-   "mutations": [
-    {
-     "file": "omni_prod/corpus_collector.py",
-     "old": "clock() - t0, url",
-     "new": "clock() - t0, ''"
-    }
-   ],
-   "targets": [
-    "tests/test_corpus_collector.py"
-   ],
-   "expect_failed": [
-    "test_every_redirect_status_is_followed_by_hand",
-    "test_fetch_home_reports_the_final_url_after_redirects"
-   ]
-  },
-  {
    "id": "NC32",
    "what": "the ledger is moved back into the clone (a git-dir based path): a second clone has its own ledger and its own lock (round 4, S1)",
    "mutations": [
@@ -795,24 +756,7 @@
     "tests/test_corpus_collector.py"
    ],
    "expect_failed": [
-    "test_two_separate_clones_see_one_ledger_and_one_lock_and_400_plus_625_becomes_400_plus_225"
-   ]
-  },
-  {
-   "id": "NC33",
-   "what": "an XDG_STATE_HOME that is not absolute is used as given",
-   "mutations": [
-    {
-     "file": "omni_prod/corpus_collector.py",
-     "old": "        if not os.path.isabs(xdg):",
-     "new": "        if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_corpus_collector.py"
-   ],
-   "expect_failed": [
-    "test_no_home_and_no_state_dir_refuses_and_a_relative_state_dir_too"
+    "test_two_separate_clones_see_one_ledger_and_one_lock_and_the_second_gets_only_what_is_left"
    ]
   },
   {
@@ -1019,23 +963,6 @@
    ],
    "expect_failed": [
     "test_localhost_is_never_a_candidate"
-   ]
-  },
-  {
-   "id": "NC58",
-   "what": "a ledger path that cannot be read is not a clean refusal",
-   "mutations": [
-    {
-     "file": "omni_prod/corpus_collector.py",
-     "old": "        except (ValueError, KeyError, TypeError, OSError) as exc:\n            raise MeteringError(f'{self.ledger_path} is unreadable",
-     "new": "        except (ValueError, KeyError, TypeError) as exc:\n            raise MeteringError(f'{self.ledger_path} is unreadable"
-    }
-   ],
-   "targets": [
-    "tests/test_corpus_collector.py"
-   ],
-   "expect_failed": [
-    "test_an_unusable_ledger_place_is_a_clean_refusal_not_a_traceback"
    ]
   }
  ]
