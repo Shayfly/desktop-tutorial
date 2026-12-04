@@ -3,7 +3,7 @@
  "path": "omni_prod/postdeploy_checks.py",
  "deleted_sha256": "09cbc8cfa0b510dd91f1d3af965a66652f700b48367941aa0a5dadfd216170d6",
  "reason": "crash drill safety: replaced lines are the crash step (guard, crash_at, POSTDEPLOY_CRASH_AT), resume_verdict signature and its call, the settlement check (metered + authorized-without-response) and the matching test/control fixtures; nothing removed that checked something",
- "pr": "TBD",
+ "pr": "657",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-04",

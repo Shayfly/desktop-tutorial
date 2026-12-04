@@ -3,7 +3,7 @@
  "path": "tests/test_postdeploy_crash_resume.py",
  "deleted_sha256": "a968c2a2979e8f853a3555fd526b55d6788e689e1925d9d497856126c6e92a34",
  "reason": "crash drill safety: replaced lines are the crash step (guard, crash_at, POSTDEPLOY_CRASH_AT), resume_verdict signature and its call, the settlement check (metered + authorized-without-response) and the matching test/control fixtures; nothing removed that checked something",
- "pr": "TBD",
+ "pr": "657",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-04",

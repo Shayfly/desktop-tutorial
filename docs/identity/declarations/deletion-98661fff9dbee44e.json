@@ -3,7 +3,7 @@
  "path": "tests/negative_controls/postdeploy_crash_resume.json",
  "deleted_sha256": "8ab7e021e5f9a2a431c9c4859f316757c32d29b62626e77d70bc3ab38a038822",
  "reason": "crash drill safety: replaced lines are the crash step (guard, crash_at, POSTDEPLOY_CRASH_AT), resume_verdict signature and its call, the settlement check (metered + authorized-without-response) and the matching test/control fixtures; nothing removed that checked something",
- "pr": "TBD",
+ "pr": "657",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-04",
