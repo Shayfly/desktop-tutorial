@@ -6,7 +6,8 @@ file: it opens from a file, a preview or a deployment the same way, on the phone
 Game plan G0 (2026-12-04): runtime.js holds one marker, LAYER_MARK, where the layer files (layers/NN-name.js: effects,
 sound, later the HUD and touch) are put in, in the order of their names, each in a function of its own, followed by the
 count the runtime checks. A later step adds a file and edits no line of runtime.js. RUNTIME is the runtime WITH its
-layers -- the script the page carries. Anything unexpected (no marker or two, a file named otherwise, an empty file, a
+layers -- the script the page carries. The marker stands OUTSIDE the runtime's closure (owner's decision after the review,
+2026-12-04): a layer is a function of one frozen api and has no lexical access to the game's state. Anything unexpected (no marker or two, a file named otherwise, an empty file, a
 file that could close the script block) raises when this module is imported: a page is never assembled from a part.
 """
 from __future__ import annotations
