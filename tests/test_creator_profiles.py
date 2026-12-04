@@ -79,7 +79,7 @@ def test_sign_up_with_a_name_stores_it_and_me_reads_it_back():
     assert r.status_code == 200, r.text
     assert r.json()['display_name'] == 'Noa Levi'
     me = client.get('/api/v28/me').json()
-    assert (me['display_name'], me['preferred_lang'], me['business_name']) == ('Noa Levi', None, None)
+    assert (me['display_name'], me['preferred_lang'], me['business_name'], me['profile_ready']) == ('Noa Levi', None, None, True)
     assert client.get('/api/v28/me/profile').json()['profile']['display_name'] == 'Noa Levi'
 
 
@@ -88,6 +88,7 @@ def test_sign_up_without_a_name_invents_none():
     assert r.status_code == 200, r.text
     me = client.get('/api/v28/me').json()
     assert me['display_name'] is None and me['preferred_lang'] is None and me['business_name'] is None
+    assert me['profile_ready'] is True          # no name, and the table is there: the screen asks once
     assert client.get('/api/v28/me/profile').json() == {'profile': None}
 
 

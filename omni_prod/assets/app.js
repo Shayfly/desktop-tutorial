@@ -1248,7 +1248,8 @@ function renderProfile() {
 /* The prompt shows where the customer is not inside a project (the welcome, an empty workspace): it takes room from the chat
    column, and an open conversation (a build card, its buttons) must keep all of it. Called from renderProfile and renderChat. */
 function syncProfilePrompt() {
-  $('profilePrompt').hidden = !S.me || Boolean(S.me.display_name) || Boolean(S.projectId) || profileAsked();
+  // profile_ready false (the server is ahead of migration 054): the name is unknown, not missing, so nothing is asked
+  $('profilePrompt').hidden = !S.me || S.me.profile_ready !== true || Boolean(S.me.display_name) || Boolean(S.projectId) || profileAsked();
 }
 async function saveProfile(fields, msg) {
   msg.className = 'msg'; msg.textContent = '';

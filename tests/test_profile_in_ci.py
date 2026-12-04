@@ -25,6 +25,10 @@ class TheProfileChecksRun(unittest.TestCase):
         self.assertIn('failed without an assertion, so it was not caught', CHECK)
         self.assertIn('was NOT caught', CHECK)
 
+    def test_it_plants_the_not_ready_fault_too(self):
+        # 2026-12-04: profile_ready false (code ahead of migration 054) must hide the prompt
+        self.assertRegex(CHECK, r'\n  ready_ignored: \[')
+
     def test_the_postgres_job_runs_the_migration_and_route_test(self):
         self.assertIn('tests/test_creator_profiles_pg.py', PG)
 

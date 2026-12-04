@@ -8,10 +8,15 @@ Rules, each with its test (tests/test_creator_profiles.py):
   * every value is validated and a bad one raises ProfileError (-> 422) naming the field. No value is replaced by a default,
     cut to fit or ignored: a name of 81 characters is refused, not shortened;
   * the database repeats the same limits as CHECK constraints (infra/postgres/054_creator_profiles.sql), so a writer that
-    skips this module is stopped by the table.
+    skips this module is stopped by the table;
+  * code that runs before migration 054 is applied (a release reaches the API before the worker's deploy migrates the
+    database) never answers 500: a missing table raises ProfileNotReady, sign-in and GET /api/v28/me go on with
+    `profile_ready: false` (logged once per process), and the profile routes answer 503 naming the migration. The repository
+    precedent: investor_app._conversation_store ("missing schema is a known, explained state, never a server error").
 """
 from __future__ import annotations
 
+import logging
 import threading
 import unicodedata
 from dataclasses import asdict, dataclass
@@ -28,6 +33,17 @@ class ProfileError(ValueError):
     def __init__(self, field: str, message: str):
         super().__init__(f'{field}: {message}')
         self.field = field
+
+
+MIGRATION = '054_creator_profiles'
+
+
+class ProfileNotReady(RuntimeError):
+    """The creator_profiles table is not in this database yet (migration 054 pending). Never a 500: see the module notes."""
+
+    def __init__(self):
+        super().__init__(f'the profile is not installed on this server yet (database migration {MIGRATION} pending)')
+        self.migration = MIGRATION
 
 
 @dataclass(frozen=True)
@@ -113,11 +129,22 @@ class PostgresProfileRepository:
     _COLUMNS = 'account_id, display_name, preferred_lang, business_name, created_at, updated_at'
 
     def get(self, account_id: str) -> Profile | None:
-        with self._pool.connection() as conn:
-            row = conn.execute(f'SELECT {self._COLUMNS} FROM creator_profiles WHERE account_id = %s', (account_id,)).fetchone()
+        import psycopg
+        try:
+            with self._pool.connection() as conn:
+                row = conn.execute(f'SELECT {self._COLUMNS} FROM creator_profiles WHERE account_id = %s', (account_id,)).fetchone()
+        except psycopg.errors.UndefinedTable as exc:      # only the missing table; any other error stays an error
+            raise ProfileNotReady() from exc
         return self._profile(row) if row else None
 
     def upsert(self, account_id: str, *, display_name: str, preferred_lang: str | None, business_name: str | None) -> Profile:
+        import psycopg
+        try:
+            return self._upsert(account_id, display_name, preferred_lang, business_name)
+        except psycopg.errors.UndefinedTable as exc:
+            raise ProfileNotReady() from exc
+
+    def _upsert(self, account_id, display_name, preferred_lang, business_name) -> Profile:
         with self._pool.connection() as conn:
             with conn.transaction():
                 row = conn.execute(
@@ -140,7 +167,18 @@ class ProfileService:
         return self._repo.upsert(account_id, display_name=name, preferred_lang=lang, business_name=business)
 
     def me_fields(self, account_id: str) -> dict:
-        """What GET /api/v28/me adds: the three values, each None when there is no profile (the screen then asks once)."""
-        p = self._repo.get(account_id)
+        """What GET /api/v28/me adds: the three values, each None when there is no profile (the screen then asks once),
+        and `profile_ready`. Before migration 054 the values are unknown, not empty: `profile_ready` is False, the screen
+        asks nothing, and the missing migration is logged (once per process) instead of failing the sign-in."""
+        try:
+            p = self._repo.get(account_id)
+        except ProfileNotReady as exc:
+            if not _NOT_READY_LOGGED:
+                _NOT_READY_LOGGED.append(True)
+                logging.getLogger(__name__).error('%s; GET /api/v28/me answers profile_ready=false until it is applied', exc)
+            return {'display_name': None, 'preferred_lang': None, 'business_name': None, 'profile_ready': False}
         return {'display_name': p.display_name if p else None, 'preferred_lang': p.preferred_lang if p else None,
-                'business_name': p.business_name if p else None}
+                'business_name': p.business_name if p else None, 'profile_ready': True}
+
+
+_NOT_READY_LOGGED: list = []

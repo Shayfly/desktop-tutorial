@@ -10,7 +10,9 @@
  *   3. an account with no name is asked ONCE (a small prompt that does not block the workspace), the answer is stored and
  *      survives a reload; "later" is remembered and the prompt does not come back, while the settings form can still set it;
  *   4. the settings form changes name, language and business, and a reload shows them from the server;
- *   5. a name that looks like markup is put in as text and runs nothing.
+ *   5. a name that looks like markup is put in as text and runs nothing;
+ *   6. when /api/v28/me says profile_ready false (code ahead of migration 054) the prompt does not ask (an in-page state
+ *      check, as the open-project check is; the server side of it is tests/test_creator_profiles_pg.py).
  *
  * After a plain pass the test runs itself once per mutation (PROFILE_MUTATION=<name>); each must FAIL with an assertion.
  */
@@ -24,7 +26,9 @@ const scriptMutations = {
   // an account is made without a name
   name_not_required: ["if (kind === 'register' && !displayName) return;", ''],
   // the prompt for an account without a name never shows
-  prompt_never_shown: ["$('profilePrompt').hidden = !S.me || Boolean(S.me.display_name) || Boolean(S.projectId) || profileAsked();", "$('profilePrompt').hidden = true;"],
+  prompt_never_shown: ["$('profilePrompt').hidden = !S.me || S.me.profile_ready !== true || Boolean(S.me.display_name) || Boolean(S.projectId) || profileAsked();", "$('profilePrompt').hidden = true;"],
+  // before migration 054 (profile_ready false) the name is unknown, yet the prompt asks for it and its answer would get 503
+  ready_ignored: ["S.me.profile_ready !== true || ", ''],
   // "later" is forgotten, so the prompt comes back on every visit
   later_forgotten: ["try { localStorage.setItem(PROFILE_ASKED(S.me.id), '1'); } catch { /* asked again next time: harmless */ }", ''],
   // the name is put into the page as markup
@@ -125,6 +129,8 @@ function runMutations() {
       assert.deepEqual(await meFields(page), { n: null, l: null, b: null }, 'no name is invented');
       assert.equal(await page.evaluate(() => { S.projectId = 'p_open'; syncProfilePrompt(); const hidden = $('profilePrompt').hidden; S.projectId = ''; syncProfilePrompt(); return hidden; }), true,
         'inside an open project the prompt takes no room from the conversation');
+      assert.equal(await page.evaluate(() => { S.me.profile_ready = false; syncProfilePrompt(); const hidden = $('profilePrompt').hidden; S.me.profile_ready = true; syncProfilePrompt(); return hidden; }), true,
+        'a server ahead of migration 054 (profile_ready false) is not asked for a name it cannot store');
       assert.equal(await page.locator('#profilePrompt').isVisible(), true);
       await page.locator('#profilePromptName').fill('   ');
       await page.locator('#profilePromptSave').click();

@@ -58,7 +58,7 @@ from .integration_center import IntegrationCenter
 from .pricing import CostClass, catalog_payload
 from .customer_views import strip_internal_economics, unpriced_capabilities
 from .creator_accounts import PostgresAccountService
-from .creator_profiles import MemoryProfileRepository, PostgresProfileRepository, ProfileError, ProfileService
+from .creator_profiles import MemoryProfileRepository, PostgresProfileRepository, ProfileError, ProfileNotReady, ProfileService
 from .creator_profiles import validate as validate_profile
 from .subscription_store import PostgresSubscriptionService
 from .db import DatabasePool
@@ -1555,7 +1555,12 @@ def v28_register(req: V26AuthRequest, response: Response) -> dict:
     if new_account and req.display_name is not None:
         # Only a NEW account takes the name from this call: signing in through "register" never renames an account.
         # If this write fails the account exists without a name (the error is not hidden; signing in asks for the name once).
-        _profiles.save(payload['user']['id'], display_name=req.display_name)
+        try:
+            _profiles.save(payload['user']['id'], display_name=req.display_name)
+        except ProfileNotReady as exc:
+            # Migration 054 pending: the account exists and signs in; the name is NOT stored, and the answer says so
+            # (profile_ready false below; the screen asks for the name once the migration is applied).
+            logging.getLogger(__name__).error('sign-up name not stored: %s', exc)
     _set_session_cookie(response, payload['token'])
     if 'subscription' not in payload:
         payload['subscription'] = _v28.subscription(token=payload['token'])
@@ -1718,7 +1723,8 @@ def v28_me(request: Request) -> dict:
 
 @app.get('/api/v28/me/profile')
 def v28_profile_get(request: Request) -> dict:
-    """The signed-in account's own profile. The account comes from the session; the route takes no identifier."""
+    """The signed-in account's own profile. The account comes from the session; the route takes no identifier.
+    Before migration 054 the read raises ProfileNotReady, answered 503 by _profile_not_ready below."""
     try:
         account = _v28.account(_v28_bearer(request))
     except PermissionError as exc:
@@ -1739,6 +1745,14 @@ def v28_profile_put(req: V28ProfileRequest, request: Request) -> dict:
     except ProfileError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {'profile': profile.to_dict()}
+
+@app.exception_handler(ProfileNotReady)
+def _profile_not_ready(request: Request, exc: ProfileNotReady) -> JSONResponse:
+    """Code ahead of its migration (054) on the profile routes: a known, explained state, never a server error (as
+    _conversation_store). GET /api/v28/me and sign-up never reach here: me_fields reports profile_ready false instead."""
+    return JSONResponse({'detail': {'error': 'profile_not_ready', 'missing_migration': exc.migration,
+                                    'message': 'The profile is not installed on this server yet; try again later.'}},
+                        status_code=503)
 
 def _owner_guard(request: Request, what: str):
     """The owner-only gate of the cost reports: the founder account only (pricing.m5_founder_account): any other

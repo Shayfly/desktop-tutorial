@@ -187,6 +187,56 @@ class ProfilesOnPostgres(unittest.TestCase):
             admin.execute(f'DROP DATABASE IF EXISTS {name} WITH (FORCE)')
             admin.close()
 
+    # ---- code ahead of its migration
+    def test_sign_up_and_me_work_before_054_and_the_profile_says_it_is_not_ready(self):
+        """The release order (2026-12-04): Vercel serves the new API as soon as the release merges, while deploy-worker
+        applies 054 only after it has drained the running builds (up to 20 minutes). Before this test that window answered
+        500 on sign-up and on GET /api/v28/me (reproduced on a database migrated to 053). Now sign-in works, the profile is
+        reported as not ready, the profile routes answer 503 naming the migration, and once 054 is applied the same
+        process serves it."""
+        import psycopg
+        from fastapi.testclient import TestClient
+        from omni_prod.migration_runner import apply_migrations
+        from omni_prod.migrations import discover_migrations
+        name = f'p053_{uuid.uuid4().hex[:8]}'
+        self.admin.execute(f'CREATE DATABASE {name}')
+        url = DATABASE_URL.rsplit('/', 1)[0] + '/' + name
+        migrations = discover_migrations(ROOT / 'infra' / 'postgres')
+        ahead = None
+        try:
+            with psycopg.connect(url) as conn:
+                apply_migrations(conn, [m for m in migrations if m.version < 54])
+            with mock.patch.dict(os.environ, {'OMNI_DATABASE_URL': url}):
+                spec = importlib.util.spec_from_file_location('omni_prod._profiles_pg_ahead', ROOT / 'omni_prod' / 'investor_app.py')
+                ahead = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(ahead)
+            c = TestClient(ahead.app, client=('10.4.3.9', 40000))
+            r = c.post('/api/v28/auth/register', json={'email': f'a-{uuid.uuid4().hex[:12]}@example.com', 'password': PASSWORD,
+                                                        'display_name': 'Noa'})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertIs(r.json()['profile_ready'], False)
+            self.assertIsNone(r.json()['display_name'])                 # not stored, and not pretended to be
+            c.cookies.clear()
+            c.headers['Authorization'] = 'Bearer ' + r.json()['token']
+            me = c.get('/api/v28/me')
+            self.assertEqual(me.status_code, 200, me.text)
+            self.assertIs(me.json()['profile_ready'], False)
+            for resp in (c.get('/api/v28/me/profile'),
+                         c.put('/api/v28/me/profile', json={'display_name': 'Noa', 'preferred_lang': None, 'business_name': None})):
+                self.assertEqual(resp.status_code, 503, resp.text)
+                self.assertEqual(resp.json()['detail']['missing_migration'], '054_creator_profiles')
+            # the worker's deploy applies 054; the same API process serves the profile without a restart
+            with psycopg.connect(url) as conn:
+                apply_migrations(conn, migrations)
+            put = c.put('/api/v28/me/profile', json={'display_name': 'Noa', 'preferred_lang': 'he', 'business_name': None})
+            self.assertEqual(put.status_code, 200, put.text)
+            me = c.get('/api/v28/me').json()
+            self.assertEqual((me['profile_ready'], me['display_name'], me['preferred_lang']), (True, 'Noa', 'he'))
+        finally:
+            if ahead is not None:
+                ahead._v28_pool.close()
+            self.admin.execute(f'DROP DATABASE IF EXISTS {name} WITH (FORCE)')
+
 
 if __name__ == '__main__':
     unittest.main()
