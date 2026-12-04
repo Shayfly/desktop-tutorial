@@ -488,7 +488,7 @@
       "mutations": [
         {
           "file": "omni_prod/worker_tasks.py",
-          "old": "    return enabled and components.get('nightly_selftest') is not True",
+          "old": "    return enabled and not nightly",
           "new": "    return enabled  # NEGATIVE CONTROL"
         }
       ],
@@ -506,7 +506,7 @@
       "mutations": [
         {
           "file": "omni_prod/worker_tasks.py",
-          "old": "    return enabled and components.get('nightly_selftest') is not True",
+          "old": "    return enabled and not nightly",
           "new": "    return False  # NEGATIVE CONTROL"
         }
       ],
@@ -587,6 +587,23 @@
       ],
       "expect_failed": [
         "test_the_platform_build_refuses_to_start_without_the_marker"
+      ]
+    },
+    {
+      "id": "R2g",
+      "what": "the worker reads a non-boolean nightly_selftest marker as \"not nightly\" (review of #645, N-a)",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "    nightly = quote_nightly_selftest(components)\n    return enabled and not nightly\n",
+          "new": "    return enabled and components.get('nightly_selftest') is not True\n"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py::S2WorkerFollowsTheQuote::test_a_non_boolean_marker_in_the_quote_raises_on_the_worker_and_is_never_read_as_unbounded"
+      ],
+      "expect_failed": [
+        "test_a_non_boolean_marker_in_the_quote_raises_on_the_worker_and_is_never_read_as_unbounded"
       ]
     }
   ]

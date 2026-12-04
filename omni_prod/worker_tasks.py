@@ -791,9 +791,12 @@ def quote_owner_unlimited(request: dict) -> bool:
     (pricing.nightly_selftest_build). That build keeps its $2 per-build budget, the quoted capability ceiling and the
     worker's own call limit, though the long-running worker's flag is on. Nothing else narrows it."""
     from .pricing import founder_no_build_limit
+    from .stage_routing import quote_nightly_selftest
     enabled = founder_no_build_limit((request or {}).get('user_id'))
     components = ((request or {}).get('economics_quote') or {}).get('components') or {}
-    return enabled and components.get('nightly_selftest') is not True
+    # review of #645, N-a: read as strictly as the stage plan reads it; a non-boolean marker raises, never reads as "not nightly"
+    nightly = quote_nightly_selftest(components)
+    return enabled and not nightly
 
 
 def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
