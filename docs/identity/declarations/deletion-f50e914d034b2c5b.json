@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "8f86474deb3baea6da0e784733d0d34852b67da470a268d0b7e8612f4114aae4",
+ "reason": "Why: #646 added verification_chain_passed to the he and en checkNames tables but not the Arabic one, so tests/ui_languages_browser.cjs failed with 'ar: 1 keys fall back to English'. The Arabic checkNames line is rewritten with the key added at the end; every existing Arabic name is kept as it was.",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It upgrades the system because the Arabic customer screen otherwise shows an English check name, and a new test now stops a language table from missing a check name silently."
+}
