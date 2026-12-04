@@ -367,3 +367,48 @@ Image-to-text ratio: **estimate**. Text-led; images appear inside posts as the p
 8. Only home pages were fetched; post pages, about pages and now pages of the references were not.
 9. The brief asked for references dated 2026-11-21. The fetches ran on 2026-11-22, and that is the date recorded.
 10. No references in Hebrew, Arabic or any non-Latin script. These come in a later phase.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with name and one line | must | Who this is. |
+| 2 | About | must | The story. |
+| 3 | Work or interests | must | What the person does. |
+| 4 | Contact | must | How to reach. |
+| 5 | Links to profiles | premium | Elsewhere. |
+| 6 | Writing or posts | premium | Shows thinking. |
+| 7 | CV | premium | If seeking work. |
+
+### Objects
+
+#### profile
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name. |
+| tagline | text | yes | One line. |
+| photo | image | no | Own photo. |
+| links | list | no | Profiles. |
+
+#### entry
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| title | text | yes | Item. |
+| description | longtext | no | Text. |
+| url | url | no | Link. |
+| date | date | no | When. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | What is your name and one-line description? | profile.tagline | author |
+| 2 | What do you want visitors to see first? | entry.title | author |
+| 3 | Which profiles do you link? | profile.links | author |
+| 4 | How should people contact you? | section:Contact | author |
