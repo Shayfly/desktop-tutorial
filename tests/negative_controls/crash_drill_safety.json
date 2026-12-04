@@ -6,11 +6,11 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the guard does not look for other builds, so the worker is killed under a customer's build",
+   "what": "the guard does not look for other work, so the worker is killed under a customer's build",
    "mutations": [
     {
      "file": "omni_prod/postdeploy_checks.py",
-     "old": "    busy = other_active_builds(b)",
+     "old": "    busy = other_active_work(b)",
      "new": "    busy = []  # NEGATIVE CONTROL"
     }
    ],
@@ -19,7 +19,12 @@
    ],
    "expect_failed": [
     "test_guard_failure_makes_the_stage_exit_nonzero",
-    "test_guard_refuses_when_a_customer_build_runs"
+    "test_guard_refuses_queued_work_too",
+    "test_guard_refuses_what_only_the_drain_gate_sees",
+    "test_guard_refuses_when_a_customer_build_runs",
+    "test_guard_refuses_when_a_customer_modification_runs",
+    "test_rq_queue_length_and_undelivered_intake_outbox_refuse_the_kill",
+    "test_the_recheck_is_the_same_gate_without_a_wait"
    ]
   },
   {
@@ -55,6 +60,312 @@
    ],
    "expect_failed": [
     "test_crash_ready_round_waits_for_a_round_checkpoint"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the hard cap accepts a value above 2.00 dollars",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "not (Decimal('0') < cap <= CRASH_DRILL_MAX_USD)",
+     "new": "not (Decimal('0') < cap)"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_a_cap_above_two_dollars_is_refused",
+    "test_create_stops_before_any_build_when_the_cap_is_wrong",
+    "test_the_hard_cap_is_enforced_in_code[2.01-False]"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an unknown POSTDEPLOY_CRASH_AT is silently replaced by the default instead of stopping the run",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    if value not in CRASH_AT:\n        raise RuntimeError(f'POSTDEPLOY_CRASH_AT={value!r} is not one of {CRASH_AT}')\n",
+     "new": "    if value not in CRASH_AT:\n        return 'spec'  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_crash_at_is_never_replaced_by_a_default",
+    "test_crash_at_rejects_an_unknown_value"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the round clause of resume_verdict is gone: crash_at=round passes without a finished generator call",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "if crash_at == 'round' and 'codegen' not in finished:",
+     "new": "if False and crash_at == 'round' and 'codegen' not in finished:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_crash_at_round_needs_a_finished_generator_call",
+    "test_the_round_clause_only_applies_to_crash_at_round"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the reservation check accepts any estimate, so a reservation above the hard cap passes",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "Decimal(str(estimated)) <= CRASH_DRILL_MAX_USD,",
+     "new": "estimated is not None,  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_the_reservation_above_the_hard_cap_fails_the_check"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the drain gate does not see running customer modifications (active_jobs)",
+   "mutations": [
+    {
+     "file": "omni_prod/active_jobs.py",
+     "old": "out['running_modifications'] = [m[0] for m in mods if m[1] == 'RUNNING']",
+     "new": "out['running_modifications'] = []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py",
+    "tests/test_active_jobs_exclude.py"
+   ],
+   "expect_failed": [
+    "test_everything_else_still_blocks[a customer modification running-kw1]",
+    "test_guard_refuses_when_a_customer_modification_runs"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the guard does not require the drill build's own row to be running before the kill",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    if str(row.get('status')).lower() != 'running':\n        record('crash: the drill build is running', False,",
+     "new": "    if False:  # NEGATIVE CONTROL\n        record('crash: the drill build is running', False,"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_guard_gives_up_after_the_bounded_wait_on_a_fake_clock",
+    "test_guard_refuses_when_the_drill_build_is_not_running_yet",
+    "test_the_recheck_is_the_same_gate_without_a_wait"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the gate ignores queued work: a customer build waiting in the queue does not stop the kill",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    if queued:\n        problems +=",
+     "new": "    if False:  # NEGATIVE CONTROL\n        problems +="
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_guard_refuses_queued_work_too",
+    "test_rq_queue_length_and_undelivered_intake_outbox_refuse_the_kill",
+    "test_the_recheck_is_the_same_gate_without_a_wait"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the gate ignores what it could not read: an unreachable database or Redis counts as quiet",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    problems += [f'unverified:{e}' for e in snap.get('errors') or []]\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_guard_fails_closed_when_the_gate_cannot_be_read"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a gate that raises is swallowed as 'nothing active'",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "        return [f'unverified:gate {type(exc).__name__}']",
+     "new": "        return []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_guard_fails_closed_when_the_gate_cannot_be_read"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the wait does not stop at a finished drill build: it waits the full 120 s for a build that cannot run again",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "status == 'running' or status in CRASH_TERMINAL or row.get",
+     "new": "status == 'running' or row.get"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_a_finished_drill_build_fails_fast_without_the_wait"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the collateral check passes whatever it finds after the kill",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    record('crash: no other work was running when the worker was killed', not hit,",
+     "new": "    record('crash: no other work was running when the worker was killed', True,  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_collateral_failure_makes_the_stage_exit_nonzero",
+    "test_collateral_names_a_customer_build_hit_by_the_kill"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the collateral check does not print the ::error that names the hit build",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "        print(f'::error title=postdeploy crash collateral::",
+     "new": "        print(f'::notice title=postdeploy crash collateral::"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_collateral_names_a_customer_build_hit_by_the_kill"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the recheck waits like the guard (a late look that sleeps is not 'immediately before the kill')",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    _crash_gate(state, 0.0)",
+     "new": "    _crash_gate(state, CRASH_RUNNING_WAIT_S)"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_the_recheck_is_the_same_gate_without_a_wait"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the gate counts the drill's own RQ job as foreign work (the exclusion is lost for the RQ registry)",
+   "mutations": [
+    {
+     "file": "omni_prod/active_jobs.py",
+     "old": "for i in ids if i not in exclude]",
+     "new": "for i in ids]"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py",
+    "tests/test_active_jobs_exclude.py"
+   ],
+   "expect_failed": [
+    "test_collateral_passes_when_only_the_drill_build_was_running_and_ignores_queued_work",
+    "test_everything_else_still_blocks[another RQ job started-kw4]",
+    "test_guard_passes_with_the_drill_running_on_its_own_rq_job_and_worker",
+    "test_the_drill_build_alone_is_quiet_across_db_and_rq"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "undelivered intake outbox rows do not stop the kill",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": ", 'undelivered_intake_outbox')",
+     "new": ")  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_rq_queue_length_and_undelivered_intake_outbox_refuse_the_kill"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "RQ queue lengths do not stop the kill",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "if q.get('queued')]",
+     "new": "if False]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_rq_queue_length_and_undelivered_intake_outbox_refuse_the_kill"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the wait for the drill build ends at once instead of at its bound (a fake clock proves the bound)",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "or row.get('status') is None or time.monotonic() >= deadline:",
+     "new": "or row.get('status') is None or True:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_guard_gives_up_after_the_bounded_wait_on_a_fake_clock",
+    "test_guard_waits_for_the_drill_build_to_start_running",
+    "test_the_wait_reads_the_row_once_per_round"
    ]
   }
  ]
