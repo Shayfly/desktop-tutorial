@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/routed_gateway.py",
+ "deleted_sha256": "b5c175e936cbdf123442b9398b7a20197fac15dd4185baeba85daa8520d6b1c4",
+ "reason": "Follow-up of the review of #655 (S-1, N-1): the replaced lines are main's inline floor expression and fit_to_budget's body, which now call the shared helper floored_output_tokens; fit_to_budget delegates to _fit_to_budget, which also returns the floor when it is the reason the fit was refused, and the router's failure text names it. Route ORDER is main's again. Tests and controls: tests/test_reasoning_floor_followup.py, NC1-NC7.",
+ "pr": "655",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it removes an unintended paid-route change (ordering by the floored allowance) and the reason the customer sees now names the floor that refused the fit"
+}
