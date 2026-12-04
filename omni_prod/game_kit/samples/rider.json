@@ -1,0 +1,134 @@
+{
+ "schema": "148ai.game/3",
+ "kind": "rider",
+ "title": "דוהרים בגבעות",
+ "lang": "he",
+ "texts": {
+  "start": "גז: חץ ימינה. קפיצה: רווח. הטיה באוויר: חץ שמאלה וחץ למטה. קפצו מעל הבורות!",
+  "win": "הגעתם לדגל!",
+  "lose": "נגמרו הניסיונות",
+  "score": "נקודות"
+ },
+ "palette": {
+  "bg": "#3a8fb7",
+  "player": "#7b5cff",
+  "enemy": "#ff7a3d",
+  "item": "#ffd23f",
+  "ground": "#3f9b5a",
+  "text": "#ffffff"
+ },
+ "player": {
+  "lives": 3,
+  "power": 6,
+  "grip": 6,
+  "air_control": 6
+ },
+ "time_limit_s": 90,
+ "sound": true,
+ "seed": 11,
+ "tricks": [
+  {
+   "id": "backflip",
+   "label": "סלטה לאחור",
+   "points": 300
+  },
+  {
+   "id": "frontflip",
+   "label": "סלטה קדימה",
+   "points": 300
+  },
+  {
+   "id": "air_time",
+   "label": "זמן אוויר",
+   "points": 50
+  }
+ ],
+ "items": {
+  "per_jump": 5,
+  "points": 100
+ },
+ "track": [
+  {
+   "piece": "flat",
+   "len": 8
+  },
+  {
+   "piece": "ramp",
+   "len": 7,
+   "h": 3
+  },
+  {
+   "piece": "flat",
+   "len": 14
+  },
+  {
+   "piece": "hill",
+   "len": 10,
+   "h": 2
+  },
+  {
+   "piece": "flat",
+   "len": 6
+  },
+  {
+   "piece": "gap",
+   "len": 4
+  },
+  {
+   "piece": "flat",
+   "len": 10
+  },
+  {
+   "piece": "bumps",
+   "len": 8
+  },
+  {
+   "piece": "flat",
+   "len": 5
+  },
+  {
+   "piece": "ramp",
+   "len": 8,
+   "h": 4
+  },
+  {
+   "piece": "flat",
+   "len": 16
+  },
+  {
+   "piece": "hill",
+   "len": 12,
+   "h": 3
+  },
+  {
+   "piece": "flat",
+   "len": 5
+  },
+  {
+   "piece": "slope",
+   "len": 8,
+   "h": -2
+  },
+  {
+   "piece": "flat",
+   "len": 6
+  },
+  {
+   "piece": "gap",
+   "len": 4
+  },
+  {
+   "piece": "flat",
+   "len": 12
+  },
+  {
+   "piece": "hill",
+   "len": 8,
+   "h": 2
+  },
+  {
+   "piece": "flat",
+   "len": 10
+  }
+ ]
+}
