@@ -19,7 +19,9 @@
    ],
    "expect_failed": [
     "test_a_sample_number_is_a_dummy",
-    "test_an_unbracketed_sample_number_is_missing_too"
+    "test_an_unbracketed_sample_number_is_missing_too",
+    "test_gate_1_asks_for_the_real_values_and_will_not_approve_without_them",
+    "test_the_agent_asks_the_customer_and_gate_1_refuses_without_the_box"
    ]
   },
   {
