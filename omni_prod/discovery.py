@@ -1109,7 +1109,8 @@ def _facts(brief: Brief) -> dict:
     f = brief.assets.get('facts') or {}
     return {'spans': list(f.get('spans') or ()), 'needs': list(f.get('needs') or ()),
             'waived': list(f.get('waived') or ()), 'page': dict(f.get('page') or {}),
-            'page_asked': list(f.get('page_asked') or ()), 'handles': [dict(e) for e in f.get('handles') or ()]}
+            'page_asked': list(f.get('page_asked') or ()), 'handles': [dict(e) for e in f.get('handles') or ()],
+            'handle_seen': list(f.get('handle_seen') or ()), 'handle_question': dict(f.get('handle_question') or {})}
 
 
 def _store_facts(brief: Brief, facts: dict) -> None:
@@ -1157,23 +1158,57 @@ def _labelled_spans(text: str, spans: list[str]) -> list[str]:
     return out
 
 
+def _note_handle_answers(brief: Brief, facts: dict, texts) -> None:
+    """Round 4 and 5 of #647: a handle is the customer's only as the answer to the handle question the gate asked.
+    The question is open while a bracketed sample is pending. The first call that sees it open records the question
+    (facts.handle_question) and marks the request's own message as read before it (facts.handle_seen: sha256 of each message
+    already read); with several messages in that call the first one is the request. After that each message is read ONCE,
+    in order, against the samples still open at that time: a replay (the stored messages again)
+    changes nothing, brief.prompt is never read as an answer, and no message at or before the question is ever read. A message that does not answer is read and
+    leaves the question open (the gate asks again). With no open sample nothing is read: a mention is never a fact."""
+    import hashlib
+    from .fact_canon import handle_answer_line, pending_handle_samples, read_handle_answer
+
+    def now() -> str:
+        return '\n'.join([brief.prompt or ''] + facts['spans'] + [handle_answer_line(e) for e in facts['handles']])
+
+    def sha(t: str) -> str:
+        return hashlib.sha256(' '.join(t.split()).encode('utf-8')).hexdigest()
+
+    msgs = [t for t in (str(x or '') for x in texts) if t.strip()]
+    pending = pending_handle_samples(now())
+    if not msgs or not pending:
+        return
+    seen = facts['handle_seen']
+    if not facts['handle_question']:
+        facts['handle_question'] = {'samples': [n for _, n, _ in pending]}
+        head = msgs[:1] if len(msgs) > 1 else msgs
+        seen += [sha(t) for t in head if sha(t) not in seen]
+        msgs = msgs[len(head):]
+    for t in msgs:
+        h = sha(t)
+        if h in seen:                       # read once; the request message was marked read when the question was recorded
+            continue
+        pending = pending_handle_samples(now())
+        if not pending:
+            break
+        seen.append(h)
+        facts['handles'] += [{**e, 'msg': h} for e in read_handle_answer(t, pending)]
+
+
 def note_customer_texts(brief: Brief, texts) -> bool:
     """Merge what the customer's own messages state into the brief (Michael 2026-11-13): the fact spans (phone,
     e-mail, address, hours) and what the page needs (a call button -> phone, an hours section -> hours), from EVERY
     message given. Idempotent: the same messages never change the brief twice. Returns whether it changed."""
-    from .fact_canon import fact_spans, handle_answer_line, needs_in, pending_handle_samples, read_handle_answer
+    from .fact_canon import fact_spans, needs_in
     facts = _facts(brief)
     before = json.dumps(facts, sort_keys=True, ensure_ascii=False)
+    _note_handle_answers(brief, facts, texts)
     own = needs_in(brief.prompt)                           # read from the request itself: not stored again
     from .page_requirements import capture
     for text in texts:
         clean = ' '.join((text or '').split())
         facts['spans'] += [x for x in _labelled_spans(clean, fact_spans(text or '')) if x not in facts['spans']]
-        # round 4 of #647: a handle counts only as the answer to the handle question that is open (never free text)
-        if (text or '').strip() and (text or '').strip() != (brief.prompt or '').strip():
-            pending = pending_handle_samples('\n'.join([brief.prompt or ''] + facts['spans']
-                                                      + [handle_answer_line(e) for e in facts['handles']]))
-            facts['handles'] += read_handle_answer(text or '', pending)
         facts['needs'] += [k for k in needs_in(text or '') if k not in facts['needs'] and k not in own]
         # warehouse 122: the customer's own words for a required field of the page's category (kosher status, delivery
         # area, projects), from any message; the first words stay (a later message does not replace them)

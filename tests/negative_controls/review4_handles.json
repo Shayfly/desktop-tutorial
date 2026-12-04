@@ -6,38 +6,40 @@
  "controls": [
   {
    "id": "H1",
-   "what": "a removal reply is read as a handle again (round 4 B-1/S-1 branch a)",
+   "what": "a negation or other content next to a handle token no longer asks again (round 5 S-1)",
    "mutations": [
     {
      "file": "omni_prod/fact_canon.py",
-     "old": "    if _NEGATION.search(text):\n        hit =",
-     "new": "    if False:\n        hit ="
+     "old": "    if negated or _leftover_words(text, tokens):",
+     "new": "    if False:"
     }
    ],
    "targets": [
     "tests/test_review4_handles.py"
    ],
    "expect_failed": [
-    "test_read_handle_answer_unit",
-    "test_resolved_as_removed_and_no_fact",
-    "test_the_page_shows_no_handle_and_no_link_for_the_network"
+    "test_a_negation_about_something_else_is_no_removal",
+    "test_a_negation_with_a_handle_token_asks_again",
+    "test_free_text_after_the_question_is_not_a_handle",
+    "test_read_handle_answer_unit"
    ]
   },
   {
    "id": "H2",
-   "what": "several handle-shaped tokens pick one (branch c)",
+   "what": "an unlabelled token with several open samples picks one (round 5 B-3 pairing)",
    "mutations": [
     {
      "file": "omni_prod/fact_canon.py",
-     "old": "    if len(distinct) != 1:\n        return []",
-     "new": "    if not distinct:\n        return []"
+     "old": "            free = list(pending) if len(pending) == 1 else []",
+     "new": "            free = list(pending)[:1]"
     }
    ],
    "targets": [
     "tests/test_review4_handles.py"
    ],
    "expect_failed": [
-    "test_zero_or_several_tokens_ask_again"
+    "test_an_unlabelled_token_with_two_open_samples_asks_again",
+    "test_read_handle_answer_unit"
    ]
   },
   {
@@ -54,26 +56,27 @@
     "tests/test_review4_handles.py"
    ],
    "expect_failed": [
+    "test_a_replay_with_two_samples_changes_nothing",
     "test_one_handle_shaped_token_resolves_it_in_every_reader",
-    "test_zero_or_several_tokens_ask_again"
+    "test_resolved_as_removed_and_no_fact",
+    "test_two_labelled_answers_are_paired_one_to_one"
    ]
   },
   {
    "id": "H4",
-   "what": "a handle mentioned with no open question becomes a fact",
+   "what": "the request message is read as the answer to the question it records (round 5 B-1)",
    "mutations": [
     {
      "file": "omni_prod/discovery.py",
-     "old": "            facts['handles'] += read_handle_answer(text or '', pending)\n",
-     "new": "            facts['handles'] += read_handle_answer(text or '', pending)\n            facts['spans'] += [x for x in re.findall(r'@[\\w.]+', text or '') if x not in facts['spans']]\n"
+     "old": "        seen += [sha(t) for t in head if sha(t) not in seen]",
+     "new": "        seen += []"
     }
    ],
    "targets": [
     "tests/test_review4_handles.py"
    ],
    "expect_failed": [
-    "test_inspiration",
-    "test_zero_or_several_tokens_ask_again"
+    "test_a_request_that_reads_like_an_answer_is_still_the_request"
    ]
   },
   {
@@ -169,8 +172,8 @@
    "mutations": [
     {
      "file": "omni_prod/fact_canon.py",
-     "old": "attr = r'(?:href|on\\w+|data-(?:href|url|link))'",
-     "new": "attr = r'(?:href|data-(?:href|url|link))'"
+     "old": "attr = r'(?:href|src|action|on\\w+|data-(?:href|url|link))'",
+     "new": "attr = r'(?:href|src|action|data-(?:href|url|link))'"
     }
    ],
    "targets": [
@@ -178,6 +181,168 @@
    ],
    "expect_failed": [
     "test_an_onclick_target"
+   ]
+  },
+  {
+   "id": "H11",
+   "what": "a message already read is read again: a replay changes the brief (round 5 B-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        if h in seen:                       # read once",
+     "new": "        if False:                       # read once"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_request_that_reads_like_an_answer_is_still_the_request",
+    "test_a_sample_added_later_is_not_answered_by_an_old_message"
+   ]
+  },
+  {
+   "id": "H12",
+   "what": "a first message with no request before it is read as the answer (round 5 B-1, no record)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        head = msgs[:1] if len(msgs) > 1 else msgs",
+     "new": "        head = msgs[:1] if len(msgs) > 1 else []"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_request_that_reads_like_an_answer_is_still_the_request",
+    "test_no_record_means_nothing_is_read"
+   ]
+  },
+  {
+   "id": "H13",
+   "what": "the network label is ignored: a facebook handle answers an instagram sample (round 5 B-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "        if net:\n            free = [p for p in pending if p[2] == net",
+     "new": "        if False:\n            free = [p for p in pending if p[2] == net"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_facebook_handle_does_not_answer_an_instagram_only_sample",
+    "test_a_label_picks_one_of_two_samples_and_leaves_the_other_open",
+    "test_a_replay_with_two_samples_changes_nothing",
+    "test_read_handle_answer_unit",
+    "test_two_labelled_answers_are_paired_one_to_one"
+   ]
+  },
+  {
+   "id": "H14",
+   "what": "a negation about something else removes the sample (round 5 S-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "        elif hit_nets or bound_all:\n            hit = list(pending)\n        else:\n            return []",
+     "new": "        else:\n            hit = list(pending)"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_negation_about_something_else_is_no_removal"
+   ]
+  },
+  {
+   "id": "H15",
+   "what": "the gate does not show the recorded answers and removals (round 5 item 5)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "for sample, (kind, value, net) in handle_answers(customer_text).items()])",
+     "new": "for sample, (kind, value, net) in {}.items()])"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_given_handle_is_shown",
+    "test_a_removal_is_shown",
+    "test_the_view_reads_the_brief_lines_in_english_too"
+   ]
+  },
+  {
+   "id": "H16",
+   "what": "a percent-encoded link target is not decoded (N-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "unquote(decode_entities(links + ' ' + ld))",
+     "new": "decode_entities(links + ' ' + ld)"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_percent_encoded_at_sign_is_the_handle"
+   ]
+  },
+  {
+   "id": "H17",
+   "what": "src and action are not link targets (N-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "(?:href|src|action|on\\w+|",
+     "new": "(?:href|on\\w+|"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_src_and_action_are_link_targets"
+   ]
+  },
+  {
+   "id": "H18",
+   "what": "only the first host of a network is a link to it (N-1: instagr.am)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    hosts = [h for h, n in _HOST_NETWORK.items() if n == network]",
+     "new": "    hosts = [_NETWORK_HOST.get(network, '')]"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_every_host_of_a_network_counts",
+    "test_the_page_shows_no_handle_and_no_link_for_the_network"
+   ]
+  },
+  {
+   "id": "H19",
+   "what": "a bracket with two handles lists its slot twice (N-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    return list(dict.fromkeys(s for s, _, _ in pending_handle_samples(text)))",
+     "new": "    return [s for s, _, _ in pending_handle_samples(text)]"
+    }
+   ],
+   "targets": [
+    "tests/test_review4_handles.py"
+   ],
+   "expect_failed": [
+    "test_the_same_sample_written_twice_is_listed_once"
    ]
   }
  ]
