@@ -16,26 +16,29 @@ THE SPEND CAP IS CODE, NOT A PROMISE. Every Tavily call goes through SpendGuard.
      read from the global source). If it cannot be read at the start, the run refuses to start;
   2. spent so far = max(this month's entry in the SHARED ledger, the absolute meter reading at the start)
                     + max(the meter's growth since the start, this run's own local count, never lowered);
-     the ledger holds every run of the month on this machine (see below), so the month's total counts every checkout
-     whatever the meter does. The meter is an EXTRA floor: it covers a clone or a runner that has no access to the ledger.
+     the ledger holds every run of the month by this user account on this machine (see below), so the month's total counts
+     every clone and worktree whatever the meter does. The meter is an EXTRA floor: it covers another machine or a CI
+     runner, which have no access to the ledger.
      Its semantics (`key.usage`, its billing period, whether it resets in the middle of a calendar month) are NOT
      verified until the first live run, which must record the reading in the evidence. A reading lower than the one the
      ledger recorded this month is a reset: it is reported and can never lower `spent`;
   3. adds the worst case of the call about to be made;
   4. raises BudgetExceeded when that sum, at the highest list price per credit, passes the cap. The call is not made.
-The cap is therefore hard per UTC calendar month on THIS machine (every worktree shares one ledger); across machines it
-rests on the meter floor, unverified, until the follow-up workflow persists the ledger. A usage
+The cap is therefore hard per UTC calendar month PER USER ACCOUNT ON ONE MACHINE (every clone and worktree shares one
+ledger); another machine, another account or CI rests on the meter floor alone, unverified, until the follow-up workflow
+persists the ledger. A usage
 reading that fails or has an unknown shape raises too: no metering, no spend. A ledger that exists but cannot be read, is
 in the old all-time format (no month to attribute), or has an unknown shape also raises. A run that crosses a UTC month
 boundary stops at the next charge (the month is fixed at the start). The cap cannot be raised above $5 from the command
 line.
 
-THE LEDGER IS PER MACHINE, NOT PER WORKTREE. It lives at <git-common-dir>/148ai/corpus-ledger.json (git rev-parse
---git-common-dir), the one place every worktree and checkout-by-worktree of this repository on the machine shares, with its
-flock beside it: two runs anywhere on the machine cannot overlap (the second refuses to start, exit 4). A separate clone, a
-CI runner or another machine has its own ledger, and only Tavily's meter floor protects the month there. Persisting the ledger
-across machines is NOT built here: the GitHub Actions workflow of the follow-up PR persists it the way PR #625 does (a ledger
-artifact read back through the Actions API, plus a workflow `concurrency:` group). The ledger is written BEFORE every paid call (the reservation) and after its response, and when a
+THE LEDGER IS PER USER ACCOUNT. It lives at ${XDG_STATE_HOME:-~/.local/state}/148ai/corpus-ledger.json, outside any
+repository, so every clone and every worktree of this user on the machine shares it, with its flock beside it: two runs by
+this user cannot overlap (the second refuses to start, exit 4). There is no fallback: if the home directory is unknown or
+the directory cannot be created, read or locked, the run is REFUSED. Another machine, another account or a CI runner has its
+own ledger and only Tavily's meter floor protects the month there. Persisting the ledger across machines is NOT built here:
+the GitHub Actions workflow of the follow-up PR persists it the way PR #625 does (a ledger artifact read back through the
+Actions API, plus a workflow `concurrency:` group). The ledger is written BEFORE every paid call (the reservation) and after its response, and when a
 run ends in any error, from the last successful charge and the local count, never by calling the meter again (a dead meter
 must not lose what was paid), and atomically (temp file, then os.replace). A SIGKILL loses at most the response of one call.
 
@@ -44,6 +47,11 @@ IPv6 is judged by ipaddress itself) must be global, not private, loopback, link-
 by hand, at most 3, each target checked again. Residual risk, named: the connection resolves the name once more (DNS
 rebinding between check and connect); the collector reads public pages only and writes no response body anywhere but the
 judged fields.
+
+A free PREFLIGHT runs before the first paid call: one known public host is resolved through the same check_public_url
+path and one known page is fetched. If either fails the run is REFUSED ("no DNS/egress here"): a container without direct
+DNS spends 0 credits instead of 3. The live collection must run on a machine with direct DNS and HTTPS egress to the open
+web and to api.tavily.com (the main session's machine, not the agent container).
 
 Dry run is the default: no network, no key read; it prints the plan and its worst-case cost. A paid run needs --run.
 Never writes to the database; the main session inserts with scripts/corpus_insert_sql.py after CLAUDE.md section 5.
@@ -55,12 +63,12 @@ import contextlib
 import fcntl
 import hashlib
 import ipaddress
+import http.client
 import json
 import math
 import os
 import re
 import socket
-import subprocess
 import sys
 import time
 import urllib.error
@@ -161,7 +169,7 @@ class SpendGuard:
             return {}
         try:
             months = json.loads(self.ledger_path.read_text(encoding='utf-8'))['months']
-        except (ValueError, KeyError, TypeError) as exc:
+        except (ValueError, KeyError, TypeError, OSError) as exc:
             raise MeteringError(f'{self.ledger_path} is unreadable or has no per-month spend ({exc}); '
                                 'not guessing the earlier spend') from exc
         if not isinstance(months, dict):
@@ -237,23 +245,35 @@ class SpendGuard:
         os.replace(tmp, self.ledger_path)          # atomic: a crash leaves the old whole file or the new whole file
 
 
-def shared_ledger_path(root: Path | None = None) -> Path:
-    """<git-common-dir>/148ai/corpus-ledger.json: one file for every worktree of this repository on this machine."""
-    root = ROOT if root is None else root
-    try:
-        out = subprocess.run(['git', '-C', str(root), 'rev-parse', '--git-common-dir'], capture_output=True, text=True,
-                             timeout=30, check=True).stdout.strip()
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise MeteringError(f'the shared ledger lives in the git common dir and {root} has none ({type(exc).__name__}); '
-                            'not falling back to a per-worktree ledger') from exc
-    common = Path(out)
-    common = common if common.is_absolute() else (Path(root) / common)
-    return common.resolve() / '148ai' / LEDGER_NAME
+def shared_ledger_path(environ=None) -> Path:
+    """${XDG_STATE_HOME:-~/.local/state}/148ai/corpus-ledger.json: one file for every clone and worktree of this user."""
+    environ = os.environ if environ is None else environ
+    xdg = environ.get('XDG_STATE_HOME')
+    if xdg:
+        if not os.path.isabs(xdg):
+            raise MeteringError(f'XDG_STATE_HOME must be an absolute path, got {xdg!r}; not guessing where the ledger is')
+        base = Path(xdg)
+    else:
+        home = environ.get('HOME')
+        if not home or not os.path.isabs(home):
+            raise MeteringError('neither XDG_STATE_HOME nor an absolute HOME is set: the shared ledger has no place; '
+                                'not falling back to a per-clone ledger')
+        base = Path(home) / '.local' / 'state'
+    return base / '148ai' / LEDGER_NAME
 
 
-def default_ledger_path(out_dir: Path) -> Path:
-    """The real collection directory uses the machine-wide ledger; a scratch directory (tests) keeps its own beside it."""
-    return shared_ledger_path() if Path(out_dir) == OUT_DIR else Path(out_dir) / LEDGER_NAME
+def default_ledger_path(out_dir: Path, environ=None) -> Path:
+    """The real collection directory uses the per-user ledger; a scratch directory (tests) keeps its own beside it."""
+    return shared_ledger_path(environ) if Path(out_dir) == OUT_DIR else Path(out_dir) / LEDGER_NAME
+
+
+PREFLIGHT_URL = 'https://example.com/'          # a known public page (IANA); never a business, never judged
+
+
+def default_preflight(fetch) -> None:
+    """Free, before the first paid call: the same public-host check, then one real page fetch. Raises when either fails."""
+    check_public_url(PREFLIGHT_URL)
+    fetch(PREFLIGHT_URL)
 
 
 class LedgerBusy(RuntimeError):
@@ -263,8 +283,12 @@ class LedgerBusy(RuntimeError):
 @contextlib.contextmanager
 def ledger_lock(ledger_path: Path):
     """Exclusive, non-blocking flock on <ledger>.lock for the whole run. A second run in the same checkout refuses."""
-    ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    fh = open(ledger_path.with_name(ledger_path.name + '.lock'), 'a')
+    try:
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(ledger_path.with_name(ledger_path.name + '.lock'), 'a')
+    except OSError as exc:
+        raise MeteringError(f'the ledger directory {ledger_path.parent} cannot be created or opened ({type(exc).__name__}); '
+                            'not running without the shared ledger') from exc
     try:
         try:
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -299,7 +323,7 @@ class Tavily:
                 return json.loads(resp.read().decode('utf-8'))
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f'Tavily {path} answered HTTP {exc.code}') from None     # never echo the key or body
-        except (urllib.error.URLError, ValueError, OSError) as exc:
+        except (urllib.error.URLError, ValueError, OSError, http.client.HTTPException) as exc:
             raise RuntimeError(f'Tavily {path} failed: {type(exc).__name__}') from None
 
     def usage_credits(self) -> int:
@@ -317,16 +341,24 @@ class Tavily:
         data = self._request('POST', path, body)
         usage = data.get('usage') if isinstance(data, dict) else None
         self.guard.settle(worst_case, usage.get('credits') if isinstance(usage, dict) else None)
+        if not isinstance(data, dict):
+            raise MeteringError(f'Tavily {path} answered a {type(data).__name__}, not an object')
         return data
 
     def search(self, query: str) -> list[dict]:
         data = self._paid('/search', {'query': query, 'search_depth': 'basic', 'max_results': 10, 'country': 'israel',
                                      'include_usage': True, 'exclude_domains': list(DENY_DOMAINS)}, SEARCH_CREDITS)
-        return list(data.get('results') or [])
+        results = data.get('results') or []
+        if not isinstance(results, list) or not all(isinstance(r, dict) for r in results):
+            raise MeteringError('Tavily /search results are not a list of objects')
+        return results
 
     def map_urls(self, url: str) -> list[str]:
         data = self._paid('/map', {'url': url, 'limit': MAP_LIMIT, 'max_depth': 2}, MAP_CREDITS)
-        return list(data.get('results') or [])
+        results = data.get('results') or []
+        if not isinstance(results, list) or not all(isinstance(u, str) for u in results):
+            raise MeteringError('Tavily /map results are not a list of strings')
+        return results
 
 
 # ---- acceptance (pure functions over a page) ------------------------------------------------------------------------
@@ -476,7 +508,7 @@ def collect_category(slug: str, tavily, fetch=fetch_home, cities=CITIES, seen: s
     queues = []
     try:
         for city in cities:
-            queues.append((city, [r['url'] for r in tavily.search(f'"{label}" "{city}"') if r.get('url')]))
+            queues.append((city, [r['url'] for r in tavily.search(f'"{label}" "{city}"') if isinstance(r.get('url'), str) and r['url']]))
         maps = 0
         tried = fetched = 0
         while len(result['accepted']) < PER_CATEGORY and maps < MAX_MAPS_PER_CATEGORY and any(q for _, q in queues):
@@ -565,7 +597,7 @@ def plan(slugs=None, out_dir: Path = OUT_DIR) -> dict:
 
 
 def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = OUT_DIR, stdout=sys.stdout,
-        ledger_path: Path | None = None) -> int:
+        ledger_path: Path | None = None, preflight=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--run', action='store_true', help='make paid Tavily calls (default: dry run, no network)')
     ap.add_argument('--category', action='append', help='collect only this slug (repeatable); default all 32')
@@ -583,9 +615,9 @@ def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = 
         return 0
     environ = os.environ if environ is None else environ
     try:
-        ledger_path = ledger_path or default_ledger_path(out_dir)
+        ledger_path = ledger_path or default_ledger_path(out_dir, environ)
         with ledger_lock(ledger_path):
-            return _paid_run(p, args, environ, tavily, fetch, out_dir, stdout, ledger_path)
+            return _paid_run(p, args, environ, tavily, fetch, out_dir, stdout, ledger_path, preflight)
     except LedgerBusy as exc:
         print(f'REFUSED: {exc}', file=stdout)
         return 4
@@ -594,7 +626,13 @@ def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = 
         return 2
 
 
-def _paid_run(p, args, environ, tavily, fetch, out_dir: Path, stdout, ledger_path: Path) -> int:
+def _paid_run(p, args, environ, tavily, fetch, out_dir: Path, stdout, ledger_path: Path, preflight=None) -> int:
+    try:
+        (preflight or default_preflight)(fetch)
+    except Exception as exc:
+        print(f'REFUSED: no DNS/egress here ({type(exc).__name__}: {exc}); run on a machine with direct DNS and HTTPS egress. '
+              'Nothing was spent.', file=stdout)
+        return 2
     try:
         tavily = tavily or Tavily(environ.get('TAVILY_API_KEY', ''))
         guard = SpendGuard(tavily.usage_credits, ledger_path, args.cap_usd)

@@ -3,7 +3,9 @@ The Tavily class is the REAL one, driven through an injected opener (the HTTP se
 import importlib.util
 import io
 import json
+import http.client
 import os
+import signal
 import socket
 import subprocess
 import tempfile
@@ -24,6 +26,27 @@ _spec.loader.exec_module(INSERT)
 
 HE = 'אנחנו מסעדה משפחתית בלב העיר ומגישים אוכל ביתי טרי מדי יום עם חומרי גלם מעולים ושירות חם ואישי לכל אורח ואורח '
 GOOD = f'<html><head><title>פטוש | מסעדה</title></head><body>{HE}טלפון 04-8507061 רחוב הנמל 12 חיפה</body></html>'
+
+
+class Base(unittest.TestCase):
+    """Every test has a wall-clock guard: a mutation that removes a bound must fail fast, not hang the control run."""
+    LIMIT = 40
+
+    def setUp(self):
+        def boom(signum, frame):
+            raise AssertionError(f'test exceeded {self.LIMIT} s (an unbounded loop?)')
+        self._old = signal.signal(signal.SIGALRM, boom)
+        signal.alarm(self.LIMIT)
+
+    def tearDown(self):
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, self._old)
+
+
+def run(*args, **kw):
+    """C.run with a no-op preflight (the real one needs DNS); the preflight's own tests pass theirs."""
+    kw.setdefault('preflight', lambda fetch: None)
+    return C.run(*args, **kw)
 
 
 class FakeHttp:
@@ -68,7 +91,7 @@ def tavily_with(fake, cap=C.CAP_USD, ledger=None):
     return t
 
 
-class TheCap(unittest.TestCase):
+class TheCap(Base):
     def test_the_cap_is_five_dollars_per_month_at_the_list_price(self):
         self.assertEqual(C.CAP_USD, 5.0)
         self.assertEqual(C.MAX_CREDITS, 625)
@@ -144,7 +167,7 @@ def at(year, month, day=15, hour=12):
     return lambda: datetime(year, month, day, hour, tzinfo=timezone.utc)
 
 
-class TheMonthlyBudget(unittest.TestCase):
+class TheMonthlyBudget(Base):
     """The owner, 2026-11-30: "כן עד 5 דולר כל חודש אלא אם כן עברת את התקציב אז תשאל לעוד תקציב"."""
 
     def ledger(self, d, months):
@@ -207,7 +230,7 @@ class TheMonthlyBudget(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             month = C.SpendGuard(lambda: 0).month
             self.ledger(d, {month: 625})
-            code = C.run(['--run', '--category', 'bakeries'], tavily=t, fetch=lambda u: (GOOD, {}, 0.4),
+            code = run(['--run', '--category', 'bakeries'], tavily=t, fetch=lambda u: (GOOD, {}, 0.4),
                          out_dir=Path(d), stdout=out)
         self.assertEqual(code, 3)
         self.assertIn('STOP (budget)', out.getvalue())
@@ -215,29 +238,29 @@ class TheMonthlyBudget(unittest.TestCase):
         self.assertEqual([c for c in fake.calls if c[1] != '/usage'], [], 'no paid call after the budget is used up')
 
 
-class TheRun(unittest.TestCase):
+class TheRun(Base):
     def test_dry_run_touches_no_network_and_reads_no_key(self):
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d:
-            code = C.run([], environ={}, out_dir=Path(d), stdout=out, tavily=None)
+            code = run([], environ={}, out_dir=Path(d), stdout=out, tavily=None)
         self.assertEqual(code, 0)
         self.assertIn('DRY RUN', out.getvalue())
 
     def test_a_paid_run_without_a_key_is_refused(self):
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(C.run(['--run'], environ={}, out_dir=Path(d), stdout=out), 2)
+            self.assertEqual(run(['--run'], environ={}, out_dir=Path(d), stdout=out), 2)
         self.assertIn('REFUSED', out.getvalue())
 
     def test_an_unknown_category_is_loud(self):
-        self.assertEqual(C.run(['--category', 'nope'], stdout=io.StringIO()), 2)
+        self.assertEqual(run(['--category', 'nope'], stdout=io.StringIO()), 2)
 
     def test_a_run_stops_at_the_cap_and_writes_the_ledger(self):
         fake = FakeHttp(results=[{'url': 'https://a.co.il/x'}, {'url': 'https://b.co.il'}, {'url': 'https://c.co.il'}])
         t = C.Tavily('k', opener=opener_of(fake))
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d:
-            code = C.run(['--run', '--cap-usd', '0.08', '--category', 'bakeries', '--category', 'cafes'], tavily=t,
+            code = run(['--run', '--cap-usd', '0.08', '--category', 'bakeries', '--category', 'cafes'], tavily=t,
                          fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
             ledger = json.loads((Path(d) / C.LEDGER_NAME).read_text())
         self.assertEqual(code, 3, out.getvalue())
@@ -288,13 +311,13 @@ def _no_network(req, timeout=0):
     raise AssertionError(f'a connection was opened to {req.full_url}')
 
 
-class TheLedgerSurvivesADeadMeter(unittest.TestCase):
+class TheLedgerSurvivesADeadMeter(Base):
     """Review of #607, blocker: save_ledger() called the meter, so a dead /usage lost the spend already paid for."""
 
     def _run(self, fake, d):
         t = C.Tavily('k', opener=opener_of(fake))
         out = io.StringIO()
-        code = C.run(['--run', '--category', 'bakeries'], tavily=t, fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
+        code = run(['--run', '--category', 'bakeries'], tavily=t, fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
         return code, out.getvalue()
 
     def test_usage_failing_after_paid_calls_still_leaves_their_spend_in_the_ledger(self):
@@ -340,23 +363,23 @@ class TheLedgerSurvivesADeadMeter(unittest.TestCase):
             self.assertEqual(json.loads(led.read_text())['months']['2026-12']['credits'], 3)
 
 
-class TheLedgerLock(unittest.TestCase):
+class TheLedgerLock(Base):
     def test_a_second_run_in_the_same_checkout_refuses_to_start(self):
         fake = FakeHttp(results=[])
         with tempfile.TemporaryDirectory() as d:
             with C.ledger_lock(Path(d) / C.LEDGER_NAME):
                 out = io.StringIO()
-                code = C.run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
+                code = run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
                              out_dir=Path(d), stdout=out)
             self.assertEqual(code, 4)
             self.assertIn('REFUSED', out.getvalue())
             self.assertEqual(fake.calls, [], 'a refused run makes no call, not even /usage')
             out = io.StringIO()                      # released: the next run starts
-            self.assertEqual(C.run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
+            self.assertEqual(run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
                                    fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out), 0, out.getvalue())
 
 
-class TheFetchOnlyReachesPublicPages(unittest.TestCase):
+class TheFetchOnlyReachesPublicPages(Base):
     PUBLIC = {'shop.co.il': ['93.184.216.34']}
 
     def fetch(self, url, table=None, opener=_no_network):
@@ -456,7 +479,7 @@ class _Trickle(io.BytesIO):
         return b'x' * min(n, 1000)
 
 
-class TheFetchHasAWallClockDeadline(unittest.TestCase):
+class TheFetchHasAWallClockDeadline(Base):
     def test_a_slow_trickle_is_cut_by_the_total_deadline_not_by_per_read_timeouts(self):
         ticks = iter(range(0, 10_000))
         with self.assertRaises(TimeoutError):
@@ -469,11 +492,11 @@ class TheFetchHasAWallClockDeadline(unittest.TestCase):
         self.assertEqual(len(html), C.MAX_BODY)
 
 
-class TheRunKeepsWhatItPaidFor(unittest.TestCase):
+class TheRunKeepsWhatItPaidFor(Base):
     def test_a_repeated_category_is_planned_and_collected_once(self):
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d:
-            C.run(['--category', 'bakeries', '--category', 'bakeries', '--category', 'cafes'], out_dir=Path(d), stdout=out)
+            run(['--category', 'bakeries', '--category', 'bakeries', '--category', 'cafes'], out_dir=Path(d), stdout=out)
         plan = json.loads(out.getvalue().split('DRY RUN')[0])
         self.assertEqual(plan['categories_to_collect'], ['bakeries', 'cafes'])
         self.assertEqual(plan['worst_case_credits'], 2 * (3 + 10 * 3))
@@ -482,7 +505,7 @@ class TheRunKeepsWhatItPaidFor(unittest.TestCase):
         fake = FakeHttp(results=[{'url': 'https://a.co.il/x'}, {'url': 'https://b.co.il'}, {'url': 'https://c.co.il'}])
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d:
-            code = C.run(['--run', '--cap-usd', '0.08', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
+            code = run(['--run', '--cap-usd', '0.08', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
                          fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
             names = sorted(f.name for f in Path(d).iterdir())
             kept = [json.loads((Path(d) / n).read_text()) for n in names if '.partial-' in n]
@@ -492,14 +515,14 @@ class TheRunKeepsWhatItPaidFor(unittest.TestCase):
         self.assertEqual(len(kept[0]['accepted']), 2)     # cap 10 credits: search 3 + two maps of 3, the third map is refused
 
 
-class TheCapIsGlobal(unittest.TestCase):
+class TheCapIsGlobal(Base):
     """Review of #607, B1: the $5 per month held only inside one checkout. Tavily's meter is the global source."""
 
     def _run(self, meter, results=()):
         fake = FakeHttp(results=list(results), external=meter)
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d:                          # a fresh checkout: no ledger at all
-            code = C.run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
+            code = run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
                          fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
         return code, out.getvalue(), [c for c in fake.calls if c[0] == 'POST']
 
@@ -531,7 +554,7 @@ class TheCapIsGlobal(unittest.TestCase):
             g.charge(1)
 
 
-class TheLedgerIsOnDiskBeforeEveryPaidCall(unittest.TestCase):
+class TheLedgerIsOnDiskBeforeEveryPaidCall(Base):
     """Review of #607, S3: SIGKILL between categories lost 33 credits. The state a kill would leave is read at each request."""
 
     def test_at_every_paid_request_the_ledger_already_holds_the_worst_case_so_far(self):
@@ -547,7 +570,7 @@ class TheLedgerIsOnDiskBeforeEveryPaidCall(unittest.TestCase):
                     seen_on_disk.append((json.loads(led.read_text())['months'], total[0]))
                 return opener_of(fake)(req, timeout)
             out = io.StringIO()
-            C.run(['--run', '--category', 'bakeries', '--category', 'cafes'], tavily=C.Tavily('k', opener=opener),
+            run(['--run', '--category', 'bakeries', '--category', 'cafes'], tavily=C.Tavily('k', opener=opener),
                   fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
         self.assertGreater(len(seen_on_disk), 8)
         month = C.SpendGuard(lambda: 0).month
@@ -555,14 +578,14 @@ class TheLedgerIsOnDiskBeforeEveryPaidCall(unittest.TestCase):
             self.assertGreaterEqual(months[month]['credits'], reserved)
 
 
-class TheRunStopsLoudlyWhenNothingCanBeFetched(unittest.TestCase):
+class TheRunStopsLoudlyWhenNothingCanBeFetched(Base):
     """Review of #607, S1: with no DNS every page was rejected, the category was written complete and the exit was 0."""
 
     def test_no_dns_stops_the_run_writes_no_complete_category_and_names_the_cause(self):
         fake = FakeHttp(results=[{'url': f'https://real-business-{i}.co.il/'} for i in range(10)])
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d:
-            code = C.run(['--run', '--category', 'cafes', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
+            code = run(['--run', '--category', 'cafes', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
                          fetch=partial(C.fetch_home, opener=_no_network, resolver=resolver_of({})), out_dir=Path(d), stdout=out)
             names = sorted(f.name for f in Path(d).iterdir() if f.suffix == '.json')
             partial_rows = [json.loads(f.read_text()) for f in Path(d).glob('cafes.partial-*.json')]
@@ -576,7 +599,7 @@ class TheRunStopsLoudlyWhenNothingCanBeFetched(unittest.TestCase):
         self.assertNotIn('bakeries', out.getvalue().split('STOP')[1], 'the run stopped at the first category')
 
 
-class TheSameSiteIsOnceAcrossRuns(unittest.TestCase):
+class TheSameSiteIsOnceAcrossRuns(Base):
     """Review of #607, S2: dedupe was by scheme://netloc and only inside one run."""
     VARIANTS = ['https://www.x.co.il/', 'https://x.co.il/', 'http://x.co.il/', 'https://X.co.il:443/']
 
@@ -592,7 +615,7 @@ class TheSameSiteIsOnceAcrossRuns(unittest.TestCase):
             (Path(d) / 'bakeries.json').write_text(json.dumps(old))
             self.assertEqual(C.collected_hosts(Path(d)), {'x.co.il'})
             out = io.StringIO()
-            C.run(['--run', '--category', 'cafes'], tavily=C.Tavily('k', opener=opener_of(fake)),
+            run(['--run', '--category', 'cafes'], tavily=C.Tavily('k', opener=opener_of(fake)),
                   fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
             self.assertEqual(json.loads((Path(d) / 'cafes.json').read_text())['accepted'], [])
             (Path(d) / 'bakeries.json').unlink()
@@ -603,12 +626,12 @@ class TheSameSiteIsOnceAcrossRuns(unittest.TestCase):
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / 'bakeries.json').write_text('[1]')
-            code = C.run(['--run', '--category', 'cafes'], tavily=C.Tavily('k', opener=opener_of(FakeHttp())), out_dir=Path(d), stdout=out)
+            code = run(['--run', '--category', 'cafes'], tavily=C.Tavily('k', opener=opener_of(FakeHttp())), out_dir=Path(d), stdout=out)
         self.assertEqual(code, 2)
         self.assertIn('REFUSED', out.getvalue())
 
 
-class TheSettleShapeIsChecked(unittest.TestCase):
+class TheSettleShapeIsChecked(Base):
     def test_a_non_numeric_usage_credits_in_a_response_stops_cleanly_and_keeps_the_reservation(self):
         class Bad(FakeHttp):
             def __call__(self, req, timeout=0):
@@ -618,75 +641,188 @@ class TheSettleShapeIsChecked(unittest.TestCase):
                 return super().__call__(req, timeout)
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d:
-            code = C.run(['--run', '--category', 'cafes'], tavily=C.Tavily('k', opener=opener_of(Bad())), out_dir=Path(d), stdout=out)
+            code = run(['--run', '--category', 'cafes'], tavily=C.Tavily('k', opener=opener_of(Bad())), out_dir=Path(d), stdout=out)
             ledger = json.loads((Path(d) / C.LEDGER_NAME).read_text())['months']
         self.assertEqual(code, 1, out.getvalue())
         self.assertIn('unknown shape', out.getvalue())
         self.assertEqual(list(ledger.values())[0]['credits'], 1)
 
 
-def _git(cwd, *args):
-    subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args], cwd=cwd, check=True, capture_output=True)
+def _clone_dirs(d):
+    """Two separate clones (not worktrees) of one repository, plus a user home they share."""
+    src = Path(d) / 'src'
+    src.mkdir()
+    subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', 'init', '-q', str(src)], check=True, capture_output=True)
+    subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-C', str(src), 'commit', '-q', '--allow-empty', '-m', 'x'],
+                   check=True, capture_output=True)
+    for n in ('cloneA', 'cloneB'):
+        subprocess.run(['git', 'clone', '-q', str(src), str(Path(d) / n)], check=True, capture_output=True)
+    home = Path(d) / 'home'
+    home.mkdir()
+    return Path(d) / 'cloneA', Path(d) / 'cloneB', {'HOME': str(home)}
 
 
-class TheMonthIsHardAcrossWorktrees(unittest.TestCase):
-    """Review of #607, round 3, B1: the cap held per ledger but not per calendar month across checkouts when the meter's
-    billing period reset in the middle of the month. The ledger now lives where every worktree shares it."""
+class TheLedgerIsPerUser(Base):
+    """Review of #607, round 4, S1: the ledger was per git common dir, so two clones had two ledgers and two locks."""
 
-    def _two_worktrees(self, d):
-        a = Path(d) / 'a'
-        a.mkdir()
-        _git(a, 'init', '-q')
-        _git(a, 'commit', '-q', '--allow-empty', '-m', 'x')
-        _git(a, 'worktree', 'add', '-q', str(Path(d) / 'b'))
-        return a, Path(d) / 'b'
+    def _path_in(self, clone, environ):
+        with mock.patch.object(C, 'ROOT', clone), mock.patch.object(C, 'OUT_DIR', clone / 'corpus' / 'collected'):
+            return C.default_ledger_path(C.OUT_DIR, environ)
 
-    def _enter(self, root):
-        stack = [mock.patch.object(C, 'ROOT', root), mock.patch.object(C, 'OUT_DIR', root / 'corpus' / 'collected')]
-        for m in stack:
-            m.start()
-            self.addCleanup(m.stop)
-
-    def test_two_worktrees_share_one_ledger_and_the_month_total_stays_under_the_cap_after_a_meter_reset(self):
+    def test_two_separate_clones_see_one_ledger_and_one_lock_and_400_plus_625_becomes_400_plus_225(self):
         with tempfile.TemporaryDirectory() as d:
-            a, b = self._two_worktrees(d)
-            self.assertEqual(C.shared_ledger_path(a), C.shared_ledger_path(b))
+            a, b, env = _clone_dirs(d)
+            pa, pb = self._path_in(a, env), self._path_in(b, env)
+            self.assertEqual(pa, pb)
+            self.assertEqual(pa, Path(env['HOME']) / '.local' / 'state' / '148ai' / C.LEDGER_NAME)
+            with C.ledger_lock(pa):
+                with self.assertRaises(C.LedgerBusy):
+                    with C.ledger_lock(pb):
+                        pass
             now = at(2026, 12, 20)
+            ga = C.SpendGuard(lambda: 0, pa, now=now)              # a meter that lags at 0 for the whole run
+            for _ in range(400):
+                ga.charge(1)
+                ga.settle(1, 1)
+            gb = C.SpendGuard(lambda: 0, pb, now=now)
+            allowed = 0
+            with self.assertRaises(C.BudgetExceeded):
+                for _ in range(700):                                 # bounded: a broken cap must fail, not hang
+                    gb.charge(1)
+                    gb.settle(1, 1)
+                    allowed += 1
+            self.assertEqual(allowed, 225)
+
+    def test_a_meter_reset_mid_month_never_lowers_spent_with_the_per_user_ledger(self):
+        with tempfile.TemporaryDirectory() as d:
+            _a, _b, env = _clone_dirs(d)
+            path = C.shared_ledger_path(env)
             meter = {'v': 0}
-            with mock.patch.object(C, 'ROOT', a), mock.patch.object(C, 'OUT_DIR', a / 'corpus' / 'collected'):
-                path_a = C.default_ledger_path(C.OUT_DIR)
-            with mock.patch.object(C, 'ROOT', b), mock.patch.object(C, 'OUT_DIR', b / 'corpus' / 'collected'):
-                path_b = C.default_ledger_path(C.OUT_DIR)
-            self.assertEqual(path_a, path_b)
-            ga = C.SpendGuard(lambda: meter['v'], path_a, now=now)         # worktree A spends 600 credits
+            ga = C.SpendGuard(lambda: meter['v'], path, now=at(2026, 12, 20))
             for _ in range(600):
                 ga.charge(1)
                 meter['v'] += 1
                 ga.settle(1, 1)
-            meter['v'] = 0                                                   # the key's billing period resets
-            gb = C.SpendGuard(lambda: meter['v'], path_b, now=now)         # worktree B, empty worktree, same machine
+            meter['v'] = 0                                           # the key's billing period resets
+            gb = C.SpendGuard(lambda: meter['v'], path, now=at(2026, 12, 20))
             self.assertTrue(any('reset' in n for n in gb.notes), gb.notes)
-            self.assertEqual(gb.recorded(), 600, 'a reset meter never lowers spent')
-            allowed = 0
-            with self.assertRaises(C.BudgetExceeded):
-                for _ in range(100):                                         # bounded: a broken cap must fail, not hang
-                    gb.charge(1)
-                    meter['v'] += 1
-                    gb.settle(1, 1)
-                    allowed += 1
-            self.assertEqual(600 + allowed, C.MAX_CREDITS)
+            self.assertEqual(gb.recorded(), 600)
 
-    def test_outside_a_git_repository_there_is_no_fallback_ledger(self):
+    def test_no_home_and_no_state_dir_refuses_and_a_relative_state_dir_too(self):
+        for env in ({}, {'HOME': ''}, {'HOME': 'relative'}, {'XDG_STATE_HOME': 'relative'}):
+            with self.assertRaises(C.MeteringError, msg=str(env)):
+                C.shared_ledger_path(env)
+        self.assertEqual(C.shared_ledger_path({'XDG_STATE_HOME': '/x/state', 'HOME': '/h'}), Path('/x/state/148ai') / C.LEDGER_NAME)
+
+    def test_the_real_collection_directory_uses_the_user_ledger_and_a_scratch_one_its_own(self):
+        env = {'HOME': '/h'}
+        self.assertEqual(C.default_ledger_path(C.OUT_DIR, env), C.shared_ledger_path(env))
+        self.assertEqual(C.default_ledger_path(Path('/x/y'), env), Path('/x/y') / C.LEDGER_NAME)
+
+    def test_an_unusable_ledger_place_is_a_clean_refusal_not_a_traceback(self):
         with tempfile.TemporaryDirectory() as d:
-            with self.assertRaises(C.MeteringError):
-                C.shared_ledger_path(Path(d))
+            blocker = Path(d) / 'file'
+            blocker.write_text('x')
+            for led in (blocker / 'sub' / C.LEDGER_NAME, Path(d)):               # parent is a file; the path is a directory
+                out = io.StringIO()
+                code = run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(FakeHttp())),
+                           out_dir=Path(d) / 'out', stdout=out, ledger_path=led)
+                self.assertEqual(code, 2, out.getvalue())
+                self.assertIn('REFUSED', out.getvalue())
 
-    def test_the_default_collection_directory_uses_the_shared_ledger_and_a_scratch_one_its_own(self):
-        self.assertEqual(C.default_ledger_path(C.OUT_DIR), C.shared_ledger_path())
-        self.assertEqual(C.default_ledger_path(Path('/x/y')), Path('/x/y') / C.LEDGER_NAME)
+
+class ThePreflight(Base):
+    """Review of #607, round 4, S2: with no DNS the run spent 3 credits before it noticed. The preflight is free."""
+
+    def test_no_dns_refuses_before_any_call_to_tavily_not_even_the_meter(self):
+        fake = FakeHttp(results=[{'url': 'https://a.co.il/'}])
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d:
+            code = C.run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)), out_dir=Path(d),
+                         stdout=out, fetch=partial(C.fetch_home, opener=_no_network, resolver=resolver_of({})),
+                         preflight=lambda fetch: C.check_public_url(C.PREFLIGHT_URL, resolver_of({})) or fetch(C.PREFLIGHT_URL))
+        self.assertEqual(code, 2, out.getvalue())
+        self.assertIn('no DNS/egress here', out.getvalue())
+        self.assertEqual(fake.calls, [])
+
+    def test_the_default_preflight_resolves_a_known_host_then_fetches_one_page(self):
+        seen = []
+        with mock.patch.object(C, 'check_public_url', side_effect=lambda u, r=None: seen.append(('check', u))):
+            C.default_preflight(lambda u: seen.append(('fetch', u)))
+        self.assertEqual(seen, [('check', C.PREFLIGHT_URL), ('fetch', C.PREFLIGHT_URL)])
+
+    def test_a_failing_page_fetch_refuses_too(self):
+        out = io.StringIO()
+        fake = FakeHttp()
+        with tempfile.TemporaryDirectory() as d:
+            def fetch(u):
+                raise OSError('egress closed')
+            code = C.run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)), out_dir=Path(d),
+                         stdout=out, fetch=fetch, preflight=lambda f: f(C.PREFLIGHT_URL))
+        self.assertEqual(code, 2)
+        self.assertEqual(fake.calls, [])
 
 
-class TheSettleRules(unittest.TestCase):
+class TheTavilyReplyIsChecked(Base):
+    """Review of #607, round 4, S3 and N4."""
+
+    def test_a_reply_cut_off_mid_body_stops_with_a_partial_and_a_stop_line(self):
+        fake = FakeHttp(results=[{'url': 'https://a.co.il/x'}, {'url': 'https://b.co.il/x'}])
+        maps = []
+
+        def opener(req, timeout=0):
+            if req.full_url.endswith('/map'):
+                maps.append(1)
+                if len(maps) == 2:                      # the second /map is billed and its body is cut off
+                    fake.calls.append(('POST', '/map'))
+                    return _CutResp()
+            return opener_of(fake)(req, timeout)
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d:
+            code = run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener),
+                       fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
+            kept = [json.loads(f.read_text()) for f in Path(d).glob('bakeries.partial-*.json')]
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn('STOP (error)', out.getvalue())
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(len(kept[0]['accepted']), 1, 'what was already paid for survives')
+
+    def test_replies_of_the_wrong_type_are_a_clean_stop(self):
+        for body in ({'results': 'oops'}, {'results': [1, 2]}, [1, 2], {'results': [{'url': 'x'}, 'y']}):
+            fake = FakeHttp()
+            fake_call = fake.__call__
+
+            def opener(req, timeout=0, body=body, fake=fake):
+                if req.full_url.endswith('/search'):
+                    fake.calls.append(('POST', '/search'))
+                    return _Resp(json.dumps(body).encode())
+                return opener_of(fake)(req, timeout)
+            out = io.StringIO()
+            with tempfile.TemporaryDirectory() as d:
+                code = run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener), out_dir=Path(d), stdout=out)
+            self.assertEqual(code, 1, (body, out.getvalue()))
+            self.assertIn('STOP (error)', out.getvalue())
+
+    def test_a_map_reply_that_is_not_a_list_of_strings_is_a_clean_stop(self):
+        class Bad(FakeHttp):
+            def __call__(self, req, timeout=0):
+                if req.full_url.endswith('/map'):
+                    self.calls.append(('POST', '/map'))
+                    return io.BytesIO(json.dumps({'results': [{'u': 1}]}).encode())
+                return super().__call__(req, timeout)
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d:
+            code = run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(Bad(results=[{'url': 'https://a.co.il/x'}]))),
+                       fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
+        self.assertEqual(code, 1, out.getvalue())
+
+
+class _CutResp(_Resp):
+    def read(self, *a):
+        raise http.client.IncompleteRead(b'{"res', 100)
+
+
+class TheSettleRules(Base):
     """Surviving mutations of the review of round 3 (M3, M4, M6, M14)."""
 
     def test_the_ledger_is_saved_after_the_reply_with_what_the_reply_says(self):
@@ -719,7 +855,7 @@ class TheSettleRules(unittest.TestCase):
         self.assertEqual(g.recorded(), 5)
 
 
-class TheCategoryIsNotCompleteWhenMostPagesWereNotFetched(unittest.TestCase):
+class TheCategoryIsNotCompleteWhenMostPagesWereNotFetched(Base):
     """Review of #607, round 3, S1: one page of ten fetched and nine lost to DNS was written as a complete category."""
 
     def _collect(self, ok_hosts):
@@ -742,7 +878,7 @@ class TheCategoryIsNotCompleteWhenMostPagesWereNotFetched(unittest.TestCase):
         self.assertEqual(len(r['accepted']), 5)
 
 
-class TheSiteIsOneSpelling(unittest.TestCase):
+class TheSiteIsOneSpelling(Base):
     def test_trailing_dot_idn_and_the_m_and_www_prefixes_are_one_host(self):
         for a, b in (('https://example.co.il/', 'https://example.co.il./'),
                      ('https://xn--4dbrk0ce.co.il/', 'https://ישראל.co.il/'),
@@ -781,7 +917,62 @@ class TheSiteIsOneSpelling(unittest.TestCase):
                          clock=lambda: next(ticks))
 
 
-class TheAcceptance(unittest.TestCase):
+class TheSurvivingMutationsOfRound4(Base):
+    def test_a_site_reached_by_a_redirect_is_taken_for_the_later_candidates(self):
+        results = [{'url': 'https://short.co.il/'}, {'url': 'https://target.co.il/menu'}]
+        fake = FakeHttp(results=results)
+        finals = {'short.co.il': 'https://target.co.il/', 'target.co.il': 'https://target.co.il/menu'}
+        r = C.collect_category('cafes', tavily_with(fake), fetch=lambda u: (GOOD, {}, 0.4, finals[C.host_of(u)]))
+        self.assertEqual([a['url'] for a in r['accepted']], ['https://target.co.il'])
+
+    def test_the_map_and_the_accepted_row_use_the_final_site(self):
+        fake = FakeHttp(results=[{'url': 'https://old.co.il/'}])
+        r = C.collect_category('cafes', tavily_with(fake), fetch=lambda u: (GOOD, {}, 0.4, 'https://new.co.il/he'))
+        self.assertEqual([a['url'] for a in r['accepted']], ['https://new.co.il'])
+
+    def test_shared_address_space_and_other_non_global_ranges_are_refused(self):
+        for ip in ('100.64.0.1', '192.0.0.170', '198.18.0.1', '240.0.0.1'):
+            with self.assertRaises(C.UnsafeUrl, msg=ip):
+                C.check_public_url('http://h.co.il/', resolver_of({'h.co.il': [ip]}))
+
+    def test_every_redirect_status_is_followed_by_hand(self):
+        table = {'shop.co.il': ['93.184.216.34']}
+        for code in (301, 302, 303, 307, 308):
+            def opener(req, timeout=0, code=code):
+                if req.full_url == 'https://shop.co.il/':
+                    raise urllib.error.HTTPError(req.full_url, code, 'R', {'Location': '/next'}, None)
+                return _Page(GOOD.encode())
+            out = C.fetch_home('https://shop.co.il/', opener=opener, resolver=resolver_of(table))
+            self.assertEqual(out[3], 'https://shop.co.il/next', code)
+
+    def test_a_bad_meter_last_in_the_ledger_fails_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = Path(d) / C.LEDGER_NAME
+            for bad in (-1, True, 'x', 1.5):
+                led.write_text(json.dumps({'months': {'2026-12': {'credits': 3, 'meter_last': bad}}}))
+                with self.assertRaises(C.MeteringError, msg=repr(bad)):
+                    C.SpendGuard(lambda: 0, led, now=at(2026, 12))
+
+    def test_the_half_way_boundary_of_fetched_pages(self):
+        def collect(ok):
+            fake = FakeHttp(results=[{'url': f'https://site{i}.co.il/'} for i in range(10)])
+
+            def fetch(url):
+                if C.host_of(url) in {f'site{i}.co.il' for i in range(ok)}:
+                    return '<p>english only page</p>', {}, 0.4          # fetched, judged and rejected: no accepted site
+                raise OSError('dns')
+            return C.collect_category('cafes', tavily_with(fake), fetch=fetch)
+        r = collect(5)                                                 # 5 of 10 fetched: exactly half is still a judgement
+        self.assertEqual(len(r['rejected']), 10)
+        with self.assertRaises(C.NothingFetched):
+            collect(4)
+
+    def test_localhost_is_never_a_candidate(self):
+        for u in ('http://localhost/', 'https://localhost:8080/x'):
+            self.assertTrue(C.is_denied(u), u)
+
+
+class TheAcceptance(Base):
     PAGES = [f'https://x.co.il/p{i}' for i in range(4)]
 
     def judge(self, html=GOOD, headers=None, seconds=0.5, pages=PAGES, url='https://x.co.il'):
