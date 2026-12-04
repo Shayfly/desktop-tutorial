@@ -1,3 +1,10 @@
+# 2026-12-04 — PR #660, third review of the hero background video (Claude Code; branch `claude/site-bg-video`, merged with main `9104e21c`)
+
+- **Finding:** Chromium played files the gate accepted as 5 s at 640x360 as 1920x1080 and 30 s (reviewer's crafted files).
+- **Fixed, each with a fixture, a test and a control (`hero_video_137.json`, now 40 controls):** B1 a track is video by its sample entry, not by its `hdlr` (skipped only when the handler is not `vide` AND its entry is a known audio, text or metadata kind); B2 a sample description must hold exactly one entry; S1 `avc3` dropped, and every sample's NAL units are read (stsz, stsc, stco/co64; bounded by 200,000 samples and by the file) for SPS units, held to the limit and to the avcC SPS; S2 the size as coded before cropping is held to the 720p limit; N1 `elst` segment durations (empty edits included) are part of the length; two boxes of one kind in one place (two `moov`, two `stts`) are refused; N2 the page hides the button when the video or its source reports an error (Chromium test); N3 stale docstrings and WAREHOUSE item 137 follow the code.
+- **Not done:** the S-D ledger kind (see the entry above). Not measured: the cost of the sample walk on a 2 MB file with 200,000 samples.
+- **Rule 8:** see the PR body of #660.
+
 # 2026-12-04 — PR #660, second review of the hero background video (Claude Code; branch `claude/site-bg-video`, merged with main `4cfd3004`)
 
 - **Order:** inbox/011 order 3 (warehouse 137, background video on sites); second review of head `23a7216a`.
