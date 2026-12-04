@@ -3,9 +3,9 @@
  "path": "tests/negative_controls/domain_registry_127.json",
  "deleted_sha256": "da3f8436f0be5feef4eae5f292a11f9a2f5265e8de830cdd2d9fb40047e330e8",
  "reason": "control NC3 mutates the heading check; that line is now 'if heads not in (HEADINGS, HEADINGS + (PROFILE_HEADING,)):', so its old anchor and new text are re-pointed at it; the mutation is the same (the check never raises) and still kills test_a_missing_heading and test_headings_out_of_order (21/21 PASS)",
- "pr": "claude/domain-profiles (PR number on the pull request)",
+ "pr": "668",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-04",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it gives the platform the data of what an excellent site in each sector contains (sections, objects, informed questions), the base for intake suggestions and a sector-aware renderer, and the generator fails loudly on a malformed profile."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the heading check gained the optional section 12, so the control's old anchor no longer existed; re-pointing it keeps the check on headings proven by a mutation that still kills test_a_missing_heading and test_headings_out_of_order, where an unanchored control would stop applying and leave the check unproven."
 }
