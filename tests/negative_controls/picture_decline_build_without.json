@@ -1,0 +1,27 @@
+{
+ "pr": "build-failures-2026-12-picture-decline",
+ "sha256": [
+  "tests/test_picture_decline_build_without.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "Drop the 'did not upload a picture' / 'build without' declines: the reply is recorded as the picture subject again.",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "r\"לא\\s+העל(?:יתי|ינו)\\s+(?:תמונ\\S*|דבר)|(?:תבנ[וה]|בנו|תמשיכ[וי]|תעשו|תעשה)\\s+בלי|\"",
+     "new": "r\"\""
+    }
+   ],
+   "targets": [
+    "tests/test_picture_decline_build_without.py"
+   ],
+   "expect_failed": [
+    "test_the_production_reply_declines_the_subject_question",
+    "test_and_the_items_question",
+    "test_other_phrasings_of_build_without"
+   ]
+  }
+ ]
+}

@@ -161,6 +161,9 @@ def _approved_lines(full_prompt: str) -> list[str]:
 _DECLINE = re.compile(
     r"(?<![\wא-ת])(?:לא\s+(?:יודע|יודעת|יודעים|בטוח|בטוחה|משנה|צריך|חשוב)|אין\s+לי\s+(?:מושג|רעיון)|אין\s+מושג|"
     r"תחליטו|תחליט|תבחרו|תבחר|דלגו|תדלגו|דלג|מה\s+ש(?:נראה|תרצו|בא|מתאים)|בלי\s+תמונ\S*|"
+    # production 2026-12-01 (bld_0637acc5, bld_40a6bd0c): "לא העלתי תמונה , תבנה בלי" was recorded as the picture's subject
+    # and a picture of a valley was generated for a customer who had said to build without one
+    r"לא\s+העל(?:יתי|ינו)\s+(?:תמונ\S*|דבר)|(?:תבנ[וה]|בנו|תמשיכ[וי]|תעשו|תעשה)\s+בלי|"
     r"תעשו\s+מה)(?![\wא-ת])"
     r"|\b(?:no\s+idea|not\s+sure|i\s+don'?t\s+know|don'?t\s+know|dunno|idk|skip(?:\s+it)?|whatever|you\s+decide|"
     r"up\s+to\s+you|your\s+call|you\s+choose|no\s+pictures?)\b"
