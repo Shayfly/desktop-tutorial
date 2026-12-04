@@ -34,17 +34,26 @@ const scriptMutations = {
   // "later" is forgotten, so the prompt comes back on every visit
   later_forgotten: ["try { localStorage.setItem(PROFILE_ASKED(S.me.id), '1'); } catch { /* asked again next time: harmless */ }", ''],
   // the client counts UTF-16 units, so 80 emoji (160 units) are refused although the server accepts 80 characters
-  name_counted_in_units: ["if (name && [...name].length <= 80)", 'if (name && name.length <= 80)'],
+  name_counted_in_units: ["if (name && [...name].length <= 80 &&", 'if (name && name.length <= 80 &&'],
   // the settings form and the prompt count UTF-16 units for the name (saveProfile), so 80 emoji are refused
-  save_name_units: ["if (!name || [...name].length > 80) { msg.textContent", 'if (!name || name.length > 80) { msg.textContent'],
+  save_name_units: ["if (!name || [...name].length > 80 ||", 'if (!name || name.length > 80 ||'],
   // ... and for the business name
   save_business_units: ["if (business !== null && [...business].length > 120)", 'if (business !== null && business.length > 120)'],
   // a decomposed name (NFD) is not normalised, so 80 letters typed as base + accent count 160, where the server counts 80
   name_not_normalised: ["String(v || '').normalize('NFC').split(", "String(v || '').split("],
+  // the sign-up accepts a name whose first word draws nothing ("ㅤ Shai"), so the greeting would show an empty word
+  client_word_rule_gone: ["if (name && [...name].length <= 80 && everyWordDraws(name)) return name;", "if (name && [...name].length <= 80) return name;"],
+  // the settings form accepts it too
+  save_word_rule_gone: ["|| !everyWordDraws(name)) { msg", ") { msg"],
   // the name is put into the page as markup
   name_as_html: ["$('profileName').value = S.me.display_name || '';", "$('profileName').value = S.me.display_name || ''; document.body.insertAdjacentHTML('beforeend', `<i id=\"nameEcho\">${S.me.display_name || ''}</i>`);"],
 };
-if (process.env.PROFILE_LIST_MUTATIONS) { console.log(Object.keys(scriptMutations).join('\n')); process.exit(0); }
+// mutations of the page (index.html), applied to the document the same way
+const htmlMutations = {
+  // the inputs count UTF-16 units again: typing 80 emoji keeps 40, 80 decomposed letters keep 40
+  maxlength_back: ['id="profileName" type="text" autocomplete="given-name"', 'id="profileName" type="text" autocomplete="given-name" maxlength="80"'],
+};
+if (process.env.PROFILE_LIST_MUTATIONS) { console.log([...Object.keys(scriptMutations), ...Object.keys(htmlMutations)].join('\n')); process.exit(0); }
 const browserOptions = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox', '--disable-gpu'] } : {};
 const PASSWORD = 'profile-test-only-pass';
 const stamp = Date.now();
@@ -57,7 +66,16 @@ async function newPage(browser, width = 1440) {
   page.errors = [];
   page.on('pageerror', e => page.errors.push(String(e)));
   const mutation = process.env.PROFILE_MUTATION;
-  if (mutation) {
+  if (mutation && htmlMutations[mutation]) {
+    const [from, to] = htmlMutations[mutation];
+    await page.route('**/', async route => {
+      if (route.request().resourceType() !== 'document') return route.continue();
+      const response = await route.fetch();
+      const html = await response.text();
+      assert.ok(html.includes(from), 'mutation anchor missing');
+      await route.fulfill({ response, body: html.replace(from, to) });
+    });
+  } else if (mutation) {
     assert.ok(scriptMutations[mutation], 'unknown mutation');
     const [from, to] = scriptMutations[mutation];
     await page.route('**/assets/app.js*', async route => {
@@ -90,7 +108,7 @@ async function nameless(browser) {
 function runMutations() {
   const { spawnSync } = require('node:child_process');
   let missed = 0;
-  for (const name of Object.keys(scriptMutations)) {
+  for (const name of [...Object.keys(scriptMutations), ...Object.keys(htmlMutations)]) {
     const r = spawnSync(process.execPath, [__filename], { env: { ...process.env, PROFILE_MUTATION: name }, encoding: 'utf8', timeout: 120000 });
     const out = `${r.stdout || ''}${r.stderr || ''}`;
     if (r.status === 0) { console.error(`${name} was NOT caught`); missed = 1; }
@@ -137,10 +155,12 @@ function runMutations() {
       await page.goto('/');
       const answers = await page.evaluate(() => {
         const ask = value => { $('firstName').value = value; return registerName(); };
-        return { eighty: ask('\u{1F600}'.repeat(80)), eightyOne: ask('\u{1F600}'.repeat(81)) };
+        return { eighty: ask('\u{1F600}'.repeat(80)), eightyOne: ask('\u{1F600}'.repeat(81)), invisibleFirst: ask('\u3164 Shai'), invisibleMiddle: ask('Shai \u3164 Levi') };
       });
       assert.equal(answers.eighty, '\u{1F600}'.repeat(80), '80 characters made of 160 UTF-16 units are accepted, as the server accepts them');
       assert.equal(answers.eightyOne, '', '81 characters are refused');
+      assert.equal(answers.invisibleFirst, '', 'a first word that draws nothing is refused at sign-up (the greeting shows the first word alone)');
+      assert.equal(answers.invisibleMiddle, '', 'a middle word that draws nothing is refused too');
       const nfd = await page.evaluate(() => { $('firstName').value = 'e\u0301'.repeat(80); return registerName(); });
       assert.equal(nfd, '\u00e9'.repeat(80), '80 letters typed decomposed (NFD) are 80 characters, as the server counts them after NFC');
       await page.context().close();
@@ -243,6 +263,35 @@ function runMutations() {
       assert.match(longBusiness.text, /120/);
       await page.context().close();
       console.log('PASS the settings and prompt limits count characters (80 name, 120 business)');
+    }
+    // 4c: real typing: the inputs have no UTF-16 maxlength, so 80 emoji (160 units) and 80 decomposed letters (160 units) are kept whole
+    {
+      const page = await nameless(browser);
+      await openSettings(page);
+      const typeInto = async (selector, text) => { await page.locator(selector).click(); await page.keyboard.press('Control+A'); await page.keyboard.insertText(text); };
+      const e = '\u{1F600}';
+      await typeInto('#profileName', e.repeat(80));
+      await typeInto('#profileBusiness', e.repeat(120));
+      assert.equal([...(await page.locator('#profileName').inputValue())].length, 80, 'typing 80 emoji keeps 80 characters');
+      assert.equal([...(await page.locator('#profileBusiness').inputValue())].length, 120, 'typing 120 emoji keeps 120 characters');
+      await page.locator('#profileSave').click();
+      await page.locator('#profileMsg.ok').waitFor();
+      assert.deepEqual(await meFields(page), { n: e.repeat(80), l: null, b: e.repeat(120) }, 'the typed values are what the server stored');
+      await typeInto('#profileName', 'e\u0301'.repeat(80));
+      await page.locator('#profileSave').click();
+      await page.locator('#profileMsg.ok').waitFor();
+      assert.equal((await meFields(page)).n, '\u00e9'.repeat(80), '80 typed decomposed letters are stored as 80 composed ones');
+      // a first word that draws nothing is refused by the form, in words
+      const puts = [];
+      page.on('request', r => { if (r.method() === 'PUT' && r.url().endsWith('/api/v28/me/profile')) puts.push(r.url()); });
+      await typeInto('#profileName', '\u3164 Shai');
+      await page.locator('#profileSave').click();
+      await page.waitForTimeout(400);
+      assert.equal((await meFields(page)).n, '\u00e9'.repeat(80), 'a name whose first word is invisible is not saved');
+      assert.notEqual(await page.locator('#profileMsg').innerText(), '', 'and the reason is said');
+      assert.equal(puts.length, 0, 'the form refuses it before any request is sent (the server rule is the second line)');
+      await page.context().close();
+      console.log('PASS typing keeps 80 and 120 characters and an invisible first word is refused');
     }
     // 5: markup is text
     {

@@ -36,7 +36,7 @@
 
 <div class="banner" id="backendBanner" role="status" hidden></div>
 <form class="banner profilePrompt" id="profilePrompt" aria-labelledby="profilePromptTitle" hidden>
-  <label><span id="profilePromptTitle" data-i18n="profilePromptTitle">איך לקרוא לך?</span><input id="profilePromptName" type="text" autocomplete="given-name" maxlength="80"></label>
+  <label><span id="profilePromptTitle" data-i18n="profilePromptTitle">איך לקרוא לך?</span><input id="profilePromptName" type="text" autocomplete="given-name"></label>
   <button type="submit" id="profilePromptSave" data-i18n="profileSave">שמירה</button>
   <button type="button" class="ghost" id="profilePromptLater" data-i18n="profilePromptLater">אחר כך</button>
   <span class="msg" id="profilePromptMsg" role="alert"></span>
@@ -60,7 +60,7 @@
       <h2 id="authTitle" data-i18n="signinTitle">כניסה לחשבון</h2>
       <p class="authLead" data-i18n="authLead">שום דבר לא נבנה ושום חיוב לא קורה בלי האישור שלכם.</p>
       <label><span data-i18n="email">אימייל</span><input id="email" type="email" autocomplete="email" required></label>
-      <label id="nameRow"><span data-i18n="firstName">שם פרטי (ליצירת חשבון חדש)</span><input id="firstName" type="text" autocomplete="given-name" maxlength="80"></label>
+      <label id="nameRow"><span data-i18n="firstName">שם פרטי (ליצירת חשבון חדש)</span><input id="firstName" type="text" autocomplete="given-name"></label>
       <label for="password"><span data-i18n="password">סיסמה</span></label>
       <div class="passwordField">
         <input id="password" type="password" autocomplete="current-password" minlength="10" required>
@@ -114,9 +114,9 @@
           <div class="sbSettingsBody">
             <form class="profileForm" id="profileForm" aria-labelledby="profileTitle">
               <h4 id="profileTitle" data-i18n="profileTitle">הפרופיל שלי</h4>
-              <label class="sbSetting"><span data-i18n="profileName">שם</span><input id="profileName" type="text" autocomplete="given-name" maxlength="80"></label>
+              <label class="sbSetting"><span data-i18n="profileName">שם</span><input id="profileName" type="text" autocomplete="given-name"></label>
               <label class="sbSetting"><span data-i18n="profileLang">שפה מועדפת</span><select id="profileLang"></select></label>
-              <label class="sbSetting"><span data-i18n="profileBusiness">שם העסק (לא חובה)</span><input id="profileBusiness" type="text" autocomplete="organization" maxlength="120"></label>
+              <label class="sbSetting"><span data-i18n="profileBusiness">שם העסק (לא חובה)</span><input id="profileBusiness" type="text" autocomplete="organization"></label>
               <button type="submit" id="profileSave" data-i18n="profileSave">שמירה</button>
               <p class="msg" id="profileMsg" role="status"></p>
             </form>

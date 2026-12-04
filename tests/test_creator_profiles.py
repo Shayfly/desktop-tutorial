@@ -54,7 +54,7 @@ def test_a_bad_display_name_is_refused_by_name(value):
 
 def test_invisible_format_characters_are_refused_in_both_text_fields():
     # zero-width space (alone, twice, inside), right-to-left override (alone, inside), BOM, word joiner, LRM, only joiners
-    for value in ('\u200b', '\u200b\u200b', '\u202e', '\ufeff', '\u2060', '\u200e', '\u200d', 'No\u202ea', 'a\u200bb'):
+    for value in ('\u200b', '\u200b\u200b', '\u202e', '\ufeff', '\u2060', '\u200e', 'No\u202ea', 'a\u200bb'):
         for field in ('display_name', 'business_name'):
             kwargs = {'display_name': 'Noa', 'preferred_lang': None, 'business_name': None} | {field: value}
             with pytest.raises(cp.ProfileError) as e:
@@ -100,7 +100,7 @@ def test_a_text_with_nothing_visible_is_refused_in_both_fields():
         for field in ('display_name', 'business_name'):
             _refused(value, field=field)
     # a visible character anywhere is enough: a name with a combining mark on a letter, or a blank beside a letter
-    for ok in ('e\u0301', 'Noa\u3164', '\u2800x', '\u05e0\u05d5\u05e2\u05d4', '\u062f\u0627\u0646\u0627', '\u2764\ufe0f', '7', '!'):
+    for ok in ('e\u0301', '\u2800x', '\u05e0\u05d5\u05e2\u05d4', '\u062f\u0627\u0646\u0627', '\u2764\ufe0f', '7', '!'):
         import unicodedata
         assert cp.validate(display_name=ok, preferred_lang=None, business_name=ok)[0] == unicodedata.normalize('NFC', ok)
 
@@ -119,6 +119,49 @@ def test_a_decomposed_name_counts_as_its_composed_length():
     nfd = unicodedata.normalize('NFD', '\u00e9' * 80)
     assert len(nfd) == 160
     assert cp.validate(display_name=nfd, preferred_lang=None, business_name=None)[0] == '\u00e9' * 80
+
+
+def test_every_word_must_draw_something_because_the_greeting_shows_the_first_alone():
+    import unicodedata  # noqa: F401
+    for value in ('\u3164 Shai', '\u2800 Shai', '\u0301 Shai', 'Shai \u3164', 'Noa \U0001d159 Levi', '\u303f Noa'):
+        for field in ('display_name', 'business_name'):
+            _refused(value, field=field)
+    first = cp.first_name(cp.validate(display_name='Shai Ohana', preferred_lang=None, business_name=None)[0])
+    assert first == 'Shai'
+
+
+def test_default_ignorable_code_points_are_refused_even_when_unassigned_and_one_text_vs_is_kept():
+    # CGJ, VS17 and VS256 (U+E0100, U+E01EF), unassigned default-ignorables U+2065, U+FFF0, U+E0080, U+E0FFF, VS1, Mongolian FVS
+    for cp_ in (0x34F, 0xE0100, 0xE01EF, 0x2065, 0xFFF0, 0xE0080, 0xE0FFF, 0xFE00, 0xFE0D, 0x180B, 0x1D173, 0x1BCA0):
+        for field in ('display_name', 'business_name'):
+            _refused('Shai' + chr(cp_), field=field)
+            _refused('Sh' + chr(cp_) + 'ai', field=field)
+    assert cp.validate(display_name='\u2764\ufe0f', preferred_lang=None, business_name='1\ufe0f\u20e3')[0] == '\u2764\ufe0f'
+    _refused('\u2764\ufe0f\ufe0f')               # a second selector
+    _refused('Shai\ufe0f' * 1 + '\ufe0f' * 70)    # seventy of them
+    _refused('\ufe0f Shai')                         # a selector with no visible base
+
+
+def test_a_pile_of_combining_marks_is_capped_at_four_per_character():
+    _refused('Shai' + '\u034f' * 70)
+    _refused('Shai' + '\ufe0f' * 70)
+    _refused('Shai' + '\u0336' * 70)
+    _refused('a' + '\u0336' * 5, field='business_name')
+    ok = 'a' + '\u0336' * 4 + ' \u05e9\u05b8\u05c1\u05dc\u05d5\u05b9\u05dd'
+    assert cp.validate(display_name=ok, preferred_lang=None, business_name=None)[0] == ok
+
+
+def test_the_blank_looking_symbols_do_not_make_a_name():
+    for ch in ('\U0001d159', '\U00013441', '\U00013442', '\u303f', '\u2800'):
+        for field in ('display_name', 'business_name'):
+            _refused(ch, field=field)
+            _refused(ch * 3, field=field)
+
+
+def test_a_joiner_never_starts_or_ends_a_word():
+    for value in ('\u200dNoa', 'Noa\u200d', 'No\u200d Levi', 'Noa \u200cLevi', '\u200cNoa'):
+        for field in ('display_name', 'business_name'):
+            assert 'joiner' in _refused(value, field=field)
 
 
 def test_joiners_stay_inside_real_names():
