@@ -1,10 +1,11 @@
 {
  "pr": "visual-motion",
  "sha256": [
-  "tests/test_visual_motion.py",
-  "omni_prod/visual_qa.py",
+  "omni_prod/build_control.py",
+  "omni_prod/section_library/library.css",
   "omni_prod/section_library/vendor/motion.js",
-  "omni_prod/section_library/library.css"
+  "omni_prod/visual_qa.py",
+  "tests/test_visual_motion.py"
  ],
  "controls": [
   {
@@ -134,7 +135,76 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
-    "test_a_site_without_motion_costs_no_browser_run_and_says_so"
+    "test_a_site_without_motion_costs_no_browser_run_and_says_so",
+    "test_a_site_without_motion_says_which_files_were_read"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an unfinished reduced-motion walk is judged on what it saw: a page never measured with reduced motion reads PASS (review S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    if 'reduced' in not_run:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_an_unfinished_reduced_motion_walk_is_NOT_RUN_never_PASS"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the motion pass runs on a round another check failed: up to 150 s of a round that goes to repair (review B1)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        if getattr(self, '_others_failed', False):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_round_where_an_earlier_check_failed_runs_no_motion_pass"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the motion pass starts however little time the build has left (review B1)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        if callable(time_left) and time_left() < MOTION_MIN_SECONDS_LEFT:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_low_time_left_is_NOT_RUN_with_its_reason_and_no_browser_run"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the build control does not hand the visual check the build's time: the low-time skip never fires in a real build",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        visual.time_left = control.time_left\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_build_control_gives_the_visual_check_the_builds_time"
    ]
   }
  ]

@@ -400,7 +400,7 @@ for _ in range(60):
 STATE = r"""(mobile) => {
   const eff = (el) => { let o = 1, gone = false;
     for (let a = el; a && a.nodeType === 1; a = a.parentElement) { const s = getComputedStyle(a); o *= parseFloat(s.opacity || '1'); if (s.display === 'none') gone = true; }
-    return [Math.round(o * 1000) / 1000, (gone || getComputedStyle(el).visibility === 'hidden') ? 1 : 0]; };
+    return [Math.round(o * 1000) / 1000, getComputedStyle(el).visibility === 'hidden' ? 1 : 0, gone ? 1 : 0]; };
   const doc = document.documentElement, A = document.getAnimations();
   return {reveal: [...document.querySelectorAll('[data-reveal]')].map(eff),
           parallax: [...document.querySelectorAll('[data-parallax]')].map(el => getComputedStyle(el).transform),
@@ -427,8 +427,11 @@ INFO = r"""(mobile) => {
                     gsap: !!window.gsap, scroll_trigger: !!window.ScrollTrigger, animations: document.getAnimations().length,
                     scripts: [...document.scripts].map(s => (s.getAttribute('src') || '').split('/').pop()).filter(Boolean).slice(0, 12)}};
 }"""
-HIDDEN = lambda s: {i for i, (o, gone) in enumerate(s["reveal"]) if gone or o < 0.05}
-SHOWN = lambda s: {i for i, (o, gone) in enumerate(s["reveal"]) if not gone and o >= 0.999}
+# [opacity, visibility hidden, display none]: an element under display:none is not drawn at all (a closed menu, a tab
+# not chosen) -- it is neither content left hidden by the motion nor content shown, and is counted apart
+HIDDEN = lambda s: {i for i, (o, hid, gone) in enumerate(s["reveal"]) if not gone and (hid or o < 0.05)}
+SHOWN = lambda s: {i for i, (o, hid, gone) in enumerate(s["reveal"]) if not gone and not hid and o >= 0.999}
+GONE = lambda s: {i for i, (o, hid, gone) in enumerate(s["reveal"]) if gone}
 
 
 def walk(page, mobile, deadline):
@@ -443,6 +446,7 @@ def walk(page, mobile, deadline):
     w["info"] = page.evaluate(INFO, mobile)
     w["reveal_elements"], w["parallax_elements"] = len(s0["reveal"]), len(s0["parallax"])
     w["hidden_before_scroll"] = len(HIDDEN(s0))
+    w["scrollable"] = s0["max_y"] > 0                         # a page that fits the screen has nothing to reveal on scroll
     ever, back = set(), set()
 
     def take(first=False):
@@ -480,7 +484,9 @@ def walk(page, mobile, deadline):
         return w
     page.wait_for_timeout(1000)                               # the last entrance (0.6 s) ends
     end = take()
-    w["still_hidden_at_end"] = [names[i] if i < len(names) else str(i) for i in range(len(end["reveal"])) if i not in SHOWN(end)]
+    w["still_hidden_at_end"] = [names[i] if i < len(names) else str(i) for i in range(len(end["reveal"]))
+                                if i not in SHOWN(end) and i not in GONE(end)]
+    w["display_none_at_end"] = len(GONE(end))
     w["hidden_then_revealed"] = len(back)
     w["complete"] = True
     return w
@@ -549,8 +555,14 @@ def motion_evidence(data: dict) -> dict:
         if not any(reveal.values()):
             checks['reveal'] = _check('NOT_APPLICABLE', 'no [data-reveal] element on the page')
             checks['end_visible'] = _check('NOT_APPLICABLE', 'no [data-reveal] element on the page')
+        elif not any(w.get('scrollable', True) for w in moving.values()):
+            checks['reveal'] = _check('NOT_APPLICABLE', 'the page fits the screen at both viewports: nothing scrolls into view')
+            checks['end_visible'] = _check('PASS' if not any(w.get('still_hidden_at_end') for w in moving.values()) else 'FAIL',
+                                           'a page that does not scroll: every [data-reveal] element is checked as it loads',
+                                           still_hidden={k: list(w['still_hidden_at_end']) for k, w in moving.items()
+                                                         if w.get('still_hidden_at_end')})
         else:
-            missed = [k for k, w in moving.items() if reveal[k] and not w.get('hidden_then_revealed')]
+            missed = [k for k, w in moving.items() if reveal[k] and w.get('scrollable', True) and not w.get('hidden_then_revealed')]
             checks['reveal'] = _check('FAIL' if missed else 'PASS',
                                       (f'no element was hidden after the first scroll and then shown ({", ".join(missed)})'
                                        if missed else 'sections were hidden after the first scroll and shown as they came in'),
@@ -604,6 +616,9 @@ def motion_evidence(data: dict) -> dict:
 
 
 MOTION_MARKERS = ('data-reveal', 'data-parallax', 'assets/motion.js')
+# The motion run takes up to the browser sandbox's 150 s; it is not started when less than this is left before the
+# build's hard stop (BuildControl.time_left, 1020 s), so a warn-mode measurement can never push a build past it.
+MOTION_MIN_SECONDS_LEFT = 150 + 90
 
 
 def site_has_motion(repository) -> bool:
@@ -682,6 +697,7 @@ class VisualQAExecutor:
         self.last_full_shots = None        # OMNI_REVIEW_FULL_PAGE=on: every page whole, [{'page', 'viewport', 'image', 'cut'}]
         self.last_visual: dict | None = None
         self.visual_rounds: list[dict] = []
+        self.time_left = None              # BuildControl.time_left, installed per build (build_control.install)
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
@@ -699,9 +715,16 @@ class VisualQAExecutor:
             return {'status': 'OFF', 'mode': 'off', 'reason': f'{MOTION_FLAG}=off'}
         if not site_has_motion(repository):
             return {'status': 'NOT_APPLICABLE', 'mode': 'warn',
-                    'reason': 'no page of the site marks an element to reveal or move, and none names motion.js'}
+                    'reason': 'no .html page of the site marks an element to reveal or move, and none names motion.js'}
         if skip:
             return motion_not_run(f'{skip}: the motion pass runs on a round it passed')
+        if getattr(self, '_others_failed', False):
+            return motion_not_run('another check of the group failed this round: the round goes to repair, the motion '
+                                  'pass runs on a round every earlier check passed')
+        time_left = self.__dict__.get('time_left')
+        if callable(time_left) and time_left() < MOTION_MIN_SECONDS_LEFT:
+            return motion_not_run(f"less than {MOTION_MIN_SECONDS_LEFT} s remain before the build's hard stop "
+                                  f"({int(time_left())} s): the motion pass was not started")
         try:
             return motion_pass(repository, run)
         except Exception as exc:          # the evidence never decides a build by crashing
@@ -709,9 +732,14 @@ class VisualQAExecutor:
             reraise_control(exc)
             return motion_not_run(f'{type(exc).__name__}: {exc}'[:200])
 
-    def check(self, *, repository, spec, report):
+    # VerificationGroup: told whether an earlier check failed this round (product_review.py does the same); the motion
+    # pass, evidence only, is not run on a round that goes to repair anyway.
+    group_context = True
+
+    def check(self, *, repository, spec, report, others_failed: bool = False):
         """This stage's own check on a report in which everything before it passed (VerificationGroup runs it
         directly; execute() keeps the standalone short-circuit)."""
+        self._others_failed = others_failed            # read by _motion (the evidence-only motion pass)
         if not self._enabled:
             return report
         from .verification_verdict import no_checks, reraise_control, unverified

@@ -182,6 +182,11 @@ def install(engine, gateway, control: BuildControl):
     # judged on its best version, instead of starting a round the queue would kill
     getattr(engine, 'core', engine).out_of_time = control.out_of_repair_time
     getattr(engine, 'core', engine).time_left = control.time_left
+    from .behavior_acceptance import find_in_chain
+    from .visual_qa import VisualQAExecutor
+    visual = find_in_chain(getattr(engine, 'executor', None), VisualQAExecutor)
+    if visual is not None:          # visual_qa.motion (evidence only) is not started when too little time is left
+        visual.time_left = control.time_left
     return engine
 
 
