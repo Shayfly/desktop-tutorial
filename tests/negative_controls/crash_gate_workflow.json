@@ -38,6 +38,7 @@
     "test_a_recheck_that_says_no_means_no_kill",
     "test_collateral_is_checked_after_the_kill_and_before_the_recovery_pass",
     "test_the_build_not_reaching_the_kill_point_means_no_kill",
+    "test_the_gate_is_asked_again_between_the_guard_and_the_kill",
     "test_the_guard_failing_means_no_kill_and_a_failing_step",
     "test_when_the_guard_passes_the_kill_comes_after_it"
    ]
