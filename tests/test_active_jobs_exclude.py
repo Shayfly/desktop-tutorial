@@ -17,9 +17,9 @@ DRILL = 'bld_drill'
 
 
 class FakeConn:
-    def __init__(self, builds=(), mods=(), intake=(), previews=()):
+    def __init__(self, builds=(), mods=(), intake=(), previews=(), outbox=()):
         self.tables = {'FROM build_jobs': [(i, st, 5) for i, st in builds], 'FROM modification_requests': list(mods),
-                       'FROM intake_reservations': list(intake), 'FROM intake_outbox': [],
+                       'FROM intake_reservations': list(intake), 'FROM intake_outbox': [(o,) for o in outbox],
                        'FROM project_previews': [(p,) for p in previews]}
 
     def execute(self, sql):
@@ -41,7 +41,7 @@ class FakeRedis:
         return iter(())
 
 
-def world(monkeypatch, started=None, workers=()):
+def world(monkeypatch, started=None, workers=(), queued=None):
     """RQ stand-ins: `started` = {queue: [job ids]}; `workers` = [(name, state, current job id)]."""
     import rq
     import rq.registry
@@ -49,7 +49,7 @@ def world(monkeypatch, started=None, workers=()):
 
     class Queue:
         def __init__(self, name, connection=None):
-            self.name, self.count = name, 0
+            self.name, self.count = name, (queued or {}).get(name, 0)
 
         @classmethod
         def all(cls, connection=None):

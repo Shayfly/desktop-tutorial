@@ -779,7 +779,7 @@ CRASH_GATE_VERSION = 2
 # The gate is omni_prod/active_jobs.py, the deploy-worker drain gate (builds, modifications, intake reservations, STARTING
 # previews, RQ started jobs and busy workers; fail-closed), asked with the drill's own build excluded by id: it is
 # expected to be running. QUEUED work counts too here: the drain gate lets it wait, the drill's kill must not.
-CRASH_QUEUED_KEYS = ('queued_builds', 'queued_modifications', 'queued_intake')
+CRASH_QUEUED_KEYS = ('queued_builds', 'queued_modifications', 'queued_intake', 'undelivered_intake_outbox')
 CRASH_TERMINAL = ('ready', 'failed', 'cancelled')
 GATE_CHECK = 'crash: no other work is active (builds, modifications, intake, previews, RQ jobs)'
 CRASH_RUNNING_WAIT_S = 120.0   # S2: how long the guard waits for the drill build's own row to be 'running' before the kill
@@ -813,6 +813,9 @@ def gate_problems(snap: dict, queued: bool = True) -> list[str]:
     problems = [str(x) for x in snap.get('blocking') or []]
     if queued:
         problems += [f'{k}:{v}' for k in CRASH_QUEUED_KEYS for v in snap.get(k) or []]
+        # waiting in RQ (a job's own build row may not exist yet) and intake rows not yet handed to the queue
+        problems += [f'rq_queued:{name}:{q.get("queued")}' for name, q in sorted((snap.get('rq') or {}).items())
+                     if q.get('queued')]
     problems += [f'unverified:{e}' for e in snap.get('errors') or []]
     return problems
 

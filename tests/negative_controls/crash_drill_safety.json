@@ -311,6 +311,59 @@
     "test_guard_passes_with_the_drill_running_on_its_own_rq_job_and_worker",
     "test_the_drill_build_alone_is_quiet_across_db_and_rq"
    ]
+  },
+  {
+   "id": "NC18",
+   "what": "undelivered intake outbox rows do not stop the kill",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": ", 'undelivered_intake_outbox')",
+     "new": ")  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_rq_queue_length_and_undelivered_intake_outbox_refuse_the_kill"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "RQ queue lengths do not stop the kill",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "if q.get('queued')]",
+     "new": "if False]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_rq_queue_length_and_undelivered_intake_outbox_refuse_the_kill"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the wait for the drill build ends at once instead of at its bound (a fake clock proves the bound)",
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "or row.get('status') is None or time.monotonic() >= deadline:",
+     "new": "or row.get('status') is None or True:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_drill_safety.py"
+   ],
+   "expect_failed": [
+    "test_guard_gives_up_after_the_bounded_wait_on_a_fake_clock",
+    "test_guard_waits_for_the_drill_build_to_start_running",
+    "test_the_wait_reads_the_row_once_per_round"
+   ]
   }
  ]
 }

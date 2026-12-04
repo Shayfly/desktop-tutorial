@@ -42,11 +42,11 @@ def fast_waits(monkeypatch):
     monkeypatch.setattr(p, 'CRASH_RUNNING_POLL_S', 0.01)
 
 
-def drill_world(monkeypatch, others=(), mods=(), started=None, workers=(), own_status='running'):
+def drill_world(monkeypatch, others=(), mods=(), started=None, workers=(), own_status='running', outbox=(), queued=None):
     """The real stage and the real active_jobs gate; only the connections and the RQ classes are stand-ins."""
     from test_active_jobs_exclude import FakeConn, world
-    conn = FakeConn(builds=[(BUILD, own_status), *others], mods=list(mods))
-    redis = world(monkeypatch, started=started, workers=workers)
+    conn = FakeConn(builds=[(BUILD, own_status), *others], mods=list(mods), outbox=outbox)
+    redis = world(monkeypatch, started=started, workers=workers, queued=queued)
     monkeypatch.setattr(A, 'check_once', lambda ack=(), exclude_build_ids=(): A.snapshot(
         conn, redis, ack, exclude_build_ids=exclude_build_ids))
 
@@ -134,8 +134,13 @@ def test_the_wait_reads_the_row_once_per_round(monkeypatch):
 
 
 def test_guard_waits_for_the_drill_build_to_start_running(monkeypatch):
+    """No wall clock: time.monotonic and time.sleep are fakes, so a loaded machine cannot change the outcome."""
     drill_world(monkeypatch)
     seen = iter(['queued', 'queued', 'running', 'running', 'running'])
+    now = [0.0]
+    monkeypatch.setattr(p.time, 'monotonic', lambda: now[0])
+    monkeypatch.setattr(p.time, 'sleep', lambda s: now.__setitem__(0, now[0] + s))
+    monkeypatch.setattr(p, 'CRASH_RUNNING_WAIT_S', 60.0)
 
     def sql(query, params=()):
         if query.startswith('SELECT status, recovery_attempts'):
@@ -145,6 +150,26 @@ def test_guard_waits_for_the_drill_build_to_start_running(monkeypatch):
     with mock.patch.object(p, 'sql', sql):
         p.stage_crash_guard({'crash_build': BUILD})
     assert {r['check']: r['ok'] for r in p.RESULTS}[RUNNING] is True and GUARD in {r['check'] for r in p.RESULTS}
+    assert 0 < now[0] < 60.0
+
+
+def test_guard_gives_up_after_the_bounded_wait_on_a_fake_clock(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(p.time, 'monotonic', lambda: now[0])
+    monkeypatch.setattr(p.time, 'sleep', lambda s: now.__setitem__(0, now[0] + s))
+    monkeypatch.setattr(p, 'CRASH_RUNNING_WAIT_S', 60.0)
+    _, results, _ = guard(monkeypatch, own_status='queued')
+    assert results[RUNNING]['ok'] is False and 60.0 <= now[0] < 70.0
+
+
+def test_rq_queue_length_and_undelivered_intake_outbox_refuse_the_kill(monkeypatch):
+    """N2: work that has no build row yet still waits for the worker the kill will restart."""
+    _, results, _ = guard(monkeypatch, queued={'omni-builds': 2}, started={'omni-builds': [BUILD]},
+                          workers=[('w1', 'busy', BUILD)])
+    assert results[GUARD]['ok'] is False and 'rq_queued:omni-builds:2' in results[GUARD]['detail']
+    _, results, _ = guard(monkeypatch, outbox=['res_1'])
+    assert results[GUARD]['ok'] is False and 'undelivered_intake_outbox:res_1' in results[GUARD]['detail']
+    assert p.gate_problems({'rq': {'omni-builds': {'started': 0, 'queued': 0}}}) == []
 
 
 def test_guard_passes_when_only_the_drill_build_is_active_and_records_the_row(monkeypatch):
