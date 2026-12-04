@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/replicate-test.html",
+ "deleted_sha256": "59bc8c0f84211e034ce7927734d539fb7cae8f7ec772583212649d3f18e2f6e0",
+ "reason": "Product change, owner 2026-11-30 (image model flux-schnell to flux-1.1-pro): the page text and the consent label stated FLUX Schnell and $0.003; they now show the price the API returns",
+ "pr": "none: branch claude/image-tier-up, no PR",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: review B1: the consent understated the cost about 13 times, and the price now comes from the server"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "8c16900cc559e85366de1d61123b2978b5a28087982dc7588ff20a63b5bff4a0",
+ "reason": "[claude/wire-logo-photos (no PR yet; bundled)] The reset of the conversation's state when the project changes also forgets the photo and logo cards' state: the same line with S.pick = null in front of it; nothing else in it changes. || [claude/icons-not-images] the ready message of the build also shows the pictures that were left out (one replaced line: the closing of the ready branch moves after the new loop)",
+ "pr": "Bundle 2026-11-30 (claude/bundle-2026-11-30)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the bundle carries the owner's 2026-11-30 requests (business-site library, open resources, FLUX pro images, icons as SVG, badges and RTL, Unsplash picker, logo kit and wiring, image retry, games night); the per-branch records for this path are merged into this one record because a declaration is bound to the digest of the lines the combined change deletes, and the combined digest differs from each branch's own. Reasons of the merged records follow. [claude/wire-logo-photos (no PR yet; bundled)] . [claude/icons-not-images] Why: a build of the owner's own ice-cream site (bld_0e1609ea) failed on a vegan badge that was sent to the image generator; the change draws badges as inline SVG and stops a secondary picture from failing a build"
+}

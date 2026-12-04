@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/__init__.py",
+ "deleted_sha256": "79a37940e7a7b894335dd3590535dd4375fc6cdb586a916462283d9cc4f778ac",
+ "reason": "site structure (2026-12-01): Route.to_dict, decide() and the Route(...) call are rewritten in place for the site kind and the OMNI_SITE_PAGES flag; together with the open-resources and Library-for-all lines this branch is stacked on (their records for this file are replaced by this combined one)",
+ "pr": "branch claude/site-structure (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: the route can build a site of pages behind a flag that defaults to off; flag off, the route records and writes what it did"
+}

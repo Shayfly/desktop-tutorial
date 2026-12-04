@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/visual_qa.py",
+ "deleted_sha256": "6e8277c1fac1dbaf9532d0113af595b4d16f8beae821e9997f6b36dba456e46f",
+ "reason": "site structure (2026-12-01): the critic call in check() is rewritten in place to pass the whole-page pictures when OMNI_REVIEW_FULL_PAGE is on",
+ "pr": "branch claude/site-structure (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: the reviewers get every page whole behind a flag that defaults to off; off, no extra run is made"
+}

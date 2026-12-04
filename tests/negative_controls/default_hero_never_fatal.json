@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "        verdicts = verify(vision, asked_for, _subjects(plan))\n        kept, optional_verdicts = check_optional(vision, by_default, _subjects(plan))",
-     "new": "        verdicts = verify(vision, images, _subjects(plan))\n        kept, optional_verdicts = images, []"
+     "old": "        verdicts = verify(vision, asked_for, _subjects(plan))\n        kept_secondary, secondary_verdicts = check_secondary(vision, secondary, _subjects(plan))\n        verdicts = verdicts + secondary_verdicts\n        kept, optional_verdicts = check_optional(vision, by_default, _subjects(plan))",
+     "new": "        verdicts = verify(vision, images, _subjects(plan))\n        kept_secondary, secondary_verdicts = [], []\n        kept, optional_verdicts = images, []"
     }
    ],
    "targets": [
@@ -48,7 +48,7 @@
    "mutations": [
     {
      "file": "omni_prod/image_match.py",
-     "old": "        if data['matches']:\n            row['status'] = 'MATCH'\n            keep.append(img)\n        else:\n            row['status'] = 'DROPPED'",
+     "old": "        if data['matches']:\n            row['status'] = 'MATCH'\n            keep.append(img)\n        else:\n            row['status'] = 'DROPPED'\n            row['why'] = 'mismatch'",
      "new": "        row['status'] = 'MATCH'\n        keep.append(img)"
     }
    ],
@@ -65,7 +65,7 @@
    "mutations": [
     {
      "file": "omni_prod/image_match.py",
-     "old": "        if not subject:\n            row.update(status='DROPPED', reason='no subject recorded: the customer did not ask for this picture')\n            verdicts.append(row)\n            continue\n",
+     "old": "        if not subject:\n            row.update(status='DROPPED', reason='no subject recorded: the customer did not ask for this picture')\n            row['why'] = 'no_subject'\n            verdicts.append(row)\n            continue\n",
      "new": ""
     }
    ],

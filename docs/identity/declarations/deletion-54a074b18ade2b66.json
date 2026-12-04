@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".claude/settings.json",
+ "deleted_sha256": "d3e51db62ce253f8b9ea5acd4926510a5796cc66515355758697742e3fcd8ca9",
+ "reason": "JSON array: the last allow entry gains a trailing comma when the Neon SQL tools are appended; no rule removed",
+ "pr": "642",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the owner asked for SQL without prompts (2026-12-04, 'כן ל2'), the only deleted line is the same entry re-written with a comma"
+}

@@ -1,0 +1,214 @@
+{
+  "pr": "image-retry",
+  "sha256": [
+    "tests/test_image_retry.py",
+    "omni_prod/image_retry.py",
+    "omni_prod/generated_images.py",
+    "omni_prod/capability_repository.py",
+    "omni_prod/worker_tasks.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "a mismatch is never retried (every image is taken as it came)",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "        if verdict['matches']:\n            out.append(img)\n            continue\n        new, row = retrier.retry(",
+          "new": "        if True:  # NEGATIVE CONTROL\n            out.append(img)\n            continue\n        new, row = retrier.retry("
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_a_mismatch_is_made_once_more_with_the_subject_clarified_and_the_second_is_used",
+        "test_a_retry_that_fails_leaves_the_first_mismatch_to_stop_the_build",
+        "test_a_second_mismatch_fails_the_build_with_both_verdicts_and_the_retry_in_the_evidence",
+        "test_a_second_mismatch_of_the_main_picture_stops_the_build_loudly",
+        "test_a_secondary_picture_is_retried_and_left_out_loudly_after_a_second_mismatch",
+        "test_a_slot_is_retried_once_ever",
+        "test_the_retry_is_in_the_cost_ledger_at_its_actual_price",
+        "test_the_retry_must_fit_the_capability_ceiling",
+        "test_the_second_picture_goes_into_the_page_and_the_retry_is_in_the_build_evidence"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "a retry of a retry is allowed (more than one extra paid image per slot)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_repository.py",
+          "old": "    if dict(original.get('constraints') or {}).get('retry_of'):\n        return f'{base} is itself a retry",
+          "new": "    if False:  # NEGATIVE CONTROL\n        return f'{base} is itself a retry"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_a_retry_of_a_retry_is_refused",
+        "test_postgres_adds_the_retry_as_one_row_of_the_existing_table"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "the retry ignores the capability ceiling of the build",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "            if before.get(retry_req.id) != 'VERIFIED' and spent_maximum + cost > self.authorized:",
+          "new": "            if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_the_retry_must_fit_the_capability_ceiling"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "the build's error no longer says the picture was retried",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "raise type(exc)(f'{exc} -- after one retry with the subject clarified', evidence=exc.evidence) from exc",
+          "new": "raise type(exc)(f'{exc}', evidence=exc.evidence) from exc  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_a_second_mismatch_fails_the_build_with_both_verdicts_and_the_retry_in_the_evidence",
+        "test_a_second_mismatch_of_the_main_picture_stops_the_build_loudly"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "a second mismatch is no longer logged as an error",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "            _LOG.error('IMAGE_MISMATCH_AFTER_RETRY requirement=%s",
+          "new": "            _LOG.info('IMAGE_MISMATCH_AFTER_RETRY requirement=%s"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_a_second_mismatch_fails_the_build_with_both_verdicts_and_the_retry_in_the_evidence",
+        "test_a_second_mismatch_of_the_main_picture_stops_the_build_loudly",
+        "test_a_secondary_picture_is_retried_and_left_out_loudly_after_a_second_mismatch"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "the Postgres plan-drift check counts the retry row (a resumed build would fail as plan drift)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_repository.py",
+          "old": "                        if is_retry_row(constraints):",
+          "new": "                        if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_postgres_plan_drift_check_does_not_count_the_retry_row"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "a picture nobody asked for (the default hero) is retried too",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "        if img.requirement_id not in wanted or not subject:",
+          "new": "        if not subject:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_only_what_the_customer_asked_for_is_retried"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "a resumed build builds a new prompt for the retry it already made (drift, or a second payment)",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "            if original.id + RETRY_SUFFIX in stored:",
+          "new": "            if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_a_slot_is_retried_once_ever"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "the vision model is asked again about a picture it already judged",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "        if key not in self._answers:",
+          "new": "        if True:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_a_picture_that_matches_costs_nothing_more",
+        "test_a_secondary_picture_is_retried_and_left_out_loudly_after_a_second_mismatch"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the worker does not hand the build's stage to the image check (no retry in a real build)",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "                retrier=_image_retrier(capability_stage,",
+          "new": "                retrier=None and _image_retrier(capability_stage,"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_a_second_mismatch_fails_the_build_with_both_verdicts_and_the_retry_in_the_evidence",
+        "test_the_second_picture_goes_into_the_page_and_the_retry_is_in_the_build_evidence",
+        "test_the_switch_off_is_said_and_nothing_is_retried"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "the vision model's Hebrew answer goes into the English image prompt",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "    not_this = f' It is not: {seen}.' if seen and not _NON_LATIN.search(seen) else ''",
+          "new": "    not_this = f' It is not: {seen}.' if seen else ''"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_the_clarified_prompt_never_carries_the_vision_models_hebrew"
+      ]
+    }
+  ]
+}

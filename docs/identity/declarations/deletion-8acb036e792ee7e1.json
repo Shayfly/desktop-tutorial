@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "ebb6a812177f3b6ecade9d121b9dd88a95ae41d1889962dfc494df666850f20b",
+ "reason": "Owner order 2026-11-29 (measure every change): the owner-only gate of the cost report is split out of _owner_cost_report into _owner_guard so the new usage route shares it; the same checks (401, 403, 503) are re-added unchanged",
+ "pr": "measure-every-change",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it upgrades measurement: every customer change records its measured provider cost per account, so the customer's future cost can be estimated"
+}

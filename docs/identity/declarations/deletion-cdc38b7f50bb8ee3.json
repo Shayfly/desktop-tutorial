@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "6932dd5a98f9f627ca4863493630edd6d2b4391f7b5fdda61575543a0fb5090d",
+ "reason": "site structure (2026-12-01): the sha256 of omni_prod/visual_qa.py is rewritten in place to the file's new digest; no case, result or line changed",
+ "pr": "branch claude/site-structure (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: the evidence file names the code it was produced from; visual_qa.py gained the whole-page capture, the probe's 26 cases give the same results (tests/test_t4_verification_boundaries.py re-runs it)"
+}

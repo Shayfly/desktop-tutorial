@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_attribution_per_criterion.py",
+ "deleted_sha256": "a8b5f6985a32b7668752b72fe51d5d82e6a8c41afdfd24d0903107ad081d92a4",
+ "reason": "bld_c64120ec: the assertion that one verify command carrying A1..A3 fails all three when one test fails documented the defect of bld_2a75e300; the change attributes a failing test_aN_* to criterion AN, so the line now expects only A2 (the failing test is test_a2_sub). The unmapped fail-all behaviour keeps its own tests in tests/test_failing_tests_reported.py.",
+ "pr": "repair-test-deadend",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it removes a repair dead end found in production build bld_c64120ec (a correct test fix was refused and reported as 'model changed nothing'), adds tests and 15 negative controls proving each guard still refuses real weakening, and every deleted line is a line this change rewrites in place."
+}

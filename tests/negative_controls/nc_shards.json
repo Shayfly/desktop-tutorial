@@ -6,18 +6,20 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "a spec is left out of every shard",
+   "what": "a piece is left out of every shard (a spec, or a part of one)",
    "mutations": [
     {
      "file": "scripts/run_negative_controls.py",
-     "old": "    for i in sorted(range(len(loaded)), key=lambda i: (-weight[i], loaded[i][0].name)):\n",
-     "new": "    for i in sorted(range(len(loaded) - 1), key=lambda i: (-weight[i], loaded[i][0].name)):  # NEGATIVE CONTROL\n"
+     "old": "    for piece in sorted(pieces, key=lambda u: (-u[4], loaded[u[0]][0].name, u[1])):\n",
+     "new": "    for piece in sorted(pieces, key=lambda u: (-u[4], loaded[u[0]][0].name, u[1]))[:-1]:  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
+    "test_a_big_spec_is_cut_into_parts_and_every_control_runs_once",
+    "test_a_shard_runs_its_parts_of_a_cut_spec_and_together_they_run_every_control_once",
     "test_a_shard_runs_only_its_specs_and_together_they_run_all",
     "test_every_spec_of_the_repository_is_in_exactly_one_shard",
     "test_the_planner_weighs_specs_by_measured_seconds_not_by_control_count"
@@ -37,6 +39,7 @@
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
+    "test_a_shard_runs_its_parts_of_a_cut_spec_and_together_they_run_every_control_once",
     "test_a_shard_runs_only_its_specs_and_together_they_run_all",
     "test_an_empty_shard_fails_loudly"
    ]
@@ -94,19 +97,20 @@
   },
   {
    "id": "NC6",
-   "what": "CI runs four of the five shards (shard 5 dropped)",
+   "what": "CI runs fourteen of the fifteen shards (shard 15 dropped)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5]\n",
-     "new": "        shard: [1, 2, 3, 4]  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_ci_runs_every_shard"
+    "test_ci_runs_every_shard",
+    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
    ]
   },
   {
@@ -115,8 +119,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5]\n",
-     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5]\n"
+     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
+     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n"
     }
    ],
    "targets": [
@@ -128,12 +132,12 @@
   },
   {
    "id": "NC8",
-   "what": "review 2026-11-26, finding 5: a matrix exclude drops shard 5",
+   "what": "review 2026-11-26, finding 5: a matrix exclude drops shard 14",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5]\n",
-     "new": "        shard: [1, 2, 3, 4, 5]\n        exclude:\n          - shard: 5  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n        exclude:\n          - shard: 15  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -145,12 +149,12 @@
   },
   {
    "id": "NC9",
-   "what": "review 2026-11-26, finding 5: a condition on the controls step skips shard 5",
+   "what": "review 2026-11-26, finding 5: a condition on the controls step skips shard 14",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
      "old": "      - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)\n",
-     "new": "      - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)\n        if: matrix.shard != 5  # NEGATIVE CONTROL\n"
+     "new": "      - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)\n        if: matrix.shard != 14  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -174,7 +178,8 @@
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_every_spec_of_the_repository_is_in_exactly_one_shard"
+    "test_every_spec_of_the_repository_is_in_exactly_one_shard",
+    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
    ]
   },
   {
@@ -183,8 +188,8 @@
    "mutations": [
     {
      "file": "scripts/run_negative_controls.py",
-     "old": "    weight = [cost(p, spec, costs) for p, spec in loaded]\n",
-     "new": "    weight = [work(spec) for p, spec in loaded]  # NEGATIVE CONTROL\n"
+     "old": "    pieces = units(loaded, spec_costs())\n",
+     "new": "    pieces = [u[:4] + (float(len(u[3])),) for u in units(loaded, spec_costs())]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -244,6 +249,104 @@
    "expect_failed": [
     "test_cost_is_the_gap_between_the_last_lines_of_consecutive_specs",
     "test_two_logs_add_up_and_a_shared_pr_is_split_between_its_files"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a big spec is no longer cut into parts: one spec of 527 s again (it cannot fit a 2-core shard)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "MAX_UNIT_SECONDS = 120.0 ",
+     "new": "MAX_UNIT_SECONDS = 1e9 "
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_big_spec_is_cut_into_parts_and_every_control_runs_once",
+    "test_a_shard_runs_its_parts_of_a_cut_spec_and_together_they_run_every_control_once",
+    "test_the_shards_of_ci_take_the_same_time_within_ten_percent",
+    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a cut spec loses its last control in every part (the parts do not add up to the spec)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "            chunk = here[at:at + take]\n",
+     "new": "            chunk = here[at:at + take - 1]  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_big_spec_is_cut_into_parts_and_every_control_runs_once",
+    "test_a_shard_runs_its_parts_of_a_cut_spec_and_together_they_run_every_control_once",
+    "test_a_shard_runs_only_its_specs_and_together_they_run_all",
+    "test_every_spec_of_the_repository_is_in_exactly_one_shard",
+    "test_the_planner_weighs_specs_by_measured_seconds_not_by_control_count"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "CI goes back to five shards on the two-core runner (23 minutes of work for an 18-minute step)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
+     "new": "        shard: [1, 2, 3, 4, 5]  # NEGATIVE CONTROL\n"
+    },
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/15\"",
+     "new": "NC_SHARD: \"${{ matrix.shard }}/5\""
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_ci_runs_every_shard",
+    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a cut spec prints its SPEC line without the part: two parts of one spec look like the same line twice",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        part = f' part {only[si][0]}/{only[si][1]}' if only[si] is not None and only[si][1] > 1 else ''\n",
+     "new": "        part = ''  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_shard_runs_its_parts_of_a_cut_spec_and_together_they_run_every_control_once"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the number of parts is rounded from the spec seconds, not from what one part may hold: uneven parts pass the 120-second cap (124.6 s on the real table)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        parts = math.ceil(len(here) / max(1, int(MAX_UNIT_SECONDS // per))) if here and per > 0 else 1\n",
+     "new": "        parts = max(1, min(len(here), math.ceil(seconds / MAX_UNIT_SECONDS))) if here else 1  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
    ]
   }
  ]

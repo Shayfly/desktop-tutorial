@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_build_bounds.json",
+ "deleted_sha256": "8f9afa6786cf224f71e98ed50394840731c68813ebbbc50513f76382f6e8a9e0",
+ "reason": "NC12 (per-call-cap mutation) re-pointed at the continuation-aware cap line that #609 introduced in model_policy.py; the mutation is the same (+1000 on the cap) and the control still fails the test without it (3/3 PASS, run 2026-12-02)",
+ "pr": "bundle-2026-12-02-a",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-02",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the bundle lands the no-token-limit continuation (#609) and per-change cost measurement (#591); this edit only keeps an existing control applicable to the changed line, it removes no check"
+}

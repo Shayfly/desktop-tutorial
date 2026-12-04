@@ -43,6 +43,8 @@ def output_rollout(kind: str, account_id=None) -> bool:
     if mode == 'all':
         return True
     if mode == 'owner':
-        from .pricing import m5_founder_account       # the owner's own account (OMNI_FOUNDER_ACCOUNT_IDS); no one else
-        return m5_founder_account(account_id)
+        # The owner's own account, hard-coded (pricing.OWNER_ACCOUNT_ID). Deliberately NOT m5_founder_account: that reads
+        # OMNI_FOUNDER_ACCOUNT_IDS, so an operator value there would widen `owner` to another account (pre-merge review of #570).
+        from .pricing import owner_account
+        return owner_account(account_id)
     return False

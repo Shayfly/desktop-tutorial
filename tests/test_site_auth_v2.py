@@ -34,7 +34,15 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # 2026-11-26 (repair-converge, declared in docs/identity/allowed-identity-changes.json, prepared; the owner's signature
 # is pending): the visual QA script reads the meta viewport and names the overflowing element; ACCESSIBILITY carries
 # the platform's visually-hidden rule (omni_prod/offscreen.py).
-BASELINE_DIGEST = 'fd3a45bf33f61c27ef08db0b41f1c147ae9c621dfd61d069744bb9c6e48be084'
+# 2026-11-30 (repair-test-deadend, declared in docs/identity/allowed-identity-changes.json, signed under the owner's
+# standing approval): GENERATION_CONSTRAINTS gains three test-writing rules; the repair-loop code around it changed.
+# 2026-11-30 (library-for-all-business-sites-2026-11-30, declared in docs/identity/allowed-identity-changes.json, signed under
+# the owner's standing approval): skill.visual_design's guidance (omni_prod/skills_runtime.py) first asks the model
+# whether it builds an app or a business site, and gives the business site its own rules. The only text that moved.
+# 2026-11-30 (hero-badges-rtl, declared in docs/identity/allowed-identity-changes.json, signed under the owner's standing
+# approval): the landing skill's hero line, the locale rule's handle/email/URL sentence, the per-kind image plan and the
+# badge table that goes to the generator.
+BASELINE_DIGEST = 'c482fb09f0920fc91db5f0a3f429a83fb0073125e62c321f8c4daa838f1d489e'
 
 
 def _digest(flag: str) -> str:

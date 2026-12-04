@@ -35,6 +35,7 @@
 </header>
 
 <div class="banner" id="backendBanner" role="status" hidden></div>
+<div class="banner" id="ownerAlertBanner" role="alert" hidden></div>
 
 <div class="offline" id="offlineBanner" role="status" hidden data-i18n="offline">אין חיבור לאינטרנט. מה שמוצג עשוי להיות לא מעודכן; הפעולות יחזרו לעבוד כשהחיבור יחזור.</div>
 <main id="main">
@@ -48,7 +49,6 @@
         <li data-i18n="how2">מקבלים הצעה עם מחיר, ומאשרים רק אם מתאים.</li>
         <li data-i18n="how3">רואים איך זה נראה, מבקשים שינויים במילים, ושומרים.</li>
       </ol>
-      <p class="scope" data-i18n="scope">כרגע אפשר לבנות אתרים ומערכות שנפתחים מכל מחשב או טלפון. אפליקציה להתקנה בטלפון, משחקים, וידאו ומוזיקה עוד לא.</p>
     </div>
     <form class="auth" id="authForm" novalidate>
       <h2 id="authTitle" data-i18n="signinTitle">כניסה לחשבון</h2>
@@ -75,7 +75,6 @@
       <button class="icon ghost" id="sbOpen" type="button" aria-controls="sidebar" data-i18n-label="showSidebar">☰</button>
       <h1 class="chatTitle" id="chatTitle"></h1><span class="pill" id="workspaceProjectChip" role="status" hidden></span>
       <div class="chatHeadActions">
-        <button class="ghost" id="projectMenuBtn" type="button" aria-haspopup="dialog" data-i18n="manage">ניהול</button>
         <button class="ghost" id="togglePreviewBtn" type="button" aria-controls="stage" aria-expanded="true" data-i18n="previewToggle">תצוגה</button>
       </div>
     </header>
@@ -84,31 +83,37 @@
         <a class="brand sbWordmark" href="/" dir="ltr" aria-label="148AI">148<b>AI</b></a>
         <button class="icon ghost" id="sbCollapse" type="button" aria-controls="sidebar" aria-expanded="true" data-i18n-label="hideSidebar">×</button>
       </div>
+      <button class="sbNew" id="newProjectTopBtn" type="button"><span aria-hidden="true">＋</span> <span data-i18n="newProject"></span></button>
       <div class="sbScroll">
         <label class="sbSearch"><span class="sr" data-i18n="searchProjects"></span>
           <input id="sbSearch" type="search" autocomplete="off" data-i18n-placeholder="searchProjects"></label>
-        <nav class="sbLinks" data-i18n-label="workspaceNavigation">
-          <button id="sbAll" class="ghost" type="button" data-i18n="allProjects" aria-haspopup="dialog"></button>
-          <button id="sbTemplates" class="ghost" type="button" data-i18n="workspaceTemplates" aria-haspopup="dialog"></button>
-          <button id="sbDomains" class="ghost" type="button" data-i18n="workspaceDomains" aria-haspopup="dialog"></button>
-          <button id="textSizeBtn2" class="ghost" type="button"></button>
-          <details id="sbSettings">
-            <summary data-i18n="workspaceSettings"></summary>
-            <div class="row">
-              <select class="langPick" id="langBtn2" data-i18n-label="language"></select>
-              <button class="ghost" id="logoutBtn2" type="button" data-i18n="logout">התנתקות</button>
-            </div>
-          </details>
-        </nav>
         <nav class="sbSection" aria-labelledby="sbProjectsTitle">
           <h3 id="sbProjectsTitle" data-i18n="recentProjects"></h3>
           <ul class="sbList" id="sbProjects"></ul>
         </nav>
+        <nav class="sbLinks" data-i18n-label="workspaceNavigation">
+          <button id="sbAll" class="ghost" type="button" data-i18n="allProjects" aria-haspopup="dialog"></button>
+          <button id="sbTemplates" class="ghost" type="button" data-i18n="workspaceTemplates" aria-haspopup="dialog"></button>
+          <button id="sbDomains" class="ghost" type="button" data-i18n="workspaceDomains" aria-haspopup="dialog"></button>
+          <button id="projectMenuBtn" class="ghost" type="button" aria-haspopup="dialog" data-i18n="renameArchive" aria-describedby="renameHint"></button>
+          <p class="hint sbHint" id="renameHint" data-i18n="renameNeedsProject"></p>
+        </nav>
       </div>
-      <button class="sbNew" id="newProjectTopBtn" type="button"><span aria-hidden="true">＋</span> <span data-i18n="newProject"></span></button>
       <div class="sbFoot">
         <span class="email" id="sbEmail" dir="auto"></span>
         <span id="sbBalance" hidden></span>
+        <details id="sbSettings">
+          <summary data-i18n="workspaceSettings"></summary>
+          <div class="sbSettingsBody">
+            <label class="sbSetting"><span data-i18n="settingLanguage"></span>
+              <select class="langPick" id="langBtn2" data-i18n-label="language"></select></label>
+            <div class="sbSetting"><span data-i18n="textSize"></span>
+              <button class="ghost" id="textSizeBtn2" type="button"></button></div>
+            <label class="sbSetting"><span data-i18n="settingTheme"></span>
+              <select id="themePick" data-i18n-label="settingTheme"></select></label>
+          </div>
+        </details>
+        <button class="ghost sbLogout" id="logoutBtn2" type="button" data-i18n="logout">התנתקות</button>
       </div>
     </aside>
     <div class="sbScrim" id="sbScrim" hidden></div>

@@ -3,14 +3,28 @@ import json
 import re
 from urllib import request, error
 
-DEFAULT_MODEL = 'black-forest-labs/flux-schnell'
+# Owner 2026-11-30 ("world-class, professional image quality"): the professional tier, FLUX 1.1 [pro], up from
+# flux-schnell ($0.003). Chosen over flux-1.1-pro-ultra ($0.06): web_rendition.py re-encodes every image to
+# BUDGET_BYTES (360 KB), so Ultra's 4 MP never reaches a site. Chosen over flux-dev ($0.025): its output licence
+# was not the one asked for. Price and licence evidence: docs/DECISIONS_LOG.md (2026-11-30). A trial: judge the output.
+DEFAULT_MODEL = 'black-forest-labs/flux-1.1-pro'
+
+# The Black Forest Labs terms, quoted whole: the qualifier "subject to any restrictions ..." is part of the grant and
+# is never dropped where this text is copied (inventory.py, PROVIDER_MATRIX.json, the default below).
+OUTPUT_TERMS_QUOTE = ('You and your End Users may use Outputs for your or their own personal or commercial purposes, '
+                      'subject to any restrictions set forth in these Terms or applicable law')
+DEFAULT_LICENSE = 'Black Forest Labs Developer Terms of Service (FLUX 1.1 [pro] via Replicate): "' + OUTPUT_TERMS_QUOTE + '"'
+# Section 2(b) of those terms restricts using Outputs for training (raised by the review of 2026-11-30). Not read by the
+# agent that wrote this line (bfl.ai refused from its sandbox): read it before any use of an output as training data.
+TRAINING_USE_CAVEAT = ('BFL Developer Terms section 2(b) restricts the training use of Outputs: do not use a generated image '
+                       'as model training data before that clause is read')
 
 
 def image_environment(env):
     """Use the saved token without overriding an explicitly configured provider.
 
-    The default model's published price is $3 per thousand output images:
-    https://replicate.com/pricing (checked 2026-10-06).
+    The default model's published price is $0.04 per output image:
+    https://replicate.com/pricing (checked 2026-11-30).
     Custom models require their own price and licence configuration.
     """
     values = dict(env)
@@ -33,12 +47,12 @@ def image_environment(env):
     }
     if model == DEFAULT_MODEL and not str(values.get('OMNI_IMAGE_PROVIDER_VERSION', '')).strip():
         defaults.update({
-            'OMNI_IMAGE_PROVIDER_ESTIMATED_USD_PER_IMAGE': '0.003',
-            'OMNI_IMAGE_PROVIDER_MAXIMUM_USD_PER_IMAGE': '0.003',
-            'OMNI_IMAGE_PROVIDER_PRICE_SOURCE': 'https://replicate.com/pricing#2026-10-06',
-            'OMNI_IMAGE_PROVIDER_BILLING_UNIT': 'output',   # FLUX schnell is billed per output image
+            'OMNI_IMAGE_PROVIDER_ESTIMATED_USD_PER_IMAGE': '0.04',
+            'OMNI_IMAGE_PROVIDER_MAXIMUM_USD_PER_IMAGE': '0.04',
+            'OMNI_IMAGE_PROVIDER_PRICE_SOURCE': 'https://replicate.com/pricing#2026-11-30',
+            'OMNI_IMAGE_PROVIDER_BILLING_UNIT': 'output',   # FLUX 1.1 [pro] is billed per output image
             'OMNI_IMAGE_PROVIDER_COMMERCIAL_USE': 'true',
-            'OMNI_IMAGE_PROVIDER_LICENSE': 'Apache-2.0 (FLUX.1 schnell)',
+            'OMNI_IMAGE_PROVIDER_LICENSE': DEFAULT_LICENSE,
         })
     if str(values.get('OMNI_IMAGE_PROVIDER_VERSION', '')).strip():
         defaults['OMNI_IMAGE_PROVIDER_SUBMIT_PATH'] = '/predictions'

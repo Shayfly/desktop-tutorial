@@ -29,7 +29,9 @@ class VisibleDelegationTests(unittest.TestCase):
         self.assertNotIn('personal_data', b.open_material)
         self.assertEqual(b.fields['personal_data']['value'], 'no')
         self.assertEqual(b.fields['personal_data']['source'], 'delegated')
-        self.assertIn(_label('personal_data', 'no', 'he'), t.reply)
+        # 2026-11-30: said as a plain sentence, no longer as the internal 'field: value' (the choice is still visible)
+        self.assertIn('האתר לא ישמור פרטים של אנשים', t.reply)
+        self.assertNotIn('פרטים אישיים: לא', t.reply)
         for _ in range(8):
             if c.briefs.latest(c.pid).complete:
                 break

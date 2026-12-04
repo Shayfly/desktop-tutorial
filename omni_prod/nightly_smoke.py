@@ -1,0 +1,139 @@
+"""Free smoke checks before the nightly builds (the owner, 2026-11-30, in the morning clarification).
+
+Each night, before any build: is the platform up for the owner? Six checks, each ONE line: a mark and a plain-Hebrew reason.
+They spend no model money except one cheap conversation turn, and they reuse the post-deploy pieces (the local API, the
+RQ worker registration, the preview launch, the money ledger reads) instead of a second set of probes (law 9).
+
+A check returns (ok, reason): True = passed, False = failed, None = could not be judged tonight (nothing to check yet), which
+is shown as "not checked" and never counted as a pass. A check that raises is a failure with the exception named: nothing
+here defaults to green. `run_checks` takes its collaborators as one object so the checks run in tests without a server.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Callable
+
+OK, FAIL, SKIP = '✓', '✗', '○'
+CONVERSATION_PROMPT = 'מה אתה יכול לבנות עבורי? ענה ברשימה ממוספרת קצרה.'
+_NUMBERED = re.compile(r'(?m)^\s*1[.)]\s+\S[\s\S]*?^\s*2[.)]\s+\S')
+
+
+@dataclass
+class Probe:
+    """What the checks touch, injected: the real wiring is nightly_selftest._smoke_probe."""
+    token: str
+    owner_id: str
+    api: Callable            # (method, path, body, token) -> (status, json)
+    get_page: Callable       # (path) -> (status, text): the app's own page
+    smoke_project: Callable  # () -> project id of tonight's smoke project
+    build_workers: Callable  # () -> number of RQ workers on the build queue
+    sandbox_health: str      # the sandbox runner's HTTP status as the host measured it ('200' = up)
+    launch_preview: Callable  # (project_id, version_id) -> (view or None, error text)
+    sql: Callable            # (query) -> rows
+    founder_guards: Callable  # () -> list of failure texts (empty = the guards hold)
+
+
+def _projects(p: Probe) -> list[dict]:
+    status, body = p.api('GET', '/api/v28/projects', None, p.token)
+    if status != 200:
+        raise RuntimeError(f'projects: HTTP {status}')
+    return list((body or {}).get('projects') or [])
+
+
+def check_signin(p: Probe):
+    status, me = p.api('GET', '/api/v28/me', None, p.token)
+    who = ((me or {}).get('id') or ((me or {}).get('user') or {}).get('id')) if status == 200 else None
+    page_status, page = p.get_page('/')
+    if status != 200 or who != p.owner_id:
+        return False, 'ההתחברות לחשבון הבעלים נכשלה: השרת לא זיהה אותו.'
+    if page_status != 200 or '148' not in (page or ''):
+        return False, f'ההתחברות עובדת, אבל מסך הפתיחה לא נטען (קוד {page_status}).'
+    return True, 'ההתחברות לחשבון הבעלים עובדת ומסך הפתיחה נטען.'
+
+
+def check_conversation(p: Probe):
+    project = p.smoke_project()
+    status, view = p.api('POST', f'/api/v28/projects/{project}/conversation?lang=he',
+                         {'message': CONVERSATION_PROMPT}, p.token)
+    if status != 200:
+        return False, f'השיחה לא ענתה (קוד {status}).'
+    replies = [m for m in (view or {}).get('messages') or [] if m.get('role') != 'user']
+    text = str(replies[-1].get('content')) if replies else ''
+    if not text.strip():
+        return False, 'השיחה לא החזירה תשובה.'
+    if not _NUMBERED.search(text):
+        return False, 'השיחה ענתה, אבל לא ברשימה ממוספרת כפי שנתבקש.'
+    return True, 'השיחה ענתה ברשימה ממוספרת.'
+
+
+def check_history(p: Probe):
+    mine = p.smoke_project()
+    ids = {x.get('id') for x in _projects(p)}
+    if mine not in ids:
+        return False, 'ההיסטוריה לא מציגה פרויקט שנוצר הרגע.'
+    return True, f'ההיסטוריה מציגה {len(ids)} פרויקטים, כולל זה שנוצר הרגע.'
+
+
+def check_preview_tab(p: Probe):
+    for project in _projects(p)[:15]:                                   # newest first
+        status, build = p.api('GET', f"/api/v28/projects/{project['id']}/builds/latest", None, p.token)
+        if status == 200 and str((build or {}).get('status', '')).lower() == 'ready' and build.get('result_version_id'):
+            view, err = p.launch_preview(project['id'], build['result_version_id'])
+            if view and view.get('status') == 'RUNNING' and view.get('preview_url'):
+                return True, f"לשונית התצוגה נפתחה לבנייה האחרונה ({project.get('title', '')})."
+            return False, f"לשונית התצוגה לא נפתחה לבנייה האחרונה ({project.get('title', '')}): {err or (view or {}).get('error_message') or (view or {}).get('status')}."
+    return None, 'אין עדיין בנייה מוצלחת בחשבון הבעלים, ולכן אין מה לפתוח בלשונית התצוגה.'
+
+
+def check_worker_health(p: Probe):
+    workers = p.build_workers()
+    if not workers:
+        return False, 'אין עובד בנייה רשום בתור: בנייה חדשה לא תתחיל.'
+    if p.sandbox_health != '200':
+        return False, f'עובד הבנייה רשום, אבל סביבת הבדיקות המבודדת (שגם המשחקים רצים בה) לא עונה (מצב: {p.sandbox_health}).'
+    return True, f'{workers} עובדי בנייה רשומים, וסביבת הבדיקות המבודדת (גם למשחקים) עונה.'
+
+
+def check_money_and_account_guards(p: Probe):
+    problems = list(p.founder_guards())
+    stuck = p.sql("SELECT count(*) FROM credit_reservations WHERE status = 'RESERVED' AND created_at < now() - interval '1 day'")[0][0]
+    no_cost = p.sql("SELECT count(*) FROM credit_reservations WHERE status = 'SETTLED' AND settled_provider_cost_usd IS NULL")[0][0]
+    if stuck:
+        problems.append(f'{stuck} שריונות כסף תקועים מעל יום')
+    if no_cost:
+        problems.append(f'{no_cost} שריונות סגורים בלי עלות רשומה')
+    if problems:
+        return False, 'בקרות הכסף והחשבונות נכשלו: ' + '; '.join(problems) + '.'
+    return True, 'פטור המייסד חל על חשבון הבעלים בלבד, אין שריונות כסף תקועים, וכל שריון סגור נושא עלות.'
+
+
+CHECKS = (
+    ('התחברות ומסך פתיחה', check_signin),
+    ('שיחה עם רשימה ממוספרת', check_conversation),
+    ('ההיסטוריה מציגה פרויקטים', check_history),
+    ('לשונית התצוגה של הבנייה האחרונה', check_preview_tab),
+    ('בריאות עובד הבנייה וסביבת המשחקים', check_worker_health),
+    ('בקרות כסף וחשבונות', check_money_and_account_guards),
+)
+
+
+def run_checks(p: Probe, checks=CHECKS) -> list[dict]:
+    out = []
+    for name, fn in checks:
+        try:
+            ok, reason = fn(p)
+        except Exception as exc:
+            ok, reason = False, f'הבדיקה עצמה נכשלה ({type(exc).__name__}): {str(exc)[:200]}'
+        out.append({'name': name, 'ok': ok, 'mark': OK if ok else (SKIP if ok is None else FAIL), 'reason': reason})
+    return out
+
+
+def notice_lines(results: list[dict]) -> list[str]:
+    """One annotation per check: a failure is an error, a pass or a not-checked is a notice."""
+    lines = []
+    for r in results:
+        level = 'error' if r['ok'] is False else 'notice'
+        reason = r['reason'].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+        lines.append(f"::{level} title=smoke {r['mark']} {r['name']}::{reason}")
+    return lines

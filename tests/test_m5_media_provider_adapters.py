@@ -76,7 +76,7 @@ class FakePredictionAPI:
         self.auth_headers.append(req.headers.get("Authorization", ""))
         if url.endswith("/predictions") and method == "POST":
             if self.rate_limit_once:
-                self.rate_limit_once = False
+                self.rate_limit_once = getattr(self, "rate_limit_every_time", False)
                 return _Resp({"detail": "slow down"}, status=429, headers={"Retry-After": "2"})
             key = req.headers.get("Idempotency-key")
             self.idempotency_headers.append(key)
@@ -282,13 +282,17 @@ class IdempotencyAndResumeTests(unittest.TestCase):
         self.assertEqual(api.idempotency_headers, ["cap_window2"])
 
     def test_rate_limit_is_explicit_with_retry_after(self):
+        # 2026-12-02: one 429 is retried (tests/test_image_rate_limit.py); the error is explicit when the limit outlasts
+        # the bounded tries, here a provider that answers 429 with Retry-After: 2 to every one of them
         api = FakePredictionAPI(rate_limit_once=True)
+        api.rate_limit_every_time = True
         provider = _provider(api)
         with self.assertRaises(ProviderRateLimited) as ctx:
             provider.submit(REQ, idempotency_key="cap_429")
         self.assertEqual(ctx.exception.retry_after_seconds, 2)
         # the intent was journaled before the 429; a later retry is safe only
         # because the 429 proves nothing was created -> journal cleared
+        api.rate_limit_every_time = False
         handle = provider.submit(REQ, idempotency_key="cap_429")
         self.assertEqual(handle.provider_task_id, "pred_1")
 

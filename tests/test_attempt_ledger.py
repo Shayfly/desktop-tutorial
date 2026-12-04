@@ -110,7 +110,8 @@ class GatewayAttemptTests(unittest.TestCase):
         self.assertIsNone(first.metered_cost_usd)
         self.assertEqual((second.outcome, second.fallback_rank, second.provider), ("ok", 1, "strong"))
         # an unknown outcome still counts its full authorized cost against the budget
-        self.assertEqual(gw.state.external_spend_usd, first.authorized_cost_usd + second.authorized_cost_usd)
+        # (the second call, authorized at the model's own output maximum since 2026-11-29, is settled down to its metered cost)
+        self.assertEqual(gw.state.external_spend_usd, first.authorized_cost_usd + second.metered_cost_usd)
 
     def test_plain_error_is_error(self):
         gw = _gw()

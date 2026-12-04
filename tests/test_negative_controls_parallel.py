@@ -117,15 +117,17 @@ class Shards(unittest.TestCase):
                   for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
         work = [sum(1 for c in s['controls'] if not c.get('envs') or '' in c['envs']) for _p, s in loaded]
         self.assertEqual(work, [nc.work(s) for _p, s in loaded])        # v24-ci's controls: not the pg job's own
-        costs = nc.spec_costs()
-        weights = [nc.cost(p, s, costs) for p, s in loaded]
-        for n in (1, 2, 3, 4):
+        for n in (1, 2, 3, 4, 10):
             with self.subTest(shards=n):
-                parts = nc.shards(loaded, n)
-                self.assertEqual(sorted(i for part in parts for i in part), list(range(len(loaded))))
-                sizes = [sum(weights[i] for i in part) for part in parts]
-                self.assertLessEqual(max(sizes) - min(sizes), max(weights))      # balanced by measured seconds, not control count
-        self.assertEqual(nc.shards(loaded, 3), nc.shards(list(loaded), 3))          # the same specs, the same shards
+                parts = nc.plan(loaded, n)
+                # 2026-11-30: a spec over MAX_UNIT_SECONDS is cut into parts; every CONTROL that runs here is in exactly one part
+                ran = sorted((u[0], ci) for part in parts for u in part for ci in u[3])
+                self.assertEqual(ran, sorted((si, ci) for si, (_p, s) in enumerate(loaded)
+                                             for ci, c in enumerate(s['controls']) if nc.runs_here(c)))
+                self.assertEqual(sorted({u[0] for part in parts for u in part}), list(range(len(loaded))))   # no spec is lost
+                sizes = [sum(u[4] for u in part) for part in parts]
+                self.assertLessEqual(max(sizes) - min(sizes), nc.MAX_UNIT_SECONDS)   # balanced by measured seconds, not control count
+        self.assertEqual(nc.plan(loaded, 3), nc.plan(list(loaded), 3))               # the same specs, the same shards
 
     def ci_shards(self):
         import yaml
@@ -140,12 +142,68 @@ class Shards(unittest.TestCase):
         nc = self.load_with('')
         loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
                   for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
-        costs = nc.spec_costs()
-        sizes = [sum(nc.cost(loaded[i][0], loaded[i][1], costs) for i in part)
-                 for part in nc.shards(loaded, self.ci_shards())]
+        sizes = [sum(u[4] for u in part) for part in nc.plan(loaded, self.ci_shards())]
         self.assertLessEqual(max(sizes), 1.10 * sum(sizes) / self.ci_shards(), sizes)
+        costs = nc.spec_costs()
         listed = {p.name for p, s in loaded if nc.work(s)}
         self.assertEqual(set(costs) - listed, set(), 'a cost for a spec that does not exist or runs nothing here')
+
+    def test_the_slowest_shard_fits_the_two_core_runner_with_room(self):
+        """2026-11-30: the repository went private and `ubuntu-latest` has 2 vCPU instead of 4 (jobs 141915227170, 141915227180,
+        141915227609, 141917890344 timed out at the step's 18 minutes). scripts/nc_spec_costs.json is measured on those runners
+        (run 46446997353). The slowest shard must plan within 550 s of the step's 1,080: the measured shards ran up to 13 minutes
+        against 10.9 planned, and ten shards at 653 s left no room for a PR that adds controls (the test failed `validate` on
+        every one). When it does not: refresh the table (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the timeout."""
+        nc = self.load_with('')
+        loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
+                  for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
+        slowest = max(sum(u[4] for u in part) for part in nc.plan(loaded, self.ci_shards()))
+        self.assertLessEqual(slowest, 550, f'{slowest:.0f} s of measured work in the slowest shard')
+        pieces = [u for part in nc.plan(loaded, self.ci_shards()) for u in part]
+        self.assertLessEqual(max(u[4] for u in pieces), nc.MAX_UNIT_SECONDS + 1)    # no spec is too big for one shard
+
+    def test_a_big_spec_is_cut_into_parts_and_every_control_runs_once(self):
+        nc = self.load_with('')
+        control = {'id': 'NC1', 'targets': ['tests/test_x.py'], 'mutations': [], 'expect_failed': []}
+        loaded = [(pathlib.Path('big.json'), {'controls': [dict(control, id=f'NC{i}') for i in range(10)]}),
+                  (pathlib.Path('small.json'), {'controls': [control]}),
+                  (pathlib.Path('none.json'), {'controls': [dict(control, envs=['pg'])]})]
+        table = {'big.json': 500, 'small.json': 5, 'none.json': 5}
+        with mock.patch.object(nc, 'spec_costs', lambda: table):
+            pieces = nc.units(loaded, table)
+            self.assertEqual([(u[0], u[1], u[2], len(u[3])) for u in pieces if u[0] == 0],
+                             [(0, 1, 5, 2), (0, 2, 5, 2), (0, 3, 5, 2), (0, 4, 5, 2), (0, 5, 5, 2)])
+            self.assertEqual(sorted(ci for u in pieces if u[0] == 0 for ci in u[3]), list(range(10)))
+            self.assertEqual([u[3] for u in pieces if u[0] == 2], [[]])         # a spec with nothing here is still one piece
+            for n in (1, 2, 3, 5):
+                parts = nc.plan(loaded, n)
+                self.assertEqual(sorted((u[0], ci) for part in parts for u in part for ci in u[3]),
+                                 [(0, i) for i in range(10)] + [(1, 0)])
+                self.assertEqual(sorted(u[0] for part in parts for u in part if u[0] == 2), [2])
+
+    def test_a_shard_runs_its_parts_of_a_cut_spec_and_together_they_run_every_control_once(self):
+        repo = pathlib.Path(tempfile.mkdtemp())
+        (repo / 'lib.py').write_text('def gate(x):\n    return x > 0\n')
+        (repo / 'test_lib.py').write_text('import unittest\nfrom lib import gate\n'
+                                          'class T(unittest.TestCase):\n'
+                                          '    def test_refuses(self): self.assertFalse(gate(-1))\n')
+        specs = repo / 'tests' / 'negative_controls'
+        specs.mkdir(parents=True)
+        (specs / 'big.json').write_text(json.dumps({'pr': 'big', 'controls': [
+            {'id': f'NC{i}', 'what': 'x', 'mutations': [{'file': 'lib.py', 'old': 'return x > 0', 'new': 'return True'}],
+             'targets': ['test_lib.py'], 'expect_failed': ['test_refuses']} for i in range(1, 7)]}))
+        ran, titles = [], []
+        for i in (1, 2, 3):
+            nc = self.load_with(f'{i}/3')
+            nc.ROOT, nc.SPECS = repo, specs
+            buf = io.StringIO()
+            with mock.patch.object(nc, 'spec_costs', lambda: {'big.json': 300}), redirect_stdout(buf):
+                self.assertEqual(nc.main([]), 0)
+            out = buf.getvalue()
+            ran += [l.split('NC-EVIDENCE RESULT big ')[1].split(' ')[0] for l in out.splitlines() if 'NC-EVIDENCE RESULT' in l]
+            titles += [l.split('title=')[1].split('::')[0] for l in out.splitlines() if 'title=SPEC' in l]
+        self.assertEqual(sorted(ran), [f'NC{i}' for i in range(1, 7)])          # every control once, none twice
+        self.assertEqual(sorted(titles), ['SPEC big part 1/3', 'SPEC big part 2/3', 'SPEC big part 3/3'])
 
     def test_the_planner_weighs_specs_by_measured_seconds_not_by_control_count(self):
         """By construction, with a fixed list of specs and a fixed cost table (so no noise of the live table can move it):
@@ -158,7 +216,7 @@ class Shards(unittest.TestCase):
         table = {'many_cheap.json': 30, **{f'one_slow_{k}.json': 400 for k in range(4)}}
         with mock.patch.object(nc, 'spec_costs', lambda: table):
             costs = nc.spec_costs()
-            sizes = [sum(nc.cost(*loaded[i], costs) for i in part) for part in nc.shards(loaded, 4)]
+            sizes = [sum(u[4] for u in part) for part in nc.plan(loaded, 4)]
         self.assertEqual(sorted(sizes), [400, 400, 400, 430])
         self.assertLessEqual(max(sizes), 1.10 * sum(sizes) / 4, sizes)
 
@@ -241,7 +299,7 @@ class Shards(unittest.TestCase):
         self.assertEqual(step['run'], 'python scripts/run_negative_controls.py')
         self.assertEqual(step['env']['NC_SHARD'], '${{ matrix.shard }}/' + str(len(shards)))
         self.assertEqual(shards, list(range(1, len(shards) + 1)))       # 1..n: no shard is missing
-        self.assertEqual(shards, [1, 2, 3, 4, 5])                       # 2026-11-30: five; dropping the last shard is caught
+        self.assertEqual(shards, list(range(1, 16)))                    # 2026-12-04: fifteen (#639); dropping the last shard is caught
         for where in (step, job):
             self.assertNotIn('if', where)                               # no shard's controls are skipped
             self.assertNotIn('continue-on-error', where)

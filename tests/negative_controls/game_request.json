@@ -1,0 +1,164 @@
+{
+ "pr": "game-request",
+ "sha256": [
+  "tests/test_game_request_becomes_a_game.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a score word hides the game again (the app cue skips the game rule whatever the text plays like)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "if family == 'game' and _asks_for_an_app(t) and not _plays_like_a_game(t):",
+     "new": "if family == 'game' and _asks_for_an_app(t):"
+    },
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "if _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):",
+     "new": "if False and _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_request_becomes_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_game_is_complete_after_its_picture_answer_and_never_carries_a_website_line",
+    "test_flag_off_the_owner_gets_one_not_yet_answer_and_no_website",
+    "test_flag_owner_another_account_gets_the_same_answer",
+    "test_the_answer_is_one_short_paragraph",
+    "test_the_contract_the_worker_reads_says_game",
+    "test_the_game_answers_are_the_owners_own_words_not_a_paraphrase",
+    "test_the_owners_exact_message_is_a_game",
+    "test_with_the_rollout_open_for_the_owner_the_conversation_asks_no_website_question"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a play description needs ninety-nine kinds of cue, so none is a game",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "for rx in _PLAY_CUES if re.search(rx, t, re.I)) >= 3",
+     "new": "for rx in _PLAY_CUES if re.search(rx, t, re.I)) >= 99"
+    },
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "if _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):",
+     "new": "if False and _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_request_becomes_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_game_is_complete_after_its_picture_answer_and_never_carries_a_website_line",
+    "test_flag_off_the_owner_gets_one_not_yet_answer_and_no_website",
+    "test_flag_owner_another_account_gets_the_same_answer",
+    "test_the_answer_is_one_short_paragraph",
+    "test_the_contract_the_worker_reads_says_game",
+    "test_the_game_answers_are_the_owners_own_words_not_a_paraphrase",
+    "test_the_owners_exact_message_is_a_game",
+    "test_with_the_rollout_open_for_the_owner_the_conversation_asks_no_website_question"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a game is asked a website's questions again",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "QUESTIONS = tuple(replace(q, ask_if=_not_a_game(q.ask_if)) if q.id in _WEB_ONLY else q for q in QUESTIONS) + GAME_QUESTIONS",
+     "new": "QUESTIONS = tuple(QUESTIONS) + GAME_QUESTIONS"
+    }
+   ],
+   "targets": [
+    "tests/test_game_request_becomes_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_game_is_complete_after_its_picture_answer_and_never_carries_a_website_line",
+    "test_a_request_that_does_not_say_how_to_win_is_asked_the_games_questions",
+    "test_the_contract_the_worker_reads_says_game",
+    "test_with_the_rollout_open_for_the_owner_the_conversation_asks_no_website_question"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the game answers the request already states are not read from it",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    known.update(_game_facts(prompt))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_request_becomes_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_game_is_complete_after_its_picture_answer_and_never_carries_a_website_line",
+    "test_the_contract_the_worker_reads_says_game",
+    "test_the_game_answers_are_the_owners_own_words_not_a_paraphrase",
+    "test_with_the_rollout_open_for_the_owner_the_conversation_asks_no_website_question"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a game brief is blind to the game it is: the context says it is never a game",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    v['_game'] = is_game(brief) ",
+     "new": "    v['_game'] = False "
+    }
+   ],
+   "targets": [
+    "tests/test_game_request_becomes_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_game_is_complete_after_its_picture_answer_and_never_carries_a_website_line",
+    "test_a_request_that_does_not_say_how_to_win_is_asked_the_games_questions",
+    "test_the_contract_the_worker_reads_says_game",
+    "test_the_game_answers_are_the_owners_own_words_not_a_paraphrase",
+    "test_with_the_rollout_open_for_the_owner_the_conversation_asks_no_website_question"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the question of how the player wins is never asked",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "'This is the heart of the game: the rules come from it, and the check plays it from start to end.',\n             kind='text', delegable=False, ask_if=lambda v: bool(v.get('_game'))),",
+     "new": "'This is the heart of the game: the rules come from it, and the check plays it from start to end.',\n             kind='text', delegable=False, ask_if=lambda v: False),"
+    }
+   ],
+   "targets": [
+    "tests/test_game_request_becomes_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_game_is_complete_after_its_picture_answer_and_never_carries_a_website_line",
+    "test_a_request_that_does_not_say_how_to_win_is_asked_the_games_questions",
+    "test_the_game_answers_are_the_owners_own_words_not_a_paraphrase",
+    "test_with_the_rollout_open_for_the_owner_the_conversation_asks_no_website_question"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a game carries no persistence decision, so its contract is not READY",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        lines.append(_decision_line(_P_NONE))\n        lines.append('Do not store personal or contact details of people.')\n",
+     "new": "        lines.append('Do not store personal or contact details of people.')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_request_becomes_a_game.py"
+   ],
+   "expect_failed": [
+    "test_the_contract_the_worker_reads_says_game"
+   ]
+  }
+ ]
+}

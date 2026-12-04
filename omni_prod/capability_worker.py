@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Callable, Mapping
 
 from .capabilities import CapabilityPlan
-from .capability_executor import CapabilityExecutionAssignment, CapabilityExecutionSummary
+from .capability_executor import DEGRADED_RATE_LIMITED, CapabilityExecutionAssignment, CapabilityExecutionSummary
 
 
 class CapabilityStageBlocked(RuntimeError):
@@ -31,16 +31,23 @@ class DurableCapabilityBuildStage:
     executor: object | None = None
     assignments_resolver: Callable[[CapabilityPlan], Mapping[str, CapabilityExecutionAssignment]] | None = None
 
+    @staticmethod
+    def degraded(row) -> bool:
+        """A requirement left out because its provider stayed rate limited (capability_executor.DEGRADED_RATE_LIMITED):
+        unavailable for this build, reported to the customer, and not a reason to block it."""
+        return row['status'] == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED
+
     def _snapshot(self, build_id: str) -> dict:
         rows = self.repository.requirements(build_id=build_id)
         required_ready = all(
-            (not bool(row['required'])) or row['status'] in {'VERIFIED', 'PLANNED'}
+            (not bool(row['required'])) or row['status'] in {'VERIFIED', 'PLANNED'} or self.degraded(row)
             for row in rows
         )
         failed = [r for r in rows if r['status'] in {'FAILED', 'BLOCKED', 'NOT_CONFIGURED'}]
+        blocking = [r for r in failed if r['required'] and not self.degraded(r)]
         return {
-            'status': 'BLOCKED' if any(r['required'] for r in failed) else ('PARTIAL' if failed else 'READY_FOR_BUILD'),
-            'required_ready': required_ready and not any(r['required'] for r in failed),
+            'status': 'BLOCKED' if blocking else ('PARTIAL' if failed else 'READY_FOR_BUILD'),
+            'required_ready': required_ready and not blocking,
             'requirements': [
                 {
                     'requirement_id': r['requirement_id'], 'capability_key': r['capability_key'],
@@ -144,7 +151,7 @@ class DurableCapabilityBuildStage:
         # After native finalization PLANNED is not a ready state.
         rows2 = self.repository.requirements(build_id=build_id)
         snapshot['required_ready'] = all(
-            (not bool(r['required'])) or r['status'] == 'VERIFIED' for r in rows2
+            (not bool(r['required'])) or r['status'] == 'VERIFIED' or self.degraded(r) for r in rows2
         )
         snapshot['status'] = 'VERIFIED' if snapshot['required_ready'] else 'BLOCKED'
         return snapshot

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_picture_questions_answered.py",
+ "deleted_sha256": "b7d2d2f640437ed3a6d7099cdce25e22eadd834920e4be81aaaed2f6503b1932",
+ "reason": "cumulative against main: a game asks for an icon and a main picture, both planned from the customer's one answer; the single-picture unpacking is replaced by both requirements (and the earlier change of this branch)",
+ "pr": "claude/hero-badges-rtl",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: production build bld_28fdcdc4 (the owner's ice-cream site) lost its hero and gallery to a merged image requirement, drew a vector hero, showed a reversed handle on a Hebrew page and had no binding of dietary badges to items; this change fixes each root cause and these tests follow it"
+}

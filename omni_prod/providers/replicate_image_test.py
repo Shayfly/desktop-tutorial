@@ -115,9 +115,13 @@ class ReplicateImageTest:
                 category = 'StorageError'
             return {'verified': False, 'operation': operation, 'category': category}
 
+    def _maximum_usd(self):
+        """The configured per-image ceiling (replicate_connection: $0.04 for FLUX 1.1 [pro]); never a literal here."""
+        return str(self.provider.config.maximum_usd_per_image) if self.provider is not None else None
+
     def start(self, account_id, *, confirmed):
         if confirmed is not True:
-            raise ValueError('Confirm one image at a maximum provider price of $0.003')
+            raise ValueError('Confirm one image at the maximum provider price shown')
         if self.provider is None:
             raise ValueError('REPLICATE_API_TOKEN is missing')
         # C32 (2026-10-20): a paid call outside the build path must honour the kill switches too.
@@ -127,7 +131,7 @@ class ReplicateImageTest:
         requirement = CapabilityRequirement(id='replicate-test', key='media.image.generate',
             purpose='single image connection test', required=True, quantity=1, constraints={'prompt': PROMPT})
         handle = self.provider.submit(requirement, idempotency_key=self.key(account_id))
-        return {'status': 'SUBMITTED', 'task_id': handle.provider_task_id, 'maximum_usd': '0.003',
+        return {'status': 'SUBMITTED', 'task_id': handle.provider_task_id, 'maximum_usd': self._maximum_usd(),
                 'generation_verified': False}
 
     def status(self, account_id):
@@ -145,16 +149,16 @@ class ReplicateImageTest:
     def _status(self, account_id, stage):
         record = self.journal.find(self.key(account_id))
         if record is None:
-            return {'status': 'NOT_STARTED', 'generation_verified': False}
+            return {'status': 'NOT_STARTED', 'generation_verified': False, 'maximum_usd': self._maximum_usd()}
         if not record.provider_task_id:
-            return {'status': 'UNKNOWN_SUBMISSION', 'generation_verified': False,
+            return {'status': 'UNKNOWN_SUBMISSION', 'generation_verified': False, 'maximum_usd': self._maximum_usd(),
                     'reason': 'Submission outcome unknown; automatic paid retry is disabled'}
         if self.store is not None:
             stage[0] = 'read_stored_image'
             try:
                 data, _ = self.image(account_id)
                 return {'status': 'SUCCEEDED', 'generation_verified': True,
-                        'maximum_usd': '0.003', 'actual_cost_usd': None,
+                        'maximum_usd': self._maximum_usd(), 'actual_cost_usd': None,
                         'sha256': hashlib.sha256(data).hexdigest(),
                         'image_url': '/api/v28/providers/replicate/image-test/image'}
             except KeyError:
@@ -170,7 +174,7 @@ class ReplicateImageTest:
         handle = ProviderTaskHandle(record.provider, record.provider_task_id, 'replicate-test', record.idempotency_key)
         stage[0] = 'poll'
         state = self.provider.poll(handle)
-        result = {'status': state.status, 'generation_verified': False, 'maximum_usd': '0.003'}
+        result = {'status': state.status, 'generation_verified': False, 'maximum_usd': self._maximum_usd()}
         if state.status == 'SUCCEEDED':
             stage[0] = 'collect_and_download'
             output = self.provider.collect(handle)

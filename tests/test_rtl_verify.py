@@ -28,6 +28,7 @@ from pathlib import Path
 from unittest import mock
 
 from omni_prod import gate_words as G
+from tests.fake_modules import fake_modules
 from omni_prod import rtl_verify as R
 from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.skill_units import gate as GATE
@@ -209,9 +210,31 @@ class EveryPlantedFaultIsNamed(unittest.TestCase):
             'ltr_block': (HE, [('<h1>לחם טרי כל בוקר</h1>', '<h1 dir="ltr">לחם טרי כל בוקר</h1>')], 'RTL_BLOCK_LTR'),
             'ltr_block_arabic': (AR, [('<h1>رعاية', '<h1 dir="ltr">رعاية')], 'RTL_BLOCK_LTR'),
             'left_aligned': (HE, [('<h1>לחם', '<h1 style="text-align:left">לחם')], 'RTL_TEXT_ALIGN'),
-            'mixed_in_an_ltr_block': (HE, [('<p>אפשר לשלוח הודעה ב-WhatsApp או במייל info@bakery.example ונחזור אליכם.</p>',
+            'mixed_in_an_ltr_block': (HE, [('<p>אפשר לשלוח הודעה ב-WhatsApp או במייל <bdi dir="ltr">info@bakery.example</bdi> ונחזור אליכם.</p>',
                                             '<p dir="ltr">אפשר לשלוח הודעה ב WhatsApp או במייל info@bakery.example ונחזור אליכם.</p>')],
                                       'RTL_READING_ORDER')})
+
+    def test_a_handle_an_email_and_a_url_are_isolated_or_named(self):
+        """Production 2026-11-30 (bld_28fdcdc4): "@maya.gelato" was drawn "maya.gelato@". A Latin token with @, a dot or
+        a slash that shares its line with Hebrew, or starts with @ or #, must sit in dir="ltr"."""
+        h1 = '<h1>לחם טרי כל בוקר</h1>'
+        bare = lambda text: (HE, [(h1, f'<p>{text}</p>{h1}')], 'RTL_LATIN_TOKEN')
+        self.check({
+            'handle': bare('עקבו אחרינו באינסטגרם: @maya.gelato'),
+            'email': bare('כתבו לנו ל-maya@gelato.example ונחזור אליכם'),
+            'url': bare('התפריט המלא באתר gelato.example/menu כל יום'),
+            'handle_alone': bare('@maya.gelato')})
+
+    def test_an_isolated_token_is_clean_and_a_plain_word_or_number_is_never_a_token(self):
+        h1 = '<h1>לחם טרי כל בוקר</h1>'
+        clean = {
+            'bdi': 'עקבו אחרינו: <bdi dir="ltr">@maya.gelato</bdi> ועוד <bdi dir="ltr">gelato.example/menu</bdi>',
+            'span': 'כתבו ל-<span dir="ltr">maya@gelato.example</span> בכל שעה',
+            'a_link': 'באתר <a href="https://gelato.example" dir="ltr">gelato.example</a> יש הכול',
+            'alone': 'gelato.example',          # alone in its element and starts with a letter: drawn in order
+            'no_token': 'מחיר 12.50 ש"ח, גרסה 1.2, ו-WhatsApp בלבד'}
+        found = measured([(name, planted(HE, (h1, f'<p>{text}</p>{h1}'))) for name, text in clean.items()])
+        self.assertEqual(found, {name: set() for name in clean})
 
     def test_the_forms(self):
         self.check({
@@ -496,13 +519,13 @@ class TheBrowserTestsAreSkippedNotEmptied(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / 'chrome'
             exe.write_text('x')
-            with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': str(exe)}), mock.patch.dict(sys.modules, {'playwright': None}):
+            with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': str(exe)}), fake_modules({'playwright': None}):
                 self.assertIsNone(_chromium())
 
     def test_the_chromium_found_is_a_file_never_a_directory(self):
         with tempfile.TemporaryDirectory() as d:
             import types
-            with mock.patch.dict(sys.modules, {'playwright': types.ModuleType('playwright')}):
+            with fake_modules({'playwright': types.ModuleType('playwright')}):
                 with mock.patch.dict(os.environ, {'OMNI_CHROMIUM': d}):          # a directory is not a browser
                     self.assertNotEqual(_chromium(), d)
                 exe = Path(d) / 'chrome'

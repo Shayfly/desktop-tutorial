@@ -13,6 +13,7 @@ from unittest import mock
 from omni_prod import preview_build_queue as Q
 from omni_prod import preview_queue_worker as W
 from omni_prod.migrations import discover_migrations
+from tests.fake_modules import fake_modules
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 UP = ROOT / 'infra' / 'postgres' / '052_preview_build_queue.sql'
@@ -154,7 +155,7 @@ class WorkerEntry(unittest.TestCase):
     def test_it_refuses_without_a_separate_preview_database(self):
         env = {'VERCEL_ENV': 'preview', Q.FLAG: 'on', 'OMNI_DATABASE_URL': 'postgresql://u:p@prod.example/db'}
         import sys
-        with mock.patch.dict(os.environ, env, clear=True), mock.patch.dict(sys.modules, {'omni_prod.investor_app': None}):
+        with mock.patch.dict(os.environ, env, clear=True), fake_modules({'omni_prod.investor_app': None}):
             self.assertEqual(W.main([]), 2)       # stopped before the application (and its pool) was even imported
 
 

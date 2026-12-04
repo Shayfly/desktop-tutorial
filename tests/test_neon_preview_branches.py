@@ -120,6 +120,15 @@ class Workflow(unittest.TestCase):
         self.assertLess(wf.index('python tools/preview_db_prepare.py'), wf.index('python tools/deployment_verify.py'))
         self.assertIn("if: github.event_name == 'deployment_status'", wf)
 
+    def test_the_fetch_authenticates_on_the_private_repository_without_persisting_it(self):
+        # 2026-11-30: the repository became private; an anonymous `git fetch` failed with exit 128 (job 141915391133).
+        wf = (pathlib.Path(__file__).resolve().parents[1] / '.github/workflows/deployment-verify.yml').read_text()
+        fetch = wf[wf.index('extraheader'):wf.index('python tools/preview_db_prepare.py')]
+        self.assertIn("x-access-token:%s", fetch)
+        self.assertIn('"$GH_TOKEN"', fetch)
+        self.assertIn('fetch --no-tags --quiet origin main "$SHA"', fetch)
+        self.assertIn('persist-credentials: false', wf)
+
 
 class Prepare(unittest.TestCase):
     """The per-preview preparation: never a fork, never without the key, the PR's migrations after the reset."""

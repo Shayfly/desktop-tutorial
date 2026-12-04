@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_logo_picker.py",
+ "deleted_sha256": "9299e9800a928479c9c7b0f932dec6dc6e1970859e46174b2291857f1771233b",
+ "reason": "two tests follow the wiring of the log ledger: the 'not configured until a ledger is wired' test now checks that the card is configured only with the image token, and the 'no ledger' test patches the ledger to None to keep proving that a missing ledger still refuses a paid sketch",
+ "pr": "branch claude/turn-on-upgrades (PR number on the pull request)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it turns on the upgrades the owner approved on 2026-12-01 (pages only on request, prompt cache, owner-only stage routing, logo spend log, credit alert)"
+}

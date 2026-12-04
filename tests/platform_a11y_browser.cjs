@@ -38,8 +38,8 @@ const MUTATIONS = [
       (document.querySelector('main') || document.body).appendChild(i); })()`, expect: 'image-alt' },
   { id: 'no_language', js: `document.documentElement.removeAttribute('lang')`, expect: 'html-has-lang' },
   // every :focus rule removed from the page's stylesheets, and the browser's own ring turned off: no focus sign at all
-  // the 2026-11-22 regression itself: the preview pane stacked above the drawer on phones
-  { id: 'drawer_under_preview', css: '@media (max-width:900px){ .workspace .stage { z-index: 35 !important } }', expect: 'covered-control', width: 390, drawer: true },
+  // the 2026-11-22 regression itself: the preview pane stacked above the drawer on phones (95: above the drawer's 80, raised from 30 on 2026-11-30 so the open menu is above the requirements panel too)
+  { id: 'drawer_under_preview', css: '@media (max-width:900px){ .workspace .stage { z-index: 95 !important } }', expect: 'covered-control', width: 390, drawer: true },
   { id: 'focus_hidden', css: '* { outline: none !important }',
     js: `for (const sheet of document.styleSheets) { let rules; try { rules = sheet.cssRules; } catch (e) { continue; }
       for (let i = rules.length - 1; i >= 0; i--) { if (/:focus/.test(rules[i].selectorText || '')) sheet.deleteRule(i); } }`,

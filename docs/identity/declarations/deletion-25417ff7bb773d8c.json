@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_browser_python.py",
+ "deleted_sha256": "b6efd3dfd1adfb2700db4a1c3460e7045deddd7b96c1f1700a898d79f2cb9976",
+ "reason": "Bundle #628: the browser-only test list gains the four multi-page Chromium tests; only the closing line of the tuple is rewritten, nothing is removed",
+ "pr": "#628",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the browser-only test list grows; no test is dropped"
+}

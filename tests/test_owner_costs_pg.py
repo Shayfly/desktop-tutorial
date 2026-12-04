@@ -156,6 +156,7 @@ class OwnerCostsOnTheRealPath(unittest.TestCase):
 
         class _Engine:
             executor = verified_chain()
+            first_pass = calls == 2
 
             def build(self, prompt):
                 tagged = {t: TaskTaggedGateway(gateway, t) for t in ('architecture', 'codegen', 'repair')}
@@ -383,10 +384,21 @@ class OwnerCostsOnTheRealPath(unittest.TestCase):
             ok = client.get('/api/v28/owner/costs?days=14', headers={'Authorization': 'Bearer ' + tokens[0]})
             self.assertEqual(ok.status_code, 200, ok.text)
             self.assertEqual(ok.json()['schema'], 'owner-costs/1')
+            report = ok.json()
+            build_id, _ = self.runs['owner']
+            reported_build = next(b for b in report['builds'] if b['build_id'] == build_id)
+            self.assertIs(reported_build['first_pass'], self.job(build_id)[5]['first_pass'])
+            first_pass_id, _ = self.runs['unpriced']
+            first_pass_build = next(b for b in report['builds'] if b['build_id'] == first_pass_id)
+            self.assertIs(self.job(first_pass_id)[5]['first_pass'], True)
+            self.assertIs(first_pass_build['first_pass'], True)
+            self.assertEqual(report['reliability']['first_pass_builds'], 1)
+            self.assertGreaterEqual(report['reliability']['terminal_builds'], 3)
             page = client.get('/owner/costs', headers={'Authorization': 'Bearer ' + tokens[0]})
             self.assertEqual(page.status_code, 200)
             self.assertIn('dir="rtl"', page.text)
             self.assertIn('נתוני עלות חסרים', page.text)
+            self.assertIn('הצלחה מאומתת בסבב הראשון', page.text)
             for path in ('/api/v28/owner/costs', '/owner/costs'):
                 other = client.get(path, headers={'Authorization': 'Bearer ' + tokens[1]})
                 self.assertEqual(other.status_code, 403, path)

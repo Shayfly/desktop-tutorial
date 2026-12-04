@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "7d7a6387adc8b0d097dc8aabd087f3ff7ba6733e6236ae2c65e9717557c77cd8",
+ "reason": "browser-python: the Browser tests step gets a shard condition and 12 minutes (was 4), the single 'Negative controls (browser)' step is replaced by four per-shard steps; the guard step gets the shard condition.",
+ "pr": "claude/nc-shards-balance (#621)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: browser-python's 'Browser tests' (4 min) and 'Negative controls (browser)' (20 min) timed out on #620 on the private repository's 2-vCPU runners; the work is now sharded by measured seconds with step limits sized for 2 cores, every control still runs once."
+}

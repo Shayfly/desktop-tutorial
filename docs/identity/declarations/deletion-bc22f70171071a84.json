@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "816af884e9f1f7fc47c9f7f33d52560c532fae79595b0803613933167ff770dd",
+ "reason": "The merged branches' worker lines (badge and icon install, the secondary check evidence) plus the image retry: install_generated_images gets the retrier argument (the vision= line is closed one line later) and the platform icons are installed. The replaced lines are the same calls, extended",
+ "pr": "claude/image-retry-icons",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a picture that does not match the request used to cost the customer the whole build; the owner approved one second try (2026-11-30), and the platform icons are now placed and checked by the platform instead of left to the model obeying text"
+}

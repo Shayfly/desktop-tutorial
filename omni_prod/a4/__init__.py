@@ -47,6 +47,7 @@ ACCEPTANCE_ID = 'asset-plan'
 PLACES = ('icon', 'hero', 'story', 'products', 'gallery')
 PAGE_IMAGE_BUDGET_BYTES = 1_500_000     # all images of the page together, as carried (web_rendition keeps each light)
 ITEM_PURPOSE = 'picture of one item'    # the purpose of a generated picture of one item the customer named
+GALLERY_PURPOSE = 'gallery pictures'    # the purpose of the pictures of a gallery the customer asked for ("גלריה של 6 תמונות")
 _LOG = logging.getLogger(__name__)
 _PLACE_EN = {'icon': 'in the header, next to the business name', 'hero': 'the first image of the page, in its top area',
              'story': 'inside the "our story" section', 'products': 'inside the products section',
@@ -88,6 +89,21 @@ def pictures(prompt: str) -> dict:
     return {'asked': asked, 'uploaded': uploaded, 'count': max(1, asked - uploaded)}
 
 
+_GALLERY_WORD = re.compile(r'(?<![\w֐-׿])[הובלמכש]{0,2}(?:גלרי(?:ה|ית|ות|יית)|galler(?:y|ies))(?![\w֐-׿])', re.I)
+
+
+def gallery_asked(prompt: str) -> bool:
+    """True when the customer's request asks for a gallery of a stated number of pictures ("גלריה של 6 תמונות", "a
+    gallery of five images"): a gallery word and a number of pictures in one line or sentence. The word "gallery"
+    alone is a section of the page, not a request to generate pictures (2026-11-30: bld_28fdcdc4 asked for a gallery
+    of N pictures and got one)."""
+    from ..generated_images import _request_text
+    for part in re.split(r'[\n.;!?]+', _request_text(prompt)):
+        if _GALLERY_WORD.search(part) and _ASKED.search(part):
+            return True
+    return False
+
+
 def plan(uploaded=(), generated=()) -> list[dict]:
     """The asset plan: one slot per image, in the order the page shows them (icon, hero, story, products, gallery)."""
     from ..generated_images import _kind
@@ -106,6 +122,8 @@ def plan(uploaded=(), generated=()) -> list[dict]:
             slots.append(_slot(img, 'generated', 'icon', 'a generated icon belongs in the header'))
         elif getattr(img, 'purpose', '') == ITEM_PURPOSE:
             slots.append(_slot(img, 'generated', 'products', 'a picture of one item goes next to that item'))
+        elif getattr(img, 'purpose', '') == GALLERY_PURPOSE:
+            slots.append(_slot(img, 'generated', 'gallery', 'a picture the customer asked for in the gallery'))
         elif not hero_taken:
             hero_taken = True
             slots.append(_slot(img, 'generated', 'hero', 'the first generated picture is the main image'))

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skills_runtime.py",
+ "deleted_sha256": "ffb253c09597e4775fc6e9c53a0d690e0757bcf6aff8a47a224600b426c5cb82",
+ "reason": "[PR #626 (claude/library-for-all)] skill.visual_design's text is rewritten in place for business sites (the old app-only layout sentence and the old checklist tail are replaced by an app-or-site decision, separate rules for each, and a matching checklist line). || [claude/hero-badges-rtl] the landing skill no longer allows an inline SVG hero beside a provided image, and the locale rule gains the handle/email/URL isolation sentence: two guidance lines are rewritten",
+ "pr": "Bundle 2026-11-30 (claude/bundle-2026-11-30)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the bundle carries the owner's 2026-11-30 requests (business-site library, open resources, FLUX pro images, icons as SVG, badges and RTL, Unsplash picker, logo kit); the per-branch records for this path are merged into this one record because a declaration is bound to the digest of the lines the combined change deletes, and the combined digest differs from each branch's own. Reasons of the merged records follow. [PR #626 (claude/library-for-all)] Why: it is the business-site design instruction the owner asked for on 2026-11-30 (a navigation menu that works on a phone, a full footer, one primary call to action, rows instead of empty cards); tests/test_visual_design_business_sites.py proves each requirement is in the text guidance_for('generator') and guidance_for('repair') deliver, with 13 negative controls (library_for_all visual_design_business_sites 13/13). Not measured: that the model obeys it in a real build. [claude/hero-badges-rtl] Why: production build bld_28fdcdc4 (the owner's ice-cream site) lost its hero and gallery to a merged image requirement, drew a vector hero, showed a reversed handle on a Hebrew page and had no binding of dietary badges to items; this change fixes each root cause"
+}

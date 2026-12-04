@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/image_caps.json",
+ "deleted_sha256": "a829a1fd3793968dfafa3c67a58b700d254cb0fb103b0cadf899a430acb7859e",
+ "reason": "NC2 expected list drops two tests that no longer cover the verify cap (items are secondary now, covered by icons_not_images NC3); NC3-NC5 follow the renamed test || [Bundle 2026-11-30] NC5's mutation text follows the merged per-kind plan: `subject or item` named a loop variable that is unbound when no hero/icon/gallery ask exists, so three more tests failed by UnboundLocalError instead of the expected four; it now reads the first ask's subject or the item (same mutation meaning, same expected failing tests, 10/10 PASS).",
+ "pr": "claude/icons-not-images + Bundle 2026-11-30",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a build of the owner's own ice-cream site (bld_0e1609ea) failed on a vegan badge that was sent to the image generator; the change draws badges as inline SVG and stops a secondary picture from failing a build"
+}

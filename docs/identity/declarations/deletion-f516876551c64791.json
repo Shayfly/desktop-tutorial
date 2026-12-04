@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "438947acdcd07749d23aadacbbb31a656aaf9002a4785b540310a7aacfeb43c0",
+ "reason": "_no_question: two lines of the after-question branch are replaced by a wider condition (also drops the explanation that points back to the removed question) and a lead-in pop is added; nothing is removed that is not covered by the new line",
+ "pr": "629",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it fixes a production defect where the owner's game chat left a dangling stub from the model's removed question, and the replaced lines are rewritten with a superset condition"
+}

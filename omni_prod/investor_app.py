@@ -90,7 +90,7 @@ from .ui_translations import ui_translation_payload
 from .stripe_billing import StripeCheckoutClient, StripeSubscriptionWebhookProcessor, StripeBillingError, verify_stripe_signature
 from .launch_readiness_v28 import launch_readiness_payload
 from .brand_native_clients import android_client, ios_client
-from .rate_limits import RESET_ANSWER_SECONDS, answers_no_sooner_than, install as install_rate_limits, store_for as rate_limit_store
+from .rate_limits import RateLimited as _RateLimited, RESET_ANSWER_SECONDS, answers_no_sooner_than, install as install_rate_limits, store_for as rate_limit_store
 
 from .secret_redaction import install_log_redaction
 install_log_redaction()        # C27: every log record of the API process goes through the single redaction layer
@@ -273,9 +273,12 @@ def _m5_build_economics_quote(plan, *, credits: int, cost_inputs=None, with_comp
             internal_qa=funding == 'internal_qa')
 
     unlimited = False
+    nightly = False
     if founder:   # CEO 2026-11-08: founder test builds, paid by us, measured; never a customer price
         from .pricing import FOUNDER_SAFETY_BUILD_USD, founder_no_build_limit_enabled, m5_founder_build_budget
-        unlimited = founder_no_build_limit_enabled()
+        from .pricing import nightly_selftest_build
+        nightly = nightly_selftest_build()   # explicit: only the self-test container sets OMNI_NIGHTLY_SELFTEST=1
+        unlimited = founder_no_build_limit_enabled() and not nightly
         if unlimited:   # the owner 2026-11-26: no money limit on his builds; the safety bound only (pricing.py)
             provider_budget, budget_basis = FOUNDER_SAFETY_BUILD_USD, 'founder_safety_bound'
         else:
@@ -286,6 +289,8 @@ def _m5_build_economics_quote(plan, *, credits: int, cost_inputs=None, with_comp
                       'llm_class_cap_usd': str(class_cap), 'llm_budget_basis': budget_basis}
     if founder:
         components = {**components, 'founder_test': True}
+        if nightly:   # the owner 2026-11-30: the limit applies only to Claude's own self-test builds; the worker reads this
+            components = {**components, 'nightly_selftest': True}
     if unlimited:
         from .pricing import founder_safety_bounds
         components = {**components, 'founder_no_build_limit': True, 'safety_bounds': founder_safety_bounds()}
@@ -1643,6 +1648,28 @@ def v28_request_account_deletion(request: Request) -> dict:
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
 
+_ME_ROLLOUT_LOGGED: set = set()
+
+
+def _me_outputs(account_id: str) -> dict:
+    """What the welcome may offer THIS account (the owner, 2026-11-30): the output types the engine builds for it
+    (output_profile.executable_for: EXECUTABLE less each rollout-gated family the rollout does not give the account) and
+    the page types of the website profile. The client derives its suggestion chips from this and from nothing else, so a
+    game is offered only to an account the games rollout admits. A mistyped rollout variable makes executable_for raise
+    (CLAUDE.md section 3); sign-in must not break on it, so the answer fails closed to the families that have no rollout
+    and the error is logged."""
+    from .intake.families import ROLLOUT_GATED
+    from .output_profile import PROFILES, executable_for
+    try:
+        families = executable_for(account_id)
+    except ValueError as exc:
+        if str(exc) not in _ME_ROLLOUT_LOGGED:           # once per distinct message, not a traceback on every /me call
+            _ME_ROLLOUT_LOGGED.add(str(exc))
+            logging.getLogger(__name__).error('output rollout is misconfigured (%s); offering only the ungated output types', exc)
+        families = frozenset(f for f in PROFILES if f not in ROLLOUT_GATED)
+    page_types = sorted({pt for f in families for pt in PROFILES[f].page_types})
+    return {'output_types': sorted(families), 'page_types': page_types}
+
 @app.get('/api/v28/me')
 def v28_me(request: Request) -> dict:
     try:
@@ -1652,6 +1679,7 @@ def v28_me(request: Request) -> dict:
         # check names, repair stop reasons -- to the owner's account only. The same check as everywhere (_founder).
         payload = {'id': a.id, 'email': a.email, 'created_at': a.created_at, 'subscription': _v28.subscription(token=token),
                    'is_founder': _founder(a.id)}
+        payload.update(_me_outputs(a.id))
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
             payload.update(identity.account_state(a.id))
@@ -1659,10 +1687,9 @@ def v28_me(request: Request) -> dict:
     except PermissionError as exc:
         raise HTTPException(401, str(exc)) from exc
 
-def _owner_cost_report(request: Request, days: int, scope: str) -> dict:
-    """The owner, 2026-11-26: what builds cost us. The founder account only (pricing.m5_founder_account): any other
-    signed-in account gets 403 before anything is read, no session gets 401. No account id, e-mail, prompt or project
-    id leaves (omni_prod.owner_costs)."""
+def _owner_guard(request: Request, what: str):
+    """The owner-only gate of the cost reports: the founder account only (pricing.m5_founder_account): any other
+    signed-in account gets 403 before anything is read, no session gets 401. Returns (pool, founder ids)."""
     try:
         account = _v28.account(_v28_bearer(request))
     except PermissionError as exc:
@@ -1670,14 +1697,34 @@ def _owner_cost_report(request: Request, days: int, scope: str) -> dict:
     if not _founder(account.id):
         raise HTTPException(403, 'This report is for the owner account only.')
     if _v28_pool is None:
-        raise HTTPException(503, 'The cost report reads the durable database (PostgreSQL), which is not configured here.')
-    from .owner_costs import cost_report
+        raise HTTPException(503, f'The {what} reads the durable database (PostgreSQL), which is not configured here.')
     from .pricing import _FOUNDER_DEFAULT
-    ids = {x.strip() for x in os.getenv('OMNI_FOUNDER_ACCOUNT_IDS', _FOUNDER_DEFAULT).split(',') if x.strip()}
+    return _v28_pool, {x.strip() for x in os.getenv('OMNI_FOUNDER_ACCOUNT_IDS', _FOUNDER_DEFAULT).split(',') if x.strip()}
+
+
+def _owner_cost_report(request: Request, days: int, scope: str) -> dict:
+    """The owner, 2026-11-26: what builds cost us. The founder account only (_owner_guard). No account id, e-mail,
+    prompt or project id leaves (omni_prod.owner_costs)."""
+    pool, ids = _owner_guard(request, 'cost report')
+    from .owner_costs import cost_report
     try:
-        return cost_report(_v28_pool, days=days, scope=scope, founder_ids=ids)
+        return cost_report(pool, days=days, scope=scope, founder_ids=ids)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@app.get('/api/v28/owner/usage')
+def v28_owner_usage(request: Request, days: int = 30):
+    """The owner, 2026-11-29: what each account's actions cost us, per action type (omni_prod.owner_costs.usage_by_account_action).
+    Read-only, founder account only, never served to a customer."""
+    from fastapi.encoders import jsonable_encoder
+    pool, _ids = _owner_guard(request, 'usage report')
+    from .owner_costs import usage_by_account_action
+    try:
+        report = usage_by_account_action(pool, days=days)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return JSONResponse(jsonable_encoder(report), headers={'Cache-Control': 'private, no-store'})
 
 
 @app.get('/api/v28/owner/costs')
@@ -2052,6 +2099,8 @@ def _discovery_view(row, lang: str) -> dict:
         'answered': answered, 'complete': row.complete,
         'progress': {'answered': len(answered), 'remaining': len(d.pending(brief))},
         'summary': d.summary(brief, lang) if row.complete else None,
+        'photos': _photo_view(brief, lang),
+        'logo': _logo_view(brief, lang),
     }
 
 
@@ -2122,6 +2171,298 @@ def v28_discovery_answer(project_id: str, req: V28DiscoveryAnswers, request: Req
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
     return _discovery_view(row, _lang(request))
+
+
+# ---- photos from Unsplash: the customer picks (the owner, 2026-11-30; omni_prod/photo_picker.py) ----------------------
+class V28PhotoSearch(BaseModel):
+    place: str = Field(min_length=1, max_length=20)
+    query: str | None = Field(default=None, max_length=100)     # the customer's own search words, when they typed some
+
+
+class V28PhotoChoice(BaseModel):
+    revision: int = Field(ge=1)
+    place: str = Field(min_length=1, max_length=20)
+    photo_id: str | None = Field(default=None, max_length=40)   # the photo the customer tapped
+    generate: bool = False                                      # or: "make it for me" (the existing image path)
+    request_key: str | None = Field(default=None, max_length=80)
+
+
+def _photo_view(brief, lang: str):
+    from . import photo_picker as pp
+    view = pp.view(brief, lang)
+    if view is not None:
+        view['configured'] = bool(os.getenv('UNSPLASH_ACCESS_KEY', '').strip())
+    return view
+
+
+def _photo_client():
+    """The Unsplash client of this process: the key from the environment, the hourly budget in the counter store every
+    instance shares (a budget each instance counts alone is N budgets)."""
+    from .providers import unsplash as U
+    return U.UnsplashClient(budget=U.SharedBudget(_rate_limiter, U.budget_limit()))
+
+
+def _photo_translate():
+    from . import photo_picker as pp
+    return pp.gateway_translate(_model_gateway_and_executor()[0])
+
+
+def _photo_error(exc) -> HTTPException:
+    from .providers import unsplash as U
+    from .photo_picker import PickerError
+    if isinstance(exc, PickerError):
+        status = 502 if exc.code.startswith('translation') else 422
+        return HTTPException(status, detail={'error': exc.code, 'message': str(exc)})
+    status = {'not_configured': 503, 'budget_exhausted': 429, 'upstream_rate_limited': 429, 'bad_request': 422,
+              'budget_store_unavailable': 503}.get(exc.code, 502)
+    headers = {'Retry-After': str(exc.retry_after)} if exc.retry_after else None
+    return HTTPException(status, detail={'error': exc.code, 'message': str(exc)}, headers=headers)
+
+
+@app.post('/api/v28/projects/{project_id}/photos/search')
+def v28_photos_search(project_id: str, req: V28PhotoSearch, request: Request) -> dict:
+    """Up to nine Unsplash candidates for one slot of the site. Chooses nothing and records nothing."""
+    from . import photo_picker as pp
+    from .providers.unsplash import UnsplashError
+    _discovery_account(request, project_id)
+    row = _brief_repo().latest(project_id)
+    if row is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    try:
+        _rate_limiter.enforce(request, pp.SEARCH_PER_ACCOUNT)
+    except _RateLimited as exc:
+        raise HTTPException(429, detail={'error': 'rate_limited'}, headers={'Retry-After': str(exc.verdict.retry_after)}) from exc
+    try:
+        return pp.offer(_photo_client(), row.brief, req.place, query=req.query,
+                        translate=_photo_translate() if not pp.is_english(req.query or pp.query_source(row.brief, req.place)) else None)
+    except (UnsplashError, pp.PickerError) as exc:
+        raise _photo_error(exc) from exc
+
+
+@app.post('/api/v28/projects/{project_id}/photos/choice')
+def v28_photos_choice(project_id: str, req: V28PhotoChoice, request: Request) -> dict:
+    """The customer's tap: the photo (its download tracked) or an explicit "generate it" for one slot. A new brief
+    revision, so the approval binds to the choice and its credit."""
+    from . import photo_picker as pp
+    from .brief_repository import StaleBrief
+    from .providers.unsplash import UnsplashError
+    account = _discovery_account(request, project_id)
+    repo = _brief_repo()
+    current = repo.latest(project_id)
+    if current is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    if current.revision != req.revision:
+        raise HTTPException(409, detail={'error': 'brief_stale', 'revision': current.revision,
+                                         'message': 'The request was changed elsewhere. Reload to continue.'})
+    if bool(req.photo_id) == bool(req.generate):
+        raise HTTPException(422, detail={'error': 'one_choice', 'message': 'send a photo_id or generate=true, not both or neither'})
+    brief = type(current.brief).from_dict(current.brief.to_dict())
+    try:
+        if req.generate:
+            pp.generate(brief, req.place)
+        else:
+            pp.choose(_photo_client(), brief, req.place, req.photo_id)
+    except (UnsplashError, pp.PickerError) as exc:
+        raise _photo_error(exc) from exc
+    try:
+        row = repo.save(project_id=project_id, account_id=account.id, brief=brief, expected_revision=current.revision,
+                        request_key=req.request_key)
+    except StaleBrief as exc:
+        raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
+    return _discovery_view(row, _lang(request))
+
+
+# ---- the logo: three cheap sketches, the customer picks one (the owner, 2026-11-30; omni_prod/logo_picker.py) ----------
+class V28LogoOffer(BaseModel):
+    revision: int = Field(ge=1)
+    request_key: str | None = Field(default=None, max_length=80)
+
+
+class V28LogoRevise(BaseModel):
+    revision: int = Field(ge=1)
+    option: str = Field(min_length=1, max_length=12)                # one of the options (sk_<n>) of the caller's own brief
+    change: str = Field(min_length=1, max_length=200)               # the customer's own words, in any language
+    request_key: str | None = Field(default=None, max_length=80)
+
+
+class V28LogoChoice(BaseModel):
+    revision: int = Field(ge=1)
+    option: str | None = Field(default=None, max_length=12)         # the option the customer tapped (sk_<n>)
+    decline: bool = False                                           # or: "no thanks, keep the text logo"
+    request_key: str | None = Field(default=None, max_length=80)
+
+
+def _logo_ledger():
+    """The usage ledger of the logo sketches: a log, not a table (the owner, 2026-12-01, "לא צריך לאשר רק לחשב עלויות כרגע").
+    provider_usage_events has a foreign key to a build's capability requirement (infra/postgres/017) and a sketch is paid
+    before any build exists, so a table that fits is a schema decision, not made. Every paid sketch is one structured log line
+    and an entry in the project's own brief (omni_prod/brand_logo/spend_log.py). One ledger per request."""
+    from .brand_logo.spend_log import LogLedger
+    return LogLedger()
+
+
+def _logo_ready() -> bool:
+    return _logo_ledger() is not None and bool(os.getenv('REPLICATE_API_TOKEN', '').strip())
+
+
+def _logo_view(brief, lang: str):
+    from . import logo_picker as lp
+    view = lp.view(brief, lang)
+    if view is not None:
+        view['configured'] = _logo_ready()
+    return view
+
+
+def _logo_error(exc) -> HTTPException:
+    from .brand_logo.guard import ScriptToImageModel
+    from .brand_logo.sketcher import LogoCapReached, LogoConfigError, SketchFailed, UploadedLogoWins
+    from .brand_logo.kit import VectorFallbackRefused
+    code = getattr(exc, 'code', None)
+    if isinstance(exc, LogoCapReached):
+        return HTTPException(429, detail={'error': 'logo_cap_reached', 'message': str(exc)})
+    if isinstance(exc, (LogoConfigError, SketchFailed, VectorFallbackRefused)):
+        return HTTPException(503 if isinstance(exc, LogoConfigError) else 502,
+                             detail={'error': type(exc).__name__, 'message': str(exc)})
+    if isinstance(exc, (ScriptToImageModel, UploadedLogoWins)):
+        return HTTPException(422, detail={'error': type(exc).__name__, 'message': str(exc)})
+    status = 502 if (code or '').startswith('translation') or code == 'integrity' else 422
+    return HTTPException(status, detail={'error': code or 'logo_error', 'message': str(exc)})
+
+
+def _logo_parts(project_id: str, account, *, paid: bool):
+    """(store, provider, ledger) of one logo request. A paid step needs all three; each missing one is a named 503."""
+    from . import logo_picker as lp
+    storage = getattr(_v28.engine.workspace, 'storage', None)
+    if storage is None:
+        raise HTTPException(503, detail={'error': 'logo_storage_unavailable', 'message': 'the logo needs durable object storage'})
+    store = lp.LogoStore(storage, account.id, project_id)
+    if not paid:
+        return store, None, None
+    ledger = _logo_ledger()
+    if ledger is None:
+        raise HTTPException(503, detail={'error': 'logo_ledger_not_wired',
+                                         'message': 'logo sketches are paid and no usage ledger is wired before a build exists'})
+    from .brand_logo.sketcher import build_provider
+    from .providers.image_provider import PostgresSubmissionJournal
+    if _v28_pool is None:
+        raise HTTPException(503, detail={'error': 'durable_backend_required'})
+    return store, build_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool)), ledger
+
+
+def _logo_translate():
+    gateway = _model_gateway_and_executor()[0]
+
+    def translate(text: str) -> str:
+        from . import logo_picker as lp
+        from .photo_picker import PickerError
+        try:
+            return gateway.complete(system=lp.SYSTEM_FIELD, user=text, temperature=0.0, max_tokens=30, task='general')
+        except Exception as exc:
+            raise PickerError('translation_failed', f'the words could not be translated ({type(exc).__name__})') from None
+    return translate
+
+
+def _logo_limit():
+    from .rate_limits import HOUR, Limit
+    return Limit('logo_sketch_account', 6, HOUR, 'account',
+                 'Three sketches and a few changes are what one customer needs to choose a logo; 6 paid steps an hour per '
+                 'account keeps one account from spending the platform\'s image budget.')
+
+
+@app.get('/api/v28/projects/{project_id}/logo')
+def v28_logo_get(project_id: str, request: Request) -> dict:
+    """What the card shows: the three options (the pick grid), or the chosen logo. Reads the stored sketches; asks no model."""
+    from . import logo_picker as lp
+    account = _discovery_account(request, project_id)
+    row = _brief_repo().latest(project_id)
+    if row is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    store, _, _ = _logo_parts(project_id, account, paid=False)
+    rec = row.brief.assets.get(lp.KEY) or {}
+    try:
+        if rec.get('status') == 'chosen':
+            return {'state': 'chosen', 'logo_svg': lp.chosen_logo_svg(row.brief, store), 'chosen': rec['chosen'],
+                    **lp.grid(row.brief, store)}      # the options too: the customer may still pick another one
+        if rec.get('status') == 'offered':
+            return {'state': 'offered', **lp.grid(row.brief, store)}
+    except lp.LogoError as exc:
+        raise _logo_error(exc) from exc
+    raise HTTPException(404, detail={'error': 'nothing_offered'})
+
+
+def _logo_step(project_id: str, request: Request, revision: int, request_key, fn, *, paid: bool):
+    """One step on the latest brief: owner check, compare-and-set on the revision, the step, a new brief revision."""
+    from . import logo_picker as lp
+    from .brief_repository import StaleBrief
+    from .photo_picker import PickerError
+    from .brand_logo import guard, kit, sketcher
+    account = _discovery_account(request, project_id)
+    repo = _brief_repo()
+    current = repo.latest(project_id)
+    if current is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    if current.revision != revision:
+        raise HTTPException(409, detail={'error': 'brief_stale', 'revision': current.revision,
+                                         'message': 'The request was changed elsewhere. Reload to continue.'})
+    if paid:
+        try:
+            _rate_limiter.enforce(request, _logo_limit())
+        except _RateLimited as exc:
+            raise HTTPException(429, detail={'error': 'rate_limited'}, headers={'Retry-After': str(exc.verdict.retry_after)}) from exc
+    store, provider, ledger = _logo_parts(project_id, account, paid=paid)
+    brief = type(current.brief).from_dict(current.brief.to_dict())
+    known = (lp.LogoError, PickerError, guard.ScriptToImageModel, sketcher.LogoCapReached, sketcher.LogoConfigError,
+             sketcher.SketchFailed, sketcher.UploadedLogoWins, kit.VectorFallbackRefused)
+    try:
+        out = fn(brief, store, provider, ledger)
+    except known as exc:
+        raise _logo_error(lp.LogoError(exc.code, str(exc)) if isinstance(exc, PickerError) else exc) from exc
+    if hasattr(ledger, 'attach'):
+        ledger.attach(brief, lp.KEY)              # a failed step spent too: its lines are in the log, and only the log
+    try:
+        row = repo.save(project_id=project_id, account_id=account.id, brief=brief, expected_revision=current.revision,
+                        request_key=request_key)
+    except StaleBrief as exc:
+        raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
+    return {'view': _discovery_view(row, _lang(request)), **(out or {})}
+
+
+@app.post('/api/v28/projects/{project_id}/logo/offer')
+def v28_logo_offer(project_id: str, req: V28LogoOffer, request: Request) -> dict:
+    """The first round: three cheap sketches (paid, capped, ledgered). The business name never reaches the image model."""
+    from . import logo_picker as lp
+
+    def step(brief, store, provider, ledger):
+        return lp.offer(brief, project_id=project_id, provider=provider, ledger=ledger, store=store, translate=_logo_translate())
+    return _logo_step(project_id, request, req.revision, req.request_key, step, paid=True)
+
+
+@app.post('/api/v28/projects/{project_id}/logo/revise')
+def v28_logo_revise(project_id: str, req: V28LogoRevise, request: Request) -> dict:
+    """One change to one option: one more cheap sketch, against the cap of six."""
+    from . import logo_picker as lp
+
+    def step(brief, store, provider, ledger):
+        return lp.revise(brief, req.option, req.change, project_id=project_id, provider=provider, ledger=ledger,
+                         store=store, translate=_logo_translate())
+    return _logo_step(project_id, request, req.revision, req.request_key, step, paid=True)
+
+
+@app.post('/api/v28/projects/{project_id}/logo/choice')
+def v28_logo_choice(project_id: str, req: V28LogoChoice, request: Request) -> dict:
+    """The customer's tap: ONLY the chosen sketch is traced and its kit built, or "keep the text logo". A new brief
+    revision, so the approval binds to the choice (the kit's hash) and its colours."""
+    from . import logo_picker as lp
+    if bool(req.option) == bool(req.decline):
+        raise HTTPException(422, detail={'error': 'one_choice', 'message': 'send an option or decline=true, not both or neither'})
+
+    def step(brief, store, provider, ledger):
+        if req.decline:
+            lp.decline(brief)
+            return {}
+        return lp.choose(brief, req.option, project_id=project_id, provider=provider, ledger=ledger, store=store)
+    # the trace is local and free; only a failed trace asks the paid vector model, and that needs the ledger
+    return _logo_step(project_id, request, req.revision, req.request_key, step, paid=not req.decline)
 
 
 # ---- Wave A: one continuous conversation (Unified Conversation OS) ---------
@@ -4174,6 +4515,23 @@ def v28_provider_status(request: Request) -> dict:
     }
 
 
+@app.get('/api/v28/owner/alerts')
+def v28_owner_alerts(request: Request) -> dict:
+    """The owner's banner (omni_prod/credit_alert.py): providers that are out of credit now, and the early warning from the
+    recorded Anthropic spend against the balance the owner entered. The founder account only, as the cost report: any other
+    signed-in account gets 403 before anything is read, no session gets 401."""
+    try:
+        account = _v28.account(_v28_bearer(request))
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    if not _founder(account.id):
+        raise HTTPException(403, 'These alerts are for the owner account only.')
+    if _v28_pool is None:
+        raise HTTPException(503, detail={'error': 'durable_backend_required'})
+    from .credit_alert import active_alerts
+    return {'alerts': active_alerts(_v28_pool)}
+
+
 @app.post('/api/v28/providers/replicate/check')
 @app.get('/api/v28/providers/replicate/check')
 def v28_replicate_check(request: Request) -> dict:
@@ -4224,7 +4582,7 @@ def v28_replicate_image_test_start(req: ReplicateImageTestRequest, request: Requ
     if request.headers.get('origin') != str(request.base_url).rstrip('/'):
         raise HTTPException(403, 'Same-origin confirmation required')
     if not req.confirmed:
-        raise HTTPException(400, 'Confirm the $0.003 maximum first')
+        raise HTTPException(400, 'Confirm the per-image maximum first')
     try:
         storage_check = service.check_storage(account_id)
         if not storage_check['verified']:

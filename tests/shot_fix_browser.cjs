@@ -68,7 +68,7 @@ async function run(browser, lang, app, options = {}) {
     if (p.startsWith('/api/')) return j({});
     return route.fulfill({ status: 404, body: '' });
   });
-  await page.goto('http://platform.test/fixture');
+  await page.goto('http://platform.test/fixture#project=p1');   // sign-in opens no project (2026-11-29): the explicit link does
   await page.waitForFunction(() => typeof S === 'object' && S.signedIn && S.chat && S.build);
   const out = { lang, problems: [], seen, cards: 0, sketchCards: 0, widths: {}, widthLines: {}, cardText: '', replyText: '', buttons: [],
     buildIdOnCard: false, thumbs: 0, over: 0, frames: 0, switchPressed: {}, modBody: null };

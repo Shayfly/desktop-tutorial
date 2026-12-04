@@ -35,6 +35,7 @@ def svc(store, poll=None, collect=None):
     t = R.ReplicateImageTest.__new__(R.ReplicateImageTest)
     t.journal, t.store, t.env = Journal(), store, {}
     t.provider = SimpleNamespace(
+        config=SimpleNamespace(maximum_usd_per_image='0.04'),
         poll=poll or (lambda h: SimpleNamespace(status='SUCCEEDED')),
         collect=collect or (lambda h: SimpleNamespace(payloads=[SimpleNamespace(data=b'png')], actual_cost_usd=None)))
     return t

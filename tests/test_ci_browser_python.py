@@ -18,7 +18,12 @@ BROWSER_ONLY = ('test_every_variant_in_every_direction_passes_every_gate_and_nev
                 'test_the_largest_page_fits_every_width_and_stays_readable',
                 'test_the_production_visual_check_finds_nothing_it_enforces_on_a_phone_or_a_desktop',
                 'test_the_purged_page_is_pixel_identical_to_the_full_stylesheet',
-                'test_the_render_check_sees_every_element_settled_after_300ms')
+                'test_the_render_check_sees_every_element_settled_after_300ms',
+                # site-structure (2026-12-01): the multi-page site in Chromium (menu sheet, every page, whole-page capture)
+                'test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces',
+                'test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page',
+                'test_the_menu_leads_to_every_page_and_marks_the_page_it_is_on',
+                'test_the_whole_page_capture_returns_one_readable_sheet_per_page_of_the_site')
 
 
 class TheBrowserJob(unittest.TestCase):
@@ -31,6 +36,22 @@ class TheBrowserJob(unittest.TestCase):
     def run_of(self, name):
         return next(s for s in self.steps if s.get('name') == name)
 
+    def shards(self):
+        return self.job['strategy']['matrix']['shard']
+
+    def steps_of(self, k):
+        """The steps shard k runs: those with no `matrix.shard` condition, and those whose condition names k."""
+        out = []
+        for step in self.steps:
+            cond = str(step.get('if', ''))
+            if 'matrix.shard' not in cond:
+                out.append(step)
+                continue
+            self.assertRegex(cond, r'^(always\(\) && )?matrix\.shard == \d+$', cond)   # the only form the check understands
+            if int(cond.rsplit('==', 1)[1]) == k:
+                out.append(step)
+        return out
+
     def test_it_runs_on_every_pull_request_within_the_ci_cost_limit(self):
         self.assertIn('pull_request', self.events)
         self.assertLessEqual(self.job['timeout-minutes'], 34)     # 20 until the library's 24 controls (2026-11-21), 27 until run 45982884969 (2026-11-27)
@@ -41,7 +62,8 @@ class TheBrowserJob(unittest.TestCase):
         self.assertLess(wait, per_try)
         self.assertLess(install['run'].index('DPkg::Lock::Timeout'), install['run'].index('for attempt in 1 2 3'))
         self.assertTrue(install['run'].rstrip().endswith('exit 1'))
-        self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in self.steps) + 1, self.job['timeout-minutes'])
+        for k in self.shards():       # 2026-11-30: the steps of ONE shard fit the cap (the shards are separate jobs)
+            self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in self.steps_of(k)) + 1, self.job['timeout-minutes'])
 
     def test_the_browser_tests_run_and_none_may_be_skipped(self):
         tests = self.run_of('Browser tests')['run']
@@ -50,22 +72,58 @@ class TheBrowserJob(unittest.TestCase):
         self.assertIn('tests/test_library_cookie_banner.py', tests)        # DECISIONS 14 b
         self.assertIn('--junitxml=browser.xml', tests)
         guard = self.run_of('No test may be skipped')
-        self.assertEqual(guard['if'], 'always()')
+        self.assertEqual(guard['if'], 'always() && matrix.shard == 1')       # on the shard that runs the tests
+        self.assertEqual(self.run_of('Browser tests')['if'], 'matrix.shard == 1')
+        # 2026-11-30: 208 s of its 240 on main with 4 vCPU; a 2-vCPU runner takes about twice that (#620 was cut at 4 minutes)
+        self.assertGreaterEqual(self.run_of('Browser tests')['timeout-minutes'], 10)
         self.assertIn("sys.exit(1 if skipped or failed or not cases else 0)", guard['run'])
 
+    def nc_runs(self, k):
+        """[(spec, NC_SHARD, NC_SCOPE)] the negative-control steps of shard k run, in order."""
+        out = []
+        for step in self.steps_of(k):
+            if not step.get('name', '').startswith('Negative controls (browser'):
+                continue
+            self.assertEqual(step['env']['NC_ENV'], 'browser')
+            self.assertEqual(step['env']['NC_COSTS'], 'scripts/nc_browser_costs.json')
+            for line in step['run'].splitlines():
+                m = re.search(r'run_negative_controls\.py (\w+)', line)
+                if m:
+                    shard = step['env'].get('NC_SHARD') or (re.search(r'NC_SHARD=(\S+)', line) or [None, None])[1]
+                    scope = (re.search(r'NC_SCOPE=(\w+)', line) or [None, None])[1]
+                    out.append((m.group(1), shard, scope))
+        return out
+
     def test_the_browser_only_controls_run_here(self):
-        step = self.run_of('Negative controls (browser)')
-        self.assertEqual(step['env']['NC_ENV'], 'browser')
-        self.assertIn('run_negative_controls.py section_library', step['run'])
-        # #541: visual_qa's viewport and widening tests need Chromium, which v24-ci's shards lack
-        self.assertIn('run_negative_controls.py repair_converge_offscreen', step['run'])
-        # its controls share test_visual_qa's fixed ports, so they run one at a time (run 45860673027)
-        self.assertNotIn('NC_JOBS=1 NC_SCOPE', step['run'])               # free ports: the step keeps its 2 workers
-        self.assertIn('run_negative_controls.py library_cookie_banner', step['run'])
-        self.assertIn('exit $(( a | b ))', step['run'])                     # one failing spec fails the step
-        # bundle 2 (warehouse 126): the typography spec's 4 browser controls run here too, and fail the step
-        self.assertIn('NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129; c=$?', step['run'])
-        self.assertIn('b=$(( b | c ))', step['run'])
+        # 2026-11-30: four shards share the steps; every spec runs on exactly one shard, section_library in three parts
+        self.assertEqual(self.shards(), [1, 2, 3, 4])
+        self.assertFalse(self.job['strategy']['fail-fast'])
+        self.assertEqual(set(self.job['strategy']), {'fail-fast', 'matrix'})
+        self.assertEqual(set(self.job['strategy']['matrix']), {'shard'})           # no exclude, no include
+        ran = sorted((x for k in self.shards() for x in self.nc_runs(k)), key=str)
+        self.assertEqual(ran, sorted([
+            ('section_library', '1/3', None), ('section_library', '2/3', None), ('section_library', '3/3', None),
+            ('library_cookie_banner', None, None),
+            ('typography_126_129', None, 'declared'),      # bundle 2 (warehouse 126): its 4 browser controls
+            ('repair_converge_offscreen', None, 'declared'),   # #541: visual_qa's viewport and widening tests need Chromium
+            ('hero_overlay_stacking', None, 'declared'),
+            ('font_load_deterministic', None, 'declared')], key=str))
+        for k in self.shards():
+            self.assertTrue(self.nc_runs(k), f'shard {k} runs no control')
+            for step in self.steps_of(k):
+                if step.get('name', '').startswith('Negative controls (browser'):
+                    self.assertEqual(step['env']['NC_JOBS'], '2')               # free ports: the steps keep their 2 workers
+                    self.assertNotIn('NC_JOBS=1 NC_SCOPE', step['run'])
+                    if step['run'].count('run_negative_controls.py') > 1:      # one failing spec fails the step
+                        self.assertIn('exit $(( ', step['run'])
+        for step in self.steps:
+            if step.get('name', '').startswith('Negative controls (browser'):
+                self.assertEqual(step['if'].split(' && ')[0], 'always()')       # a red test step does not hide the controls
+        for k in (1, 2, 3, 4):      # measured: 410 to 480 s of work on 2 vCPU in the slowest; the step limits keep a margin of 1.5
+            nc_limit = sum(s['timeout-minutes'] for s in self.steps_of(k) if s.get('name', '').startswith('Negative controls (browser'))
+            self.assertGreaterEqual(nc_limit, {1: 4, 2: 10, 3: 10, 4: 12}[k])
+
+    def test_a_control_only_a_browser_test_can_catch_runs_only_where_the_browser_is(self):
         spec = json.loads((ROOT / 'tests/negative_controls/section_library.json').read_text(encoding='utf-8'))
         for control in spec['controls']:
             needs_browser = set(control['expect_failed']) <= set(BROWSER_ONLY)

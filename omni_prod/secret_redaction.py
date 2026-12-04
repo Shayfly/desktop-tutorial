@@ -13,7 +13,7 @@ import logging
 import re
 
 _BEARER = re.compile(r'(?i)(authorization:\s*bearer\s+)([^\s]+)')
-_NAMED = re.compile(r'(?i)((?:api[_-]?key|secret|password|token)\s*[=:]\s*)([^\s,;]+)')
+_NAMED = re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|password|token)\s*[=:]\s*)([^\s,;]+)')
 _PGURL = re.compile(r'(?i)(postgres(?:ql)?://[^:/\s]+:)([^@\s]+)(@)')
 _URL_CREDENTIALS = re.compile(r'(?i)\b([a-z][a-z0-9+.-]*://)([^/\s:@]*):([^@\s/]+)@')   # rediss://:pw@, amqp://u:pw@
 _GENERIC_KEY = re.compile(r'\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b')                        # OpenAI sk-, sk-proj-, sk-ant-
@@ -24,7 +24,7 @@ _PEM = re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIV
 _JWT = re.compile(r'\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*')
 _AWS_KEY = re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b')
 _COOKIE = re.compile(r'(?i)\b((?:set-)?cookie:\s*)[^\r\n]+')
-_AUTH_OTHER = re.compile(r'(?i)(authorization:\s*(?:basic|digest|token|negotiate)\s+)[^\s]+')
+_AUTH_OTHER = re.compile(r'(?i)(authorization:\s*(?:basic|digest|token|negotiate|client-id)\s+)[^\s]+')
 
 
 def redact(text: str) -> str:

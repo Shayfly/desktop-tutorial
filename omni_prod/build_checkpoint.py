@@ -148,7 +148,8 @@ class ReplayVision:
 
     def __init__(self, verdicts, questions, fallback=None, asked: list | None = None):
         # the verdict rows image_match wrote after a real answer, in the order the questions were sent
-        answered = [dict(v) for v in (verdicts or ()) if isinstance(v, dict) and str(v.get('subject') or '').strip()]
+        answered = [dict(v) for v in (verdicts or ()) if isinstance(v, dict) and str(v.get('subject') or '').strip()
+                    and not v.get('named_by')]      # a picture the check named itself (no subject) asked no question
         questions = [dict(q) for q in (questions or ()) if isinstance(q, dict)]
         self.pairs = list(zip(questions, answered)) if len(questions) == len(answered) else []
         self.fallback, self.asked = fallback, asked if asked is not None else []
@@ -250,7 +251,8 @@ def recorded_spend(pool, build_id: str, *, worker: str | None) -> dict:
     what the settlement adds for such a call (worker_tasks.computed_provider_cost, unknown_exposure_usd, the same
     rows as prior_worker_metered_cost), so the budget that is left must not include it either: otherwise a continued
     build could settle above its reservation (review of 1edee7b: reservation 1.00, settled 1.118852)."""
-    columns = ("SELECT count(*) FILTER (WHERE COALESCE(authorized_cost_usd, 0) > 0 OR COALESCE(metered_cost_usd, 0) > 0), "
+    columns = ("SELECT count(*) FILTER (WHERE (COALESCE(authorized_cost_usd, 0) > 0 OR COALESCE(metered_cost_usd, 0) > 0) "
+               "AND COALESCE(selection_reason, '') NOT LIKE '%%continuation #%%'), "
                "COALESCE(sum(metered_cost_usd), 0), "
                "COALESCE(sum(authorized_cost_usd) FILTER (WHERE metered_cost_usd IS NULL AND outcome IN ('ok', 'unknown')), 0), "
                "count(*), count(*) FILTER (WHERE metered_cost_usd IS NULL AND outcome IN ('ok', 'unknown') "

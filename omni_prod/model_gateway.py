@@ -3,9 +3,11 @@ from dataclasses import dataclass
 import hashlib
 import json
 import re
+import time
 from typing import Any, Callable
 from urllib import request, error
 
+from . import output_continuation as _OC
 from .provider_usage import parse_openai_compatible_usage
 
 class ModelGatewayError(RuntimeError):
@@ -133,6 +135,53 @@ def provider_quota_depleted(exc) -> bool:
     return status in (400, 403, 429) and any(s in message for s in signals)
 
 
+# Prompt caching (2026-12-01). Production, 14 days to 2026-12-01 (task_attempts, read only): 182 repair calls to
+# claude-sonnet-5-5 carried 17,919 input tokens on average and 0 cached tokens, and were the largest cost line of the
+# builds ($7.09 of about $15.4). A repair round is up to ten calls that repeat the same system prompt, spec and
+# failures and add one step each, so most of every prompt was sent, and paid for in full, again and again.
+#   OMNI_PROMPT_CACHE = off | on     (default off; any other value raises)
+# With `on`, a native Anthropic request whose caller gave `cache_breaks` sends the user text as blocks cut at those
+# offsets, with a cache breakpoint on the first block and on the last block before the tail (cache_blocks). The text
+# the model reads is the same characters in the same order. Off, the request is byte-identical to before. The flag is
+# off by default because the request shape was not run against the live API from here (no paid call was made).
+PROMPT_CACHE_FLAG = 'OMNI_PROMPT_CACHE'
+PROMPT_CACHE_MODES = ('off', 'on')
+CACHE_CONTROL = {'type': 'ephemeral'}       # the 5-minute cache; a write is billed at 1.25 x input, a read at <= 0.1 x
+MAX_CACHE_BLOCKS = 16                       # Anthropic finds an earlier entry at most 20 blocks back from a breakpoint
+
+
+def prompt_cache_on() -> bool:
+    """The validated OMNI_PROMPT_CACHE; an unknown value raises, never read as off or on."""
+    import os
+    mode = (os.getenv(PROMPT_CACHE_FLAG) or 'off').strip().lower()
+    if mode not in PROMPT_CACHE_MODES:
+        raise ValueError(f'{PROMPT_CACHE_FLAG} must be one of {list(PROMPT_CACHE_MODES)}, not {mode!r}')
+    return mode == 'on'
+
+
+def cache_blocks(user: str, cache_breaks) -> list[dict]:
+    """The user text as Anthropic text blocks cut at `cache_breaks` (strictly increasing character offsets inside the
+    text). Joined, the blocks are exactly `user`. The caller's contract: the text before the FIRST break is the same
+    for every call of the build's task (the spec), the text before the LAST break is the same at the start of the
+    caller's next call (the conversation so far), and the breaks between them are where earlier calls ended, so the
+    entry an earlier call wrote sits on a block boundary of this one. Breakpoints go on the first block and on the last
+    block before the tail: two of the four the API allows. Offsets that are not strictly increasing inside the text
+    raise; more than MAX_CACHE_BLOCKS breaks keep the first and the newest (the oldest inner boundaries are merged)."""
+    breaks = [int(b) for b in cache_breaks]
+    if not breaks or any(b <= 0 or b >= len(user) for b in breaks) or any(b <= a for a, b in zip(breaks, breaks[1:])):
+        raise ValueError(f'cache_breaks must be strictly increasing offsets inside the text, not {breaks[:8]}')
+    if len(breaks) > MAX_CACHE_BLOCKS:
+        breaks = [breaks[0], *breaks[-(MAX_CACHE_BLOCKS - 1):]]
+    blocks, start = [], 0
+    for end in breaks:
+        blocks.append({'type': 'text', 'text': user[start:end]})
+        start = end
+    blocks[0]['cache_control'] = dict(CACHE_CONTROL)
+    blocks[-1]['cache_control'] = dict(CACHE_CONTROL)
+    blocks.append({'type': 'text', 'text': user[start:]})
+    return blocks
+
+
 class ProviderQuotaUnavailable(ModelGatewayError):
     """Provider(s) reported quota/credit exhaustion and no fallback succeeded."""
     def __init__(self, providers):
@@ -170,6 +219,24 @@ class ModelEndpoint:
         if self.external and not self.api_key:
             raise ValueError('external endpoint requires api_key')
 
+def _sum_usage(first, more):
+    """One usage for a call that took several requests (a cut answer and its continuations), so a caller that reads only
+    `last_usage` still meters all of them. Tokens and cost add up; an unreported part makes that total None (unknown),
+    never a silent zero."""
+    if first is None or more is None:
+        return first if more is None else more
+    import dataclasses
+
+    def add(a, b):
+        return None if a is None or b is None else a + b
+    return dataclasses.replace(
+        first, input_tokens=add(first.input_tokens, more.input_tokens),
+        output_tokens=add(first.output_tokens, more.output_tokens),
+        cached_tokens=add(first.cached_tokens, more.cached_tokens),
+        provider_reported_cost_usd=add(first.provider_reported_cost_usd, more.provider_reported_cost_usd),
+        usage_reported=bool(first.usage_reported and more.usage_reported))
+
+
 class OpenAICompatibleGateway:
     def __init__(self, endpoint: ModelEndpoint, *, urlopen: Callable[..., Any] | None = None):
         self.endpoint = endpoint
@@ -182,14 +249,21 @@ class OpenAICompatibleGateway:
         self.last_response_model = None
         self.last_idempotency_key = None
 
-    def complete(self, *, system: str, user: str, temperature: float = 0.1,
-                 max_tokens: int = 4096, idempotency_key: str | None = None, images: tuple = (),
-                 output_schema: dict | None = None) -> str:
+    accepts_cache_breaks = True
+
+    def _request_once(self, *, system: str, user: str, temperature: float = 0.1,
+                      max_tokens: int = 4096, idempotency_key: str | None = None, images: tuple = (),
+                      output_schema: dict | None = None, so_far: str | None = None,
+                      cache_breaks: tuple = ()) -> str:
+        """ONE provider request. `so_far` = the answer already received: the request then carries it as the assistant's
+        turn plus the continue instruction (output_continuation.CONTINUE_USER) -- a continuation of a cut answer."""
         if not 0 <= temperature <= 2:
             raise ValueError('temperature out of range')
         if max_tokens < 1:
             raise ValueError('max_tokens must be positive')
         style = self.endpoint.api_style
+        turns = [] if not so_far else [{'role': 'assistant', 'content': so_far},
+                                       {'role': 'user', 'content': _OC.CONTINUE_USER}]
         headers = {'Content-Type': 'application/json', 'User-Agent': '148AI-model-gateway/1.0'}
         # G5: one stable key per *logical* call. A retry after a lost response
         # reuses the key, so a provider that honours it bills once. Providers
@@ -198,17 +272,20 @@ class OpenAICompatibleGateway:
         if idempotency_key and str(idempotency_key).strip():
             headers['Idempotency-Key'] = str(idempotency_key).strip()[:255]
         if style == 'anthropic':
-            content = user if not images else [
+            # Prompt caching: only with the flag on AND breaks from the caller; otherwise the request is as it was. The
+            # other styles never read `cache_breaks`: OpenAI and Gemini cache a repeated prefix by themselves.
+            text_blocks = cache_blocks(user, cache_breaks) if cache_breaks and prompt_cache_on() else None
+            content = (text_blocks or user) if not images else [
                 *({'type': 'image', 'source': {'type': 'base64', 'media_type': _image_mime(img),
                                                'data': _b64(img)}} for img in images),
-                {'type': 'text', 'text': user}]
+                *(text_blocks or [{'type': 'text', 'text': user}])]
             body = {'model': self.endpoint.model, 'system': system,
-                    'messages': [{'role': 'user', 'content': content}], 'max_tokens': max_tokens}
+                    'messages': [{'role': 'user', 'content': content}, *turns], 'max_tokens': max_tokens}
             url = self.endpoint.base_url.rstrip('/') + '/messages'
             if self.endpoint.api_key:
                 headers['x-api-key'] = self.endpoint.api_key
             headers['anthropic-version'] = ANTHROPIC_VERSION
-            if output_schema is not None:
+            if output_schema is not None and not so_far:
                 # Repair JSON (production, 14 days to 2026-11-22): 99 of 310 Sonnet repair answers were rejected, every
                 # one for prose before the JSON ("I need to see the project config..."), although the system prompt
                 # forbids it. A grammar is the API's guarantee, not a request: the answer is decoded against the schema.
@@ -222,6 +299,7 @@ class OpenAICompatibleGateway:
                         {'type': 'text', 'text': user},
                         *({'type': 'image_url', 'image_url': {'url': f'data:{_image_mime(img)};base64,' + _b64(img)}}
                           for img in images)]},
+                    *turns,
                 ],
             }
             if style == 'openai_reasoning':
@@ -288,12 +366,92 @@ class OpenAICompatibleGateway:
         return content
 
     last_finish_reason = None
+    last_continuations = 0
+    # None: output_continuation.max_continuations() (8 unless configured). A caller with a fixed, owner-approved cost
+    # sets its own bound; 0 = never continue, a cut answer is returned cut and logged MODEL_OUTPUT_TRUNCATED_FINAL
+    # (review of #639, F3: the vision probe documents "2 calls per model").
+    continuation_bound: int | None = None
+    # Set by the routed gateway: authorizes and records each continuation request (routed_gateway._ContinuationLedger).
+    continuation_ledger = None
+    _expect_json = False
+
+    def _continuation_bound(self) -> int:
+        bound = self.continuation_bound
+        if bound is None:
+            return _OC.max_continuations()
+        if isinstance(bound, bool) or not isinstance(bound, int) or bound < 0:
+            raise ValueError(f'continuation_bound must be None or an integer >= 0, got {bound!r}')
+        return bound
+
+    def complete(self, *, system: str, user: str, temperature: float = 0.1,
+                 max_tokens: int = 4096, idempotency_key: str | None = None, images: tuple = (),
+                 output_schema: dict | None = None, cache_breaks: tuple = ()) -> str:
+        """The whole answer. An answer cut at the output limit (finish_reason length / max_tokens, or a JSON document
+        left open) is CONTINUED with further requests, at most output_continuation.max_continuations() of them, and
+        returned whole (owner order 2026-11-29: no output limit stops an agent). Each continuation is its own provider
+        request: with a continuation_ledger (the router's) it is authorized against the build budget and written to the
+        attempt ledger; without one its usage is added into last_usage so no cost goes unmeasured."""
+        kw = dict(system=system, user=user, temperature=temperature, max_tokens=max_tokens, images=images,
+                  output_schema=output_schema, cache_breaks=cache_breaks)
+        bound = self._continuation_bound()          # a bad bound raises before any paid request
+        text = self._request_once(idempotency_key=idempotency_key, **kw)
+        first_usage, reason = self.last_usage, self.last_finish_reason
+        self.last_continuations = 0
+        model, why = self.endpoint.model, ''
+        total_usage = first_usage
+        while True:
+            cut = _OC.is_truncated_reason(reason) or (self._expect_json and _OC.json_is_unfinished(text))
+            if not cut:
+                break
+            n = self.last_continuations + 1
+            if n > bound:
+                why = f'the continuation bound of {bound} is spent'
+                break
+            ticket = None
+            try:
+                if self.continuation_ledger is not None:
+                    ticket = self.continuation_ledger.begin(n, system=system, user=user, so_far=text,
+                                                            max_tokens=max_tokens, images=images)
+            except _OC.ContinuationRefused as refusal:
+                why = f'continuation {n} refused: {refusal}'
+                break
+            except BaseException:
+                # Review of #639 (F1): a stop or deadline raised by the router's hook. last_usage still held the previous
+                # continuation's usage, which end() had already recorded; the router then recorded it a second time and
+                # the original request's usage was lost. It is the original request's usage again, as on return.
+                self.last_usage = first_usage if self.continuation_ledger is not None else total_usage
+                self.last_finish_reason = reason
+                raise
+            _OC.log_continued(model, n, bound, len(text), reason)
+            started = time.monotonic()
+            try:
+                more = self._request_once(
+                    idempotency_key=(f'{idempotency_key}:cont{n}' if idempotency_key else None), so_far=text, **kw)
+            except Exception as exc:
+                if ticket is not None:
+                    self.continuation_ledger.end(ticket, self.last_usage, self.last_finish_reason,
+                                                 time.monotonic() - started, exc)
+                why = f'continuation {n} failed: {type(exc).__name__}: {str(exc)[:200]}'
+                reason = self.last_finish_reason
+                break
+            self.last_continuations = n
+            text = _OC.stitch(text, more)
+            reason = self.last_finish_reason
+            if ticket is not None:
+                self.continuation_ledger.end(ticket, self.last_usage, reason, time.monotonic() - started, None)
+            else:
+                total_usage = _sum_usage(total_usage, self.last_usage)
+        if why:
+            _OC.log_truncated_final(model, self.last_continuations, bound, len(text), reason, why)
+        self.last_usage = first_usage if self.continuation_ledger is not None else total_usage
+        self.last_finish_reason = reason
+        return text
 
     def complete_json(self, *, system: str, user: str, max_tokens: int = 4096, images: tuple = (),
-                      schema: dict | None = None) -> dict:
+                      schema: dict | None = None, cache_breaks: tuple = ()) -> dict:
         """`schema`: the answer's JSON Schema. The native Anthropic API enforces it (structured outputs); other styles
-        ignore it and the answer is checked by parse_model_json as before."""
-        extra = {}
+        ignore it and the answer is checked by parse_model_json as before. `cache_breaks`: see cache_blocks."""
+        extra = {'cache_breaks': tuple(cache_breaks)} if cache_breaks else {}
         if self.endpoint.api_style == 'anthropic':
             if schema is not None:
                 extra['output_schema'] = schema
@@ -301,8 +459,12 @@ class OpenAICompatibleGateway:
             # from ..." and T3 rejects leading prose. Prefill is a 400 on Claude 4.6+ and generic structured outputs
             # cannot express an open object, so the rule is stated where the model weighs it most: last in system.
             system = (system or '') + ANTHROPIC_JSON_ONLY_RULE
-        raw = self.complete(system=system, user=user, temperature=0, max_tokens=max_tokens,
-                            **({'images': tuple(images)} if images else {}), **extra)
+        self._expect_json = True
+        try:
+            raw = self.complete(system=system, user=user, temperature=0, max_tokens=max_tokens,
+                                **({'images': tuple(images)} if images else {}), **extra)
+        finally:
+            self._expect_json = False
         self.last_raw_response = raw                       # T3: the raw answer is kept, accepted or not
         obj, diag = parse_model_json(raw)
         diag['finish_reason'] = getattr(self, 'last_finish_reason', None)

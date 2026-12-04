@@ -353,6 +353,18 @@ def founder_no_build_limit_enabled() -> bool:
     raise ValueError(f"OMNI_FOUNDER_NO_BUILD_LIMIT must be '0' or '1', not {raw!r}")
 
 
+def nightly_selftest_build() -> bool:
+    """The owner, 2026-11-30: "my user has no limit on builds at all ... the limit applies only to you, in your builds".
+    True only inside the nightly self-test's own container, which sets OMNI_NIGHTLY_SELFTEST=1 explicitly
+    (omni_prod.nightly_selftest, the workflow). Unset or '0' (the default for every session of the owner) is False; any
+    other value raises. The admission writes it into the quote (`nightly_selftest`) so the worker, a separate process,
+    can follow the quote."""
+    raw = os.getenv('OMNI_NIGHTLY_SELFTEST', '0').strip() or '0'
+    if raw in ('0', '1'):
+        return raw == '1'
+    raise ValueError(f"OMNI_NIGHTLY_SELFTEST must be '0' or '1', not {raw!r}")
+
+
 OWNER_ACCOUNT_ID = 'usr_GCWlMxENgr9vpwph'
 
 

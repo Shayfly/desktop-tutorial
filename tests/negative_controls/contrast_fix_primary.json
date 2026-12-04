@@ -1,0 +1,49 @@
+{
+ "pr": "contrast-fix-primary-as-text",
+ "sha256": [
+  "tests/test_primary_reads_as_text.py",
+  "omni_prod/g_apple/contract.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "primary colour is no longer made readable as text: #ec4899 on #fffdd0 (3.4:1) reaches .btn-secondary",
+   "targets": [
+    "tests/test_primary_reads_as_text.py"
+   ],
+   "expect_failed": [
+    "test_a_dark_page_lightens_the_primary",
+    "test_many_stated_primaries_on_light_and_dark_pages_all_pass_the_gate",
+    "test_the_customers_hue_is_kept_and_the_move_is_recorded",
+    "test_the_production_colours_pass_the_real_gate_on_the_real_library_css"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/contract.py",
+     "old": "    if worst(primary) >= minimum:\n        return primary",
+     "new": "    if True:  # NEGATIVE CONTROL\n        return primary"
+    }
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the primary is again only required to be seen (3:1), as before the fix",
+   "targets": [
+    "tests/test_primary_reads_as_text.py"
+   ],
+   "expect_failed": [
+    "test_a_dark_page_lightens_the_primary",
+    "test_many_stated_primaries_on_light_and_dark_pages_all_pass_the_gate",
+    "test_the_customers_hue_is_kept_and_the_move_is_recorded",
+    "test_the_production_colours_pass_the_real_gate_on_the_real_library_css"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/contract.py",
+     "old": "_text_primary(primary, bg, MIN_TEXT_CONTRAST)",
+     "new": "_text_primary(primary, bg, MIN_UI_CONTRAST)  # NEGATIVE CONTROL"
+    }
+   ]
+  }
+ ]
+}

@@ -144,6 +144,13 @@ def pool():
     return _v28_pool
 
 
+def pool_identity():
+    """The durable identity service of the running API (its account store): the one the nightly self-test issues its
+    owner session from. Raises when the API runs without the durable account store."""
+    from .investor_app import _v28
+    return _v28.accounts.identity
+
+
 def sql(query: str, params=()):
     with pool().connection() as conn:
         with conn.cursor() as cur:
@@ -235,7 +242,9 @@ def preview_stop(token, project_id, preview_id):
     return wait(poll, 90)
 
 
-def run_discovery(token, project_id, prompt) -> tuple[int, dict]:
+def run_discovery(token, project_id, prompt, known: dict | None = None) -> tuple[int, dict]:
+    """`known`: the customer's own answers by question id (the nightly self-test's fixed briefs); every other question is
+    answered as before (delegated, suggested or the first option)."""
     status, view = api('POST', f'/api/v28/projects/{project_id}/discovery?lang=he',
                        {'prompt': prompt, 'mode': 'recommend', 'request_key': uuid.uuid4().hex}, token)
     if status != 200:
@@ -245,7 +254,9 @@ def run_discovery(token, project_id, prompt) -> tuple[int, dict]:
             return view['brief']['revision'], view
         answers = {}
         for q in view.get('questions') or []:
-            if q.get('delegable'):
+            if q['id'] in (known or {}):
+                answers[q['id']] = known[q['id']]
+            elif q.get('delegable'):
                 answers[q['id']] = '__delegate__'
             elif q.get('suggested'):
                 answers[q['id']] = str(q['suggested'])

@@ -50,7 +50,7 @@ const MUTATIONS = [
   { id: 'name_asked_first', check: 'first', file: 'app.js',
     old: "    try { await createProject(titleFrom(text)); }", new: "    try { openNewProject(); return; }" },
   { id: 'term_back', check: 'words', file: 'app.js',
-    old: "  scope: 'כרגע אפשר לבנות אתרים ומערכות", new: "  scope: 'כרגע אפשר לבנות אפליקציות ווב ו-SaaS, אתרים ומערכות" },
+    old: "אפשר לבנות ${list}.`", new: "אפשר לבנות אפליקציות ווב ו-SaaS: ${list}.`" },
   { id: 'term_back_en', check: 'words', file: 'app.js', lang: 'en',
     old: "workspaceDomains: 'Web address',", new: "workspaceDomains: 'Domains'," },
   { id: 'small_text', check: 'text', file: 'app.css', append: '\n.welcomeChat p, .hint { font-size: 13px !important }' },
@@ -99,7 +99,7 @@ async function open(browser, { lang, width, signedIn = true, files, projects = [
       if (files[name] !== undefined) return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'application/javascript', body: files[name] });
       return route.fulfill({ path: path.join(ROOT, 'omni_prod', p) });
     }
-    if (p === '/api/v28/me') return server.signedIn ? json({ email: 'new@example.test' }) : route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
+    if (p === '/api/v28/me') return server.signedIn ? json({ email: 'new@example.test', output_types: ['web_app', 'website'], page_types: ['business', 'landing'] }) : route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
     if (p === '/api/v28/m5/status') return json({ blockers: [] });
     if (p === '/api/v28/projects' && req.method() === 'POST') {
       const project = { id: `p${server.projects.length + 1}`, title: req.postDataJSON().title, created_at: new Date().toISOString() };
@@ -261,10 +261,10 @@ const CHECKS = {
     const fail = [];
     if (await page.locator('#firstProjectName, #newProjectName').count()) fail.push('a project name field is still on the page');
     if (!(await page.locator('#chatInput').isVisible())) fail.push('the conversation box is not on the first screen');
-    const examples = page.locator('.welcomeChat .workspaceExamples button');
-    if ((await examples.count()) < 6) fail.push(`${await examples.count()} examples, not 6`);
+    const examples = page.locator('.welcomeChat .welcomeChips button');
+    if ((await examples.count()) < 3) fail.push(`${await examples.count()} suggestions, not at least 3`);
     else {
-      await examples.nth(1).click();
+      await examples.nth(0).click();
       const prompt = await page.locator('#chatInput').inputValue();
       await page.locator('#chatSend').click();
       await page.waitForTimeout(600);

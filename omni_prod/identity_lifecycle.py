@@ -6,6 +6,7 @@ from hashlib import sha256
 from typing import Callable, Protocol
 import base64
 import hmac
+import re
 import secrets
 
 from .account_tenant import Account, _EMAIL_RE, _hash_password
@@ -411,16 +412,17 @@ class IdentityService:
         value = self._now_fn()
         return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
-    def _issue_session(self, user_id: str) -> str:
+    def _issue_session(self, user_id: str, *, ttl: timedelta | None = None, purpose: str | None = None) -> str:
         now = self._now()
-        session_id = "ses_" + secrets.token_urlsafe(18)
-        expires = now + self.SESSION_TTL
+        ttl = self.SESSION_TTL if ttl is None else ttl
+        session_id = "ses_" + (purpose + "_" if purpose else "") + secrets.token_urlsafe(18)
+        expires = now + ttl
         token = issue_token(
             user_id=user_id,
             org_id="148ai-control",
             role="creator",
             secret=self._secret,
-            ttl_seconds=int(self.SESSION_TTL.total_seconds()),
+            ttl_seconds=int(ttl.total_seconds()),
             now=int(now.timestamp()),
             session_id=session_id,
         )
@@ -433,6 +435,22 @@ class IdentityService:
             last_seen_at=now.isoformat(),
         ))
         return token
+
+    PURPOSE_SESSION_MAX_SECONDS = 3600
+
+    def issue_purpose_session(self, user_id: str, *, purpose: str, ttl_seconds: int) -> str:
+        """A short session for an internal job (the nightly self-test, 2026-11-30), for an account that exists and is
+        active. The purpose is written into the durable session id (`ses_<purpose>_...`, the sessions table), so every
+        such session can be found and audited; it lives at most one hour. Not a route and not reachable from a request:
+        the one caller is omni_prod.nightly_selftest.owner_token, which locks the account."""
+        if not re.fullmatch(r"[a-z][a-z_]{2,39}", purpose or ""):
+            raise ValueError("purpose must be 3-40 lowercase letters and underscores")
+        if not 1 <= ttl_seconds <= self.PURPOSE_SESSION_MAX_SECONDS:
+            raise ValueError(f"a purpose session lives 1 to {self.PURPOSE_SESSION_MAX_SECONDS} seconds")
+        account = self._repo.account_by_id(user_id)
+        if not account or account.status in {"DELETION_PENDING", "DELETED", "SUSPENDED"}:
+            raise PermissionError("account unavailable")
+        return self._issue_session(user_id, ttl=timedelta(seconds=ttl_seconds), purpose=purpose)
 
     def register(self, *, email: str, password: str) -> tuple[Account, str]:
         email = email.strip().lower()

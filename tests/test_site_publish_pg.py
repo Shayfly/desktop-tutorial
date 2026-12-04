@@ -131,7 +131,13 @@ def test_the_address_answers_200_with_the_approved_files_bytes_and_the_live_chec
     manifest = json.loads(w.bucket.get_bytes(release.manifest_key))
     assert sha(w.bucket.get_bytes(release.manifest_key)) == release.manifest_sha256
     assert manifest['version_id'] == w.v1.id
-    assert {e['path']: e['sha256'] for e in manifest['files']} == {'/index.html': w.page_hash(w.repo1)}
+    # Every file of the approved site is published with its own bytes: the page and the section library's fixed scripts
+    # under /assets/ (open resources, 2026-11-30), nothing else.
+    published = {e['path']: e['sha256'] for e in manifest['files']}
+    assert published['/index.html'] == w.page_hash(w.repo1)
+    expected = {'/' + k[len('public/'):]: sha(v.encode('utf-8') if isinstance(v, str) else v)
+                for k, v in w.repo1.items() if k.startswith('public/')}
+    assert published == expected, (sorted(published), sorted(expected))
     q = f'?release={out.release_id}'
     assert w.outside.asked[0] == w.address + q                                  # the check fetched the public address itself
     assert all(u.endswith(q) for u in w.outside.asked), w.outside.asked          # ... with this release's own query string
