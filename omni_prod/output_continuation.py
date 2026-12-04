@@ -97,3 +97,17 @@ def log_truncated_final(model: str, continuations: int, bound: int, chars: int, 
 # The customer's own words are never cut to fit a prompt (owner order 2026-11-29). The only bound left is a safety
 # ceiling far above any brief: 60,000 characters (~15-30k tokens), well inside every catalogued model's context window.
 CUSTOMER_TEXT_CHARS = 60_000
+
+
+def customer_text(text, *, where: str) -> tuple[str, dict | None]:
+    """The customer's words for a prompt: whole up to CUSTOMER_TEXT_CHARS. Beyond that ceiling the cut is LOUD (review of
+    #639, F4: it was a silent slice): a CUSTOMER_TEXT_CUT error line naming the place, the original and the kept length,
+    and a note ({'where', 'original_chars', 'kept_chars'}) the caller puts in its evidence. None when nothing was cut."""
+    if not isinstance(where, str) or not where.strip():
+        raise ValueError('customer_text needs the place it bounds (where=...), so a cut can be traced')
+    text = text or ''
+    if len(text) <= CUSTOMER_TEXT_CHARS:
+        return text, None
+    note = {'where': where, 'original_chars': len(text), 'kept_chars': CUSTOMER_TEXT_CHARS}
+    _LOG.error('CUSTOMER_TEXT_CUT where=%s original_chars=%s kept_chars=%s', where, len(text), CUSTOMER_TEXT_CHARS)
+    return text[:CUSTOMER_TEXT_CHARS], note
