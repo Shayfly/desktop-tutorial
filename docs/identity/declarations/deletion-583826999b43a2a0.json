@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "smoke/t4-verification-boundaries.md",
- "deleted_sha256": "f7081d337cb4085c5de97b4d8632b2701b63e365e04ed568aa2860d7ef8eec20",
- "reason": "the source digest row of omni_prod/visual_qa.py moves with that file (probe output unchanged)",
+ "deleted_sha256": "d863cc21a2d0cd242fe9e39bef8e33d9e7f5186f89d9923fcd8abd2bc168cf70",
+ "reason": "the source digest row of omni_prod/visual_qa.py moves with that file (probe output unchanged); the source digest of omni_prod/verification_group.py moves too (GameProbeExecutor in the layer table, review of #646, N2); the probe output is unchanged (tests/test_t4_verification_boundaries.py passes)",
  "pr": "646",
  "author": "claude",
  "reviewer": "shai",

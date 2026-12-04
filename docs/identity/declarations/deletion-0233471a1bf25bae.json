@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "7695b8a0da906e5a179370041a203d08b85ec149a4228c95783eaf78177f7e8f",
+ "reason": "the source digest of omni_prod/visual_qa.py moves with that file (the probe's stdout digest 07a67642 is unchanged: run of tools/redteam_verification_boundaries.py); the source digest of omni_prod/verification_group.py moves too (GameProbeExecutor in the layer table, review of #646, N2); the probe output is unchanged (tests/test_t4_verification_boundaries.py passes)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the evidence artifact must describe the code in the commit (tests/test_t4_verification_boundaries.py); the replaced line is the old digest of the changed file"
+}
