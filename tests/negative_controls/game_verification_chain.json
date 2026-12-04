@@ -1,0 +1,121 @@
+{
+ "pr": "game-verification-chain",
+ "sha256": [
+  "tests/test_game_verification_chain.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the worker builds the game engine without the production verification chain",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                       verification=lambda game_stage: _verification_executor(None, game_stage=game_stage),\n",
+     "new": "                       verification=None,\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_a_game_that_fails_a_probe_finding_fails_the_chain",
+    "test_a_game_the_probe_could_not_play_is_not_run_by_name_never_passed",
+    "test_a_played_game_runs_every_stage_and_the_report_has_no_stage_not_run",
+    "test_a_visual_check_that_cannot_run_is_named_in_the_same_round",
+    "test_every_stage_of_the_chain_is_in_the_game_engines_executor"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the production chain ignores the game's probe stage and builds the site's stages",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if game_stage is not None:\n        # a game:",
+     "new": "    if False and game_stage is not None:\n        # a game:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_a_game_that_fails_a_probe_finding_fails_the_chain",
+    "test_a_game_the_probe_could_not_play_is_not_run_by_name_never_passed",
+    "test_a_played_game_runs_every_stage_and_the_report_has_no_stage_not_run",
+    "test_a_visual_check_that_cannot_run_is_named_in_the_same_round",
+    "test_every_stage_of_the_chain_is_in_the_game_engines_executor"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the game probe stage reports a passed round whatever the game did",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if not played.passed:\n            return ExecutionReport(False, played.failures",
+     "new": "        if False and not played.passed:\n            return ExecutionReport(False, played.failures"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_a_game_that_fails_a_probe_finding_fails_the_chain",
+    "test_a_game_the_probe_could_not_play_is_not_run_by_name_never_passed"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a game with a sandbox and no chain is built instead of refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "    if verification is None and sandbox is not None:",
+     "new": "    if False and verification is None and sandbox is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_game_engine_raises_instead_of_leaving_the_stages_out"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the game's play is not recorded as its behavioural evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    return None if stage is None else stage.last_behavior\n",
+     "new": "    return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_a_game_that_fails_a_probe_finding_fails_the_chain",
+    "test_a_played_game_runs_every_stage_and_the_report_has_no_stage_not_run",
+    "test_a_visual_check_that_cannot_run_is_named_in_the_same_round"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the game's verify command is a command no test runner counts",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "'argv': ['python', '-m', 'unittest', 'test_game'],",
+     "new": "'argv': ['python', '-c', 'import json; json.load(open(\"game.json\"))'],"
+    }
+   ],
+   "targets": [
+    "tests/test_game_verification_chain.py"
+   ],
+   "expect_failed": [
+    "test_a_played_game_runs_every_stage_and_the_report_has_no_stage_not_run"
+   ]
+  }
+ ]
+}

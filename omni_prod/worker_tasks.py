@@ -129,11 +129,20 @@ def approved_criteria_evidence(engine) -> dict | None:
     return {'ids': list(arch.approved_ids), 'criteria': list(arch.criteria)}
 
 
+def game_behavior(chain) -> dict | None:
+    """A game's behavioural verdict: the last play of its game_probe stage (game_kit.builder), or None when there is no such stage."""
+    from .behavior_acceptance import find_in_chain
+    from .game_kit.builder import GameProbeExecutor
+    stage = find_in_chain(chain, GameProbeExecutor)
+    return None if stage is None else stage.last_behavior
+
+
 def behavior_evidence(engine) -> dict | None:
     from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
     target = find_in_chain(getattr(engine, 'executor', None), BehaviorAcceptanceExecutor)
     if target is None:
-        return None
+        played = game_behavior(getattr(engine, 'executor', None))      # a game has no HTTP plan: game_probe is its behaviour
+        return {'last': played, 'rounds': []} if played is not None else None
     return {'last': target.last_report, 'rounds': list(target.history)}
 
 
@@ -163,7 +172,8 @@ class RoundEvidence:
         find = lambda cls: find_in_chain(chain, cls)
         return {'consistency_gate': getattr(find(ConsistencyGateExecutor), 'last_consistency', None),
                 'preview_smoke': getattr(find(PreviewReadyExecutor), 'last_smoke', None),
-                'behavior_acceptance': getattr(find(BehaviorAcceptanceExecutor), 'last_report', None),
+                'behavior_acceptance': (getattr(find(BehaviorAcceptanceExecutor), 'last_report', None)
+                                        or game_behavior(chain)),
                 'browser_check': getattr(chain, 'last_probe', None),
                 'visual_qa': getattr(find(VisualQAExecutor), 'last_visual', None)}
 
@@ -2043,8 +2053,12 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)
     from .remote_sandbox import remote_executor_from_env
+    from .investor_app import _verification_executor
     return game_engine(gateway, build_id=build_id, art_source=source,
                        sandbox=remote_executor_from_env(),      # the worker has no browser: the game is played in the sandbox's
+                       # the game goes through the production verification chain (gateway=None: no model review of a page the
+                       # model never wrote as code), game_probe in the place of the site's behaviour plan and click-through
+                       verification=lambda game_stage: _verification_executor(None, game_stage=game_stage),
                        executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                        max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
 
