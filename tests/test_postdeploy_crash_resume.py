@@ -106,7 +106,9 @@ def test_crash_verify_records_the_s42_check_from_the_ledger():
         if query.startswith('SELECT recovery_attempts'):
             return [(1, '0.06916125')]
         if query.startswith('SELECT count(*), COALESCE(sum(metered_cost_usd)'):
-            return [(9, Decimal('0.07036800'), 2)]
+            return [(9, Decimal('0.07036800'), 2, Decimal('0'))]
+        if query.startswith('SELECT status, recovery_attempts, evidence_json->'):
+            return [('ready', 1, None, None)]
         if "economics_settlement'->'cost_basis'" in query:
             return [({'earlier_workers': {'calls': '2', 'metered_usd': '0.00120675', 'unknown_calls': '0'}},)]
         if query.startswith('SELECT trace_id, attempt_seq, task_type, outcome, created_at FROM task_attempts'):

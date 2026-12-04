@@ -65,7 +65,7 @@
    "mutations": [
     {
      "file": "omni_prod/postdeploy_checks.py",
-     "old": "    record('crash: build continued from its last checkpoint (S4.2)', *resume_verdict(attempts, recovery))",
+     "old": "    record('crash: build continued from its last checkpoint (S4.2)', *resume_verdict(attempts, recovery, where))",
      "new": "    pass  # NEGATIVE CONTROL"
     }
    ],
