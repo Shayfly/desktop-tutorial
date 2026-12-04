@@ -422,7 +422,8 @@ class OpenAICompatibleGateway:
                         # Review of #645 (S1): HTTP 200 was answered, so whatever fails from here (an error event, a cut
                         # stream, the wall bound, a dropped socket) failed AFTER the provider accepted the request: output
                         # may be billed. The router reads this and records the attempt as possibly spent.
-                        stream_exc.served = True
+                        if getattr(stream_exc, 'served', None) is None:     # an explicit served=False is kept
+                            stream_exc.served = True
                         raise
                 else:
                     payload = json.loads(resp.read().decode('utf-8'))

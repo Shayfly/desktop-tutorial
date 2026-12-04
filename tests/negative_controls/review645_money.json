@@ -28,8 +28,8 @@
    "mutations": [
     {
      "file": "omni_prod/model_gateway.py",
-     "old": "                        stream_exc.served = True\n",
-     "new": "                        pass  # NEGATIVE CONTROL\n"
+     "old": "                            stream_exc.served = True\n",
+     "new": "                            pass  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
