@@ -18,7 +18,8 @@
     "tests/test_domain_profiles.py"
    ],
    "expect_failed": [
-    "test_an_unknown_level"
+    "test_an_unknown_level",
+    "test_the_cli_reports_a_broken_profile_and_exits_1"
    ]
   },
   {
