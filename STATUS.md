@@ -1,3 +1,10 @@
+# 2026-12-04 — PR #660, second review of the hero background video (Claude Code; branch `claude/site-bg-video`, merged with main `4cfd3004`)
+
+- **Order:** inbox/011 order 3 (warehouse 137, background video on sites); second review of head `23a7216a`.
+- **Fixed, each with a test and a control (`tests/negative_controls/hero_video_137.json`, now 32 controls):** S-A the length is the largest of the movie header, each video track's header and its `stts` sum, and the size the largest of the track header, the coded size and the SPS in `avcC` (cropping applied), over every video track; places that disagree within the limits are `size_mismatch`; a fragmented MP4 is `fragmented`; `within()` refuses negative, NaN, infinite, fractional and zero facts. S-B `repository_assets._check_kind` opens `video/mp4` only through `hero_video.check` (one gate): the 2,870,008-byte ftyp-plus-shell-text file is refused by `decode()` and by `validate_snapshot`. S-C a Chromium test for the matchMedia change listener (reduced motion switched on mid-play). Nits: dead `_HEAD` and the dict literals edited in place (one declaration, `docs/identity/declarations/deletion-0d018f5f71cd0061.json`, 416 -> 417 files); the NC count in WAREHOUSE.md and the plan is the real one.
+- **Not done:** S-D, the part ledger's video kind: it needs a source to bind a video to (the approved brief has no video line; a customer video upload is the owner's decision), so it is on item 137's not-yet-built list. The poster URL and focus-ring nits stay as follow-ups in the PR body. Edit lists (`elst`) are not read.
+- **Evidence:** see the PR body of #660 (crafted files before and after, test names, control output). Verified locally only; CI on the exact SHA pending.
+
 # 2026-12-04 — Game plan G4a: the `rider` game kind (Claude Code; branch `claude/game-g4a-rider`, built on main `7e66df5`)
 
 - **Order:** inbox/010 order 2 (designer-level games), game plan step G4a. An original 2D trick-riding kind: a rider on two spring wheels crosses ground built from a closed list (flat, hill, slope, ramp, bumps, gap), jumps, flips, lands, crashes and respawns at a checkpoint.
