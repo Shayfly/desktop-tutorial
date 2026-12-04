@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/budget.py",
+ "deleted_sha256": "b95ffbc502a656aa2b3b16c56c7f4325cdf1131efa8991f92a508f146486b121",
+ "reason": "Follow-up of the review of #651: the replaced lines computed the output allowance as min(max(requested, floor), max) inline (router, stage router), priced the route order at the pre-floor ask, or quoted min(max_tokens, max_out) ignoring the floor; they now call the one shared helper floored_output_tokens (omni_prod/model_catalog.py), and fit_to_budget refuses an allowance below the floor. Tests and controls: tests/test_reasoning_floor_followup.py, NC1-NC5.",
+ "pr": "655",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it stops paid reasoning-model calls that can only return an empty answer (finish_reason=length) and keeps the intake reservation consistent with what the router authorizes"
+}
