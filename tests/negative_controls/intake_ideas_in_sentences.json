@@ -23,54 +23,54 @@
   },
   {
    "id": "NC2",
-   "what": "the worker asks once and the numbered reply is lost",
+   "what": "the worker asks the model a second time (a retry the one-call quote cannot pay for)",
    "mutations": [
     {
      "file": "omni_prod/intake/reservation_worker.py",
-     "old": "        if task.startswith('conversation'):     # #647",
-     "new": "        if False:     # #647"
+     "old": "task=task, call_id=r.id)   # the reservation IS the call\n",
+     "new": "task=task, call_id=r.id)   # the reservation IS the call\n        raw = gateway.complete_json(system=payload['system'], user=payload['user'], max_tokens=int(payload['max_tokens']), task=task, call_id=r.id)\n"
     }
    ],
    "targets": [
     "tests/test_intake_ideas_in_sentences.py"
    ],
    "expect_failed": [
-    "test_a_second_list_keeps_the_loud_failure",
-    "test_the_second_answer_in_sentences_reaches_the_customer"
+    "test_one_provider_call_and_the_numbered_reply_fails_loudly"
    ]
   },
   {
    "id": "NC3",
-   "what": "the retry is unbounded: a second list is asked again",
+   "what": "a retry path comes back in the interpreter module",
    "mutations": [
     {
      "file": "omni_prod/intake/interpreter.py",
-     "old": "    if not isinstance(again, dict) or list_refused(again, message):\n        log.warning('INTAKE_REPLY_LIST_RETRY_REFUSED %s: the second answer held a list too', where)\n        return raw",
-     "new": "    if not isinstance(again, dict) or list_refused(again, message):\n        return retry_once_for_list(call, system, again, message, where=where)"
+     "old": "def validate_model_output(",
+     "new": "def retry_once_for_list(*a, **k):\n    return None\n\n\ndef validate_model_output("
     }
    ],
    "targets": [
     "tests/test_intake_ideas_in_sentences.py"
    ],
    "expect_failed": [
-    "test_a_second_list_keeps_the_loud_failure"
+    "test_the_interpreter_module_has_no_retry_path"
    ]
   },
   {
    "id": "NC4",
-   "what": "a refused second list is flattened and shown",
+   "what": "a numbered list is accepted as a reply (the loud failure is gone)",
    "mutations": [
     {
      "file": "omni_prod/intake/interpreter.py",
-     "old": "        log.warning('INTAKE_REPLY_LIST_RETRY_REFUSED %s: the second answer held a list too', where)\n        return raw",
-     "new": "        log.warning('INTAKE_REPLY_LIST_RETRY_REFUSED %s: the second answer held a list too', where)\n        return {**again, 'reply': re.sub(r'\\d+\\.\\s*', '', again['reply'])}"
+     "old": "    if _LIST_OR_MARKUP.search(judged) or _REASONING.search(judged) or len(_INLINE_NUMBERED.findall(judged)) >= 2:\n        return 'list_or_reasoning_marker'",
+     "new": "    if False:\n        return 'list_or_reasoning_marker'"
     }
    ],
    "targets": [
     "tests/test_intake_ideas_in_sentences.py"
    ],
    "expect_failed": [
-    "test_a_second_list_keeps_the_loud_failure"
+    "test_one_provider_call_and_the_numbered_reply_fails_loudly",
+    "test_the_numbered_production_reply_is_still_refused"
    ]
   },
   {

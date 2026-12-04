@@ -3,18 +3,19 @@ by the model with "הנה כמה רעיונות: 1. ... 2. ... 3. ...". reply_pr
 itself leaked once, 2026-11-29), the whole answer was thrown away and the customer read "הסוכן ענה, אבל לא הצלחנו לקרוא את
 התשובה שלו" ($0.005-0.04 each, interpretation.dropped: 'reply rejected: list_or_reasoning_marker').
 The refusal stays; the model is told, in the system prompt, to give ideas in running sentences, the system prompt no longer
-asks for "ONE numbered message (1. 2. 3.)" itself, and a reply refused for a list is asked for ONCE more with the rule said
-outright (the owner's decision, 2026-12-04). A second list keeps the loud failure; a list is never flattened into prose.
-The retry runs in execute_reservation itself, on the real Venice gateway, parser and meter (only HTTP is scripted)."""
+asks for "ONE numbered message (1. 2. 3.)" itself. A reply that still holds a list keeps the loud failure and is never
+flattened into prose. A retry (one more call) is NOT here: the reservation is quoted for one call, so it could never run in
+production; it needs a reservation quoted for two calls, a follow-up PR and a money change (review of #647, 2026-12-04).
+The test runs execute_reservation on the real Venice gateway, parser and meter, built from the real quote (only HTTP is scripted)."""
 import json
 import os
 import sys
 import unittest
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from unittest import mock
 
 from omni_prod.intake import reservation_worker as W
-from omni_prod.intake.interpreter import LIST_RETRY_RULE, SYSTEM, reply_problem, validate_model_output
+from omni_prod.intake.interpreter import SYSTEM, reply_problem, validate_model_output
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_long_brief_gets_a_real_answer import Said, gateway, models   # noqa: E402
@@ -65,58 +66,53 @@ class Scripted(Said):
         return super().__call__(method, url, headers, body, timeout)
 
 
-class AListIsAskedForOnceMore(unittest.TestCase):
+class ANumberedListFailsLoudlyOnTheRealQuotedPath(unittest.TestCase):
+    """A reply refused for a list is NOT asked for again: the reservation is quoted for ONE call (VeniceBudget gets
+    per_conversation = total = the quote, max_external_calls_per_build = 1), so a second call can never run in production
+    (review of #647, 2026-12-04; a retry needs a reservation quoted for two calls: a follow-up PR, a money change). The
+    gateway here is the production one, built from r.quoted_usd by execute_reservation; only the HTTP is scripted."""
+
     def run_worker(self, texts):
+        from omni_prod import conversation_rehearsal as R
         from omni_prod.intake import budget as B
+        from omni_prod.providers import venice_gateway as V
+        from test_conversation_agent_sonnet import KEY, TheRehearsalMeasuresTheAgent
+        quote = R.agent_quote(TheRehearsalMeasuresTheAgent.PROD)
+        quote['max_tokens'] = 500
+        user = 'Current customer message:\nיש לך רעיונות למשחק תן לי 3'
+        cin, cout = (Decimal(x) for x in quote['venice_ceiling_usd_per_m'])
+        quoted = ((Decimal(len((SYSTEM + user).encode()) + 64) * cin + 500 * cout) / Decimal(1_000_000)
+                  ).quantize(Decimal('0.00000001'), rounding=ROUND_CEILING)
         settled = {}
 
         class Svc:
             def __init__(self, pool): pass
-            def claim(self, rid, **kw):
-                return mock.Mock(id=rid, quote={'task': 'conversation', 'max_tokens': 500}, quoted_usd=Decimal('0.05'))
-            def payload(self, rid):
-                return {'system': SYSTEM, 'user': 'Current customer message:\nיש לך רעיונות למשחק תן לי 3',
-                        'max_tokens': 500, 'task': 'conversation'}
+            def claim(self, rid, **kw): return mock.Mock(id=rid, quote=quote, quoted_usd=quoted)
+            def payload(self, rid): return {'system': SYSTEM, 'user': user, 'max_tokens': 500, 'task': 'conversation'}
             def mark_executing(self, r, **kw): return True
             def release(self, rid, **kw): settled['released'] = kw
             def settle(self, r, **kw):
                 settled.update(kw)
                 return mock.Mock(state='SETTLED', cost_state=kw['cost_state'], actual_usd=kw['actual_usd'], model=kw.get('model'))
         venice = Scripted(texts)
-        gw = gateway(venice)
-        with mock.patch.object(B, 'ReservationService', Svc), \
-                self.assertLogs('omni_prod.intake.interpreter', 'WARNING') as logs:
-            W.execute_reservation(None, 'irs_l', worker_id='w', gateway_factory=lambda quoted, models: gw)
-        return settled, venice, '\n'.join(logs.output)
+        real = V.VeniceIntakeGateway
+        with mock.patch.dict(os.environ, KEY), mock.patch.object(B, 'ReservationService', Svc), \
+                mock.patch.object(V, 'VeniceIntakeGateway', lambda q, **kw: real(q, env=KEY, transport=venice, **kw)):
+            W.execute_reservation(None, 'irs_l', worker_id='w')        # no gateway_factory: the production gateway
+        return settled, venice
 
-    def test_the_second_answer_in_sentences_reaches_the_customer(self):
-        settled, venice, log = self.run_worker([envelope(NUMBERED), envelope(RUNNING)])
-        self.assertEqual(len(venice.calls), 2)                                   # bounded: one retry
-        said = lambda call: ' '.join(m['content'] for m in call[1]['messages'])
-        self.assertIn(LIST_RETRY_RULE, said(venice.calls[1]))
-        self.assertNotIn(LIST_RETRY_RULE, said(venice.calls[0]))
-        self.assertTrue(settled['result']['ok'])
-        self.assertEqual(settled['result']['raw']['reply'], RUNNING)
-        model, _ = validate_model_output(settled['result']['raw'], 'יש לך רעיונות למשחק תן לי 3')
-        self.assertEqual(model.reply, RUNNING)
-        self.assertEqual(settled['metering']['attempts'], 2)                     # both calls metered on the reservation
-        self.assertIn('INTAKE_REPLY_LIST_RETRY_OK', log)
-
-    def test_a_second_list_keeps_the_loud_failure(self):
-        settled, venice, log = self.run_worker([envelope(NUMBERED), envelope(NUMBERED)])
-        self.assertEqual(len(venice.calls), 2)                                   # never a third call
-        self.assertEqual(settled['result']['raw']['reply'], NUMBERED)           # not flattened into prose
+    def test_one_provider_call_and_the_numbered_reply_fails_loudly(self):
+        settled, venice = self.run_worker([envelope(NUMBERED), envelope(RUNNING)])
+        self.assertEqual(len(venice.calls), 1)                                   # the quote pays for one call
+        self.assertEqual(settled['result']['raw']['reply'], NUMBERED)           # not retried, not flattened into prose
         model, why = validate_model_output(settled['result']['raw'], 'יש לך רעיונות למשחק תן לי 3')
         self.assertIsNone(model)
         self.assertIn('reply rejected: list_or_reasoning_marker', why)
-        self.assertIn('INTAKE_REPLY_LIST_RETRY_REFUSED', log)
 
-    def test_an_acceptable_reply_is_not_asked_again(self):
-        from omni_prod.intake.interpreter import retry_once_for_list
-        calls = []
-        raw = json.loads(envelope(RUNNING))
-        self.assertIs(retry_once_for_list(lambda s: calls.append(s), SYSTEM, raw, 'x', where='t'), raw)
-        self.assertEqual(calls, [])
+    def test_the_interpreter_module_has_no_retry_path(self):
+        import omni_prod.intake.interpreter as I
+        self.assertFalse(hasattr(I, 'retry_once_for_list'))
+        self.assertFalse(hasattr(I, 'LIST_RETRY_RULE'))
 
 
 if __name__ == '__main__':

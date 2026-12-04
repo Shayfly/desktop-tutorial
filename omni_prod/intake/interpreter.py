@@ -585,44 +585,6 @@ def reply_problem(reply: str, lang: str, customer_text: str = '') -> str | None:
     return None
 
 
-# The owner's decision on #647 (2026-12-04): a reply refused only for a list is asked for ONCE more, with the rule said
-# outright; a second list keeps the loud failure. The list is never flattened into prose (2026-11-29: a questionnaire the
-# model wrote for itself reached the customer that way).
-LIST_RETRY_RULE = ('Your previous answer was refused because its "reply" held a numbered or bulleted list. Answer again '
-                   'with the same JSON object, and write the reply in running sentences ("ראשית ... שנית ... ושלישית '
-                   '..." / "first ... second ... third ..."), with no digit, bullet or dash in front of any item.')
-
-
-def list_refused(raw, message: str) -> bool:
-    """True when the model's reply in `raw` is refused for a list or a reasoning marker (reply_problem), and only then."""
-    reply = raw.get('reply') if isinstance(raw, dict) else None
-    if not isinstance(reply, str) or not reply.strip():
-        return False
-    lang = 'he' if re.search('[\u05d0-\u05ea]', reply) else 'en'
-    return reply_problem(reply, lang, message) == 'list_or_reasoning_marker'
-
-
-def retry_once_for_list(call, system: str, raw, message: str, *, where: str):
-    """`raw` when its reply is acceptable; otherwise ONE more model call, `call(system)`, with LIST_RETRY_RULE appended to
-    the system prompt. Bounded (one retry), logged both ways. A retry that fails or that is refused again leaves the
-    first answer, which validate_model_output refuses loudly as before."""
-    import logging
-    log = logging.getLogger(__name__)
-    if not list_refused(raw, message):
-        return raw
-    log.warning('INTAKE_REPLY_LIST_RETRY %s: the reply held a list; asking once more in running sentences', where)
-    try:
-        again = call(system + ' ' + LIST_RETRY_RULE)
-    except Exception as exc:                                   # the first answer stands and is refused loudly
-        log.warning('INTAKE_REPLY_LIST_RETRY_FAILED %s: %s', where, type(exc).__name__)
-        return raw
-    if not isinstance(again, dict) or list_refused(again, message):
-        log.warning('INTAKE_REPLY_LIST_RETRY_REFUSED %s: the second answer held a list too', where)
-        return raw
-    log.warning('INTAKE_REPLY_LIST_RETRY_OK %s', where)
-    return again
-
-
 def validate_model_output(raw, message: str) -> tuple[Interpretation | None, list[str]]:
     """Strict type/size validation of untrusted model JSON. Anything not exactly
     as specified is dropped (or the whole output rejected); nothing is coerced."""
@@ -753,10 +715,8 @@ class ModelInterpreter:
         call_id = new_call_id()          # THIS turn: the meter sums only the attempts carrying it
         mark = ledger_mark(self.gateway)
         try:
-            user = contextual_user(message, brief, getattr(self, 'history', ()))
-            ask = lambda system: self.gateway.complete_json(system=system, user=user, max_tokens=self.max_tokens,
-                                                            task='conversation', call_id=call_id)
-            raw = retry_once_for_list(ask, SYSTEM, ask(SYSTEM), message, where=f'call={call_id}')
+            raw = self.gateway.complete_json(system=SYSTEM, user=contextual_user(message, brief, getattr(self, 'history', ())),
+                                             max_tokens=self.max_tokens, task='conversation', call_id=call_id)
         except Exception as exc:  # provider down / budget: the conversation continues deterministically
             error = exc
         unmetered = None

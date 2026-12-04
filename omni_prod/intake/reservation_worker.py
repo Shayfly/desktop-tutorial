@@ -214,14 +214,9 @@ def execute_reservation(pool, reservation_id: str, *, worker_id: str | None = No
     if images is not None:
         gateway = _ImageCall(gateway, images)
     try:   # no database transaction is open here
-        ask = lambda system: gateway.complete_json(system=system, user=payload['user'],
-                                                   max_tokens=int(payload['max_tokens']),
-                                                   task=task, call_id=r.id)   # the reservation IS the call
-        raw = ask(payload['system'])
-        if task.startswith('conversation'):     # #647: a reply refused only for a list is asked for once more (metered on r.id)
-            from .interpreter import retry_once_for_list
-            raw = retry_once_for_list(ask, payload['system'], raw, customer_message_of(payload.get('user') or ''),
-                                      where=f'reservation={r.id}')
+        raw = gateway.complete_json(system=payload['system'], user=payload['user'],
+                                    max_tokens=int(payload['max_tokens']),
+                                    task=task, call_id=r.id)   # the reservation IS the call
     except Exception as exc:
         error = f'{type(exc).__name__}: {str(exc)[:300]}'
         # 2026-11-29 (production, prj_YM5jpbT, 18:08Z): the rule of 2026-11-08 "plain text IS the reply" put gemini-3-5-flash-lite's
