@@ -298,7 +298,7 @@ class RoutedModelGateway:
             model = have.get(name)
             if model is None or not model.option.enabled:
                 raise ModelGatewayError(f'stage routing: {name} is not enabled in the catalog (task {task})')
-            out_tokens = min(requested, model.max_output_tokens)
+            out_tokens = min(max(requested, getattr(model, 'min_output_tokens', 0)), model.max_output_tokens)
             cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
             out.append((ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
         return out
@@ -674,7 +674,9 @@ class RoutedModelGateway:
             # allowance its call site asked for, as before; a cut answer is continued either way.
             left = self.policy.external_budget_usd - self.state.external_spend_usd
             if cost * 2 > left:
-                out_tokens = min(requested, out_tokens)
+                # ... but never below the model's own floor (catalog min_output_tokens): a reasoning model given the
+                # call site's 200 spends it all on hidden reasoning and answers empty (finish_reason=length).
+                out_tokens = min(max(requested, int(getattr(model, 'min_output_tokens', 0))), out_tokens)
                 cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)
             asked_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=min(requested, out_tokens))
             order = ((asked_cost, -option.quality, option.latency_ms, model.endpoint.name)
