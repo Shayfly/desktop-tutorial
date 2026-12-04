@@ -599,6 +599,101 @@ class.
 **Stage acceptance:** S12.1, S12.2 close 134; S12.3 to S12.8 close "games at a high visual level".
 **From the owner:** question 6; the go for the paid builds; about $3 to $7.50.
 
+#### S12.9 Proof of play: a game is won and lost by the probe before delivery (warehouse 151, step G6)
+
+**Released:** the owner, 2026-12-04, in answer to the direct question about 151 ("אמרתי מאשר הכול לא לחכות
+להוראה..."; recorded in inbox/012). Per CLAUDE.md section 7.4 this is the item's own section.
+
+**Why (measured 2026-12-04):** `game_probe` passed games that nobody had shown could be won. Its simple player stops at
+the first point it scores, and a game that ended `lost` at the time limit counted as "the game ended", a pass. In the
+sample platformer the simple player falls into the first pit three times and loses at 4.5 s, at x=482 of 2400; the
+production match build `bld_9f402362ca2f4cb8a72d11db27e45ffe` ended `lost` on the computer and the phone and passed.
+The pit itself is not the fault: the solver wins the sample platformer as it stands, by jumping onto the upper platform
+before the low ceiling (8.4 s of play, no life lost, the route replayed to `won`). The level is therefore unchanged;
+the fault was the probe, which could not tell a game nobody can win from one its simple player cannot.
+
+**What:** the runtime gives the probe a seam on its own simulation, `window.__game.save/restore/play/pick`
+(`omni_prod/game_kit/runtime.js`, at the end of the file): `save()` copies everything `step()` reads or writes (the
+state, the random seed, the held input, the jump buffer), `play()` presses through `press()`, the function the keys and
+buttons call, and runs the same `step()`; `pick()` is `match.pick()`, the function a tap calls. The probe
+(`omni_prod/game_kit/probe.py`, `_SOLVER`) runs a budgeted beam search on that seam, per level, for all five kinds
+(the rider, G4a, since the review of #653), once on the computer pass. It is not a second copy of the rules.
+The search starts from `begin()` (`window.__game.begin`), the game as a player's start makes it, not from where the frame
+loop had got to 150 ms after the start key. A kind whose state is not in the runtime's `G` (the rider's, in a closure of
+`rider.js`) carries it through `KIND.save()` / `KIND.restore()`, which the runtime's `save()` / `restore()` call.
+
+**Acceptance:**
+1. Every sample (platformer, runner, shooter, match, rider) is won by the solver on every level, and the route it found,
+   played again from the saved start (`begin()`) in one go, ends `won` (`replay`). A save or restore that is not exact
+   fails here (the rider's own: `tests/test_game_rider.py`, a run replayed from a step saved mid-flip, after a crash,
+   after an item, with the jump cooling down).
+2. A level the solver does not win within its budget is `not_proven_winnable`, a failure that names the level and the
+   furthest point reached. The budget is per level: `SOLVER_BUDGET_STEPS` = 400,000 simulation steps for a level the
+   size of a sample, times the level's weight (a platformer's width / 60, a runner's seconds / 45, a shooter's enemies
+   / 30, a rider's tiles / 161; never below 1), so a longer level is not starved by a shared pool. The 45 s wall-clock
+   cap on the whole search is reported on its own (`wall_capped`, `wall_cap_ms`), never as a budget that ran out.
+   A budget of zero proves nothing.
+3. A level won by a player who presses nothing is `idle_win`, a failure.
+4. Each level must be losable: the idle player loses, or a search for a loss finds one; otherwise
+   `loss_unreachable`, a failure.
+5. The probe's evidence carries, per level: `won_by_solver`, `steps`, `furthest`, `idle_wins`, `loss_reachable`
+   (and `inputs`, `won_at`, `idle_end`, `budget`, and on a level not won `budget_exhausted` and `wall_capped`); for the
+   whole game: `steps`, `budget_steps`, `wall_cap_ms`, `replay`, `wall_ms` (`measures.computer.solver`).
+6. The solver stays well inside one sandbox attempt (150 s, `builder.BROWSER_PROBE_SECONDS`) with both widths.
+7. The report must cover every level, from the first, in order, each won (`_solver_findings`); a report of level 2 alone,
+   or one that stops early, is `not_proven_winnable`.
+8. The build log keeps the whole probe result (`builder._evidence`, 8,000 characters); over that the solver's levels are
+   summarised and the log says so (`truncated`), never cut silently.
+9. The builder asks for what the solver can prove (`builder.builder_validate`): a platformer of at most 600 columns in
+   all its levels (the schema allows 2,000), a shooter of wave speed at most 6 and at most 200 enemies (the schema allows
+   speed 10 and 600); a rider (schema 148ai.game/3) is refused until G4b. The schema is unchanged.
+
+**Measured for 8 and 9 (2026-12-04, Chromium, computer width, machine at load 13 to 20 on 4 cores, wall time of the whole
+search; the budget column is the level's allowance, base 400,000 times its weight):**
+
+| Game | Steps to win | Allowance | Wall | Result |
+|---|---|---|---|---|
+| platformer sample, 60 columns | 136,303 | 400,000 | 1.0 s | won |
+| platformer, 3 levels of 60 (one pool of 400,000 failed the third at x=2210) | 407,808 | 3 x 400,000 | 2.4 s | all won |
+| platformer, 10 levels of 60 (600 columns) | 1,357,064 | 10 x 400,000 | 9.4 s | all won |
+| platformer, 180 columns (400,000 failed at x=6431 of 7200) | 442,163 | 1,200,000 | 7.1 s | won |
+| platformer, 2 levels of 200 (400 columns) | 887,732 | 2 x 1,333,333 | 12.5 s | all won |
+| runner sample, 45 s / 120 s, rate 10 | 60,457 / 168,061 | 400,000 / 1,066,666 | 0.3 s / 0.4 s | won |
+| shooter sample, 3 waves | 214,881 | 400,000 | 0.5 s | won |
+| shooter, 5 waves of 12, speed 3 (400,000 ran out in wave 4) | 506,298 | 800,000 | 2.0 s | won |
+| shooter, 10 waves of 15, speed 4 / 20 waves of 10, speed 3 | 1,111,100 / 1,691,062 | 2,000,000 / 2,666,666 | 3.6 s / 3.5 s | won |
+| shooter, one wave of 10 to 30, speed 2 to 6 (and 10 enemies at speed 10) | 37,588 to 263,301 | 400,000 | 0.2 to 0.9 s | won |
+| shooter, one wave of 20 or 30, speed 8 or 10 | 69,848 to 80,768 | 400,000 | 0.3 to 0.6 s | not proven: every path ended in wave 1 |
+| shooter, 20 waves of 30, speed 2 (600 enemies) | 2,157,615 | 8,000,000 | 4.6 s | not proven: every path ended in wave 5 |
+| rider sample, 161 tiles / longest track built, 524 tiles | 125,089 / 239,823 | 400,000 / 1,301,863 | 1.1 s / 2.4 s | won |
+| match sample | 840 | 400,000 | 0.02 s | won |
+
+The step budget, not the clock, was the limit of the old shared pool; the clock (45 s) is far away (12.5 s at most). What the
+solver cannot prove is difficulty, not size: fast shooters. The builder therefore narrows the shooter's speed and enemies
+and the platformer's total width to what was measured provable; the rest of the schema's range is not offered to the model.
+Not measured: a rider of the slowest vehicle on the longest track (G4b has to), and shooter mixes between the measured cells.
+
+**Tests:** `tests/test_game_kit.py` (`TheSolversVerdict` everywhere; in `TheGamesPlay`, the sample test and the three
+planted games, in browser-python's `game-kit` job, where a skip fails).
+
+**Mutations (`tests/negative_controls/game_kit_solver.json`; NC1 to NC5, NC9 and NC12 to NC14 `"envs": ["browser"]`, run by the `game-kit`
+job's step `run_negative_controls.py game_kit`, whose prefix takes this file):** an impassable pit passes (a level not
+won is reported won); a loss is counted as completing the level; a budget of zero means no limit; an idle win is
+accepted; `restore()` leaves the random seed behind; the verdict ignores a game that cannot be lost; the verdict ignores
+a route that does not win again from the saved start; the verdict takes a report that does not cover every level (NC8);
+the solver starts from where the frame loop had got to (NC9); the builder takes a version 3 definition (NC10); the build
+log is cut at 3,000 characters without a word (NC11); one shared pool of steps (NC12); a budget that ignores a level's
+size (NC13); a stop by the clock reported as no stop reason (NC14) or as a spent budget (NC15); a platformer of any
+total width is built (NC16). The rider's own (`game_rider.json`): NC7 and NC8 (a field of the saved state left out), NC9
+(hop farming), NC10 (the head-crash rule), NCB5 (camera shake under reduced motion), NCB6 (the page's save leaves the
+rider out), NCB7 (no solver plan for the rider), NCB8 (an unwinnable track proven).
+
+**Not covered, said openly:** the search plays the simulation through `press()` and `match.pick()`, not through
+keyboard and touch events (the simple player still uses real events). A win that needs a path the beam drops (a long
+detour away from the kind's progress measure) is reported `not_proven_winnable`: a false failure, never a false pass.
+No browser test builds a game that cannot be lost; only the verdict is tested for it. Not yet run on a production
+build.
+
 ### S13. The enterprise layer for media (before any song or clip)
 
 **Depends on:** S9.2, S9.3, S9.5; plan v3's S4.2 (checkpoints) and S4.5 (tenant isolation) merged.
