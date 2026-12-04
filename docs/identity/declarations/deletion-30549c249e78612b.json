@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "48960a51255c47670d981927cf517d46c4d18a98feb8e4fd4149a33cce123a3f",
+ "reason": "#647 N4 and round 6: one import line is extended (ALL_THE_ITEMS, request_items) and the line in _collected that read only note_customer_texts is rewritten to also read the handles from the stored messages (stored/changed); every removed line is replaced, none dropped without a replacement",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a handle the customer did not confirm is never shipped and only one explicit form after the gate-1 message sets it; the handles are derived from the stored messages, so the approval check and the supervisor read them the same way and a non-answer no longer makes an approval stale."
+}
