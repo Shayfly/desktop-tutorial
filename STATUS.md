@@ -1,3 +1,10 @@
+# 2026-12-04 - Crash drill follow-up of #657 (Claude Code; branch `claude/crash-drill-followup`, PR #661; not run on GitHub or on the worker host)
+
+- Root (Claude's, found by the separate reviewer of #657): the guard's busy check read `build_jobs` only, so the kill could land under a customer's modification (`modification_requests`, status `QUEUED`/`RUNNING`, infra/postgres/033); it did not require the drill build's own row to be `running`; the cap, `crash_at`, round clause and reservation check had no negative control; nothing tested the kill gate in `postdeploy-checks.yml`.
+- Now: `BUSY_SQL` also counts modifications; `stage_crash_guard` waits (120 s, bounded) for the drill build to be `running` and fails loudly otherwise, before the busy check. `tests/test_postdeploy_crash_gate_workflow.py` runs the workflow step's own script with a fake `docker`: no kill when `crash-guard` or `crash-create` fails, kill only after the guard when both pass.
+- Evidence: controls `crash_drill_safety` 9/9 (NC4 cap above 2.00, NC5 unknown crash_at defaulted, NC6 round clause, NC7 reservation check, NC8 modifications ignored, NC9 not-running ignored) and `crash_gate_workflow` 2/2. BUSY_SQL is run on sqlite as a stand-in, not on PostgreSQL.
+- Not done: the drill was not dispatched; no production write.
+
 # 2026-12-04 — Production crash-resume drill made safe and correct (Claude Code; branch `claude/crash-drill-safety`, not run on GitHub or on the worker host)
 
 - Root (Claude's drill, never run since S4.2 landed 2026-11-26; last manual run 2026-11-21, run 44941296147): the `crash` step SIGKILLed the worker and ran `recover_now(1)` without checking for customer builds; its settlement check compared `settled` to the metered sum although the settlement adds the authorized amount of the call that was cut (predicted in the S4.2 entry of 2026-11-26); it could only kill at the second model call; the $2.00 cap was only a shell check.
