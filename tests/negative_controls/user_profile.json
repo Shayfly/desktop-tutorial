@@ -1,0 +1,439 @@
+{
+ "pr": "user-profile",
+ "sha256": [
+  "tests/test_creator_profiles.py",
+  "tests/test_creator_profiles_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a profile read returns the newest row of anyone, not the caller's own (isolation)",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "            return self._rows.get(account_id)\n",
+     "new": "            return next(reversed(self._rows.values()), None)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_user_reads_and_writes_only_their_own_profile",
+    "test_sign_up_without_a_name_invents_none"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "/api/v28/me no longer carries the name, so the welcome screen has nothing to read",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_user_reads_and_writes_only_their_own_profile",
+    "test_put_replaces_the_whole_profile_and_get_returns_it",
+    "test_registering_an_existing_account_signs_in_and_never_renames_it",
+    "test_sign_up_with_a_name_stores_it_and_me_reads_it_back",
+    "test_sign_up_without_a_name_invents_none",
+    "test_the_name_is_returned_as_data_not_markup"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a name of any length is accepted (the 80-character limit is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "    if len(text) > maximum:",
+     "new": "    if len(text) > maximum * 100:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_business_name_is_refused_and_null_is_the_only_way_to_clear_it[121-chars]",
+    "test_a_bad_display_name_is_refused_by_name[81-chars]",
+    "test_a_bad_name_at_sign_up_is_422_and_no_account_is_made",
+    "test_put_refuses_a_bad_value_with_422_and_changes_nothing[business-121]",
+    "test_put_refuses_a_bad_value_with_422_and_changes_nothing[name-81]"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown language is stored instead of refused",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "if not isinstance(preferred_lang, str) or preferred_lang not in LANGS:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_language_is_refused_not_defaulted[empty]",
+    "test_an_unknown_language_is_refused_not_defaulted[fr]",
+    "test_an_unknown_language_is_refused_not_defaulted[list]",
+    "test_an_unknown_language_is_refused_not_defaulted[number]",
+    "test_an_unknown_language_is_refused_not_defaulted[trailing-space]",
+    "test_an_unknown_language_is_refused_not_defaulted[upper]",
+    "test_put_refuses_a_bad_value_with_422_and_changes_nothing[lang-fr]"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "signing in through the register route renames the existing account",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        payload['existing_account'] = True\n        new_account = False\n",
+     "new": "        payload['existing_account'] = True\n        new_account = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_registering_an_existing_account_signs_in_and_never_renames_it"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a bad name at sign-up is not checked first, so the account is made before the name is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            validate_profile(display_name=req.display_name, preferred_lang=None, business_name=None)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_name_at_sign_up_is_422_and_no_account_is_made"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "PUT accepts a key naming an account (account_id, id, user_id, email)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    model_config = {'extra': 'forbid'}\n",
+     "new": "    model_config = {}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_put_with_a_missing_or_unknown_key_is_422_not_a_silent_default"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "PUT with a missing language or business key clears it silently",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    preferred_lang: str | None\n    business_name: str | None\n",
+     "new": "    preferred_lang: str | None = None\n    business_name: str | None = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_put_with_a_missing_or_unknown_key_is_422_not_a_silent_default"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a customer with no profile is given a name (an invented default)",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "'display_name': p.display_name if p else None,",
+     "new": "'display_name': p.display_name if p else 'Friend',"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_sign_up_without_a_name_invents_none"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "GET answers without a session",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    try:\n        account = _v28.account(_v28_bearer(request))\n    except PermissionError as exc:\n        raise HTTPException(401, str(exc)) from exc\n    profile = _profiles.get(account.id)\n",
+     "new": "    account = type('A', (), {'id': 'usr_anonymous'})()\n    profile = _profiles.get(account.id)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_user_reads_and_writes_only_their_own_profile",
+    "test_no_session_is_401_on_both_methods",
+    "test_put_refuses_a_bad_value_with_422_and_changes_nothing[business-121]",
+    "test_put_refuses_a_bad_value_with_422_and_changes_nothing[business-empty]",
+    "test_put_refuses_a_bad_value_with_422_and_changes_nothing[lang-fr]",
+    "test_put_refuses_a_bad_value_with_422_and_changes_nothing[name-81]",
+    "test_put_refuses_a_bad_value_with_422_and_changes_nothing[name-empty]",
+    "test_put_with_a_missing_or_unknown_key_is_422_not_a_silent_default",
+    "test_sign_up_with_a_name_stores_it_and_me_reads_it_back"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the schema manifest does not require migration 054",
+   "mutations": [
+    {
+     "file": "omni_prod/schema_manifest.py",
+     "old": "if REQUIRED_MIGRATION < 54:\n    REQUIRED_MIGRATION, REQUIRED_MIGRATION_NAME = 54, '054_creator_profiles'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_deployment_verification.py"
+   ],
+   "expect_failed": [
+    "test_manifest_matches_the_migration_files",
+    "test_single_compatibility_rule"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the database no longer limits the name to 80 characters",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/054_creator_profiles.sql",
+     "old": "BETWEEN 1 AND 80",
+     "new": "BETWEEN 1 AND 8000"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_database_holds_the_limits_without_the_server"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the database accepts any language",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/054_creator_profiles.sql",
+     "old": "preferred_lang IS NULL OR preferred_lang IN ('he', 'en', 'ar')",
+     "new": "true"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_database_holds_the_limits_without_the_server"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "deleting an account no longer deletes its profile",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/054_creator_profiles.sql",
+     "old": "REFERENCES creator_accounts(id) ON DELETE CASCADE",
+     "new": "REFERENCES creator_accounts(id)"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles_pg.py"
+   ],
+   "expect_failed": [
+    "test_deleting_the_account_deletes_its_profile_and_only_its_profile"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the rollback leaves the table",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/rollback/054_creator_profiles.down.sql",
+     "old": "DROP TABLE IF EXISTS creator_profiles;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_down_file_drops_the_table_and_the_version_row_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the real database read returns the newest row of anyone",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "FROM creator_profiles WHERE account_id = %s', (account_id,)).fetchone()",
+     "new": "FROM creator_profiles ORDER BY updated_at DESC LIMIT 1').fetchone()"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles_pg.py"
+   ],
+   "expect_failed": [
+    "test_one_account_cannot_read_or_change_anothers_row"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the migration is no longer applied by the runner with its version row removed on rollback",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "infra/postgres/rollback/054_creator_profiles.down.sql",
+     "old": "DELETE FROM schema_migrations WHERE version = 54;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_down_file_drops_the_table_and_the_version_row_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "code ahead of migration 054: the profile read no longer turns the missing table into ProfileNotReady, so sign-up and GET /api/v28/me answer 500 (reproduced on a database at 053 before the fix)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        except psycopg.errors.UndefinedTable as exc:      # only the missing table; any other error stays an error\n",
+     "new": "        except psycopg.errors.UniqueViolation as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles_pg.py"
+   ],
+   "expect_failed": [
+    "test_sign_up_and_me_work_before_054_and_the_profile_says_it_is_not_ready"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "code ahead of migration 054: the profile write lets the missing table through, so PUT /api/v28/me/profile answers 500 instead of 503",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "            return self._upsert(account_id, display_name, preferred_lang, business_name)\n        except psycopg.errors.UndefinedTable as exc:\n",
+     "new": "            return self._upsert(account_id, display_name, preferred_lang, business_name)\n        except psycopg.errors.UniqueViolation as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles_pg.py"
+   ],
+   "expect_failed": [
+    "test_sign_up_and_me_work_before_054_and_the_profile_says_it_is_not_ready"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "code ahead of migration 054: /api/v28/me says the profile is ready while its table is missing, so the screen asks for a name it cannot store",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "'business_name': None, 'profile_ready': False}",
+     "new": "'business_name': None, 'profile_ready': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles_pg.py"
+   ],
+   "expect_failed": [
+    "test_sign_up_and_me_work_before_054_and_the_profile_says_it_is_not_ready"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "code ahead of migration 054: the profile routes answer 500 instead of the explained 503 naming the migration",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "                        status_code=503)\n",
+     "new": "                        status_code=500)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles_pg.py"
+   ],
+   "expect_failed": [
+    "test_sign_up_and_me_work_before_054_and_the_profile_says_it_is_not_ready"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "/api/v28/me no longer says the profile is ready when its table is there, so an account with no name is never asked for one",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "'business_name': p.business_name if p else None, 'profile_ready': True}",
+     "new": "'business_name': p.business_name if p else None, 'profile_ready': None}"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_sign_up_with_a_name_stores_it_and_me_reads_it_back",
+    "test_sign_up_without_a_name_invents_none"
+   ]
+  }
+ ]
+}
