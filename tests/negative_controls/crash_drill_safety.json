@@ -23,6 +23,7 @@
     "test_guard_refuses_what_only_the_drain_gate_sees",
     "test_guard_refuses_when_a_customer_build_runs",
     "test_guard_refuses_when_a_customer_modification_runs",
+    "test_rq_queue_length_and_undelivered_intake_outbox_refuse_the_kill",
     "test_the_recheck_is_the_same_gate_without_a_wait"
    ]
   },
@@ -166,6 +167,7 @@
     "tests/test_postdeploy_crash_drill_safety.py"
    ],
    "expect_failed": [
+    "test_guard_gives_up_after_the_bounded_wait_on_a_fake_clock",
     "test_guard_refuses_when_the_drill_build_is_not_running_yet",
     "test_the_recheck_is_the_same_gate_without_a_wait"
    ]
@@ -185,6 +187,7 @@
    ],
    "expect_failed": [
     "test_guard_refuses_queued_work_too",
+    "test_rq_queue_length_and_undelivered_intake_outbox_refuse_the_kill",
     "test_the_recheck_is_the_same_gate_without_a_wait"
    ]
   },
