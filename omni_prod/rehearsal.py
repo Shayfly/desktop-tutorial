@@ -390,7 +390,7 @@ def trace_line(entry: dict) -> str:
     head = f"round {entry.get('round')}"
     if kind == 'failing':
         extras = ''.join(f" {k}={json.dumps(entry[k], ensure_ascii=False)}"
-                         for k in ('second_chance', 'plan_restored', 'discarded', 'stopped') if k in entry)
+                         for k in ('second_chance', 'plan_restored', 'plan_edit_refused', 'discarded', 'stopped') if k in entry)
         return (f"{head}: failing {entry['failing']} changed {entry.get('changed')}{extras} :: "
                 f"{str(entry.get('first_failure', ''))[-500:]}")
     if kind == 'repair_declined':
