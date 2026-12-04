@@ -140,7 +140,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/builder.py",
-     "old": "                return failed('A1', 'NOT_RUN: this machine has no browser to play the game in; a game that was not played is not ready')\n",
+     "old": "                return failed(GAME_PROBE_FAILURE_ID, 'NOT_RUN: this machine has no browser to play the game in; a game that was not played is not ready')\n",
      "new": "                return ExecutionReport(True, (), 'skipped', 0)  # NEGATIVE CONTROL\n"
     }
    ],
@@ -153,12 +153,12 @@
   },
   {
    "id": "NC9",
-   "what": "a touch-control finding is reported as the wrong criterion",
+   "what": "a touch-control finding is reported as a unit-test failure id instead of the behaviour stage's (second review of #646: A1/A2 became BEHAVIOR)",
    "mutations": [
     {
      "file": "omni_prod/game_kit/builder.py",
-     "old": "'A2' if f['kind'] in _A2_KINDS else 'A1'",
-     "new": "'A1'"
+     "old": "from ..behavior_acceptance import BEHAVIOR_FAILURE_ID as GAME_PROBE_FAILURE_ID\n",
+     "new": "GAME_PROBE_FAILURE_ID = 'A1'\n"
     }
    ],
    "targets": [
