@@ -137,6 +137,7 @@ class TheRiderEngine(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.r = run_node()
+        cls.g6 = run_node_g6()      # G6 (warehouse 151): the same file, a second harness (save/restore, hop farming, head crash)
 
     def test_the_pilot_wins_and_holding_gas_alone_does_not(self):
         self.assertEqual(self.r['steady']['status'], 'won', self.r['steady']['types'][-6:])
@@ -177,6 +178,31 @@ class TheRiderEngine(unittest.TestCase):
 
     def test_the_engine_refuses_an_unknown_ground_piece(self):
         self.assertIn('unknown ground piece loop', self.r['unknown'])
+
+    def test_a_run_replayed_from_a_saved_step_is_the_same_run(self):
+        names = {(x['style'], x['name']) for x in self.g6['replays']}
+        for want in (('tricks', 'flip'), ('tricks', 'item'), ('tricks', 'cool'), ('tricks', 'trick'), ('gas', 'crash')):
+            self.assertIn(want, names, f'the run has no step of this kind to save at: {self.g6["cuts"]}')
+        for x in self.g6['replays']:
+            self.assertTrue(x['equal'], f'{x["style"]} saved at step {x["cut"]} ({x["name"]}): {x["first"]} then {x["again"]}')
+
+    def test_the_saved_run_is_not_a_run_that_stood_still(self):
+        for x in self.g6['replays']:
+            self.assertGreater(x['again']['steps'], x['cut'], x)
+            self.assertGreater(x['again']['x'], 100, x)
+
+    def test_repeated_hops_on_flat_ground_score_once(self):
+        hop = self.g6['hop']
+        self.assertGreater(hop['jumps'], 8, f'the hopper must really hop many times: {hop}')
+        self.assertEqual(hop['air_time'], 1, hop)
+        self.assertEqual(hop['score'], SAMPLE['tricks'][2]['points'], hop)
+        self.assertGreater(hop['repeats'], 5, hop)
+
+    def test_a_rider_whose_head_touches_the_ground_crashes(self):
+        for k, h in self.g6['head'].items():
+            self.assertIn('head', h['why'], f'{k}: {h}')
+            self.assertEqual(h['status'], 'lost', f'{k}: {h}')
+            self.assertEqual(h['lives'], 0, f'{k}: {h}')
 
 
 _HARNESS_G6 = r"""
@@ -238,41 +264,6 @@ def run_node_g6():
     if out.returncode:
         raise AssertionError(out.stderr[-2000:])
     return json.loads(out.stdout)
-
-
-@unittest.skipUnless(shutil.which('node'), 'node is required to run rider.js')
-class TheRiderStateIsSavedAndRestoredExactly(unittest.TestCase):
-    """G6 (warehouse 151): the solver searches by save()/restore(). The rider's state lives in a closure of rider.js, not in the
-    runtime's G, so rider.js saves it itself; a field left out is a solver that proves a win of a game that is not the real one."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.r = run_node_g6()
-
-    def test_a_run_replayed_from_a_saved_step_is_the_same_run(self):
-        names = {(x['style'], x['name']) for x in self.r['replays']}
-        for want in (('tricks', 'flip'), ('tricks', 'item'), ('tricks', 'cool'), ('tricks', 'trick'), ('gas', 'crash')):
-            self.assertIn(want, names, f'the run has no step of this kind to save at: {self.r["cuts"]}')
-        for x in self.r['replays']:
-            self.assertTrue(x['equal'], f'{x["style"]} saved at step {x["cut"]} ({x["name"]}): {x["first"]} then {x["again"]}')
-
-    def test_the_saved_run_is_not_a_run_that_stood_still(self):
-        for x in self.r['replays']:
-            self.assertGreater(x['again']['steps'], x['cut'], x)
-            self.assertGreater(x['again']['x'], 100, x)
-
-    def test_repeated_hops_on_flat_ground_score_once(self):
-        hop = self.r['hop']
-        self.assertGreater(hop['jumps'], 8, f'the hopper must really hop many times: {hop}')
-        self.assertEqual(hop['air_time'], 1, hop)
-        self.assertEqual(hop['score'], SAMPLE['tricks'][2]['points'], hop)
-        self.assertGreater(hop['repeats'], 5, hop)
-
-    def test_a_rider_whose_head_touches_the_ground_crashes(self):
-        for k, h in self.r['head'].items():
-            self.assertIn('head', h['why'], f'{k}: {h}')
-            self.assertEqual(h['status'], 'lost', f'{k}: {h}')
-            self.assertEqual(h['lives'], 0, f'{k}: {h}')
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'playwright is required to play the games')
