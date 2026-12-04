@@ -31,7 +31,7 @@ class TheRiderIsPlayedInCI(unittest.TestCase):
         self.assertEqual(step['env']['NC_SCOPE'], 'declared')
         self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_rider')
         browser = [c['id'] for c in json.loads(SPEC.read_text(encoding='utf-8'))['controls'] if 'browser' in c.get('envs', ())]
-        self.assertEqual(browser, ['NCB1', 'NCB2', 'NCB3', 'NCB4'])
+        self.assertEqual(browser, ['NCB1', 'NCB2', 'NCB3', 'NCB4', 'NCB5', 'NCB6', 'NCB7', 'NCB8'])
 
     def test_the_steps_fit_inside_the_job_and_browser_pythons_cap_is_unchanged(self):
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in JOB['steps']) + 1, JOB['timeout-minutes'])
