@@ -84,12 +84,15 @@ class TheVideoInARealBrowser(unittest.TestCase):
         cls.server.server_close()
         cls.tmp.cleanup()
 
-    def open(self, width: int, height: int, *, reduced: bool = False, save_data: bool = False, settle_ms: int = 1500):
+    def open(self, width: int, height: int, *, reduced: bool = False, save_data: bool = False, settle_ms: int = 1500,
+             broken: bool = False):
         """(page, context, the .mp4 requests): the site opened at this size, waited on until the network is idle."""
         ctx = self.browser.new_context(viewport={'width': width, 'height': height}, device_scale_factor=1,
                                        reduced_motion='reduce' if reduced else 'no-preference')
         # the fonts are Google's: the test runs without the network, so they are answered empty, never waited for
         ctx.route('**/fonts.g*/**', lambda route: route.fulfill(status=200, body=''))
+        if broken:       # the server's file is answered with bytes the browser cannot play
+            ctx.route('**/*.mp4', lambda route: route.fulfill(status=200, content_type='video/mp4', body=b'not a video'))
         if save_data:
             ctx.add_init_script("Object.defineProperty(navigator, 'connection', {value: {saveData: true}, configurable: true});")
         mp4 = []
@@ -192,6 +195,19 @@ class TheVideoInARealBrowser(unittest.TestCase):
             page.emulate_media(reduced_motion='no-preference')
             page.wait_for_timeout(400)
             self.assertTrue(page.evaluate(STATE)['paused'], 'switching back restarted it without the visitor')
+        finally:
+            ctx.close()
+
+    def test_a_file_the_browser_cannot_play_hides_the_button_and_leaves_the_poster(self):
+        """Review 3 (N2): the page's error listeners (on the video, in the capture phase, and on its source). The script
+        showed the button before the video had loaded; a file that fails to load must not leave a button for nothing."""
+        page, ctx, mp4 = self.open(1440, 900, broken=True)
+        try:
+            state = page.evaluate(STATE)
+            self.assertGreaterEqual(len(mp4), 1, 'the video was not even requested')
+            self.assertTrue(state['hidden'] and not state['shown'], f'a button for a video that did not load: {state}')
+            self.assertTrue(state['paused'])
+            self.assertGreater(state['poster'], 0, 'the poster is not there')
         finally:
             ctx.close()
 
