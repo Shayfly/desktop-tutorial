@@ -76,6 +76,11 @@ services:
       # the route cannot serve, keep the existing path (site_content.decide names the reason). The old path stays as the
       # fall-back switch for 72 hours: OMNI_SITE_LIBRARY=off in WORKER_ENV_OVERRIDES, then redeploy -- no code change.
       OMNI_SITE_LIBRARY: ${OMNI_SITE_LIBRARY:-on}
+      # The owner 2026-11-29: 2D games (omni_prod/game_kit) for his account only. write-env.sh writes OMNI_OUTPUT_GAME=owner
+      # unless WORKER_ENV sets it; the code default is off. OMNI_GAME_ART stays deterministic (procedural: no model, no spend)
+      # until the owner decides on provider art. The game is played in the sandbox runner's browser profile (no browser here).
+      OMNI_OUTPUT_GAME: ${OMNI_OUTPUT_GAME:-off}
+      OMNI_GAME_ART: ${OMNI_GAME_ART:-procedural}
     depends_on:
       sandbox-runner:
         condition: service_healthy

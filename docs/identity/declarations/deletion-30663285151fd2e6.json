@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_agent_asks_what_it_is_about.py",
+ "deleted_sha256": "39e0291c400cda69d4951d7f9f362b159af5aa60495dd4083a4f36a3d52a279b",
+ "reason": "Asserts on the keys that still exist (confirm_sensitive_words and 'more' were removed).",
+ "pr": "616",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why, for this file: it asserted on two text keys that no longer exist (one lead-in, one count); it now checks the keys that remain."
+}

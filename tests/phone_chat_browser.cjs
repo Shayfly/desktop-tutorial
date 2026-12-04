@@ -67,7 +67,8 @@ async function open(browser, files, phone) {
     if (p.startsWith('/api/')) return j({});
     return route.fulfill({ status: 404, body: '' });
   });
-  await page.goto('http://platform.test/fixture');
+  // sign-in no longer opens the last project (the owner, 2026-11-29); the test opens its project by the explicit link
+  await page.goto('http://platform.test/fixture#project=p1');
   await page.waitForFunction(() => typeof S === 'object' && S.signedIn && S.chat);
   await page.waitForTimeout(300);
   return page;

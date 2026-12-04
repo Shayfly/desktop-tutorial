@@ -1,0 +1,149 @@
+{
+ "pr": "conversation-deadend-declined",
+ "sha256": [
+  "tests/test_declined_item_leaves_the_summary.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the customer-facing view no longer drops a declined item from goal and screens",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        if declined:\n            for fld in ('goal', 'screens'):",
+     "new": "        if False:\n            for fld in ('goal', 'screens'):"
+    }
+   ],
+   "targets": [
+    "tests/test_declined_item_leaves_the_summary.py"
+   ],
+   "expect_failed": [
+    "test_only_the_declined_phrase_goes_never_its_clause",
+    "test_the_summary_never_lists_a_declined_item",
+    "test_a_declined_item_by_the_customers_own_answer_leaves_too",
+    "test_the_gate1_card_and_message_do_not_list_it",
+    "test_a_goal_that_was_only_the_declined_item_is_never_a_placeholder_in_the_contract",
+    "test_the_build_contract_keeps_the_customers_words_and_says_what_was_removed"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the approval screen's summary reads the raw field again",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        value = shown.get(fld, f['value'])",
+     "new": "        value = f['value']"
+    }
+   ],
+   "targets": [
+    "tests/test_declined_item_leaves_the_summary.py"
+   ],
+   "expect_failed": [
+    "test_the_summary_never_lists_a_declined_item"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the gate-1 card and message read the raw goal and screens again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        shown = row.brief.shown_values()     # without",
+     "new": "        shown = row.brief.values()     # without"
+    }
+   ],
+   "targets": [
+    "tests/test_declined_item_leaves_the_summary.py"
+   ],
+   "expect_failed": [
+    "test_the_gate1_card_and_message_do_not_list_it"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a word that only contains the letters of a declined word is cut too",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "'integration.maps': _H + r'(?:מפה|מפות)(?:",
+     "new": "'integration.maps': r'(?:מפה|מפות)(?:"
+    }
+   ],
+   "targets": [
+    "tests/test_declined_item_leaves_the_summary.py"
+   ],
+   "expect_failed": [
+    "test_only_the_declined_phrase_goes_never_its_clause"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the whole clause goes with the declined phrase again (the contact page vanishes with its map)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        if cut is not None:\n            left = left[:cut.start()]",
+     "new": "        if False:\n            left = left[:cut.start()]"
+    }
+   ],
+   "targets": [
+    "tests/test_declined_item_leaves_the_summary.py"
+   ],
+   "expect_failed": [
+    "test_only_the_declined_phrase_goes_never_its_clause"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "an item that is only the bare declined word stays in the summary",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    if alone is not None and alone.fullmatch(clause.strip()):\n        return ''",
+     "new": "    if False:\n        return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_declined_item_leaves_the_summary.py"
+   ],
+   "expect_failed": [
+    "test_only_the_declined_phrase_goes_never_its_clause"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the build text no longer says what the customer removed",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    if removed:     # the customer's own words above",
+     "new": "    if False:     # the customer's own words above"
+    }
+   ],
+   "targets": [
+    "tests/test_declined_item_leaves_the_summary.py"
+   ],
+   "expect_failed": [
+    "test_the_build_contract_keeps_the_customers_words_and_says_what_was_removed"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the customer's own view shows no placeholder when everything they wrote was declined",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    goal = shown.get('goal') or (NOTHING_LEFT['he' if he else 'en'] if v.get('goal') else brief.prompt[:200])",
+     "new": "    goal = shown.get('goal') or brief.prompt[:200]"
+    }
+   ],
+   "targets": [
+    "tests/test_declined_item_leaves_the_summary.py"
+   ],
+   "expect_failed": [
+    "test_a_goal_that_was_only_the_declined_item_is_never_a_placeholder_in_the_contract"
+   ]
+  }
+ ]
+}

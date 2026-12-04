@@ -1,0 +1,90 @@
+{
+ "pr": "picture-kinds-planned",
+ "sha256": [
+  "tests/test_picture_kinds_planned.py",
+  "omni_prod/capability_planner.py",
+  "omni_prod/a4/__init__.py",
+  "omni_prod/media_pipeline.py"
+ ],
+ "controls": [
+  {
+   "id": "HB1",
+   "what": "the hero, the icon and the gallery are merged again under the first purpose (bld_28fdcdc4)",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "                kind = _kind(purpose)\n",
+     "new": "                kind = 'hero'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_kinds_planned.py"
+   ],
+   "expect_failed": [
+    "test_each_has_its_own_subject_from_its_own_clause",
+    "test_the_hero_is_one_picture_when_the_gallery_has_its_own_count",
+    "test_the_icon_asked_first_no_longer_swallows_the_hero",
+    "test_the_logo_the_hero_and_the_gallery_are_three_asks_not_one_icon",
+    "test_the_real_contract_plan_carries_all_three"
+   ]
+  },
+  {
+   "id": "HB2",
+   "what": "the hero takes the gallery's number: six pictures are six heroes, and the gallery has none of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "(kind == \"hero\" and gallery_asked)",
+     "new": "(False and gallery_asked)"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_kinds_planned.py"
+   ],
+   "expect_failed": [
+    "test_the_hero_is_one_picture_when_the_gallery_has_its_own_count",
+    "test_the_logo_the_hero_and_the_gallery_are_three_asks_not_one_icon",
+    "test_the_real_contract_plan_carries_all_three"
+   ]
+  },
+  {
+   "id": "HB3",
+   "what": "a request for a gallery of N pictures never reaches A4",
+   "mutations": [
+    {
+     "file": "omni_prod/a4/__init__.py",
+     "old": "if _GALLERY_WORD.search(part) and _ASKED.search(part):",
+     "new": "if False and _GALLERY_WORD.search(part) and _ASKED.search(part):"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_kinds_planned.py"
+   ],
+   "expect_failed": [
+    "test_a_gallery_request_reaches_a4_pictures",
+    "test_each_has_its_own_subject_from_its_own_clause",
+    "test_the_hero_is_one_picture_when_the_gallery_has_its_own_count",
+    "test_the_logo_the_hero_and_the_gallery_are_three_asks_not_one_icon",
+    "test_the_real_contract_plan_carries_all_three",
+    "test_the_word_gallery_alone_generates_nothing"
+   ]
+  },
+  {
+   "id": "HB4",
+   "what": "a gallery picture is placed as the hero or the second take, not in the gallery",
+   "mutations": [
+    {
+     "file": "omni_prod/a4/__init__.py",
+     "old": "elif getattr(img, 'purpose', '') == GALLERY_PURPOSE:",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_kinds_planned.py"
+   ],
+   "expect_failed": [
+    "test_a_gallery_picture_is_placed_in_the_gallery_never_as_the_hero"
+   ]
+  }
+ ]
+}

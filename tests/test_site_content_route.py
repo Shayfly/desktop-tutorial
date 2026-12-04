@@ -84,7 +84,6 @@ class TheDecisionTable(unittest.TestCase):
                          ("'Heebo', system-ui, sans-serif", "'Frank Ruhl Libre', serif"))
 
     def test_every_legacy_reason(self):
-        logo = 'Uploaded logo attachment: att_' + 'a' * 32 + '; sha256=' + 'b' * 64 + '.'
         gallery = ('Uploaded image 1 attachment: att_' + 'c' * 32 + '; sha256=' + 'd' * 64
                    + '; src="148ai-asset://upload/1"; placement: gallery; role place: "המשרד".')
         from omni_prod.window_catalog import prompt_lines
@@ -93,10 +92,8 @@ class TheDecisionTable(unittest.TestCase):
             'not_hebrew': ('A website for my law firm Cohen and Co. Phone 03-5551234.\n--- Approved project brief '
                            '(binding; fingerprint 0123456789abcdef) ---\nSign-in: NONE. Do not add login.\n'
                            'Do not store personal or contact details of people.\nProduct kind: CONTENT-ONLY website.'),
-            'uploaded_logo': with_brief_line(logo),
             'approved_windows: mega_menu': with_brief_line('\n'.join(prompt_lines(['mega_menu']))),
             'image_place_gallery': with_brief_line(gallery),
-            'icon_image': with_request('אני רוצה גם לוגו למשרד.'),
             'several_pictures': with_request('אני רוצה 3 תמונות של המשרד.'),
             # route stage 1 (2026-11-28): a brief with no Design line takes its category's palette, and a second phone is
             # a phone entry; both take the route now (tests/test_route_stage1.py)

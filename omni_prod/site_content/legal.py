@@ -135,6 +135,9 @@ def document(domain: dict, c: dict, html: str, *, script: str = 'hebrew') -> dic
     if seen['google_fonts']:
         paragraphs.append('האתר הזה טוען גופנים משירות Google Fonts. לכן בכל ביקור הדפדפן פונה לשרתים של Google, וכתובת '
                           'הרשת של המבקר נשלחת אליהם. מה שנעשה בנתון הזה אצל Google נקבע על ידי Google.')
+    if 'class="map-canvas"' in html:
+        paragraphs.append('באתר הזה יש מפה. היא נטענת רק אחרי שהמבקר לוחץ על כפתור הצגת המפה, ואז הדפדפן פונה לשרתי '
+                          'OpenStreetMap, וכתובת הרשת של המבקר נשלחת אליהם. מה שנעשה בנתון הזה אצל OpenStreetMap נקבע על ידם.')
     paragraphs.append('השרת של האתר הזה רושם כל בקשה אליו ביומן טכני, כולל כתובת הרשת של המבקר. כמה זמן היומן נשמר נקבע '
                       'אצל מי שמארח את האתר.')
     from ..skill_units import gate

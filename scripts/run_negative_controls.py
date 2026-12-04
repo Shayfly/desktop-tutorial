@@ -51,6 +51,7 @@ ENV = (os.getenv('NC_ENV') or '').strip()      # '' (v24-ci, no Postgres) | 'pg'
 JOBS = int(os.getenv('NC_JOBS') or '1')        # not a number -> ValueError at start, never a silent default
 RUNNER_SETTINGS = ('NC_JOBS', 'NC_DB_URL', 'NC_REDIS_URL', 'NC_SCOPE')
 RUNNER_SETTINGS += ('NC_SHARD',)               # 2026-11-26: the shard (parse_shard below) never reaches a test either
+RUNNER_SETTINGS += ('NC_COSTS',)               # 2026-11-30: nor does the cost table (CUSTOM_COSTS below)
 if JOBS < 1:
     raise ValueError(f'NC_JOBS must be at least 1, not {JOBS}')
 # NC_SCOPE (2026-11-22): 'all' runs every control that may run in this environment (v24-ci, and the default);
@@ -88,8 +89,13 @@ def work(spec: dict) -> int:
     return sum(1 for c in spec['controls'] if runs_here(c))
 
 
-COSTS_FILE = ROOT / 'scripts' / 'nc_spec_costs.json'
-SECONDS_PER_CONTROL = 1.57         # a spec the table does not list: the table's mean (3,101 s over 1,973 controls, run 46238870336)
+# NC_COSTS (2026-11-30): a cost table measured in THIS job's own environment, relative to the repository (browser-python:
+# scripts/nc_browser_costs.json, seconds of the controls that run there, measured on main with NC_JOBS=2). Unset: v24-ci's table.
+# The v24-ci table counts only the controls that run in v24-ci, so in a browser job it would weigh a spec by controls that
+# do not run there; a table of the job's own seconds is used as measured, not scaled (cost() below).
+CUSTOM_COSTS = (os.getenv('NC_COSTS') or '').strip()
+COSTS_FILE = ROOT / (CUSTOM_COSTS or 'scripts/nc_spec_costs.json')
+SECONDS_PER_CONTROL = 2.73         # a spec the table does not list: the table's mean (6,524 s over 2,393 controls, run 46446997353, 2 vCPU)
 
 
 def spec_costs() -> dict:
@@ -102,24 +108,70 @@ def spec_costs() -> dict:
     return costs
 
 
+def measured_work(spec: dict) -> int:
+    """The controls of a spec that ran where scripts/nc_spec_costs.json was measured: v24-ci (no NC_ENV, every scope)."""
+    return sum(1 for c in spec['controls'] if not c.get('envs') or '' in c['envs'])
+
+
 def cost(path, spec: dict, costs: dict) -> float:
-    return float(costs.get(path.name, work(spec) * SECONDS_PER_CONTROL))
+    """Seconds a spec adds to its shard. The table is v24-ci's, where every control without `envs` runs. In another
+    environment or scope (the pg job: NC_SCOPE=declared) only some of a spec's controls run, so its measured seconds are
+    scaled by the share that does (2026-11-29: unscaled, the 94 controls of the pg job were spread by the seconds of
+    specs that run nothing there, and one shard of four held most of them)."""
+    if CUSTOM_COSTS and path.name in costs:
+        return float(costs[path.name])
+    if path.name not in costs or measured_work(spec) == 0:
+        return float(work(spec) * SECONDS_PER_CONTROL)
+    if (ENV, SCOPE) == ('', 'all'):
+        return float(costs[path.name])
+    return max(0.01, float(costs[path.name]) * min(1.0, work(spec) / measured_work(spec)))
+
+
+MAX_UNIT_SECONDS = 120.0   # measured seconds (public 4-core runner) above which one spec is cut into parts; see units()
+
+
+def units(loaded: list, costs: dict) -> list[tuple[int, int, int, list[int], float]]:
+    """The pieces the shards share: (spec index, part, parts, indexes of the controls that run here, seconds).
+    A spec is ONE piece unless it costs more than MAX_UNIT_SECONDS: then it is cut into the fewest runs of consecutive
+    controls that each stay under it (every control in exactly one part, each part at least one control). 2026-11-30:
+    the repository turned private and `ubuntu-latest` went from 4 to 2 vCPU: the same specs ran 1.9 to 3.6 times slower
+    (evidence-runs 527 s -> over 922 s for 45 of its 52 controls; image-weight 271 -> 706 s) and one spec of 527 s would
+    not fit an 18-minute step on any shard however many there are. A spec with no control that runs here is one piece
+    with no control: its SPEC line says so, as before."""
+    out = []
+    for si, (path, spec) in enumerate(loaded):
+        here = [ci for ci, c in enumerate(spec['controls']) if runs_here(c)]
+        seconds = cost(path, spec, costs)
+        per = seconds / len(here) if here else seconds          # seconds of one control; a part holds as many as stay under the cap
+        parts = math.ceil(len(here) / max(1, int(MAX_UNIT_SECONDS // per))) if here and per > 0 else 1
+        size, extra = divmod(len(here), parts)
+        at = 0
+        for part in range(parts):
+            take = size + (1 if part < extra else 0)
+            chunk = here[at:at + take]
+            at += take
+            out.append((si, part + 1, parts, chunk, seconds * len(chunk) / len(here) if here else seconds))
+    return out
+
+
+def plan(loaded: list, n: int) -> list[list[tuple[int, int, int, list[int], float]]]:
+    """The pieces of each of n shards. Every control that runs here is in exactly one piece of exactly one shard: the
+    costliest pieces go first (measured seconds, scripts/nc_spec_costs.json), each to the shard with the least cost so
+    far, the lowest shard on a tie. The same specs always give the same shards. 2026-11-29: they were balanced by the
+    NUMBER of controls, but controls differ 100-fold in time (spec evidence-runs alone 434 s): on main 6e33832 the shards
+    took 6.8, 17.5, 17.5 and 10.1 minutes, and shard 2 of #577, #570, #583, #586, #558, #589 and #587 hit its 18-minute limit."""
+    pieces = units(loaded, spec_costs())
+    totals, out = [0.0] * n, [[] for _ in range(n)]
+    for piece in sorted(pieces, key=lambda u: (-u[4], loaded[u[0]][0].name, u[1])):
+        k = min(range(n), key=lambda s: (totals[s], s))
+        out[k].append(piece)
+        totals[k] += piece[4]
+    return [sorted(x, key=lambda u: (u[0], u[1])) for x in out]
 
 
 def shards(loaded: list, n: int) -> list[list[int]]:
-    """The spec indexes of each of n shards. Every spec is in exactly one shard, whole (its SPEC notice stays one
-    line): the costliest specs go first (measured seconds, scripts/nc_spec_costs.json), each to the shard with the least
-    cost so far, the lowest shard on a tie. The same specs always give the same shards. 2026-11-29: they were balanced by
-    the NUMBER of controls, but controls differ 100-fold in time (spec evidence-runs alone 434 s): on main 6e33832 the shards
-    took 6.8, 17.5, 17.5 and 10.1 minutes, and shard 2 of #577, #570, #583, #586, #558, #589 and #587 hit its 18-minute limit."""
-    costs = spec_costs()
-    weight = [cost(p, spec, costs) for p, spec in loaded]
-    totals, out = [0.0] * n, [[] for _ in range(n)]
-    for i in sorted(range(len(loaded)), key=lambda i: (-weight[i], loaded[i][0].name)):
-        k = min(range(n), key=lambda s: (totals[s], s))
-        out[k].append(i)
-        totals[k] += weight[i]
-    return [sorted(x) for x in out]
+    """The spec indexes each of n shards touches (a spec cut into parts is in several; see plan())."""
+    return [sorted({u[0] for u in part}) for part in plan(loaded, n)]
 
 
 _marked: dict = {}
@@ -311,16 +363,18 @@ def main(argv: list[str]) -> int:
     # controls ran -- one notice per spec, all of them visible. A FAIL is also an ::error with its full detail.
     all_ok = True
     loaded = [(path, json.loads(path.read_text(encoding='utf-8'))) for path in specs]
+    only = [None] * len(loaded)                       # per entry: (part, parts, control indexes) when a shard runs a piece
     if SHARD is not None:
         index, count = SHARD
-        mine = shards(loaded, count)[index - 1]
+        mine = plan(loaded, count)[index - 1]
         if not mine:
             notice('negative-controls', f'FAIL shard {index}/{count} holds no spec ({len(loaded)} specs matched)')
             return 1
         notice(f'negative-controls shard {index}/{count}',
-               f"{len(mine)} of {len(loaded)} specs; {sum(work(loaded[i][1]) for i in mine)} of the "
+               f"{len(mine)} pieces of {len(loaded)} specs; {sum(len(u[3]) for u in mine)} of the "
                f"{sum(work(spec) for _p, spec in loaded)} controls that run here; the other shards run the rest")
-        loaded = [loaded[i] for i in mine]
+        only = [(part, parts, set(chunk)) for _si, part, parts, chunk, _s in mine]
+        loaded = [loaded[u[0]] for u in mine]
     results = {}                                      # (spec index, control index) -> future of (ok, detail, lines)
     pool = None
     if JOBS > 1:
@@ -343,7 +397,7 @@ def main(argv: list[str]) -> int:
         pool = ThreadPoolExecutor(max_workers=JOBS)
         for si, (_, spec) in enumerate(loaded):
             for ci, c in enumerate(spec['controls']):
-                if runs_here(c):
+                if runs_here(c) and (only[si] is None or ci in only[si][2]):
                     results[(si, ci)] = pool.submit(job, c)
     for si, (path, spec) in enumerate(loaded):
         digests = []
@@ -352,9 +406,9 @@ def main(argv: list[str]) -> int:
             digests.append(f'{f} {digest[:16]}')
             print(f"NC-EVIDENCE {spec['pr']} sha256 {f} {digest}", flush=True)
         passed, failed, infos, elsewhere = [], [], [], []
-        here = [c for c in spec['controls'] if runs_here(c)]
+        here = [c for ci, c in enumerate(spec['controls']) if runs_here(c) and (only[si] is None or ci in only[si][2])]
         for c in spec['controls']:
-            if c not in here:                 # e.g. a real-Postgres race: said in the SPEC line, never silently dropped
+            if not runs_here(c):                 # e.g. a real-Postgres race: said in the SPEC line, never silently dropped
                 where = f"{'/'.join(c['envs'])} only" if c.get('envs') and ENV not in c['envs'] else 'runs in v24-ci'
                 elsewhere.append(f"{c['id']} ({where})")
         for control in here:
@@ -377,7 +431,8 @@ def main(argv: list[str]) -> int:
         verdict = 'PASS' if not failed and here else 'FAIL'
         if not here and elsewhere:            # every control runs in another job: said, never shown as a failure
             verdict = 'NOT RUN HERE'
-        notice(f"SPEC {spec['pr']}", f"{len(passed)}/{n} {verdict} (" + ' '.join(c['id'] for c in here)
+        part = f' part {only[si][0]}/{only[si][1]}' if only[si] is not None and only[si][1] > 1 else ''
+        notice(f"SPEC {spec['pr']}{part}", f"{len(passed)}/{n} {verdict} (" + ' '.join(c['id'] for c in here)
                + ')' + (f' failed={failed}' if failed else '') + (f" | INFO {'; '.join(infos)}" if infos else '')
                + (f" | not run here: {', '.join(elsewhere)}" if elsewhere else '')
                + (f" | sha256 {'; '.join(digests)}" if digests else ''))

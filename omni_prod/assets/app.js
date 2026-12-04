@@ -10,7 +10,6 @@ const T = {
     hero:'תארו את אפליקציית הווב שלכם.', lead:'148AI מתכננת, בונה, בודקת ומציגה אותה.',
     how1:'כותבים מה האפליקציה צריכה לעשות ולמי.', how2:'מקבלים תוכנית ועלות מקסימלית, ומאשרים.',
     how3:'צופים בבנייה, בודקים בתצוגה מקדימה, משנים ומורידים את הקוד.',
-    scope:'כרגע: אפליקציות ווב ו-SaaS. מובייל, משחקים ומדיה עוד לא זמינים.',
     signinTitle:'כניסה לחשבון', email:'אימייל', password:'סיסמה', passwordHint:'לפחות 10 תווים.', showPassword:'הצגת סיסמה', hidePassword:'הסתרת סיסמה',
     login:'כניסה', register:'יצירת חשבון חינם',
     firstProject:'הפרויקט הראשון שלכם', projectName:'שם הפרויקט', createProject:'יצירת פרויקט',
@@ -130,7 +129,7 @@ const T = {
     checksNotRun:'בדיקות שלא רצו', checksNoneRan:'אף בדיקה לא רצה: הבנייה נעצרה לפני הבדיקות.',
     checkNames:{click_through_actions:'בדיקת לחיצה על כל כפתור וקישור',preview_starts:'הפעלת ניסיון', behavioural_acceptance:'בדיקת התנהגות', browser_flow:'בדיקת דפדפן', visual_layout_desktop_mobile:'מראה הדף במחשב ובטלפון', rtl_verification:'כיוון הכתיבה בעברית ובערבית', qa_review:'סקירת איכות', qa_review_blocking_findings:'ממצאי סקירת האיכות', reviewer_independent_of_author:'סוקר שאינו הכותב', sandbox_build_and_tests:'בדיקות הקוד', cross_file_consistency:'עקביות בין הקבצים', dependency_allowlist:'ספריות מאושרות', approved_criteria_covered:'כיסוי הדרישות שאושרו', quality_score:'ציון איכות', static_security_scan:'סריקת אבטחה', rights_clear:'זכויות', acceptance_criteria_defined:'הגדרת דרישות קבלה'},
     repairStopped:'התיקון האוטומטי נעצר',
-    repairStops:{time_budget:'התיקון האוטומטי נעצר: הבנייה הגיעה למגבלת הזמן שלה, ולכן לא התחיל סבב תיקון נוסף.', no_progress_repository_unchanged:'התיקון האוטומטי נעצר: סבב התיקון האחרון לא שינה שום קובץ, ולכן סבב נוסף לא היה משנה דבר.', no_progress_repository_cycle:'התיקון האוטומטי נעצר: התיקון חזר לגרסה שכבר נבדקה ונכשלה.', no_progress_empty_patch:'התיקון האוטומטי נעצר: סבב התיקון לא הציע שום שינוי.', no_progress_same_failure:'התיקון האוטומטי נעצר: סבב התיקון נגמר באותו כשל בדיוק כמו הסבב שלפניו.', max_repair_rounds:'התיקון האוטומטי נעצר: נגמרו סבבי התיקון שהוקצו לבנייה הזאת.', needs_customer_input:'התיקון האוטומטי נעצר: חסר פרט שרק אתם יכולים לתת.', test_value_fixed_twice:'התיקון האוטומטי נעצר: אותו ערך צפוי בבדיקה תוקן פעמיים, ולכן הבנייה הועברה לבדיקה ידנית.', repair_model_unavailable:'התיקון האוטומטי נעצר: אף מודל לא החזיר תיקון תקין (תשובה שאינה בפורמט, תשובה שנקטעה, או ספק בלי יתרה). הבנייה הסתיימה על הגרסה הטובה ביותר, עם תוצאות הבדיקות שלמטה. לא חויבתם.'},
+    repairStops:{time_budget:'התיקון האוטומטי נעצר: הבנייה הגיעה למגבלת הזמן שלה, ולכן לא התחיל סבב תיקון נוסף.', no_progress_repository_unchanged:'התיקון האוטומטי נעצר: סבב התיקון האחרון לא שינה שום קובץ, ולכן סבב נוסף לא היה משנה דבר.', no_progress_repository_cycle:'התיקון האוטומטי נעצר: התיקון חזר לגרסה שכבר נבדקה ונכשלה.', no_progress_empty_patch:'התיקון האוטומטי נעצר: סבב התיקון לא הציע שום שינוי.', no_progress_same_failure:'התיקון האוטומטי נעצר: סבב התיקון נגמר באותו כשל בדיוק כמו הסבב שלפניו.', max_repair_rounds:'התיקון האוטומטי נעצר: נגמרו סבבי התיקון שהוקצו לבנייה הזאת.', needs_customer_input:'התיקון האוטומטי נעצר: חסר פרט שרק אתם יכולים לתת.', test_value_fixed_twice:'התיקון האוטומטי נעצר: אותו ערך צפוי בבדיקה תוקן פעמיים, ולכן הבנייה הועברה לבדיקה ידנית.', test_edit_refused:'התיקון האוטומטי נעצר: התיקון ניסה לשנות בדיקה בדרך שאינה מותרת, והשינוי בוטל, ולכן הבנייה הועברה לבדיקה ידנית.', repair_model_unavailable:'התיקון האוטומטי נעצר: אף מודל לא החזיר תיקון תקין (תשובה שאינה בפורמט, תשובה שנקטעה, או ספק בלי יתרה). הבנייה הסתיימה על הגרסה הטובה ביותר, עם תוצאות הבדיקות שלמטה. לא חויבתם.'},
     gates:'בדיקות', usage:'שירותים חיצוניים', costActual:'עלות בפועל', costBasis:'בסיס העלות', warnings:'אזהרות',
     requestIds:'מזהי בקשות', tokens:'טוקנים (קלט/פלט)', none:'אין',
     backendMissing:'<b>הבנייה לא זמינה כרגע.</b> זה אצלנו, לא אצלכם. אפשר להירשם, לנהל פרויקטים ולראות תוכנית ועלות.',
@@ -174,9 +173,11 @@ const T = {
     charsAtLimit:n=>`ההודעה הגיעה למקסימום של ${n} תווים, ולא ייכנס בה עוד טקסט. אפשר לשלוח את ההמשך בהודעה נוספת.`,
     loadEarlier:'טעינת הודעות קודמות', loadingEarlier:'טוענים הודעות קודמות…',
     tokensNotMeasured:'לא נמדד במלואו',
+    iconFromUploadedLogo:'האייקון של האתר (לדפדפן ולאפליקציה) ייווצר מהלוגו שהעליתם.', iconFromBrandLogo:'האייקון של האתר ייווצר מהלוגו של העסק. הלוגו עוד לא מוכן, ולכן האייקון יחכה ללוגו.',
+    logoLeftOutPre:'לא הצלחנו להכין לוגו שמתאים ל', logoLeftOutPost:', ולכן בנינו את האתר בלעדיו. אפשר לבקש אותו שוב בבקשת שינוי.',
+    imagesLeftOut:'תמונות שהושארו בחוץ', imageLeftOutPre:'לא הצלחנו להכין תמונה שמתאימה ל', imageLeftOutPost:', ולכן בנינו את האתר בלעדיה. אפשר לבקש אותה שוב בבקשת שינוי.',
     legalQuestions:'שאלות לעורך הדין שלך (לא נבדקו מול שום חוק)',
     chatPlaceholder:'כתבו מה תרצו לבנות או לשנות…', you:'אתם', assistant:'148AI', language:'שפה', docTitle:'148AI · סביבת יצירה',
-    chatHelloTitle:'מה נבנה היום?', chatHello:'ספרו במילים שלכם מה אתם צריכים — אני אשאל רק מה שחשוב, אציע תוכנית ועלות, ושום דבר לא ייבנה בלי האישור שלכם.',
     tab_req:'דרישות', tab_plan:'תוכנית ועלות', tab_build:'בנייה', tab_change:'שינוי', tab_versions:'גרסאות', tab_details:'פרטים', tab_built:'המוצר',
     actShowPlan:'הצגת הסיכום, התוכנית והעלות', actApprove:'לאשר ולהתחיל לבנות', actApproveSpec:'כן, זה נכון',
     windowsTitle:'חלונות באתר', windowsHint:'סמנו כל חלון שתרצו באתר. חלון שלא מסומן לא ייבנה.',
@@ -191,7 +192,6 @@ const T = {
     hero:'Describe your web app.', lead:'148AI plans, builds, tests and previews it.',
     how1:'Write what the app should do and for whom.', how2:'Get a plan and a maximum cost, then approve it.',
     how3:'Watch the build, try it in a preview, ask for changes and download the code.',
-    scope:'Today: web apps and SaaS. Mobile, games and media are not available yet.',
     signinTitle:'Sign in', email:'Email', password:'Password', passwordHint:'At least 10 characters.', showPassword:'Show password', hidePassword:'Hide password',
     login:'Sign in', register:'Create free account',
     firstProject:'Your first project', projectName:'Project name', createProject:'Create project',
@@ -305,7 +305,7 @@ const T = {
     checksNotRun:'Checks that did not run', checksNoneRan:'No check ran: the build stopped before the checks.',
     checkNames:{click_through_actions:'a click on every button and link',preview_starts:'trial start-up', behavioural_acceptance:'behaviour check', browser_flow:'browser check', visual_layout_desktop_mobile:'how the page looks on desktop and phone', rtl_verification:'right-to-left layout of the page', qa_review:'quality review', qa_review_blocking_findings:'quality review findings', reviewer_independent_of_author:'a reviewer who is not the author', sandbox_build_and_tests:'code tests', cross_file_consistency:'consistency between files', dependency_allowlist:'approved libraries', approved_criteria_covered:'coverage of the approved requirements', quality_score:'quality score', static_security_scan:'security scan', rights_clear:'rights', acceptance_criteria_defined:'acceptance criteria defined'},
     repairStopped:'Automatic repair stopped',
-    repairStops:{time_budget:'Automatic repair stopped: the build reached its time limit, so no further repair round was started.', no_progress_repository_unchanged:'Automatic repair stopped: the last repair round changed no file, so another round would have changed nothing.', no_progress_repository_cycle:'Automatic repair stopped: the repair went back to a version that was already checked and failed.', no_progress_empty_patch:'Automatic repair stopped: the repair round proposed no change.', no_progress_same_failure:'Automatic repair stopped: the repair round ended in exactly the same failure as the round before.', max_repair_rounds:'Automatic repair stopped: the repair rounds allotted to this build are used up.', needs_customer_input:'Automatic repair stopped: a detail only you can give is missing.', test_value_fixed_twice:'Automatic repair stopped: the same expected value in a test was fixed twice, so the build was passed on for a human look.', repair_model_unavailable:'Automatic repair stopped: no model returned a valid repair (an answer in the wrong format, an answer cut short, or a provider with no credit). The build ended on its best version, with the check results below. You were not charged.'},
+    repairStops:{time_budget:'Automatic repair stopped: the build reached its time limit, so no further repair round was started.', no_progress_repository_unchanged:'Automatic repair stopped: the last repair round changed no file, so another round would have changed nothing.', no_progress_repository_cycle:'Automatic repair stopped: the repair went back to a version that was already checked and failed.', no_progress_empty_patch:'Automatic repair stopped: the repair round proposed no change.', no_progress_same_failure:'Automatic repair stopped: the repair round ended in exactly the same failure as the round before.', max_repair_rounds:'Automatic repair stopped: the repair rounds allotted to this build are used up.', needs_customer_input:'Automatic repair stopped: a detail only you can give is missing.', test_value_fixed_twice:'Automatic repair stopped: the same expected value in a test was fixed twice, so the build was passed on for a human look.', test_edit_refused:'Automatic repair stopped: the repair tried to change a test in a way that is not allowed and the change was undone, so the build was passed on for a human look.', repair_model_unavailable:'Automatic repair stopped: no model returned a valid repair (an answer in the wrong format, an answer cut short, or a provider with no credit). The build ended on its best version, with the check results below. You were not charged.'},
     gates:'Checks', usage:'Provider usage', costActual:'Actual cost', costBasis:'Cost basis', warnings:'Warnings',
     requestIds:'Request IDs', tokens:'Tokens (in/out)', none:'None',
     backendMissing:'<b>Building is not available on this server.</b> It needs PostgreSQL and S3 storage. You can sign up, manage projects and see a plan and cost.',
@@ -349,10 +349,12 @@ const T = {
     charsAtLimit:n=>`This message is at its limit of ${n} characters, and no more text will fit. You can send the rest in another message.`,
     loadEarlier:'Load earlier messages', loadingEarlier:'Loading earlier messages…',
     tokensNotMeasured:'Not fully measured',
+    iconFromUploadedLogo:'The icon of the site (for the browser and the app) will be made from the logo you uploaded.', iconFromBrandLogo:'The icon of the site will be made from the business logo. The logo is not ready yet, so the icon waits for the logo step.',
+    logoLeftOutPre:'We could not make a logo that matches ', logoLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
+    imagesLeftOut:'Pictures left out', imageLeftOutPre:'We could not make a picture that matches ', imageLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
     legalQuestions:'Questions for your lawyer (not checked against any law)',
     chatPlaceholder:'Describe what you want to build or change…', you:'You', assistant:'148AI', language:'Language', docTitle:'148AI · Creator workspace',
     aiFallback:'This reply was built from fixed rules, without an AI model.',
-    chatHelloTitle:'What shall we build today?', chatHello:'Tell me in your own words what you need. I only ask what matters, propose a plan and a cost, and nothing is built without your approval.',
     tab_req:'Requirements', tab_plan:'Plan & cost', tab_build:'Build', tab_change:'Change', tab_versions:'Versions', tab_details:'Details', tab_built:'Product',
     actShowPlan:'Show summary, plan and cost', actApprove:'Approve and start building', actApproveSpec:'Yes, that is right',
     windowsTitle:'Windows on the site', windowsHint:'Tick each window you want on the site. A window left unticked is not built.',
@@ -374,7 +376,6 @@ const T = {
     how1: "تكتبون ما يجب أن يفعله التطبيق ولمن.",
     how2: "تحصلون على خطة وحدّ أقصى للتكلفة، وتوافقون عليها.",
     how3: "تشاهدون البناء، وتجرّبونه في المعاينة، وتُجرون تغييرات، وتنزّلون الكود.",
-    scope: "حاليًا: تطبيقات الويب وSaaS. تطبيقات الجوّال والألعاب والوسائط غير متاحة بعد.",
     signinTitle: "تسجيل الدخول إلى الحساب",
     email: "البريد الإلكتروني",
     password: "كلمة المرور",
@@ -570,7 +571,7 @@ const T = {
     checksNoneRan: "لم يُجرَ أي فحص: توقف البناء قبل الفحوصات.",
     checkNames: {"click_through_actions":"فحص النقر على كل زر ورابط","preview_starts":"تشغيل تجريبي","behavioural_acceptance":"فحص السلوك","browser_flow":"فحص في المتصفح","visual_layout_desktop_mobile":"مظهر الصفحة على الحاسوب والهاتف","rtl_verification":"اتجاه الكتابة من اليمين إلى اليسار","qa_review":"مراجعة الجودة","qa_review_blocking_findings":"ملاحظات مراجعة الجودة","reviewer_independent_of_author":"مراجِع غير الكاتب","sandbox_build_and_tests":"فحوصات الكود","cross_file_consistency":"الاتساق بين الملفات","dependency_allowlist":"مكتبات معتمدة","approved_criteria_covered":"تغطية المتطلبات التي تمت الموافقة عليها","quality_score":"درجة الجودة","static_security_scan":"فحص الأمان","rights_clear":"الحقوق","acceptance_criteria_defined":"تحديد متطلبات القبول"},
     repairStopped: "توقف الإصلاح التلقائي",
-    repairStops: {"time_budget":"توقف الإصلاح التلقائي: وصل البناء إلى الحد الزمني المخصص له، لذلك لم تبدأ جولة إصلاح أخرى.","no_progress_repository_unchanged":"توقف الإصلاح التلقائي: جولة الإصلاح الأخيرة لم تغيّر أي ملف، لذلك لم تكن جولة أخرى لتغيّر شيئًا.","no_progress_repository_cycle":"توقف الإصلاح التلقائي: عاد الإصلاح إلى نسخة سبق فحصها وفشلت.","no_progress_empty_patch":"توقف الإصلاح التلقائي: لم تقترح جولة الإصلاح أي تغيير.","no_progress_same_failure":"توقف الإصلاح التلقائي: انتهت جولة الإصلاح بالفشل نفسه تمامًا كالجولة التي سبقتها.","max_repair_rounds":"توقف الإصلاح التلقائي: نفدت جولات الإصلاح المخصصة لهذا البناء.","needs_customer_input":"توقف الإصلاح التلقائي: تنقص معلومة لا يستطيع تقديمها إلا أنتم.","test_value_fixed_twice":"توقف الإصلاح التلقائي: صُحّحت القيمة المتوقعة نفسها في أحد الفحوصات مرتين، لذلك أُحيل البناء إلى فحص يدوي.","repair_model_unavailable":"توقف الإصلاح التلقائي: لم تُرجِع أيُّ أداة من أدوات الذكاء الاصطناعي إصلاحًا صالحًا (إجابة بصيغة غير صحيحة، أو إجابة مقطوعة، أو خدمة خارجية بلا رصيد). انتهى البناء بأفضل نسخة، مع نتائج الفحوصات أدناه. لم يُخصم منكم أي مبلغ."},
+    repairStops: {"time_budget":"توقف الإصلاح التلقائي: وصل البناء إلى الحد الزمني المخصص له، لذلك لم تبدأ جولة إصلاح أخرى.","no_progress_repository_unchanged":"توقف الإصلاح التلقائي: جولة الإصلاح الأخيرة لم تغيّر أي ملف، لذلك لم تكن جولة أخرى لتغيّر شيئًا.","no_progress_repository_cycle":"توقف الإصلاح التلقائي: عاد الإصلاح إلى نسخة سبق فحصها وفشلت.","no_progress_empty_patch":"توقف الإصلاح التلقائي: لم تقترح جولة الإصلاح أي تغيير.","no_progress_same_failure":"توقف الإصلاح التلقائي: انتهت جولة الإصلاح بالفشل نفسه تمامًا كالجولة التي سبقتها.","max_repair_rounds":"توقف الإصلاح التلقائي: نفدت جولات الإصلاح المخصصة لهذا البناء.","needs_customer_input":"توقف الإصلاح التلقائي: تنقص معلومة لا يستطيع تقديمها إلا أنتم.","test_value_fixed_twice":"توقف الإصلاح التلقائي: صُحّحت القيمة المتوقعة نفسها في أحد الفحوصات مرتين، لذلك أُحيل البناء إلى فحص يدوي.","test_edit_refused":"توقف الإصلاح التلقائي: حاول الإصلاح تغيير أحد الفحوصات بطريقة غير مسموحة وأُلغي التغيير، لذلك أُحيل البناء إلى فحص يدوي.","repair_model_unavailable":"توقف الإصلاح التلقائي: لم تُرجِع أيُّ أداة من أدوات الذكاء الاصطناعي إصلاحًا صالحًا (إجابة بصيغة غير صحيحة، أو إجابة مقطوعة، أو خدمة خارجية بلا رصيد). انتهى البناء بأفضل نسخة، مع نتائج الفحوصات أدناه. لم يُخصم منكم أي مبلغ."},
     gates: "الفحوصات",
     usage: "الخدمات الخارجية",
     costActual: "التكلفة الفعلية",
@@ -667,6 +668,9 @@ const T = {
     loadEarlier: "تحميل الرسائل السابقة",
     loadingEarlier: "جارٍ تحميل الرسائل السابقة…",
     tokensNotMeasured: "لم يُقَس بالكامل",
+    iconFromUploadedLogo: "ستُصنع أيقونة الموقع (للمتصفح وللتطبيق) من الشعار الذي رفعتموه.", iconFromBrandLogo: "ستُصنع أيقونة الموقع من شعار النشاط. الشعار ليس جاهزًا بعد، لذلك ستنتظر الأيقونة مرحلة الشعار.",
+    logoLeftOutPre: "لم ننجح في إنشاء شعار يطابق ", logoLeftOutPost: "، لذلك بنينا الموقع بدونه. يمكنكم طلبه مرة أخرى في طلب تغيير.",
+    imagesLeftOut: "صور تُركت خارج الموقع", imageLeftOutPre: "لم ننجح في إنشاء صورة تطابق ", imageLeftOutPost: "، لذلك بنينا الموقع بدونها. يمكنكم طلبها مرة أخرى في طلب تغيير.",
     legalQuestions: "أسئلة لمحاميك (لم تُفحص مقابل أي قانون)",
     chatPlaceholder: "اكتبوا ما تريدون بناءه أو تغييره…",
     you: "أنتم",
@@ -674,8 +678,6 @@ const T = {
     language: "اللغة",
     docTitle: "148AI · مساحة الإنشاء",
     aiFallback: "أُعِدّ هذا الرد وفق قواعد ثابتة، بدون ذكاء اصطناعي.",
-    chatHelloTitle: "ماذا نبني اليوم؟",
-    chatHello: "أخبروني بكلماتكم ما الذي تحتاجونه — سأسأل فقط عمّا هو مهم، وأقترح خطة وتكلفة، ولن يُبنى أي شيء دون موافقتكم.",
     tab_req: "المتطلبات",
     tab_plan: "الخطة والتكلفة",
     tab_build: "البناء",
@@ -726,10 +728,84 @@ const locale = () => (LANGS[S.lang] || LANGS.he).locale;
 const S = {
   lang: (l => (l in LANGS ? l : 'he'))(localStorage.getItem('148ai_lang') || 'he'),
   signedIn: false,
-  me: null, projects: [], projectId: localStorage.getItem('148ai_project') || '',
+  me: null, projects: [], projectId: '',
   durable: false, plan: null, build: null, versions: [], previewId: null, preview: null,
   mod: null, timers: {},
 };
+/* photos and logo chosen in the chat (the owner, 2026-11-30): the words of the two cards */
+Object.assign(T.he, {
+  pkPhotosTitle: 'תמונות לאתר',
+  pkPhotosIntro: 'אפשר לבחור תמונה אמיתית מ-Unsplash, או לתת לנו ליצור אחת. שם הצלם יופיע באתר.',
+  pkSearchLabel: 'חיפוש חופשי (לא חובה)', pkSearchBtn: 'הציגו תמונות', pkSearchAgain: 'חיפוש מחדש',
+  pkSearching: 'מחפשים תמונות…', pkNone: 'לא נמצאו תמונות. נסו מילים אחרות.',
+  pkPhotoLegend: 'בחרו תמונה', pkPhotoUse: 'בחרתי את התמונה', pkPhotoSkip: 'דלגו, תייצרו לי תמונה',
+  pkPhotoChosen: 'נבחרה תמונה מ-Unsplash.', pkPhotoGenerate: 'התמונה תיווצר עבורכם.', pkPhotoChange: 'לבחור תמונה אחרת',
+  pkLogoTitle: 'לוגו לאתר',
+  pkLogoIntro: 'אפשר להכין לכם שלוש הצעות לוגו, זולות ומהירות. אחרי שתבחרו אחת, נסיים רק אותה, והצבעים של האתר ייקחו ממנה.',
+  pkLogoOffer: 'הציעו לי 3 לוגואים', pkLogoDecline: 'לא צריך, שם העסק בכתב יפה מספיק',
+  pkLogoMaking: 'מכינים שלוש הצעות לוגו. זה לוקח כמה שניות…', pkLogoMakingOne: 'מכינים הצעה אחת מחודשת…',
+  pkLogoFinishing: 'מסיימים את הלוגו שבחרתם…', pkLogoLoading: 'טוענים את ההצעות…',
+  pkLogoLegend: 'בחרו לוגו', pkLogoUse: 'בחרתי את הלוגו',
+  pkLogoChangeLabel: 'רוצים שינוי? תארו במילים, למשל: יותר עגול', pkLogoChangeBtn: 'הציעו שינוי',
+  pkLogoChangeEmpty: 'כתבו מה לשנות.', pkLogoNoMore: 'נגמרו השינויים. אפשר לבחור אחת ההצעות.',
+  pkLogoLeft: n => `נשארו ${n} שינויים`,
+  pkLogoChosen: 'זה הלוגו שבחרתם. הצבעים של האתר נלקחים ממנו, והלוגו והאייקונים יתווספו לאתר.',
+  pkLogoReconfirm: 'שימו לב: הלוגו צויר מחדש כווקטור ועשוי להיות שונה מעט מההצעה. כך הוא ייראה באתר.',
+  pkLogoAnother: 'לבחור הצעה אחרת', pkLogoKeep: 'להשאיר את הלוגו',
+  pkLogoDeclined: 'נשאר לוגו טקסטואלי: שם העסק בכתב יפה.', pkLogoReopen: 'בכל זאת, הציעו לי לוגו',
+  pkLogoChosenAlt: 'הלוגו שנבחר',
+  pkDir_minimal: 'מינימליסטי', pkDir_illustrated: 'מאויר', pkDir_classic: 'קלאסי',
+  pkOptionAlt: (dir, font, n, total) => `הצעה ${n} מתוך ${total}: ${dir}, שם העסק בגופן ${font}`,
+});
+Object.assign(T.en, {
+  pkPhotosTitle: 'Photos for the site',
+  pkPhotosIntro: 'Choose a real photo from Unsplash, or let us create one. The photographer is credited on the site.',
+  pkSearchLabel: 'Your own search words (optional)', pkSearchBtn: 'Show photos', pkSearchAgain: 'Search again',
+  pkSearching: 'Searching for photos…', pkNone: 'No photos found. Try other words.',
+  pkPhotoLegend: 'Choose a photo', pkPhotoUse: 'Use this photo', pkPhotoSkip: 'Skip, create one for me',
+  pkPhotoChosen: 'An Unsplash photo is chosen.', pkPhotoGenerate: 'The photo will be created for you.', pkPhotoChange: 'Choose another photo',
+  pkLogoTitle: 'A logo for the site',
+  pkLogoIntro: 'We can make three quick, low-cost logo options. Once you choose one, only that one is finished, and the site takes its colours from it.',
+  pkLogoOffer: 'Show me 3 logos', pkLogoDecline: 'No need, the name in nice lettering is enough',
+  pkLogoMaking: 'Making three logo options. This takes a few seconds…', pkLogoMakingOne: 'Making one new option…',
+  pkLogoFinishing: 'Finishing the logo you chose…', pkLogoLoading: 'Loading the options…',
+  pkLogoLegend: 'Choose a logo', pkLogoUse: 'Use this logo',
+  pkLogoChangeLabel: 'Want a change? Describe it, for example: rounder', pkLogoChangeBtn: 'Suggest a change',
+  pkLogoChangeEmpty: 'Write what to change.', pkLogoNoMore: 'No more changes left. Choose one of the options.',
+  pkLogoLeft: n => `${n} change${n === 1 ? '' : 's'} left`,
+  pkLogoChosen: 'This is the logo you chose. The site takes its colours from it, and the logo and icons are added to the site.',
+  pkLogoReconfirm: 'Note: the logo was redrawn as a vector and can differ slightly from the option. This is how it will look on the site.',
+  pkLogoAnother: 'Choose another option', pkLogoKeep: 'Keep this logo',
+  pkLogoDeclined: 'The site keeps a text logo: the name in nice lettering.', pkLogoReopen: 'Show me logo options anyway',
+  pkLogoChosenAlt: 'The chosen logo',
+  pkDir_minimal: 'Minimal', pkDir_illustrated: 'Illustrated', pkDir_classic: 'Classic',
+  pkOptionAlt: (dir, font, n, total) => `Option ${n} of ${total}: ${dir}, the business name in ${font}`,
+});
+Object.assign(T.ar, {
+  pkPhotosTitle: 'صور للموقع',
+  pkPhotosIntro: 'اختاروا صورة حقيقية من Unsplash، أو دعونا ننشئ واحدة. يظهر اسم المصوّر في الموقع.',
+  pkSearchLabel: 'كلمات بحث خاصة بكم (اختياري)', pkSearchBtn: 'اعرضوا الصور', pkSearchAgain: 'بحث من جديد',
+  pkSearching: 'نبحث عن صور…', pkNone: 'لم نجد صورًا. جرّبوا كلمات أخرى.',
+  pkPhotoLegend: 'اختاروا صورة', pkPhotoUse: 'اخترتُ هذه الصورة', pkPhotoSkip: 'تخطّوا، أنشئوا لي صورة',
+  pkPhotoChosen: 'تم اختيار صورة من Unsplash.', pkPhotoGenerate: 'ستُنشأ الصورة لكم.', pkPhotoChange: 'اختاروا صورة أخرى',
+  pkLogoTitle: 'شعار للموقع',
+  pkLogoIntro: 'يمكننا تجهيز ثلاثة اقتراحات للشعار بسرعة وبتكلفة قليلة. بعد أن تختاروا واحدًا نُنهي هذا الاقتراح فقط، ويأخذ الموقع ألوانه منه.',
+  pkLogoOffer: 'اعرضوا عليّ 3 شعارات', pkLogoDecline: 'لا حاجة، اسم النشاط بخط جميل يكفي',
+  pkLogoMaking: 'نجهّز ثلاثة اقتراحات للشعار. يستغرق ذلك بضع ثوانٍ…', pkLogoMakingOne: 'نجهّز اقتراحًا واحدًا جديدًا…',
+  pkLogoFinishing: 'نُنهي الشعار الذي اخترتموه…', pkLogoLoading: 'نحمّل الاقتراحات…',
+  pkLogoLegend: 'اختاروا شعارًا', pkLogoUse: 'اخترتُ هذا الشعار',
+  pkLogoChangeLabel: 'تريدون تعديلًا؟ صِفوه بكلمات، مثلًا: أكثر استدارة', pkLogoChangeBtn: 'اقترحوا تعديلًا',
+  pkLogoChangeEmpty: 'اكتبوا ما الذي تريدون تغييره.', pkLogoNoMore: 'انتهت التعديلات. اختاروا أحد الاقتراحات.',
+  pkLogoLeft: n => `بقي ${n} من التعديلات`,
+  pkLogoChosen: 'هذا هو الشعار الذي اخترتموه. يأخذ الموقع ألوانه منه، ويُضاف الشعار والأيقونات إلى الموقع.',
+  pkLogoReconfirm: 'انتبهوا: أُعيد رسم الشعار كمتجه وقد يختلف قليلًا عن الاقتراح. هكذا سيظهر في الموقع.',
+  pkLogoAnother: 'اختاروا اقتراحًا آخر', pkLogoKeep: 'أبقوا هذا الشعار',
+  pkLogoDeclined: 'يبقى الشعار نصيًا: اسم النشاط بخط جميل.', pkLogoReopen: 'اعرضوا عليّ اقتراحات للشعار مع ذلك',
+  pkLogoChosenAlt: 'الشعار المختار',
+  pkDir_minimal: 'بسيط', pkDir_illustrated: 'مرسوم', pkDir_classic: 'كلاسيكي',
+  pkOptionAlt: (dir, font, n, total) => `الاقتراح ${n} من ${total}: ${dir}، اسم النشاط بخط ${font}`,
+});
+
 Object.assign(T.he, { actRetryBuild:'לנסות לבנות שוב', stillMissing:'כדי להמשיך חסר עוד', stillMissingNone:'כדי להמשיך חסרה עוד תשובה אחת בשיחה.', actDescribeInstead:'לתאר אתר או אפליקציה במקום', openRequirements:'לבחירה במסך "דרישות"', updateDraft:'עדכן את התוכנית', editAll:'עריכת הבקשה', minimizeContext:'סגירה',
   colourExample:'למשל: ורוד עדין עם שמנת וזהב', fontSample:'כך ייראה הטקסט באתר שלכם', fontUnavailable:'הדוגמה עדיין לא נטענה',
   guidedMode:'מצב שאלון מובנה — שיחת AI אינה פעילה כרגע', aiMode:'מצב שיחת AI מוגדר — הזמינות תלויה בספק ובתקציב', draftNote:'אפשר לשנות כמה פרטים. רק ״עדכן״ יחיל את השינויים.',
@@ -774,15 +850,15 @@ Object.assign(T.ar, { buildCardTitle:'الموقع الذي بُني', buildCard
   shotOldVersion:'هذا الإصلاح أُعدّ لنسخة سابقة من الموقع، ولذلك لا يمكن تطبيقه على النسخة الحالية. التقطوا لقطة جديدة للنسخة الحالية.',
   shotFixFollowup:'إصلاح حسب اللقطة التي رفعتموها' });
 
+Object.assign(T.he, { buildSuperseded:'בנייה חדשה יותר הצליחה.' });
+Object.assign(T.en, { buildSuperseded:'A newer build succeeded.' });
+Object.assign(T.ar, { buildSuperseded:'نجح بناء أحدث.' });
 Object.assign(T.he, {
   workspaceHero: 'מה תרצו ליצור היום?',
   workspaceLead: 'אתרים ואפליקציות מתחילים בשיחה. מאשרים את התוכנית, רואים את התוצאה ומשנים מה שצריך.',
   workspaceCards: 'דרישות, תוכנית ובנייה', workspaceEdit: 'עריכה וסימון', workspaceVersion: 'גרסה שמורה',
   workspaceCost: 'מחיר מוערך',
   workspaceWait: 'ממתין לאישור', workspaceDraft: 'טיוטה',
-  workspaceExamples: [['אתר לעסק','אני רוצה אתר לעסק עם פירוט שירותים ודרך קלה ליצור קשר.'],
-    ['דף נחיתה','אני רוצה דף נחיתה שמציג הצעה ומאפשר להשאיר פרטים.'],
-    ['קטלוג','אני רוצה קטלוג מוצרים עם קטגוריות, תמונות ודרך לשאול על מוצר.']],
   workspaceNavigation: 'סביבת העבודה', allProjects: 'כל הפרויקטים', recentProjects: 'אחרונים',
   workspaceTemplates: 'תבניות', workspaceDomains: 'דומיינים', workspaceSettings: 'הגדרות',
   workspaceStatusFilter: 'מצב הפרויקט', workspaceAllStates: 'כל המצבים',
@@ -800,9 +876,6 @@ Object.assign(T.en, {
   workspaceCards: 'Requirements, plan and build', workspaceEdit: 'Edit & annotate', workspaceVersion: 'Saved version',
   workspaceCost: 'Estimated price',
   workspaceWait: 'Awaiting approval', workspaceDraft: 'Draft',
-  workspaceExamples: [['Business site','I want a business site explaining my services with a simple way to contact me.'],
-    ['Landing page','I want a landing page that explains an offer and collects enquiries.'],
-    ['Catalogue','I want a catalogue of products with categories, photos and a way to ask about an item.']],
   workspaceNavigation: 'Workspace', allProjects: 'All projects', recentProjects: 'Recent projects',
   workspaceTemplates: 'Templates', workspaceDomains: 'Domains', workspaceSettings: 'Settings',
   workspaceStatusFilter: 'Project status', workspaceAllStates: 'All statuses',
@@ -839,7 +912,6 @@ Object.assign(T.ar, {
   workspaceCost: "السعر التقديري",
   workspaceWait: "بانتظار الموافقة",
   workspaceDraft: "مسودة",
-  workspaceExamples: [["موقع لنشاط تجاري","أريد موقعًا لنشاط تجاري مع تفصيل للخدمات وطريقة سهلة للتواصل."],["صفحة هبوط","أريد صفحة هبوط تقدّم عرضًا وتتيح ترك البيانات."],["كتالوج","أريد كتالوج منتجات مع فئات وصور وطريقة للسؤال عن منتج."]],
   workspaceNavigation: "مساحة العمل",
   allProjects: "كل المشاريع",
   recentProjects: "الأحدث",
@@ -862,22 +934,23 @@ Object.assign(T.he, {
   workspaceLead: 'מספרים במילים פשוטות מה צריך. אנחנו מציעים, אתם מאשרים, ורואים את התוצאה.',
   how1: 'כותבים במילים פשוטות מה אתם צריכים.', how2: 'מקבלים הצעה עם מחיר, ומאשרים רק אם מתאים.',
   how3: 'רואים איך זה נראה, מבקשים שינויים במילים, ושומרים.',
-  scope: 'כרגע אפשר לבנות אתרים ומערכות שנפתחים מכל מחשב או טלפון. אפליקציה להתקנה בטלפון, משחקים, וידאו ומוזיקה עוד לא.',
   manage: 'אפשרויות', manageProject: 'אפשרויות הפרויקט', versions: 'היסטוריה', tab_versions: 'היסטוריה', noVersions: 'עוד אין שמירות קודמות.',
   download: 'הורדת הקבצים',
   publishNotConfigured: 'העלאה לאוויר עוד לא זמינה. בינתיים אפשר לראות איך זה נראה ולהוריד את הקבצים.',
   workspaceTemplates: 'רעיונות להתחלה', workspaceDomains: 'כתובת לאתר',
   workspaceDomainsNote: 'בינתיים אפשר לראות את האתר ולהוריד אותו. כתובת משלכם, כמו www.העסק-שלי.co.il, תופיע כאן כשהאפשרות תהיה זמינה.',
-  chatHelloTitle: 'מה תרצו ליצור?',
-  chatHello: 'כתבו במילים שלכם, כמו שהייתם מספרים לחבר, או לחצו על אחת הדוגמאות. שום דבר לא נבנה ושום חיוב לא קורה בלי האישור שלכם.',
-  workspaceExamples: [
-    ['אתר לעסק שלי', 'אני רוצה אתר לעסק שלי, עם מה שאני מציע, איפה אני נמצא ואיך יוצרים איתי קשר.'],
-    ['קביעת תורים', 'אני רוצה מערכת שבה לקוחות קובעים תור לפי שעות פנויות ומשאירים שם וטלפון.'],
-    ['הזמנה לאירוע', 'אני רוצה דף לאירוע, עם תאריך, מקום ואפשרות לאשר הגעה.'],
-    ['תיק עבודות', 'אני רוצה עמוד שמציג את העבודות שלי עם תמונות ודרך ליצור איתי קשר.'],
-    ['קטלוג מוצרים', 'אני רוצה קטלוג מוצרים עם קטגוריות, תמונות ודרך לשאול על מוצר.'],
-    ['דף למבצע', 'אני רוצה דף שמציג מבצע או הצעה ומאפשר להשאיר פרטים.'],
+  welcomeHello: name => name ? `שלום ${name}! מה בונים היום?` : 'שלום! מה בונים היום?',
+  welcomeCan: list => `רוצה לדעת מה אני יודע לבנות? אפשר לבנות ${list}.`, welcomeChipsLabel: 'הצעות להתחלה',
+  welcomeChips: [
+    { id: 'business', label: 'אתר לעסק', prompt: 'אני רוצה אתר לעסק שלי, עם מה שאני מציע, איפה אני נמצא ואיך יוצרים איתי קשר.' },
+    { id: 'landing', label: 'דף נחיתה', prompt: 'אני רוצה דף נחיתה שמציג הצעה ומאפשר להשאיר פרטים.' },
+    { id: 'game', label: 'משחק', prompt: 'אני רוצה משחק קטן שאפשר לשחק בו בטלפון ובמחשב.' },
+    { id: 'app', label: 'אפליקציה', prompt: 'אני רוצה אפליקציה שנפתחת בטלפון ובמחשב, בלי להתקין כלום, שבה לקוחות קובעים תור.' },
   ],
+  renameArchive: 'שינוי שם או ארכוב', renameNeedsProject: 'זמין כשפרויקט פתוח.', settingLanguage: 'שפה', settingTheme: 'מראה',
+  themeOptions: { auto: 'לפי המכשיר', light: 'בהיר', dark: 'כהה' },
+  welcomeBuildRunning: 'בנייה בתהליך',
+  welcomeBuildOpen: title => `חזרה לבנייה של ״${title}״`,
   textSize: 'גודל טקסט', textSizes: { normal: 'רגיל', large: 'גדול', xlarge: 'גדול מאוד' },
   authLead: 'שום דבר לא נבנה ושום חיוב לא קורה בלי האישור שלכם.',
   specYours: 'הסיכום שלכם', specTitle: 'זה מה שנבנה', specFacts: 'פרטי העסק, כמו שכתבתם', specDefault: 'בחירה שלנו, אפשר לשנות',
@@ -905,22 +978,23 @@ Object.assign(T.en, {
   workspaceLead: 'Say in plain words what you need. We suggest, you approve, and you see the result.',
   how1: 'Write in plain words what you need.', how2: 'Get a proposal with a price, and approve it only if it suits you.',
   how3: 'See how it looks, ask for changes in words, and keep it.',
-  scope: 'Today you can make websites and tools that open on any computer or phone. Phone apps to install, games, video and music are not available yet.',
   manage: 'Options', manageProject: 'Project options', versions: 'History', tab_versions: 'History', noVersions: 'Nothing saved earlier yet.',
   download: 'Download the files',
   publishNotConfigured: 'Putting it online is not available yet. Meanwhile you can see how it looks and download the files.',
   workspaceTemplates: 'Ideas to start', workspaceDomains: 'Web address',
   workspaceDomainsNote: 'Meanwhile you can see your site and download it. An address of your own, like www.my-business.com, will appear here when it becomes available.',
-  chatHelloTitle: 'What would you like to make?',
-  chatHello: 'Write it in your own words, as you would tell a friend, or tap one of the examples. Nothing is built and nothing is charged without your approval.',
-  workspaceExamples: [
-    ['My business website', 'I want a website for my business with what I offer, where I am and how to reach me.'],
-    ['Booking appointments', 'I want a system where customers book an appointment in free time slots and leave their name and phone.'],
-    ['Event invitation', 'I want a page for an event with the date, the place and a way to reply that you are coming.'],
-    ['My portfolio', 'I want a page that shows my work with photos and a way to contact me.'],
-    ['Product catalogue', 'I want a product catalogue with categories, photos and a way to ask about a product.'],
-    ['A special offer', 'I want a page that shows a special offer and lets people leave their details.'],
+  welcomeHello: name => name ? `Hi ${name}! What shall we build today?` : 'Hi! What shall we build today?',
+  welcomeCan: list => `Want to know what I can build? I can build ${list}.`, welcomeChipsLabel: 'Ways to start',
+  welcomeChips: [
+    { id: 'business', label: 'A business site', prompt: 'I want a website for my business with what I offer, where I am and how to reach me.' },
+    { id: 'landing', label: 'A landing page', prompt: 'I want a landing page that shows an offer and lets people leave their details.' },
+    { id: 'game', label: 'A game', prompt: 'I want a small game I can play on my phone and computer.' },
+    { id: 'app', label: 'An app', prompt: 'I want an app that opens on the phone and the computer, nothing to install, where customers book appointments.' },
   ],
+  renameArchive: 'Rename or archive', renameNeedsProject: 'Available when a project is open.', settingLanguage: 'Language', settingTheme: 'Appearance',
+  themeOptions: { auto: 'Match my device', light: 'Light', dark: 'Dark' },
+  welcomeBuildRunning: 'A build in progress',
+  welcomeBuildOpen: title => `Back to the build of "${title}"`,
   textSize: 'Text size', textSizes: { normal: 'Normal', large: 'Large', xlarge: 'Extra large' },
   authLead: 'Nothing is built and nothing is charged without your approval.',
   specYours: 'Your summary', specTitle: 'This is what we will build', specFacts: 'Your business details, as you wrote them',
@@ -949,22 +1023,22 @@ Object.assign(T.ar, {
   workspaceLead: 'قولوا بكلمات بسيطة ما تحتاجونه. نحن نقترح، وأنتم توافقون، وترون النتيجة.',
   how1: 'تكتبون بكلمات بسيطة ما تحتاجونه.', how2: 'تحصلون على اقتراح مع السعر، وتوافقون فقط إذا ناسبكم.',
   how3: 'ترون كيف يبدو، وتطلبون التغييرات بالكلمات، وتحفظون.',
-  scope: 'يمكن الآن بناء مواقع وأنظمة تُفتح من أي حاسوب أو هاتف. تطبيقات للتثبيت على الهاتف والألعاب والفيديو والموسيقى ليست متاحة بعد.',
   manage: 'خيارات', manageProject: 'خيارات المشروع', versions: 'السجلّ', tab_versions: 'السجلّ', noVersions: 'لا توجد حفظات سابقة بعد.',
   download: 'تنزيل الملفات',
   publishNotConfigured: 'النشر على الإنترنت غير متاح بعد. في هذه الأثناء يمكنكم رؤية كيف يبدو وتنزيل الملفات.',
   workspaceTemplates: 'أفكار للبدء', workspaceDomains: 'عنوان للموقع',
   workspaceDomainsNote: 'في هذه الأثناء يمكنكم رؤية موقعكم وتنزيله. عنوان خاص بكم، مثل www.my-business.com، سيظهر هنا عندما يصبح متاحًا.',
-  chatHelloTitle: 'ماذا تريدون أن تصنعوا؟',
-  chatHello: 'اكتبوا بكلماتكم، كما لو كنتم تحكون لصديق، أو اضغطوا على أحد الأمثلة. لا يُبنى شيء ولا يُخصم شيء من دون موافقتكم.',
-  workspaceExamples: [
-    ['موقع لعملي', 'أريد موقعًا لعملي، فيه ما أقدّمه، وأين أنا، وكيف يتواصلون معي.'],
-    ['حجز المواعيد', 'أريد نظامًا يحجز فيه الزبائن موعدًا في الأوقات المتاحة ويتركون الاسم والهاتف.'],
-    ['دعوة إلى مناسبة', 'أريد صفحة لمناسبة فيها التاريخ والمكان وإمكانية تأكيد الحضور.'],
-    ['معرض أعمالي', 'أريد صفحة تعرض أعمالي بالصور وطريقة للتواصل معي.'],
-    ['كتالوج منتجات', 'أريد كتالوج منتجات بفئات وصور وطريقة للسؤال عن منتج.'],
-    ['صفحة لعرض خاص', 'أريد صفحة تعرض عرضًا خاصًا وتتيح ترك التفاصيل.'],
+  welcomeHello: name => name ? `أهلًا ${name}! ماذا نبني اليوم؟` : 'أهلًا! ماذا نبني اليوم؟',
+  welcomeCan: list => `هل تريد أن تعرف ماذا أستطيع أن أبني؟ يمكنني أن أبني ${list}.`, welcomeChipsLabel: 'اقتراحات للبداية',
+  welcomeChips: [
+    { id: 'business', label: 'موقع لنشاط تجاري', prompt: 'أريد موقعًا لنشاط تجاري مع تفصيل للخدمات وطريقة سهلة للتواصل.' },
+    { id: 'landing', label: 'صفحة هبوط', prompt: 'أريد صفحة هبوط تقدّم عرضًا وتتيح ترك البيانات.' },
+    { id: 'app', label: 'تطبيق', prompt: 'أريد تطبيقًا يُفتح على الهاتف والحاسوب دون تثبيت أي شيء، يحجز فيه العملاء مواعيد.' },
   ],
+  renameArchive: 'تغيير الاسم أو الأرشفة', renameNeedsProject: 'متاح عند فتح مشروع.', settingLanguage: 'اللغة', settingTheme: 'المظهر',
+  themeOptions: { auto: 'حسب جهازي', light: 'فاتح', dark: 'داكن' },
+  welcomeBuildRunning: 'عملية بناء جارية',
+  welcomeBuildOpen: title => `العودة إلى بناء «${title}»`,
   textSize: 'حجم النص', textSizes: { normal: 'عادي', large: 'كبير', xlarge: 'كبير جدًا' },
   authLead: 'لا يُبنى شيء ولا يُخصم شيء من دون موافقتكم.',
   specYours: 'ملخّصكم', specTitle: 'هذا ما سنبنيه', specFacts: 'تفاصيل عملكم، كما كتبتموها', specDefault: 'اختيارنا، يمكن تغييره',
@@ -1083,12 +1157,35 @@ let currentTextSize = (() => {
 })();
 function applyTextSize() {
   document.documentElement.dataset.text = currentTextSize;
-  for (const b of [$('textSizeBtn'), $('textSizeBtn2')]) if (b) b.textContent = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  if ($('textSizeBtn')) $('textSizeBtn').textContent = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  if ($('textSizeBtn2')) $('textSizeBtn2').textContent = t('textSizes')[currentTextSize];   // in the settings the row's own label says "text size"
+  const tsLabel = `${t('textSize')}: ${t('textSizes')[currentTextSize]}`;
+  if ($('textSizeBtn2')) { $('textSizeBtn2').setAttribute('aria-label', tsLabel); }
 }
 function nextTextSize() {
   currentTextSize = TEXT_SIZES[(TEXT_SIZES.indexOf(currentTextSize) + 1) % TEXT_SIZES.length];
   try { localStorage.setItem('148ai_text', currentTextSize); } catch { /* see above */ }
   applyTextSize();
+}
+
+/* ---------- theme (the owner, 2026-11-30: light or dark, kept on this device) ---------- */
+// auto = follow the device (the CSS media query); light and dark set data-theme on the root, which the CSS reads.
+const THEMES = ['auto', 'light', 'dark'];
+let currentTheme = (() => {
+  try { const s = localStorage.getItem('148ai_theme'); return THEMES.includes(s) ? s : 'auto'; }
+  catch { return 'auto'; }            // private mode: the choice still applies, it is just not kept after a reload
+})();
+function applyTheme() {
+  if (currentTheme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = currentTheme;
+  const pick = $('themePick'); if (!pick) return;
+  pick.replaceChildren(...THEMES.map(k => h('option', { value: k, selected: k === currentTheme }, t('themeOptions')[k])));
+  pick.value = currentTheme;
+}
+function chooseTheme(value) {
+  if (!THEMES.includes(value)) throw new Error(`unknown theme: ${value}`);
+  currentTheme = value;
+  try { localStorage.setItem('148ai_theme', currentTheme); } catch { /* see above */ }
+  applyTheme();
 }
 
 /* ---------- language ---------- */
@@ -1104,7 +1201,7 @@ function applyLang() {
     pick.value = S.lang;
   }
   $('chatInput').placeholder = t('chatPlaceholder'); updateChatCount();
-  applyTextSize();
+  applyTextSize(); applyTheme();
   $('publishNote').textContent = t('publishNotConfigured');
   document.title = t('docTitle');
   renderBanner(); renderDiscovery(); renderPlan(); renderTrack(); renderVersions(); renderEvidence(); renderPreview(); renderMod();
@@ -1185,7 +1282,7 @@ function wireProfile() {
 
 /* ---------- auth ---------- */
 function signOutLocal() {
-  S.signedIn = false; S.me = null;
+  S.signedIn = false; S.me = null; S.projectId = ''; writeProjectLink('');
   $('profilePrompt').hidden = true;
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
   S.lastShownProject = null;
@@ -1250,6 +1347,19 @@ function renderBanner() {
   b.hidden = !show;
   if (show) b.innerHTML = t('backendMissing'); // static copy from T, no user data
 }
+/* The owner's alert (omni_prod/credit_alert.py, 2026-12-01): a provider that is out of credit, or about to be. The server answers
+   a 403 to every other account, so only the owner's account asks (is_founder, as for the technical blocks). The text is the
+   server's, set as text. */
+async function loadOwnerAlerts() {
+  const box = $('ownerAlertBanner');
+  if (!ownerView()) { box.hidden = true; return; }
+  try {
+    const d = await api('/api/v28/owner/alerts');
+    const lines = (d.alerts || []).map(a => (a.message && (a.message[S.lang] || a.message.en)) || '').filter(Boolean);
+    box.replaceChildren(...lines.map(line => h('div', {}, line)));
+    box.hidden = lines.length === 0;
+  } catch { box.hidden = true; }      // an alert that cannot be read is not a page that cannot be used
+}
 async function loadStatus() {
   try { const s = await api('/api/v28/m5/status'); S.durable = !(s.blockers || []).includes('durable_postgres_s3_backend_required'); }
   catch { S.durable = false; }
@@ -1258,16 +1368,30 @@ async function enterWorkspace() {
   S.me = await api('/api/v28/me');
   S.signedIn = true;
   await loadStatus();
+  loadOwnerAlerts();
   showView();
   renderProfile();
-  await loadProjects();
+  await loadProjects({ entering: true });
 }
 
 /* ---------- projects ---------- */
-async function loadProjects() {
+/* The owner, 2026-11-29: signing in lands on the welcome ("ברוך הבא, <name>", "מה תרצה לבנות היום?"), not on the last
+   project's chat. Only an explicit link opens a project on entry: the address `#project=<id>` that selectProject writes
+   while a project is open, so a reload (a build running, directive 2026-10-09 section 12) returns to it, and a link
+   the customer keeps. A new tab, a new sign-in or a sign-out starts without it. The "last project" is no longer
+   remembered anywhere: the projects stay in the sidebar, and a build still running is offered on the welcome. */
+function linkedProject() {
+  const m = /^#project=([\w.-]{1,128})$/.exec(location.hash || '');
+  return m ? m[1] : '';
+}
+function writeProjectLink(id) {
+  try { history.replaceState(null, '', id ? `#project=${encodeURIComponent(id)}` : location.pathname + location.search); } catch { /* no history API: no deep link */ }
+}
+async function loadProjects({ entering = false } = {}) {
   const d = await api('/api/v28/projects');
   S.projects = (d.projects || []).filter(p => !p.archived_at && p.status !== 'ARCHIVED');
-  if (!S.projects.find(p => p.id === S.projectId)) S.projectId = S.projects[0] ? S.projects[0].id : '';
+  if (entering) S.projectId = linkedProject();
+  if (!S.projects.find(p => p.id === S.projectId)) S.projectId = entering ? '' : (S.projects[0] ? S.projects[0].id : '');
   renderProjects();
   await selectProject(S.projectId);
 }
@@ -1277,6 +1401,7 @@ function renderProjects() {
   // the owner, 2026-11-22: nobody is asked to name a project before saying what they want. The conversation box is
   // always there; the first message creates the project and names it (submitChat, titleFrom).
   $('projectMenuBtn').disabled = !S.projectId;
+  $('renameHint').hidden = Boolean(S.projectId);                // said, not just greyed out
   renderSidebarProjects();
   const cur = S.projects.find(p => p.id === S.projectId);
   const title = cur ? (cur.title || t('untitled')) : S.projects.length ? t('newProject') : '148AI';
@@ -1326,6 +1451,7 @@ async function loadProjectStates(projects) {
   await Promise.all([worker(), worker(), worker()]);
   if (!changed) return;
   renderSidebarProjects();
+  if (!S.projectId) renderChat();                           // the welcome offers a build that is still running
   if ($('workspaceDialog').open && $('workspaceProjectList')) renderProjectCatalogue();
 }
 function rememberBuildState(status) {
@@ -1351,7 +1477,7 @@ function showProjectRows(list, projects) {
         if (p.id !== S.projectId) selectProject(p.id);
       } },
       h('span', { class: 'ttl', dir: 'auto' }, title),
-      h('span', { class: 'sbStatus' }, t('workspaceStates')[status])));
+      h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status])));
   }));
   if (!projects.length) list.append(h('li', { class: 'hint' }, t('noMatches')));
   if (focusedId) Array.from(list.querySelectorAll('button')).find(button => button.dataset.project === focusedId)?.focus();
@@ -1436,10 +1562,10 @@ async function selectProject(id) {
     if (draft && !sending) projectDrafts.set(S.lastShownProject, draft);
     else projectDrafts.delete(S.lastShownProject);
   }
-  S.projectId = id || ''; localStorage.setItem('148ai_project', S.projectId);
+  S.projectId = id || ''; writeProjectLink(S.projectId);
   S.buildCard = null; S.buildCardKey = '';
   S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
-  S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
+  S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
   if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
   S.lastShownProject = S.projectId;
   $('planPanel').hidden = true; $('progressPanel').hidden = true;
@@ -2093,7 +2219,9 @@ function renderTrack() {
   if (status === 'failed' && !S.preview) renderPreview();
   renderControls(); renderLog();
   const msg = $('buildMsg'); msg.className = 'msg';
-  if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr)); }
+  if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr));
+    for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
+    const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
   else if (status === 'cancelled') { msg.textContent = t('buildCancelled'); }
   else if (status === 'failed') {
     // Plain words (owner 2026-11-21): what happened, what happened to the money, and the one action -- as a button.
@@ -2566,6 +2694,27 @@ function contentUsageRows(ev) {
 // The questions for the business owner's lawyer (warehouse 127): stored in the build evidence (site_route.legal.owner_questions),
 // shown here to the account that owns the project, collapsed, with the domain file's own disclaimer. They are never on the
 // published site. Nothing in them was checked against any law.
+// A picture the customer asked for that was left out of the page (the owner, 2026-11-30: a secondary picture that does
+// not match never stops the build; the customer is told which one, in their own words). Read from the image check's own rows.
+function leftOutImageLines(ev) {
+  const rows = ev && ev.capabilities && Array.isArray(ev.capabilities.image_match) ? ev.capabilities.image_match : [];
+  return rows.filter(r => r && r.left_out === true && r.subject)
+    .map(r => r.picture === 'logo' ? `${t('logoLeftOutPre')}"${r.subject}"${t('logoLeftOutPost')}`
+      : `${t('imageLeftOutPre')}"${r.subject}"${t('imageLeftOutPost')}`);
+}
+// Where the app-style icon of the site comes from (the owner, 2026-11-30: a plain "אייקון" is the logo kit's icon). Said in
+// plain words in the ready message: from the logo the customer uploaded, or from the brand logo that is not ready yet.
+function iconFromLogoLine(ev) {
+  const row = ev && ev.capabilities && ev.capabilities.icon_from_logo;
+  if (!row || row.generated !== false) return '';
+  return row.status === 'from_uploaded_logo' ? t('iconFromUploadedLogo')
+    : row.status === 'awaiting_brand_logo_capability' ? t('iconFromBrandLogo') : '';
+}
+function leftOutImageRows(ev) {
+  const lines = leftOutImageLines(ev);
+  if (!lines.length) return [];
+  return [h('dt', {}, t('imagesLeftOut')), h('dd', { id: 'imagesLeftOut' }, ...lines.map(l => h('p', { dir: 'auto' }, l)))];
+}
 function legalQuestionsRows(ev) {
   const q = ev && ev.site_route && ev.site_route.legal && ev.site_route.legal.owner_questions;
   const groups = q && Array.isArray(q.groups) ? q.groups.filter(g => g && Array.isArray(g.items) && g.items.length) : [];
@@ -2591,6 +2740,7 @@ function renderEvidence() {
       row(t('repairs')(S.build.repair_rounds ?? '—'), ''),
       row('billing', ev.billing || '—'),
       ...contentUsageRows(ev),
+      ...leftOutImageRows(ev),
       ...legalQuestionsRows(ev),
       row(t('warnings'), warnings.join(', ') || t('none'))),
     h('pre', {}, JSON.stringify({ build_contract: ev.build_contract, infrastructure: ev.infrastructure, capabilities: ev.capabilities }, null, 2)));
@@ -3061,6 +3211,293 @@ function buildCard() {
   setTimeout(() => updateBuildCardDom(st), 0);          // the width is read once the frame has its place
   return card;
 }
+/* The owner, 2026-11-29 (greeting by name; the words changed on 2026-11-30, see welcomeBubble). The name is the account's own display name (S.me.display_name, first word
+   only); an account without one is greeted without a name -- none is guessed from the e-mail address. */
+function firstName() {
+  const full = typeof S.me?.display_name === 'string' ? S.me.display_name.trim() : '';
+  return full ? full.split(/\s+/)[0] : '';
+}
+/* The owner, 2026-11-30: the welcome is the chat's own first message, in an assistant bubble: "שלום שי! מה בונים היום?",
+   one sentence on what can be built, and the suggestions as chips. What can be built is NOT written here: it is what the
+   server says this account may have (GET /api/v28/me: output_types = output_profile.executable_for, page_types = the
+   website profile's), so a game is offered only to an account the games rollout admits, and a type the registry does not
+   support is never offered. An account the server says nothing about is offered nothing (no guess). */
+function welcomeChips() {
+  if (!S.me || !Array.isArray(S.me.output_types)) return [];
+  const outputs = new Set(S.me.output_types);
+  const pages = new Set(Array.isArray(S.me.page_types) ? S.me.page_types : []);
+  const open = {
+    business: () => outputs.has('website') && pages.has('business'),
+    landing: () => outputs.has('website') && pages.has('landing'),
+    game: () => outputs.has('game'),
+    app: () => outputs.has('web_app'),
+  };
+  return t('welcomeChips').filter(c => open[c.id] && open[c.id]());
+}
+function listOf(items) {
+  try { return new Intl.ListFormat(locale(), { style: 'long', type: 'conjunction' }).format(items); }
+  catch { return items.join(', '); }
+}
+function welcomeBubble(chips) {
+  if (S.projectId || !S.me) return null;                     // the greeting belongs to the new conversation, not to a project
+  const kids = [h('span', { class: 'sr' }, `${t('assistant')}: `),
+    h('p', { class: 'welcomeHi', dir: 'auto' }, t('welcomeHello')(firstName()))];
+  if (chips.length) kids.push(h('p', { class: 'welcomeCan', dir: 'auto' }, t('welcomeCan')(listOf(chips.map(c => c.label)))));
+  return h('div', { class: 'bubble assistant welcomeBubble', dir: 'auto' }, kids);
+}
+// Landing on the welcome no longer opens the last project, so a build still running is offered here, as a link.
+function welcomeRunningBuild() {
+  if (S.projectId) return null;
+  const running = S.projects.filter(p => projectStatus(p) === 'building')
+    .sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))[0];
+  if (!running) return null;
+  return h('p', { class: 'welcomeBuild', role: 'status' }, h('span', {}, `${t('welcomeBuildRunning')} · `),
+    h('button', { type: 'button', class: 'linkBtn', 'data-project': running.id, onclick: () => selectProject(running.id) }, t('welcomeBuildOpen')(running.title || t('untitled'))));
+}
+/* The owner, 2026-11-30 (phone): in a Hebrew bubble the "1." "2." "3." of a list did not start at the right edge, wrapped
+   items ran into each other and brackets and dashes jumped. One bidi paragraph for the whole message cannot be right for
+   every line, so each line is its own block with dir="auto" (the direction of the line's own first letter), and a numbered
+   item is a two-column block: the number at the start of the line (the right edge in Hebrew and Arabic), the text beside
+   it, so a wrapped line stays under its own text. Blank lines stay as a gap. The text goes in as text, never as markup. */
+const NUMBERED_ITEM = /^\s*(\d{1,3}[.)])\s+(.*)$/;
+/* Runs that read left to right inside a right-to-left line (the owner, 2026-11-30, phone: "03-" ended one line and
+   "5551234" began the next). A phone number, a time range ("12:00-23:00") and a price ("16 ₪", "$5") are each wrapped in
+   <bdi dir="ltr"> that does not break, so the run keeps its order and stays on one line. */
+// Each number is bounded ({0,15}): an unbounded run of digits made the pattern quadratic (a 20000-digit message took a second).
+const LTR_RUN = /(?:\+\d{1,3}[-\s])?0?\d{1,2}[-\s]?\d{3}[-\s]?\d{4}(?!\w)|\d{1,2}:\d{2}(?:\s?[-–]\s?\d{1,2}:\d{2})?|\d[\d,.]{0,15}(?:\s?[-–]\s?\d[\d,.]{0,15})?\s?(?:₪|ש"ח|\$|€)|(?:₪|\$|€)\s?\d[\d,.]{0,15}(?:\s?[-–]\s?\d[\d,.]{0,15})?/g;
+function withLtrRuns(line) {
+  const out = []; let at = 0;
+  for (const m of line.matchAll(LTR_RUN)) {
+    if (/[\w.]/.test(line[m.index - 1] || '')) continue;      // the middle of a longer word or number is not a run (no lookbehind: old iPhones refuse the whole script)
+    if (m.index > at) out.push(line.slice(at, m.index));
+    out.push(h('bdi', { dir: 'ltr', class: 'ltrRun' }, m[0]));
+    at = m.index + m[0].length;
+  }
+  if (at < line.length) out.push(line.slice(at));
+  return out;
+}
+function messageBody(text) {
+  const lines = String(text ?? '').split(/\r?\n/);
+  return h('div', { class: 'msgBody' }, lines.map(line => {
+    if (!line.trim()) return h('div', { class: 'msgGap', 'aria-hidden': 'true' });
+    const item = NUMBERED_ITEM.exec(line);
+    if (item) return h('p', { class: 'msgLine msgItem', dir: 'auto' }, h('span', { class: 'msgNum' }, item[1]), h('span', { class: 'msgTxt' }, withLtrRuns(item[2])));
+    return h('p', { class: 'msgLine', dir: 'auto' }, withLtrRuns(line));
+  }));
+}
+/* ---------- photos and logo, chosen in the chat (the owner, 2026-11-30) ----------
+   Two cards under the conversation, each a native form: a fieldset of radio inputs (arrow keys, space, focus ring and the
+   screen reader's "n of 9" come from the browser), a button that is disabled until something is chosen, and a button that
+   skips. Nothing is chosen for the customer and nothing is paid by looking: the search and the three sketches start on
+   their own button. The server's words and numbers are shown as the server sent them (omni_prod/photo_picker.py,
+   omni_prod/logo_picker.py); this code only draws them and sends the customer's taps. */
+const pickState = (kind, key = '') => {
+  S.pick = S.pick || {};
+  const id = `${kind}:${key}`;
+  return (S.pick[id] = S.pick[id] || { selected: null, msg: '', busy: false, draft: '' });
+};
+// A tap changes the brief: a new revision. The new view replaces the old, the plan is asked again, nothing else moves.
+function adoptDiscovery(view) {
+  S.disc = view; S.plan = null;
+  renderChat(); renderDiscovery(); renderTabs();
+  if (S.disc.complete && !S.updatingAnswers) requestBriefPlan(false);
+}
+async function pickCall(st, path, body, { then, busy } = {}) {
+  if (st.busy) return;
+  const project = S.projectId;
+  st.busy = busy || true; st.msg = ''; renderChat();
+  try {
+    const out = await api(path, { method: 'POST', body: { revision: S.disc.brief.revision, request_key: newKey(), ...body } });
+    if (!stillOn(project)) return;
+    st.busy = false;
+    await then(out);
+  } catch (e) {
+    if (!stillOn(project)) return;
+    st.busy = false; st.msg = explain(e); renderChat();
+    if (e instanceof ApiError && e.status === 409) restoreConversation();     // another tab moved the brief: read it again
+  }
+}
+// In the grid the two links are not tab stops (tabindex -1; a mouse or a finger still follows them): nine photos would put
+// eighteen of them between the radio group and the button that uses the chosen one. Once chosen, the credit is in the tab order.
+const creditLine = (c, inGrid = false) => h('span', { class: 'photoCredit', lang: 'en', dir: 'ltr' }, 'Photo by ',
+  h('a', { href: c.photographer_url, target: '_blank', rel: 'noopener noreferrer', tabindex: inGrid ? '-1' : null }, c.photographer), ' on ',
+  h('a', { href: 'https://unsplash.com/?utm_source=148ai&utm_medium=referral', target: '_blank', rel: 'noopener noreferrer', tabindex: inGrid ? '-1' : null }, 'Unsplash'));
+
+/* -- photos -- */
+async function photoSearch(place) {
+  const st = pickState('photo', place);
+  if (st.busy) return;
+  const project = S.projectId;
+  st.busy = 'search'; st.msg = ''; st.fk = `photo-${place}-search`; renderChat();
+  try {
+    const out = await api(`/api/v28/projects/${pid()}/photos/search`, { method: 'POST', body: { place, ...(st.draft.trim() ? { query: st.draft.trim() } : {}) } });
+    if (!stillOn(project)) return;
+    st.busy = false; st.candidates = out.candidates || []; st.selected = null;
+    st.msg = st.candidates.length ? '' : t('pkNone');
+    st.fk = st.candidates.length ? `photo-${place}-0` : `photo-${place}-search`;
+  } catch (e) {
+    if (!stillOn(project)) return;
+    st.busy = false; st.msg = explain(e); st.fk = `photo-${place}-search`;
+  }
+  renderChat();
+}
+function photoDone(place) {
+  const st = pickState('photo', place);
+  return out => { st.candidates = null; st.selected = null; st.open = false; st.fk = `photo-${place}-change`; adoptDiscovery(out); };
+}
+function photoSlot(slot, configured) {
+  const place = slot.place, st = pickState('photo', place);
+  const title = h('h4', { id: `photoSlot-${place}` }, slot.label);
+  if (slot.state !== 'pending' && !st.open) {
+    const line = slot.state === 'chosen'
+      ? [h('img', { class: 'photoDone', src: slot.photo.src.replace(/w=\d+/, 'w=240'), alt: slot.photo.alt, width: 96, height: 72 }),
+         h('div', {}, h('p', { class: 'hint' }, t('pkPhotoChosen')), creditLine(slot.photo))]
+      : [h('p', { class: 'hint' }, t('pkPhotoGenerate'))];
+    return h('div', { class: 'pickSlot', role: 'group', 'aria-labelledby': `photoSlot-${place}` }, title,
+      h('div', { class: 'pickDone' }, line),
+      configured ? h('button', { type: 'button', class: 'secondary', 'data-fk': `photo-${place}-change`,
+        onclick: () => { st.open = true; st.fk = `photo-${place}-search`; renderChat(); } }, t('pkPhotoChange')) : null);
+  }
+  if (!configured) return null;
+  const busy = st.busy === 'search';
+  const cands = st.candidates || [];
+  const search = h('div', { class: 'pickSearch' },
+    h('label', { for: `photoQ-${place}` }, h('span', {}, t('pkSearchLabel'))),
+    h('div', { class: 'row' },
+      h('input', { id: `photoQ-${place}`, type: 'text', maxlength: 100, value: st.draft, 'data-fk': `photo-${place}-search`, dir: 'auto',
+        oninput: e => { st.draft = e.target.value; },
+        onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); photoSearch(place); } } }),
+      h('button', { type: 'button', class: 'secondary', disabled: busy || st.busy ? true : null, onclick: () => photoSearch(place) },
+        cands.length ? t('pkSearchAgain') : t('pkSearchBtn'))));
+  const grid = cands.length ? h('fieldset', { class: 'pickGrid photoGrid', disabled: st.busy ? true : null },
+    h('legend', {}, t('pkPhotoLegend')),
+    cands.map((c, i) => h('figure', { class: 'pickOpt photoOpt' },
+      h('label', {}, h('input', { type: 'radio', name: `photo_${place}`, value: c.id, checked: st.selected === c.id ? true : null,
+        'data-fk': `photo-${place}-${i}`,
+        onchange: () => { st.selected = c.id; const b = document.getElementById(`photoUse-${place}`); if (b) b.disabled = false; } }),
+        h('img', { src: c.thumb, alt: c.alt || `${c.photographer}`, loading: 'lazy', decoding: 'async', width: 200, height: 150 })),
+      h('figcaption', {}, creditLine(c, true))))) : null;
+  const actions = h('div', { class: 'row pickActions' },
+    cands.length ? h('button', { type: 'button', id: `photoUse-${place}`, disabled: st.selected && !st.busy ? null : true,
+      onclick: () => pickCall(st, `/api/v28/projects/${pid()}/photos/choice`, { place, photo_id: st.selected }, { then: photoDone(place), busy: 'choose' }) }, t('pkPhotoUse')) : null,
+    h('button', { type: 'button', class: 'ghost', disabled: st.busy ? true : null,
+      onclick: () => pickCall(st, `/api/v28/projects/${pid()}/photos/choice`, { place, generate: true }, { then: photoDone(place), busy: 'choose' }) }, t('pkPhotoSkip')));
+  return h('div', { class: 'pickSlot', role: 'group', 'aria-labelledby': `photoSlot-${place}` }, title, search, grid, actions,
+    h('p', { class: `msg${st.busy ? ' ok' : ''}`, role: 'status' }, st.busy === 'search' ? t('pkSearching') : st.msg));
+}
+function photoCard() {
+  const ph = S.disc && S.disc.photos;
+  if (!ph || !ph.slots || !ph.slots.length) return null;
+  const slots = ph.slots.map(s => photoSlot(s, ph.configured)).filter(Boolean);
+  if (!slots.length) return null;
+  return h('section', { class: 'bubble assistant pickCard', 'aria-labelledby': 'photoCardTitle' },
+    h('span', { class: 'sr' }, `${t('assistant')}: `), h('h3', { id: 'photoCardTitle' }, t('pkPhotosTitle')),
+    h('p', { class: 'hint' }, t('pkPhotosIntro')), slots);
+}
+
+/* -- logo -- */
+const svgSrc = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+async function logoLoad() {
+  const st = pickState('logo');
+  if (st.loading || st.grid) return;
+  const project = S.projectId;
+  st.loading = true;
+  try {
+    const out = await api(`/api/v28/projects/${pid()}/logo`);
+    if (!stillOn(project)) return;
+    st.grid = out; st.svg = out.logo_svg || st.svg;
+  } catch (e) {
+    if (!stillOn(project)) return;
+    st.msg = explain(e);
+  }
+  st.loading = false;
+  renderChat();
+}
+function logoDirection(d) { return t(`pkDir_${d}`); }
+function logoCard() {
+  const lg = S.disc && S.disc.logo;
+  if (!lg || !['available', 'offered', 'chosen', 'declined'].includes(lg.state)) return null;
+  if (lg.state === 'available' && !lg.configured) return null;        // not offered where it cannot be made: no empty promise
+  const st = pickState('logo');
+  const path = tail => `/api/v28/projects/${pid()}/logo/${tail}`;
+  const kids = [h('span', { class: 'sr' }, `${t('assistant')}: `), h('h3', { id: 'logoCardTitle' }, t('pkLogoTitle'))];
+  const status = h('p', { class: `msg${st.busy ? ' ok' : ''}`, role: 'status' },
+    st.busy === 'offer' ? t('pkLogoMaking') : st.busy === 'revise' ? t('pkLogoMakingOne') : st.busy === 'choose' ? t('pkLogoFinishing') : st.msg);
+  const decline = label => h('button', { type: 'button', class: 'ghost', 'data-fk': 'logo-decline', disabled: st.busy ? true : null,
+    onclick: () => pickCall(st, path('choice'), { decline: true }, { busy: 'choose', then: out => { st.grid = null; st.svg = null; st.fk = 'logo-reopen'; adoptDiscovery(out.view); } }) }, label);
+  if (lg.state === 'available') {
+    kids.push(h('p', { class: 'hint' }, t('pkLogoIntro')),
+      h('div', { class: 'row pickActions' },
+        h('button', { type: 'button', 'data-fk': 'logo-offer', disabled: st.busy ? true : null,
+          onclick: () => pickCall(st, path('offer'), {}, { busy: 'offer', then: out => { st.grid = null; st.selected = null; st.fk = 'logo-grid'; adoptDiscovery(out.view); } }) }, t('pkLogoOffer')),
+        decline(t('pkLogoDecline'))), status);
+  } else if (lg.state === 'declined') {
+    kids.push(h('p', { class: 'hint' }, t('pkLogoDeclined')),
+      lg.configured ? h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-reopen', disabled: st.busy ? true : null,
+        onclick: () => pickCall(st, path('offer'), {}, { busy: 'offer', then: out => { st.grid = null; st.fk = 'logo-grid'; adoptDiscovery(out.view); } }) }, t('pkLogoReopen')) : null, status);
+  } else {
+    if (!st.grid && !st.loading) logoLoad();
+    const g = st.grid;
+    const chosen = lg.state === 'chosen' ? lg.chosen : null;
+    if (chosen && st.svg) {
+      kids.push(h('div', { class: 'pickDone logoDone' },
+        h('img', { class: 'logoChosen', src: svgSrc(st.svg), alt: `${t('pkLogoChosenAlt')}: ${lg.name || ''}` }),
+        h('div', {}, h('p', { class: 'hint' }, t('pkLogoChosen')),
+          chosen.reconfirm ? h('p', { class: 'msg', role: 'note' }, t('pkLogoReconfirm')) : null,
+          h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-another', disabled: st.busy ? true : null,
+            onclick: () => { st.again = !st.again; st.fk = 'logo-another'; renderChat(); } }, st.again ? t('pkLogoKeep') : t('pkLogoAnother')))));
+    }
+    if (!g) kids.push(h('p', { class: 'hint', role: 'status' }, t('pkLogoLoading')));
+    if (g && (lg.state === 'offered' || st.again)) {
+      const left = g.remaining ? g.remaining.revisions : 0;
+      kids.push(
+        h('fieldset', { class: 'pickGrid logoGrid', disabled: st.busy ? true : null },
+          h('legend', {}, t('pkLogoLegend')),
+          g.options.map((o, i) => h('div', { class: 'pickOpt logoOpt' },
+            h('label', {}, h('input', { type: 'radio', name: 'logo_pick', value: o.id, checked: st.selected === o.id ? true : null,
+              'data-fk': `logo-opt-${i}`,
+              onchange: () => { st.selected = o.id; for (const id of ['logoUse', 'logoChange']) { const b = document.getElementById(id); if (b) b.disabled = false; } } }),
+              h('img', { src: svgSrc(o.svg), alt: t('pkOptionAlt')(logoDirection(o.direction), o.font, i + 1, g.options.length) }),
+              h('span', { class: 'pickLabel' }, logoDirection(o.direction)))))),
+        h('div', { class: 'row pickActions' },
+          h('button', { type: 'button', id: 'logoUse', disabled: st.selected && !st.busy ? null : true,
+            onclick: () => pickCall(st, path('choice'), { option: st.selected }, { busy: 'choose', then: out => { st.svg = out.logo_svg; st.again = false; st.grid = null; st.fk = 'logo-another'; adoptDiscovery(out.view); } }) }, t('pkLogoUse')),
+          decline(t('pkLogoDecline'))),
+        lg.state === 'offered' ? h('div', { class: 'pickSearch' },
+          h('label', { for: 'logoChangeText' }, h('span', {}, t('pkLogoChangeLabel'))),
+          h('div', { class: 'row' },
+            h('input', { id: 'logoChangeText', type: 'text', maxlength: 120, value: st.draft, dir: 'auto', 'data-fk': 'logo-change-text',
+              disabled: left < 1 ? true : null, oninput: e => { st.draft = e.target.value; } }),
+            h('button', { type: 'button', class: 'secondary', id: 'logoChange', disabled: st.selected && left > 0 && !st.busy ? null : true,
+              onclick: () => { const change = st.draft.trim(); if (!change) { st.msg = t('pkLogoChangeEmpty'); st.fk = 'logo-change-text'; renderChat(); return; }
+                pickCall(st, path('revise'), { option: st.selected, change }, { busy: 'revise', then: out => { st.grid = null; st.selected = null; st.draft = ''; st.fk = 'logo-grid'; adoptDiscovery(out.view); } }); } }, t('pkLogoChangeBtn'))),
+          h('p', { class: 'hint' }, left < 1 ? t('pkLogoNoMore') : t('pkLogoLeft')(left))) : null);
+    }
+    kids.push(status);
+  }
+  return h('section', { class: 'bubble assistant pickCard logoCard', 'aria-labelledby': 'logoCardTitle' }, kids);
+}
+// The card is rebuilt with the conversation; where the customer was (an element carrying data-fk) is found again.
+function pickFocusKey() {
+  const a = document.activeElement;
+  const el = a && a.closest ? a.closest('.pickCard') && a : null;
+  return el && el.dataset ? el.dataset.fk || null : null;
+}
+function pickRestoreFocus(box, key) {
+  const want = (S.pick && Object.values(S.pick).map(s => s && s.fk).find(Boolean)) || key;
+  if (S.pick) for (const s of Object.values(S.pick)) if (s && s.fk) s.fk = null;
+  if (!want) return;
+  const el = box.querySelector(`[data-fk="${want}"]`) || (want.endsWith('-grid') ? box.querySelector('.pickGrid input, .pickGrid') : null);
+  if (el && el.focus) el.focus({ preventScroll: false });
+}
+// A failure message belongs to the build its action names; once the project's current build is a different one that is
+// ready, the failure is history: no retry or edit button, one line saying so. The stored message is never changed.
+function failureSuperseded(m, build) {
+  const kinds = ['retry_build', 'edit_requirements'];
+  if (!m || m.role !== 'assistant' || m.intent !== 'build_failed') return false;
+  const own = (m.actions || []).find(a => kinds.includes(a.type) && a.build_id);
+  return Boolean(own && build && build.id && String(build.status).toLowerCase() === 'ready' && build.id !== own.build_id);
+}
 function renderChat() {
   const box = $('thread'); if (!box) return;
   syncProfilePrompt();
@@ -3071,13 +3508,19 @@ function renderChat() {
       olderBusy ? t('loadingEarlier') : t('loadEarlier')));
   if(S.chat && S.chat.interpreter) kids.push(h('p',{class:'chatMode hint'},
     S.chat.interpreter==='model-via-worker'?t('aiMode'):t('guidedMode')));
-  if (!msgs.length) kids.push(h('div', { class: 'welcomeChat' }, h('h2', {}, t('chatHelloTitle')), h('p', {}, t('chatHello')),
-    S.chat && S.chat.unavailable ? h('p', { class: 'msg' }, S.chat.unavailable) : null,
-    S.chat && S.chat.retry ? h('button', { type: 'button', class: 'secondary', onclick: restoreConversation }, t('tryAgain')) : null,
-    h('div', { class:'workspaceExamples' }, t('workspaceExamples').map(([label, prompt]) =>
-      h('button', { type:'button', class:'secondary', onclick:() => {
-        $('chatInput').value = prompt; autoGrow(); $('chatInput').focus();
-      } }, label)))));
+  const welcome = !msgs.length;
+  $('chatForm').classList.toggle('composerHero', welcome);   // the empty conversation: the input is the main thing on the screen
+  if (welcome) {
+    const chips = welcomeChips();
+    kids.push(h('div', { class: 'welcomeChat' }, welcomeBubble(chips),
+      welcomeRunningBuild(),
+      S.chat && S.chat.unavailable ? h('p', { class: 'msg' }, S.chat.unavailable) : null,
+      S.chat && S.chat.retry ? h('button', { type: 'button', class: 'secondary', onclick: restoreConversation }, t('tryAgain')) : null,
+      chips.length ? h('div', { class: 'welcomeChips', role: 'group', 'aria-label': t('welcomeChipsLabel') }, chips.map(c =>
+        h('button', { type: 'button', class: 'secondary chip', 'data-chip': c.id, onclick: () => {
+          $('chatInput').value = c.prompt; autoGrow(); $('chatInput').focus();
+        } }, c.label))) : null));
+  }
   else if (S.chat && S.chat.unavailable) kids.push(h('p', { class: 'msg' }, S.chat.unavailable));
   const lastAssistant = msgs.map(m => m.role).lastIndexOf('assistant');
   // the actions a message carries; the last assistant message also carries the turn's own, as its buttons do
@@ -3086,12 +3529,14 @@ function renderChat() {
   const currentSketch = sketchFps[sketchFps.length - 1];
   msgs.forEach((m, i) => {
     // review F3 (2026-11-22): the speaker, said to screen readers; an aria-label on a plain div is not read
-    const bubble = h('div', { class: `bubble ${m.role}`, dir: 'auto' }, h('span', { class: 'sr' }, `${m.role === 'customer' ? t('you') : t('assistant')}: `), m.content);
+    const bubble = h('div', { class: `bubble ${m.role}`, dir: 'auto' }, h('span', { class: 'sr' }, `${m.role === 'customer' ? t('you') : t('assistant')}: `), messageBody(m.content));
     // the owner's example (2026-11-23): gate 1's spec is shown as the card "זה מה שנבנה" in place of the paragraph;
     // the card carries every part of the message (omni_prod/conversation/spec_card.py), and the message stays the record
     const specAct = i === lastAssistant ? (m.actions && m.actions.length ? m.actions : ((S.chat.turn && S.chat.turn.actions) || []))
       .find(a => a.type === 'approve_spec' && a.card) : null;
     if (specAct) { bubble.lastChild.replaceWith(specCard(specAct.card)); bubble.classList.add('withCard'); }
+    const superseded = failureSuperseded(m, S.build);
+    if (superseded) bubble.append(h('p', { class: 'hint superseded' }, t('buildSuperseded')));
     if (m.role === 'assistant' && m.ai_status === 'fallback')
       bubble.append(h('p', { class: 'hint aiFallback' }, t('aiFallback')));
     if (m.attachments && m.attachments.length) bubble.append(h('div', { class: 'thumbs' }, m.attachments.map(a =>
@@ -3106,11 +3551,17 @@ function renderChat() {
       // pending questions as a fallback (Venice asks in words; the server sends none while she leads).
       const qs = (S.chat.turn && S.chat.turn.questions) || [];
       if (qs.length) bubble.append(quickReplies(qs, m.content));
+      if (!superseded) {                                  // a failure a newer build superseded offers no retry
       const acts = actionButtons(m.actions && m.actions.length ? m.actions : ((S.chat.turn && S.chat.turn.actions) || []));
       if (acts) bubble.append(acts);
+      }
     }
     kids.push(bubble);
   });
+  if (S.projectId && S.disc && !(S.build && !isTerminal(S.build.status))) {   // 2026-11-30: the photo and the logo are chosen here
+    const cards = [photoCard(), logoCard()].filter(Boolean);
+    kids.push(...cards);
+  }
   const shownBuild = buildCard();                         // warehouse 124: the real build, in the conversation
   if (shownBuild) kids.push(shownBuild);
   // Build/change state lines come from the server records (no invented progress).
@@ -3126,7 +3577,9 @@ function renderChat() {
     S.mod.status === 'READY_FOR_REVIEW' ? t('modReview') : S.mod.status === 'ACCEPTED' ? t('modAccepted') : t('modQueued')));
   const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const heightBefore = box.scrollHeight, topBefore = box.scrollTop;
+  const pickKey = pickFocusKey();
   box.replaceChildren(...kids);
+  pickRestoreFocus(box, pickKey);
   if (S.keepScroll && !olderBusy) { S.keepScroll = false; box.scrollTop = topBefore + (box.scrollHeight - heightBefore); }   // older messages open above; the reader stays where they were
   else if (atEnd || msgs.length < 3 || S.forceScroll) { box.scrollTop = box.scrollHeight; S.forceScroll = false; }
 }
@@ -3405,6 +3858,8 @@ function wireWorkspace() {
   syncSidebar();
   $('sbScrim').addEventListener('click', closeSidebarMobile);
   $('langBtn2').addEventListener('change', e => { $('langBtn').value = e.target.value; $('langBtn').dispatchEvent(new Event('change')); });
+  // the skip link moves focus to the content; its default (href="#main") would replace #project=<id> and a reload would lose the project
+  document.querySelector('a.skip')?.addEventListener('click', e => { e.preventDefault(); const m = $('main'); m.setAttribute('tabindex', '-1'); m.focus(); });
   $('logoutBtn2').addEventListener('click', logout);
   $('togglePreviewBtn').addEventListener('click', () => {
     if (matchMedia('(max-width:900px)').matches) ws.classList.toggle('stage-mobile');
@@ -3457,6 +3912,9 @@ function wire() {
   $('projectSelect').addEventListener('change', e => selectProject(e.target.value));
   $('projectMenuBtn').addEventListener('click', openProjectDialog);
   for (const b of [$('textSizeBtn'), $('textSizeBtn2')]) b.addEventListener('click', nextTextSize);
+  $('themePick').addEventListener('change', e => chooseTheme(e.target.value));
+  // opening the settings pushes the menu down and brings them into view (the menu scrolls; the project list keeps its height)
+  $('sbSettings').addEventListener('toggle', () => { if ($('sbSettings').open) $('sbSettings').scrollIntoView({ block: 'end' }); });
   wireWorkspace();
   wireProfile();
   $('renameBtn').addEventListener('click', () => dialogAction(async () => {
@@ -3465,7 +3923,8 @@ function wire() {
   }, 'renamed'));
   $('archiveBtn').addEventListener('click', () => dialogAction(async () => {
     await api(`/api/v28/projects/${pid()}/archive`, { method: 'POST' });
-    await loadProjects();
+    S.projectId = ''; writeProjectLink('');                 // an archived project hands over to the welcome, not to another project
+    await loadProjects({ entering: true });          // the link is cleared, so this enters on the welcome
   }, 'archived'));
   $('newProjectBtn').addEventListener('click', () => dialogAction(async () => {
     await createProject($('newProjectInput').value.trim());
@@ -3494,6 +3953,7 @@ function wire() {
 async function boot() {
   wire(); applyLang();
   localStorage.removeItem('148ai_token'); // tokens from older versions are never kept in page storage
+  try { localStorage.removeItem('148ai_project'); } catch { /* the last project is no longer remembered (2026-11-29) */ }
   try { await enterWorkspace(); return; } catch { /* no valid session cookie */ }
   showView();
 }

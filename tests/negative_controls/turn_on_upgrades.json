@@ -1,0 +1,458 @@
+{
+ "pr": "turn-on-upgrades",
+ "sha256": [
+  "tests/test_site_pages_route.py",
+  "tests/test_turn_on_upgrades.py",
+  "tests/test_logo_spend_log.py",
+  "tests/test_credit_alert.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a simple request gets the page plan of its palette again: the request gate is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    if kind != LANDING and asks_for_pages(text) is None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_simple_request_keeps_one_page_with_the_flag_on",
+    "test_the_site_built_for_a_simple_request_is_one_page"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the customer's catalogue or several-pages words are not read: such a request gets one page",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    return next((w for w in DATA['multi_page_words'] if w.lower() in t), None)",
+     "new": "    return None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_a_catalogue_or_several_pages_get_pages",
+    "test_a_copy_repair_rewrites_every_page_that_shows_the_copy_and_keeps_the_sites_pages",
+    "test_a_fact_on_no_page_of_the_site_raises",
+    "test_a_page_the_plan_does_not_have_is_still_another_document",
+    "test_a_site_that_is_not_its_plan_stops_the_build_before_the_sandbox",
+    "test_every_gate_of_the_pre_pass_judged_every_page",
+    "test_every_round_a_missing_page_or_link_fails_by_name",
+    "test_one_model_call_and_every_page_of_the_plan",
+    "test_separate_pages_as_such_stay_on_the_route_only_with_the_flag_on",
+    "test_the_fixed_server_serves_exactly_the_sites_pages",
+    "test_the_legal_page_reads_what_the_site_collects_from_every_page",
+    "test_the_manifest_asserts_each_fact_on_the_first_page_that_shows_it",
+    "test_the_parts_ledger_claims_every_page_of_the_site_and_says_a_missing_or_unlisted_one",
+    "test_the_sites_own_tests_fail_when_a_page_is_not_served",
+    "test_the_sites_own_tests_pass_against_its_running_server"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the customer's own words for one page no longer beat a catalogue word",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    kind, why = kind_for(palette, text, outline=outline)\n    if kind != LANDING",
+     "new": "    kind, why = kind_for(palette, None, outline=outline)\n    if kind != LANDING"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pages_route.py"
+   ],
+   "expect_failed": [
+    "test_asking_for_one_page_beats_a_catalogue_word",
+    "test_on_and_off_render_the_same_home_page_for_a_site_of_one_page"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the logo ledger is None again: the card is never configured and the routes refuse",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return LogLedger()\n",
+     "new": "    return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_spend_log.py",
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_conversation_view_carries_the_logo_card_and_it_is_configured_only_with_the_image_token",
+    "test_the_route_ledger_is_wired_now_and_is_the_log"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a paid sketch leaves no log line",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/spend_log.py",
+     "old": "        LOG.info('logo_sketch_spend %s',",
+     "new": "        (lambda *a, **k: None)('logo_sketch_spend %s',"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_spend_log.py"
+   ],
+   "expect_failed": [
+    "test_three_sketches_are_three_log_lines_and_three_events_in_the_brief_with_no_table"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the spend never reaches the brief",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/spend_log.py",
+     "old": "        if not self.events or not isinstance(rec, dict):",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_spend_log.py"
+   ],
+   "expect_failed": [
+    "test_the_events_kept_in_a_brief_are_bounded",
+    "test_three_sketches_are_three_log_lines_and_three_events_in_the_brief_with_no_table"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a repeated event is counted twice",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/spend_log.py",
+     "old": "        if event_key in self._keys:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_spend_log.py"
+   ],
+   "expect_failed": [
+    "test_a_repeated_event_key_is_not_counted_twice"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the events kept in a brief are not bounded",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/spend_log.py",
+     "old": "[-KEEP:]",
+     "new": "[-KEEP * 100:]"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_spend_log.py"
+   ],
+   "expect_failed": [
+    "test_the_events_kept_in_a_brief_are_bounded"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a route that runs out of credit tells nobody",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                            self._credit_alert(name, exc, call_id)",
+     "new": "                            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_credit_alert.py"
+   ],
+   "expect_failed": [
+    "test_a_route_that_answers_credit_exhausted_tells_the_owner_once_and_the_circuit_keeps_the_next_call_away"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "any failure of a route is reported as running out of credit",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                        if hs == HS.CREDIT_EXHAUSTED:\n                            self._credit_alert",
+     "new": "                        if True:\n                            self._credit_alert"
+    }
+   ],
+   "targets": [
+    "tests/test_credit_alert.py"
+   ],
+   "expect_failed": [
+    "test_a_route_that_works_or_fails_for_another_reason_alerts_nobody"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the banner lists every route, not only those out of credit",
+   "mutations": [
+    {
+     "file": "omni_prod/credit_alert.py",
+     "old": "        if row.state != 'CREDIT_EXHAUSTED':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_credit_alert.py"
+   ],
+   "expect_failed": [
+    "test_the_banner_lists_the_routes_that_are_out_of_credit_and_only_those"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the early warning never fires",
+   "mutations": [
+    {
+     "file": "omni_prod/credit_alert.py",
+     "old": "    if left <= config.warn_usd:",
+     "new": "    if left < 0 and left <= config.warn_usd:"
+    }
+   ],
+   "targets": [
+    "tests/test_credit_alert.py"
+   ],
+   "expect_failed": [
+    "test_the_early_warning_fires_when_the_estimated_remainder_reaches_the_threshold"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a balance without its date reads as the beginning of time instead of raising",
+   "mutations": [
+    {
+     "file": "omni_prod/credit_alert.py",
+     "old": "    if not raw:\n        raise ValueError(f'{BALANCE_ENV} needs {AS_OF_ENV}: the day the balance was read')",
+     "new": "    if not raw:\n        raw = '1970-01-01'"
+    }
+   ],
+   "targets": [
+    "tests/test_credit_alert.py"
+   ],
+   "expect_failed": [
+    "test_a_balance_that_cannot_be_used_is_said_not_read_as_off"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a balance that cannot be used is read as off, silently",
+   "mutations": [
+    {
+     "file": "omni_prod/credit_alert.py",
+     "old": "    except ValueError as exc:\n        out.append({'kind': 'credit_config'",
+     "new": "    except ValueError as exc:\n        return out\n        out.append({'kind': 'credit_config'"
+    }
+   ],
+   "targets": [
+    "tests/test_credit_alert.py"
+   ],
+   "expect_failed": [
+    "test_a_balance_that_cannot_be_used_is_said_not_read_as_off"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a customer is shown the owner's alerts (no 403)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if not _founder(account.id):\n        raise HTTPException(403, 'These alerts are for the owner account only.')",
+     "new": "    if False:\n        raise HTTPException(403, 'These alerts are for the owner account only.')"
+    }
+   ],
+   "targets": [
+    "tests/test_credit_alert.py"
+   ],
+   "expect_failed": [
+    "test_only_the_owner_account_is_shown_the_alerts_and_a_customer_gets_403_before_anything_is_read"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the spend counts every provider, not Anthropic's",
+   "mutations": [
+    {
+     "file": "omni_prod/credit_alert.py",
+     "old": "            (ANTHROPIC_PREFIX + '%', as_of)).fetchone()",
+     "new": "            ('%', as_of)).fetchone()"
+    }
+   ],
+   "targets": [
+    "tests/test_credit_alert.py"
+   ],
+   "expect_failed": [
+    "test_the_spend_is_read_from_the_attempts_since_the_balance_date"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the page has no banner for the alert",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/index.html",
+     "old": "id=\"ownerAlertBanner\"",
+     "new": "id=\"ownerAlertBannerX\""
+    }
+   ],
+   "targets": [
+    "tests/test_credit_alert.py"
+   ],
+   "expect_failed": [
+    "test_the_page_has_the_banner_and_draws_the_servers_text_as_text"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the site-pages default is no longer written for the worker",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "OMNI_SITE_PAGES=on OMNI_REVIEW_FULL_PAGE=on",
+     "new": "OMNI_REVIEW_FULL_PAGE=on"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "test_every_upgrade_is_on_when_the_worker_secret_says_nothing"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a value the worker secret sets no longer wins over the default",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "  grep -q \"^${upgrade%%=*}=.\" .env || echo \"$upgrade\" >> .env",
+     "new": "  false || echo \"$upgrade\" >> .env"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "test_an_explicit_value_wins_so_each_one_can_be_turned_off_without_a_code_change"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the stage routing default is a value the code refuses",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "OMNI_STAGE_ROUTING=owner; do",
+     "new": "OMNI_STAGE_ROUTING=all; do"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "test_an_explicit_value_wins_so_each_one_can_be_turned_off_without_a_code_change",
+    "test_every_upgrade_is_on_when_the_worker_secret_says_nothing"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "Opus loses its stage_only mark in the shipped catalog: the owner's plan cannot reach it on the worker",
+   "mutations": [
+    {
+     "file": "infra/worker-host/model-catalog.json",
+     "old": "\"model\": \"claude-opus-5-5\",\n    \"stage_only\": true,\n",
+     "new": "\"model\": \"claude-opus-5-5\",\n"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "test_the_gateway_never_ranks_a_stage_model_and_no_task_goes_to_it_without_the_plan",
+    "test_with_the_anthropic_key_opus_and_fable_are_stage_endpoints_and_nothing_else_about_them_changed",
+    "test_with_the_plan_the_owner_gets_fable_for_the_architecture_and_opus_for_the_code_on_the_real_catalog"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a stage model joins the ranked models: the normal routing could pick it",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        self.ranked = filter_routable(self.ranked)\n",
+     "new": "        self.ranked = filter_routable(self.ranked) + tuple(self.stage_models.values())\n"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "test_the_gateway_never_ranks_a_stage_model_and_no_task_goes_to_it_without_the_plan"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a stage endpoint is built without the provider key",
+   "mutations": [
+    {
+     "file": "omni_prod/model_catalog.py",
+     "old": "        if stage_only and key and gov.routable and endpoint is None:",
+     "new": "        if stage_only and gov.routable and endpoint is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "test_without_the_anthropic_key_there_is_no_stage_endpoint_and_the_plan_refuses_to_bind"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "an entry the owner enabled keeps a second, stage-only endpoint",
+   "mutations": [
+    {
+     "file": "omni_prod/model_catalog.py",
+     "old": "gov.routable and endpoint is None:",
+     "new": "gov.routable:"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "test_a_stage_only_entry_must_be_a_real_boolean_and_an_enabled_one_routes_normally_with_no_second_endpoint"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the plan looks for its models in the ranked ones only",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        have = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}\n        missing =",
+     "new": "        have = {m.endpoint.name: m for m in self.ranked}\n        missing ="
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py"
+   ],
+   "expect_failed": [
+    "test_with_the_plan_the_owner_gets_fable_for_the_architecture_and_opus_for_the_code_on_the_real_catalog"
+   ]
+  }
+ ]
+}

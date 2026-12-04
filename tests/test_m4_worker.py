@@ -338,8 +338,11 @@ class ShotFixApplyWorkerTests(unittest.TestCase):
         self.assertEqual(self.run_apply(h), 'READY_FOR_REVIEW')
         ev = h.jobs.final['evidence_json']
         self.assertEqual((ev['billing'], ev['customer_charged_usd'], ev['customer_charged_credits']), ('measure_only', '0', 0))
-        self.assertEqual((ev['provider_cost_usd'], ev['cost_measured']), ('0.50', True))
-        self.assertEqual(ev['provider_cost_usd'], ev['provider_spend_usd'])
+        self.assertEqual(ev['provider_spend_usd'], '0.50')
+        # the cost we bore is in ONE place, the change's measurement block; the billing fields carry no second copy of it
+        self.assertEqual(ev['measurement']['action_type'], 'screenshot_fix')
+        for key in ('provider_cost_usd', 'cost_basis', 'cost_measured'):
+            self.assertNotIn(key, ev)
         h.subs.settle.assert_called_once_with(build_id='mod_1', actual_provider_cost_usd=Decimal('0.50'))
         h.subs.release.assert_not_called()
 

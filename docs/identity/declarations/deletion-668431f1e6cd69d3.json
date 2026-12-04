@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/agents.py",
+ "deleted_sha256": "04140a1adf7e9677f540ad92c2aa72d1f5e15d917a4e926d1cca4227931f3490",
+ "reason": "site structure (2026-12-01): the pre-pass, the generator, the repairer and the parity executor are rewritten in place to judge, write and re-render every page of a site and to run the structure gate; together with the open-resources and Library-for-all lines this branch is stacked on (their records for this file are replaced by this combined one)",
+ "pr": "branch claude/site-structure (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- why: every gate of the pre-pass judges every page, a copy repair re-renders every page, and a site that is not its plan fails by name"
+}

@@ -1,0 +1,165 @@
+{
+ "pr": "model-routing-measure",
+ "sha256": [
+  "tests/test_stage_routing.py"
+ ],
+ "controls": [
+  {
+   "id": "M1",
+   "what": "Any account, not only the owner's, gets the stage plan.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "return StagePlan(dict(MEASUREMENT_PLAN)) if owner_account(account_id) else None",
+     "new": "return StagePlan(dict(MEASUREMENT_PLAN)) if True else None"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheGate::test_only_the_owner_account_gets_the_plan_and_the_founder_list_does_not_widen_it",
+    "tests/test_stage_routing.py::TheGate::test_the_real_worker_binding_carries_the_plan_into_the_evidence_for_the_owner_only"
+   ],
+   "expect_failed": [
+    "test_only_the_owner_account_gets_the_plan_and_the_founder_list_does_not_widen_it",
+    "test_the_real_worker_binding_carries_the_plan_into_the_evidence_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "M2",
+   "what": "The local primary and the configured fallbacks serve a staged task when the planned models fail.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "for i, (r, k, _, o) in enumerate(x for x in routes if x[3] is not None)]",
+     "new": "for i, (r, k, _, o) in enumerate(x for x in routes)]"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_the_local_primary_and_the_configured_fallbacks_do_not_serve_a_staged_task"
+   ],
+   "expect_failed": [
+    "test_the_local_primary_and_the_configured_fallbacks_do_not_serve_a_staged_task"
+   ]
+  },
+  {
+   "id": "M3",
+   "what": "The repair call count never advances, so repair never escalates to Opus.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "self.stage_calls[task] = number + 1",
+     "new": "self.stage_calls[task] = number"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_repair_is_sonnet_first_then_opus_from_the_second_call_on",
+    "tests/test_stage_routing.py::TheRouting::test_repair_escalates_inside_a_call_when_the_first_model_fails_and_the_count_is_per_call_not_per_retry"
+   ],
+   "expect_failed": [
+    "test_repair_is_sonnet_first_then_opus_from_the_second_call_on",
+    "test_repair_escalates_inside_a_call_when_the_first_model_fails_and_the_count_is_per_call_not_per_retry"
+   ]
+  },
+  {
+   "id": "M4",
+   "what": "The stage's output floor is ignored, so a thinking model is starved by a small request.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "requested = max(int(kwargs.get('max_tokens', 4096)), plan.floor_for(task))",
+     "new": "requested = int(kwargs.get('max_tokens', 4096))"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_the_output_floor_lifts_a_small_request_but_not_past_the_models_maximum"
+   ],
+   "expect_failed": [
+    "test_the_output_floor_lifts_a_small_request_but_not_past_the_models_maximum"
+   ]
+  },
+  {
+   "id": "M5",
+   "what": "A plan naming a model the worker's catalog lacks is bound anyway and half-routes the build.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if missing:\n            raise ModelGatewayError('stage routing needs",
+     "new": "        if False:\n            raise ModelGatewayError('stage routing needs"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheGate::test_a_catalog_without_a_planned_model_fails_at_bind_time_and_binds_nothing"
+   ],
+   "expect_failed": [
+    "test_a_catalog_without_a_planned_model_fails_at_bind_time_and_binds_nothing"
+   ]
+  },
+  {
+   "id": "M6",
+   "what": "An unknown OMNI_STAGE_ROUTING value is read as off without a word.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "    if mode not in STAGE_ROUTING_MODES:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheGate::test_an_unknown_flag_value_fails_loudly_and_there_is_no_all"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_value_fails_loudly_and_there_is_no_all"
+   ]
+  },
+  {
+   "id": "M7",
+   "what": "Every task is staged once a plan is bound, not only the plan's own tasks.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "return self.stage_plan is not None and self.stage_plan.covers(task)",
+     "new": "return self.stage_plan is not None"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_a_task_outside_the_plan_routes_as_before_and_never_reaches_the_unmeasured_models"
+   ],
+   "expect_failed": [
+    "test_a_task_outside_the_plan_routes_as_before_and_never_reaches_the_unmeasured_models"
+   ]
+  },
+  {
+   "id": "M8",
+   "what": "The worker binding drops the plan from the build evidence.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            out['stage_routing'] = staged",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheGate::test_the_real_worker_binding_carries_the_plan_into_the_evidence_for_the_owner_only"
+   ],
+   "expect_failed": [
+    "test_the_real_worker_binding_carries_the_plan_into_the_evidence_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "M9",
+   "what": "The plan is not applied on the real route: a staged task routes by the normal quality ranking.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if self._staged(task):      # the owner's stage plan decides",
+     "new": "        if False:      # the owner's stage plan decides"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_each_stage_goes_to_its_model_and_only_to_it"
+   ],
+   "expect_failed": [
+    "test_each_stage_goes_to_its_model_and_only_to_it"
+   ]
+  }
+ ]
+}

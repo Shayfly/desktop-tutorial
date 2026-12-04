@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".claude/settings.json",
+ "deleted_sha256": "8d8e774589702009fae4c1d8abda2b6a2f1de4dd425fd1b308113c3fdf10c7c8",
+ "reason": "the last allow line gains a comma so that mcp__Neon can follow it; nothing is removed from the rules (owner order 2026-12-04)",
+ "pr": "644",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-04 in chat: 'אני רוצה אישור תמידי שיפסיקו לבקש ממני. מאשר לך לכתוב ולמחוק ולתקן ולשנות ולבנות' (CLAUDE.md section 8, precedent #371); it also upgrades the system: agents stop stalling on Neon prompts."
+}

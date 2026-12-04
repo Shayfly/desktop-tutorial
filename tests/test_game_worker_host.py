@@ -1,0 +1,49 @@
+"""The worker host carries the game flag (follow-up of #570): write-env.sh writes OMNI_OUTPUT_GAME=owner unless WORKER_ENV sets it,
+writes no OMNI_GAME_ART (deterministic art, no model, no spend), and the worker's compose entry passes both variables on.
+Mutations: negative_controls/game_worker_host.json."""
+import unittest
+from pathlib import Path
+
+import yaml
+
+from tests.test_write_env_dedicated_secrets import run, values
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TheWorkerHostCarriesTheFlag(unittest.TestCase):
+    def compose_worker_env(self):
+        return yaml.safe_load((ROOT / 'infra/worker-host/docker-compose.yml').read_text(encoding='utf-8'))['services']['worker']['environment']
+
+    def test_write_env_defaults_the_game_flag_to_owner_and_leaves_art_unset(self):
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_OUTPUT_GAME'), ['owner'])
+        self.assertEqual(values(dotenv, 'OMNI_GAME_ART'), [])       # deterministic art: no model, no spend
+
+    def test_an_explicit_value_from_the_operator_is_kept(self):
+        code, out, dotenv = run(OMNI_OUTPUT_GAME='off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_OUTPUT_GAME'), ['off'])
+        code, out, dotenv = run(overrides='OMNI_OUTPUT_GAME=all')
+        self.assertEqual(values(dotenv, 'OMNI_OUTPUT_GAME'), ['all'])
+
+    def test_the_worker_service_passes_both_variables_and_defaults_to_no_widening(self):
+        worker = self.compose_worker_env()
+        self.assertEqual(worker['OMNI_OUTPUT_GAME'], '${OMNI_OUTPUT_GAME:-off}')     # unset on the host = the code default
+        self.assertEqual(worker['OMNI_GAME_ART'], '${OMNI_GAME_ART:-procedural}')    # never provider art by default
+
+    def test_the_value_the_worker_ends_up_with_is_owner_and_procedural(self):
+        import re
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        host = {k: v for k, v in (line.split('=', 1) for line in dotenv.splitlines() if '=' in line and not line.startswith('#'))}
+        resolved = {}
+        for key in ('OMNI_OUTPUT_GAME', 'OMNI_GAME_ART'):
+            m = re.fullmatch(r'\$\{([A-Z0-9_]+):-(.*)\}', str(self.compose_worker_env()[key]))
+            resolved[key] = host.get(m.group(1)) or m.group(2)
+        self.assertEqual(resolved, {'OMNI_OUTPUT_GAME': 'owner', 'OMNI_GAME_ART': 'procedural'})
+
+
+if __name__ == '__main__':
+    unittest.main()

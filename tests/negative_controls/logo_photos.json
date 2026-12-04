@@ -1,0 +1,367 @@
+{
+ "pr": "logo-photos",
+ "sha256": [
+  "tests/test_logo_picker.py",
+  "tests/test_logo_photos_ui.py",
+  "tests/logo_photos_browser.cjs",
+  "tests/logo_photos_server.py",
+  "omni_prod/logo_picker.py",
+  "omni_prod/assets/app.js",
+  "omni_prod/assets/app.css",
+  "omni_prod/web_security.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the logo's colours never reach the approved brief (the customer's page keeps the category palette)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    colours = _logo.colours_clause(brief) or colours\n",
+     "new": "    colours = colours  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_approved_brief_carries_the_kit_line_and_the_logos_colours"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the kit line is left out of the approved brief (the build never learns which logo was chosen)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    lines.extend(_logo.lines(brief))                    # 2026-11-30: the generated logo kit the customer chose\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_colours_the_customer_stated_win_over_the_logos",
+    "test_offer_get_choice_and_the_approved_prompt",
+    "test_the_approved_brief_carries_the_kit_line_and_the_logos_colours"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the kit line is read from the whole prompt: a customer types it in their own request",
+   "mutations": [
+    {
+     "file": "omni_prod/logo_picker.py",
+     "old": "    m = _LINE.search(_decisions(prompt))",
+     "new": "    m = _LINE.search(prompt or '')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_kit_line_the_customer_typed_in_their_own_request_is_not_read"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the transform places no kit file and replaces no marker",
+   "mutations": [
+    {
+     "file": "omni_prod/logo_picker.py",
+     "old": "        out.update(self._files)\n        return out\n",
+     "new": "        return out  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_files_are_written_as_real_files_and_the_fixed_server_serves_them_and_nothing_else",
+    "test_the_transform_puts_every_file_in_assets_and_leaves_no_marker"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the fixed server serves any file of the build with an image extension, not only those under assets/",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "        if kind is None or not full.startswith(folder + os.sep) or not os.path.isfile(full):\n",
+     "new": "        if kind is None or not os.path.isfile(full):  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_files_are_written_as_real_files_and_the_fixed_server_serves_them_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the page head has no favicons, apple-touch icon or share image",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "            f'{LP.head_links() if c.get(\"brand_kit\") else \"\"}'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_page_has_the_header_logo_the_favicons_the_apple_touch_icon_and_the_share_image",
+    "test_the_transform_puts_every_file_in_assets_and_leaves_no_marker"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a stored logo file of another project is read without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/logo_picker.py",
+     "old": "        if not key.startswith(self.prefix):\n            raise LogoError('foreign_key', 'a stored logo file of another project was named')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_a_stored_sketch_that_changed_or_belongs_to_another_project_is_refused"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the cap of revisions is forgotten between requests (the session is rebuilt with empty counters)",
+   "mutations": [
+    {
+     "file": "omni_prod/logo_picker.py",
+     "old": "        s.first_round_calls, s.revision_calls = rec['first_round_calls'], rec['revision_calls']\n",
+     "new": "        s.first_round_calls = rec['first_round_calls']  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_change_is_translated_then_sent_and_the_pick_grid_follows_it",
+    "test_the_cap_is_a_429_and_a_hebrew_change_is_translated",
+    "test_the_cap_of_revisions_holds_across_requests_that_rebuild_the_session_from_the_brief"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "an uploaded logo no longer wins over a chosen one",
+   "mutations": [
+    {
+     "file": "omni_prod/logo_picker.py",
+     "old": "    if uploaded(brief) or not rec or rec.get('status') != 'chosen' or brief.values().get('logo') in ('none', 'later'):\n",
+     "new": "    if not rec or rec.get('status') != 'chosen' or brief.values().get('logo') in ('none', 'later'):  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_an_uploaded_logo_wins_even_after_a_choice"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the ledger of the paid sketches is a double that records nothing: the spend would be unrecorded (the owner 2026-12-01 wired the log ledger; before it none was wired)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return LogLedger()\n",
+     "new": "    return object()  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py",
+    "tests/test_logo_spend_log.py"
+   ],
+   "expect_failed": [
+    "test_the_route_ledger_is_wired_now_and_is_the_log"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the security policy does not let the chat show Unsplash thumbnails",
+   "mutations": [
+    {
+     "file": "omni_prod/web_security.py",
+     "old": "img-src 'self' blob: data: https://images.unsplash.com; object-src",
+     "new": "img-src 'self' blob: data:; object-src"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py",
+    "tests/test_logo_photos_ui.py"
+   ],
+   "expect_failed": [
+    "test_images_unsplash_com_is_allowed_for_images_and_for_nothing_else",
+    "test_the_security_headers_let_the_chat_show_unsplash_thumbnails_and_nothing_else_of_that_host"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a stale tab is not refused: the logo step runs on whatever the latest brief is",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if current.revision != revision:\n        raise HTTPException(409, detail={'error': 'brief_stale', 'revision': current.revision,\n                                         'message': 'The request was changed elsewhere. Reload to continue.'})\n    if paid:",
+     "new": "    if paid:"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_a_stale_tab_and_a_malformed_choice_are_refused_and_change_nothing"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the fact sheet never says the brief carries a kit (the page has no header logo)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/facts.py",
+     "old": "logo_kit=bool(_logo_binding(prompt)))",
+     "new": "logo_kit=False)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_the_page_has_the_header_logo_the_favicons_the_apple_touch_icon_and_the_share_image",
+    "test_the_rights_gate_reads_the_page_as_written_and_knows_the_kits_markers",
+    "test_the_transform_puts_every_file_in_assets_and_leaves_no_marker"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a translation that is not English is sent to the image model anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/logo_picker.py",
+     "old": "    if not out or not out.isascii():\n        raise LogoError('translation_failed', 'the translation did not come back as plain English')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_a_translation_that_is_not_english_never_reaches_the_image_model"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "choosing the logo asks the image model for the first round again (the trace is not the only work)",
+   "mutations": [
+    {
+     "file": "omni_prod/logo_picker.py",
+     "old": "    from .brand_logo import kit as kit_mod, vector_fallback\n",
+     "new": "    from .brand_logo import kit as kit_mod, vector_fallback\n    s.first_round_calls = 0\n    s.first_round()  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_picker.py"
+   ],
+   "expect_failed": [
+    "test_offer_get_choice_and_the_approved_prompt",
+    "test_only_the_chosen_sketch_is_traced_and_the_kit_is_stored_by_its_hash"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the Hebrew card words lose a key in Arabic",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  pkLogoChosenAlt: 'الشعار المختار',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_logo_photos_ui.py"
+   ],
+   "expect_failed": [
+    "test_every_key_is_in_hebrew_english_and_arabic"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a card button submits the composer (no type=button)",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "    h('button', { type: 'button', class: 'ghost', disabled: st.busy ? true : null,\n      onclick: () => pickCall(st, `/api/v28/projects/${pid()}/photos/choice`, { place, generate: true }",
+     "new": "    h('button', { class: 'ghost', disabled: st.busy ? true : null,\n      onclick: () => pickCall(st, `/api/v28/projects/${pid()}/photos/choice`, { place, generate: true }"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_photos_ui.py"
+   ],
+   "expect_failed": [
+    "test_every_button_of_the_cards_is_type_button_so_it_never_submits_the_composer"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the logo card is offered where no logo can be made",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  if (lg.state === 'available' && !lg.configured) return null;",
+     "new": "  // NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_photos_ui.py"
+   ],
+   "expect_failed": [
+    "test_a_logo_is_not_offered_where_it_cannot_be_made"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the photo grid is a list of one column on every screen",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.css",
+     "old": ".photoGrid{grid-template-columns:repeat(3,minmax(0,1fr))}",
+     "new": ".photoGrid{grid-template-columns:minmax(0,1fr)}"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_photos_ui.py"
+   ],
+   "expect_failed": [
+    "test_three_columns_of_photos_two_under_360_and_one_logo_under_the_other_on_a_phone"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a second tap while a call runs is not ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "async function pickCall(st, path, body, { then, busy } = {}) {\n  if (st.busy) return;\n",
+     "new": "async function pickCall(st, path, body, { then, busy } = {}) {\n"
+    }
+   ],
+   "targets": [
+    "tests/test_logo_photos_ui.py"
+   ],
+   "expect_failed": [
+    "test_a_second_tap_while_a_call_runs_is_ignored"
+   ]
+  }
+ ]
+}

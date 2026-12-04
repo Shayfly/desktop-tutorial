@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "bb05f8f6c3dbab994d745af0a790ba544e038047248a1e14cfca28dc258896a7",
+ "reason": "[none: branch claude/image-tier-up, no PR] Product change, owner 2026-11-30 (image model flux-schnell to flux-1.1-pro): the 400 message that said 'Confirm the $0.003 maximum first' no longer states a price || [none yet (branch claude/unsplash-picker)] The rate_limits import gains RateLimited for the photo search route; the same names stay imported.",
+ "pr": "Bundle 2026-11-30 (claude/bundle-2026-11-30)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the bundle carries the owner's 2026-11-30 requests (business-site library, open resources, FLUX pro images, icons as SVG, badges and RTL, Unsplash picker, logo kit); the per-branch records for this path are merged into this one record because a declaration is bound to the digest of the lines the combined change deletes, and the combined digest differs from each branch's own. Reasons of the merged records follow. [none: branch claude/image-tier-up, no PR] Why: the route's message hardcoded a price the default model no longer has [none yet (branch claude/unsplash-picker)] ."
+}

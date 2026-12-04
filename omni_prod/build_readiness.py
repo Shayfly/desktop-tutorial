@@ -94,6 +94,18 @@ NAMES: dict[str, tuple[str, str]] = {
     'target.agent': ('סוכן AI', 'an AI agent'),
     'target.mobile': ('אפליקציה לטלפון', 'a phone app'),
     'target.automation': ('אוטומציה', 'automation'),
+    'target.game.3d': ('משחק תלת־ממדי', 'a 3D game'),
+    'target.game.2d': ('משחק דו־ממדי', 'a 2D game'),
+    'media.3d.mesh.generate': ('אלמנטים תלת־ממדיים', '3D elements'),
+    'media.3d.texture': ('אלמנטים תלת־ממדיים', '3D elements'),
+    'media.3d.multiview': ('אלמנטים תלת־ממדיים', '3D elements'),
+    'media.3d.retopology': ('אלמנטים תלת־ממדיים', '3D elements'),
+    'media.3d.optimize': ('אלמנטים תלת־ממדיים', '3D elements'),
+    'media.3d.rig': ('אלמנטים תלת־ממדיים', '3D elements'),
+    'media.3d.animate': ('אלמנטים תלת־ממדיים', '3D elements'),
+    'media.3d.retarget': ('אלמנטים תלת־ממדיים', '3D elements'),
+    'media.3d.scene.compose': ('אלמנטים תלת־ממדיים', '3D elements'),
+    'media.texture.generate': ('אלמנטים תלת־ממדיים', '3D elements'),
     'database': ('שמירת מידע מנוהלת', 'a managed database'),
     'auth_session': ('התחברות', 'sign-in'),
     'object_storage': ('אחסון קבצים', 'file storage'),
@@ -109,7 +121,7 @@ def display_name(key: str, lang: str = 'he') -> str:
 
 def excludable(key: str) -> bool:
     """A capability the customer may choose to build without (77). Infrastructure kinds and the build floor are not."""
-    return key.startswith(('integration.', 'media.', 'ai.agent.')) or key in ('target.agent', 'target.mobile',
+    return key.startswith(('integration.', 'media.', 'ai.agent.', 'target.game.')) or key in ('target.agent', 'target.mobile',
                                                                               'target.automation')
 
 

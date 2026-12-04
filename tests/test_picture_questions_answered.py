@@ -283,8 +283,12 @@ class TheSubjectQuestion(unittest.TestCase):
         contract = self._compile(self.GAME, 'בתמונה רואים מכונית מרוץ אדומה')
         self.assertEqual([q.id for q in contract.unresolved_questions if q.id.startswith('image')], [])
         self.assertNotIn(CP.IMAGE_SUBJECT_UNRESOLVED, contract.capability_plan.notes)
-        (img,) = [r for r in contract.capability_plan.requirements if r.key == CP.IMAGE_KEY]
-        self.assertEqual(img.constraints['subject'], 'בתמונה רואים מכונית מרוץ אדומה')
+        # a game asks for an icon AND a main picture (media_pipeline): each is its own requirement since 2026-11-30, and
+        # the customer's one answer is the subject of both (before, the two were merged and the hero was lost)
+        found = [r for r in contract.capability_plan.requirements if r.key == CP.IMAGE_KEY]
+        self.assertEqual(sorted(r.purpose for r in found), ['hero/brand visual', 'product icon'])
+        for img in found:
+            self.assertEqual(img.constraints['subject'], 'בתמונה רואים מכונית מרוץ אדומה')
 
     def test_the_default_leaves_the_picture_out_and_says_so(self):
         contract = self._compile(self.GAME, default=True)

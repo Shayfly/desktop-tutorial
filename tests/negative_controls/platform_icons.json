@@ -1,0 +1,177 @@
+{
+  "pr": "platform-icons",
+  "sha256": [
+    "tests/test_platform_icons.py",
+    "omni_prod/platform_icons.py",
+    "omni_prod/platform_icon_glyphs/manifest.json",
+    "omni_prod/worker_tasks.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "the platform no longer places the glyph (the model's drawing, or nothing, stays)",
+      "mutations": [
+        {
+          "file": "omni_prod/platform_icons.py",
+          "old": "        if has_glyph(slug) and f'{MARKER_ATTR}=\"{slug}\"' not in inner:",
+          "new": "        if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_platform_icons.py"
+      ],
+      "expect_failed": [
+        "test_a_placed_page_passes_and_says_what_it_found",
+        "test_a_second_link_that_lacks_the_glyph_fails_the_platform",
+        "test_each_platform_has_its_own_glyph_and_the_google_maps_and_x_hosts_are_read",
+        "test_the_link_gets_the_official_glyph_in_place_of_the_models_picture_and_its_aria_label",
+        "test_the_link_is_known_by_its_address_in_every_form_or_by_the_name_the_model_gave_it",
+        "test_the_transform_places_the_glyph_and_the_executor_passes_the_round",
+        "test_the_worker_installs_the_placement_and_keeps_what_the_check_found_in_the_evidence"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "the platform no longer adds the missing aria-label",
+      "mutations": [
+        {
+          "file": "omni_prod/platform_icons.py",
+          "old": "        if not (_attr(attrs, 'aria-label') or '').strip():\n            attrs = re.sub(",
+          "new": "        if False:  # NEGATIVE CONTROL\n            attrs = re.sub("
+        }
+      ],
+      "targets": [
+        "tests/test_platform_icons.py"
+      ],
+      "expect_failed": [
+        "test_a_placed_page_passes_and_says_what_it_found",
+        "test_a_second_link_that_lacks_the_glyph_fails_the_platform",
+        "test_an_empty_aria_label_is_filled",
+        "test_linkedin_has_no_glyph_only_the_accessible_name",
+        "test_the_link_gets_the_official_glyph_in_place_of_the_models_picture_and_its_aria_label",
+        "test_the_transform_places_the_glyph_and_the_executor_passes_the_round"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "the DOM check accepts a link without the glyph",
+      "mutations": [
+        {
+          "file": "omni_prod/platform_icons.py",
+          "old": "        bad = [(p, n, label, g) for p, n, label, g in links if not label or (vendored and not g)]",
+          "new": "        bad = [(p, n, label, g) for p, n, label, g in links if not label]  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_platform_icons.py"
+      ],
+      "expect_failed": [
+        "test_a_link_without_its_glyph_or_its_aria_label_is_a_problem_with_its_line",
+        "test_a_second_link_that_lacks_the_glyph_fails_the_platform"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "the DOM check accepts a link without an aria-label",
+      "mutations": [
+        {
+          "file": "omni_prod/platform_icons.py",
+          "old": "        bad = [(p, n, label, g) for p, n, label, g in links if not label or (vendored and not g)]",
+          "new": "        bad = [(p, n, label, g) for p, n, label, g in links if (vendored and not g)]  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_platform_icons.py"
+      ],
+      "expect_failed": [
+        "test_linkedin_needs_only_its_name"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "a vendored file that differs from its recorded sha256 is accepted",
+      "mutations": [
+        {
+          "file": "omni_prod/platform_icons.py",
+          "old": "            if hashlib.sha256(raw).hexdigest() != entry['sha256']:",
+          "new": "            if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_platform_icons.py"
+      ],
+      "expect_failed": [
+        "test_a_file_that_differs_from_its_hash_is_refused_loudly"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "the model's own picture or drawing stays inside the link beside the glyph",
+      "mutations": [
+        {
+          "file": "omni_prod/platform_icons.py",
+          "old": "            inner = glyph(slug) + _GLYPH_OR_PICTURE.sub('', inner, count=1)",
+          "new": "            inner = glyph(slug) + inner  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_platform_icons.py"
+      ],
+      "expect_failed": [
+        "test_the_link_gets_the_official_glyph_in_place_of_the_models_picture_and_its_aria_label"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "a second pass places a second glyph (the marker is not read)",
+      "mutations": [
+        {
+          "file": "omni_prod/platform_icons.py",
+          "old": "        if has_glyph(slug) and f'{MARKER_ATTR}=\"{slug}\"' not in inner:",
+          "new": "        if has_glyph(slug):  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_platform_icons.py"
+      ],
+      "expect_failed": [
+        "test_a_second_pass_changes_nothing_and_an_existing_aria_label_is_kept"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "the DOM check finds a failure and lets the round pass",
+      "mutations": [
+        {
+          "file": "omni_prod/platform_icons.py",
+          "old": "        if not problems:\n            return report",
+          "new": "        if True:  # NEGATIVE CONTROL\n            return report"
+        }
+      ],
+      "targets": [
+        "tests/test_platform_icons.py"
+      ],
+      "expect_failed": [
+        "test_a_page_the_transform_could_not_reach_fails_the_round_with_the_fix",
+        "test_the_inner_failures_stay_and_nothing_is_installed_without_a_platform_icon"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "the worker does not install the platform icons in the build",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "            install_platform_icons(engine, platform_rows)",
+          "new": "            pass  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_platform_icons.py"
+      ],
+      "expect_failed": [
+        "test_the_worker_installs_the_placement_and_keeps_what_the_check_found_in_the_evidence"
+      ]
+    }
+  ]
+}

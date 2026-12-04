@@ -1,6 +1,6 @@
 {
  "schema": "provider-matrix/1",
- "as_of": "2026-11-18",
+ "as_of": "2026-11-30",
  "summary": {
   "credential_state": {
    "CREDENTIAL_PRESENT": 16,
@@ -891,8 +891,8 @@
   },
   {
    "provider_key": "replicate",
-   "model_key": "replicate-flux-schnell",
-   "provider_model_id": "black-forest-labs/flux-schnell",
+   "model_key": "replicate-flux-1-1-pro",
+   "provider_model_id": "black-forest-labs/flux-1.1-pro",
    "id_source": "Replicate official model",
    "model_family": "FLUX",
    "provider_type": "image",
@@ -935,17 +935,33 @@
     "Vercel project 148aiv28 environment variable names (read 2026-10-11, values not read) @ 2026-10-11: REPLICATE_API_TOKEN present (Preview, sensitive); no LLM provider key on Vercel",
     "Vercel Preview deployment p40n0qijl, GET /api/v28/providers/replicate/check @ 2026-10-06: authenticated account check connection_verified=true; no prediction was ever submitted"
    ],
-   "price_schedule_reference": null,
-   "price_in_force": null,
+   "price_schedule_reference": {
+    "effective_from": "2026-11-30",
+    "effective_until": null,
+    "source_url": "https://replicate.com/pricing",
+    "verified_at": "2026-11-30"
+   },
+   "price_in_force": {
+    "provider": "replicate",
+    "model": "black-forest-labs/flux-1.1-pro",
+    "effective_from": "2026-11-30",
+    "source_url": "https://replicate.com/pricing",
+    "verified_at": "2026-11-30",
+    "applicable_tier": "paid standard",
+    "currency": "USD",
+    "reasoning_accounting": "billed as output tokens",
+    "per_image": "0.04",
+    "units_note": "per output image; flux-1.1-pro-ultra is $0.06 and flux-dev $0.025 on the same page"
+   },
    "price_changes_announced": [],
    "deprecation_state": "ACTIVE",
    "replacement_model": null,
    "deprecation_warning": null,
    "commercial_status": "CONDITIONAL",
    "commercial_plan": "Replicate per-model licence",
-   "commercial_usage_constraints": "per-model licence: FLUX Schnell is Apache-2.0 (check per model)",
+   "commercial_usage_constraints": "Black Forest Labs Developer Terms of Service (FLUX 1.1 [pro] via Replicate): \"You and your End Users may use Outputs for your or their own personal or commercial purposes, subject to any restrictions set forth in these Terms or applicable law\"",
    "security_constraints": "secret references only; customer screenshots never sent to third-party AI; prompts carry no secrets",
-   "known_limitations": "no image ever generated; the worker has no OMNI_IMAGE_PROVIDER_* configuration",
+   "known_limitations": "no image ever generated; the worker has no OMNI_IMAGE_PROVIDER_* configuration; BFL Developer Terms section 2(b) restricts the training use of Outputs: do not use a generated image as model training data before that clause is read",
    "fallback_eligibility": "none",
    "in_worker_catalog": false,
    "catalog_quality": null,
@@ -2459,6 +2475,16 @@
    "capability": "media.sfx.generate",
    "state": "NOT_CONNECTED",
    "note": "no provider selected"
+  },
+  {
+   "capability": "media.music.generate",
+   "state": "NOT_CONNECTED",
+   "note": "provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)"
+  },
+  {
+   "capability": "media.video.generate",
+   "state": "NOT_CONNECTED",
+   "note": "provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)"
   },
   {
    "capability": "review.independent_provider",

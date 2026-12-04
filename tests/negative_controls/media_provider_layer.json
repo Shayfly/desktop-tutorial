@@ -1,0 +1,131 @@
+{
+ "pr": "media-provider-layer-153",
+ "sha256": [
+  "tests/test_media_provider_layer.py",
+  "omni_prod/intelligence/media_providers.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an unset provider flag no longer raises (silent skip)",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/media_providers.py",
+     "old": "    if not name:\n        raise MediaProviderNotConfigured(f'no {kind}",
+     "new": "    if False:\n        raise MediaProviderNotConfigured(f'no {kind}"
+    }
+   ],
+   "targets": [
+    "tests/test_media_provider_layer.py"
+   ],
+   "expect_failed": [
+    "test_no_provider_configured_is_a_loud_error_for_each_kind"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a test double is registrable in production",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/media_providers.py",
+     "old": "if getattr(provider, 'test_double', False) and not allow_test_doubles:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_media_provider_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_test_double_is_refused_unless_tests_allow_it"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a provider is put on the production list without an owner decision",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/media_providers.py",
+     "old": "PRODUCTION_PROVIDERS: tuple[str, ...] = ()",
+     "new": "PRODUCTION_PROVIDERS: tuple[str, ...] = ('fake-media',)"
+    }
+   ],
+   "targets": [
+    "tests/test_media_provider_layer.py"
+   ],
+   "expect_failed": [
+    "test_the_matrix_names_both_gaps_and_stays_current",
+    "test_the_production_list_is_empty_and_the_real_environment_resolves_nothing"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown media kind is not named",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/media_providers.py",
+     "old": "    if kind not in MEDIA_CAPABILITY:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_media_provider_layer.py"
+   ],
+   "expect_failed": [
+    "test_unknown_kind_and_unregistered_name_raise"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the matrix stops requiring an inventory entry for a production media provider",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/matrix.py",
+     "old": "    for name in media_providers.PRODUCTION_PROVIDERS:",
+     "new": "    for name in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_media_provider_layer.py"
+   ],
+   "expect_failed": [
+    "test_the_matrix_refuses_a_production_media_provider_without_an_inventory_entry"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "production code passes the switch that admits the fake",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/media_providers.py",
+     "old": "        _check_registrable(p, allow_test_doubles)\n    return ProviderRegistry",
+     "new": "        _check_registrable(p, allow_test_doubles=True)\n    return ProviderRegistry"
+    }
+   ],
+   "targets": [
+    "tests/test_media_provider_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_real_looking_provider_not_in_the_production_list_is_refused",
+    "test_a_test_double_is_refused_unless_tests_allow_it",
+    "test_no_production_path_reaches_the_fake"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a provider not on the production list is registrable",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/media_providers.py",
+     "old": "    if not allow_test_doubles and provider.name not in PRODUCTION_PROVIDERS:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_media_provider_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_real_looking_provider_not_in_the_production_list_is_refused"
+   ]
+  }
+ ]
+}

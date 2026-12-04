@@ -1,0 +1,734 @@
+"""Nightly self-test: Claude's own real builds of everything 148AI builds today (the owner, 2026-11-29).
+
+"no Sentry. Instead, an automatic self-test: Claude itself runs real builds of everything 148AI can build today ... to
+see the errors that arise, and from those errors we know what to fix." One build a night; on 2026-11-30 the owner cut the
+hard daily cap to $3 ("yes at 3 dollars, and I want to SEE results") and ordered the build INSIDE the platform ("1 תבנה את
+זה בתוך הפלטפורמה", then "2 אני איתך": a server-issued token for his account). The per-build cap of $2 is unchanged
+(DECISIONS.md). $3 funds ONE build a night (3 // 2): the kind rotates each day, so every kind is built once every
+len(kinds) days.
+
+Each night builds ONE project on the owner's account through the production routes, like omni_prod.postdeploy_checks
+(which this reuses: the local API, discovery, contract, approval, build, the ledger read), so the build is in his History
+and opens in his preview tab. This module adds only what a daily run needs:
+  * WHICH build: derived from the output_profile registry (a profile per executable family, and for a page family one
+    kind per page type), never a hand list. A kind with no brief, or a brief for no kind, stops the run. A family the
+    registry declares unsupported is named, loudly, in every run.
+  * WHO: `owner_token` issues a session for pricing.OWNER_ACCOUNT_ID only, for at most an hour, purpose-tagged.
+  * HOW MUCH: a hard daily cap, checked before every build against the cost of every selftest build recorded earlier
+    today (the `nightly-selftest-result` artifacts of this workflow) plus this run's own. A build whose cost was not
+    captured counts as the whole per-build cap, never as zero.
+  * WHAT HAPPENED: one result per build (status, stage of failure, error code, provider cost, project and build id, the
+    link to open it), a notice per result, a JSON artifact, and the failure as a build incident record
+    (omni_prod.build_incidents, record mode only, no GitHub issue is opened here; PR #585).
+
+Every value that is not known raises (CLAUDE.md section 3).
+"""
+from __future__ import annotations
+
+import io
+import json
+import re
+import sys
+import zipfile
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+BRIEFS = Path(__file__).with_name('selftest_briefs.json')
+SCHEMA = 'omni_prod.selftest_briefs/1'
+ARTIFACT = 'nightly-selftest-result'          # the workflow uploads `<ARTIFACT>-<run_id>-<run_attempt>`
+MAX_ARTIFACT_PAGES = 30
+
+# The owner's decisions: 2026-11-29 ("once a day, ~6 builds, one per output type, estimated up to ~$12/day; the
+# existing $2-per-build cap stays"), then 2026-11-30 ("כן ב3 דולר ואני רוצה לראות תוצאה"): $3 a day. Code, not
+# configuration: changing a cap is a reviewed change. The owner, 2026-11-30 (morning): "if one real build cost $1, you
+# still have $2 to spend on another ... whatever the budget allowed": builds start while the remaining budget still
+# covers the per-build cap, so $3 is used as fully as it can be and never exceeded (check_cap).
+DAILY_CAP_USD = Decimal('3')
+PER_BUILD_CAP_USD = Decimal('2')
+PLATFORM_WAIT_SECONDS = 25 * 60  # queue wait plus the build, which stops itself at 1020 s (queueing.BUILD_*)
+BUILD_TIMEOUT_SECONDS = 28 * 60  # only bounds a hung container: the wait above ends first
+PURPOSE = 'nightly_selftest'     # written into the session id of every token this module issues (creator_sessions)
+TOKEN_TTL_SECONDS = 3600         # the most IdentityService.issue_purpose_session allows
+TITLE_PREFIX = 'בדיקה לילית'      # the project title: "<prefix> \u2013 DD.MM"
+TERMINAL = ('ready', 'failed', 'cancelled', 'canceled')
+MAX_BUILDS_PER_RUN = 3     # kinds planned per night; check_cap decides how many start (two $1 builds, one $2 build, ...)
+
+READY, FAILED = 'ready', 'failed'
+
+
+class SelftestError(RuntimeError):
+    """The self-test cannot run honestly (a missing brief, a cap that cannot be checked): it stops, it never defaults."""
+
+
+class DailyCapReached(SelftestError):
+    pass
+
+
+# ---- which builds ---------------------------------------------------------------------------------------------
+
+def kinds() -> list[str]:
+    """Every kind of build the output_profile registry says the pipeline builds today, in a fixed order: a profile
+    with page types (a website) yields `family:page_type`, any other profile yields its family."""
+    from .output_profile import PROFILES
+    out: list[str] = []
+    for family in sorted(PROFILES):
+        types = PROFILES[family].page_types
+        out.extend(f'{family}:{t}' for t in types) if types else out.append(family)
+    return out
+
+
+def unsupported() -> dict[str, str]:
+    """Families the registry declares unsupported, with the registry's own reason: named in every run, never built."""
+    from .output_profile import UNSUPPORTED
+    return {family: u.reason for family, u in sorted(UNSUPPORTED.items())}
+
+
+def load_briefs(path: Path = BRIEFS, expected: list[str] | None = None) -> dict[str, dict]:
+    """The fixed briefs, checked against the registry both ways: a kind without a brief, or a brief for a kind the
+    registry does not have, raises. Each brief is a realistic Hebrew request and the customer's answers."""
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if data.get('schema') != SCHEMA:
+        raise SelftestError(f'{path.name}: unknown schema {data.get("schema")!r}')
+    briefs = data.get('briefs')
+    if not isinstance(briefs, dict) or not briefs:
+        raise SelftestError(f'{path.name}: no briefs')
+    want = kinds() if expected is None else list(expected)
+    missing, extra = sorted(set(want) - set(briefs)), sorted(set(briefs) - set(want))
+    if missing or extra:
+        raise SelftestError(f'the briefs do not match the output_profile registry: no brief for {missing}, '
+                            f'a brief for no kind {extra}')
+    for kind, b in briefs.items():
+        request = b.get('request')
+        if not isinstance(request, str) or len(request.strip()) < 40 or not re.search('[א-ת]', request):
+            raise SelftestError(f'brief {kind!r}: the request must be a Hebrew customer request, not {request!r}')
+        if not isinstance(b.get('answers'), dict):
+            raise SelftestError(f'brief {kind!r}: answers must be an object')
+    return briefs
+
+
+def select(day: date, all_kinds: list[str], cap: Decimal = DAILY_CAP_USD, per_build: Decimal = PER_BUILD_CAP_USD,
+           count: int = MAX_BUILDS_PER_RUN):
+    """Tonight's kinds in order: a window of `count` that moves ONE kind a day, so each kind comes first once every
+    len(kinds) days and the budget (check_cap, before each build) decides how far down the window the night gets.
+    Returns (kinds tonight, kinds not tonight). Deterministic in the date."""
+    if per_build <= 0 or cap < per_build:
+        raise SelftestError(f'the daily cap {cap} cannot fund one build of {per_build}')
+    n = count
+    if len(all_kinds) <= n:
+        return list(all_kinds), []
+    start = day.toordinal() % len(all_kinds)
+    rotated = all_kinds[start:] + all_kinds[:start]
+    return rotated[:n], rotated[n:]
+
+
+# ---- how much -------------------------------------------------------------------------------------------------
+
+def _money(value) -> Decimal | None:
+    if value is None:
+        return None
+    try:
+        d = Decimal(str(value))
+    except InvalidOperation:
+        raise SelftestError(f'a cost that is not a number: {value!r}')
+    if not d.is_finite() or d < 0:
+        raise SelftestError(f'a cost that is not a non-negative number: {value!r}')
+    return d
+
+
+def charged(build: dict, per_build: Decimal = PER_BUILD_CAP_USD) -> Decimal:
+    """What a result counts against the cap: its recorded cost, or the whole per-build cap when the cost is unknown."""
+    cost = _money(build.get('cost_usd'))
+    return per_build if cost is None else cost
+
+
+def spent_on(day: date, records: list[dict], per_build: Decimal = PER_BUILD_CAP_USD) -> Decimal:
+    """Total charged by the result records of one UTC day. A record of another day is not counted; a record with no
+    date raises, because a number that cannot be placed in a day cannot be checked against a daily cap."""
+    total = Decimal('0')
+    for rec in records:
+        if not isinstance(rec.get('date'), str):
+            raise SelftestError('a result record has no date')
+        if rec['date'] == day.isoformat():
+            total += sum((charged(b, per_build) for b in rec.get('builds') or []), Decimal('0'))
+    return total
+
+
+def check_cap(spent: Decimal, cap: Decimal = DAILY_CAP_USD, per_build: Decimal = PER_BUILD_CAP_USD) -> None:
+    """Called before every build: the worst case of the next build (its whole per-build cap) must fit under the cap."""
+    if spent + per_build > cap:
+        raise DailyCapReached(f'daily cap reached: ${spent} charged today, the next build may cost up to ${per_build}, '
+                              f'the cap is ${cap}')
+
+
+class _KeepNoAuth(HTTPRedirectHandler):
+    """The artifact download redirects to blob storage, which must not receive the GitHub token."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None:
+            new.headers.pop('Authorization', None)
+            new.unredirected_hdrs.pop('Authorization', None)
+        return new
+
+
+def _get(url: str, token: str) -> bytes:
+    req = Request(url, headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json',
+                                'X-GitHub-Api-Version': '2022-11-28'})
+    with build_opener(_KeepNoAuth).open(req, timeout=30) as response:
+        return response.read()
+
+
+def fetch_records(repo: str, token: str, day: date, get=_get) -> list[dict]:
+    """Every selftest result recorded on `day` (UTC): the artifacts of earlier runs of this workflow. Any failure to
+    read them raises: a run that cannot see what was spent today does not spend."""
+    if not token or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo or ''):
+        raise SelftestError('the daily cap cannot be checked: GITHUB_TOKEN and GITHUB_REPOSITORY are required')
+    records: list[dict] = []
+    for page in range(1, MAX_ARTIFACT_PAGES + 1):
+        query = urlencode({'per_page': 100, 'page': page})
+        rows = json.loads(get(f'https://api.github.com/repos/{repo}/actions/artifacts?{query}', token))['artifacts']
+        for art in rows:
+            name = str(art.get('name', ''))
+            if art.get('expired') or str(art.get('created_at', ''))[:10] != day.isoformat():
+                continue
+            if name != ARTIFACT and not name.startswith(ARTIFACT + '-'):   # one artifact per run attempt: ALL attempts count
+                continue
+            blob = zipfile.ZipFile(io.BytesIO(get(art['archive_download_url'], token)))
+            names = [n for n in blob.namelist() if n.endswith('result.json')]
+            if len(names) != 1:
+                raise SelftestError(f'artifact {art.get("id")} holds {len(names)} result.json files, not one')
+            records.append(json.loads(blob.read(names[0])))
+        # newest first: once a row is older than `day`, every later row is too
+        if len(rows) < 100 or any(str(a.get('created_at', ''))[:10] < day.isoformat() for a in rows):
+            return records
+    raise SelftestError(f'the selftest artifacts of today were not reached within {MAX_ARTIFACT_PAGES} pages: refusing to guess what was spent')
+
+
+# ---- the owner's token ----------------------------------------------------------------------------------------
+
+def owner_token(identity, user_id: str | None = None) -> str:
+    """A short session token for the OWNER'S account and for nothing else (the owner, 2026-11-30: "2 אני איתך"): the
+    self-test builds on his account through the production routes, so each build is in his History and opens in his
+    preview tab. The lock is here, not in the caller: any account id other than pricing.OWNER_ACCOUNT_ID raises; the
+    session lives TOKEN_TTL_SECONDS (an hour at most, IdentityService refuses more) and its durable session id carries the
+    purpose (`ses_nightly_selftest_...` in creator_sessions), so every such session is auditable. The token is returned
+    to the caller and never printed or logged here; the workflow exposes no way to pass an account id."""
+    from .pricing import OWNER_ACCOUNT_ID
+    if user_id is not None and user_id != OWNER_ACCOUNT_ID:
+        raise SelftestError('the self-test token is issued for the owner account only')
+    if not hasattr(identity, 'issue_purpose_session'):
+        raise SelftestError('the self-test needs the durable account store (OMNI_CREATOR_PERSISTENCE=postgres)')
+    return identity.issue_purpose_session(OWNER_ACCOUNT_ID, purpose=PURPOSE, ttl_seconds=TOKEN_TTL_SECONDS)
+
+
+def project_title(day: date) -> str:
+    return f'{TITLE_PREFIX} – {day:%d.%m}'
+
+
+def open_link(base_url: str | None) -> str:
+    """Where the owner opens the build: the platform's own address (OMNI_PUBLIC_BASE_URL). The app has no per-project
+    address (it opens the last project of the signed-in account), so the project is found by its title in the list."""
+    base = (base_url or '').strip().rstrip('/')
+    if not re.fullmatch(r'https://[^\s<>"\']+', base):
+        raise SelftestError('OMNI_PUBLIC_BASE_URL must be set to the platform\'s https address: the notice must carry a link '
+                            'the owner can open, so no build is started without one')
+    return base
+
+
+# ---- the build, through the platform ---------------------------------------------------------------------------
+
+def cost_of(reservation: dict | None) -> str | None:
+    """The build's provider cost from its credit reservation: settled, else actual; None when neither is recorded (the cap
+    then counts the whole per-build cap). The API's build view strips every `*_usd` key, so the ledger row is read."""
+    for key in ('settled', 'actual'):
+        value = (reservation or {}).get(key)
+        if value is not None:
+            return str(_money(value))
+    return None
+
+
+def run_platform_build(kind: str, brief: dict, *, day: date, base_url: str, identity, api, discover, plan_build,
+                       reservation, clock, sleep, wait_seconds: int = PLATFORM_WAIT_SECONDS, poll_seconds: int = 20) -> dict:
+    """One build of `kind` as the owner through the production routes (the same calls the post-deploy paid stage makes):
+    a project titled for tonight, discovery with the brief's own answers, contract, approval, build, then wait for the
+    worker to finish it. Returns the payload the workflow prints. The session is revoked at the end, whatever happened.
+    A build that does not finish in `wait_seconds` is reported as failed, never as ready."""
+    link = open_link(base_url)                                   # before any token and any spend
+    token = owner_token(identity)
+    started = clock()
+    out = {'kind': kind, 'project_title': project_title(day), 'link': link, 'project_id': None, 'build_id': None}
+    try:
+        status, body = api('POST', '/api/v28/projects', {'title': out['project_title']}, token)
+        if status != 200:
+            raise SelftestError(f'create project: HTTP {status}')
+        out['project_id'] = body.get('id') or body.get('project_id') or body['project']['id']
+        revision, _ = discover(token, out['project_id'], brief['request'], brief['answers'])
+        built = plan_build(token, out['project_id'], revision, brief['request'])
+        out['build_id'] = built['build_id']
+        deadline = started + wait_seconds
+        view = {}
+        while clock() < deadline:
+            status, view = api('GET', f"/api/v28/projects/{out['project_id']}/builds/{out['build_id']}", None, token)
+            if status == 200 and str(view.get('status', '')).lower() in TERMINAL:
+                break
+            sleep(poll_seconds)
+        else:
+            out.update(status=FAILED, error_code='build_wait_timeout',
+                       message=f'the build did not finish within {wait_seconds} s (status {view.get("status")!r})')
+            view = None
+        if view is not None:
+            ready = str(view.get('status', '')).lower() == 'ready'
+            evidence = view.get('evidence') or {}
+            out.update(status=READY if ready else FAILED, error_code=None if ready else (view.get('error_code') or 'unknown'),
+                       message='' if ready else str(view.get('error_message') or view.get('message') or '')[:600],
+                       version_id=view.get('result_version_id'), repair_rounds=view.get('repair_rounds'),
+                       failure_taxonomy=(evidence.get('failure_taxonomy') or [])[:20])
+        out['cost_usd'] = cost_of(reservation(out['build_id']))
+    except SelftestError:
+        raise
+    except Exception as exc:                                     # a route, the database, a timeout: failed loudly, with the stage
+        out.update(status=FAILED, error_code=type(exc).__name__, message=str(exc)[:600])
+        out.setdefault('cost_usd', None)
+    finally:
+        try:
+            identity.logout(token)
+        except Exception as exc:                                 # it expires in an hour either way, but it is said, never silent
+            print(f'::warning title=selftest logout::the self-test session could not be revoked ({type(exc).__name__}); it expires within an hour')
+    out['seconds'] = int(clock() - started)
+    return out
+
+
+# ---- what happened --------------------------------------------------------------------------------------------
+
+def parse_platform(text: str) -> dict | None:
+    """The platform build's payload: the LAST `NIGHTLY_BUILD {json}` line of the container's output, else None."""
+    payload = None
+    for line in text.splitlines():
+        if line.startswith('NIGHTLY_BUILD '):
+            try:
+                payload = json.loads(line[len('NIGHTLY_BUILD '):])
+            except json.JSONDecodeError:
+                payload = None
+    return payload if isinstance(payload, dict) else None
+
+
+MAX_CAUSE_LINES = 12
+MAX_CAUSE_LINE_CHARS = 300
+_CAUSE = re.compile(r'(?:::(?:error|warning)\b|Traceback \(|[A-Za-z_][\w.]*(?:Error|Exception)\b)')
+
+
+def cause_lines(text: str) -> list[str]:
+    """Why a container failed, from the filtered lines the workflow keeps of its output (`$i.out`, `smoke.out`): the error and
+    warning annotations, the traceback header and every `XxxError: ...` line, and any line saying `No module named` (a
+    worker image that predates this module). The payload lines are not causes. Every line is redacted and cut, the last
+    MAX_CAUSE_LINES are kept (a traceback ends with its cause). Before this the result said only `exit code 1 and no
+    payload`, and the cause was thrown away (review of #594, 2026-11-30)."""
+    from .secret_redaction import redact
+    found = []
+    for raw in (text or '').splitlines():
+        line = raw.strip()
+        if not line or line.startswith(('NIGHTLY_BUILD ', 'NIGHTLY_SMOKE ')):
+            continue
+        if _CAUSE.match(line) or 'No module named' in line:
+            found.append(redact(line)[:MAX_CAUSE_LINE_CHARS])
+    return found[-MAX_CAUSE_LINES:]
+
+
+def failure_stage(taxonomy) -> str:
+    """The deepest verification layer of the build's failure taxonomy; 'platform_build' when it records none."""
+    best, best_round = '', -1
+    for item in taxonomy or []:
+        if isinstance(item, dict) and isinstance(item.get('round_index'), int) and item.get('layer') \
+                and item['round_index'] >= best_round:
+            best, best_round = str(item['layer']), item['round_index']
+    return best or 'platform_build'
+
+
+def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str) -> dict:
+    """One build's result from what its container printed and its exit code. A payload with a nonzero exit, or a zero
+    exit with no payload, is a failure; so is a ready build with no link, no project or no build id."""
+    payload = parse_platform(text)
+    spend = _money(payload.get('cost_usd')) if payload else None
+    known = spend is not None
+    over = known and spend > PER_BUILD_CAP_USD            # the $2 cap is the platform's job; a build past it is a defect
+    ok = (payload is not None and rc == 0 and payload.get('status') == READY and not over
+          and all(payload.get(k) for k in ('build_id', 'project_id', 'link')))
+    code = 'per_build_cap_exceeded' if over else (payload or {}).get('error_code')
+    message = (payload or {}).get('message') or ''
+    if over:
+        message = f'the build cost ${spend}, over the per-build cap of ${PER_BUILD_CAP_USD}'
+    if not ok and not message:
+        message = f'exit code {rc}' + ('' if payload else ' and no NIGHTLY_BUILD payload in its output')
+    return {
+        'kind': kind, 'index': index, 'build_id': (payload or {}).get('build_id') or f'nightly-{run_id}-{index}',
+        'project_id': (payload or {}).get('project_id'), 'project_title': (payload or {}).get('project_title'),
+        'link': (payload or {}).get('link'),
+        'status': READY if ok else FAILED,
+        'stage': '-' if ok else ('per_build_cap' if over else failure_stage((payload or {}).get('failure_taxonomy')) if payload else 'no_payload'),
+        'error_code': None if ok else (code or ('no_payload' if payload is None else 'unknown')),
+        'cost_usd': str(spend) if known else None, 'cost_known': known,
+        'cost_basis': 'credit reservation of the build' if known else 'not captured: counted as the per-build cap',
+        'seconds': (payload or {}).get('seconds'), 'exit_code': rc,
+        'message': message if not ok else '', 'failure_taxonomy': ((payload or {}).get('failure_taxonomy') or [])[:20],
+        'cause': [] if ok else cause_lines(text),
+    }
+
+
+def provisional_result(kind: str, index: int, run_id: str) -> dict:
+    """The entry written to the ledger BEFORE a build's container starts (review of #594, 2026-11-30): charged the whole
+    per-build cap and failed, so a run that dies, is cancelled or times out while the build runs still leaves its
+    spend in result.json, which the workflow uploads even then. `record` replaces it with the real result."""
+    return {'kind': kind, 'index': index, 'build_id': f'nightly-{run_id}-{index}', 'project_id': None, 'project_title': None,
+            'link': None, 'status': FAILED, 'stage': 'in_flight', 'error_code': 'build_not_recorded',
+            'cost_usd': str(PER_BUILD_CAP_USD), 'cost_known': False,
+            'cost_basis': 'provisional, written before the build started: counted as the per-build cap',
+            'seconds': None, 'exit_code': None, 'provisional': True,
+            'message': 'the build was started and no result was recorded for it (the run died, was cancelled or timed out)',
+            'failure_taxonomy': []}
+
+
+def put_result(builds: list, result: dict) -> list:
+    """`result` replaces the provisional entry of the same index, else it is appended. A recorded (non-provisional)
+    result is never replaced: a second result for one index raises."""
+    for i, old in enumerate(builds):
+        if old.get('index') == result['index']:
+            if not old.get('provisional'):
+                raise SelftestError(f"build {result['index']} already has a recorded result")
+            return builds[:i] + [result] + builds[i + 1:]
+    return builds + [result]
+
+
+def record_incident(result: dict, build_incidents=None) -> dict:
+    """A failed build as a build incident RECORD (omni_prod.build_incidents, PR #585, mode `record`): scrubbed, signed,
+    with no account and no GitHub issue. Where that module is not on this commit the result says so; the failure is
+    still in the result and the workflow still fails."""
+    if build_incidents is None:
+        try:
+            from . import build_incidents
+        except ImportError:
+            return {'state': 'not_recorded', 'reason': 'omni_prod.build_incidents is not on this commit (PR #585)'}
+    build_incidents.config_from_env({'OMNI_BUILD_INCIDENTS': 'record'})    # the mode this uses, validated by its own parser
+    return {'state': 'recorded', 'record': build_incidents.build_record(
+        build_id=result['build_id'], user_id='nightly-selftest', error_code=result['error_code'] or 'unknown',
+        error_message=result['message'] or result['error_code'] or 'unknown',
+        evidence={'failure_taxonomy': result.get('failure_taxonomy') or []}, env={'OMNI_BUILD_INCIDENTS': 'record'})}
+
+
+def notice_line(result: dict) -> str:
+    """One workflow line per result (CLAUDE.md section 9): status, cost, project and build ids, and where to open it."""
+    ok = result['status'] == READY
+    body = (f"kind={result['kind']} status={result['status']} stage={result['stage']} error_code={result['error_code'] or '-'} "
+            f"cost_usd={result['cost_usd'] if result['cost_known'] else 'unknown'} build_id={result['build_id']} "
+            f"project_id={result.get('project_id') or '-'} project={result.get('project_title') or '-'} "
+            f"open={result.get('link') or 'none'}")
+    if not ok:
+        body += ' message=' + _escape((result['message'] or '')[:600])
+    return f"::{'notice' if ok else 'error'} title=selftest build::{body}"
+
+
+def cause_notices(result: dict) -> list[str]:
+    """One `::error title=selftest cause::` line per cause line of a failed build, so the log says why, not only that."""
+    return [f"::error title=selftest cause::{_escape(line)}" for line in result.get('cause') or []]
+
+
+def _escape(text: str) -> str:
+    from .secret_redaction import redact
+    return redact(text).replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+
+
+def redact_json(value):
+    """Every string of a JSON-shaped value (dict keys and values, list items, at any depth) through the platform's one
+    redactor, omni_prod.secret_redaction. result.json is uploaded as an artifact and read from other runs, so nothing
+    free text (an error message, a failure taxonomy item, a smoke reason) may reach it raw (review of #594, 2026-11-30)."""
+    from .secret_redaction import redact
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {(redact(k) if isinstance(k, str) else k): redact_json(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_json(v) for v in value]
+    return value
+
+
+# ---- the run ---------------------------------------------------------------------------------------------------
+
+@dataclass
+class Summary:
+    day: str
+    builds: list
+    skipped_today: list
+    unsupported: dict
+    cap_reached: str | None = None
+    smoke: list | None = None
+    budget_stop: str | None = None
+
+    @property
+    def smoke_failed(self) -> list:
+        return [c for c in (self.smoke or []) if c.get('ok') is False]
+
+    @property
+    def failed(self) -> bool:
+        return (self.cap_reached is not None or any(b['status'] != READY for b in self.builds)
+                or bool(self.smoke_failed) or self.smoke is None)
+
+    def to_dict(self) -> dict:
+        """The one machine-readable summary the main session reads each morning (uploaded as the workflow artifact)."""
+        charged_usd = sum((charged(b) for b in self.builds), Decimal('0'))
+        return redact_json({   # free text (messages, taxonomy, smoke reasons) never reaches the artifact raw
+            'schema': 'omni_prod.nightly_selftest_result/2', 'date': self.day, 'ok': not self.failed,
+            'smoke': self.smoke, 'builds': [
+                {k: b.get(k) for k in ('kind', 'project_title', 'status', 'stage', 'error_code', 'cost_usd', 'cost_known',
+                                       'link', 'project_id', 'build_id', 'message', 'seconds', 'failure_taxonomy', 'cause')}
+                for b in self.builds],
+            'not_run_today': self.skipped_today, 'unsupported': self.unsupported, 'cap_reached': self.cap_reached,
+            'budget_stop': self.budget_stop,
+            'budget': {'cap_usd': str(DAILY_CAP_USD), 'per_build_cap_usd': str(PER_BUILD_CAP_USD),
+                       'charged_this_run_usd': str(charged_usd), 'remaining_usd': str(DAILY_CAP_USD - charged_usd)},
+            'charged_usd': str(charged_usd)})
+
+
+def finish_lines(summary: Summary) -> list[str]:
+    lines = [f'::warning title=selftest unsupported::{fam}: not built, the registry says: {why}'
+             for fam, why in summary.unsupported.items()]
+    if summary.skipped_today:
+        lines.append("::notice title=selftest rotation::not run tonight: " + ', '.join(summary.skipped_today))
+    if summary.budget_stop:
+        lines.append(f'::notice title=selftest budget::{_escape(summary.budget_stop)}')
+    if summary.smoke is None:
+        lines.append('::error title=selftest smoke::the smoke checks left no result')
+    if summary.cap_reached:
+        lines.append(f'::error title=selftest daily cap::{_escape(summary.cap_reached)}')
+    bad = [b for b in summary.builds if b['status'] != READY]
+    total = sum((charged(b) for b in summary.builds), Decimal('0'))
+    lines.append(f"::{'error' if summary.failed else 'notice'} title=selftest result::{len(summary.builds)} builds, "
+                 f"{len(summary.builds) - len(bad)} ready, {len(bad)} failed, {len(summary.smoke_failed)} smoke checks failed, "
+                 f"charged ${total} of the ${DAILY_CAP_USD} daily cap")
+    return lines
+
+
+# ---- command line, called by the workflow ---------------------------------------------------------------------
+
+def _summary(state: Path, builds: list, today_file: Path) -> Summary:
+    info = json.loads(today_file.read_text())
+    def read(name):
+        f = state / name
+        return f.read_text() if f.exists() else None
+    smoke = json.loads(read('smoke.json')) if read('smoke.json') else None
+    ran = {b['kind'] for b in builds}
+    return Summary(info['date'], builds, [k for k in info['kinds'] if k not in ran] + info['not_today'], info['unsupported'],
+                   read('cap_reached.txt'), smoke, read('budget_stop.txt'))
+
+
+def _state(argv: list[str]) -> Path:
+    if '--state' not in argv:
+        raise SelftestError('--state <dir> is required')
+    return Path(argv[argv.index('--state') + 1])
+
+
+def _arg(argv: list[str], name: str) -> str:
+    if name not in argv:
+        raise SelftestError(f'{name} is required')
+    return argv[argv.index(name) + 1]
+
+
+def _today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+def _smoke(env) -> int:
+    """smoke: the free checks (omni_prod.nightly_smoke), inside the worker image like platform-build. Prints one
+    `NIGHTLY_SMOKE [json]` line. The owner token is issued the same locked way and revoked at the end."""
+    import time
+    from . import nightly_smoke
+    from . import postdeploy_checks as pd
+    try:
+        pd.start_api()
+        identity = pd.pool_identity()
+        token = owner_token(identity)
+    except Exception as exc:
+        print(f'::error title=selftest smoke::{_escape(f"{type(exc).__name__}: {exc}")}')
+        return 1
+    try:
+        from .pricing import OWNER_ACCOUNT_ID
+        project: list = []
+
+        def smoke_project():
+            if not project:
+                project.append(pd.new_project(token, f'בדיקת עשן לילית – {_today():%d.%m}'))
+            return project[0]
+
+        def get_page(path):
+            from urllib import request as ur, error as ue
+            try:
+                with ur.urlopen(pd.BASE + path, timeout=20) as r:
+                    return r.status, r.read(200000).decode('utf-8', 'replace')
+            except ue.HTTPError as exc:
+                return exc.code, ''
+
+        def workers():
+            from redis import Redis
+            from rq import Worker
+            conn = Redis.from_url(env['OMNI_REDIS_URL'])
+            return len([w for w in Worker.all(connection=conn) if 'omni-builds' in w.queue_names()])
+
+        def guards():
+            from .pricing import m5_founder_account, owner_account
+            bad = []
+            if not owner_account(OWNER_ACCOUNT_ID):
+                bad.append('חשבון הבעלים לא מזוהה כבעלים')
+            if m5_founder_account('usr_not_the_owner'):
+                bad.append('פטור המייסד חל על חשבון נוסף')
+            return bad
+
+        probe = nightly_smoke.Probe(
+            token=token, owner_id=OWNER_ACCOUNT_ID, api=pd.api, get_page=get_page, smoke_project=smoke_project,
+            build_workers=workers, sandbox_health=env.get('SANDBOX_HEALTH', 'unknown'),
+            launch_preview=lambda p, v: pd.preview_launch(token, p, v, seconds=240),
+            sql=pd.sql, founder_guards=guards)
+        results = nightly_smoke.run_checks(probe)
+    finally:
+        try:
+            identity.logout(token)
+        except Exception as exc:
+            print(f'::warning title=selftest logout::the smoke session could not be revoked ({type(exc).__name__}); it expires within an hour')
+    print('NIGHTLY_SMOKE ' + json.dumps(results, ensure_ascii=False))
+    return 0
+
+
+def _platform_build(argv: list[str], env) -> int:
+    """platform-build --kind K: runs INSIDE the worker image on the worker host, like omni_prod.postdeploy_checks (the
+    local API, the production database and queue, a worker that picks the build up). The brief comes in the environment
+    (SELFTEST_REQUEST, SELFTEST_ANSWERS); it takes no account id. Prints one `NIGHTLY_BUILD {json}` line, never the token."""
+    import time
+    try:
+        if env.get('OMNI_NIGHTLY_SELFTEST') != '1':      # without the marker the owner's build would be unbounded (pricing.nightly_selftest_build)
+            raise SelftestError('OMNI_NIGHTLY_SELFTEST=1 is required: it is what bounds a self-test build at the per-build cap')
+        kind = _arg(argv, '--kind')
+        try:
+            answers = json.loads(env.get('SELFTEST_ANSWERS', ''))
+        except json.JSONDecodeError as exc:
+            raise SelftestError(f'SELFTEST_ANSWERS is not JSON: {exc}')
+        brief = {'request': env.get('SELFTEST_REQUEST', ''), 'answers': answers}
+        if not brief['request'].strip() or not isinstance(answers, dict):
+            raise SelftestError('SELFTEST_REQUEST and SELFTEST_ANSWERS are required')
+        from . import postdeploy_checks as pd
+        pd.start_api()
+        payload = run_platform_build(
+            kind, brief, day=_today(), base_url=env.get('OMNI_PUBLIC_BASE_URL', ''), identity=pd.pool_identity(),
+            api=pd.api, discover=lambda t, p, r, a: pd.run_discovery(t, p, r, known=a), plan_build=pd.plan_and_build,
+            reservation=pd.reservation, clock=time.monotonic, sleep=time.sleep)
+    except SelftestError as exc:
+        print(f'::error title=selftest::{_escape(str(exc))}')
+        return 1
+    print('NIGHTLY_BUILD ' + json.dumps(payload, ensure_ascii=False))
+    return 0 if payload.get('status') == READY else 1
+
+
+def main(argv: list[str] | None = None, env=None) -> int:
+    """plan --state D: print how many builds run today (N); write N.kind, N.request, N.answers and the ledger of today
+    (the GITHUB_REPOSITORY and GITHUB_TOKEN of the environment read the artifacts).
+    gate --state D: exit 3, loudly, when the next build may not fit under the daily cap.
+    provisional --state D --kind K --index N --run-id I: write the build's $2 entry to result.json BEFORE it starts.
+    record --state D --kind K --index N --output F --rc C --run-id I: append one result, print its notice.
+    finish --state D: print the summary, write result.json, exit 1 when anything failed."""
+    import os
+    argv = list(sys.argv[1:] if argv is None else argv)
+    env = os.environ if env is None else env
+    if not argv or argv[0] not in ('plan', 'gate', 'record', 'finish', 'platform-build', 'smoke', 'smoke-record', 'provisional'):
+        print('usage: python -m omni_prod.nightly_selftest plan|gate|provisional|record|finish --state DIR ... | platform-build --kind K', file=sys.stderr)
+        return 2
+    if argv[0] == 'platform-build':
+        return _platform_build(argv, env)
+    if argv[0] == 'smoke':
+        return _smoke(env)
+    cmd, state = argv[0], _state(argv)
+    state.mkdir(parents=True, exist_ok=True)
+    ledger, today_file, results = state / 'ledger.json', state / 'today.json', state / 'builds.json'
+    try:
+        if cmd == 'plan':
+            day = _today()
+            briefs = load_briefs()
+            todays, later = select(day, list(briefs))        # load_briefs proved the briefs ARE kinds()
+            ledger.write_text(json.dumps(fetch_records(env.get('GITHUB_REPOSITORY', ''), env.get('GITHUB_TOKEN', ''), day)))
+            today_file.write_text(json.dumps({'date': day.isoformat(), 'kinds': todays, 'not_today': later,
+                                              'unsupported': unsupported()}))
+            results.write_text('[]')
+            (state / 'limits.env').write_text(f'BUILD_TIMEOUT_SECONDS={BUILD_TIMEOUT_SECONDS}\n')
+            for i, kind in enumerate(todays, 1):                 # the files the workflow's loop reads: no JSON in shell
+                (state / f'{i}.kind').write_text(kind)
+                (state / f'{i}.request').write_text(briefs[kind]['request'], encoding='utf-8')
+                (state / f'{i}.answers').write_text(json.dumps(briefs[kind]['answers']))
+            print(len(todays))
+            return 0
+        if cmd == 'smoke-record':
+            from . import nightly_smoke
+            text = Path(_arg(argv, '--output')).read_text(encoding='utf-8', errors='replace')
+            rc = int(_arg(argv, '--rc'))
+            payload = None
+            for line in text.splitlines():
+                if line.startswith('NIGHTLY_SMOKE '):
+                    try:
+                        payload = json.loads(line[len('NIGHTLY_SMOKE '):])
+                    except json.JSONDecodeError:
+                        payload = None
+            causes: list[str] = []
+            if not isinstance(payload, list) or not payload:           # the container died: one loud failed line, never a pass
+                causes = cause_lines(text)
+                payload = [{'name': 'בדיקות העשן', 'ok': False, 'mark': nightly_smoke.FAIL,
+                            'reason': f'בדיקות העשן לא רצו עד הסוף (קוד יציאה {rc}).', 'cause': causes}]
+            (state / 'smoke.json').write_text(json.dumps(payload, ensure_ascii=False))
+            print('\n'.join([*nightly_smoke.notice_lines(payload), *cause_notices({'cause': causes})]))
+            return 0
+        builds = json.loads(results.read_text())
+        if cmd == 'gate':
+            day = date.fromisoformat(json.loads(today_file.read_text())['date'])
+            records = json.loads(ledger.read_text()) + [{'date': day.isoformat(), 'builds': builds}]
+            try:
+                check_cap(spent_on(day, records))
+            except DailyCapReached as exc:
+                if builds:       # this run already built: the budget is used as far as it goes, which is the plan, not a failure
+                    (state / 'budget_stop.txt').write_text(str(exc))
+                    print(f'::notice title=selftest budget::the budget is used, no further build tonight: {_escape(str(exc))}')
+                    return 4
+                (state / 'cap_reached.txt').write_text(str(exc))          # nothing built and no room: loud, and the run fails
+                print(f'::error title=selftest daily cap::{_escape(str(exc))}')
+                return 3
+            return 0
+        if cmd == 'provisional':
+            kind, index = _arg(argv, '--kind'), int(_arg(argv, '--index'))
+            builds = put_result(builds, provisional_result(kind, index, _arg(argv, '--run-id')))
+            results.write_text(json.dumps(builds, ensure_ascii=False))
+            (state / 'result.json').write_text(json.dumps(   # on disk BEFORE the container starts: the artifact has it even if the run dies
+                _summary(state, builds, today_file).to_dict(), ensure_ascii=False, indent=1))
+            return 0
+        if cmd == 'record':
+            kind, index = _arg(argv, '--kind'), int(_arg(argv, '--index'))
+            text = Path(_arg(argv, '--output')).read_text(encoding='utf-8', errors='replace')
+            result = result_from_output(kind, index, text, int(_arg(argv, '--rc')), _arg(argv, '--run-id'))
+            if result['status'] != READY:
+                result['incident'] = record_incident(result)
+                if result['incident']['state'] != 'recorded':
+                    print(f"::warning title=selftest incident::{result['incident']['reason']}")
+            builds = put_result(builds, result)
+            results.write_text(json.dumps(builds, ensure_ascii=False))
+            (state / 'result.json').write_text(json.dumps(   # result.json after EVERY build: a run that dies keeps its spend
+                _summary(state, builds, today_file).to_dict(), ensure_ascii=False, indent=1))
+            print('\n'.join([notice_line(result), *cause_notices(result)]))
+            return 0
+        summary = _summary(state, builds, today_file)
+        planned = len(json.loads(today_file.read_text())['kinds'])
+        if len(builds) != planned and summary.cap_reached is None and summary.budget_stop is None:
+            raise SelftestError(f'{len(builds)} results for {planned} planned builds: a build left no result')
+        (state / 'result.json').write_text(json.dumps(summary.to_dict(), ensure_ascii=False, indent=1))
+        print('\n'.join(finish_lines(summary)))
+        return 1 if summary.failed else 0
+    except SelftestError as exc:
+        print(f'::error title=selftest::{_escape(str(exc))}')
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

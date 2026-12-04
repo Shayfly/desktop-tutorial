@@ -29,6 +29,7 @@ import re
 from dataclasses import dataclass, field
 
 from .. import fact_canon as F
+from ..uploaded_assets import _BINDING     # the uploaded logo's binding line (one definition)
 from . import phones as P
 
 BRIEF_MARKER = '--- Approved project brief'
@@ -117,6 +118,7 @@ class FactSheet:
     channels: list = field(default_factory=list)              # [{id, url, label?}] the customer's own addresses, valid
     channels_rejected: list = field(default_factory=list)     # addresses written and refused ({text, code}), reported
     channels_unresolved: list = field(default_factory=list)   # channels named with no address (ids), reported, never drawn
+    logo_kit: bool = False          # 2026-11-30: the approved brief carries a generated logo kit (logo_picker): the page shows it
 
     def allowed_numbers(self) -> set[str]:
         return {n['value'] for n in self.numbers}
@@ -346,17 +348,34 @@ def _whatsapp(prompt: str, canon, customer: str) -> tuple[str | None, str | None
 
 
 def _images(asset_plan, images) -> tuple[dict, list[str]]:
-    """{place: {src, alt, width, height}} for the hero and story places; a place the route cannot render is a problem."""
+    """{place: {src, alt, width, height}} for the icon (the header's brand slot), hero and story places; a place the
+    route cannot render is a problem."""
     sizes = {getattr(i, 'marker', None): (getattr(i, 'width', None), getattr(i, 'height', None)) for i in images or ()}
     out, problems = {}, []
     for slot in asset_plan or ():
         place = slot['place']
-        if place not in ('hero', 'story') or place in out:
+        if place not in ('icon', 'hero', 'story') or place in out:
             problems.append(f'image_place_{place}')
             continue
         w, h = sizes.get(slot['marker'], (None, None))
         out[place] = {'src': slot['marker'], 'alt': slot['alt'], **({'width': w} if w else {}),
                       **({'height': h} if h else {})}
+    return out, problems
+
+
+def _picked_photos(prompt: str, placed: dict) -> tuple[dict, list[str]]:
+    """{place: {src, alt, width, height, credit}} for the photos the customer chose from Unsplash (photo_picker), in the
+    places this route renders; any other place, or a place a photo of the customer's own already holds, is a problem
+    (the legacy route, which the build prompt's line instructs, takes the page). The credit travels with the photo."""
+    from .. import photo_picker as PP
+    out, problems = {}, []
+    for place, photo in PP.picks_from_prompt(prompt).items():
+        if place not in ('hero', 'story') or place in placed:
+            problems.append(f'image_place_{place}')
+            continue
+        out[place] = {'src': photo['src'], 'alt': photo['alt'], 'width': photo['width'], 'height': photo['height'],
+                      'credit': {'photographer': photo['photographer'], 'photographer_url': photo['photographer_url'],
+                                 'photo_url': photo['photo_url']}}
     return out, problems
 
 
@@ -408,6 +427,13 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
     if len(names) > 1:
         problems.append('name_not_one')
     placed, image_problems = _images(asset_plan, images)
+    logo = _BINDING.search(prompt or '')
+    if logo:        # the customer's uploaded logo is the header's brand image, and wins over a generated icon
+        from ..uploaded_assets import MARKER
+        placed['icon'] = {'src': MARKER, 'alt': ''}      # the alt is the business name, said by the renderer
+    picked, picked_problems = _picked_photos(prompt, placed)
+    placed = {**placed, **picked}
+    image_problems = image_problems + picked_problems
     prices, withheld = _prices(customer)
     sections = outline(prompt)
     hours = [v for k, v in F.facts_to_show(prompt) if k == 'hours']
@@ -426,7 +452,12 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
         counts={k: sorted(canon.values(k)) for k in ('reviewCount', 'rating', 'customerCount', 'count')
                 if canon.values(k)}, page=page, phones=[i.to_dict() for i in P.ordered(items, main)],
         phone_basis=phone_basis, channels=channels, channels_rejected=rejected,
-        channels_unresolved=unresolved)
+        channels_unresolved=unresolved, logo_kit=bool(_logo_binding(prompt)))
+
+
+def _logo_binding(prompt: str):
+    from ..logo_picker import binding_from_prompt
+    return binding_from_prompt(prompt)
 
 
 def fingerprint(value) -> str:

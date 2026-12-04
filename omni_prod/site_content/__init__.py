@@ -11,6 +11,13 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
   OMNI_SITE_LIBRARY_ACCOUNTS                 comma list of account ids, read when the flag is 'accounts' (an empty
                                              list with 'accounts' raises: never a silent off)
 
+  OMNI_SITE_PAGES   = off | on               (default off; any other value raises) -- the owner, 2026-12-01 ("חלונות,
+                                             דפים, סדר"): on the route, a business site is built as several pages from
+                                             the same content document (section_library/site_plan.py): no model call
+                                             more. Off, the route builds the one page it always built.
+                                             On, only a request that asks for a catalogue or several pages gets pages
+                                             (site_plans.json multi_page_words); a simple site stays one page.
+
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
 (tests/test_site_content_route.py). Every other legacy decision names its reason too (decide()); there is no silent
@@ -19,7 +26,7 @@ path, and no fallback to the legacy generator once the route was chosen.
 Slice 1 scope: Hebrew; content_only_approved; one main phone, at most one address and one e-mail; WhatsApp only when the
 customer's own words name it and its number is known; every palette in section_library.DIRECTIONS; no approved
 window the library does not render (it renders section_library.RENDERED_WINDOWS: the cookie banner, DECISIONS.md
-question 14 (b)); no uploaded logo; images only in the hero and story places; the customer's outline only when
+question 14 (b)); the logo or icon is the header's brand slot; other images only in the hero and story places; the customer's outline only when
 every title maps to a library section (OUTLINE_MAP, exact titles, never guessed); no plan-governed approved
 criteria. The fonts are a pair from the font-pair library (omni_prod/typography, warehouse 126), not the Design
 line's one font.
@@ -35,6 +42,8 @@ from dataclasses import dataclass, field
 FLAG = 'OMNI_SITE_LIBRARY'
 ACCOUNTS = 'OMNI_SITE_LIBRARY_ACCOUNTS'
 MODES = ('off', 'accounts', 'on')
+SITE_PAGES_FLAG = 'OMNI_SITE_PAGES'
+SITE_PAGES_MODES = ('off', 'on')
 ROUTE = 'section_library'
 LEGACY = 'legacy'
 _LOG = logging.getLogger(__name__)
@@ -75,6 +84,14 @@ def mode() -> str:
     value = os.environ.get(FLAG, 'off').strip().lower()
     if value not in MODES:
         raise ValueError(f'{FLAG} must be one of {MODES}, not {value!r}')
+    return value
+
+
+def site_pages_mode() -> str:
+    """OMNI_SITE_PAGES: off | on. Any other value raises; never a silent default."""
+    value = os.environ.get(SITE_PAGES_FLAG, 'off').strip().lower()
+    if value not in SITE_PAGES_MODES:
+        raise ValueError(f'{SITE_PAGES_FLAG} must be one of {SITE_PAGES_MODES}, not {value!r}')
     return value
 
 
@@ -123,16 +140,25 @@ class Route:
     # Warehouse 129/126: the page's script and the font pair locked into its contract (None off the route).
     script: str | None = None
     font_pair: str | None = None
+    # 2026-11-30: how the page's pictures sit (section_library.PLACEMENTS): the customer's words, else the palette's default
+    placement: str | None = None
+    # 2026-12-01 (OMNI_SITE_PAGES=on): the kind of site the business gets (section_library.site_plan.KINDS) and why;
+    # None with the flag off -- the route then builds its one page and nothing about pages is recorded
+    site_kind: str | None = None
+    site_why: str | None = None
 
     def to_dict(self) -> dict:
-        return {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
-                'contract': self.contract_fp, 'contract_source': self.contract_source, 'canon_hash': self.canon_hash,
-                'order': self.order, 'outline_titles': self.outline_titles, 'category': self.category,
-                'category_found': self.category_found, 'domain': self.domain, 'domain_facts': self.domain_facts,
-                'palette_category': self.palette_category,
-                'windows': list(self.windows),
-                'script': self.script, 'font_pair': self.font_pair,
-                'fonts': (self.contract or {}).get('fonts')}
+        out = {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
+               'contract': self.contract_fp, 'contract_source': self.contract_source, 'canon_hash': self.canon_hash,
+               'order': self.order, 'outline_titles': self.outline_titles, 'category': self.category,
+               'category_found': self.category_found, 'domain': self.domain, 'domain_facts': self.domain_facts,
+               'palette_category': self.palette_category,
+               'windows': list(self.windows),
+               'script': self.script, 'font_pair': self.font_pair,
+               'fonts': (self.contract or {}).get('fonts')}
+        if self.site_kind is not None:
+            out.update(site_kind=self.site_kind, site_why=self.site_why)
+        return out
 
 
 def _norm_title(title: str) -> str:
@@ -254,6 +280,7 @@ def direction(prompt: str, *, lang: str = 'he', phone_optional: bool = False) ->
 def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str | None = None) -> Route:
     """The route of one build, with its reason. Every precondition that fails names itself."""
     m = mode()
+    pages_on = site_pages_mode() == 'on'           # a bad value raises here, whatever the route
     if m == 'off':
         return Route(LEGACY, 'flag_off')
     if m == 'accounts' and _account(request) not in accounts():
@@ -267,9 +294,9 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
         return Route(LEGACY, 'not_hebrew')
     if plan_governed:
         return Route(LEGACY, 'plan_governed')
-    from ..uploaded_assets import _BINDING, _IMAGE_BINDING
-    if _BINDING.search(prompt or ''):
-        return Route(LEGACY, 'uploaded_logo')
+    from ..uploaded_assets import _IMAGE_BINDING
+    # an uploaded logo or a generated icon is a slot of the library's header (2026-11-30, section_library.header), not a
+    # reason to leave the route
     from ..section_library import RENDERED_WINDOWS
     from ..window_catalog import approved_in_prompt
     approved = approved_in_prompt(prompt)
@@ -285,31 +312,44 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     bad = [p for p in places if p not in ('hero', 'story')] + [p for p in set(places) if places.count(p) > 1]
     if bad:
         return Route(LEGACY, f'image_place_{bad[0]}')
-    from ..media_pipeline import _ICON_TERMS
-    said = ' '.join(request_text.split()).lower()
-    if any(t in said for t in _ICON_TERMS):
-        return Route(LEGACY, 'icon_image')
     from ..a4 import pictures
     if pictures(prompt)['asked'] > 1:
         return Route(LEGACY, 'several_pictures')
     # route-honesty (bld_3938e570): a picture per item, a page per item or separate pages, or the owner adding content
     # later is more than this route's one page holds -- the legacy path writes the site's code (its own routes and
     # pages), so the build goes there, by name, with the customer's words that asked for it (one_page.beyond)
-    from .one_page import beyond
+    from .one_page import beyond, page_per_item
     asked = beyond(Fx.customer_text(prompt))
+    if pages_on and page_per_item(Fx.customer_text(prompt)) is None:
+        # separate pages as such ("עמודים נפרדים", "כמה עמודים") are what a multi-page site is: the route builds them. A
+        # page of its own for EACH item is still more than the site's pages hold, and goes on by name as before
+        asked = [(kind, words) for kind, words in asked if kind != 'separate_pages']
     if asked:
         return Route(LEGACY, ('beyond_one_page: ' + '; '.join(f'{kind} "{words}"' for kind, words in asked))[:200])
     d = direction(prompt, lang=lang)
     if d.reason:
         return Route(LEGACY, d.reason)
     script = d.script
+    site_kind = site_why = None
+    if pages_on:
+        from ..section_library import site_plan as SP
+        site_kind, site_why = SP.kind_for_request(d.palette, Fx.customer_text(prompt), outline=d.order is not None)
     return Route(ROUTE, 'all preconditions hold', prompt=prompt, palette=d.palette, palette_entry=d.entry,
                  direction=d.entry['direction'], voice=d.entry['voice'], contract=d.contract,
                  contract_fp=d.contract['fingerprint'], contract_source=d.contract_source,
                  canon_hash=d.sheet.canon_hash, order=d.order, outline_titles=d.titles,
                  title=d.sheet.name or 'אתר תדמית', year=year or str(datetime.date.today().year),
                  windows=tuple(approved), script=script,
-                 font_pair=d.pair['id'], **d.domain_kw)
+                 font_pair=d.pair['id'], placement=_placement(d.entry, prompt), site_kind=site_kind,
+                 site_why=site_why, **d.domain_kw)
+
+
+def _placement(entry: dict, prompt: str) -> str:
+    """The page's image placement: the customer's own words (the request and the brief lines that quote the customer),
+    else the palette's default (directions.json)."""
+    from ..section_library import placement_for
+    from . import facts as Fx
+    return placement_for(entry, Fx.customer_text(prompt))
 
 
 def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool = False, year: str | None = None) -> Route:
@@ -349,6 +389,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
               route.contract_fp)
     core.site_report, core.site_feedback, core.site_sheet = {}, [], None
     core.site_legal_written = {}                 # path -> sha256 of the legal page this route wrote (read by the review)
+    core.site_rendered = None                    # the last render of a multi-page site (its plan), for the structure gate
     from ..product_review import ProductReviewExecutor
     review = find_in_chain(core.executor, ProductReviewExecutor)
     if review is not None:
@@ -393,6 +434,13 @@ def report(engine) -> dict | None:
     out = route.to_dict()
     if route.route == ROUTE:
         from .render import RENDERER_VERSION
+        # 2026-11-30: a logo or icon word no longer sends the build to legacy, so the customer's own word is recorded
+        # here (a "mascot" or a "favicon" the page does not draw is then visible, never silent)
+        from ..media_pipeline import _ICON_TERMS
+        from . import facts as Fx
+        said = ' '.join(Fx.request_text(route.prompt).split()).lower()
+        placed = ((getattr(getattr(core, 'site_sheet', None), 'images', None) or {}).get('icon') or {}).get('src')
+        out['brand_request'] = {'words': [t for t in _ICON_TERMS if t in said], 'header_image': placed}
         repairer = getattr(core, 'repairer', None)
         out.update(renderer=RENDERER_VERSION, headings=f'the display face of font pair {route.font_pair} (warehouse 126)',
                    **{k: v for k, v in (getattr(core, 'site_report', None) or {}).items()},

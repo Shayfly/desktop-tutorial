@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/conversation_agent.py",
+ "deleted_sha256": "905239f1ea40def2ae6ad7c33832dbb42cd624ee9f8435441632940ee35c9c68",
+ "reason": "games-night: the CONFIRM table (negative confirmation sentences, a double negative with 'נכון? (כן / לא)') is rewritten with positive sentences; the old lines are the ones removed",
+ "pr": "games-night",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the owner's platformer request on 2026-11-30 became a website and his own confirmation answer looped; this makes a game request a game and states every confirmation positively"
+}

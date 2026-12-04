@@ -16,6 +16,7 @@ CSS custom properties and may use nothing else. One contract, deterministic, no 
 """
 from __future__ import annotations
 
+import colorsys
 import hashlib
 import json
 import re
@@ -85,6 +86,30 @@ def _readable(fg: str, bg: str, minimum: float) -> str:
     return end
 
 
+def _text_primary(primary: str, bg: str, minimum: float) -> str:
+    """The primary colour as a TEXT colour: it is the colour of links, eyebrows, prices and the outline button's
+    label (`.btn-secondary { color: var(--color-primary) }` on --color-bg), so it must reach `minimum` against the
+    page.
+    Only the lightness moves (HSL), hue and saturation stay: the customer's colour is darkened (on a light page) or
+    lightened (on a dark one), never replaced. Bounded: 200 steps of 0.5% lightness; unreachable raises.
+    2026-12-01: #ec4899 on #fffdd0 (3.4:1) failed gate-G3-a11y_contrast on a production build; the old rule only
+    asked a button to be SEEN (3:1, MIN_UI_CONTRAST)."""
+    def worst(c):      # unrounded: contrast() rounds to 2 places, and 4.497 must not read as 4.5 (the gate is exact)
+        la, lb = sorted((luminance(c), luminance(bg)), reverse=True)
+        return (la + 0.05) / (lb + 0.05)
+    if worst(primary) >= minimum:
+        return primary
+    r, g, b = (v / 255 for v in _rgb(primary))
+    h, l, sat = colorsys.rgb_to_hls(r, g, b)
+    sign = -1 if luminance(bg) > 0.4 else 1
+    for step in range(1, 201):
+        l2 = min(1.0, max(0.0, l + sign * step * 0.005))
+        candidate = _hex(tuple(v * 255 for v in colorsys.hls_to_rgb(h, l2, sat)))
+        if worst(candidate) >= minimum:
+            return candidate
+    raise ContractError(f'the primary colour {primary} cannot be made to read as text on {bg}')
+
+
 _FONTS_KEYS = {'pair', 'script', 'body', 'display'}
 
 
@@ -107,7 +132,12 @@ def build(prompt: str, fonts: dict | None = None) -> dict:
         raise ContractError('the Design line has no four-colour palette (primary, accent, background, text)')
     primary, _accent, bg, text = [c.lower() for c in re.findall(r'#[0-9a-fA-F]{3,6}', palette.group(1))]
     text = _readable(text, bg, 7.0)                              # body text: AAA where the palette allows a step
-    primary = _readable(primary, bg, MIN_UI_CONTRAST)            # a button must be seen against the page
+    stated_primary = primary
+    primary = _text_primary(primary, bg, MIN_TEXT_CONTRAST)      # it is also text (outline button, links): AA
+    adjusted = ([{'role': 'primary', 'from': stated_primary, 'to': primary, 'why': 'text on the page '
+                  f'must reach {MIN_TEXT_CONTRAST}:1 (lightness only, hue kept)',
+                  'before': contrast(stated_primary, bg), 'after': contrast(primary, bg)}]
+                if primary != stated_primary else [])
     on_primary = '#ffffff' if contrast('#ffffff', primary) >= contrast('#000000', primary) else '#000000'
     surface = _mix(bg, text, 0.04)
     muted = _readable(_mix(text, bg, 0.35), bg, MIN_TEXT_CONTRAST)
@@ -132,7 +162,7 @@ def build(prompt: str, fonts: dict | None = None) -> dict:
     pairs = {'text on bg': (text, bg, MIN_TEXT_CONTRAST), 'muted on bg': (muted, bg, MIN_TEXT_CONTRAST),
              'text on surface': (text, surface, MIN_TEXT_CONTRAST),
              'on-primary on primary': (on_primary, primary, MIN_TEXT_CONTRAST),
-             'primary on bg': (primary, bg, MIN_UI_CONTRAST)}
+             'primary on bg': (primary, bg, MIN_TEXT_CONTRAST)}
     measured = {name: contrast(a, b) for name, (a, b, _) in pairs.items()}
     low = {name: measured[name] for name, (_, _, minimum) in pairs.items() if measured[name] < minimum}
     if low:
@@ -140,6 +170,8 @@ def build(prompt: str, fonts: dict | None = None) -> dict:
     css = ':root {\n' + ''.join(f'  {k}: {v};\n' for k, v in tokens.items()) + '}'
     body = {'version': VERSION, 'style': line.group('style'), 'tokens': tokens, 'contrast': measured,
             'dropped': {'accent': _accent.lower(), 'why': 'one accent colour: the primary'}}
+    if adjusted:
+        body['adjusted'] = adjusted      # absent when nothing moved: an untouched palette keeps its fingerprint
     if fonts is not None:
         body['fonts'] = {'pair': fonts['pair'], 'script': fonts['script'], 'brief_font': brief_font}
     return {**body, 'css': css,

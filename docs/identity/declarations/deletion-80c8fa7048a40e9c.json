@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_direction.py",
+ "deleted_sha256": "5090097bd4908732f411a37e98f300d549038d17c8424bda830a4160b69e96ff",
+ "reason": "The golden case icon_image is renamed logo_request, and the set of legacy reasons that may precede the direction no longer lists icon_image (decide() no longer answers it). The case still runs through the real decide() and is compared with the re-captured golden.",
+ "pr": "PR #626 (claude/library-for-all)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: same case, now asserted against the new real answer of decide(); the golden's sha256 still guards against a hand edit (test_decide_answers_what_it_answered_on_main passes). Evidence: tests/test_library_brand_slot.py and tests/test_library_brand_logo_hero.py run the real fact sheet, decide, render and all 11 WORKER_GATES, and scripts/run_negative_controls.py library_brand_slot and library_brand_logo_hero prove them (7/7 and 7/7); production Neon, last 30 build_jobs: 4 builds left the library route for exactly these reasons (uploaded_logo 2, icon_image 2). Not shown: a real build with a logo."
+}

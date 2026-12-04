@@ -26,8 +26,11 @@
 #   takes under 13 s here (about 20 s on the CI runner, under its 30 s budget with room for its variance).
 # Result: 187 files; together 1476 passed, 600 subtests passed, 11.5 s (one pytest process).
 # A file is added or removed only by re-measuring, never by name.
-# Re-measured by Claude: whenever tests/ grows by 100 test files since this date (580 here), or when
+# Re-measured by Claude: whenever tests/ grows by 100 test files since this date (686 here), or when
 # scripts/test_fast.sh fails its 30 s budget -- whichever comes first.
+# Re-measured 2026-11-30 on the bundle of eight branches (686 test files): the list is unchanged; scripts/test_fast.sh ran
+# it in 12.3 s (827 passed, 11 skipped), inside the 30 s budget. Checked again with site-structure merged: 11.4 s, the
+# same 827 passed; the list is unchanged.
 tests/test_a_word_inside_another_word.py
 tests/test_acceptance_coverage.py
 tests/test_amateur_cost_class_lock.py

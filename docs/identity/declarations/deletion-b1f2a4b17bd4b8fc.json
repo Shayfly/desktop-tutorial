@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intelligence/inventory.py",
+ "deleted_sha256": "4dd4aa697a4118c30d387494fad1686057245d9b6b2e8a8f73ccef44a96fc552",
+ "reason": "Product change, owner 2026-11-30 (image model flux-schnell to flux-1.1-pro): the Replicate entry becomes flux-1.1-pro; its licence text comes from one constant with the qualifier and its limitations carry the 2(b) caveat",
+ "pr": "none: branch claude/image-tier-up, no PR",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: reviews S2: the licence text keeps 'subject to any restrictions' wherever it is copied, from one source"
+}

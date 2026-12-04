@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.css",
+ "deleted_sha256": "4cb15f15d1f76edcee646cc96ac248bbd8ace1c84ea18f58b2b8de38c03b63fd",
+ "reason": "The removed lines are the old centred card style of the welcome and its title (.welcomeChat h2, the tile row) and four rules of the old menu status label, replaced in the same file by the assistant-bubble welcome, the chips, the pill styles and the menu layout.",
+ "pr": "claude/welcome-menu-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the status labels the owner called too faint become pills measured at 4.5:1 or better (was 1.9:1 for the failed text on the rail), the welcome stops looking like a card of tiles, and the open menu is no longer covered by the requirements panel on a phone (a tap on a menu link used to land on the panel)."
+}

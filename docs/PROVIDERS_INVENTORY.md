@@ -21,7 +21,7 @@
 | **Gemini** (Google) | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta/openai` | **כן, 3 מודלים:** `gemini-3.8-flash`, ‏`gemini-3.1-flash-lite`, ‏`gemini-3.5-flash-lite` (`REAL_EXECUTION_VERIFIED`). 6 מודלים נוספים במלאי: `NOT_CONNECTED` | כן, לכל 9 | לפי הקוד, 2026-10-11. לא נבדק מחדש כאן |
 | **OpenAI** | `OPENAI_API_KEY` | `https://api.openai.com/v1` | **מחובר, לא מאומת:** `gpt-6-luna`, ‏`gpt-6.1-sol` (`CONNECTION_TESTED`, ‏`UNVERIFIED`) | כן | לפי הקוד, 2026-10-11. לא נבדק מחדש כאן |
 | **Anthropic** | `ANTHROPIC_API_KEY` | `https://api.anthropic.com/v1` | **מחובר, לא מאומת:** `claude-sonnet-5-5`. ‏`claude-haiku-5-5`: ‏`NOT_CONNECTED` | כן | לפי הקוד, 2026-10-11. לא נבדק מחדש כאן |
-| 🔴 **Replicate** (תמונה) | `REPLICATE_API_TOKEN` | `https://api.replicate.com/v1` | **מחובר, לא מאומת:** `black-forest-labs/flux-schnell` (`CONNECTION_TESTED`) | 🔴 **אין בלוח המרכזי.** המחיר מגיע מ-env (`OMNI_IMAGE_PROVIDER_*_USD_PER_IMAGE`), עם ברירת מחדל של $0.003 לתמונה ב-`providers/replicate_connection.py:33-35` | מקור לפי הקוד: `replicate.com/pricing`, 2026-10-06. לא נבדק כאן |
+| 🔴 **Replicate** (תמונה) | `REPLICATE_API_TOKEN` | `https://api.replicate.com/v1` | **מחובר, לא מאומת:** `black-forest-labs/flux-1.1-pro` (`CONNECTION_TESTED`; מ-2026-11-30, קודם flux-schnell) | 🔴 **אין בלוח המרכזי.** המחיר מגיע מ-env (`OMNI_IMAGE_PROVIDER_*_USD_PER_IMAGE`), עם ברירת מחדל של $0.04 לתמונה ב-`providers/replicate_connection.py:33-35` | מקור לפי הקוד: `replicate.com/pricing`, 2026-11-30. לא נבדק כאן |
 | 🔴 **Groq** | `GROQ_API_KEY` (רק ב-`infra/worker-host/.env.example:30`) | אין | **לא.** אין ב-catalog, אין adapter ואין רשומה במלאי | 🔴 **אין** | — |
 | **Venice** | `VENICE_API_KEY`: **לא קיים בקוד** | אין (`docs.venice.ai` כמקור מחיר בלבד) | **לא.** אין adapter | רק ב-PR #60, שעדיין לא מוזג: 8 מודלי Gemini דרך Venice, מסומנים "not connected" | נבדק ידנית 2026-10-19. צילום טקסט ב-#57, לא byte-exact |
 | 🔴 **מודל מקומי** | `OMNI_LOCAL_MODEL_URL`, ‏`OMNI_LOCAL_MODEL_API_KEY`, ‏`OMNI_LOCAL_MODEL_ID` | ברירת מחדל `http://127.0.0.1:8001/v1` (`model_runtime_config.py:31`) | **לא.** במלאי: `NOT_CONNECTED`, ‏DEV_ONLY, ‏"unset on the worker" (`inventory.py:212`) | 🔴 **אין** | — |
@@ -31,7 +31,7 @@
 
 1. **Replicate: הוא מחובר, ואין לו רשומה בלוח המרכזי.** זה החור המשמעותי היחיד בין הספקים שמחוברים בפועל. העלות מחושבת דרך env, ולכן:
    - אין לה היסטוריה מתוארכת.
-   - `price_at('black-forest-labs/flux-schnell')` מחזיר `None`.
+   - `price_at('black-forest-labs/flux-1.1-pro')` מחזיר שורה של $0.04 לתמונה (נוספה 2026-11-30). בשורה של flux-schnell אין שורה.
    - ערך שגוי ב-env יעבור בשקט.
 2. **Groq:** יש מפתח ב-`.env.example`, ואין שום דבר אחר. אם מישהו יחבר אותו, הוא יפעל בלי מחיר. **זה פער פוטנציאלי, לא פעיל.**
 3. **מודל מקומי ו-`OMNI_EXTERNAL_MODELS_JSON`:** שני הנתיבים מסומנים כמנותקים. אם יופעלו, הם יפעלו בלי רשומת מחיר. הרשימה הישנה מקבלת כל ספק.

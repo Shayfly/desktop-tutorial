@@ -783,6 +783,19 @@ def bind_founder_change_request(gateway, request: dict) -> dict | None:
             **_bind_founder_calls(gateway)}
 
 
+def quote_owner_unlimited(request: dict) -> bool:
+    """The owner's no-limit rule (2026-11-26) for ONE build. The owner, 2026-11-30: "my user has no limit on builds at all
+    ... the limit applies only to you, in your builds". So the default is the rule as it always was (the worker flag and
+    the owner's account: normal sessions and games are unbounded). The one exception is a build the nightly self-test
+    admitted: its quote carries `nightly_selftest: True`, written by the admission only inside the self-test's container
+    (pricing.nightly_selftest_build). That build keeps its $2 per-build budget, the quoted capability ceiling and the
+    worker's own call limit, though the long-running worker's flag is on. Nothing else narrows it."""
+    from .pricing import founder_no_build_limit
+    enabled = founder_no_build_limit((request or {}).get('user_id'))
+    components = ((request or {}).get('economics_quote') or {}).get('components') or {}
+    return enabled and components.get('nightly_selftest') is not True
+
+
 def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
     """Fail closed before paid model calls; reuse the existing gateway budget.
 
@@ -797,8 +810,7 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
         raise PermissionError('model_budget_missing: legacy request has no authorized LLM budget')
     if not callable(getattr(gateway, 'bind_budget', None)):
         raise PermissionError('model_budget_unenforceable: gateway cannot bind authorization')
-    from .pricing import founder_no_build_limit
-    owner_unlimited = founder_no_build_limit(request.get('user_id'))   # an unknown flag value raises here, by name
+    owner_unlimited = quote_owner_unlimited(request)   # an unknown flag value raises here, by name
 
     try:
         reserved = Decimal(str(components['llm_maximum_usd']))
@@ -828,6 +840,12 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
             founder = m5_founder_account(request.get('user_id'))
             out['model_allowlist'] = (gateway.restrict_to_cost_class(class_name, unrestricted=True) if founder
                                       else gateway.restrict_to_cost_class(class_name))
+        # The owner's per-stage model plan (omni_prod.stage_routing): bound last, after the class restriction has settled
+        # which models the gateway holds. None (the normal case) adds nothing to the evidence.
+        from .stage_routing import bind as _bind_stage_routing
+        staged = _bind_stage_routing(gateway, request.get('user_id'))
+        if staged is not None:
+            out['stage_routing'] = staged
         return out
     except (ValueError, ArithmeticError) as exc:
         raise PermissionError('invalid model budget authorization') from exc
@@ -865,14 +883,29 @@ def capability_authorization_ceiling(request: dict) -> Decimal:
     return Decimal(str(request.get('authorized_provider_cost_usd', '0.25')))
 
 
+def _image_retrier(stage, plan, *, build_id, project_id, request, prompt):
+    """The one-retry-per-image maker (omni_prod/image_retry), or None when the build cannot make one: the retry is off
+    (OMNI_IMAGE_RETRY=0) or the stage has no executor to run it through. Said in the log, never silent."""
+    from .image_retry import ImageRetrier, image_retry_enabled
+    if not image_retry_enabled():
+        logging.getLogger(__name__).warning('IMAGE_RETRY_OFF build=%s OMNI_IMAGE_RETRY=0', build_id)
+        return None
+    if any(getattr(stage, part, None) is None for part in ('repository', 'executor', 'assignments_resolver')):
+        logging.getLogger(__name__).warning('IMAGE_RETRY_UNAVAILABLE build=%s: the capability stage has no executor', build_id)
+        return None
+    return ImageRetrier(stage=stage, plan=plan, build_id=build_id, project_id=project_id, prompt=prompt,
+                        authorized_maximum_usd=capability_ceiling_for(request),
+                        store=getattr(stage.executor, 'artifact_store', None))
+
+
 def capability_ceiling_for(request: dict) -> Decimal:
     """The ceiling the capability stage gets. The owner 2026-11-26: a founder build is not stopped by the quoted
     capability slice (a price that moved between quote and run would block its images); up to the safety bound
     (pricing.FOUNDER_SAFETY_BUILD_USD) instead. Every other build keeps capability_authorization_ceiling exactly."""
     ceiling = capability_authorization_ceiling(request)
-    from .pricing import FOUNDER_SAFETY_BUILD_USD, founder_no_build_limit
+    from .pricing import FOUNDER_SAFETY_BUILD_USD
     components = (request.get('economics_quote') or {}).get('components') or {}
-    if components.get('founder_test') and founder_no_build_limit(request.get('user_id')):
+    if components.get('founder_test') and quote_owner_unlimited(request):
         return max(ceiling, FOUNDER_SAFETY_BUILD_USD)
     return ceiling
 
@@ -1412,6 +1445,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .uploaded_assets import install as install_uploaded_assets
         install_uploaded_assets(engine,prompt=prompt,pool=attempt_pool,store=getattr(workspace,'storage',None),
                                 project_id=request.get('public_project_id'),account_id=str(request['user_id']))
+        # 2026-11-30: the logo the customer chose in the chat (logo_picker): its kit's files and markers, by the brief's own hash
+        from .logo_picker import install as install_logo_kit
+        install_logo_kit(engine, prompt=prompt, store=getattr(workspace, 'storage', None),
+                         project_id=request.get('public_project_id'), account_id=str(request['user_id']))
         # CEO 2026-11-09: Hebrew/Arabic pages are right-to-left by construction (after the logo transform).
         from .page_locale import install as install_page_locale
         install_page_locale(engine, prompt)
@@ -1513,15 +1550,53 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 # lens 11 / I-01, before code. The questions are recorded for the checkpoint; a continued build
                 # replays a verdict only for the same image bytes and asks the model again for any other (S4)
                 vision=(None if not image_match_enabled(request) else build_checkpoint.vision_for(
-                    engine, gateway, recorded)))
+                    engine, gateway, recorded)),
+                # the owner, 2026-11-30: a picture the customer asked for that does not match is made once more (one extra
+                # image per slot, from the capability ceiling, through this stage's executor and cost ledger)
+                retrier=_image_retrier(capability_stage, capability_plan, build_id=build_id,
+                                       project_id=internal_project_id, request=request, prompt=prompt))
             image_match = getattr(getattr(engine, 'core', engine), 'image_match', None)
             if image_match is None and getattr(getattr(engine, 'core', engine), 'generated_images', None):
                 # not run by rollout: said in the evidence and the log, never a silent pass
                 logging.getLogger(__name__).warning('IMAGE_MATCH_NOT_RUN build=%s %s', build_id, IMAGE_ROLLOUT_NOT_RUN)
                 image_match = [{'status': 'NOT_RUN', 'reason': IMAGE_ROLLOUT_NOT_RUN}]
                 setattr(getattr(engine, 'core', engine), 'image_match', image_match)
+            # 2026-12-02: an image the provider left out (rate limited through every retry) is said like a dropped one
+            from .generated_images import rate_limited_rows
+            limited_rows = rate_limited_rows(capability_plan, capability_evidence)
+            if limited_rows:
+                image_match = list(image_match or []) + limited_rows
+                setattr(getattr(engine, 'core', engine), 'image_match', image_match)
             if image_match:
                 capability_evidence = {**capability_evidence, 'image_match': image_match}
+            image_retry = getattr(getattr(engine, 'core', engine), 'image_retry', None)
+            if image_retry:
+                capability_evidence = {**capability_evidence, 'image_retry': image_retry}
+        # The owner, 2026-11-30 (bld_0e1609ea): a small badge or UI icon the customer asked for ("אייקון טבעוני") is an
+        # inline SVG with its label, and the app-style icon ("אייקון", "אייקון לאתר") is the logo kit's, never a generated
+        # picture (badge_icons)
+        from .badge_icons import install as install_badge_icons
+        build_prompt, badge_rows, icon_row, platform_rows = install_badge_icons(build_prompt, source=prompt)
+        if badge_rows:
+            setattr(getattr(engine, 'core', engine), 'badge_icons', badge_rows)
+            # the badges bound to items ("טבעוני ללימון-נענע ולתות"): the finished page is compared to that table, and a
+            # wrong badge (a wrong dietary claim) fails the build (the owner, 2026-11-30)
+            from .badge_icons import badge_table, install_acceptance
+            badge_bindings = badge_table(prompt)
+            if install_acceptance(engine, badge_bindings) and capability_evidence is not None:
+                capability_evidence = {**capability_evidence, 'badge_table': {
+                    'rows': badge_bindings['rows'], 'complete': badge_bindings['complete']}}
+        if icon_row:
+            setattr(getattr(engine, 'core', engine), 'icon_from_logo', icon_row)
+        if platform_rows:
+            setattr(getattr(engine, 'core', engine), 'platform_icons', platform_rows)
+            # the glyph is placed by the platform and the link is checked in the page, with no model in either
+            from .platform_icons import install as install_platform_icons
+            install_platform_icons(engine, platform_rows)
+        if capability_evidence is not None:
+            capability_evidence = {**capability_evidence, **({'badge_icons': badge_rows} if badge_rows else {}),
+                                   **({'icon_from_logo': icon_row} if icon_row else {}),
+                                   **({'platform_icons': platform_rows} if platform_rows else {})}
         # 2026-11-15 ("סבא שמעון"): the customer's own photo, chosen as the main image as is, goes in unchanged
         from .uploaded_assets import install_main_image
         from .window_catalog import install as install_window_gate   # A2 step 9: approved windows gate the build
@@ -1559,6 +1634,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)
+        from .photo_picker import install as install_chosen_photos      # 2026-11-30: the customer's Unsplash photos
+        install_chosen_photos(engine, build_prompt)
         # production 2026-11-16 ("148 דלתות"): no raw 148ai-asset:// address reaches the browser (a broken image)
         from .asset_markers import install as install_asset_marker_gate
         install_asset_marker_gate(engine)
@@ -1634,6 +1711,29 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             verdicts = getattr(getattr(engine, 'core', engine), 'image_match', None)
             if verdicts:                                   # lens 11: the image check stays in the build's evidence
                 capability_evidence = {**capability_evidence, 'image_match': verdicts}
+            image_retry = getattr(getattr(engine, 'core', engine), 'image_retry', None)
+            if image_retry:                                # ...and so does each image's one retry
+                capability_evidence = {**capability_evidence, 'image_retry': image_retry}
+            badge_rows = getattr(getattr(engine, 'core', engine), 'badge_icons', None)
+            if badge_rows:                                 # the badges drawn as SVG stay in the build's evidence
+                capability_evidence = {**capability_evidence, 'badge_icons': badge_rows}
+                kept_table = getattr(getattr(engine, 'core', engine), 'badge_table', None)
+                if kept_table:                             # the badge table and whether the page was compared to it
+                    table_check = getattr(getattr(engine, 'core', engine), 'badge_checker', None)
+                    last = getattr(table_check, 'last', None)
+                    capability_evidence = {**capability_evidence, 'badge_table': {
+                        'rows': kept_table['rows'], 'complete': kept_table['complete'],
+                        'compared_to_the_page': last is not None, 'not_checked': (last or {}).get('not_checked', [])}}
+            icon_row = getattr(getattr(engine, 'core', engine), 'icon_from_logo', None)
+            if icon_row:                                   # and so does where the app-style icon comes from
+                capability_evidence = {**capability_evidence, 'icon_from_logo': icon_row}
+            platform_rows = getattr(getattr(engine, 'core', engine), 'platform_icons', None)
+            if platform_rows:                              # and the platform icons (ready-made, never generated)
+                capability_evidence = {**capability_evidence, 'platform_icons': platform_rows}
+                core_now = getattr(engine, 'core', engine)     # ...with what the page check found and the platform placed
+                capability_evidence = {**capability_evidence,
+                                       'platform_icon_links': list(getattr(core_now, 'platform_icon_links', None) or []),
+                                       'platform_icon_placed': list(getattr(core_now, 'platform_icon_placed', None) or [])[:40]}
         capability_ready = True if capability_stage is None else bool(capability_evidence.get('required_ready'))
         ready = core_ready and capability_ready
         gate_waste = _gate_waste(engine, None, result.repair_rounds)
@@ -1902,6 +2002,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     evidence['click_flow'] = click_flow_report(engine)        # warehouse 148: the mode, and each promised action's result
     from .a4 import report as asset_plan_report
     evidence['asset_plan'] = asset_plan_report(engine)        # A4: which image is where, and the placement check
+    dropped_icons = getattr(getattr(engine, 'core', engine), 'generated_icons_dropped', None)
+    if dropped_icons:
+        evidence['generated_icons_dropped'] = dropped_icons   # an uploaded logo won over a generated icon (said, not silent)
     from .web_rendition import report as image_weight_report
     evidence['image_weight'] = image_weight_report(engine)    # every image: both digests, bytes, format, size, similarity
     target = BuildStatus.READY if ready else BuildStatus.FAILED
@@ -1939,7 +2042,9 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
         source = ProviderImageSource(provider, build_id=build_id)
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)
+    from .remote_sandbox import remote_executor_from_env
     return game_engine(gateway, build_id=build_id, art_source=source,
+                       sandbox=remote_executor_from_env(),      # the worker has no browser: the game is played in the sandbox's
                        executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                        max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
 
@@ -2152,6 +2257,51 @@ def resolve_modification_billing(subscriptions, *, modification_id: str, billabl
     return 'released'
 
 
+MEASUREMENT_SCHEMA = 'change-measurement/1'
+
+
+def change_measurement(gateway, *, action_type: str, account_id: str | None, project_id: str | None) -> dict:
+    """The owner, 2026-11-29: "measure every change, so we know how to estimate the customer's cost in the future".
+    What ONE customer-initiated change (a modification, a free repair, a screenshot fix) cost us, written into the
+    change's own evidence (modification_requests.evidence_json['measurement']) next to the account and project it
+    belongs to. The credits it charged are on the change's reservation (credit_reservations: account_id, project_id,
+    credits_reserved, status), the one record of credits; the owner's usage query joins them.
+
+    `provider_cost_usd` is the MEASURED cost only: provider-reported, or reported tokens x the catalog price, or a true
+    zero when no external call was made. Anything else is None with `cost_basis` 'estimated': never 0, never the
+    authorized worst case relabelled as a cost (that ledger, `authorized_usd`, is what the settlement still uses and is
+    kept here only as the estimate). A gap named by cost_data_missing also makes the cost unmeasured."""
+    spent, calls = spend_snapshot(gateway)
+    gaps = cost_data_missing(gateway)
+    cost, basis = None, 'UNKNOWN'
+    if calls == 0 and not gaps:
+        cost, basis = Decimal('0'), 'NO_EXTERNAL_CALLS'
+    elif not gaps:
+        ledger = getattr(gateway, 'usage', None) if gateway is not None else None
+        if isinstance(ledger, ProviderUsageLedger):
+            cost = ledger.actual_external_cost_usd(authorized_external_calls=calls)
+            basis = 'PROVIDER_REPORTED'
+        if cost is None:
+            cost, detail = metered_llm_cost(gateway, calls)
+            basis = detail['llm']
+    return {
+        'schema': MEASUREMENT_SCHEMA, 'action_type': action_type, 'account_id': account_id, 'project_id': project_id,
+        'provider_cost_usd': None if cost is None else str(cost),
+        'cost_basis': 'measured' if cost is not None else 'estimated',
+        'cost_basis_detail': basis,
+        'authorized_usd': str(spent) if calls else None,
+        'external_model_calls': calls,
+        'unmeasured_items': len(gaps),
+    }
+
+
+def _measurement_action(outcome) -> str:
+    """screenshot_fix; repair (the free classes: system_bug, missing_requirement); modification (everything else)."""
+    if getattr(outcome, 'kind', 'change') == 'shot_fix':
+        return 'screenshot_fix'
+    return 'repair' if outcome.assessment.category in ('system_bug', 'missing_requirement') else 'modification'
+
+
 # A change request (modification_requests) can end FAILED with a code of its own: every check passed but the repair left
 # the repository exactly as it was. Not a build code; app.js says it in modErrCodes.
 NO_CHANGE_PRODUCED = 'no_change_produced'
@@ -2250,7 +2400,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             evidence_json={'billing': billing, 'provider_spend_usd': str(spent),
                            'provider_usage': provider_usage_evidence(gateway),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
-                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway)},
+                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),
+                           'measurement': change_measurement(gateway, action_type='modification',
+                                                             account_id=request['user_id'], project_id=project_id)},
         )
         return 'CANCELLED'
     except Exception as exc:
@@ -2262,7 +2414,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             evidence_json={'billing': billing, 'provider_spend_usd': str(spent),
                            'provider_usage': provider_usage_evidence(gateway),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
-                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway)},
+                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),
+                           'measurement': change_measurement(gateway, action_type='modification',
+                                                             account_id=request['user_id'], project_id=project_id)},
         )
         raise
 
@@ -2274,6 +2428,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['provider_spend_basis'] = SPEND_BASIS
     evidence['model_budget_binding'] = change_binding
     evidence['cost_data_missing'] = cost_data_missing(gateway)
+    evidence['measurement'] = change_measurement(
+        gateway, action_type=_measurement_action(outcome), account_id=request['user_id'], project_id=project_id)
 
     error_code = error_message = None
     if status == 'FAILED' and outcome.gates is not None and outcome.gates.passed:
@@ -2312,9 +2468,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     if outcome.billable:
         # the owner, 2026-11-29: the apply is free to the customer while the billing flag is measure_only. The reservation was
         # admitted with 0 credits (investor_app._apply_credits) and is still SETTLED, so the build's real provider cost is
-        # written on it; the evidence carries the same fields as the image-read line. A reservation made before this change
+        # written on it; the evidence carries what the customer was charged here and what it cost us in `measurement`. A reservation made before this change
         # (30 credits) is the one case the worker does not rewrite.
-        evidence.update(SF.apply_measured(spent, evidence['cost_data_missing'], SPEND_BASIS, shot_billing, shot_credits))
+        evidence.update(SF.apply_measured(shot_billing, shot_credits))   # the cost is evidence['measurement'], only
     else:
         evidence['billing'] = 'released'
     try:
@@ -2337,7 +2493,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                 error_message=f'{type(exc).__name__}'[:500],
                 evidence_json={'billing': 'released', 'provider_spend_usd': str(spent), 'external_model_calls': calls,
                                'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': change_binding,
-                               'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__},
+                               'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__,
+                               'measurement': change_measurement(gateway, action_type=_measurement_action(outcome),
+                                                                 account_id=request['user_id'], project_id=project_id)},
             )
         raise
     try:

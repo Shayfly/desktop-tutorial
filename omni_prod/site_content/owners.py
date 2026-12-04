@@ -81,6 +81,7 @@ OWNER = {
     'gate-SITE_CLAIMS': 'content',
     'gate-SITE_PARITY': 'platform',
     'gate-SITE_LEGAL': 'platform',
+    'gate-SITE_STRUCTURE': 'platform',        # a multi-page site's pages, menu and links against its plan (site_plan.check_site)
     # app builds only (omni_prod/app_states, warehouse 130): never installed on this route; listed so no id is unowned
     'gate-APP_STATES-': 'platform',
     # warehouse 148 (omni_prod/click_flow): every action of a built page is clicked in a browser
@@ -90,6 +91,8 @@ OWNER = {
     'asset-plan': 'platform',
     'asset-marker': 'platform',
     'generated-image': 'platform',
+    'badge-table': 'platform',            # a badge on the wrong item (badge_icons): the page is the library's to fix, no paid round
+    'platform-icon': 'platform',
     'uploaded-logo': 'platform',
     'uploaded-main-image': 'platform',
     # the engine's own entries (autonomous_core): a summary line and notes to the repairer carry no defect

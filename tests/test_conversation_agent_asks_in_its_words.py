@@ -53,6 +53,9 @@ class TheModelAsksIt(unittest.TestCase):
         brief = held_brief()
         ctx = context('כן', brief, '1')
         full = domain_facts(brief.prompt) + checklist('website')
+        # 2026-11-30: a fact the request already states (its phone) is not offered as a topic to ask again
+        stated = I.stated_facts(brief.prompt)
+        full = [x for x in full if not I._asks_stated_fact(x, stated)]
         got = ctx['expert_checklist']
         self.assertTrue(domain_facts(brief.prompt))                       # a door company has a domain file
         self.assertTrue(got)

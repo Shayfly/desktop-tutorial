@@ -22,6 +22,7 @@ import os
 import re
 
 from ..autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
+from ..output_continuation import customer_text
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import art as ART
@@ -79,6 +80,7 @@ class GameState:
     def __init__(self, *, build_id: str, art_source=None):
         self.build_id, self.art_source = build_id, art_source
         self.request = ''
+        self.request_cut: dict | None = None        # the CUSTOMER_TEXT_CUT note when the spec summary was cut
         self.definition: dict | None = None          # the model's version 1 definition
         self.theme = ''
         self.art_report: ART.ArtReport | None = None
@@ -125,10 +127,15 @@ class GameArchitect:
             raise ValueError('prompt cannot be empty')
         self.state.request = prompt.strip()
         title = ' '.join(prompt.split())[:60]
+        # The customer's request is in the spec ONCE, as its summary (review of #639, F4: R1 carried a second full copy
+        # of it, up to 60,000 characters twice in every stored spec and checkpoint). A request over the ceiling is cut
+        # loudly (CUSTOMER_TEXT_CUT) and the note is kept on the state for the evidence.
+        summary, self.state.request_cut = customer_text(prompt.strip(), where='game_kit.spec.summary')
         return ProductSpec.from_dict({
-            'title': title, 'summary': prompt.strip()[:1500], 'stack': ['html', 'canvas', 'javascript'],
+            'title': title, 'summary': summary, 'stack': ['html', 'canvas', 'javascript'],
             'requirements': [
-                {'id': 'R1', 'text': 'A 2D game the customer plays in the browser: ' + prompt.strip()[:400], 'kind': 'functional'},
+                {'id': 'R1', 'text': "A 2D game the customer plays in the browser: the game the customer's request (the "
+                                     'summary) describes', 'kind': 'functional'},
                 {'id': 'R2', 'text': 'It is playable on a phone with on-screen buttons and on a computer with the keyboard', 'kind': 'quality'}],
             'acceptance': [
                 {'id': 'A1', 'requirement_id': 'R1', 'text': 'game_probe plays it: it starts, answers input, scores and ends with its end screen'},
@@ -169,12 +176,34 @@ def _core(page: str) -> str | None:
     return m.group(0) if m else None
 
 
-class GameProbeExecutor:
-    """game_probe as the engine's verification step. `probe` is probe.probe_html (injectable only for a test that must
-    not start a browser; production never passes one)."""
+BROWSER_PROBE_SECONDS = 150    # one sandbox attempt's limit: the browser profile in sandbox_service (a test pins the two together)
 
-    def __init__(self, probe=None):
+
+class GameProbeExecutor:
+    """game_probe as the engine's verification step. Where it plays the page, in this order:
+      `probe`    probe.probe_html, injectable only for a test that must not start a browser; production never passes one;
+      `sandbox`  the worker's sandbox runner (RemoteSandboxRepositoryExecutor): the probe's own source runs in the BROWSER
+                 profile, the road the site's BrowserFlowExecutor takes (no network, read-only source, caps dropped), because
+                 the worker host has no browser of its own;
+      neither    a Chromium on this machine (a developer's, or CI's browser job); none at all is NOT_RUN, a failure."""
+
+    def __init__(self, probe=None, sandbox=None):
         self._probe = probe
+        self._sandbox = sandbox
+        self.last_probe: dict | None = None
+        self.core = None      # the engine, set by game_engine: build_control installs out_of_time / time_left on it (as click_flow)
+
+    def _no_time_for_a_probe(self) -> str:
+        """Why a sandbox probe attempt must not start now, or '' when it may. One attempt runs up to the browser profile's
+        timeout (sandbox_service, 150 s); the hard stop ends a build whatever it is doing (click_flow.check asks the same)."""
+        out_of_time = getattr(self.core, 'out_of_time', None)
+        if callable(out_of_time) and out_of_time():
+            return "the build's time budget is used up"
+        time_left = getattr(self.core, 'time_left', None)
+        need = BROWSER_PROBE_SECONDS
+        if callable(time_left) and time_left() < need:
+            return f'less than {need} s remain before the build\'s hard stop'
+        return ''
 
     def execute(self, *, repository: dict, spec: ProductSpec) -> ExecutionReport:
         def failed(aid, message, evidence=''):
@@ -195,6 +224,8 @@ class GameProbeExecutor:
         except AssetCarryError as exc:
             return failed('A1', f'a game image is not what it says: {exc}')
         probe = self._probe
+        if probe is None and self._sandbox is not None:
+            return self._play_in_sandbox(defn, page, repository)
         if probe is None:
             try:
                 from .probe import probe_html as probe
@@ -211,13 +242,59 @@ class GameProbeExecutor:
                          for f in result['findings'])
         return ExecutionReport(False, failures, json.dumps(result['findings'], ensure_ascii=False)[:3000], 1)
 
+    def _play_in_sandbox(self, defn: dict, page: str, repository: dict) -> ExecutionReport:
+        """The same probe code, run by the sandbox runner in the browser image. Only the game goes in: the assembled page, its
+        definition and its images. No result after PROBE_ATTEMPTS is NOT_RUN (a failure, never a pass), as on the site path."""
+        import time
+        from ..browser_probe import BROWSER_PROFILE, PROBE_ATTEMPTS, RETRY_PAUSE_SECONDS, describe_exit, probe_tail
+        from ..sandbox_script import staged_script
+        from . import probe as P
+
+        def failed(message):
+            return ExecutionReport(False, (AcceptanceFailure('A1', message[:900], ''),), message[:900], 0)
+        staged = {PAGE_FILE: page, DEFINITION_FILE: json.dumps(defn, ensure_ascii=False)}
+        staged.update({path: repository[path] for path in (defn.get('art') or {}).values()})
+        try:
+            files, argv = staged_script(staged, 'game_probe', P.sandbox_script())
+            result, out, notes = {}, None, []
+            for attempt in range(1, PROBE_ATTEMPTS + 1):
+                why = self._no_time_for_a_probe()
+                if why:
+                    notes.append(f'attempt {attempt}/{PROBE_ATTEMPTS} not started: {why}')
+                    break
+                result = self._sandbox._run(files, argv, 'game-probe', profile=BROWSER_PROFILE)
+                out = P.parse_result(str(result.get('stdout', '')))
+                if out is not None:
+                    break
+                notes.append(f"attempt {attempt}/{PROBE_ATTEMPTS}: no result ({describe_exit(result.get('returncode'))}); {probe_tail(result, 600)}")
+                if attempt < PROBE_ATTEMPTS:
+                    time.sleep(attempt * RETRY_PAUSE_SECONDS)
+        except Exception as exc:       # noqa: BLE001 -- a sandbox probe that could not run fails the game (NOT_RUN), never passes it
+            from ..verification_verdict import reraise_control
+            reraise_control(exc)       # cancel / ledger / budget stop the build, as on the site path
+            self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
+            return failed(f'NOT_RUN: the game could not be played in the browser sandbox ({type(exc).__name__}): {str(exc)[:300]}')
+        if out is None:
+            self.last_probe = {'status': 'unavailable', 'reason': 'probe produced no result', 'attempts': PROBE_ATTEMPTS}
+            return failed('NOT_RUN: the browser sandbox returned no result for the game (' + '; '.join(notes)[-700:] + ')')
+        if int(result.get('returncode', 0) or 0) != 0:
+            self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}"}
+            return failed(f"NOT_RUN: the game probe exited {result.get('returncode')} (a result line does not override a failed process)")
+        self.last_probe = {'status': 'passed' if out['ok'] else 'failed', 'findings': out['findings']}
+        if out['ok']:
+            return ExecutionReport(True, (), json.dumps({'game_probe': out['measures']}, ensure_ascii=False)[:3000], 1)
+        failures = tuple(AcceptanceFailure('A2' if f.get('kind') in _A2_KINDS else 'A1', f"{f.get('kind')} ({f.get('where')}): {f.get('message')}")
+                         for f in out['findings'])
+        return ExecutionReport(False, failures, json.dumps(out['findings'], ensure_ascii=False)[:3000], 1)
+
 
 def game_engine(gateway, *, build_id: str, executor_wrapper=None, art_source=None, max_repair_rounds: int = 3,
-                probe=None) -> AutonomousProductEngine:
-    """The engine of a game build. `gateway` is the build's own routed gateway (the build's budget and ledger apply)."""
+                probe=None, sandbox=None) -> AutonomousProductEngine:
+    """The engine of a game build. `gateway` is the build's own routed gateway (the build's budget and ledger apply).
+    `sandbox` is the worker's sandbox runner; the game is then played in its browser profile (GameProbeExecutor)."""
     from ..attempt_ledger import TaskTaggedGateway
     state = GameState(build_id=build_id, art_source=art_source)
-    executor = GameProbeExecutor(probe)
+    executor = GameProbeExecutor(probe, sandbox)
     engine = AutonomousProductEngine(
         architect=GameArchitect(state), generator=GameGenerator(TaskTaggedGateway(gateway, 'codegen'), state),
         repairer=GameRepairer(TaskTaggedGateway(gateway, 'repair'), state),
@@ -225,6 +302,7 @@ def game_engine(gateway, *, build_id: str, executor_wrapper=None, art_source=Non
         max_repair_rounds=max_repair_rounds, repair_ceiling=max(3, max_repair_rounds))
     engine.no_progress_retries = 1
     engine.game_state = state
+    executor.core = engine
     return engine
 
 

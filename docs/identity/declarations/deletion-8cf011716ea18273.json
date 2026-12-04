@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_output_profile_router.py",
+ "deleted_sha256": "38e59c1a99d7c3fe51b7a2034238eb92603ed064aa6dc17a8a9df707e34562b0",
+ "reason": "The refusal test asserted the retired string 'בחרתי עבורכם', which no reply contains any more; it now asserts the current defaults text (_TXT['he']['assumed']).",
+ "pr": "616",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why, for this file: its 'not in the reply' check named a string no reply contains any more and could not fail; it now names the current defaults text."
+}

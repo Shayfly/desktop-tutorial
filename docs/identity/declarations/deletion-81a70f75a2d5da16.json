@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/lens11_image_match.json",
+ "deleted_sha256": "71228a2094b720bd2ce8595f18c7bd0c11b7acea8413306610b683ca5d5647ae",
+ "reason": "the mutation text of NC1 follows the changed import line in generated_images.install",
+ "pr": "claude/icons-not-images",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a build of the owner's own ice-cream site (bld_0e1609ea) failed on a vegan badge that was sent to the image generator; the change draws badges as inline SVG and stops a secondary picture from failing a build"
+}

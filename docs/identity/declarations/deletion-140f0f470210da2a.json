@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/classification_corpus.json",
+ "deleted_sha256": "2ed0a03ba35f2730f0250c798451c9b81ce3fef1dd785554fd8b513bcf68f5dc",
+ "reason": "games-night: NC2's mutation text follows the families.py condition that gained 'and not _plays_like_a_game(t)'; same mutation, same target, same expected failure",
+ "pr": "games-night",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the owner's platformer request on 2026-11-30 became a website and his own confirmation answer looped; this makes a game request a game and states every confirmation positively"
+}

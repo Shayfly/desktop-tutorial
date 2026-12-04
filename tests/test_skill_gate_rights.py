@@ -370,13 +370,15 @@ class TheRegistry(unittest.TestCase):
     def test_every_source_states_its_basis(self):
         data = R.load()
         self.assertEqual(set(data['sources']), {'customer_upload', 'platform_generated', 'authored_svg', 'build_served',
-                                                'google_fonts', 'google_maps_embed'})
+                                                'google_fonts', 'google_maps_embed', 'openstreetmap_tiles', 'unsplash',
+                                                'brand_logo_sketch_model', 'brand_logo_vector_trace',
+                                                'brand_logo_font_outlines'})
         for sid, entry in data['sources'].items():
             with self.subTest(sid):
                 self.assertTrue(all(entry[k] for k in R.ENTRY_KEYS))
                 self.assertRegex(entry['read_on'], r'^\d{4}-\d{2}-\d{2}$')
         self.assertIn('developers.google.com/fonts/faq', data['sources']['google_fonts']['basis'])
-        self.assertIn('flux-schnell', data['sources']['platform_generated']['basis'])
+        self.assertIn('flux-1.1-pro', data['sources']['platform_generated']['basis'])
         self.assertIn('developers.google.com/maps/documentation/embed', data['sources']['google_maps_embed']['basis'])
         # no source ON ANOTHER SITE is known for audio or video: only what the build serves itself
         self.assertEqual([sid for sid, e in data['sources'].items() if 'media' in e['kinds']], ['build_served'])

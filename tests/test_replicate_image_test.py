@@ -21,15 +21,15 @@ def test_paid_submit_is_fixed_single_image_and_survives_new_process():
     calls = []
     def transport(req, timeout):
         calls.append(req)
-        assert req.full_url.endswith('/models/black-forest-labs/flux-schnell/predictions')
+        assert req.full_url.endswith('/models/black-forest-labs/flux-1.1-pro/predictions')
         body = json.loads(req.data)
-        assert body['input']['num_outputs'] == 1
+        assert 'num_outputs' not in body['input']      # FLUX 1.1 [pro] makes one image per request
         return io.BytesIO(b'{"id":"test-task","status":"starting"}')
     journal = MemorySubmissionJournal()
     first = service(transport, journal).start('account-one', confirmed=True)
     second = service(transport, journal).start('account-one', confirmed=True)
     assert first['task_id'] == second['task_id'] == 'test-task'
-    assert first['maximum_usd'] == '0.003'
+    assert first['maximum_usd'] == '0.04'
     assert len(calls) == 1
 
 

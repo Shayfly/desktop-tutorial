@@ -24,6 +24,7 @@ import tempfile
 import threading
 import unittest
 import uuid
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -184,6 +185,7 @@ class TheGameBuild(unittest.TestCase):
 
         keep = {k: os.environ.get(k) for k in ('OMNI_OUTPUT_GAME', 'OMNI_GAME_ART', 'OMNI_FOUNDER_ACCOUNT_IDS', 'OMNI_RELEASE_POLICY', 'OMNI_MAX_REPAIR_ROUNDS')}
         os.environ.update({'OMNI_OUTPUT_GAME': 'owner', 'OMNI_FOUNDER_ACCOUNT_IDS': account, 'OMNI_RELEASE_POLICY': 'shadow', **(env or {})})
+        self.make_owner(account)
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in keep.items()])
         platform = V28Platform(token_secret='game-build-test-' + 'x' * 32, subscription_service=PostgresSubscriptionService(pool=self.pool))
         with tempfile.TemporaryDirectory() as store:
@@ -207,6 +209,13 @@ class TheGameBuild(unittest.TestCase):
         return SimpleNamespace(build_id=build_id, model=model, outcome=outcome, status=row[0], evidence=row[1] or {}, error=row[2],
                                engine=engine, rounds=tap.rounds, raised=raised)
 
+    def make_owner(self, account):
+        """`OMNI_OUTPUT_GAME=owner` is the hard-coded owner account (pricing.OWNER_ACCOUNT_ID, #613): the fixture account stands in
+        for it by patching that constant, so the real `owner` branch of output_rollout runs and decides; the flag is not widened."""
+        patcher = mock.patch('omni_prod.pricing.OWNER_ACCOUNT_ID', account)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_the_family_the_customer_approved_reaches_the_worker_through_the_real_repository(self):
         """F2: brief -> approved prompt -> m5 contract -> m5_build_contracts.contract_json -> get_request -> the worker's
         engine choice. Every hop is the production object; nothing here writes `game` by hand."""
@@ -227,6 +236,7 @@ class TheGameBuild(unittest.TestCase):
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
                                  for k, v in zip(('OMNI_OUTPUT_GAME', 'OMNI_FOUNDER_ACCOUNT_IDS'), keep)])
         os.environ.update({'OMNI_OUTPUT_GAME': 'owner', 'OMNI_FOUNDER_ACCOUNT_IDS': account})
+        self.make_owner(account)
         engine = game_engine_for(jobs, build_id, object(), scripted_gateway('http://127.0.0.1:1/v1'))
         self.assertIsInstance(engine.architect, GameArchitect)         # the game engine, not the web engine passed in
 

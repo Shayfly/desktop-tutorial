@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_unsplash_picker.py",
+ "line_sha256": "10291189bc3b30d662b40dd57f920976a75ad2f996119d70c87f69ac0cb0580e",
+ "count": 1,
+ "reason": "TheRoutes calls investor_app, which imports fastapi; the image that runs the rest of this file (client, budget, picker, build) may lack it, as for tests/test_site_publish.py (declared 2026-11-29). The class skips only where fastapi is absent, reported; the required test job installs it, so the route tests run there. No negative control targets those route tests (NC1-NC12 target the client, picker, build and wiring tests).",
+ "pr": "none yet (branch claude/unsplash-picker)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It adds the Unsplash photo picker the owner approved in chat on 2026-11-30; the declared lines are edits the feature needs (a name added to a list, a regex widened, a line extended), each reviewed in the diff of branch claude/unsplash-picker."
+}

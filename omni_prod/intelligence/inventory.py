@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ..model_discovery import DIRECT_IMAGE_MODELS
+from ..providers.replicate_connection import DEFAULT_LICENSE as FLUX_PRO_LICENSE, TRAINING_USE_CAVEAT as FLUX_PRO_CAVEAT
 from . import states as S
 
 
@@ -198,13 +199,13 @@ INVENTORY: tuple[ModelEntry, ...] = (
          conn=S.NOT_CONNECTED, ver=S.UNVERIFIED, ev=(DEPLOY_NOTICE,), ctx=None, max_out=None, in_catalog=False,
          limits='preview model; no free tier', fallback='none', id_source='Gemini pricing page (2026-10-11)'),
     # ------------------------------------------------------------------- media
-    ModelEntry('replicate', 'replicate-flux-schnell', 'black-forest-labs/flux-schnell', 'Replicate official model',
+    ModelEntry('replicate', 'replicate-flux-1-1-pro', 'black-forest-labs/flux-1.1-pro', 'Replicate official model',
                'FLUX', 'image', ('media.image.generate',), ('image_asset',), 'image_provider (Replicate predictions)',
                'omni_prod/providers/image_provider.py, omni_prod/providers/replicate_connection.py',
                ('text', 'image'), LANG_HE_EN, None, None, False, False, False, False, False, False,
                ('REPLICATE_API_TOKEN',), 'vercel-preview', S.CREDENTIAL_PRESENT, S.CONNECTION_TESTED, S.UNVERIFIED,
-               (VERCEL_ENV_NAMES, REPLICATE_ACCOUNT), 'per-model licence: FLUX Schnell is Apache-2.0 (check per model)',
-               _NO_SECRETS, 'no image ever generated; the worker has no OMNI_IMAGE_PROVIDER_* configuration',
+               (VERCEL_ENV_NAMES, REPLICATE_ACCOUNT), FLUX_PRO_LICENSE,
+               _NO_SECRETS, 'no image ever generated; the worker has no OMNI_IMAGE_PROVIDER_* configuration; ' + FLUX_PRO_CAVEAT,
                'none'),
     *(ModelEntry('gemini', model.replace('.', '-'), model, 'Direct Google image adapter allowlist',
                  'Nano Banana', 'image', ('media.image.generate',), ('image_asset',),
@@ -252,6 +253,10 @@ GAPS = (
     {'capability': '3d.generate', 'state': 'NOT_CONNECTED',
      'note': 'no 3D model in the Google/OpenAI catalogs read 2026-10-11; Replicate models vary by licence: founder decision'},
     {'capability': 'media.sfx.generate', 'state': 'NOT_CONNECTED', 'note': 'no provider selected'},
+    {'capability': 'media.music.generate', 'state': 'NOT_CONNECTED',
+     'note': 'provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)'},
+    {'capability': 'media.video.generate', 'state': 'NOT_CONNECTED',
+     'note': 'provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)'},
     {'capability': 'review.independent_provider', 'state': 'BLOCKED',
      'note': 'needs a second provider with credit (OpenAI or Anthropic); same-model review is not independent'},
 )

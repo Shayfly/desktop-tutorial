@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/attempt_ledger.py",
+ "deleted_sha256": "295d015be8f58aa73998498b7e65a27bddca675a56d71e09816462ed74e85611",
+ "reason": "metered_cost takes the usage and prices cached tokens at their rates; the old signature and return lines are replaced, the uncached arithmetic is unchanged",
+ "pr": "branch claude/agents-upgrade (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the repair loop's prompt can be cached (the largest cost line of the builds, 0 cached tokens in 14 days of production) and a cached prompt is metered at what the provider bills instead of its uncached part only"
+}

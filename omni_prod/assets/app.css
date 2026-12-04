@@ -292,8 +292,6 @@ body.signed-in main{flex:1;min-height:0;display:flex;flex-direction:column}
 .quick .opts button.del{color:var(--slate);border-style:dashed}
 .acts{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}
 .statusline{align-self:center;font-size:.85rem;color:var(--slate);background:var(--sunk);border-radius:999px;padding:.25rem .8rem}
-.welcomeChat{margin:auto;text-align:center;max-width:34rem;color:var(--slate)}
-.welcomeChat h2{font-size:1.5rem;color:var(--ink);margin-bottom:.5rem}
 .composer{display:flex;align-items:flex-end;gap:.5rem;margin:.4rem clamp(.9rem,4vw,2.5rem) .2rem;padding:.45rem .5rem .45rem .8rem;
   background:var(--surface);border:1px solid var(--rule);border-radius:22px;box-shadow:0 1px 6px rgba(14,26,43,.06)}
 .composer:focus-within{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}   /* review A11Y-7: a yellow ring on white is 1.33:1 */
@@ -586,7 +584,6 @@ body.signed-out .topbar :focus-visible{outline-color:var(--signal)}
 .bubble{border-radius:12px}
 .bubble.customer{background:var(--sunk);border:1px solid var(--rule);color:var(--ink)}
 .bubble.assistant{background:var(--surface);color:var(--ink)}
-.workspaceExamples{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-block-start:16px}
 .composer{background:var(--surface);border-color:var(--rule)}
 .composer #attachBtn,.composer #chatSend{min-width:44px;min-height:44px}
 .composer #attachBtn{background:var(--sunk);border:1px solid var(--rule);color:var(--ink)}
@@ -671,7 +668,6 @@ summary,select,input:not([type=checkbox]):not([type=radio]):not([type=file]):not
 .windowOpt,.canonAck{min-height:44px}
 body.signed-out .topbar #textSizeBtn{color:#f2e9d8}
 body.signed-out .topbar #textSizeBtn:hover{background:transparent;text-decoration:underline}
-.workspaceExamples button{min-height:44px}
 
 /* The look of the owner's example (create-148ai-vision, 2026-11-23: "המראה זה מה שחשוב לי ... ברמה הכי מובחרת").
    Tokens measured from the example in the browser: a dark top bar and a dark project rail, white cards with a light
@@ -731,10 +727,7 @@ button.secondary:not(.danger):hover{border-color:var(--v-yellow-line)}
 .projectCards{background:var(--v-bar);border-block-end:1px solid var(--v-line)}
 
 /* the first screen of a conversation: a card like the example's "What would you like to make?" */
-.welcomeChat{margin:auto;max-width:44rem;width:100%;text-align:start;background:var(--v-card);border:1px solid var(--v-line);
-  border-radius:12px;box-shadow:var(--v-shadow);padding:clamp(20px,4vw,32px);color:var(--v-muted)}
-.welcomeChat h2{font-size:clamp(1.75rem,4vw,2.375rem);line-height:1.15;letter-spacing:-.01em;margin-block-end:10px}
-.welcomeChat .workspaceExamples{justify-content:flex-start}
+.welcomeChat{margin-block:auto;max-width:44rem;width:100%;text-align:start;color:var(--v-ink);display:grid;gap:14px;justify-items:start}
 
 /* the conversation */
 .bubble{border-radius:14px;padding:12px 16px;box-shadow:none}
@@ -904,3 +897,134 @@ body.signed-out .topbar .brand b{background:none;color:var(--v-yellow);padding:0
 /* the sign-up form gained a field (2026-11-29): on a phone the sticky top bar (up to 124px) must not sit over a field the page was
    scrolled to, so the signed-out top bar scrolls away with the page */
 @media (max-width:560px){ body.signed-out .topbar{position:static} }
+
+/* the welcome on sign-in (the owner, 2026-11-29): the greeting by name and the link to a build still running */
+.welcomeChat .welcomeHi{margin:0 0 4px;font-size:1.125rem;font-weight:600;color:var(--v-ink,var(--ink))}
+.welcomeChat .welcomeBuild{margin:10px 0}
+.welcomeChat .linkBtn{background:none;border:0;padding:0;min-height:24px;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+main:focus{outline:none}
+
+/* ============ Welcome and menu, v2 (the owner, 2026-11-30, phone screenshots) ============ */
+
+/* Light and dark by choice. `auto` (no data-theme) follows the device through the media queries above; these two pin the
+   tokens the media queries set, so the choice wins over the device. The rail, the top bar and the yellow stay dark in both. */
+:root[data-theme="light"]{
+  --paper:#f7f7f5;--surface:#fff;--sunk:#efeeea;--ink:#171610;--slate:#55544e;--rule:#dcd9d0;--accent-text:#664700;
+  --ok:#1E7B4A;--bad:#B42318;--amber:#9A5A00;
+  --v-ink:#191711;--v-muted:#55554f;--v-line:#e5e4e0;--v-bg:#f7f7f5;--v-card:#fff;--v-bar:#fcfcfa;--v-cream:#fdfbf5;
+  --v-fire:#fff8e4;--v-fire-line:#edda9c;--v-btn-line:#d7ccba;--v-shadow:0 10px 35px rgba(33,27,16,.035);color-scheme:light}
+:root[data-theme="dark"]{
+  --paper:#181715;--surface:#22201c;--sunk:#2c2923;--ink:#faf7ee;--slate:#c4bdaf;--rule:#514b3f;--accent-text:#ffe585;
+  --ok:#89cfa7;--bad:#ffa19b;--amber:#ffd58a;
+  --v-ink:#faf7ee;--v-muted:#c4bdaf;--v-line:#514b3f;--v-bg:#181715;--v-card:#22201c;--v-bar:#26241f;--v-cream:#2a2720;
+  --v-fire:#3a3016;--v-fire-line:#6b5a25;--v-btn-line:#6b6355;--v-shadow:none;color-scheme:dark}
+
+/* the welcome: the chat's own first message, an assistant bubble, not a card */
+.welcomeChat .welcomeBubble{align-self:auto;max-width:min(36rem,100%);padding:14px 18px;font-size:1.0625rem;line-height:1.7;white-space:normal}
+.welcomeBubble p{margin:0}
+.welcomeBubble .welcomeHi{font-weight:700;font-size:1.25rem;color:var(--v-ink)}
+.welcomeBubble .welcomeHi+.welcomeCan{margin-block-start:8px}
+.welcomeBubble .welcomeCan{color:var(--v-ink)}
+.welcomeChips{display:flex;flex-wrap:wrap;gap:8px}
+.welcomeChips .chip{min-height:44px;border-radius:999px;padding-inline:18px;background:var(--v-card);color:var(--v-ink);
+  border:1px solid var(--v-yellow-line);font-weight:600}
+.welcomeChips .chip:hover{background:var(--v-yellow);color:var(--v-dark)}
+
+/* the input is the main thing on an empty conversation: taller, a yellow edge, a bigger type */
+.composer.composerHero{padding:.7rem .75rem .7rem 1rem;border:2px solid var(--v-yellow-line);border-radius:20px;
+  box-shadow:0 4px 22px rgba(195,146,25,.18)}
+.composer.composerHero #chatInput{min-height:5.5rem;font-size:1.1875rem;line-height:1.6}
+.composer.composerHero #chatSend{width:3.25rem;height:3.25rem}
+.composer.composerHero:focus-within{border-color:var(--v-yellow-line);box-shadow:0 0 0 3px var(--v-yellow)}
+
+/* the menu, top to bottom: new project, search, the projects, the links, then the account */
+.sidebar .sbNew{min-height:52px;font-size:1.0625rem;font-weight:700;flex:none}
+.sidebar .sbScroll{gap:14px}
+.sidebar h3{color:#fff;font-weight:700;font-size:.9375rem;margin:.2rem .25rem .35rem;letter-spacing:0}
+.sidebar .sbLinks{border-block-start:1px solid var(--nav-line);padding-block-start:8px}
+.sidebar .sbFoot{gap:8px;flex:none}
+.sidebar .sbFoot .email{color:#fff}
+.sidebar #sbBalance{font-size:.875rem;color:var(--nav-meta)}
+.sidebar .sbSettingsBody{display:grid;gap:10px;padding:6px 4px 10px}
+.sidebar .sbSetting,.sidebar .sbSetting>span{display:grid;gap:4px;margin:0;color:#fff;font-weight:600;font-size:.9375rem}
+.sidebar .sbSetting button,.sidebar .sbSetting select{width:100%;text-align:start}
+.sidebar .sbSetting select{background:var(--v-rail-input);color:#fff;border:1px solid var(--v-rail-input-line);padding-inline:10px}
+.sidebar .sbSetting button.ghost{border:1px solid var(--v-rail-input-line)}
+.sidebar .sbLogout{width:100%;text-align:start;border:1px solid var(--nav-line)}
+.sidebar summary{font-weight:700;color:#fff}
+
+/* a project in the list: a name that ellipsizes, and a status pill that is read, not guessed from a colour */
+:is(.sidebar,.workspaceDialog) .sbList button{display:flex;align-items:center;gap:8px;justify-items:unset}
+:is(.sidebar,.workspaceDialog) .sbList .ttl{flex:1 1 auto;min-width:0;width:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff;font-weight:600}
+.sbStatus{flex:none;display:inline-block;padding:2px 10px;border-radius:999px;font-size:.875rem;font-weight:700;line-height:1.5;
+  --pill-bg:#3b3830;--pill-fg:#f1ecdf;background:var(--pill-bg);color:var(--pill-fg);border:1px solid color-mix(in srgb,var(--pill-fg) 35%,var(--pill-bg))}
+.sbStatus.is-ready{--pill-bg:#14452c;--pill-fg:#c4f5d6}
+.sbStatus.is-failed{--pill-bg:#5a1e1a;--pill-fg:#ffd2cc}
+.sbStatus.is-building{--pill-bg:#ffd43b;--pill-fg:#151410}
+.sbStatus.is-none,.sbStatus.is-unknown,.sbStatus.is-cancelled{--pill-bg:#3b3830;--pill-fg:#f1ecdf}
+
+/* Messages: one block per line, each with its own direction (the owner, 2026-11-30, phone: a Hebrew numbered list had its
+   numbers on the wrong side, wrapped items ran into each other and brackets jumped). A numbered item is two columns, the
+   number at the start of the line and the text beside it. */
+.bubble .msgBody{display:grid;gap:.2em;white-space:normal}
+.bubble .msgLine{margin:0;white-space:pre-wrap;unicode-bidi:plaintext;text-align:start;overflow-wrap:anywhere}
+.bubble .msgItem{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.5em;align-items:start}
+.bubble .msgNum{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.bubble .msgTxt{unicode-bidi:plaintext;text-align:start}
+.bubble .msgGap{height:.6em}
+
+.bubble .ltrRun{white-space:nowrap;unicode-bidi:isolate}
+
+/* The open menu is above every panel of the conversation. On a phone the "requirements" panel (.ctx.open, z-index 60) covers
+   the whole chat column and used to sit over the lower half of the menu: with the links lower in the menu, a tap on
+   "כל הפרויקטים" while the panel was open landed on the panel (tests/workspace_sidebar_local.cjs found it). */
+@media (max-width:900px){
+  .sidebar{z-index:80;overflow-y:auto}
+  .workspace.sb-open .sbScrim{z-index:79}
+  /* The whole menu scrolls as one. The project list keeps room for several rows with their pills; the account block
+     (settings, sign-out) is pinned to the bottom while the settings are closed, and pushes the content down, in the
+     flow, while they are open, so nothing is squeezed or clipped. */
+  .sidebar .sbScroll{flex:1 0 auto;min-height:16rem;overflow:visible;grid-auto-rows:max-content}
+  .sidebar .sbScroll>*{min-height:auto}
+  .sidebar .sbFoot:not(:has(#sbSettings[open])){position:sticky;bottom:0;background:var(--nav-bg);padding-block-end:max(8px,env(safe-area-inset-bottom))}
+}
+.sidebar .sbHint{margin:0;padding-inline:12px;color:var(--nav-meta)}
+
+/* ---- photos and logo chosen in the chat (the owner, 2026-11-30) ---- */
+.pickCard{display:flex;flex-direction:column;gap:.7rem;white-space:normal;max-width:min(46rem,100%);width:100%}
+.pickCard h3{margin:0;font-size:1.05rem}
+.pickCard h4{margin:0 0 .35rem;font-size:.95rem}
+.pickSlot{border-block-start:1px solid var(--rule);padding-block-start:.7rem;display:flex;flex-direction:column;gap:.55rem}
+.pickSlot:first-of-type{border-block-start:0;padding-block-start:0}
+.pickSearch .row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.pickSearch input[type=text]{flex:1 1 12rem;width:auto;min-width:0}
+.pickActions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.pickCard button{min-height:44px}
+.pickCard button:disabled{opacity:.55;cursor:not-allowed}
+.pickCard fieldset{border:0;margin:0;padding:0;min-width:0}
+.pickCard legend{font-weight:650;font-size:.9rem;padding:0;margin-block-end:.4rem}
+.pickGrid{display:grid;gap:.5rem}
+.photoGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.logoGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pickOpt{position:relative;margin:0;border:2px solid var(--rule);border-radius:var(--radius-control);background:var(--surface);overflow:hidden;
+  display:flex;flex-direction:column}
+.pickOpt label{display:block;cursor:pointer;position:relative;margin:0}
+.pickOpt input[type=radio]{position:absolute;inset-block-start:.4rem;inset-inline-start:.4rem;width:1.4rem;height:1.4rem;margin:0;padding:0;
+  accent-color:var(--signal);z-index:1;cursor:pointer}
+.pickOpt img{display:block;width:100%;height:auto;background:var(--sunk)}
+.photoOpt img{aspect-ratio:4/3;object-fit:cover}
+.pickOpt:has(input:checked){border-color:var(--signal);box-shadow:0 0 0 2px var(--signal)}
+.pickOpt:has(input:focus-visible){outline:3px solid var(--signal);outline-offset:2px}
+.pickOpt figcaption,.pickLabel{display:block;padding:.3rem .45rem;font-size:.78rem;line-height:1.35;color:var(--slate);overflow-wrap:anywhere}
+.pickLabel{color:var(--ink);font-weight:650;font-size:.88rem}
+.photoCredit a{color:var(--slate)}
+.pickDone{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+.photoDone{width:96px;height:72px;object-fit:cover;border-radius:var(--radius-control);border:1px solid var(--rule)}
+.logoChosen{width:min(18rem,100%);height:auto;border:1px solid var(--rule);border-radius:var(--radius-control);background:#fff}
+@media(max-width:559px){.logoGrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:359px){.photoGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:no-preference){.pickOpt{transition:box-shadow .12s,border-color .12s}}
+/* the profile form moved into the menu's settings (merge with the menu v2, 2026-12-04): the rail is dark in both themes */
+.sidebar .profileForm h4{color:#fff}
+.sidebar .profileForm input,.sidebar .profileForm select{width:100%;background:var(--v-rail-input);color:#fff;border:1px solid var(--v-rail-input-line);padding-inline:10px}
+.sidebar .profileForm .msg{color:#fff;margin:0}

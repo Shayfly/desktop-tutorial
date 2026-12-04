@@ -59,11 +59,11 @@ def snapshot(store, blobs):
     """The capability stage's snapshot (capability_worker._snapshot): VERIFIED rows with their artifacts, and the
     provider usage events (capability_repository.usage_for_build: Decimal costs). Provider and model names planted."""
     ev = evidence_for(store, [(RID, 'VERIFIED', blobs)])
-    ev['requirements'][0].update(selected_provider='replicate', pricing_version='replicate-flux-schnell-2026-11')
+    ev['requirements'][0].update(selected_provider='replicate', pricing_version='replicate-flux-1-1-pro-2026-11')
     ev['usage'] = [{'event_key': 'u1', 'requirement_id': RID, 'provider': 'replicate',
-                    'pricing_version': 'replicate-flux-schnell-2026-11', 'estimated_cost_usd': Decimal('0.003'),
-                    'maximum_cost_usd': Decimal('0.01'), 'actual_cost_usd': Decimal('0.003'), 'usage': {},
-                    'evidence': {'provenance': {'model': 'black-forest-labs/flux-schnell', 'routed_by': 'venice',
+                    'pricing_version': 'replicate-flux-1-1-pro-2026-11', 'estimated_cost_usd': Decimal('0.04'),
+                    'maximum_cost_usd': Decimal('0.05'), 'actual_cost_usd': Decimal('0.04'), 'usage': {},
+                    'evidence': {'provenance': {'model': 'black-forest-labs/flux-1.1-pro', 'routed_by': 'venice',
                                                 'fallbacks': ['gemini-2.5-flash-image', 'openai/gpt-image-1'],
                                                 'prompt_writer': 'anthropic/claude-haiku-4-5'}}}]
     return ev
@@ -255,7 +255,7 @@ class TheCustomerViewLeaksNothing(unittest.TestCase):
         image = by_path(owner, 'images')[GEN_FILE]
         self.assertEqual((image['provider'], image['pricing_version'], image['estimated_cost_usd'],
                           image['maximum_cost_usd'], image['actual_cost_usd'], image['cost_truth']),
-                         ('replicate', 'replicate-flux-schnell-2026-11', '0.003', '0.01', '0.003', 'ACTUAL'))
+                         ('replicate', 'replicate-flux-1-1-pro-2026-11', '0.04', '0.05', '0.04', 'ACTUAL'))
         for name in ('facts', 'copy', 'page', 'code', 'design', 'platform_records'):
             self.assertIsNone(owner['parts'][name]['cost'])
             self.assertEqual(owner['parts'][name]['cost_basis'], 'not attributed per part (build-level spend only)')

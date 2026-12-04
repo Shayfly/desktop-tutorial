@@ -145,6 +145,27 @@ def _owner_edits_later(clause: str) -> str | None:
     return m.group(0) if m else None
 
 
+_PER_ITEM_EN = re.compile(r'\b(?:each|every|per)\b|\b(?:its|their)\s+own\b', re.I)
+
+
+def page_per_item(text: str) -> str | None:
+    """The customer's words that ask for a page of its own for EACH item ("עמוד נפרד לכל קטגוריה", "דף לכל מוצר", "כל
+    נושא ... לעמוד חדש", "a page for each product"), from any sentence; None when every request for separate pages is
+    for pages of the site as such ("עמודים נפרדים", "כמה עמודים", "multiple pages") -- which a multi-page site answers
+    (site_content.decide, OMNI_SITE_PAGES). A negated match does not count, as in beyond()."""
+    for clause in (' '.join(c.split()) for c in _CLAUSE.split(text or '')):
+        if not clause:
+            continue
+        for pattern in (_PAGE_FOR_EACH_HE, _EACH_HAS_PAGE_HE, _EACH_GETS_PAGE_HE):
+            m = _first(pattern, clause)
+            if m:
+                return m.group(0).strip()[:80]
+        m = _first(_SEPARATE_EN, clause)
+        if m and _PER_ITEM_EN.search(m.group(0)):
+            return m.group(0).strip()[:80]
+    return None
+
+
 KINDS = (('picture_per_item', _picture_per_item), ('separate_pages', _separate_pages),
          ('owner_edits_later', _owner_edits_later))
 

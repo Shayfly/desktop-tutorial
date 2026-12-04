@@ -1,0 +1,95 @@
+{
+ "pr": "rtl-latin-token",
+ "sha256": [
+  "tests/test_rtl_latin_token.py",
+  "omni_prod/rtl_verify.py",
+  "omni_prod/skills_runtime.py",
+  "tests/test_rtl_verify.py",
+  "tests/fixtures/rtl_verify/hebrew_components.html"
+ ],
+ "controls": [
+  {
+   "id": "HB8",
+   "what": "the generator is not told to isolate a handle, an email or a URL",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "and every Latin handle, email address and URL too: <bdi dir=\"ltr\">@maya.gelato</bdi> '\n        '(without it the @ is drawn at the wrong end: \"maya.gelato@\") -- write it",
+     "new": "-- write it"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_latin_token.py"
+   ],
+   "expect_failed": [
+    "test_the_generator_is_told_in_the_rule_where_the_time_range_rule_lives"
+   ]
+  },
+  {
+   "id": "HB9",
+   "what": "the audit reports no Latin token: the code is declared and never raised",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (shared || /^[@#]/.test(t)) add('RTL_LATIN_TOKEN'",
+     "new": "if (false) add('RTL_LATIN_TOKEN'"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_a_handle_an_email_and_a_url_are_isolated_or_named",
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_an_isolated_token_is_clean_and_a_plain_word_or_number_is_never_a_token",
+    "tests/test_rtl_verify.py::CleanPagesHaveNoFindings::test_a_clean_hebrew_page_and_a_clean_arabic_page_have_none"
+   ],
+   "expect_failed": [
+    "test_a_handle_an_email_and_a_url_are_isolated_or_named"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "HB10",
+   "what": "every Latin token is a fault, isolated or not",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "if (!/[A-Za-z]{2}/.test(t) || !/[@.\\/]/.test(t)) continue;\n      checked.latin_tokens++;\n      if (shared || /^[@#]/.test(t)) add(",
+     "new": "if (!/[A-Za-z]{2}/.test(t) || !/[@.\\/]/.test(t)) continue;\n      checked.latin_tokens++;\n      if (true) add("
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_a_handle_an_email_and_a_url_are_isolated_or_named",
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_an_isolated_token_is_clean_and_a_plain_word_or_number_is_never_a_token",
+    "tests/test_rtl_verify.py::CleanPagesHaveNoFindings::test_a_clean_hebrew_page_and_a_clean_arabic_page_have_none"
+   ],
+   "expect_failed": [
+    "test_an_isolated_token_is_clean_and_a_plain_word_or_number_is_never_a_token"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "HB11",
+   "what": "a token in a dir=ltr element is still a fault (isolation is not honoured)",
+   "mutations": [
+    {
+     "file": "omni_prod/rtl_verify.py",
+     "old": "    if (cs(el).direction !== 'rtl') continue;\n    const v = n.nodeValue, shared",
+     "new": "    const v = n.nodeValue, shared"
+    }
+   ],
+   "targets": [
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_a_handle_an_email_and_a_url_are_isolated_or_named",
+    "tests/test_rtl_verify.py::EveryPlantedFaultIsNamed::test_an_isolated_token_is_clean_and_a_plain_word_or_number_is_never_a_token",
+    "tests/test_rtl_verify.py::CleanPagesHaveNoFindings::test_a_clean_hebrew_page_and_a_clean_arabic_page_have_none"
+   ],
+   "expect_failed": [
+    "test_an_isolated_token_is_clean_and_a_plain_word_or_number_is_never_a_token"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

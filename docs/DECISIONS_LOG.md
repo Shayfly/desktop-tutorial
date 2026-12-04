@@ -303,3 +303,9 @@
 | # | הכרעה | מקור | מימוש / תיעוד |
 |---|---|---|---|
 | 1 | `148ai.vercel.app` מפנה ב-307 לאותו נתיב ב-`148aiv28.vercel.app`. הפרויקט `148ai` **לא נמחק** ונשאר ב-Vercel כדי להחזיק את הדומיין | צ'אט 23:09 (עובדיה, בשם הבעלים) | `docs/LEGACY_148AI_REDIRECT_HE.md`. פריסה `dpl_5AvQpGEfrjuDaGNqGxKXkVQo7drB`. יעד rollback: `dpl_Hr5RzNmkFbrB1VoWkiqwTiAJZJZf` |
+
+## 2026-11-30 — מודל התמונות עולה לרמה מקצועית
+
+| # | הכרעה | מקור | מימוש / תיעוד |
+|---|---|---|---|
+| 1 | מודל ברירת המחדל לתמונות: Replicate `black-forest-labs/flux-1.1-pro`, $0.04 לתמונה (במקום flux-schnell, $0.003). ניסוי, ויוחלט אחרי בדיקת התוצר. נבחר על פני flux-1.1-pro-ultra ($0.06), כי `web_rendition.py` מקטין כל תמונה ל-360,000 בתים ולכן 4MP של Ultra לא מגיע לאתר. נבחר על פני flux-dev ($0.025), שרישיון התוצר שלו לא נבדק כאן. שורת המחיר והרישיון נקראו ב-2026-11-30 מ-replicate.com/pricing, מדף ה-README של הדגם, ומ-bfl.ai/legal/developer-terms-of-service. הערה: סעיף 2b של תנאי ה-API של BFL נותן ל-BFL רישיון להשתמש בקלט ובפלט לאימון מודלים | הבעלים, צ'אט 2026-11-30 ("תעלה רמה"; אחר כך "רמה מקצועית") | `providers/replicate_connection.py` (`DEFAULT_MODEL`), `intelligence/prices.py`, `rights_sources.json`, `tests/test_image_tier_flux_pro.py` |

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/image_provider.py",
+ "deleted_sha256": "695fb2cda1c6da40113d24d1d85b06c90c97aa8803c2a027e0597d3de7df1016",
+ "reason": "The single try of the image submit (try/except around the POST) is replaced by a bounded retry loop on 429 (4 tries, 60 s, Retry-After honoured); the other-status handling is the same lines, re-indented into the loop, and the 429 give-up still clears the journal and raises ProviderRateLimited.",
+ "pr": "replicate-rate-limit",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades the system: a transient provider 429 no longer ends an owner build as worker_exception; the image submit retries a bounded number of times and a still-limited image is left out and reported."
+}
