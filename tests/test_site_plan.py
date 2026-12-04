@@ -211,6 +211,10 @@ class TheRequestAsksForPages(unittest.TestCase):
         'home page with about and contact sections', 'the about section and the contact section', 'a site with 1 page',
         'I need a home page for my shop', 'האתר צריך עמוד בית יפה', 'make the page look nice', 'בניית אתר לעסק',
         'a landing page for my bakery', 'אתר עם עמוד אחד', 'דף נחיתה לעסק', 'a single page, an about page',
+        # review of #645, S-2: one page stated, the names are its sections
+        'A single landing page including about, services and contact sections', 'one page for about, services and contact',
+        'a one-page site: page for home, about and contact sections', 'עמוד אחד עם עמוד בית, אודות וצור קשר כסקשנים',
+        'דף נחיתה אחד: דף בית, אודות וצור קשר באותו עמוד', 'a single page including gallery, menu and contact',
     )
 
     def kind(self, text):
@@ -233,6 +237,12 @@ class TheRequestAsksForPages(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNone(SP.asks_for_pages(text))
                 self.assertEqual(self.kind(text), SP.LANDING)
+
+    def test_one_page_per_item_is_a_count_of_pages_not_a_single_page(self):
+        # review of #645, S-2: the single-page statement does not swallow "one page per service" / "עמוד אחד לכל שירות"
+        for text in ('one page per service, an about page and a contact page', 'עמוד אחד לכל שירות, עמוד אודות ועמוד צור קשר'):
+            with self.subTest(text=text):
+                self.assertEqual(SP.asks_for_pages(text), 'pages named: about, contact')
 
     def test_one_page_or_a_lone_page_name_stays_the_landing(self):
         for text in ('a landing page for my bakery', 'I need a home page for my shop', 'אתר עם עמוד אחד', 'a site with 1 page',

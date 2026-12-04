@@ -215,12 +215,27 @@ def _named_pages(t: str) -> set[str]:
     return ids
 
 
+# Review of #645, S-2: a request that states one page ("a single landing page including about, services and contact
+# sections", "עמוד אחד עם עמוד בית, אודות וצור קשר") names sections of that page, not pages of a site. "One page per
+# service" / "עמוד אחד לכל שירות" is a count of pages, not one page.
+_SINGLE_PAGE = (
+    re.compile(r'(?<![\w-])(?:single|one|1)[\s-]+(?:landing[\s-]+)?page(?![\w-])(?!\s+(?:per|each|for\s+each|for\s+every)\b)'),
+    re.compile(r'(?<![\w\u0590-\u05ff])[בלוה]{0,2}(?:עמוד|דף)(?:\s+נחיתה)?\s+(?:אחד|יחיד)(?![\w\u0590-\u05ff])(?!\s+לכל)'),
+)
+
+
+def _states_one_page(t: str) -> str | None:
+    return next((m.group(0) for p in _SINGLE_PAGE for m in [p.search(t)] if m), None)
+
+
 def _explicit_pages(t: str) -> str | None:
     """The customer's own count of a site's pages, two or more ("a 3-page site", "אתר עם 5 עמודים"), or two or more
     different pages a website has, named as pages ("about, services and contact pages", "עמוד בית, אודות וצור קשר"): a
     request for several pages in words that no fixed word list holds. One page, a lone named page ("a home page for my
     shop"), a count of something else ("the menu is 3 pages") or pages that are not the site's ("a Facebook page") is not
-    several. `t` is lower-cased."""
+    several, nor is a request that states one page (`_states_one_page`). `t` is lower-cased."""
+    if _states_one_page(t):
+        return None
     counted = _counted_site(t)
     if counted:
         return counted
