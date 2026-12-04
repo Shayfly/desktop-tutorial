@@ -42,3 +42,5 @@ Thumbs.db
 # Claude Code: personal settings and agent worktrees stay local (2026-11-26)
 .claude/settings.local.json
 .claude/worktrees/
+corpus/collected/*.lock
+corpus/collected/*.tmp

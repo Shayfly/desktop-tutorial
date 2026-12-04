@@ -21,17 +21,36 @@ A usage reading that fails or has an unknown shape raises too: no metering, no s
 read, is in the old all-time format (no month to attribute), or has an unknown shape also raises. The cap cannot be
 raised above $5 from the command line.
 
+THE LEDGER IS PER CHECKOUT. corpus/collected/_spend_ledger.json lives in the working tree, so a fresh checkout (a CI
+runner, a second clone) starts with an empty ledger and only Tavily's own meter (GET /usage, the billing period of the key)
+then protects the month. Two runs in the SAME checkout cannot overlap: an exclusive flock on <ledger>.lock makes the
+second one refuse to start (exit 4). Persisting the ledger across checkouts is NOT built here: the GitHub Actions workflow
+of the follow-up PR persists it the way PR #625 does (a ledger artifact read back through the Actions API, plus a workflow
+`concurrency:` group). The ledger is written after every category and when a run ends in any error, from the last
+successful charge and the local count, never by calling the meter again (a dead meter must not lose what was paid), and
+atomically (temp file, then os.replace).
+
+Home pages are fetched only from public hosts: http/https only; every address the host resolves to (getaddrinfo, IPv4-mapped
+IPv6 included) must be global, not private, loopback, link-local, multicast, reserved or unspecified; redirects are followed
+by hand, at most 3, each target checked again. Residual risk, named: the connection resolves the name once more (DNS
+rebinding between check and connect); the collector reads public pages only and writes no response body anywhere but the
+judged fields.
+
 Dry run is the default: no network, no key read; it prints the plan and its worst-case cost. A paid run needs --run.
 Never writes to the database; the main session inserts with scripts/corpus_insert_sql.py after CLAUDE.md section 5.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
+import ipaddress
 import json
 import math
 import os
 import re
+import socket
 import sys
 import time
 import urllib.error
@@ -111,6 +130,7 @@ class SpendGuard:
         self.prior = self.months.get(self.month, 0)
         self.baseline = self._metered()
         self.local = 0
+        self.last_delta = 0               # the meter's delta at the last SUCCESSFUL read; save_ledger never reads the meter
 
     def _load_ledger(self) -> dict:
         """The ledger's credits per UTC month. No file is a first run (nothing earlier); a file that is there must be whole."""
@@ -143,7 +163,12 @@ class SpendGuard:
 
     def spent(self) -> int:
         """Credits of this UTC month so far: earlier runs of the month plus the larger of Tavily's meter and our own count."""
-        return self.prior + max(self._metered() - self.baseline, self.local)
+        self.last_delta = max(self._metered() - self.baseline, self.last_delta)
+        return self.recorded()
+
+    def recorded(self) -> int:
+        """The same figure without calling the meter: what the last successful charge and the local count already prove."""
+        return self.prior + max(self.last_delta, self.local)
 
     def charge(self, worst_case: int) -> None:
         """Call BEFORE a Tavily request. Raises BudgetExceeded (nothing sent) or MeteringError."""
@@ -164,13 +189,35 @@ class SpendGuard:
     def save_ledger(self) -> None:
         if self.ledger_path is None:
             return
-        total = self.spent()
+        total = self.recorded()            # no meter call: a dead /usage must not lose the spend already paid for
         months = {k: {'credits': v} for k, v in self.months.items()}
         months[self.month] = {'credits': total, 'usd_at_list_price': round(total * USD_PER_CREDIT, 4)}
         self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
-        self.ledger_path.write_text(json.dumps({
+        tmp = self.ledger_path.with_name(self.ledger_path.name + '.tmp')
+        tmp.write_text(json.dumps({
             'months': dict(sorted(months.items())), 'cap_usd_per_month': CAP_USD, 'updated_at': _now()},
             ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        os.replace(tmp, self.ledger_path)          # atomic: a crash leaves the old whole file or the new whole file
+
+
+class LedgerBusy(RuntimeError):
+    """Another run holds the ledger lock in this checkout."""
+
+
+@contextlib.contextmanager
+def ledger_lock(ledger_path: Path):
+    """Exclusive, non-blocking flock on <ledger>.lock for the whole run. A second run in the same checkout refuses."""
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(ledger_path.with_name(ledger_path.name + '.lock'), 'a')
+    try:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise LedgerBusy(f'another collector run holds {ledger_path.name}.lock in this checkout; '
+                             'two runs would both spend the same budget') from exc
+        yield
+    finally:
+        fh.close()                                  # closing releases the lock
 
 
 def _now() -> str:
@@ -282,12 +329,64 @@ def judge_page(url: str, html: str, headers: dict, seconds: float, site_urls: li
                         f'Tavily map; no Wix marker; loaded in {seconds:.1f} s; {branches} branch signals'}, ''
 
 
-def fetch_home(url: str, opener=None) -> tuple[str, dict, float]:
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; 148AI-corpus/1)'})
+class UnsafeUrl(ValueError):
+    """The URL is not a public http(s) page: refused before any connection."""
+
+
+MAX_REDIRECTS = 3
+
+
+def _unwrap(ip):
+    return ip.ipv4_mapped if getattr(ip, 'ipv4_mapped', None) else ip
+
+
+def check_public_url(url: str, resolver=None) -> None:
+    """Raise UnsafeUrl unless the scheme is http/https and EVERY address the host resolves to is a public one."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ('http', 'https'):
+        raise UnsafeUrl(f'scheme {parsed.scheme!r} is not http or https')
+    host = parsed.hostname
+    if not host:
+        raise UnsafeUrl('no host')
+    try:
+        infos = (resolver or socket.getaddrinfo)(host, parsed.port or (443 if parsed.scheme == 'https' else 80),
+                                                 type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise UnsafeUrl(f'host does not resolve ({type(exc).__name__})') from None
+    addrs = [i[4][0].split('%')[0] for i in infos]
+    if not addrs:
+        raise UnsafeUrl('host resolves to no address')
+    for raw in addrs:
+        try:
+            ip = _unwrap(ipaddress.ip_address(raw))
+        except ValueError:
+            raise UnsafeUrl(f'unparseable address {raw!r}') from None
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved \
+                or ip.is_unspecified or not ip.is_global:
+            raise UnsafeUrl(f'host resolves to a non-public address ({ip})')
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None                                 # the 3xx surfaces as HTTPError; fetch_home follows it by hand
+
+
+def fetch_home(url: str, opener=None, resolver=None) -> tuple[str, dict, float]:
+    open_ = opener or urllib.request.build_opener(_NoRedirect).open
     t0 = time.monotonic()
-    with (opener or urllib.request.urlopen)(req, timeout=MAX_LOAD_SECONDS + 3) as resp:
-        html = resp.read(2_000_000).decode(resp.headers.get_content_charset() or 'utf-8', 'replace')
-        return html, dict(resp.headers.items()), time.monotonic() - t0
+    for _hop in range(MAX_REDIRECTS + 1):
+        check_public_url(url, resolver)
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; 148AI-corpus/1)'})
+        try:
+            with open_(req, timeout=MAX_LOAD_SECONDS + 3) as resp:
+                html = resp.read(2_000_000).decode(resp.headers.get_content_charset() or 'utf-8', 'replace')
+                return html, dict(resp.headers.items()), time.monotonic() - t0
+        except urllib.error.HTTPError as exc:
+            location = exc.headers.get('Location') if exc.code in (301, 302, 303, 307, 308) and exc.headers else None
+            if not location:
+                raise
+            url = urllib.parse.urljoin(url, location)
+    raise UnsafeUrl(f'more than {MAX_REDIRECTS} redirects')
 
 
 # ---- one category ---------------------------------------------------------------------------------------------------
@@ -329,7 +428,7 @@ def collect_category(slug: str, tavily, fetch=fetch_home, cities=CITIES, seen: s
                     result['accepted'].append(row)
                 else:
                     result['rejected'].append({'url': home, 'city': city, 'reason': reason})
-    except BudgetExceeded as exc:
+    except (BudgetExceeded, MeteringError, RuntimeError) as exc:
         exc.partial = result
         raise
     return result
@@ -360,6 +459,7 @@ def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = 
     ap.add_argument('--category', action='append', help='collect only this slug (repeatable); default all 32')
     ap.add_argument('--cap-usd', type=float, default=CAP_USD, help=f'per UTC month, at most {CAP_USD}')
     args = ap.parse_args(argv)
+    args.category = list(dict.fromkeys(args.category or [])) or None          # a repeated --category is planned once
     for s in args.category or []:
         if s not in CATEGORIES:
             print(f'unknown category {s!r}; the closed list is reference_catalog.CATEGORIES', file=stdout)
@@ -371,6 +471,15 @@ def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = 
         return 0
     environ = os.environ if environ is None else environ
     try:
+        with ledger_lock(out_dir / LEDGER_NAME):
+            return _paid_run(p, args, environ, tavily, fetch, out_dir, stdout)
+    except LedgerBusy as exc:
+        print(f'REFUSED: {exc}', file=stdout)
+        return 4
+
+
+def _paid_run(p, args, environ, tavily, fetch, out_dir: Path, stdout) -> int:
+    try:
         tavily = tavily or Tavily(environ.get('TAVILY_API_KEY', ''))
         guard = SpendGuard(tavily.usage_credits, out_dir / LEDGER_NAME, args.cap_usd)
     except (ValueError, MeteringError) as exc:
@@ -379,25 +488,32 @@ def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = 
     tavily.guard = guard
     seen: set = set()
     code = 0
-    for slug in p['categories_to_collect']:
-        try:
-            result = collect_category(slug, tavily, fetch, seen=seen)
-        except BudgetExceeded as exc:
-            print(f'STOP (budget): {exc}', file=stdout)
-            code = 3
-            break
-        except (RuntimeError, MeteringError) as exc:
-            print(f'STOP (error) in {slug}: {exc}', file=stdout)
-            code = 1
-            break
-        finally:
-            guard.save_ledger()
-        short = len(result['accepted']) < PER_CATEGORY
-        write_category(result, out_dir)
-        print(f"{slug}: accepted {len(result['accepted'])}/{PER_CATEGORY}"
-              + (' SHORT (fewer than 5; not padded)' if short else ''), file=stdout)
-    guard.save_ledger()
-    print(f'spent {guard.spent()} credits = ${guard.spent() * USD_PER_CREDIT:.2f} at list price, cap ${CAP_USD:.2f} per UTC month ({guard.month})',
+    try:
+        for slug in p['categories_to_collect']:
+            try:
+                result = collect_category(slug, tavily, fetch, seen=seen)
+            except (BudgetExceeded, MeteringError, RuntimeError) as exc:
+                budget = isinstance(exc, BudgetExceeded)
+                print(f'STOP (budget): {exc}' if budget else f'STOP (error) in {slug}: {exc}', file=stdout)
+                code = 3 if budget else 1
+                partial = getattr(exc, 'partial', None)
+                if partial and (partial['accepted'] or partial['rejected']):
+                    # what was already paid for is kept, under a name the insert script and plan() never treat as complete
+                    stamp = _now().replace(':', '').replace('-', '')
+                    keep = out_dir / f"{slug}.partial-{stamp}.json"
+                    out_dir.mkdir(parents=True, exist_ok=True)
+                    keep.write_text(json.dumps(partial, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+                    print(f"{slug}: partial result kept in {keep.name} ({len(partial['accepted'])} accepted; "
+                          'not complete, not insertable as the category)', file=stdout)
+                break
+            short = len(result['accepted']) < PER_CATEGORY
+            write_category(result, out_dir)
+            guard.save_ledger()                 # a checkpoint per category; the finally below covers every other way out
+            print(f"{slug}: accepted {len(result['accepted'])}/{PER_CATEGORY}"
+                  + (' SHORT (fewer than 5; not padded)' if short else ''), file=stdout)
+    finally:
+        guard.save_ledger()                     # every way out, also an unexpected error; never calls the meter
+    print(f'spent {guard.recorded()} credits = ${guard.recorded() * USD_PER_CREDIT:.2f} at list price, cap ${CAP_USD:.2f} per UTC month ({guard.month})',
           file=stdout)
     return code
 

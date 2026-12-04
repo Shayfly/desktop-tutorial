@@ -20,6 +20,7 @@
    ],
    "expect_failed": [
     "test_a_call_that_would_pass_the_cap_is_never_sent",
+    "test_a_category_stopped_by_the_budget_keeps_its_accepted_sites_apart_from_the_complete_ones",
     "test_a_new_month_starts_from_zero_and_keeps_the_old_months_in_the_ledger",
     "test_a_run_over_the_monthly_cap_stops_loudly_with_the_ask_and_exit_3",
     "test_a_run_stops_at_the_cap_and_writes_the_ledger",
@@ -35,15 +36,16 @@
    "mutations": [
     {
      "file": "omni_prod/corpus_collector.py",
-     "old": "max(self._metered() - self.baseline, self.local)",
-     "new": "self.local"
+     "old": "self.last_delta = max(self._metered() - self.baseline, self.last_delta)",
+     "new": "self.last_delta = self.last_delta"
     }
    ],
    "targets": [
     "tests/test_corpus_collector.py"
    ],
    "expect_failed": [
-    "test_spend_made_by_someone_else_on_the_same_key_counts"
+    "test_spend_made_by_someone_else_on_the_same_key_counts",
+    "test_usage_failing_after_paid_calls_still_leaves_their_spend_in_the_ledger"
    ]
   },
   {
@@ -112,6 +114,7 @@
     "tests/test_corpus_collector.py"
    ],
    "expect_failed": [
+    "test_a_repeated_category_is_planned_and_collected_once",
     "test_dry_run_touches_no_network_and_reads_no_key"
    ]
   },
@@ -166,7 +169,8 @@
     "tests/test_corpus_collector.py"
    ],
    "expect_failed": [
-    "test_a_new_month_starts_from_zero_and_keeps_the_old_months_in_the_ledger"
+    "test_a_new_month_starts_from_zero_and_keeps_the_old_months_in_the_ledger",
+    "test_the_ledger_is_replaced_atomically_and_a_failed_replace_keeps_the_old_one"
    ]
   },
   {
@@ -242,6 +246,181 @@
    ],
    "expect_failed": [
     "test_spend_data_that_is_missing_or_unknown_fails_closed"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "save_ledger re-reads the meter again: a dead /usage loses the spend already paid for (the #607 blocker)",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "        total = self.recorded()            # no meter call",
+     "new": "        total = self.spent()            # no meter call"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_usage_failing_after_paid_calls_still_leaves_their_spend_in_the_ledger"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the ledger is no longer saved in `finally`: a run that ends in an error writes nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "    finally:\n        guard.save_ledger()                     # every way out",
+     "new": "    finally:\n        pass                     # every way out"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_run_stops_at_the_cap_and_writes_the_ledger",
+    "test_usage_failing_after_paid_calls_still_leaves_their_spend_in_the_ledger"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the ledger is written in place, not by temp file and os.replace",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "        os.replace(tmp, self.ledger_path)",
+     "new": "        self.ledger_path.write_text(tmp.read_text(encoding='utf-8'), encoding='utf-8')"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_is_replaced_atomically_and_a_failed_replace_keeps_the_old_one",
+    "test_usage_failing_after_paid_calls_still_leaves_their_spend_in_the_ledger"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the exclusive lock is not taken: two runs in one checkout both spend",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_second_run_in_the_same_checkout_refuses_to_start"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the resolved address is not checked: a host that resolves to a private or loopback address is fetched",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "            raise UnsafeUrl(f'host resolves to a non-public address ({ip})')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_hosts_that_resolve_to_a_private_or_local_address_are_refused_before_any_connection",
+    "test_the_collector_rejects_such_candidates_without_a_connection",
+    "test_the_real_resolver_refuses_the_literal_forms_without_any_network"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "any scheme is fetched (ftp, file)",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "    if parsed.scheme not in ('http', 'https'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_only_http_and_https",
+    "test_the_collector_rejects_such_candidates_without_a_connection"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a redirect target is not checked again: a public page can send the collector to 127.0.0.1",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "        check_public_url(url, resolver)\n        req =",
+     "new": "        if _hop == 0:\n            check_public_url(url, resolver)\n        req ="
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_redirect_to_a_private_address_is_refused_and_not_followed"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "redirects are followed without a bound of three",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "MAX_REDIRECTS = 3",
+     "new": "MAX_REDIRECTS = 300"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_redirect_to_a_public_page_is_followed_by_hand_and_at_most_three_times"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a repeated --category is planned twice",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "    args.category = list(dict.fromkeys(args.category or [])) or None",
+     "new": "    args.category = args.category"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_repeated_category_is_planned_and_collected_once"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a category stopped by the budget loses what it already paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "                partial = getattr(exc, 'partial', None)",
+     "new": "                partial = None"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_category_stopped_by_the_budget_keeps_its_accepted_sites_apart_from_the_complete_ones"
    ]
   }
  ]

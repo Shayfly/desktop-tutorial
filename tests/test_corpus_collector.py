@@ -3,8 +3,12 @@ The Tavily class is the REAL one, driven through an injected opener (the HTTP se
 import importlib.util
 import io
 import json
+import os
+import socket
 import tempfile
 import unittest
+from functools import partial
+from unittest import mock
 import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,11 +30,15 @@ class FakeHttp:
     def __init__(self, results=None, map_pages=4, usage_body=None, external=0):
         self.calls, self.credits, self.results, self.map_pages = [], external, results or [], map_pages
         self.usage_body = usage_body
+        self.usage_dies_after_paid = None       # int: GET /usage fails once this many paid calls were made
 
     def __call__(self, req, timeout=0):
         path = req.full_url.removeprefix(C.TAVILY)
         self.calls.append((req.get_method(), path))
         if path == '/usage':
+            if self.usage_dies_after_paid is not None \
+                    and sum(1 for c in self.calls if c[0] == 'POST') >= self.usage_dies_after_paid:
+                raise urllib.error.URLError('usage is down')
             body = self.usage_body if self.usage_body is not None else {'key': {'usage': self.credits}}
         elif path == '/search':
             self.credits += 1
@@ -255,6 +263,191 @@ class TheRun(unittest.TestCase):
         fake = FakeHttp(results=[{'url': 'https://same.co.il/a'}, {'url': 'https://same.co.il/b'}])
         r = C.collect_category('cafes', tavily_with(fake), fetch=lambda u: (GOOD, {}, 0.4))
         self.assertEqual(len(r['accepted']), 1)
+
+
+def resolver_of(table):
+    """A getaddrinfo stand-in: host -> [ip, ...]; an unknown host does not resolve."""
+    def resolve(host, port, type=0):
+        if host not in table:
+            raise socket.gaierror('no such host')
+        return [(socket.AF_INET6 if ':' in ip else socket.AF_INET, socket.SOCK_STREAM, 6, '', (ip, port)) for ip in table[host]]
+    return resolve
+
+
+class _Page(_Resp):
+    class headers:
+        get_content_charset = staticmethod(lambda: 'utf-8')
+
+        @staticmethod
+        def items():
+            return [('Content-Type', 'text/html')]
+
+
+def _no_network(req, timeout=0):
+    raise AssertionError(f'a connection was opened to {req.full_url}')
+
+
+class TheLedgerSurvivesADeadMeter(unittest.TestCase):
+    """Review of #607, blocker: save_ledger() called the meter, so a dead /usage lost the spend already paid for."""
+
+    def _run(self, fake, d):
+        t = C.Tavily('k', opener=opener_of(fake))
+        out = io.StringIO()
+        code = C.run(['--run', '--category', 'bakeries'], tavily=t, fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
+        return code, out.getvalue()
+
+    def test_usage_failing_after_paid_calls_still_leaves_their_spend_in_the_ledger(self):
+        fake = FakeHttp(results=[{'url': 'https://a.co.il/x'}, {'url': 'https://b.co.il'}, {'url': 'https://c.co.il'}])
+        fake.usage_dies_after_paid = 4                  # 3 searches + 1 map paid, then /usage is down
+        with tempfile.TemporaryDirectory() as d:
+            code, out = self._run(fake, d)
+            ledger = json.loads((Path(d) / C.LEDGER_NAME).read_text())
+            leftovers = [f.name for f in Path(d).iterdir() if f.name.endswith('.tmp')]
+        paid = sum(1 for c in fake.calls if c[0] == 'POST')
+        self.assertEqual(paid, 4)
+        self.assertEqual(code, 1, out)
+        self.assertIn('STOP (error)', out)
+        month = C.SpendGuard(lambda: 0).month
+        # 3 searches (1 each) + one map reserved at its worst case (3): never less than what was reserved and paid
+        self.assertEqual(ledger['months'][month]['credits'], 6)
+        self.assertGreaterEqual(ledger['months'][month]['credits'], fake.credits)
+        self.assertEqual(leftovers, [])
+
+    def test_saving_never_calls_the_meter(self):
+        reads = []
+        g = C.SpendGuard(lambda: reads.append(1) or 0, None)
+        g.charge(2)
+        before = len(reads)
+        g.save_ledger()
+        g.recorded()
+        self.assertEqual(len(reads), before)
+
+    def test_the_ledger_is_replaced_atomically_and_a_failed_replace_keeps_the_old_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = Path(d) / C.LEDGER_NAME
+            led.write_text(json.dumps({'months': {'2026-11': {'credits': 7}}}))
+            g = C.SpendGuard(lambda: 0, led, now=at(2026, 12))
+            g.charge(3)
+            with mock.patch.object(C.os, 'replace', side_effect=OSError('disk')):
+                with self.assertRaises(OSError):
+                    g.save_ledger()
+            self.assertEqual(json.loads(led.read_text())['months'], {'2026-11': {'credits': 7}})
+            with mock.patch.object(C.os, 'replace', wraps=os.replace) as spy:
+                g.save_ledger()
+            spy.assert_called_once()
+            self.assertEqual(json.loads(led.read_text())['months']['2026-12']['credits'], 3)
+
+
+class TheLedgerLock(unittest.TestCase):
+    def test_a_second_run_in_the_same_checkout_refuses_to_start(self):
+        fake = FakeHttp(results=[])
+        with tempfile.TemporaryDirectory() as d:
+            with C.ledger_lock(Path(d) / C.LEDGER_NAME):
+                out = io.StringIO()
+                code = C.run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
+                             out_dir=Path(d), stdout=out)
+            self.assertEqual(code, 4)
+            self.assertIn('REFUSED', out.getvalue())
+            self.assertEqual(fake.calls, [], 'a refused run makes no call, not even /usage')
+            out = io.StringIO()                      # released: the next run starts
+            self.assertEqual(C.run(['--run', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
+                                   fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out), 0, out.getvalue())
+
+
+class TheFetchOnlyReachesPublicPages(unittest.TestCase):
+    PUBLIC = {'shop.co.il': ['93.184.216.34']}
+
+    def fetch(self, url, table=None, opener=_no_network):
+        return C.fetch_home(url, opener=opener, resolver=resolver_of(table if table is not None else self.PUBLIC))
+
+    def test_hosts_that_resolve_to_a_private_or_local_address_are_refused_before_any_connection(self):
+        table = {'localhost.': ['127.0.0.1'], '0x7f000001': ['127.0.0.1'], '::ffff:7f00:1': ['::ffff:7f00:1'],
+                 'meta.co.il': ['169.254.169.254'], 'lan.co.il': ['10.0.0.5'], 'six.co.il': ['::1'],
+                 'mixed.co.il': ['93.184.216.34', '192.168.1.1'], 'any.co.il': ['0.0.0.0'], 'mc.co.il': ['224.0.0.1'],
+                 'll6.co.il': ['fe80::1']}
+        for url in ('http://[::ffff:7f00:1]/', 'http://localhost./', 'http://0x7f000001/', 'http://meta.co.il/',
+                    'http://lan.co.il/', 'http://six.co.il/', 'http://mixed.co.il/', 'http://any.co.il/',
+                    'http://mc.co.il/', 'http://ll6.co.il/'):
+            with self.assertRaises(C.UnsafeUrl, msg=url):
+                self.fetch(url, table)
+
+    def test_the_real_resolver_refuses_the_literal_forms_without_any_network(self):
+        for url in ('http://[::ffff:7f00:1]/', 'http://127.0.0.1/', 'http://[::1]/', 'http://169.254.169.254/'):
+            with self.assertRaises(C.UnsafeUrl, msg=url):
+                C.fetch_home(url, opener=_no_network)
+
+    def test_only_http_and_https(self):
+        for url in ('ftp://shop.co.il/', 'file:///etc/passwd', 'gopher://shop.co.il/'):
+            with self.assertRaises(C.UnsafeUrl, msg=url):
+                self.fetch(url)
+
+    def test_a_public_page_is_fetched(self):
+        html, headers, seconds = self.fetch('https://shop.co.il/', opener=lambda req, timeout=0: _Page(GOOD.encode()))
+        self.assertIn('פטוש', html)
+
+    def test_a_redirect_to_a_private_address_is_refused_and_not_followed(self):
+        seen = []
+
+        def opener(req, timeout=0):
+            seen.append(req.full_url)
+            raise urllib.error.HTTPError(req.full_url, 302, 'Found', {'Location': 'http://127.0.0.1/admin'}, None)
+        with self.assertRaises(C.UnsafeUrl):
+            self.fetch('https://shop.co.il/', opener=opener)
+        self.assertEqual(seen, ['https://shop.co.il/'], 'the redirect target was never requested')
+
+    def test_a_redirect_to_a_public_page_is_followed_by_hand_and_at_most_three_times(self):
+        table = {'shop.co.il': ['93.184.216.34'], 'www.shop.co.il': ['93.184.216.35']}
+        calls = []
+
+        def one_hop(req, timeout=0):
+            calls.append(req.full_url)
+            if req.full_url == 'https://shop.co.il/':
+                raise urllib.error.HTTPError(req.full_url, 301, 'Moved', {'Location': 'https://www.shop.co.il/he'}, None)
+            return _Page(GOOD.encode())
+        self.fetch('https://shop.co.il/', table, one_hop)
+        self.assertEqual(calls, ['https://shop.co.il/', 'https://www.shop.co.il/he'])
+        loop = []
+
+        def forever(req, timeout=0):
+            loop.append(req.full_url)
+            raise urllib.error.HTTPError(req.full_url, 302, 'Found', {'Location': '/again'}, None)
+        with self.assertRaises(C.UnsafeUrl):
+            self.fetch('https://shop.co.il/', table, forever)
+        self.assertEqual(len(loop), 4, 'the first request plus three redirects, then stop')
+
+    def test_the_collector_rejects_such_candidates_without_a_connection(self):
+        urls = ['http://[::ffff:7f00:1]/', 'http://localhost./', 'http://0x7f000001/', 'ftp://shop.co.il/x']
+        fake = FakeHttp(results=[{'url': u} for u in urls])
+        fetch = partial(C.fetch_home, opener=_no_network,
+                        resolver=resolver_of({'localhost.': ['127.0.0.1'], '0x7f000001': ['127.0.0.1'],
+                                              '::ffff:7f00:1': ['::ffff:7f00:1'], 'shop.co.il': ['93.184.216.34']}))
+        r = C.collect_category('cafes', tavily_with(fake), fetch=fetch)
+        self.assertEqual(r['accepted'], [])
+        self.assertTrue(all('UnsafeUrl' in x['reason'] or 'not a public host' in x['reason'] for x in r['rejected']), r['rejected'])
+        self.assertGreaterEqual(len(r['rejected']), 3)
+
+
+class TheRunKeepsWhatItPaidFor(unittest.TestCase):
+    def test_a_repeated_category_is_planned_and_collected_once(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d:
+            C.run(['--category', 'bakeries', '--category', 'bakeries', '--category', 'cafes'], out_dir=Path(d), stdout=out)
+        plan = json.loads(out.getvalue().split('DRY RUN')[0])
+        self.assertEqual(plan['categories_to_collect'], ['bakeries', 'cafes'])
+        self.assertEqual(plan['worst_case_credits'], 2 * (3 + 10 * 3))
+
+    def test_a_category_stopped_by_the_budget_keeps_its_accepted_sites_apart_from_the_complete_ones(self):
+        fake = FakeHttp(results=[{'url': 'https://a.co.il/x'}, {'url': 'https://b.co.il'}, {'url': 'https://c.co.il'}])
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d:
+            code = C.run(['--run', '--cap-usd', '0.08', '--category', 'bakeries'], tavily=C.Tavily('k', opener=opener_of(fake)),
+                         fetch=lambda u: (GOOD, {}, 0.4), out_dir=Path(d), stdout=out)
+            names = sorted(f.name for f in Path(d).iterdir())
+            kept = [json.loads((Path(d) / n).read_text()) for n in names if '.partial-' in n]
+        self.assertEqual(code, 3, out.getvalue())
+        self.assertNotIn('bakeries.json', names, 'a partial category is not a complete one')
+        self.assertEqual(len(kept), 1, names)
+        self.assertEqual(len(kept[0]['accepted']), 2)     # cap 10 credits: search 3 + two maps of 3, the third map is refused
 
 
 class TheAcceptance(unittest.TestCase):
