@@ -664,8 +664,13 @@ class AutonomousProductEngine:
                 self.trace[-1]['plan_restored'] = plan_lost
                 self.trace[-1]['plan_edit_refused'] = sorted(p for p in set(proposed) | set(repo)
                                                              if proposed.get(p) != repo.get(p))[:12]
-                if plan_refusals >= 1 or rounds >= self.max_repair_rounds:
-                    stop_reason = 'plan_edit_refused'
+                if plan_refusals >= 1:
+                    stop_reason = 'plan_edit_refused'      # the customer text says "twice": only a real second refusal
+                    break
+                if rounds >= self.max_repair_rounds:
+                    # the FIRST refusal landed on the last allowed round: there is no round left to tell the repairer
+                    # in, so this is "ran out of rounds" (the trace still records the refusal), never "refused twice"
+                    stop_reason = 'max_repair_rounds'
                     break
                 plan_refusals += 1
                 plan_note = plan_floor.refused_note(plan_lost)

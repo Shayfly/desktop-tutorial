@@ -291,7 +291,8 @@ def _assemble(builds, attempts, usage, losses, refunds, intake, project_builds, 
         ao['known_cost_usd'] += build_cost
         ao['loss_usd'] += loss_usd
         stop_reason = evidence.get('repair_stop_reason') or 'not_recorded'
-        stop_reason = stop_reason if isinstance(stop_reason, str) else 'not_recorded'
+        # a value that is not text (a hand-edited or corrupt evidence row) is its own bucket, never 'not_recorded' (absent)
+        stop_reason = stop_reason if isinstance(stop_reason, str) else 'not_text'
         repair = stages.get('repair') or {'calls': 0, 'known_cost_usd': Decimal('0')}
         st = agg_stop[stop_reason]
         st['builds'] += 1

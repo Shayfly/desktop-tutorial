@@ -93,6 +93,37 @@ class APlanOnlyRepairIsRefusedByName(unittest.TestCase):
         self.assertEqual(len(told), 2)                    # no third paid repair
         self.assertEqual(len(runs), 1)                    # and no paid check of a restored, unchanged state
 
+    def test_a_first_refusal_on_the_last_round_is_not_called_a_second_one(self):
+        # review of #659 (S1): max_rounds=1, the only round is plan-only. ONE refusal happened and the repairer was never
+        # told (there is no round left to tell it in), so the stop must not claim "refused twice" -- it ran out of rounds.
+        e, told, runs = engine([PLAN_ONLY] * 6, rounds=1)
+        result = e.build('p')
+        print('[plan-only on the only round]', result.stop_reason, result.repair_rounds, told)
+        self.assertEqual((result.status, result.stop_reason, result.repair_rounds), ('failed', 'max_repair_rounds', 1))
+        self.assertEqual(len(told), 1)
+        self.assertEqual(sum('plan_edit_refused' in t for t in e.trace), 1)   # the refusal itself is still in the trace
+
+    def test_a_code_round_then_a_first_plan_only_answer_on_the_last_round(self):
+        # review of #659 (S1), probe 2: retries=1, rounds=2: a code round, then plan-only on round 2 = the last round
+        e, told, runs = engine([[{'path': 'app.py', 'content': "STATE = 'x1'\n"}], PLAN_ONLY], rounds=2, retries=1)
+        result = e.build('p')
+        print('[code round, then plan-only on the last]', result.stop_reason, result.repair_rounds, told)
+        self.assertEqual((result.status, result.stop_reason, result.repair_rounds), ('failed', 'max_repair_rounds', 2))
+        self.assertEqual(len(told), 2)
+        self.assertNotIn(plan_floor.PLAN_EDIT_REFUSED_ID, told[1])           # it really was never told
+        self.assertEqual(sum('plan_edit_refused' in t for t in e.trace), 1)
+
+    def test_plan_edit_refused_is_only_ever_a_second_refusal(self):
+        # the customer text says "twice": whenever the stop is plan_edit_refused, the trace holds two refusals
+        for rounds in (1, 2, 3, 6):
+            for retries in (0, 1):
+                e, told, _ = engine([PLAN_ONLY] * 8, rounds=rounds, retries=retries)
+                result = e.build('p')
+                refusals = sum('plan_edit_refused' in t for t in e.trace)
+                if result.stop_reason == 'plan_edit_refused':
+                    self.assertEqual(refusals, 2, (rounds, retries))
+                self.assertLessEqual(refusals, 2)
+
     def test_the_note_says_which_plan_edit_was_refused(self):
         e, _, _ = engine([PLAN_ONLY, FIXED])
         seen = []
@@ -118,6 +149,41 @@ class APlanOnlyRepairIsRefusedByName(unittest.TestCase):
         e.build('p')
         notes = [loop['notes'] for s, loop in saved if s == 'round']
         self.assertEqual(notes[-1]['plan_refusals'], 1)
+
+
+class AResumedBuildRemembersItsFirstRefusal(unittest.TestCase):
+    """review of #659 (S2): the counter is in the checkpoint (notes.plan_refusals); a worker that dies after the first
+    refusal and resumes must stop at the SECOND one, not grant a fresh second chance."""
+
+    def _checkpoint_after_the_first_refusal(self):
+        from omni_prod.autonomous_core import ResumePoint
+        saved = []
+        e, _, _ = engine([PLAN_ONLY] * 6)
+        e.checkpoint_hook = lambda stage, p: saved.append((stage, json.loads(json.dumps(p['loop'])),
+                                                           dict(p['repository']), p['spec']))
+        e.build('p')
+        _, loop, repo, spec = [x for x in saved if x[0] == 'round'][-1]
+        self.assertEqual((loop['rounds'], loop['notes']['plan_refusals']), (1, 1))
+        return ResumePoint, loop, repo, spec
+
+    def test_a_resumed_build_makes_one_more_repair_and_stops_at_the_second_refusal(self):
+        ResumePoint, loop, repo, spec = self._checkpoint_after_the_first_refusal()
+        e2, told2, runs2 = engine([PLAN_ONLY] * 6)
+        result = e2.build('p', resume=ResumePoint('round', spec, round=loop['rounds'], repository=repo, loop=loop))
+        print('[resumed after the first refusal]', result.stop_reason, result.repair_rounds, told2)
+        self.assertEqual(len(told2), 1)                  # exactly one repair call after the resume
+        self.assertEqual(told2[0], ['BEHAVIOR', plan_floor.PLAN_EDIT_REFUSED_ID])   # and it carries the stored note
+        self.assertEqual((result.status, result.stop_reason, result.repair_rounds), ('failed', 'plan_edit_refused', 2))
+
+    def test_a_checkpoint_from_before_this_change_starts_the_count_at_zero(self):
+        ResumePoint, loop, repo, spec = self._checkpoint_after_the_first_refusal()
+        old = json.loads(json.dumps(loop))
+        old['notes'].pop('plan_refusals')
+        old['notes']['plan'] = None
+        e3, told3, _ = engine([PLAN_ONLY] * 6)
+        result = e3.build('p', resume=ResumePoint('round', spec, round=old['rounds'], repository=repo, loop=old))
+        self.assertEqual(len(told3), 2)                  # no counter stored: the first refusal of this run, then the second
+        self.assertEqual(result.stop_reason, 'plan_edit_refused')
 
 
 class TheLoopsTraceIsInTheBuildsEvidence(unittest.TestCase):
@@ -162,7 +228,7 @@ class TheStopIsReported(unittest.TestCase):
         def call(bid, seq, task, cost):
             return (bid, seq, 'model', task, 'm', '', 10, 10, Decimal(cost), None, None, 'ok', created)
         builds = [build('b1', 'failed', 'plan_edit_refused'), build('b2', 'failed', 'plan_edit_refused'),
-                  build('b3', 'ready', 'passed'), build('b4', 'failed', None)]
+                  build('b3', 'ready', 'passed'), build('b4', 'failed', None), build('b5', 'failed', {'x': 1})]
         attempts = [call('b1', 1, 'repair', '0.30'), call('b1', 2, 'codegen', '0.50'), call('b2', 1, 'repair', '0.20'),
                     call('b3', 1, 'repair', '0.10')]
         report = _assemble(builds, attempts, [], [], [], [], [], days=14, scope='owner', since=now - timedelta(days=14),
@@ -173,7 +239,32 @@ class TheStopIsReported(unittest.TestCase):
         self.assertEqual(by['passed']['ready'], 1)
         self.assertEqual(by['not_recorded']['builds'], 1)    # never folded into another reason
         self.assertEqual({b['build_id']: b['repair_stop_reason'] for b in report['builds']}['b4'], 'not_recorded')
+        self.assertEqual(by['not_text']['builds'], 1)         # a non-string reason: its own bucket, not 'not_recorded'
+        self.assertEqual(by['not_recorded']['builds'], 1)
+        self.assertEqual(sum(v['builds'] for v in by.values()), len(report['builds']))   # every build counted once
         self.assertIn('plan_edit_refused', render_html(report))
+
+
+@unittest.skipUnless(__import__('shutil').which('node'), 'node is required to execute app.js stopReasonLine()')
+class TheCustomerReadsTheNewStop(unittest.TestCase):
+    """The words exist in all three languages (the regex test of test_repair_stop_reason_ui.py covers he and en only), say
+    "twice" only for the stop that is a real second refusal, and the first-refusal-on-the-last-round stop says rounds."""
+
+    def _line(self, reason, lang):
+        from tests.test_repair_stop_reason_ui import failed_build, js_stop_reason_line
+        return js_stop_reason_line(failed_build(reason), lang)
+
+    def test_plan_edit_refused_has_words_in_he_en_and_ar(self):
+        for lang in ('he', 'en', 'ar'):
+            line = self._line('plan_edit_refused', lang)
+            self.assertTrue(line and 'plan_edit_refused' not in line, (lang, line))
+        self.assertIn('twice', self._line('plan_edit_refused', 'en'))
+
+    def test_the_engines_label_for_a_first_refusal_on_the_last_round_does_not_say_twice(self):
+        e, _, _ = engine([PLAN_ONLY] * 6, rounds=1)
+        reason = e.build('p').stop_reason                  # the engine's own string
+        for lang, twice in (('en', 'twice'), ('he', 'פעמיים'), ('ar', 'مرتين')):
+            self.assertNotIn(twice, self._line(reason, lang), (lang, reason))
 
 
 class ANoChangeSubmitIsRecorded(unittest.TestCase):
