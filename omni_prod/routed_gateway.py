@@ -679,9 +679,7 @@ class RoutedModelGateway:
                 # call site's 200 spends it all on hidden reasoning and answers empty (finish_reason=length).
                 out_tokens = floored_output_tokens(requested, getattr(model, 'min_output_tokens', 0), out_tokens)
                 cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)
-            # ordered by what the call really costs: the ask raised to the model's floor (a reasoning model is never sent less)
-            asked_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=floored_output_tokens(
-                requested, getattr(model, 'min_output_tokens', 0), out_tokens))
+            asked_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=min(requested, out_tokens))
             order = ((asked_cost, -option.quality, option.latency_ms, model.endpoint.name)
                      if policy.prefer_cost else (-option.quality, asked_cost, option.latency_ms, model.endpoint.name))
             candidates.append((order, ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, option))
@@ -714,6 +712,9 @@ class RoutedModelGateway:
     MIN_FITTED_OUTPUT = {'codegen': 12000, 'repair': 6000, 'modification': 6000}
 
     def fit_to_budget(self, route: ProviderRoute, call_kwargs: dict, option, task: str, requested: int | None = None):
+        return self._fit_to_budget(route, call_kwargs, option, task, requested)[0]
+
+    def _fit_to_budget(self, route: ProviderRoute, call_kwargs: dict, option, task: str, requested: int | None = None):
         """A model at or above the task's quality floor whose worst case does
         not fit the remaining budget gets one more try with the largest output
         allowance that does fit (never below MIN_FITTED_OUTPUT), instead of
@@ -724,7 +725,8 @@ class RoutedModelGateway:
         not fit, every repair went to Flash-Lite (8k output), and five rounds
         oscillated without converging. Real repair responses were 1-3k tokens.
         Returns (route, kwargs) or None. The cut call is still authorized
-        against the budget like any other."""
+        against the budget like any other. `_fit_to_budget` returns (that, floor): floor is the model's own output
+        floor when it is the reason for the refusal, else 0."""
         # `requested`: what the call site asked for. Routes are now authorized at the model's own maximum, so a route
         # whose worst case at that maximum does not fit is cut back to the largest allowance that does -- never below
         # what the call site asked (a below-floor model, which MIN_FITTED_OUTPUT never covered, included).
@@ -734,7 +736,7 @@ class RoutedModelGateway:
         if requested is not None and int(requested) > 0:
             minimum = int(requested) if minimum is None else min(minimum, int(requested))
         if option is None or minimum is None:
-            return None
+            return None, 0
         current = int(call_kwargs.get('max_tokens', 0))
         text = f"{call_kwargs.get('system', '')}{call_kwargs.get('user', '')}"
         # An image (design review, 2026-11-09) costs ~1.6K input tokens at vision providers; 3K keeps an upper bound.
@@ -742,18 +744,18 @@ class RoutedModelGateway:
         remaining = self.policy.external_budget_usd - self.state.external_spend_usd
         out_price = Decimal(str(option.output_per_million)) / Decimal(1_000_000)
         if out_price <= 0:
-            return None
+            return None, 0
         input_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=0)
         allowance = int(((remaining - input_cost) / out_price) * Decimal('0.98'))
         if allowance < minimum or allowance >= current:
-            return None
+            return None, 0
         # Never fit a reasoning model below its own floor: it would spend the allowance on hidden reasoning, answer empty
         # (finish_reason=length) and the call would still be paid. None moves the router on to the next model.
         floor = self._model_floor(route)
         if allowance < floor:
-            return None
+            return None, floor
         cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=allowance)
-        return ProviderRoute(route.endpoint, cost), {**call_kwargs, 'max_tokens': allowance}
+        return (ProviderRoute(route.endpoint, cost), {**call_kwargs, 'max_tokens': allowance}), 0
 
     # Directive 2026-10-09 §10: a build's stop/live-log hook (BuildControl).
     # Runs before any provider is contacted; raising here costs nothing.
@@ -882,7 +884,8 @@ class RoutedModelGateway:
                         # authorized). Every other policy error stops the call
                         # rather than bypassing budget/zero-cost controls.
                         if 'budget exceeded' in str(exc):
-                            fitted = self.fit_to_budget(route, call_kwargs, option, task, requested=kwargs.get('max_tokens'))
+                            fitted, floor_refused = self._fit_to_budget(route, call_kwargs, option, task,
+                                                                        requested=kwargs.get('max_tokens'))
                             if fitted is not None:
                                 # Same model, smaller output allowance that fits: one attempt.
                                 f_route, f_kwargs = fitted
@@ -908,7 +911,9 @@ class RoutedModelGateway:
                                     failure_kinds.append(type(fitted_exc))
                                     break
                             budget_skips += 1
-                            failures.append(f'{route.endpoint.model}: does not fit the remaining budget')
+                            failures.append(f'{route.endpoint.model}: does not fit the remaining budget'
+                                            + (f' (below {route.endpoint.model}\'s output floor of {floor_refused} tokens)'
+                                               if floor_refused else ''))
                             failure_kinds.append('budget')
                             break
                         raise

@@ -5,7 +5,7 @@ body, real intake quote and real reservation gateway. Only the network (urlopen)
 catalog entries are doubles. The provider spends hidden reasoning out of max_completion_tokens like gpt-6-luna does.
 
 S1 fit_to_budget never fits a model below its own floor; S2 the intake quote covers the floor; N1 stage routing applies
-the floor; N2 routes are ordered by the floored cost; N4 luna asks for reasoning_effort=low like gpt-6.1-sol.
+the floor; S-1 routes keep main's order (the floor is a ceiling for fitting only); N4 luna asks for reasoning_effort=low like gpt-6.1-sol.
 """
 import json
 import os
@@ -152,13 +152,53 @@ def _gw(catalog, budget='50'):
                               gateway_factory=_Provider, transient_retries=0, primary=None, fallback=())
 
 
-class RoutesAreOrderedByWhatTheyReallyCost(unittest.TestCase):       # N2
-    def test_the_cheaper_per_token_model_with_a_big_floor_is_not_chosen_first(self):
-        # A: $0.50/M with a floor of 20,000 -> really $0.01 per call. B: $1.00/M, no floor -> $0.0002 for the 200 asked.
-        catalog = (_model('a-floored', 'a', 80, '0.50', 32000, min_out=20000), _model('b-plain', 'b', 80, '1.00', 32000))
-        gw = _gw(catalog, budget='0.05')      # tight enough that each keeps the call site's ask (raised to the floor)
-        gw.complete_json(system='s', user='u', max_tokens=200, task='general')
-        self.assertEqual(_Provider.calls[0][0], 'b-plain', _Provider.calls)
+class RoutesKeepMainsOrderTheFloorIsOnlyACeilingForFitting(unittest.TestCase):       # S-1 (review of #655)
+    """The floor is the allowance a call is sent at, not what it is expected to use: ordering by it made gpt-6-luna
+    ($0.50/M out) lose to gemini-3.8-flash ($3.75/M out) on escalation, an undisclosed paid-route change. The order stays
+    by the cost of what the call site asked, exactly as main e4535ebc orders (probe: ranked_routes({'max_tokens': 200}))."""
+    MAIN_ORDER = {      # the first four models, real shipped catalog, as main e4535ebc orders them (both budgets)
+        'general': ['gpt-6-luna', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'],
+        'image_prompt': ['gpt-6-luna', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'],
+        'conversation': ['claude-sonnet-5-5', 'gemini-3.8-flash', 'gpt-6.1-sol', 'gpt-6-luna'],
+    }
+
+    def test_the_real_catalog_is_ordered_as_main_orders_it(self):
+        ranked = parse_model_catalog(CATALOG.read_text(encoding='utf-8'), {**KEYS, 'ANTHROPIC_API_KEY': 'k'})
+        for budget in ('5', '0.002'):
+            gw = RoutedModelGateway(ranked=ranked, routing_policy=RoutingPolicy(minimum_quality=70, prefer_cost=True),
+                                    policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True,
+                                                          external_budget_usd=Decimal(budget), max_external_calls_per_build=20))
+            for task, expected in self.MAIN_ORDER.items():
+                routes = gw.ranked_routes({'system': 's', 'user': 'translate this', 'max_tokens': 200}, task)
+                self.assertEqual([r[0].endpoint.model for r in routes][:4], expected, f'budget {budget}, task {task}')
+
+    def test_the_floor_still_governs_the_allowance_sent_to_the_model(self):
+        gw, _ = _real('0.002', only={'gpt-6-luna'})
+        (_, kw, _), = gw.ranked_routes({'system': 's', 'user': 'translate this', 'max_tokens': 200}, 'general')
+        self.assertEqual(kw['max_tokens'], 2048)
+
+    def test_a_refusal_for_the_floor_names_the_floor(self):               # N-1
+        gw, net = _real('0.0003', only={'gpt-6-luna'})
+        with self.assertRaises(ModelPolicyViolation) as cm:
+            gw.complete(system='s', user='translate this short line', max_tokens=200, task='general')
+        self.assertIn("below gpt-6-luna's output floor of 2048 tokens", str(cm.exception))
+        self.assertEqual(net.sent, [])
+
+
+class TheFloorLookupFindsStageOnlyModels(unittest.TestCase):          # N-2
+    def test_a_stage_only_endpoint_has_its_catalog_floor(self):
+        from omni_prod.routed_gateway import ProviderRoute
+        stage_ep = ModelEndpoint(name='stage-only-x', base_url='https://x.invalid', model='sx', api_key='k', external=True)
+        plain = _model('ranked-y', 'y', 80, '1.00', 32000)
+        staged = CatalogModel(endpoint=ModelEndpoint(name='x', base_url='https://x.invalid', model='sx', api_key='k',
+                                                     external=True),
+                              option=ModelOption('x', 'sx', 80, 1000, Decimal('0.10'), Decimal('1.00')),
+                              max_output_tokens=32000, min_output_tokens=3000, api_key_env='K', stage_endpoint=stage_ep)
+        gw = _gw((plain, staged))
+        self.assertNotIn('stage-only-x', [m.endpoint.name for m in gw.ranked])      # found only through stage_models
+        self.assertIn('stage-only-x', gw.stage_models)
+        self.assertEqual(gw._model_floor(ProviderRoute(stage_ep, Decimal("0"))), 3000)
+        self.assertEqual(gw._model_floor(ProviderRoute(plain.endpoint, Decimal('0'))), 0)
 
 
 class TheStagePlanAppliesTheModelFloor(unittest.TestCase):           # N1

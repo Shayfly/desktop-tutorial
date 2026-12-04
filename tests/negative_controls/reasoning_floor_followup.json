@@ -19,7 +19,8 @@
    ],
    "expect_failed": [
     "test_a_budget_that_fits_luna_only_below_its_floor_sends_nothing_to_luna",
-    "test_the_router_moves_on_to_the_next_model_instead_of_paying_for_an_empty_answer"
+    "test_the_router_moves_on_to_the_next_model_instead_of_paying_for_an_empty_answer",
+    "test_a_refusal_for_the_floor_names_the_floor"
    ]
   },
   {
@@ -41,19 +42,19 @@
   },
   {
    "id": "NC3",
-   "what": "routes are ordered by the pre-floor cost again (N2)",
+   "what": "routes are ordered by the floored allowance again (S-1): luna's floor makes it lose to a model 7x dearer per token, an undisclosed paid-route change",
    "mutations": [
     {
      "file": "omni_prod/routed_gateway.py",
-     "old": "output_tokens=floored_output_tokens(\n                requested, getattr(model, 'min_output_tokens', 0), out_tokens))",
-     "new": "output_tokens=min(requested, out_tokens))  # NEGATIVE CONTROL"
+     "old": "output_tokens=min(requested, out_tokens))\n            order",
+     "new": "output_tokens=floored_output_tokens(requested, getattr(model, 'min_output_tokens', 0), out_tokens))  # NEGATIVE CONTROL\n            order"
     }
    ],
    "targets": [
     "tests/test_reasoning_floor_followup.py"
    ],
    "expect_failed": [
-    "test_the_cheaper_per_token_model_with_a_big_floor_is_not_chosen_first"
+    "test_the_real_catalog_is_ordered_as_main_orders_it"
    ]
   },
   {
@@ -88,6 +89,40 @@
    ],
    "expect_failed": [
     "test_the_request_body_to_luna_carries_reasoning_effort_low_and_the_floor"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the refusal no longer names the model's output floor (N-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "+ (f' (below {route.endpoint.model}\\'s output floor of {floor_refused} tokens)'\n                                               if floor_refused else ''))",
+     "new": ")  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_floor_followup.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_for_the_floor_names_the_floor"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "_model_floor looks only at the ranked models, not at the stage-only ones (N-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "for m in (*self.ranked, *getattr(self, 'stage_models', {}).values()):",
+     "new": "for m in self.ranked:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_floor_followup.py"
+   ],
+   "expect_failed": [
+    "test_a_stage_only_endpoint_has_its_catalog_floor"
    ]
   }
  ]
