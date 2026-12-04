@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "970d9ff6ecefd6b713eaae1c77f4542fe54164ed27d11fbdf02a3bd3ed6f9090",
+ "reason": "the two checkNames tables (he, en) gain verification_chain_passed, the customer words of the release row added in this PR (CI of 0d873225: test_every_check_the_report_can_name_has_customer_words)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the new required row release/verification_chain_passed had no customer words, so a build it blocks would have shown the customer a raw check id; the two replaced lines are the Hebrew and English name tables, each kept whole with one entry appended. Test: tests/test_not_run_list.py"
+}
