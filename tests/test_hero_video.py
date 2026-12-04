@@ -474,19 +474,13 @@ class TheWorstOfEveryPlace(unittest.TestCase):
         self.assertIn('1920x1080 is over 720p', self.refused('two_tracks.mp4', 'too_big_resolution').reason)
 
     def test_the_sps_is_read_with_its_cropping_for_sizes_that_are_not_a_multiple_of_16(self):
-        import shutil
-        import subprocess
-        import tempfile
-        if not shutil.which('ffmpeg'):
-            self.skipTest('no ffmpeg')       # the sizes below are what ffprobe reads from the same files (2026-12-04)
-        for size in ('322x182', '1278x718', '100x60'):
-            with self.subTest(size=size), tempfile.TemporaryDirectory() as tmp:
-                out = Path(tmp) / 'o.mp4'
-                subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', f'testsrc=size={size}:rate=10:duration=1',
-                                '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(out)], check=True)
-                w, h = (int(v) for v in size.split('x'))
-                got = HV.probe(out.read_bytes())
-                self.assertEqual((got['width'], got['height']), (w, h))
+        # ffmpeg 6.1.1 files, 1 s each; ffprobe 6.1.1 reads the same sizes from them (2026-12-04); the SPS is in 16-pixel
+        # macroblocks and the picture is its cropped part, and a mismatch with the headers would be refused
+        for name, size in {'crop_322x182.mp4': (322, 182), 'crop_1278x718.mp4': (1278, 718),
+                           'crop_444_642x362.mp4': (642, 362)}.items():      # the last: 4:4:4, High 4:4:4 Predictive
+            with self.subTest(name):
+                got = HV.check((FIX / name).read_bytes())
+                self.assertEqual((got['width'], got['height']), size)
 
     def test_a_size_the_places_disagree_on_within_the_limits_is_refused(self):
         entry = OK.index(b'stsd') + 4 + 8                        # ok.mp4: 1280x720 everywhere; the coded size now says 1200x700

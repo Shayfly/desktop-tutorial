@@ -601,6 +601,23 @@
    "expect_failed": [
     "test_a_visitor_who_switches_to_reduced_motion_while_it_plays_stops_the_video"
    ]
+  },
+  {
+   "id": "NC32",
+   "what": "review 2 S-A: the SPS size is read without its cropping (a 322x182 picture reads as 336x192)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    width = mbs_w * 16 - unit_x * (left + right)\n",
+     "new": "    width = mbs_w * 16\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_sps_is_read_with_its_cropping_for_sizes_that_are_not_a_multiple_of_16"
+   ]
   }
  ]
 }
