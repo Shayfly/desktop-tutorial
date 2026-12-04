@@ -257,3 +257,39 @@ class TheGameIsPlayedInTheBrowserSandbox(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'playwright is required to judge the game page')
+class TheGamePageIsJudgedByTheVisualCheck(unittest.TestCase):
+    """Review of #646 (S2): a game now goes through the production chain, whose visual check (omni_prod.visual_qa) runs after
+    game_probe. Here the REAL visual_qa script judges the REAL builder output (game.json, index.html from build_html, the images,
+    app.py, .omni/project.json) at a computer's width and at a phone's, in a real Chromium: the request travels through the
+    real RemoteSandboxRepositoryExecutor._run and its policy to a stand-in for the runner's endpoint that runs the staged
+    script with this machine's Python (tests/test_game_probe_sandbox.runner)."""
+
+    def setUp(self):
+        if not os.environ.get('OMNI_CHROMIUM'):          # the script launches OMNI_CHROMIUM (the browser image sets it)
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as p:
+                exe = p.chromium.executable_path
+            os.environ['OMNI_CHROMIUM'] = exe
+            self.addCleanup(os.environ.pop, 'OMNI_CHROMIUM', None)
+
+    def test_the_game_passes_on_a_computer_and_on_a_phone(self):
+        from omni_prod.autonomous_core import ExecutionReport
+        from omni_prod.visual_qa import VisualQAExecutor
+        from tests.test_game_probe_sandbox import game_repository, remote, runner, spec
+        repo, _ = game_repository()
+        self.assertIn('.omni/project.json', repo)
+        requests = []
+        stage = VisualQAExecutor(remote(runner(requests)))
+        before = ExecutionReport(True, (), 'threshold passed', 1)
+        after = stage.check(repository=repo, spec=spec(), report=before)
+        visual = stage.last_visual
+        self.assertIs(after, before, visual)                     # passed: the report it was given goes on unchanged
+        self.assertEqual(sorted(visual['viewports']), ['desktop', 'mobile'])
+        for name, entry in visual['viewports'].items():
+            self.assertEqual(entry['status'], 'PASS', (name, entry))
+            self.assertGreater(entry['screenshot_bytes'], 0, name)          # the page was really drawn
+            self.assertGreater(int(entry['controls'] or 0) + int(entry['text_elements'] or 0), 0, name)
+        self.assertEqual([r['profile'] for r in requests], ['browser', 'browser'])

@@ -294,6 +294,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NC16",
+   "what": "the game page loses its meta viewport: the visual check sees a phone showing it zoomed out (review of #646, S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": "        '<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover\">\\n'\n",
+     "new": "        ''  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamePageIsJudgedByTheVisualCheck"
+   ],
+   "expect_failed": [
+    "test_the_game_passes_on_a_computer_and_on_a_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
