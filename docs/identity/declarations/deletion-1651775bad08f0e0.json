@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/render.py",
+ "deleted_sha256": "63bebf8f5de83527bc278413932a57f6e4edc674f80c42c76af85e3b7521cba3",
+ "reason": "PR-5 site menu drawer: lines replaced in place (a changed line is one deleted and one added): inline menu script moved to vendor/menu.js; the asset list, vendored-file lists and pinned page hash updated for the new menu.js file; one list line given a trailing comma; the CI step lists the new test and spec",
+ "pr": "site-menu-drawer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner ordered a proper site menu (inbox/010 item 2); the declared lines are replaced by their upgraded form in this change"
+}
