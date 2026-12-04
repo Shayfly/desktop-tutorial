@@ -14,25 +14,28 @@ THE SPEND CAP IS CODE, NOT A PROMISE. Every Tavily call goes through SpendGuard.
   1. reads Tavily's own metered usage (GET /usage, free). At the start of the run the ABSOLUTE reading is taken: it is
      the global figure for the key, whoever spent it and from whichever checkout (CLAUDE.md section 4: a global figure is
      read from the global source). If it cannot be read at the start, the run refuses to start;
-  2. spent so far = max(this month's entry in the local ledger, the absolute meter reading at the start)
-                    + max(the meter's growth since the start, this run's own local count);
-     a new UTC month starts from the ledger's (empty) entry for that month, but the meter still counts: if Tavily's
-     billing period is not the calendar month, the meter is higher than the month's real spend, the collector stops
-     early, and that is the safe direction (it asks the owner for budget; it never spends past $5);
+  2. spent so far = max(this month's entry in the SHARED ledger, the absolute meter reading at the start)
+                    + max(the meter's growth since the start, this run's own local count, never lowered);
+     the ledger holds every run of the month on this machine (see below), so the month's total counts every checkout
+     whatever the meter does. The meter is an EXTRA floor: it covers a clone or a runner that has no access to the ledger.
+     Its semantics (`key.usage`, its billing period, whether it resets in the middle of a calendar month) are NOT
+     verified until the first live run, which must record the reading in the evidence. A reading lower than the one the
+     ledger recorded this month is a reset: it is reported and can never lower `spent`;
   3. adds the worst case of the call about to be made;
   4. raises BudgetExceeded when that sum, at the highest list price per credit, passes the cap. The call is not made.
-A second checkout with an empty ledger therefore starts from the key's own meter and cannot spend past the cap. A usage
+The cap is therefore hard per UTC calendar month on THIS machine (every worktree shares one ledger); across machines it
+rests on the meter floor, unverified, until the follow-up workflow persists the ledger. A usage
 reading that fails or has an unknown shape raises too: no metering, no spend. A ledger that exists but cannot be read, is
 in the old all-time format (no month to attribute), or has an unknown shape also raises. A run that crosses a UTC month
 boundary stops at the next charge (the month is fixed at the start). The cap cannot be raised above $5 from the command
 line.
 
-THE LEDGER IS PER CHECKOUT. corpus/collected/_spend_ledger.json lives in the working tree, so a fresh checkout (a CI
-runner, a second clone) starts with an empty ledger and only Tavily's own meter (GET /usage, the billing period of the key)
-then protects the month. Two runs in the SAME checkout cannot overlap: an exclusive flock on <ledger>.lock makes the
-second one refuse to start (exit 4). Persisting the ledger across checkouts is NOT built here: the GitHub Actions workflow
-of the follow-up PR persists it the way PR #625 does (a ledger artifact read back through the Actions API, plus a workflow
-`concurrency:` group). The ledger is written BEFORE every paid call (the reservation) and after its response, and when a
+THE LEDGER IS PER MACHINE, NOT PER WORKTREE. It lives at <git-common-dir>/148ai/corpus-ledger.json (git rev-parse
+--git-common-dir), the one place every worktree and checkout-by-worktree of this repository on the machine shares, with its
+flock beside it: two runs anywhere on the machine cannot overlap (the second refuses to start, exit 4). A separate clone, a
+CI runner or another machine has its own ledger, and only Tavily's meter floor protects the month there. Persisting the ledger
+across machines is NOT built here: the GitHub Actions workflow of the follow-up PR persists it the way PR #625 does (a ledger
+artifact read back through the Actions API, plus a workflow `concurrency:` group). The ledger is written BEFORE every paid call (the reservation) and after its response, and when a
 run ends in any error, from the last successful charge and the local count, never by calling the meter again (a dead meter
 must not lose what was paid), and atomically (temp file, then os.replace). A SIGKILL loses at most the response of one call.
 
@@ -57,6 +60,7 @@ import math
 import os
 import re
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -69,7 +73,7 @@ from omni_prod.reference_catalog import CATEGORIES
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / 'corpus' / 'collected'
-LEDGER_NAME = '_spend_ledger.json'
+LEDGER_NAME = 'corpus-ledger.json'
 
 TAVILY = 'https://api.tavily.com'
 CAP_USD = 5.0                      # the owner, 2026-11-30: at most $5 per UTC calendar month; more budget only by asking him
@@ -137,10 +141,17 @@ class SpendGuard:
             raise ValueError(f'the month is counted in UTC; got {when!r}')
         self._now = now or (lambda: datetime.now(timezone.utc))
         self.month = when.strftime('%Y-%m')            # fixed when the run starts; charge() refuses once the month has changed
+        self.meters: dict = {}
         self.months = self._load_ledger()
+        self.notes: list = []
         self.prior = self.months.get(self.month, 0)
         self.baseline = self._metered()               # the ABSOLUTE meter reading: the key's global figure, whoever spent it
-        self.start = max(self.prior, self.baseline)   # a second checkout (empty ledger) still starts from the meter
+        self.start = max(self.prior, self.baseline)   # the ledger is shared; the meter is a second floor, never a ceiling
+        self.meter_now = self.baseline
+        recorded_meter = self.meters.get(self.month)
+        if recorded_meter is not None and self.baseline < recorded_meter:
+            self.notes.append(f'the meter reads {self.baseline}, below the {recorded_meter} the ledger recorded this month: '
+                              'a billing-period reset; the ledger keeps the total and spent is not lowered')
         self.local = 0
         self.last_delta = 0               # the meter's delta at the last SUCCESSFUL read; save_ledger never reads the meter
 
@@ -155,12 +166,17 @@ class SpendGuard:
                                 'not guessing the earlier spend') from exc
         if not isinstance(months, dict):
             raise MeteringError(f'{self.ledger_path}: months must be an object, got {type(months).__name__}')
-        out = {}
+        out, self.meters = {}, {}
         for key, entry in months.items():
             credits = entry.get('credits') if isinstance(entry, dict) else None
             if not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', str(key)) or isinstance(credits, bool) \
                     or not isinstance(credits, int) or credits < 0:
                 raise MeteringError(f'{self.ledger_path}: bad month entry {key!r}: {entry!r}')
+            last = entry.get('meter_last')
+            if last is not None:
+                if isinstance(last, bool) or not isinstance(last, int) or last < 0:
+                    raise MeteringError(f'{self.ledger_path}: bad meter_last in {key!r}: {entry!r}')
+                self.meters[key] = last
             out[key] = credits
         return out
 
@@ -171,6 +187,7 @@ class SpendGuard:
             raise MeteringError(f'Tavily usage could not be read: {exc}') from exc
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise MeteringError(f'Tavily usage has an unknown shape: {value!r}')
+        self.meter_now = value
         return value
 
     def spent(self) -> int:
@@ -210,14 +227,33 @@ class SpendGuard:
         if self.ledger_path is None:
             return
         total = self.recorded()            # no meter call: a dead /usage must not lose the spend already paid for
-        months = {k: {'credits': v} for k, v in self.months.items()}
-        months[self.month] = {'credits': total, 'usd_at_list_price': round(total * USD_PER_CREDIT, 4)}
+        months = {k: {'credits': v, **({'meter_last': self.meters[k]} if k in self.meters else {})} for k, v in self.months.items()}
+        months[self.month] = {'credits': total, 'usd_at_list_price': round(total * USD_PER_CREDIT, 4), 'meter_last': self.meter_now}
         self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.ledger_path.with_name(self.ledger_path.name + '.tmp')
         tmp.write_text(json.dumps({
             'months': dict(sorted(months.items())), 'cap_usd_per_month': CAP_USD, 'updated_at': _now()},
             ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
         os.replace(tmp, self.ledger_path)          # atomic: a crash leaves the old whole file or the new whole file
+
+
+def shared_ledger_path(root: Path | None = None) -> Path:
+    """<git-common-dir>/148ai/corpus-ledger.json: one file for every worktree of this repository on this machine."""
+    root = ROOT if root is None else root
+    try:
+        out = subprocess.run(['git', '-C', str(root), 'rev-parse', '--git-common-dir'], capture_output=True, text=True,
+                             timeout=30, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise MeteringError(f'the shared ledger lives in the git common dir and {root} has none ({type(exc).__name__}); '
+                            'not falling back to a per-worktree ledger') from exc
+    common = Path(out)
+    common = common if common.is_absolute() else (Path(root) / common)
+    return common.resolve() / '148ai' / LEDGER_NAME
+
+
+def default_ledger_path(out_dir: Path) -> Path:
+    """The real collection directory uses the machine-wide ledger; a scratch directory (tests) keeps its own beside it."""
+    return shared_ledger_path() if Path(out_dir) == OUT_DIR else Path(out_dir) / LEDGER_NAME
 
 
 class LedgerBusy(RuntimeError):
@@ -295,7 +331,16 @@ class Tavily:
 
 # ---- acceptance (pure functions over a page) ------------------------------------------------------------------------
 def host_of(url: str) -> str:
-    return (urllib.parse.urlparse(url).hostname or '').lower().removeprefix('www.')
+    """One spelling per site: lower case, no trailing dot, IDN as punycode, and a leading www. or m. dropped."""
+    host = (urllib.parse.urlparse(url).hostname or '').lower().rstrip('.')
+    try:
+        host = host.encode('idna').decode('ascii')
+    except UnicodeError:
+        pass
+    for prefix in ('www.', 'm.'):
+        if host.startswith(prefix):
+            return host[len(prefix):]
+    return host
 
 
 def is_denied(url: str) -> str | None:
@@ -391,7 +436,8 @@ FETCH_DEADLINE = MAX_LOAD_SECONDS + 3   # total wall-clock for one home page, re
 MAX_BODY = 2_000_000
 
 
-def fetch_home(url: str, opener=None, resolver=None, clock=time.monotonic) -> tuple[str, dict, float]:
+def fetch_home(url: str, opener=None, resolver=None, clock=time.monotonic) -> tuple[str, dict, float, str]:
+    """(html, headers, seconds, the final URL after redirects)."""
     open_ = opener or urllib.request.build_opener(_NoRedirect).open
     t0 = clock()
     for _hop in range(MAX_REDIRECTS + 1):
@@ -410,7 +456,7 @@ def fetch_home(url: str, opener=None, resolver=None, clock=time.monotonic) -> tu
                         break
                     body += chunk
                 html = body.decode(resp.headers.get_content_charset() or 'utf-8', 'replace')
-                return html, dict(resp.headers.items()), clock() - t0
+                return html, dict(resp.headers.items()), clock() - t0, url
         except urllib.error.HTTPError as exc:
             location = exc.headers.get('Location') if exc.code in (301, 302, 303, 307, 308) and exc.headers else None
             if not location:
@@ -448,12 +494,24 @@ def collect_category(slug: str, tavily, fetch=fetch_home, cities=CITIES, seen: s
                     continue
                 tried += 1
                 try:
-                    html, headers, seconds = fetch(home)
+                    got = fetch(home)
+                    html, headers, seconds = got[:3]
+                    final = got[3] if len(got) > 3 else home        # where the redirects ended
                 except Exception as exc:
                     result['rejected'].append({'url': home, 'city': city,
                                                'reason': f'not fetched, no judgement made ({type(exc).__name__}: {exc})'})
                     continue
                 fetched += 1
+                if host_of(final) != host_of(home):
+                    why = is_denied(final)
+                    if why:
+                        result['rejected'].append({'url': home, 'city': city, 'reason': f'redirected to {home_of(final)}: ' + why})
+                        continue
+                    if host_of(final) in seen:
+                        result['rejected'].append({'url': home, 'city': city, 'reason': f'redirected to {home_of(final)}, a site already taken'})
+                        continue
+                    seen.add(host_of(final))
+                home = home_of(final)
                 maps += 1
                 row, reason = judge_page(home, html, headers, seconds, tavily.map_urls(home) + [home])
                 if row:
@@ -461,10 +519,10 @@ def collect_category(slug: str, tavily, fetch=fetch_home, cities=CITIES, seen: s
                     result['accepted'].append(row)
                 else:
                     result['rejected'].append({'url': home, 'city': city, 'reason': reason})
-        if tried and not fetched:
-            raise NothingFetched(f'{tried} candidate page(s) of {slug} were tried and none could be fetched or resolved '
-                                 '(DNS or network down here, or every host refused as non-public): this is not a judgement '
-                                 'of the sites, so the category is not written as complete')
+        if tried and fetched * 2 < tried and len(result['accepted']) < PER_CATEGORY:
+            raise NothingFetched(f'{tried - fetched} of {tried} candidate pages of {slug} could not be fetched or resolved '
+                                 '(DNS or network down here, or hosts refused as non-public): most were not judged, so the '
+                                 'category is not written as complete')
     except (BudgetExceeded, MeteringError, RuntimeError) as exc:
         exc.partial = result
         raise
@@ -477,7 +535,7 @@ def collected_hosts(out_dir: Path) -> set:
     if not out_dir.is_dir():
         return hosts
     for path in sorted(out_dir.glob('*.json')):
-        if path.name.startswith('_') or '.partial-' in path.name:
+        if path.name.startswith('_') or path.name == LEDGER_NAME or '.partial-' in path.name:
             continue
         try:
             rows = json.loads(path.read_text(encoding='utf-8'))['accepted']
@@ -506,7 +564,8 @@ def plan(slugs=None, out_dir: Path = OUT_DIR) -> dict:
             'months_needed_worst_case': math.ceil(worst / MAX_CREDITS)}
 
 
-def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = OUT_DIR, stdout=sys.stdout) -> int:
+def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = OUT_DIR, stdout=sys.stdout,
+        ledger_path: Path | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--run', action='store_true', help='make paid Tavily calls (default: dry run, no network)')
     ap.add_argument('--category', action='append', help='collect only this slug (repeatable); default all 32')
@@ -524,21 +583,27 @@ def run(argv=None, environ=None, tavily=None, fetch=fetch_home, out_dir: Path = 
         return 0
     environ = os.environ if environ is None else environ
     try:
-        with ledger_lock(out_dir / LEDGER_NAME):
-            return _paid_run(p, args, environ, tavily, fetch, out_dir, stdout)
+        ledger_path = ledger_path or default_ledger_path(out_dir)
+        with ledger_lock(ledger_path):
+            return _paid_run(p, args, environ, tavily, fetch, out_dir, stdout, ledger_path)
     except LedgerBusy as exc:
         print(f'REFUSED: {exc}', file=stdout)
         return 4
+    except MeteringError as exc:
+        print(f'REFUSED: {exc}', file=stdout)
+        return 2
 
 
-def _paid_run(p, args, environ, tavily, fetch, out_dir: Path, stdout) -> int:
+def _paid_run(p, args, environ, tavily, fetch, out_dir: Path, stdout, ledger_path: Path) -> int:
     try:
         tavily = tavily or Tavily(environ.get('TAVILY_API_KEY', ''))
-        guard = SpendGuard(tavily.usage_credits, out_dir / LEDGER_NAME, args.cap_usd)
+        guard = SpendGuard(tavily.usage_credits, ledger_path, args.cap_usd)
         seen = collected_hosts(out_dir)
     except (ValueError, MeteringError) as exc:
         print(f'REFUSED: {exc}', file=stdout)
         return 2
+    for note in guard.notes:
+        print(f'NOTE: {note}', file=stdout)
     tavily.guard = guard
     code = 0
     for slug in p['categories_to_collect']:

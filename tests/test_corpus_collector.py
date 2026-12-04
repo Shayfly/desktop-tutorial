@@ -5,6 +5,7 @@ import io
 import json
 import os
 import socket
+import subprocess
 import tempfile
 import unittest
 from functools import partial
@@ -383,7 +384,7 @@ class TheFetchOnlyReachesPublicPages(unittest.TestCase):
                 self.fetch(url)
 
     def test_a_public_page_is_fetched(self):
-        html, headers, seconds = self.fetch('https://shop.co.il/', opener=lambda req, timeout=0: _Page(GOOD.encode()))
+        html, headers, seconds, final = self.fetch('https://shop.co.il/', opener=lambda req, timeout=0: _Page(GOOD.encode()))
         self.assertIn('פטוש', html)
 
     def test_a_redirect_to_a_private_address_is_refused_and_not_followed(self):
@@ -426,7 +427,7 @@ class TheFetchOnlyReachesPublicPages(unittest.TestCase):
             C.collect_category('cafes', tavily_with(fake), fetch=fetch)
         rejected = cm.exception.partial['rejected']
         self.assertEqual(cm.exception.partial['accepted'], [])
-        self.assertTrue(all('UnsafeUrl' in x['reason'] for x in rejected), rejected)
+        self.assertTrue(all('UnsafeUrl' in x['reason'] or 'not a public host' in x['reason'] for x in rejected), rejected)
         self.assertGreaterEqual(len(rejected), 3)
 
     def test_a_mapped_private_or_link_local_address_is_refused_and_a_mapped_public_one_is_not(self):
@@ -463,7 +464,7 @@ class TheFetchHasAWallClockDeadline(unittest.TestCase):
                          resolver=resolver_of({'shop.co.il': ['93.184.216.34']}), clock=lambda: next(ticks))
 
     def test_a_fast_endless_body_is_cut_at_two_megabytes(self):
-        html, _h, _s = C.fetch_home('https://shop.co.il/', opener=lambda req, timeout=0: _Trickle(),
+        html, _h, _s, _f = C.fetch_home('https://shop.co.il/', opener=lambda req, timeout=0: _Trickle(),
                                     resolver=resolver_of({'shop.co.il': ['93.184.216.34']}), clock=lambda: 0.0)
         self.assertEqual(len(html), C.MAX_BODY)
 
@@ -567,7 +568,7 @@ class TheRunStopsLoudlyWhenNothingCanBeFetched(unittest.TestCase):
             partial_rows = [json.loads(f.read_text()) for f in Path(d).glob('cafes.partial-*.json')]
             plan_after = C.plan(['cafes'], Path(d))
         self.assertEqual(code, 1, out.getvalue())
-        self.assertIn('none could be fetched or resolved', out.getvalue())
+        self.assertIn('could not be fetched or resolved', out.getvalue())
         self.assertNotIn('cafes.json', names)
         self.assertEqual(plan_after['categories_to_collect'], ['cafes'])
         self.assertEqual(len(partial_rows), 1)
@@ -622,6 +623,162 @@ class TheSettleShapeIsChecked(unittest.TestCase):
         self.assertEqual(code, 1, out.getvalue())
         self.assertIn('unknown shape', out.getvalue())
         self.assertEqual(list(ledger.values())[0]['credits'], 1)
+
+
+def _git(cwd, *args):
+    subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args], cwd=cwd, check=True, capture_output=True)
+
+
+class TheMonthIsHardAcrossWorktrees(unittest.TestCase):
+    """Review of #607, round 3, B1: the cap held per ledger but not per calendar month across checkouts when the meter's
+    billing period reset in the middle of the month. The ledger now lives where every worktree shares it."""
+
+    def _two_worktrees(self, d):
+        a = Path(d) / 'a'
+        a.mkdir()
+        _git(a, 'init', '-q')
+        _git(a, 'commit', '-q', '--allow-empty', '-m', 'x')
+        _git(a, 'worktree', 'add', '-q', str(Path(d) / 'b'))
+        return a, Path(d) / 'b'
+
+    def _enter(self, root):
+        stack = [mock.patch.object(C, 'ROOT', root), mock.patch.object(C, 'OUT_DIR', root / 'corpus' / 'collected')]
+        for m in stack:
+            m.start()
+            self.addCleanup(m.stop)
+
+    def test_two_worktrees_share_one_ledger_and_the_month_total_stays_under_the_cap_after_a_meter_reset(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = self._two_worktrees(d)
+            self.assertEqual(C.shared_ledger_path(a), C.shared_ledger_path(b))
+            now = at(2026, 12, 20)
+            meter = {'v': 0}
+            with mock.patch.object(C, 'ROOT', a), mock.patch.object(C, 'OUT_DIR', a / 'corpus' / 'collected'):
+                path_a = C.default_ledger_path(C.OUT_DIR)
+            with mock.patch.object(C, 'ROOT', b), mock.patch.object(C, 'OUT_DIR', b / 'corpus' / 'collected'):
+                path_b = C.default_ledger_path(C.OUT_DIR)
+            self.assertEqual(path_a, path_b)
+            ga = C.SpendGuard(lambda: meter['v'], path_a, now=now)         # worktree A spends 600 credits
+            for _ in range(600):
+                ga.charge(1)
+                meter['v'] += 1
+                ga.settle(1, 1)
+            meter['v'] = 0                                                   # the key's billing period resets
+            gb = C.SpendGuard(lambda: meter['v'], path_b, now=now)         # worktree B, empty worktree, same machine
+            self.assertTrue(any('reset' in n for n in gb.notes), gb.notes)
+            self.assertEqual(gb.recorded(), 600, 'a reset meter never lowers spent')
+            allowed = 0
+            with self.assertRaises(C.BudgetExceeded):
+                for _ in range(100):                                         # bounded: a broken cap must fail, not hang
+                    gb.charge(1)
+                    meter['v'] += 1
+                    gb.settle(1, 1)
+                    allowed += 1
+            self.assertEqual(600 + allowed, C.MAX_CREDITS)
+
+    def test_outside_a_git_repository_there_is_no_fallback_ledger(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(C.MeteringError):
+                C.shared_ledger_path(Path(d))
+
+    def test_the_default_collection_directory_uses_the_shared_ledger_and_a_scratch_one_its_own(self):
+        self.assertEqual(C.default_ledger_path(C.OUT_DIR), C.shared_ledger_path())
+        self.assertEqual(C.default_ledger_path(Path('/x/y')), Path('/x/y') / C.LEDGER_NAME)
+
+
+class TheSettleRules(unittest.TestCase):
+    """Surviving mutations of the review of round 3 (M3, M4, M6, M14)."""
+
+    def test_the_ledger_is_saved_after_the_reply_with_what_the_reply_says(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = Path(d) / C.LEDGER_NAME
+            g = C.SpendGuard(lambda: 0, led, now=at(2026, 12))
+            g.charge(3)
+            g.settle(3, 1)                                        # the map cost 1, not its worst case of 3
+            self.assertEqual(json.loads(led.read_text())['months']['2026-12']['credits'], 1)
+
+    def test_the_meters_growth_never_decreases(self):
+        readings = iter([0, 10, 3, 3])
+        g = C.SpendGuard(lambda: next(readings), None, now=at(2026, 12))
+        g.charge(1)
+        g.charge(1)                                               # the meter now reads 3: a reset, not a refund
+        self.assertEqual(g.recorded(), 10)
+
+    def test_a_negative_boolean_or_fractional_usage_credits_is_refused(self):
+        for bad in (-1, True, 1.5, '2'):
+            g = C.SpendGuard(lambda: 0, None, now=at(2026, 12))
+            g.charge(3)
+            with self.assertRaises(C.MeteringError, msg=repr(bad)):
+                g.settle(3, bad)
+            self.assertEqual(g.recorded(), 3, 'the reservation stays counted')
+
+    def test_a_reply_that_costs_more_than_reserved_is_counted_in_full(self):
+        g = C.SpendGuard(lambda: 0, None, now=at(2026, 12))
+        g.charge(1)
+        g.settle(1, 5)
+        self.assertEqual(g.recorded(), 5)
+
+
+class TheCategoryIsNotCompleteWhenMostPagesWereNotFetched(unittest.TestCase):
+    """Review of #607, round 3, S1: one page of ten fetched and nine lost to DNS was written as a complete category."""
+
+    def _collect(self, ok_hosts):
+        fake = FakeHttp(results=[{'url': f'https://site{i}.co.il/'} for i in range(10)])
+
+        def fetch(url):
+            if C.host_of(url) in ok_hosts:
+                return GOOD, {}, 0.4
+            raise OSError('temporary DNS failure')
+        return C.collect_category('cafes', tavily_with(fake), fetch=fetch)
+
+    def test_one_page_of_ten_fetched_is_a_stop_with_a_partial_not_a_complete_category(self):
+        with self.assertRaises(C.NothingFetched) as cm:
+            self._collect({'site0.co.il'})
+        self.assertEqual(len(cm.exception.partial['accepted']), 1)
+        self.assertEqual(len(cm.exception.partial['rejected']), 9)
+
+    def test_a_minority_of_failures_is_judged_normally(self):
+        r = self._collect({f'site{i}.co.il' for i in range(1, 7)})
+        self.assertEqual(len(r['accepted']), 5)
+
+
+class TheSiteIsOneSpelling(unittest.TestCase):
+    def test_trailing_dot_idn_and_the_m_and_www_prefixes_are_one_host(self):
+        for a, b in (('https://example.co.il/', 'https://example.co.il./'),
+                     ('https://xn--4dbrk0ce.co.il/', 'https://ישראל.co.il/'),
+                     ('https://example.co.il/', 'https://m.example.co.il/'),
+                     ('https://example.co.il/', 'https://WWW.Example.co.il:8443/x')):
+            self.assertEqual(C.host_of(a), C.host_of(b), (a, b))
+
+    def test_fetch_home_reports_the_final_url_after_redirects(self):
+        def one_hop(req, timeout=0):
+            if req.full_url == 'https://shop.co.il/':
+                raise urllib.error.HTTPError(req.full_url, 301, 'Moved', {'Location': 'https://www.shop.co.il/he'}, None)
+            return _Page(GOOD.encode())
+        out = C.fetch_home('https://shop.co.il/', opener=one_hop,
+                           resolver=resolver_of({'shop.co.il': ['93.184.216.34'], 'www.shop.co.il': ['93.184.216.34']}))
+        self.assertEqual(out[3], 'https://www.shop.co.il/he')
+
+    def test_a_candidate_that_redirects_to_a_denied_or_an_already_taken_host_is_rejected(self):
+        results = [{'url': 'https://short.co.il/'}, {'url': 'https://other.co.il/'}, {'url': 'https://good.co.il/'},
+                   {'url': 'https://again.co.il/'}]
+        finals = {'short.co.il': 'https://www.facebook.com/page', 'other.co.il': 'https://tripadvisor.com/x',
+                  'good.co.il': 'https://good.co.il/', 'again.co.il': 'https://m.good.co.il/menu'}
+        fake = FakeHttp(results=results)
+        r = C.collect_category('cafes', tavily_with(fake), fetch=lambda u: (GOOD, {}, 0.4, finals[C.host_of(u)]))
+        self.assertEqual([a['url'] for a in r['accepted']], ['https://good.co.il'])
+        reasons = ' | '.join(x['reason'] for x in r['rejected'])
+        self.assertIn('redirected to https://www.facebook.com', reasons)
+        self.assertIn('a site already taken', reasons)
+
+    def test_the_redirect_loop_is_cut_by_the_total_deadline(self):
+        ticks = iter([0, 1, 100, 100, 100])
+
+        def opener(req, timeout=0):
+            raise urllib.error.HTTPError(req.full_url, 302, 'Found', {'Location': '/again'}, None)
+        with self.assertRaises(TimeoutError):
+            C.fetch_home('https://shop.co.il/', opener=opener, resolver=resolver_of({'shop.co.il': ['93.184.216.34']}),
+                         clock=lambda: next(ticks))
 
 
 class TheAcceptance(unittest.TestCase):

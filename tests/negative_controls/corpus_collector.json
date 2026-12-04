@@ -29,7 +29,8 @@
     "test_earlier_runs_count_from_the_ledger",
     "test_spend_made_by_someone_else_on_the_same_key_counts",
     "test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask",
-    "test_the_worst_case_of_a_map_is_reserved_before_it_is_sent"
+    "test_the_worst_case_of_a_map_is_reserved_before_it_is_sent",
+    "test_two_worktrees_share_one_ledger_and_the_month_total_stays_under_the_cap_after_a_meter_reset"
    ]
   },
   {
@@ -47,6 +48,8 @@
    ],
    "expect_failed": [
     "test_spend_made_by_someone_else_on_the_same_key_counts",
+    "test_the_meters_growth_never_decreases",
+    "test_two_worktrees_share_one_ledger_and_the_month_total_stays_under_the_cap_after_a_meter_reset",
     "test_usage_failing_after_paid_calls_still_leaves_their_spend_in_the_ledger"
    ]
   },
@@ -155,7 +158,8 @@
     "test_a_run_over_the_monthly_cap_stops_loudly_with_the_ask_and_exit_3",
     "test_earlier_runs_count_from_the_ledger",
     "test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask",
-    "test_the_start_is_the_larger_of_the_ledger_and_the_meter"
+    "test_the_start_is_the_larger_of_the_ledger_and_the_meter",
+    "test_two_worktrees_share_one_ledger_and_the_month_total_stays_under_the_cap_after_a_meter_reset"
    ]
   },
   {
@@ -198,7 +202,8 @@
     "test_the_cap_cannot_be_raised_and_the_price_cannot_be_lowered",
     "test_the_cap_is_five_dollars_per_month_at_the_list_price",
     "test_the_month_is_spent_up_to_625_credits_and_the_call_after_is_refused_with_the_ask",
-    "test_the_plan_says_how_many_months_the_worst_case_needs"
+    "test_the_plan_says_how_many_months_the_worst_case_needs",
+    "test_two_worktrees_share_one_ledger_and_the_month_total_stays_under_the_cap_after_a_meter_reset"
    ]
   },
   {
@@ -434,12 +439,12 @@
   },
   {
    "id": "NC25",
-   "what": "a category whose every page failed to fetch or resolve is written as complete (no DNS: exit 0)",
+   "what": "the no-fetch stop is gone: with no DNS every category is written as complete, exit 0",
    "mutations": [
     {
      "file": "omni_prod/corpus_collector.py",
-     "old": "        if tried and not fetched:",
-     "new": "        if False:"
+     "old": "if tried and fetched * 2 < tried and len(result['accepted']) < PER_CATEGORY:",
+     "new": "if False:"
     }
    ],
    "targets": [
@@ -447,6 +452,7 @@
    ],
    "expect_failed": [
     "test_no_dns_stops_the_run_writes_no_complete_category_and_names_the_cause",
+    "test_one_page_of_ten_fetched_is_a_stop_with_a_partial_not_a_complete_category",
     "test_the_collector_rejects_such_candidates_without_a_connection"
    ]
   },
@@ -464,9 +470,11 @@
     "tests/test_corpus_collector.py"
    ],
    "expect_failed": [
+    "test_a_candidate_that_redirects_to_a_denied_or_an_already_taken_host_is_rejected",
     "test_a_full_category_writes_what_the_insert_script_reads",
     "test_a_site_in_an_earlier_complete_file_is_skipped_but_a_partial_one_is_not",
     "test_case_www_scheme_and_port_do_not_make_a_second_site",
+    "test_one_page_of_ten_fetched_is_a_stop_with_a_partial_not_a_complete_category",
     "test_the_same_site_is_never_taken_twice"
    ]
   },
@@ -538,6 +546,7 @@
     "tests/test_corpus_collector.py"
    ],
    "expect_failed": [
+    "test_a_negative_boolean_or_fractional_usage_credits_is_refused",
     "test_a_non_numeric_usage_credits_in_a_response_stops_cleanly_and_keeps_the_reservation"
    ]
   },
@@ -556,6 +565,263 @@
    ],
    "expect_failed": [
     "test_a_slow_trickle_is_cut_by_the_total_deadline_not_by_per_read_timeouts"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the ledger is moved back into the worktree: a second worktree starts with an empty ledger (round 3, B1)",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "    return shared_ledger_path() if Path(out_dir) == OUT_DIR else Path(out_dir) / LEDGER_NAME",
+     "new": "    return Path(out_dir) / LEDGER_NAME"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_the_default_collection_directory_uses_the_shared_ledger_and_a_scratch_one_its_own",
+    "test_two_worktrees_share_one_ledger_and_the_month_total_stays_under_the_cap_after_a_meter_reset"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the ledger path uses the per-worktree git dir instead of the common dir",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "'rev-parse', '--git-common-dir'",
+     "new": "'rev-parse', '--git-dir'"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_two_worktrees_share_one_ledger_and_the_month_total_stays_under_the_cap_after_a_meter_reset"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a category in which only one page of many was fetched is written as complete (round 3, S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "if tried and fetched * 2 < tried and len(result['accepted']) < PER_CATEGORY:",
+     "new": "if tried and not fetched and len(result['accepted']) < PER_CATEGORY:"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_one_page_of_ten_fetched_is_a_stop_with_a_partial_not_a_complete_category"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the redirect loop has no total deadline",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "            raise TimeoutError(f'redirects took more than {FETCH_DEADLINE:.0f} s')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_the_redirect_loop_is_cut_by_the_total_deadline"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the ledger is not saved after the reply",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "            self.local += actual - reserved\n        self.save_ledger()",
+     "new": "            self.local += actual - reserved"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_the_ledger_is_saved_after_the_reply_with_what_the_reply_says"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "the meter's growth can decrease after a reset",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "self.last_delta = max(self._metered() - self.baseline, self.last_delta)",
+     "new": "self.last_delta = self._metered() - self.baseline"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_the_meters_growth_never_decreases"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "a negative usage.credits is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "or not isinstance(actual, int) or actual < 0:",
+     "new": "or not isinstance(actual, int) or False:"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_negative_boolean_or_fractional_usage_credits_is_refused"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "a reply that costs more than reserved is counted as the reservation",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "            self.local += actual - reserved",
+     "new": "            self.local += min(actual, reserved) - reserved"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_reply_that_costs_more_than_reserved_is_counted_in_full"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "a trailing dot makes a second host",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": ".lower().rstrip('.')",
+     "new": ".lower()"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_trailing_dot_idn_and_the_m_and_www_prefixes_are_one_host"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "an IDN host and its punycode are two hosts",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "        host = host.encode('idna').decode('ascii')",
+     "new": "        host = host"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_trailing_dot_idn_and_the_m_and_www_prefixes_are_one_host"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "m. and www. are not alike",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "    for prefix in ('www.', 'm.'):",
+     "new": "    for prefix in ('www.',):"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_candidate_that_redirects_to_a_denied_or_an_already_taken_host_is_rejected",
+    "test_trailing_dot_idn_and_the_m_and_www_prefixes_are_one_host"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "a redirect to a directory or social host is not denied",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "                    why = is_denied(final)",
+     "new": "                    why = None"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_candidate_that_redirects_to_a_denied_or_an_already_taken_host_is_rejected"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "a redirect to a site already taken is accepted again",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "                    if host_of(final) in seen:",
+     "new": "                    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_a_candidate_that_redirects_to_a_denied_or_an_already_taken_host_is_rejected"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "fetch_home does not report the final URL",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "clock() - t0, url",
+     "new": "clock() - t0, ''"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_fetch_home_reports_the_final_url_after_redirects"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "a reset meter lowers spent below the ledger's total",
+   "mutations": [
+    {
+     "file": "omni_prod/corpus_collector.py",
+     "old": "self.start = max(self.prior, self.baseline)",
+     "new": "self.start = self.baseline if self.baseline < self.meters.get(self.month, 0) else max(self.prior, self.baseline)"
+    }
+   ],
+   "targets": [
+    "tests/test_corpus_collector.py"
+   ],
+   "expect_failed": [
+    "test_two_worktrees_share_one_ledger_and_the_month_total_stays_under_the_cap_after_a_meter_reset"
    ]
   }
  ]
