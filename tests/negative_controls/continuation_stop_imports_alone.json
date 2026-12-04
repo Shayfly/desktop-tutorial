@@ -1,0 +1,25 @@
+{
+ "pr": "build-failures-2026-12-test-import",
+ "sha256": [
+  "tests/test_continuation_stop_imports_alone.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "tests/test_continuation_stop.py imports its sibling by bare name again.",
+   "mutations": [
+    {
+     "file": "tests/test_continuation_stop.py",
+     "old": "from tests import test_output_continuation as T",
+     "new": "import test_output_continuation as T"
+    }
+   ],
+   "targets": [
+    "tests/test_continuation_stop_imports_alone.py"
+   ],
+   "expect_failed": [
+    "test_test_continuation_stop_loads_alone"
+   ]
+  }
+ ]
+}

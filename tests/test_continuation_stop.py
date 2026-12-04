@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 
-import test_output_continuation as T
+from tests import test_output_continuation as T
 from omni_prod.build_control import BuildCancelled, BuildControl, BuildDeadline
 from omni_prod.intake.reservation_worker import meter
 
