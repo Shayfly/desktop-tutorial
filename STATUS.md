@@ -1,3 +1,10 @@
+# 2026-12-04 — Production crash-resume drill made safe and correct (Claude Code; branch `claude/crash-drill-safety`, not run on GitHub or on the worker host)
+
+- Root (Claude's drill, never run since S4.2 landed 2026-11-26; last manual run 2026-11-21, run 44941296147): the `crash` step SIGKILLed the worker and ran `recover_now(1)` without checking for customer builds; its settlement check compared `settled` to the metered sum although the settlement adds the authorized amount of the call that was cut (predicted in the S4.2 entry of 2026-11-26); it could only kill at the second model call; the $2.00 cap was only a shell check.
+- Now: stage `crash-guard` runs before the kill and fails (no kill, `::error`, exit 1) when another build is queued or running; the step also does not kill when `crash-create` failed. Settlement is compared to metered + authorized-without-response (the rule of `build_checkpoint.recorded_spend`). Input `crash_at` (`spec` default, `round` = kill only after a `round` checkpoint is in the record; then `resume_verdict` also needs the killed worker's finished codegen). The `build_jobs` row (status, recovery fields, checkpoint label) is recorded before the kill and after recovery. `crash_cap()` stops the stage before any build when `OMNI_QA_BUILD_MAX_USD` is unset or outside (0, 2.00]; crash-verify checks the reservation is within 2.00.
+- Evidence: `tests/test_postdeploy_crash_drill_safety.py` (the DB seam `sql` is replaced, no PostgreSQL in the container; not run on a real database); controls `crash_drill_safety` 3/3 (NC1 guard disabled, NC2 metered-only comparison, NC3 round = spec checkpoint) and the three existing postdeploy crash sets 5/5, 3/3, 2/2 after their fixtures followed the new signature.
+- Not done: the drill was not dispatched; no production write.
+
 # 2026-11-29 — A profile per account: name, language and business (migration 054), Claude Code; branch `claude/user-profile`
 
 - **Owner request (2026-11-29):** "every user has a profile, so the system knows them by name and data". Before: `creator_accounts`

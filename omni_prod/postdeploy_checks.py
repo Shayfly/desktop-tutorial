@@ -723,7 +723,7 @@ def stage_paid_verify(state: dict) -> None:
 ONCE_PER_BUILD = ('architecture', 'codegen')
 
 
-def resume_verdict(attempts, recovery) -> tuple[bool, str]:
+def resume_verdict(attempts, recovery, crash_at: str = 'spec') -> tuple[bool, str]:
     """S4.2 (plan v3), the crash step's acceptance: the worker is killed mid-build and the build continues from its last
     checkpoint instead of starting over, and the build record shows it.
 
@@ -752,6 +752,9 @@ def resume_verdict(attempts, recovery) -> tuple[bool, str]:
     elif not finished:
         problems.append('the killed worker finished no step a build makes once: the kill came before anything could '
                         'be continued')
+    if crash_at == 'round' and 'codegen' not in finished:
+        problems.append('crash_at=round: the killed worker had not finished the generator call, so the drill did not '
+                        'prove that the expensive call is not made again')
     if repeated:
         problems.append(f'started over: the recovered worker called {", ".join(repeated)} again, which the killed '
                         'worker had finished')
@@ -766,23 +769,92 @@ CRASH_PROMPT = ('אתר בעברית לרשימת ספרים לקריאה: הו�
                 '(בדיקת התאוששות מקריסה)')
 
 
+CRASH_AT = ('spec', 'round')          # where the drill kills the worker: before the generator is paid / after a round checkpoint
+CRASH_DRILL_MAX_USD = Decimal('2.00')  # the platform's per-build cap; the drill's build runs on the QA account under it
+BUSY_SQL = ("SELECT id, status FROM build_jobs WHERE lower(status) IN ('queued', 'running') AND id <> %s "
+            "ORDER BY created_at LIMIT 20")
+
+
+def crash_at() -> str:
+    """The drill's kill point, from POSTDEPLOY_CRASH_AT ('spec' when unset). An unknown value stops the run: no silent default."""
+    value = os.environ.get('POSTDEPLOY_CRASH_AT', '').strip() or 'spec'
+    if value not in CRASH_AT:
+        raise RuntimeError(f'POSTDEPLOY_CRASH_AT={value!r} is not one of {CRASH_AT}')
+    return value
+
+
+def crash_cap() -> Decimal:
+    """The hard cap on the drill build's authorized cost: OMNI_QA_BUILD_MAX_USD must be set and in (0, 2.00]. The QA
+    account's builds are held to it by qa_budget; an unset, invalid or higher value stops the drill before a build exists."""
+    raw = os.environ.get('OMNI_QA_BUILD_MAX_USD', '').strip()
+    try:
+        cap = Decimal(raw)
+    except Exception:
+        raise RuntimeError(f'OMNI_QA_BUILD_MAX_USD={raw!r} is not a number: the crash drill needs an explicit cap') from None
+    if not cap.is_finite() or not (Decimal('0') < cap <= CRASH_DRILL_MAX_USD):
+        raise RuntimeError(f'OMNI_QA_BUILD_MAX_USD={raw} is outside (0, {CRASH_DRILL_MAX_USD}]')
+    return cap
+
+
+def other_active_builds(own_build: str) -> list[tuple]:
+    """Every build that is queued or running except the drill's own."""
+    return list(sql(BUSY_SQL, (own_build,)))
+
+
+def build_row(build_id: str) -> dict:
+    """The build_jobs row as the drill reports it: status, recovery fields and the checkpoint label."""
+    from .build_checkpoint import label
+    row = sql("SELECT status, recovery_attempts, evidence_json->'recovery', evidence_json->'checkpoint' "
+              "FROM build_jobs WHERE id = %s", (build_id,))
+    if not row:
+        return {'build': build_id, 'status': None, 'error': 'no such build_jobs row'}
+    status, attempts, recovery, checkpoint = row[0]
+    return {'build': build_id, 'status': status, 'recovery_attempts': attempts, 'recovery': recovery,
+            'checkpoint': label(checkpoint) if isinstance(checkpoint, dict) else None}
+
+
+def crash_ready(build_id: str, where: str, project: str, token: str):
+    """True once the build has reached the kill point: 'spec' = its second model call started (the first, the
+    architect's, is flushed to the ledger); 'round' = a 'round' checkpoint is in its record (stage 'spec' is not enough:
+    the generator's call comes after it, and this drill proves that call is not made again)."""
+    if where == 'round':
+        rows = sql("SELECT evidence_json->'checkpoint'->>'stage' FROM build_jobs WHERE id = %s", (build_id,))
+        return bool(rows) and rows[0][0] == 'round' or None
+    s, d = api('GET', f"/api/v28/projects/{project}/builds/{build_id}/events?after=0", None, token)
+    return sum(e['kind'] == 'model' for e in (d or {}).get('events', [])) >= 2 or None
+
+
 def stage_crash_create(state: dict) -> None:
+    where, cap = crash_at(), crash_cap()
     token = new_account(state)
     project = new_project(token, 'postdeploy crash')
     revision, _ = run_discovery(token, project, CRASH_PROMPT)
     built = plan_and_build(token, project, revision, CRASH_PROMPT)
-    state.update(crash_project=project, crash_build=built['build_id'])
+    state.update(crash_project=project, crash_build=built['build_id'], crash_at=where)
+    record('crash: drill build under a hard cap', True, f"cap={cap} usd (OMNI_QA_BUILD_MAX_USD), account=QA, crash_at={where}")
+    ok = bool(wait(lambda: crash_ready(built['build_id'], where, project, state['token']), 300 if where == 'spec' else 900, 2))
+    record(f'crash: build reached the kill point ({where})', ok, f"{built['build_id']} {json.dumps(build_row(built['build_id']), default=str)}")
 
-    # Kill once the second model call starts: the first call is then complete
-    # and flushed to the attempt ledger, so recovery must account for it.
-    def second_model_call():
-        s, d = api('GET', f"/api/v28/projects/{project}/builds/{built['build_id']}/events?after=0", None, state['token'])
-        return sum(e['kind'] == 'model' for e in (d or {}).get('events', [])) >= 2 or None
-    record('crash: build reached its second model call', bool(wait(second_model_call, 300, 2)), built['build_id'])
+
+def stage_crash_guard(state: dict) -> None:
+    """Run right before the kill: the SIGKILL and the janitor's recover_now(1) touch every running build of the host, so
+    they happen only when the drill's build is the only one queued or running. Otherwise: an error and a failing exit,
+    the kill does not happen (the drill's own build then runs to its end under its cap)."""
+    b = state['crash_build']
+    busy = other_active_builds(b)
+    row = build_row(b)
+    record('crash: state before the kill', True, json.dumps(row, ensure_ascii=False, default=str))
+    state['crash_row_before'] = row
+    if busy:
+        record('crash: no other build is queued or running', False,
+               f'NOT killing the worker: {len(busy)} other build(s) active {[(i, st) for i, st in busy][:5]}')
+        return
+    record('crash: no other build is queued or running', True, f'only {b} is active')
 
 
 def stage_crash_verify(state: dict) -> None:
     token, project, b = state['token'], state['crash_project'], state['crash_build']
+    where = state.get('crash_at') or 'spec'
 
     def done():
         s, d = api('GET', f'/api/v28/projects/{project}/builds/{b}', None, token)
@@ -794,26 +866,36 @@ def stage_crash_verify(state: dict) -> None:
            d.get('status') == 'ready' and row[0] == 1 and any(e['kind'] == 'info' for e in events),
            f"status={d.get('status')} code={d.get('error_code')} recovery_attempts={row[0]} spend_after_recovery={row[1]} "
            f"reservation={reservation(b)} events={[e['message'] for e in events if e['kind'] in ('info', 'phase')][-4:]}")
+    record('crash: state after recovery', True,
+           f"before={json.dumps(state.get('crash_row_before'), default=str)} after={json.dumps(build_row(b), default=str)}")
     record_agent_graph(b, 'ready', ('coding_agent', 'quality_gate_agent'))
-    ledger = sql("SELECT count(*), COALESCE(sum(metered_cost_usd), 0), count(DISTINCT trace_id) FROM task_attempts "
-                 "WHERE build_id = %s AND kind = 'provider_call'", (b,))[0]
+    ledger = sql("SELECT count(*), COALESCE(sum(metered_cost_usd), 0), count(DISTINCT trace_id), "
+                 "COALESCE(sum(authorized_cost_usd) FILTER (WHERE metered_cost_usd IS NULL AND outcome IN ('ok', 'unknown')), 0) "
+                 "FROM task_attempts WHERE build_id = %s AND kind = 'provider_call'", (b,))[0]
     basis = sql("SELECT evidence_json->'economics_settlement'->'cost_basis' FROM build_jobs WHERE id = %s", (b,))[0][0] or {}
     res = reservation(b) or {}
     settled = Decimal(str(res.get('settled') or '-1'))
+    # The settlement adds the authorized amount of a call that was cut (no metered cost, outcome ok/unknown): the same
+    # rule as build_checkpoint.recorded_spend, so metered alone is not the expected figure after a real kill.
+    expected = Decimal(str(ledger[1])) + Decimal(str(ledger[3]))
     record('crash: lost worker\'s calls are in the ledger and the settlement',
-           ledger[2] >= 2 and bool(basis.get('earlier_workers')) and abs(settled - Decimal(str(ledger[1]))) < Decimal('0.000001'),
-           f"ledger calls={ledger[0]} metered={ledger[1]} workers(traces)={ledger[2]} settled={settled} "
-           f"earlier_workers={basis.get('earlier_workers')}")
+           ledger[2] >= 2 and bool(basis.get('earlier_workers')) and abs(settled - expected) < Decimal('0.000001'),
+           f"ledger calls={ledger[0]} metered={ledger[1]} authorized_without_response={ledger[3]} expected={expected} "
+           f"workers(traces)={ledger[2]} settled={settled} earlier_workers={basis.get('earlier_workers')}")
+    estimated = res.get('estimated')
+    record('crash: reservation within the hard cap',
+           estimated is not None and Decimal(str(estimated)) <= CRASH_DRILL_MAX_USD,
+           f"estimated={estimated} cap={CRASH_DRILL_MAX_USD}")
     # S4.2: recovered is not enough -- the build must continue from its last checkpoint, not start over (resume_verdict)
     attempts = sql("SELECT trace_id, attempt_seq, task_type, outcome, created_at FROM task_attempts "
                    "WHERE build_id = %s AND kind = 'provider_call' ORDER BY created_at, attempt_seq", (b,))
     recovery = sql("SELECT evidence_json->'recovery' FROM build_jobs WHERE id = %s", (b,))[0][0]
-    record('crash: build continued from its last checkpoint (S4.2)', *resume_verdict(attempts, recovery))
+    record('crash: build continued from its last checkpoint (S4.2)', *resume_verdict(attempts, recovery, where))
 
 
 STAGES = {'free': stage_free, 'cancel-setup': stage_cancel_setup, 'cancel-verify': stage_cancel_verify,
           'paid-create': stage_paid_create, 'paid-verify': stage_paid_verify,
-          'crash-create': stage_crash_create, 'crash-verify': stage_crash_verify}
+          'crash-create': stage_crash_create, 'crash-guard': stage_crash_guard, 'crash-verify': stage_crash_verify}
 
 
 def main(argv=None) -> int:
