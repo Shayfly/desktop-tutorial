@@ -12,9 +12,14 @@ reports what a player would meet:
   never_ends         stepping past the time limit reaches no end
   no_end_screen      the game ended but the end screen with its words is not shown
   slow               fewer than 30 frames in one second
+  not_proven_winnable  a solver searching inputs on the game's own simulation found no win of a level in its budget
+                     (warehouse 151); the finding names the level and the furthest point reached
+  idle_win           a player who presses nothing wins a level
+  loss_unreachable   no input sequence loses the game
 
-Everything is read from window.__game, the runtime's read-only window into its own state; the inputs are real
-keyboard, mouse and touch events. fastForward steps the same 60 Hz simulation the frame loop steps.
+The simple player reads window.__game, the runtime's window into its own state, and plays with real keyboard, mouse
+and touch events; fastForward steps the same 60 Hz simulation the frame loop steps. The solver plays through the
+runtime's save/restore/play/pick seam, which calls the same press(), match.pick() and step() the keys and taps reach.
 """
 from __future__ import annotations
 
@@ -41,6 +46,143 @@ _BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { cons
   const s = getComputedStyle(b); return { cls: b.className, w: r.width, h: r.height, x: r.x + r.width / 2, y: r.y + r.height / 2,
   visible: s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && !b.closest('[hidden]'),
   inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; })"""
+
+
+# ---- proof of play (warehouse 151): a win found by search, a loss reachable, no win for a player who does nothing ----
+# The simple player above only shows that the controls score; it does not show the game can be won (2026-12-04: it fell
+# into the sample platformer's first pit three times and the probe still passed; a match build ended `lost` on both widths
+# and passed). The solver searches inputs on the game's own simulation through window.__game.save/restore/play/pick, the
+# real step() with the real input path, never a copy of the rules. A beam search per level: every SEG steps each kept state
+# tries each input, states are merged by a coarse key, and the best BEAM by the kind's progress go on. Its budget is
+# simulation steps (and a wall-clock cap); a budget spent without a win is "not proven", a failure that names the level
+# and the furthest point reached.
+SOLVER_BUDGET_STEPS = 400_000     # 60 per second of play; the sample platformer's win costs about a fifth of it
+SOLVER_WALL_MS = 45_000           # inside one 150 s sandbox attempt (builder.BROWSER_PROBE_SECONDS) with both widths
+_SOLVER = r"""(a) => {
+  const g = window.__game, t0 = performance.now(), start = g.save(), kind = g.kind;
+  let spent = 0;
+  const S = () => g.state();
+  const over = () => spent >= a.budget || performance.now() - t0 > a.wallMs;
+  const run = (keys, n) => { const s0 = S().steps, st = g.play(keys, n); spent += S().steps - s0; return st; };
+  const plan = {
+    platformer: { seg: 6, beam: 48, acts: [['right'], ['right', 'jump'], ['jump'], ['left'], ['left', 'jump'], []],
+      value: s => s.lives * 1e5 + s.player.x,
+      key: s => [s.lives, Math.round(s.player.x / 6), Math.round(s.player.y / 6), s.score].join(),
+      far: s => ({ x: s.player.x, of_x: a.width }) },
+    runner: { seg: 6, beam: 12, acts: [[], ['jump']],
+      value: s => s.lives * 1e5 + s.time,
+      key: s => [s.lives, Math.round(s.player.y / 4), s.score].join(),
+      far: s => ({ time_s: Math.round(s.time * 10) / 10, of_s: a.length }) },
+    shooter: { seg: 9, beam: 24, acts: [['jump', 'left'], ['jump', 'right'], ['jump'], ['jump', 'up'], ['jump', 'down']],
+      value: (s, seen) => s.lives * 1e5 + s.level * 1e4 + s.score * 10 - Math.abs(seen.targetDx || 0) / 10,
+      key: s => [s.lives, s.level, Math.round(s.player.x / 12), Math.round(s.player.y / 12), s.score].join(),
+      far: s => ({ wave: s.level + 1, of_waves: a.waves, score: s.score }) },
+    match: { beam: 6, value: s => s.score * 100 + s.moves,
+      far: s => ({ score: s.score, of_score: a.target, moves_left: s.moves }) }
+  }[kind];
+  if (!plan) throw new Error('game_probe: the solver has no plan for kind ' + kind);
+  const MOVE_STEPS = 30;                        // a match move takes half a second of play, so the time limit still counts
+  const moves = [];
+  if (kind === 'match') for (let r = 0; r < a.rows; r++) for (let c = 0; c < a.cols; c++) {
+    if (c + 1 < a.cols) moves.push([{ c: c, r: r }, { c: c + 1, r: r }]);
+    if (r + 1 < a.rows) moves.push([{ c: c, r: r }, { c: c, r: r + 1 }]); }
+  function apply(i) {                           // one input of the plan from where the game is now; its status
+    if (kind !== 'match') return run(plan.acts[i], plan.seg);
+    const m0 = S().moves, st = g.pick(moves[i][0], moves[i][1]);
+    if (st !== 'playing') return st;
+    if (S().moves === m0) return 'refused';     // not a match: the board took the swap back, no move was spent
+    return run([], MOVE_STEPS);
+  }
+  const inputs = kind === 'match' ? moves.length : plan.acts.length;
+  // value(state) ranks the kept states; goal(status, state) ends the search
+  function search(snap, goal, value) {
+    g.restore(snap);
+    const s0 = S(), from = spent;
+    let layer = [{ snap: snap, v: value(s0, g.sense()), s: s0, path: [] }], best = layer[0];
+    while (layer.length && !over()) {
+      const next = new Map();
+      for (const node of layer) {
+        for (let i = 0; i < inputs && !over(); i++) {
+          g.restore(node.snap);
+          const st = apply(i), s = S(), path = node.path.concat([i]);
+          if (goal(st, s)) return { found: true, snap: g.save(), steps: spent - from, best: s, path: path };
+          if (st !== 'playing') continue;
+          const sn = g.save(), v = value(s, g.sense()), k = plan.key ? plan.key(s) : sn, prev = next.get(k);
+          if (!prev || prev.v < v) next.set(k, { snap: sn, v: v, s: s, path: path });
+          if (v > best.v) best = { v: v, s: s };
+        }
+        if (over()) break;
+      }
+      layer = [...next.values()].sort((p, q) => q.v - p.v).slice(0, plan.beam);
+    }
+    return { found: false, steps: spent - from, best: best.s, exhausted: over() };
+  }
+  const idleSteps = Math.round((a.timeLimit + 5) * 60);
+  // a platformer's levels follow one another in one run; the other kinds have one level (a shooter's waves are its parts)
+  const done = (st, s, n) => st === 'won' || (kind === 'platformer' && st === 'playing' && s.level > n);
+  const levels = [], route = [];
+  let snap = start;
+  for (let n = (g.restore(start), S().level); n < a.levels; n++) {
+    const lv = { level: n };
+    g.restore(snap);                            // a player who presses nothing, from this level's start
+    const idle = g.play([], idleSteps);
+    lv.idle_end = idle; lv.idle_wins = done(idle, S(), n) || (kind === 'platformer' && S().level > n);
+    lv.loss_reachable = idle === 'lost';
+    if (!lv.loss_reachable)                     // the game must be losable: search for a loss as hard as for a win
+      lv.loss_reachable = search(snap, st => st === 'lost', s => -s.lives * 1e5 + s.time).found;
+    const win = search(snap, (st, s) => done(st, s, n), plan.value);
+    lv.won_by_solver = win.found; lv.steps = win.steps; lv.furthest = plan.far(win.best);
+    if (!win.found) lv.budget_exhausted = !!win.exhausted;
+    levels.push(lv);
+    if (!win.found) break;
+    lv.inputs = win.path.length; route.push(...win.path);
+    lv.won_at = { time_s: Math.round(win.best.time * 10) / 10, lives: win.best.lives };
+    g.restore(win.snap);
+    if (S().status === 'won') break;
+    snap = win.snap;
+  }
+  // the route found, played again from the start in one go: a save or restore that is not exact cannot pass this
+  let replay = null;
+  if (levels.length && levels[levels.length - 1].won_by_solver) {
+    g.restore(start);
+    let st = 'playing';
+    for (const i of route) { st = apply(i); if (st !== 'playing' && st !== 'refused') break; }
+    replay = st;
+  }
+  g.restore(start);
+  return { levels: levels, of_levels: a.levels, steps: spent, budget_steps: a.budget, replay: replay,
+           wall_ms: Math.round(performance.now() - t0) };
+}"""
+
+
+def _solve(page, defn: dict, budget: int, wall_ms: int) -> dict:
+    lv0 = defn['levels'][0]
+    width = len(lv0['rows'][0]) * 40 if defn['kind'] == 'platformer' else None
+    return page.evaluate(_SOLVER, {
+        'budget': int(budget), 'wallMs': int(wall_ms), 'timeLimit': defn['time_limit_s'],
+        'levels': len(defn['levels']), 'width': width, 'length': lv0.get('length_s'),
+        'waves': len(lv0.get('waves') or ()), 'target': lv0.get('target'), 'cols': lv0.get('cols'), 'rows': lv0.get('rows')})
+
+
+def _solver_findings(res: dict) -> list[tuple[str, str]]:
+    """What the solver's report means for the build. Closed: a level not proven, a win by idling or a game that cannot be
+    lost each fail it, and a report that covers fewer levels than the game has fails it too."""
+    out = []
+    for lv in res['levels']:
+        n = lv['level'] + 1
+        if lv['idle_wins']:
+            out.append(('idle_win', f'level {n}: a player who presses nothing wins it ({lv["idle_end"]})'))
+        if not lv['loss_reachable']:
+            out.append(('loss_unreachable', f'level {n}: no input sequence loses the game'))
+        if not lv['won_by_solver']:
+            why = 'the budget ran out' if lv.get('budget_exhausted') else 'every path ended'
+            out.append(('not_proven_winnable', f'level {n}: no win found in {lv["steps"]} simulation steps '
+                                               f'({res["budget_steps"]} allowed, {why}); furthest {lv["furthest"]}'))
+    if not out and (len(res['levels']) < 1 or not res['levels'][-1]['won_by_solver']):
+        out.append(('not_proven_winnable', f'the solver covered {len(res["levels"])} of {res["of_levels"]} levels'))
+    if not out and res['replay'] != 'won':
+        out.append(('not_proven_winnable', f'the winning route played again from the start ended {res["replay"]!r}, not won'))
+    return out
 
 
 def _chromium():
@@ -120,8 +262,9 @@ def _play_for_score(page, kind, tap=None):
     raise ValueError(f'game_probe: unknown kind {kind!r}')
 
 
-def _run(browser, url, *, phone: bool, texts: dict, time_limit: int) -> tuple[list[dict], dict]:
+def _run(browser, url, *, phone: bool, defn: dict, solver_budget: int) -> tuple[list[dict], dict]:
     where = 'phone' if phone else 'computer'
+    texts, time_limit = defn['texts'], defn['time_limit_s']
     findings: list[dict] = []
 
     def find(kind, message):
@@ -152,6 +295,11 @@ def _run(browser, url, *, phone: bool, texts: dict, time_limit: int) -> tuple[li
         find('input_ignored', 'the start button or Enter did not start the game')
         ctx.close()
         return findings, m
+
+    if not phone:                       # the rules are the same at both widths: the proof of play runs once, at the start
+        m['solver'] = _solve(page, defn, solver_budget, SOLVER_WALL_MS)
+        for k, message in _solver_findings(m['solver']):
+            find(k, message)
 
     m['colours'] = page.evaluate(_NOT_BLANK)
     if m['colours'] < 4:
@@ -239,7 +387,8 @@ def serve_game(directory: str):
     return server, f'http://127.0.0.1:{server.server_port}/index.html'
 
 
-def probe_dir(directory: str, defn: dict, *, launch=None, serve: bool = False) -> dict:
+def probe_dir(directory: str, defn: dict, *, launch=None, serve: bool = False,
+              solver_budget: int = SOLVER_BUDGET_STEPS) -> dict:
     """Play the game that sits in `directory` (index.html and its files) at both widths. Returns {'ok', 'findings',
     'measures'}; ok only with zero findings. A page with art (`serve`) is served over HTTP, as a deployment serves it: from
     a file:// address its images are cross-origin and taint the canvas the probe reads. A page with none opens from the
@@ -254,7 +403,7 @@ def probe_dir(directory: str, defn: dict, *, launch=None, serve: bool = False) -
             try:
                 findings, measures = [], {}
                 for phone in (False, True):
-                    f, m = _run(browser, url, phone=phone, texts=defn['texts'], time_limit=defn['time_limit_s'])
+                    f, m = _run(browser, url, phone=phone, defn=defn, solver_budget=solver_budget)
                     findings += f
                     measures['phone' if phone else 'computer'] = m
             finally:
@@ -266,7 +415,8 @@ def probe_dir(directory: str, defn: dict, *, launch=None, serve: bool = False) -
     return {'ok': not findings, 'findings': findings, 'measures': measures}
 
 
-def probe_html(html: str, defn: dict, *, launch=None, files: dict | None = None) -> dict:
+def probe_html(html: str, defn: dict, *, launch=None, files: dict | None = None,
+               solver_budget: int = SOLVER_BUDGET_STEPS) -> dict:
     """Play the page at both widths. `files` are the other files of the game ({'assets/148ai-player.png': bytes}), written
     next to the page so its art loads as it will."""
     with tempfile.TemporaryDirectory() as d:
@@ -277,7 +427,7 @@ def probe_html(html: str, defn: dict, *, launch=None, files: dict | None = None)
                 raise ValueError(f'game_probe: {name!r} is outside the game')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        return probe_dir(d, defn, launch=launch, serve=bool(files))
+        return probe_dir(d, defn, launch=launch, serve=bool(files), solver_budget=solver_budget)
 
 
 # ---- the same probe inside the browser sandbox (the road the site's BrowserFlowExecutor takes) -------------------------

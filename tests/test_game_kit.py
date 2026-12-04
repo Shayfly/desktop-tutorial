@@ -14,6 +14,7 @@ from pathlib import Path
 
 from omni_prod.game_kit import InvalidGame, KINDS, build_html, validate
 from omni_prod.game_kit import assemble
+from omni_prod.game_kit.probe import SOLVER_WALL_MS
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = {k: json.loads((ROOT / 'omni_prod/game_kit/samples' / f'{k}.json').read_text(encoding='utf-8')) for k in KINDS}
@@ -135,6 +136,17 @@ class TheGamesPlay(unittest.TestCase):
                 m = r['measures'][where]
                 self.assertGreater(m['score'], 0, f'{kind} {where}')
                 self.assertIn(m['end'], ('won', 'lost'), f'{kind} {where}')
+            solver = r['measures']['computer']['solver']        # warehouse 151: the win is proven, not hoped for
+            self.assertEqual(solver['replay'], 'won', f'{kind}: {solver}')
+            self.assertEqual(len(solver['levels']), len(SAMPLES[kind]['levels']), f'{kind}: {solver}')
+            for lv in solver['levels']:
+                self.assertTrue(lv['won_by_solver'], f'{kind}: {lv}')
+                self.assertFalse(lv['idle_wins'], f'{kind}: {lv}')
+                self.assertTrue(lv['loss_reachable'], f'{kind}: {lv}')
+                self.assertGreater(lv['steps'], 0, f'{kind}: {lv}')
+                self.assertIn('furthest', lv)
+            self.assertLess(solver['wall_ms'], SOLVER_WALL_MS, f'{kind}: {solver}')
+            self.assertNotIn('solver', r['measures']['phone'], 'the proof of play runs once, on the computer')
 
     def test_texts_that_open_a_comment_and_a_script_do_not_break_the_page(self):
         """Only what it is about: the page parsed and started, and the customer's words come back unchanged. It does not play
@@ -216,6 +228,93 @@ class TheGamesPlay(unittest.TestCase):
             b.close()
         self.assertEqual(status, 'won', f'the run ended {status!r}')
         self.assertIn(d['texts']['win'], text)
+
+    # warehouse 151: the probe's solver on the real runtime. A level nobody can finish, a level finished by doing nothing
+    # and a budget of zero each fail the build, with the level named.
+    def probe_definition(self, d, **kw):
+        from omni_prod.game_kit.probe import probe_html
+        validate(d)
+        return probe_html(build_html(d), d, **kw)
+
+    def solver_findings(self, r):
+        return [f for f in r['findings'] if f['kind'] in ('not_proven_winnable', 'idle_win', 'loss_unreachable')]
+
+    def test_an_impassable_pit_on_the_second_level_is_not_proven_and_the_first_is(self):
+        r = self.probe_definition(platformer_with(_EASY, _PIT))
+        found = self.solver_findings(r)
+        self.assertEqual([(f['kind'], f['where']) for f in found], [('not_proven_winnable', 'computer')], r['findings'])
+        self.assertIn('level 2', found[0]['message'])
+        levels = r['measures']['computer']['solver']['levels']
+        self.assertEqual([lv['won_by_solver'] for lv in levels], [True, False], levels)
+        self.assertLess(levels[1]['furthest']['x'], 480, 'the furthest point is before the far side of the pit')
+        self.assertFalse(r['ok'])
+
+    def test_a_level_won_by_a_player_who_presses_nothing_fails(self):
+        r = self.probe_definition(platformer_with(_FALL_ON_FLAG))
+        found = self.solver_findings(r)
+        self.assertIn(('idle_win', 'computer'), [(f['kind'], f['where']) for f in found], r['findings'])
+        self.assertTrue(r['measures']['computer']['solver']['levels'][0]['idle_wins'])
+        self.assertFalse(r['ok'])
+
+    def test_a_budget_of_zero_proves_nothing(self):
+        r = self.probe_definition(SAMPLES['runner'], solver_budget=0)
+        found = self.solver_findings(r)
+        self.assertEqual([f['kind'] for f in found], ['not_proven_winnable'], r['findings'])
+        self.assertIn('the budget ran out', found[0]['message'])
+        self.assertFalse(r['measures']['computer']['solver']['levels'][0]['won_by_solver'])
+
+# ---- warehouse 151: a game is proven winnable (and losable, and not won by idling) before delivery ----
+_EASY = ['................', '................', '................', '................', '................',
+         '..P..........F..', '################', '################']
+_PIT = ['................', '................', '................', '................', '................',
+        '..P..........F..', '######......####', '######......####']      # 6 tiles: 240 px, the jump carries about 195
+# the fall to the flag takes about 0.6 s: the game must still be playing when the probe has started it (150 ms)
+_FALL_ON_FLAG = ['..P.............'] + ['................'] * 9 + ['..F.............', '................', '################']
+
+
+def platformer_with(*levels):
+    return broken('platformer', lambda d: d.update(levels=[{'rows': list(rows)} for rows in levels]))
+
+
+class TheSolversVerdict(unittest.TestCase):
+    """probe._solver_findings: what the solver's report means for the build. Closed in every direction."""
+
+    def report(self, **level):
+        lv = dict({'level': 0, 'idle_end': 'lost', 'idle_wins': False, 'loss_reachable': True, 'won_by_solver': True,
+                   'steps': 1200, 'furthest': {'x': 2300}}, **level)
+        return {'levels': [lv], 'of_levels': 1, 'steps': 1200, 'budget_steps': 1000, 'replay': 'won', 'wall_ms': 5}
+
+    def kinds(self, res):
+        from omni_prod.game_kit.probe import _solver_findings
+        return [k for k, _m in _solver_findings(res)]
+
+    def test_a_proven_game_has_no_finding(self):
+        self.assertEqual(self.kinds(self.report()), [])
+
+    def test_a_spent_budget_is_not_proven_and_names_the_level_and_the_furthest_point(self):
+        from omni_prod.game_kit.probe import _solver_findings
+        out = _solver_findings(self.report(won_by_solver=False, budget_exhausted=True, furthest={'x': 482, 'of_x': 2400}))
+        self.assertEqual([k for k, _m in out], ['not_proven_winnable'])
+        self.assertIn('level 1', out[0][1])
+        self.assertIn('the budget ran out', out[0][1])
+        self.assertIn("'x': 482", out[0][1])
+
+    def test_a_win_by_idling_fails(self):
+        self.assertEqual(self.kinds(self.report(idle_wins=True, idle_end='won')), ['idle_win'])
+
+    def test_a_game_that_cannot_be_lost_fails(self):
+        self.assertEqual(self.kinds(self.report(loss_reachable=False, idle_end='won')), ['loss_unreachable'])
+
+    def test_a_route_that_does_not_win_again_from_the_start_fails(self):
+        res = self.report()
+        res['replay'] = 'lost'
+        self.assertEqual(self.kinds(res), ['not_proven_winnable'])
+
+    def test_a_report_with_no_level_fails(self):
+        res = self.report()
+        res['levels'] = []
+        self.assertEqual(self.kinds(res), ['not_proven_winnable'])
+
 
 @unittest.skipUnless(HAVE_BROWSER, 'playwright is required to play the games')
 class TheGameIsPlayedInTheBrowserSandbox(unittest.TestCase):

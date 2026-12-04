@@ -599,6 +599,55 @@ class.
 **Stage acceptance:** S12.1, S12.2 close 134; S12.3 to S12.8 close "games at a high visual level".
 **From the owner:** question 6; the go for the paid builds; about $3 to $7.50.
 
+#### S12.9 Proof of play: a game is won and lost by the probe before delivery (warehouse 151, step G6)
+
+**Released:** the owner, 2026-12-04, in answer to the direct question about 151 ("אמרתי מאשר הכול לא לחכות
+להוראה..."; recorded in inbox/012). Per CLAUDE.md section 7.4 this is the item's own section.
+
+**Why (measured 2026-12-04):** `game_probe` passed games that nobody had shown could be won. Its simple player stops at
+the first point it scores, and a game that ended `lost` at the time limit counted as "the game ended", a pass. In the
+sample platformer the simple player falls into the first pit three times and loses at 4.5 s, at x=482 of 2400; the
+production match build `bld_9f402362ca2f4cb8a72d11db27e45ffe` ended `lost` on the computer and the phone and passed.
+The pit itself is not the fault: the solver wins the sample platformer as it stands, by jumping onto the upper platform
+before the low ceiling (8.4 s of play, no life lost, the route replayed to `won`). The level is therefore unchanged;
+the fault was the probe, which could not tell a game nobody can win from one its simple player cannot.
+
+**What:** the runtime gives the probe a seam on its own simulation, `window.__game.save/restore/play/pick`
+(`omni_prod/game_kit/runtime.js`, at the end of the file): `save()` copies everything `step()` reads or writes (the
+state, the random seed, the held input, the jump buffer), `play()` presses through `press()`, the function the keys and
+buttons call, and runs the same `step()`; `pick()` is `match.pick()`, the function a tap calls. The probe
+(`omni_prod/game_kit/probe.py`, `_SOLVER`) runs a budgeted beam search on that seam, per level, for all four kinds,
+once on the computer pass. It is not a second copy of the rules.
+
+**Acceptance:**
+1. Every sample (platformer, runner, shooter, match) is won by the solver on every level, and the route it found,
+   played again from the start in one go, ends `won` (`replay`). A save or restore that is not exact fails here.
+2. A level the solver does not win within its budget (`SOLVER_BUDGET_STEPS` = 400,000 simulation steps, and a
+   45 s wall-clock cap) is `not_proven_winnable`, a failure that names the level and the furthest point reached. A
+   budget of zero proves nothing.
+3. A level won by a player who presses nothing is `idle_win`, a failure.
+4. Each level must be losable: the idle player loses, or a search for a loss finds one; otherwise
+   `loss_unreachable`, a failure.
+5. The probe's evidence carries, per level: `won_by_solver`, `steps`, `furthest`, `idle_wins`, `loss_reachable`
+   (and `inputs`, `won_at`, `idle_end`); for the whole game: `steps`, `budget_steps`, `replay`, `wall_ms`
+   (`measures.computer.solver`).
+6. The solver stays well inside one sandbox attempt (150 s, `builder.BROWSER_PROBE_SECONDS`) with both widths.
+
+**Tests:** `tests/test_game_kit.py` (`TheSolversVerdict` everywhere; in `TheGamesPlay`, the sample test and the three
+planted games, in browser-python's `game-kit` job, where a skip fails).
+
+**Mutations (`tests/negative_controls/game_kit_solver.json`; NC1 to NC5 `"envs": ["browser"]`, run by the `game-kit`
+job's step `run_negative_controls.py game_kit`, whose prefix takes this file):** an impassable pit passes (a level not
+won is reported won); a loss is counted as completing the level; a budget of zero means no limit; an idle win is
+accepted; `restore()` leaves the random seed behind; the verdict ignores a game that cannot be lost; the verdict ignores
+a route that does not win again from the start.
+
+**Not covered, said openly:** the search plays the simulation through `press()` and `match.pick()`, not through
+keyboard and touch events (the simple player still uses real events). A win that needs a path the beam drops (a long
+detour away from the kind's progress measure) is reported `not_proven_winnable`: a false failure, never a false pass.
+No browser test builds a game that cannot be lost; only the verdict is tested for it. Not yet run on a production
+build.
+
 ### S13. The enterprise layer for media (before any song or clip)
 
 **Depends on:** S9.2, S9.3, S9.5; plan v3's S4.2 (checkpoints) and S4.5 (tenant isolation) merged.

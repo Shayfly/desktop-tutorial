@@ -1,0 +1,152 @@
+{
+ "pr": "warehouse-151-game-proven-playable",
+ "sha256": [
+  "tests/test_game_kit.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an impassable pit passes: a level the solver did not win is reported as won",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "    lv.won_by_solver = win.found; lv.steps",
+     "new": "    lv.won_by_solver = true; lv.steps"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_an_impassable_pit_on_the_second_level_is_not_proven_and_the_first_is",
+    "tests/test_game_kit.py::TheGamesPlay::test_a_level_won_by_a_player_who_presses_nothing_fails",
+    "tests/test_game_kit.py::TheGamesPlay::test_a_budget_of_zero_proves_nothing"
+   ],
+   "expect_failed": [
+    "test_a_budget_of_zero_proves_nothing",
+    "test_an_impassable_pit_on_the_second_level_is_not_proven_and_the_first_is"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a loss is counted as completing the level (the 2026-12-04 fault: a game that ended lost passed)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "  const done = (st, s, n) => st === 'won' ||",
+     "new": "  const done = (st, s, n) => st === 'won' || st === 'lost' ||"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_an_impassable_pit_on_the_second_level_is_not_proven_and_the_first_is",
+    "tests/test_game_kit.py::TheGamesPlay::test_a_level_won_by_a_player_who_presses_nothing_fails",
+    "tests/test_game_kit.py::TheGamesPlay::test_a_budget_of_zero_proves_nothing"
+   ],
+   "expect_failed": [
+    "test_an_impassable_pit_on_the_second_level_is_not_proven_and_the_first_is",
+    "test_a_budget_of_zero_proves_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a budget of zero means no limit, and the search runs until it wins",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "  const over = () => spent >= a.budget ||",
+     "new": "  const over = () => (a.budget > 0 && spent >= a.budget) ||"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_an_impassable_pit_on_the_second_level_is_not_proven_and_the_first_is",
+    "tests/test_game_kit.py::TheGamesPlay::test_a_level_won_by_a_player_who_presses_nothing_fails",
+    "tests/test_game_kit.py::TheGamesPlay::test_a_budget_of_zero_proves_nothing"
+   ],
+   "expect_failed": [
+    "test_a_budget_of_zero_proves_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a level won by a player who presses nothing is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "lv.idle_wins = done(idle, S(), n) || (kind === 'platformer' && S().level > n);",
+     "new": "lv.idle_wins = false;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_an_impassable_pit_on_the_second_level_is_not_proven_and_the_first_is",
+    "tests/test_game_kit.py::TheGamesPlay::test_a_level_won_by_a_player_who_presses_nothing_fails",
+    "tests/test_game_kit.py::TheGamesPlay::test_a_budget_of_zero_proves_nothing"
+   ],
+   "expect_failed": [
+    "test_a_level_won_by_a_player_who_presses_nothing_fails"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "restore() leaves the random seed where the search put it: the saved state is not the game's whole state",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    seed = o.seed; jumpBuffer = o.jumpBuffer;",
+     "new": "    jumpBuffer = o.jumpBuffer;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_every_sample_passes_the_probe_on_the_computer_and_the_phone"
+   ],
+   "expect_failed": [
+    "test_every_sample_passes_the_probe_on_the_computer_and_the_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the verdict ignores a game that cannot be lost",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "        if not lv['loss_reachable']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSolversVerdict"
+   ],
+   "expect_failed": [
+    "test_a_game_that_cannot_be_lost_fails"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the verdict ignores a winning route that does not win again from the start",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "    if not out and res['replay'] != 'won':",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSolversVerdict"
+   ],
+   "expect_failed": [
+    "test_a_route_that_does_not_win_again_from_the_start_fails"
+   ]
+  }
+ ]
+}
