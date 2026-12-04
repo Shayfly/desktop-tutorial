@@ -80,6 +80,7 @@ with sync_playwright() as p:
     page = ctx.new_page()
     page.on('console', lambda m: R['console_errors'].append(m.text) if m.type == 'error' else None)
     page.goto(BASE)
+    page.fill('#firstName', 'Dana')
     page.fill('#email', email); page.fill('#password', 'a-long-password-123'); page.click('#registerBtn')
     page.wait_for_selector('#emptyProjects:not([hidden])')
     page.fill('#firstProjectName', 'השאלת ציוד'); page.click('#firstProjectForm button[type=submit]')

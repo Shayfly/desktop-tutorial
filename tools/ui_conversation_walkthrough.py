@@ -30,6 +30,7 @@ with sync_playwright() as p:
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     page.goto(BASE)
     page.fill('#email', email); page.fill('#password', 'a-long-password-123')
+    page.fill('#firstName', 'Dana')
     page.click('#registerBtn')
     page.wait_for_selector('#workspaceView:not([hidden])')
     page.wait_for_selector('#emptyProjects:not([hidden])')
