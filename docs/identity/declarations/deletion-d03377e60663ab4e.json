@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tools/neon_preview_branches.py",
+ "deleted_sha256": "5eaa09a9d97ef2132860fc9c2cf00dc18f085ab5da771523170bd6afcec7566a",
+ "reason": "warehouse 110 acceptance 2: the schema-only step replaces an old open-PR preview branch instead of deleting it blind; docstring/comment/code lines rewritten to the new behaviour",
+ "pr": "667",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops the schema-only apply from deleting open PRs' previews and leaves no Production customer row in any preview; the replaced lines are the old unprotected delete loop and its docs"
+}
