@@ -67,7 +67,8 @@
    ],
    "expect_failed": [
     "test_a_file_over_2_mb_is_refused_and_one_of_exactly_2_mb_is_not",
-    "test_a_hot_linked_or_unchecked_video_raises"
+    "test_a_hot_linked_or_unchecked_video_raises",
+    "test_the_shell_text_file_is_refused_by_decode_and_by_the_snapshot_policy"
    ]
   },
   {
@@ -178,7 +179,7 @@
     },
     {
      "file": "omni_prod/section_library/hero_video.py",
-     "old": "    if not (0 < max(w, h) <= MAX_LONG_SIDE and 0 < min(w, h) <= MAX_SHORT_SIDE):",
+     "old": "    if _over_size(w, h):",
      "new": "    if False:"
     }
    ],
@@ -186,30 +187,37 @@
     "tests/test_hero_video.py"
    ],
    "expect_failed": [
+    "test_a_file_over_a_limit_is_never_carried",
+    "test_a_hot_linked_or_unchecked_video_raises",
     "test_a_video_over_10_seconds_is_refused_with_its_length",
     "test_a_video_over_720p_is_refused_with_its_size",
-    "test_a_file_over_a_limit_is_never_carried",
+    "test_every_limit_the_page_has_holds_in_the_envelope_too",
+    "test_every_video_track_counts_not_only_the_first",
     "test_the_customers_file_comes_from_their_own_media_store",
-    "test_a_hot_linked_or_unchecked_video_raises",
     "test_the_duration_is_the_larger_of_the_movie_header_and_the_video_tracks_own",
-    "test_the_resolution_is_the_larger_of_the_track_header_and_the_coded_size"
+    "test_the_length_is_read_from_the_sample_table_when_the_headers_say_less",
+    "test_the_resolution_is_the_larger_of_the_track_header_and_the_coded_size",
+    "test_the_size_is_read_from_the_sps_when_the_headers_say_less"
    ]
   },
   {
    "id": "NC10",
-   "what": "an envelope that says video/mp4 is carried whatever its bytes are",
+   "what": "an envelope that says video/mp4 is carried whatever its bytes are (the gate does not call hero_video.check at all)",
    "mutations": [
     {
      "file": "omni_prod/repository_assets.py",
-     "old": "        if len(data) < 12 or data[4:8] != b'ftyp':\n            raise AssetCarryError",
-     "new": "        if False:\n            raise AssetCarryError"
+     "old": "            hero_video.check(data)\n",
+     "new": "            pass\n"
     }
    ],
    "targets": [
     "tests/test_hero_video.py"
    ],
    "expect_failed": [
-    "test_an_envelope_that_says_mp4_over_other_bytes_or_sits_under_another_name_is_refused"
+    "test_an_envelope_that_says_mp4_over_other_bytes_or_sits_under_another_name_is_refused",
+    "test_the_shell_text_file_is_refused_by_decode_and_by_the_snapshot_policy",
+    "test_a_small_ftyp_only_file_is_refused_too_and_a_real_video_still_passes_both",
+    "test_every_limit_the_page_has_holds_in_the_envelope_too"
    ]
   },
   {
@@ -291,15 +299,16 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
-     "old": "'width': max(width, coded_w), 'height': max(height, coded_h)",
-     "new": "'width': width, 'height': height"
+     "old": "        widths += [w for w, _ in sizes]\n        heights += [h for _, h in sizes]\n",
+     "new": "        widths += [sizes[0][0]]\n        heights += [sizes[0][1]]\n"
     }
    ],
    "targets": [
     "tests/test_hero_video.py"
    ],
    "expect_failed": [
-    "test_the_resolution_is_the_larger_of_the_track_header_and_the_coded_size"
+    "test_the_resolution_is_the_larger_of_the_track_header_and_the_coded_size",
+    "test_the_size_is_read_from_the_sps_when_the_headers_say_less"
    ]
   },
   {
@@ -308,8 +317,8 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
-     "old": "round(max(movie, track), 3)",
-     "new": "round(movie, 3)"
+     "old": "seconds = max(seconds, track, samples)",
+     "new": "seconds = max(seconds, samples)"
     }
    ],
    "targets": [
@@ -422,8 +431,8 @@
    ],
    "expect_failed": [
     "test_a_hot_linked_or_unchecked_video_raises",
-    "test_a_hot_linked_or_unchecked_video_raises",
-    "test_a_video_that_is_not_h264_is_refused"
+    "test_a_video_that_is_not_h264_is_refused",
+    "test_every_limit_the_page_has_holds_in_the_envelope_too"
    ]
   },
   {
@@ -441,6 +450,156 @@
    ],
    "expect_failed": [
     "test_the_card_text_that_sits_between_the_two_ends_is_not_ok"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "review 2 S-B: the envelope's gate is the ftyp check only again (an ftyp box and 2.87 MB of shell text are carried)",
+   "mutations": [
+    {
+     "file": "omni_prod/repository_assets.py",
+     "old": "            hero_video.check(data)\n",
+     "new": "            if len(data) < 12 or data[4:8] != b'ftyp':\n                raise AssetCarryError('not an MP4')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_shell_text_file_is_refused_by_decode_and_by_the_snapshot_policy",
+    "test_a_small_ftyp_only_file_is_refused_too_and_a_real_video_still_passes_both",
+    "test_every_limit_the_page_has_holds_in_the_envelope_too"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "review 2 S-A: the length is read from the headers only (the sample table's stts is not summed)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "seconds = max(seconds, track, samples)",
+     "new": "seconds = max(seconds, track)"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_length_is_read_from_the_sample_table_when_the_headers_say_less",
+    "test_every_limit_the_page_has_holds_in_the_envelope_too"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "review 2 S-A: the size is read from the headers only (the SPS in the avcC is not read)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            sizes += _avc_sizes(data, entry)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_size_is_read_from_the_sps_when_the_headers_say_less",
+    "test_an_sps_that_cannot_be_read_is_refused",
+    "test_every_limit_the_page_has_holds_in_the_envelope_too"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "review 2 S-A: only the first video track counts",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        tracks += 1\n",
+     "new": "        tracks += 1\n        if tracks > 1:\n            continue\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_every_video_track_counts_not_only_the_first",
+    "test_every_limit_the_page_has_holds_in_the_envelope_too"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "review 2 S-A: a size the places disagree on within the limits is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if not agree and not _over_size(*worst):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_size_the_places_disagree_on_within_the_limits_is_refused"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "review 2: a fragmented MP4 is not named as such (its empty moov reads as 0 seconds)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if _child(data, *moov, b'mvex') or any(k == b'moof' for k, _, _ in _boxes(data, 0, len(data))):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_fragmented_mp4_is_refused_with_its_own_reason_not_as_0_seconds"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "review 2 nit: within() accepts a negative, NaN, infinite or fractional fact and a zero size",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if not math.isfinite(v) or v < 0 or (key != 'seconds' and v != int(v)) or (key in ('width', 'height') and v == 0):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_negative_nan_infinite_fractional_and_zero_facts_are_refused"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "review 2 S-C: the listener that stops the video when the visitor switches to reduced motion is removed (both the addEventListener form and the addListener fallback)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "q.addEventListener(\"change\",f)",
+     "new": "q.addEventListener(\"change\",function(){})"
+    },
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "'q.addListener(f);",
+     "new": "'q.addListener(function(){});"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_visitor_who_switches_to_reduced_motion_while_it_plays_stops_the_video"
    ]
   }
  ]

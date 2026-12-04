@@ -30,6 +30,7 @@ follow-up: Pexels needs an API key the owner does not have yet; generated video 
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import struct
 
@@ -135,8 +136,139 @@ def _time(data: bytes, box: tuple, name: str) -> float:
     return duration / timescale
 
 
+_UNREADABLE_HE = 'לא הצלחנו לקרוא את קובץ הווידאו.'
+_HIGH_PROFILES = (100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135)   # the SPS profiles that carry a chroma block
+
+
+class _Bits:
+    """The bits of an H.264 sequence parameter set (emulation-prevention bytes already out). Reading past the end, or an
+    Exp-Golomb code longer than 32 bits, is an unreadable file."""
+
+    def __init__(self, data: bytes):
+        self.data, self.pos = data, 0
+
+    def bit(self) -> int:
+        if self.pos >= len(self.data) * 8:
+            _refuse('unreadable', 'the sequence parameter set ends early', _UNREADABLE_HE)
+        v = (self.data[self.pos >> 3] >> (7 - (self.pos & 7))) & 1
+        self.pos += 1
+        return v
+
+    def bits(self, n: int) -> int:
+        v = 0
+        for _ in range(n):
+            v = (v << 1) | self.bit()
+        return v
+
+    def ue(self) -> int:
+        zeros = 0
+        while self.bit() == 0:
+            zeros += 1
+            if zeros > 32:
+                _refuse('unreadable', 'the sequence parameter set has an over-long code', _UNREADABLE_HE)
+        return (1 << zeros) - 1 + self.bits(zeros)
+
+    def se(self) -> int:
+        k = self.ue()
+        return (k + 1) // 2 if k & 1 else -(k // 2)
+
+
+def _sps_size(nal: bytes) -> tuple:
+    """(width, height) in pixels, cropping applied, of one H.264 sequence parameter set NAL unit (ISO/IEC 14496-10 7.3.2.1.1)."""
+    if len(nal) < 5 or nal[0] & 0x1f != 7:
+        _refuse('unreadable', 'the avcC sequence parameter set is not an SPS NAL unit', _UNREADABLE_HE)
+    r = _Bits(nal[1:].replace(b'\x00\x00\x03', b'\x00\x00'))
+    profile = r.bits(8)
+    r.bits(16)                                  # constraint flags, level
+    r.ue()                                      # sps id
+    chroma = 1
+    if profile in _HIGH_PROFILES:
+        chroma = r.ue()
+        if chroma > 3:
+            _refuse('unreadable', f'the SPS has chroma_format_idc {chroma}', _UNREADABLE_HE)
+        separate = r.bit() if chroma == 3 else 0
+        r.ue(), r.ue(), r.bit()                 # bit depths, qpprime bypass
+        if r.bit():                             # scaling matrices
+            for i in range(8 if chroma != 3 else 12):
+                if r.bit():
+                    last = nxt = 8
+                    for _ in range(16 if i < 6 else 64):
+                        if nxt:
+                            nxt = (last + r.se()) % 256
+                        last = nxt or last
+        if separate:
+            chroma = 0
+    r.ue()                                      # log2_max_frame_num
+    poc = r.ue()
+    if poc == 0:
+        r.ue()
+    elif poc == 1:
+        r.bit(), r.se(), r.se()
+        for _ in range(min(r.ue(), 255)):
+            r.se()
+    r.ue(), r.bit()                             # max_num_ref_frames, gaps
+    mbs_w, map_h, frame_mbs_only = r.ue() + 1, r.ue() + 1, r.bit()
+    if not frame_mbs_only:
+        r.bit()
+    r.bit()                                     # direct_8x8_inference
+    left = right = top = bottom = 0
+    if r.bit():
+        left, right, top, bottom = r.ue(), r.ue(), r.ue(), r.ue()
+    unit_x = 1 if chroma in (0, 3) else 2
+    unit_y = (1 if chroma in (0, 2, 3) else 2) * (2 - frame_mbs_only)
+    width = mbs_w * 16 - unit_x * (left + right)
+    height = (2 - frame_mbs_only) * map_h * 16 - unit_y * (top + bottom)
+    if width <= 0 or height <= 0:
+        _refuse('unreadable', f'the SPS says a size of {width}x{height}', _UNREADABLE_HE)
+    return width, height
+
+
+def _avc_sizes(data: bytes, entry: int) -> list:
+    """The (width, height) of every SPS in the avcC box of the sample entry at `entry`; none or an unreadable one raises."""
+    end = entry + struct.unpack('>I', data[entry:entry + 4])[0]
+    if end > len(data) or end < entry + 86:
+        _refuse('unreadable', 'the sample entry is shorter than a video sample entry', _UNREADABLE_HE)
+    avcc = _child(data, entry + 86, end, b'avcC')
+    if avcc is None or avcc[1] - avcc[0] < 7:
+        _refuse('unreadable', 'the H.264 sample entry has no avcC box', _UNREADABLE_HE)
+    s, e = avcc
+    count, at, sizes = data[s + 5] & 0x1f, s + 6, []
+    for _ in range(count):
+        if at + 2 > e:
+            _refuse('unreadable', 'the avcC box is cut short', _UNREADABLE_HE)
+        n = struct.unpack('>H', data[at:at + 2])[0]
+        if at + 2 + n > e:
+            _refuse('unreadable', 'an SPS runs past the avcC box', _UNREADABLE_HE)
+        sizes.append(_sps_size(data[at + 2:at + 2 + n]))
+        at += 2 + n
+    if not sizes:
+        _refuse('unreadable', 'the avcC box holds no SPS', _UNREADABLE_HE)
+    return sizes
+
+
+def _samples_seconds(data: bytes, stbl: tuple, timescale: float) -> float:
+    """The video track's length from its own sample table: the sum of count * delta of the stts box, in the track's timescale."""
+    stts = _child(data, *stbl, b'stts')
+    if stts is None or stts[1] - stts[0] < 8:
+        _refuse('unreadable', 'the video track has no stts (time-to-sample) box', _UNREADABLE_HE)
+    n = struct.unpack('>I', data[stts[0] + 4:stts[0] + 8])[0]
+    if n > (stts[1] - stts[0] - 8) // 8:
+        _refuse('unreadable', f'the stts box says {n} entries and holds fewer', _UNREADABLE_HE)
+    total = sum(c * d for c, d in struct.iter_unpack('>II', data[stts[0] + 8:stts[0] + 8 + 8 * n]))
+    return total / timescale
+
+
 def _facts(data: bytes, moov: tuple, mvhd: tuple) -> dict:
+    """Every video track counts, and each states its facts in several places; the worst of them is what is judged: the
+    longest of the movie header, each track's own header and each track's sample table (stts); the largest width and
+    height of the track header, the sample entry's coded size and the SPS in its avcC (cropping applied). A file whose
+    places disagree on the size, within the limits, is refused as `size_mismatch` (the track header may be the SPS size
+    turned a quarter turn)."""
     movie = _time(data, mvhd, 'mvhd')
+    if _child(data, *moov, b'mvex') or any(k == b'moof' for k, _, _ in _boxes(data, 0, len(data))):
+        _refuse('fragmented', 'the MP4 is fragmented (movie fragments): its length is not in its headers',
+                'הסרטון בנוי מקטעים (fragmented MP4). אפשר לייצא אותו מחדש כ-MP4 רגיל (faststart).')
+    seconds, widths, heights, codec, agree, tracks = movie, [], [], None, True, 0
     for kind, ts, te in _boxes(data, *moov):
         if kind != b'trak':
             continue
@@ -150,18 +282,35 @@ def _facts(data: bytes, moov: tuple, mvhd: tuple) -> dict:
         stbl = minf and _child(data, *minf, b'stbl')
         stsd = stbl and _child(data, *stbl, b'stsd')
         if not tkhd or not mdhd or not stsd or tkhd[1] - tkhd[0] < 84 or stsd[1] - stsd[0] < 8 + 36:
-            _refuse('unreadable', 'the video track is missing its headers or sample description',
-                    'לא הצלחנו לקרוא את קובץ הווידאו.')
+            _refuse('unreadable', 'the video track is missing its headers or sample description', _UNREADABLE_HE)
         if struct.unpack('>I', data[stsd[0] + 4:stsd[0] + 8])[0] < 1:
-            _refuse('unreadable', 'the sample description has no entry', 'לא הצלחנו לקרוא את קובץ הווידאו.')
+            _refuse('unreadable', 'the sample description has no entry', _UNREADABLE_HE)
+        tracks += 1
         track = _time(data, mdhd, 'mdhd')
+        at = mdhd[0] + (20 if data[mdhd[0]] == 1 else 12)
+        samples = _samples_seconds(data, stbl, struct.unpack('>I', data[at:at + 4])[0])   # _time found the scale non-zero
         width, height = (v >> 16 for v in struct.unpack('>II', data[tkhd[1] - 8:tkhd[1]]))
         entry = stsd[0] + 8                  # the first sample entry: size, type, 6 + 2 + 16 bytes, then width and height
         coded_w, coded_h = struct.unpack('>HH', data[entry + 32:entry + 36])
-        codec = data[entry + 4:entry + 8]
-        return {'seconds': round(max(movie, track), 3), 'width': max(width, coded_w), 'height': max(height, coded_h),
-                'codec': codec.decode('latin-1')}
-    _refuse('no_video_track', 'the MP4 has no video track', 'בקובץ אין רצועת וידאו.')
+        name = data[entry + 4:entry + 8].decode('latin-1')
+        sizes = [(width, height), (coded_w, coded_h)]
+        if name.encode('latin-1') in H264:
+            sizes += _avc_sizes(data, entry)
+        seconds = max(seconds, track, samples)
+        widths += [w for w, _ in sizes]
+        heights += [h for _, h in sizes]
+        spec = sizes[1:]                     # the coded size and the SPS must be the same picture; the track header may be turned
+        agree = agree and len(set(spec)) == 1 and (width, height) in (spec[0], spec[0][::-1])
+        codec = name if name.encode('latin-1') not in H264 or codec is None else codec   # a track that is not H.264 is named
+    if not tracks:
+        _refuse('no_video_track', 'the MP4 has no video track', 'בקובץ אין רצועת וידאו.')
+    worst = (max(widths), max(heights))
+    if not agree and not _over_size(*worst):
+        _refuse('size_mismatch', 'the video track states its size differently in its track header, its sample entry and its '
+                'SPS', 'הקובץ מצהיר על גדלים שונים לסרטון עצמו, ולכן אי אפשר לסמוך עליו.')
+    if not seconds:
+        _refuse('unreadable', 'the video track has no samples', _UNREADABLE_HE)
+    return {'seconds': round(seconds, 3), 'width': worst[0], 'height': worst[1], 'codec': codec}
 
 
 def check(data: bytes) -> dict:
@@ -175,6 +324,10 @@ def check(data: bytes) -> dict:
     meta.update(bytes=size, sha256=hashlib.sha256(data).hexdigest())
     within(meta)
     return meta
+
+
+def _over_size(w, h) -> bool:
+    return not (0 < max(w, h) <= MAX_LONG_SIDE and 0 < min(w, h) <= MAX_SHORT_SIDE)
 
 
 def within(meta: dict) -> None:
@@ -192,6 +345,10 @@ def within(meta: dict) -> None:
         v = meta[key]
         if isinstance(v, bool) or not isinstance(v, (int, float)):
             _refuse('bad_facts', f'{key} is {v!r} ({type(v).__name__}), not a number', 'פרטי הסרטון אינם תקינים.')
+        if not math.isfinite(v) or v < 0 or (key != 'seconds' and v != int(v)) or (key in ('width', 'height') and v == 0):
+            _refuse('bad_facts', f'{key} is {v!r}: {"bytes, width and height are whole numbers" if key != "seconds" else "a length is a finite number"},'
+                    f' never negative{", width and height never 0" if key in ("width", "height") else ""}',
+                    'פרטי הסרטון אינם תקינים.')
     if not isinstance(meta['sha256'], str) or not SHA256.fullmatch(meta['sha256']):
         _refuse('bad_facts', f'sha256 {meta["sha256"]!r} is not 64 lowercase hex characters', 'פרטי הסרטון אינם תקינים.')
     if meta['codec'].encode('latin-1', 'replace') not in H264:
@@ -204,7 +361,7 @@ def within(meta: dict) -> None:
         _refuse('too_long', f'{meta["seconds"]} s is over the limit of {MAX_SECONDS:g} s',
                 f'הסרטון באורך {meta["seconds"]:g} שניות; המגבלה היא {MAX_SECONDS:g} שניות.')
     w, h = meta['width'], meta['height']
-    if not (0 < max(w, h) <= MAX_LONG_SIDE and 0 < min(w, h) <= MAX_SHORT_SIDE):
+    if _over_size(w, h):
         _refuse('too_big_resolution', f'{w}x{h} is over 720p ({MAX_LONG_SIDE}x{MAX_SHORT_SIDE})',
                 f'הסרטון ברזולוציה {w}x{h}; המגבלה היא 720p ({MAX_LONG_SIDE}x{MAX_SHORT_SIDE}).')
 

@@ -442,6 +442,136 @@ class TheScrim(unittest.TestCase):
                       html)
 
 
+class TheWorstOfEveryPlace(unittest.TestCase):
+    """Review 2 of PR #660 (S-A): a file states its length and its size in more places than its headers. Crafted files
+    (tests/fixtures/hero_video, made from ffmpeg 6.1.1 gradients; Chromium played the first two at their real length and
+    size, 29.9 s and 1920x1080):
+      long30_lie5.mp4       30 s of samples; mvhd and mdhd say 5 s
+      big1080_lie360.mp4    a 1920x1080 SPS; tkhd and the coded size say 640x360
+      two_tracks.mp4        a 320x240 first video track and a 1920x1080 second one
+      frag.mp4              a fragmented MP4: an empty moov, the samples in moof boxes"""
+
+    def refused(self, name: str, code: str) -> HV.VideoRefused:
+        with self.assertRaises(HV.VideoRefused) as caught:
+            HV.check((FIX / name).read_bytes())
+        self.assertEqual(caught.exception.code, code, caught.exception)
+        return caught.exception
+
+    def test_the_length_is_read_from_the_sample_table_when_the_headers_say_less(self):
+        data = (FIX / 'long30_lie5.mp4').read_bytes()
+        ts, du = struct.unpack('>II', data[data.index(b'mdhd') + 16:data.index(b'mdhd') + 24])
+        self.assertEqual(du / ts, 5.0)                                   # the header does say 5 s
+        self.assertEqual(HV.probe(data)['seconds'], 30.0)
+        self.assertIn('30.0 s is over the limit of 10 s', self.refused('long30_lie5.mp4', 'too_long').reason)
+
+    def test_the_size_is_read_from_the_sps_when_the_headers_say_less(self):
+        data = (FIX / 'big1080_lie360.mp4').read_bytes()
+        self.assertEqual(struct.unpack('>HH', data[data.index(b'stsd') + 4 + 8 + 32:][:4]), (640, 360))   # the headers say 640x360
+        self.assertEqual((HV.probe(data)['width'], HV.probe(data)['height']), (1920, 1080))
+        self.assertIn('1920x1080 is over 720p', self.refused('big1080_lie360.mp4', 'too_big_resolution').reason)
+
+    def test_every_video_track_counts_not_only_the_first(self):
+        self.assertIn('1920x1080 is over 720p', self.refused('two_tracks.mp4', 'too_big_resolution').reason)
+
+    def test_the_sps_is_read_with_its_cropping_for_sizes_that_are_not_a_multiple_of_16(self):
+        import shutil
+        import subprocess
+        import tempfile
+        if not shutil.which('ffmpeg'):
+            self.skipTest('no ffmpeg')       # the sizes below are what ffprobe reads from the same files (2026-12-04)
+        for size in ('322x182', '1278x718', '100x60'):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / 'o.mp4'
+                subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', f'testsrc=size={size}:rate=10:duration=1',
+                                '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(out)], check=True)
+                w, h = (int(v) for v in size.split('x'))
+                got = HV.probe(out.read_bytes())
+                self.assertEqual((got['width'], got['height']), (w, h))
+
+    def test_a_size_the_places_disagree_on_within_the_limits_is_refused(self):
+        entry = OK.index(b'stsd') + 4 + 8                        # ok.mp4: 1280x720 everywhere; the coded size now says 1200x700
+        lie = OK[:entry + 32] + struct.pack('>HH', 1200, 700) + OK[entry + 36:]
+        with self.assertRaises(HV.VideoRefused) as caught:
+            HV.check(lie)
+        self.assertEqual(caught.exception.code, 'size_mismatch')
+
+    def test_an_sps_that_cannot_be_read_is_refused(self):
+        a = OK.index(b'avcC') + 4
+        for name, data in {'no SPS in the avcC': OK[:a + 5] + b'\xe0' + OK[a + 6:],
+                           'an SPS cut after its profile': OK[:a + 5] + b'\xe1\x00\x03\x67\x64\x00' + OK[a + 11:],
+                           'a NAL that is not an SPS': OK[:a + 8] + b'\x68' + OK[a + 9:]}.items():
+            with self.subTest(name), self.assertRaises(HV.VideoRefused) as caught:
+                HV.check(data)
+            self.assertEqual(caught.exception.code, 'unreadable')
+        with self.assertRaises(HV.VideoRefused) as caught:       # an H.264 entry with no avcC at all
+            HV.check(OK.replace(b'avcC', b'xxxx'))
+        self.assertEqual(caught.exception.code, 'unreadable')
+
+    def test_a_fragmented_mp4_is_refused_with_its_own_reason_not_as_0_seconds(self):
+        refused = self.refused('frag.mp4', 'fragmented')
+        self.assertNotIn('0.0 s', refused.reason)
+        self.assertIn('fragmented', refused.reason)
+
+    def test_the_good_files_still_pass_with_their_real_facts(self):
+        self.assertEqual(HV.probe(OK), {'seconds': 4.0, 'width': 1280, 'height': 720, 'codec': 'avc1'})
+
+
+class TheFactsAreNumbers(unittest.TestCase):
+    """Review 2 (nit): within() refuses a negative or NaN count, a non-integer or zero size."""
+
+    def test_negative_nan_infinite_fractional_and_zero_facts_are_refused(self):
+        good = TheFacts.GOOD
+        for key, value in [('bytes', -1), ('bytes', float('nan')), ('bytes', 1.5), ('seconds', float('nan')),
+                           ('seconds', float('inf')), ('seconds', -3), ('width', 640.5), ('height', 360.25), ('width', 0),
+                           ('height', 0), ('width', -1280), ('height', float('nan')), ('width', float('inf'))]:
+            with self.subTest(key=key, value=value), self.assertRaises(HV.VideoRefused) as caught:
+                HV.within(dict(good, **{key: value}))
+            self.assertEqual(caught.exception.code, 'bad_facts')
+        HV.within(dict(good, bytes=0))
+
+
+class TheOneGateOfTheEnvelope(unittest.TestCase):
+    """Review 2 (S-B): an assets/*.mp4 envelope is opened by hero_video.check and by nothing weaker. The crafted file is
+    an ftyp box followed by shell text, 2,870,008 bytes: main refused it (not an image), the first draft of #660 opened it."""
+
+    @staticmethod
+    def shell() -> bytes:
+        head = struct.pack('>I4s', 24, b'ftyp') + b'isom\x00\x00\x02\x00isomiso2'
+        body = b'#!/bin/sh\necho not a video\n'
+        return head + body * ((2_870_008 - len(head)) // len(body) + 1)
+
+    def envelope_of(self, data: bytes) -> str:       # written by hand: RA.envelope would run the check we are testing
+        return (f'148ai-binary:v1;mime=video/mp4;sha256={hashlib.sha256(data).hexdigest()};base64,'
+                + __import__('base64').b64encode(data).decode('ascii'))
+
+    def test_the_shell_text_file_is_refused_by_decode_and_by_the_snapshot_policy(self):
+        from omni_prod import sandbox_request_policy as P
+        data = self.shell()[:2_870_008]
+        self.assertEqual(len(data), 2_870_008)
+        env = self.envelope_of(data)
+        with self.assertRaises(RA.AssetCarryError) as caught:
+            RA.decode('assets/148ai-video-1.mp4', env)
+        self.assertIn('over the limit of 2,000,000 bytes (2 MB)', str(caught.exception))
+        with self.assertRaises(P.SandboxRequestRejected):
+            P.validate_snapshot({'app.py': R.APP_PY, 'assets/148ai-video-1.mp4': env})
+
+    def test_a_small_ftyp_only_file_is_refused_too_and_a_real_video_still_passes_both(self):
+        from omni_prod import sandbox_request_policy as P
+        small = self.envelope_of(struct.pack('>I4s', 16, b'ftyp') + b'isom\x00\x00\x02\x00')
+        with self.assertRaises(RA.AssetCarryError):
+            RA.decode('assets/148ai-video-1.mp4', small)
+        with self.assertRaises(P.SandboxRequestRejected):
+            P.validate_snapshot({'app.py': R.APP_PY, 'assets/148ai-video-1.mp4': small})
+        carried, _ = HV.carry(OK)
+        self.assertEqual(RA.decode(carried.path, carried.envelope), OK)
+        P.validate_snapshot({'app.py': R.APP_PY, carried.path: carried.envelope})
+
+    def test_every_limit_the_page_has_holds_in_the_envelope_too(self):
+        for name in ('big.mp4', 'long.mp4', 'mpeg4.mp4', 'long30_lie5.mp4', 'big1080_lie360.mp4', 'two_tracks.mp4', 'frag.mp4'):
+            with self.subTest(name), self.assertRaises(RA.AssetCarryError):
+                RA.decode('assets/148ai-video-1.mp4', self.envelope_of((FIX / name).read_bytes()))
+
+
 class TheBrowserHalfRunsInCI(unittest.TestCase):
     """tests/test_hero_video_browser.py skips without Chromium (v24-ci has none); browser-python's `site-video` job runs
     it, fails on a skip, and runs the spec's browser-only controls."""
