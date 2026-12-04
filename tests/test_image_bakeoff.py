@@ -457,7 +457,7 @@ class ImageBakeoffTests(unittest.TestCase):
                 'archive_download_url': url or f'{bo.GITHUB_API}/repos/o/r/actions/artifacts/{i}/zip'}
 
     def _gh(self, ledgers, expired=False, extra=(), run_pages=None, run_arts=None, zips=None, jump=None, run_status=None,
-            run_attempt=None, jobs=None):
+            run_attempt=None, jobs=None, run_conclusion=None, me_listed=True):
         """A fake GitHub. The workflow's runs (paged), each run's artifacts (paged), a 302 on the archive and a blob host.
         The REPO-WIDE artifact listing is also served, as 65 full pages of other artifacts: the real repo has ~6500."""
         calls, run_status = [], run_status or {}
@@ -465,6 +465,12 @@ class ImageBakeoffTests(unittest.TestCase):
         run_attempt, jobs = run_attempt or {}, jobs or {}
         run_arts = run_arts if run_arts is not None else {1: arts}
         run_pages = run_pages if run_pages is not None else [list(run_arts)]
+        run_conclusion = run_conclusion or {}
+        me = int(RUN_ID)
+        if me_listed and not any(me in pg for pg in run_pages):      # the asking run is always in the real listing (S-c)
+            run_pages = [list(pg) for pg in run_pages]
+            run_pages[-1].append(me)
+            run_status = {**run_status, me: 'in_progress'}
         raw = zips or {i: self._zip(a) for i, a in enumerate(ledgers)}
 
         def make(req):
@@ -479,7 +485,8 @@ class ImageBakeoffTests(unittest.TestCase):
                     named = [int(m2.group(1)) for a in run_arts.get(i, []) if (m2 := re.fullmatch(rf'{bo.LEDGER_PREFIX}{i}-(\d+)', a['name']))]
                     return run_attempt.get(i, max(named, default=1))
                 return _Resp(json.dumps({'total_count': 9999, 'workflow_runs': [
-                    {'id': i, 'status': run_status.get(i, 'completed'), 'run_attempt': latest(i)} for i in ids]}).encode())
+                    {'id': i, 'status': run_status.get(i, 'completed'), 'run_attempt': latest(i),
+                     'conclusion': run_conclusion.get(i)} for i in ids]}).encode())
             m = re.search(r'/actions/runs/(\d+)/attempts/(\d+)/jobs\?', url)
             if m:
                 return _Resp(json.dumps({'total_count': 1, 'jobs': jobs.get((int(m.group(1)), int(m.group(2))), [])}).encode())
@@ -552,7 +559,7 @@ class ImageBakeoffTests(unittest.TestCase):
 
     def test_the_run_listing_is_read_page_by_page_and_stops_at_a_short_page(self):
         full = list(range(100, 100 + bo.LIST_PER_PAGE))                   # 100 runs without artifacts
-        http, calls = self._gh([], run_pages=[full, [999], []], run_arts={999: [self._art(0, run=999)]}, zips={0: self._zip('0.3')},
+        http, calls = self._gh([], run_pages=[full, [999, int(RUN_ID)], []], run_arts={999: [self._art(0, run=999)]}, zips={0: self._zip('0.3')},
                                run_status={i: 'queued' for i in full})
         self.assertEqual(bo.prior_spend('o/r', GH_TOKEN, http, run_id=RUN_ID, run_attempt=ATTEMPT), Decimal('0.3'))
         self.assertEqual(len(self._runs_urls(calls)), 2)                  # the short page ended it
@@ -635,7 +642,7 @@ class ImageBakeoffTests(unittest.TestCase):
     def test_a_redirect_that_is_not_https_is_refused(self):
         def make(req):
             if '/actions/workflows/' in req.full_url:
-                return _Resp(json.dumps({'workflow_runs': [{'id': 1, 'status': 'completed', 'run_attempt': 1}]}).encode())
+                return _Resp(json.dumps({'workflow_runs': [{'id': 1, 'status': 'completed', 'run_attempt': 1}, {'id': int(RUN_ID), 'status': 'in_progress', 'run_attempt': 1}]}).encode())
             if '/actions/runs/' in req.full_url:
                 return _Resp(json.dumps({'artifacts': [self._art(1)]}).encode())
             if req.full_url.startswith(bo.GITHUB_API):
@@ -742,11 +749,12 @@ class ImageBakeoffTests(unittest.TestCase):
             http, _ = self._gh([], run_pages=[[7]], run_arts={7: [self._art(0, run=7)]}, zips={0: self._zip('0.1')})
             inner = http.make
             http.make = lambda r, inner=inner, listed=listed: _Resp(json.dumps({'workflow_runs': [
-                {'id': 7, 'status': 'completed', 'run_attempt': listed}]}).encode()) if '/actions/workflows/' in r.full_url else inner(r)
+                {'id': 7, 'status': 'completed', 'run_attempt': listed},
+                {'id': int(RUN_ID), 'status': 'in_progress', 'run_attempt': 1}]}).encode()) if '/actions/workflows/' in r.full_url else inner(r)
             with self.subTest(listed=listed), self.assertRaises(bo.PriorSpendUnreadable):
                 bo.prior_spend('o/r', GH_TOKEN, http, run_id=RUN_ID, run_attempt=ATTEMPT)
         nokey = self._gh([])[0]
-        nokey.make = lambda r: _Resp(b'{"workflow_runs": [{"id": 7, "status": "completed"}]}')
+        nokey.make = lambda r: _Resp(('{"workflow_runs": [{"id": 7, "status": "completed"}, {"id": %s, "status": "in_progress", "run_attempt": 1}]}' % RUN_ID).encode())
         with self.assertRaises(bo.PriorSpendUnreadable):
             bo.prior_spend('o/r', GH_TOKEN, nokey, run_id=RUN_ID, run_attempt=ATTEMPT)
 
@@ -787,9 +795,9 @@ class ImageBakeoffTests(unittest.TestCase):
             'failed before the ledger step': [job(conclusion='failure', steps=[
                 step('Set up job', conclusion='success', started_at='2026-12-01T10:00:00Z'),
                 step('Run actions/checkout@v5', conclusion='failure', started_at='2026-12-01T10:00:01Z'),
-                step()])],
+                # real shape (run 47390496555): GitHub sets started_at on a skipped step
+                step(started_at='2026-12-04T17:49:12Z')])],
             'step queued': [job(conclusion=None, status='queued', steps=[step(status='queued', conclusion=None)])],
-            'step cancelled before it started': [job(steps=[step(conclusion='cancelled')])],
         }
         for name, jobs in never.items():
             http, calls = self._gh([], run_pages=[[7]], run_arts={7: []}, jobs={(7, 1): jobs})
@@ -817,6 +825,10 @@ class ImageBakeoffTests(unittest.TestCase):
             'step succeeded': [job(conclusion='success', steps=[step(conclusion='success', started_at=started)])],
             'step cancelled while it ran': [job(steps=[step(conclusion='cancelled', started_at=started)])],
             'step in progress': [job(status='in_progress', conclusion=None, steps=[step(status='in_progress', conclusion=None, started_at=started)])],
+            'step cancelled, even without started_at': [job(steps=[step(conclusion='cancelled')])],
+            'step cancelled, with started_at': [job(steps=[step(conclusion='cancelled', started_at='2026-12-04T17:49:12Z')])],
+            'step queued but with a started_at': [job(conclusion=None, status='queued', steps=[step(status='queued', conclusion=None, started_at=started)])],
+            'step skipped but not completed': [job(steps=[step(status='in_progress', conclusion='skipped')])],
             'step in progress without started_at': [job(status='in_progress', conclusion=None, steps=[step(status='in_progress', conclusion=None)])],
             'job cancelled, other steps listed but not Bake-off': [job(steps=[step('Set up job', conclusion='success', started_at=started)])],
             'job failed with no steps': [job(conclusion='failure')],
@@ -830,6 +842,47 @@ class ImageBakeoffTests(unittest.TestCase):
             with self.subTest(case=name), self.assertRaises(bo.PriorSpendUnreadable) as cm:
                 bo.prior_spend('o/r', GH_TOKEN, http, run_id=RUN_ID, run_attempt=ATTEMPT)
             self.assertIn('no ledger artifact', str(cm.exception))
+
+    def test_a_dispatch_cancelled_before_it_got_a_job_does_not_block_every_later_run(self):
+        # real shape (runs 47379464480 and 47379464498): completed, cancelled, attempt 1, zero jobs, no artifacts
+        for rid in (47379464480, 47379464498):
+            http, calls = self._gh([], run_pages=[[rid]], run_arts={rid: []}, run_conclusion={rid: 'cancelled'},
+                                   jobs={(rid, 1): []})
+            with self.subTest(run=rid):
+                self.assertEqual(bo.prior_spend('o/r', GH_TOKEN, http, run_id=RUN_ID, run_attempt=ATTEMPT), ZERO)
+                self.assertTrue([c for c in calls if c.full_url.endswith(f'/actions/runs/{rid}/attempts/1/jobs?per_page=100')])
+
+    def test_the_cancelled_dispatch_excuse_is_only_for_the_provably_never_started_shape(self):
+        job = self._job
+        ok = dict(run_conclusion={7: 'cancelled'}, jobs={(7, 1): []})
+        refused = {
+            'conclusion failure': dict(ok, run_conclusion={7: 'failure'}),
+            'conclusion success': dict(ok, run_conclusion={7: 'success'}),
+            'conclusion missing': dict(ok, run_conclusion={}),
+            'still in progress': dict(ok, run_status={7: 'in_progress'}),
+            'it has a job that ran': dict(ok, jobs={(7, 1): [job(conclusion='failure')]}),
+            'it has an artifact (images)': dict(ok, run_arts={7: [self._art(5, name='image-bakeoff-1')]}),
+            'it has an artifact (anything)': dict(ok, run_arts={7: [self._art(5, name='other')]}),
+            'attempt 2 (attempt 1 not covered by the run conclusion)': dict(ok, run_attempt={7: 2}, jobs={(7, 1): [], (7, 2): []}),
+        }
+        for name, kw in refused.items():
+            kw = dict(kw); kw.setdefault('run_arts', {7: []})
+            http, _ = self._gh([], run_pages=[[7]], **kw)
+            with self.subTest(case=name), self.assertRaises(bo.PriorSpendUnreadable) as cm:
+                bo.prior_spend('o/r', GH_TOKEN, http, run_id=RUN_ID, run_attempt=ATTEMPT)
+            self.assertIn('run 7', str(cm.exception))
+
+    def test_a_running_run_missing_from_the_run_listing_is_refused(self):
+        # its earlier attempts are checked only through its own entry: without it they would be skipped, so refuse
+        for kw in (dict(), dict(run_attempt={7: 1})):
+            http, _ = self._gh([], run_pages=[[7]], run_arts={7: [self._art(0, run=7)]}, zips={0: self._zip('0.1')},
+                               me_listed=False, **kw)
+            with self.assertRaises(bo.PriorSpendUnreadable) as cm:
+                bo.prior_spend('o/r', GH_TOKEN, http, run_id=RUN_ID, run_attempt='2')
+            self.assertIn('running run is not in the run listing', str(cm.exception))
+        http, _ = self._gh([], run_pages=[[]], run_arts={}, me_listed=False)          # an empty listing too
+        with self.assertRaises(bo.PriorSpendUnreadable):
+            bo.prior_spend('o/r', GH_TOKEN, http, run_id=RUN_ID, run_attempt=ATTEMPT)
 
     def test_an_unreadable_jobs_answer_refuses(self):
         for name, body in (('not json', b'nope'), ('no jobs key', b'{"total_count": 0}'), ('jobs not a list', b'{"jobs": "x"}'),
@@ -870,12 +923,91 @@ class ImageBakeoffTests(unittest.TestCase):
         self.assertEqual(carry['env']['BAKEOFF_OUTCOME'], '${{ steps.bakeoff.outcome }}')
         self.assertEqual(next(st for st in steps if st.get('name') == bo.BAKEOFF_STEP)['id'], 'bakeoff')
         self.assertIn('[ "$BAKEOFF_OUTCOME" = skipped ] && exit 0', carry['run'])      # only a step that never ran keeps the zero
-        self.assertIn('rm -f "$dest"', carry['run'])                                    # a failed copy leaves NO file: the upload fails loud
+        self.assertIn('cp infra/worker-host/bakeoff-out/ledger.json "$dest" || { rm -f "$dest"; echo', carry['run'])   # a failed copy leaves NO file: the upload fails loud
+
+    # ---- B-1: a cancelled or timed-out run leaves the paid container running (dockerd owns it) -----------------------
+    def _carry_step(self):
+        return next(st for st in self._steps() if st.get('name', '').startswith('Carry the final ledger'))
+
+    def _run_carry(self, outcome, *, rm_works=True, ps_works=True, copy=True):
+        """Runs the REAL carry step script with a fake `docker` on PATH. The fake container is the orphan: while it exists it
+        owns bakeoff-out/ledger.json; `docker rm -f` (when it works) stops it, and only then the ledger is final (1.2)."""
+        import os, subprocess
+        step = self._carry_step()
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / 'infra/worker-host/bakeoff-out').mkdir(parents=True)
+            (root / 'temp/bakeoff-ledger').mkdir(parents=True)
+            (root / 'infra/worker-host/bakeoff-out/ledger.json').write_text('{"run_spend_usd": "0.3"}')   # mid-spend
+            if not copy:
+                (root / 'infra/worker-host/bakeoff-out/ledger.json').unlink()
+            (root / 'temp/bakeoff-ledger/ledger.json').write_text('{"run_spend_usd": "0"}')
+            state, log = root / 'container-alive', root / 'docker.log'
+            state.write_text('x')
+            fake = root / 'bin'; fake.mkdir()
+            (fake / 'docker').write_text(f"""#!/bin/bash
+echo "$@" >> {log}
+case "$1" in
+  rm) [ "$2" = -f ] || exit 9
+      {'rm -f ' + str(state) + '; echo ' + chr(39) + '{"run_spend_usd": "1.2"}' + chr(39) + ' > ' + str(root / 'infra/worker-host/bakeoff-out/ledger.json') if rm_works else 'exit 1'} ;;
+  ps) {'exit 3' if not ps_works else ''}
+      [ -e {state} ] && echo abc123 ; exit 0 ;;
+  *) exit 9 ;;
+esac
+""")
+            (fake / 'docker').chmod(0o755)
+            env = {**os.environ, 'PATH': f'{fake}:{os.environ["PATH"]}', 'RUNNER_TEMP': str(root / 'temp'),
+                   'BAKEOFF_OUTCOME': outcome, 'BAKEOFF_CONTAINER': 'bakeoff-5-1'}
+            proc = subprocess.run(['bash', '-c', step['run']], cwd=root, env=env, capture_output=True, text=True, timeout=60)
+            dest = root / 'temp/bakeoff-ledger/ledger.json'
+            return proc, (dest.read_text() if dest.exists() else None), (log.read_text() if log.exists() else '')
+
+    def test_the_orphan_container_is_removed_before_the_final_ledger_is_carried(self):
+        for outcome in ('cancelled', 'failure', 'success'):
+            with self.subTest(outcome=outcome):
+                proc, dest, log = self._run_carry(outcome)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertIn('rm -f bakeoff-5-1', log)
+                self.assertEqual(json.loads(dest), {'run_spend_usd': '1.2'})          # the FINAL ledger, not the mid-spend 0.3 or the zero
+
+    def test_a_container_that_cannot_be_confirmed_gone_leaves_no_ledger_to_upload(self):
+        for name, kw in (('rm fails, container stays', dict(rm_works=False)),
+                         ('docker ps itself fails (daemon unreachable)', dict(ps_works=False))):
+            with self.subTest(case=name):
+                proc, dest, _ = self._run_carry('cancelled', **kw)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIsNone(dest)                                              # the upload then fails loudly (if-no-files-found: error)
+                self.assertIn('could not be confirmed stopped', proc.stdout)
+
+    def test_a_bakeoff_step_that_never_ran_leaves_the_zero_ledger_and_touches_no_docker(self):
+        proc, dest, log = self._run_carry('skipped')
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(json.loads(dest), {'run_spend_usd': '0'})
+        self.assertEqual(log, '')
+
+    def test_the_container_has_the_name_that_the_cleanup_removes(self):
+        wf = self._wf()
+        name = wf['jobs']['bakeoff']['env']['BAKEOFF_CONTAINER']
+        self.assertEqual(name, 'bakeoff-${{ github.run_id }}-${{ github.run_attempt }}')
+        run = next(st for st in self._steps() if st.get('id') == 'bakeoff')['run']
+        self.assertIn('docker compose run --rm --name "$BAKEOFF_CONTAINER" ', run)
+        carry = self._carry_step()['run']
+        self.assertIn('docker rm -f "$BAKEOFF_CONTAINER"', carry)
+        self.assertLess(carry.index('docker rm -f'), carry.index('cp infra/worker-host/bakeoff-out/ledger.json'))
+        self.assertIn('rm -f "$dest"; echo "::error title=bakeoff container::', carry)       # unconfirmed: delete, fail loud
+        self.assertEqual(self._carry_step()['if'], 'always()')
+
+    def test_the_ledger_prep_step_fails_when_any_of_its_commands_fails(self):
+        prep = next(st for st in self._steps() if st.get('name', '').startswith('Create the empty spend ledger'))['run']
+        lines = [l.strip() for l in prep.strip().splitlines()]
+        self.assertEqual(lines[0], 'set -eu')
+        self.assertFalse([l for l in lines if '&&' in l])                       # no chain whose failing head is swallowed
 
     def test_a_missing_run_id_or_run_status_is_refused(self):
         for bad in ('', None, 'abc', '12x'):
             with self.subTest(run_id=bad, run_attempt=ATTEMPT), self.assertRaises(bo.PriorSpendUnreadable):
-                bo.prior_spend('o/r', GH_TOKEN, self._gh(['0.1'])[0], run_id=bad, run_attempt=ATTEMPT)
+                # the asking run is left out of the listing so that only the run id check can refuse here
+                bo.prior_spend('o/r', GH_TOKEN, self._gh(['0.1'], me_listed=False)[0], run_id=bad, run_attempt=ATTEMPT)
         nostatus = self._gh([])[0]
         nostatus.make = lambda r: _Resp(b'{"workflow_runs": [{"id": 7}]}')
         with self.assertRaises(bo.PriorSpendUnreadable):
@@ -926,7 +1058,7 @@ class ImageBakeoffTests(unittest.TestCase):
         def make(req):
             url = req.full_url
             if '/actions/workflows/' in url:
-                return Probe(json.dumps({'workflow_runs': [{'id': 1, 'status': 'completed', 'run_attempt': 1}]}).encode())
+                return Probe(json.dumps({'workflow_runs': [{'id': 1, 'status': 'completed', 'run_attempt': 1}, {'id': int(RUN_ID), 'status': 'in_progress', 'run_attempt': 1}]}).encode())
             if '/actions/runs/' in url:
                 return Probe(json.dumps({'artifacts': [self._art(1)]}).encode())
             if url.startswith(bo.GITHUB_API):

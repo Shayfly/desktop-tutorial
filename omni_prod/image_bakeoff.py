@@ -17,7 +17,11 @@ Rules that make the cost safe:
     prior spend cannot be read (API error, expired artifact, bad file) the run is refused: fail closed. An earlier run
     (completed or still running, other than this one) that has NO ledger artifact is also refused: its spend is unknown,
     never counted as zero. For that to hold, main writes ledger.json (run_spend 0) first of all, before it reads
-    anything, and the workflow creates it before the container starts and uploads it `if: always()`;
+    anything, and the workflow creates it before the container starts and uploads it `if: always()`. A cancelled or
+    timed-out run leaves the container running (dockerd owns it), so the workflow names it, `docker rm -f`s it and
+    confirms it gone BEFORE it copies the final ledger; if it cannot confirm that, no ledger is uploaded and the next
+    run refuses. Excused as never-started (spent nothing): a run or attempt whose Bake-off step was skipped or queued, a
+    job that never listed its steps, or a cancelled dispatch with no job and no artifact (attempt 1 only);
   * authenticated calls use an opener that refuses redirects, so a token can never follow a redirect to another host;
   * the whole run stops starting new images after RUN_BUDGET_S, so the job timeout (workflow: 50 min) always holds.
 
@@ -367,9 +371,11 @@ def _attempt_number(value) -> int:
 
 
 def _bakeoff_never_started(jobs: list) -> bool:
-    """True only when every job shows the Bake-off step never began: a step that is queued, or skipped or cancelled with
-    no started_at, or (a job cancelled or skipped while it waited) a job with no steps at all. Anything else, or
-    anything unexpected in the answer, is False: the attempt may have spent."""
+    """True only when every job shows the Bake-off step never began: a step that is queued (no conclusion yet) or that
+    GitHub concluded `skipped` (status completed; GitHub still sets started_at on a skipped step, run 47390496555, so
+    started_at is read but is not the test), or (a job cancelled or skipped while it waited) a job with no steps at all.
+    A step that is cancelled, failed, succeeded or running may have spent. Anything else, or anything unexpected in the
+    answer, is False: the attempt may have spent."""
     if not jobs:
         return False
     for job in jobs:
@@ -384,9 +390,10 @@ def _bakeoff_never_started(jobs: list) -> bool:
                 return False
             continue
         st = mine[0]
-        if st['started_at'] is not None:
-            return False
-        if not (st['status'] in ('queued', 'pending', 'waiting') or st['conclusion'] in ('skipped', 'cancelled')):
+        started_at = st['started_at']                              # must be present (None or a time); not the test itself
+        skipped = st['status'] == 'completed' and st['conclusion'] == 'skipped'
+        waiting = st['status'] in ('queued', 'pending', 'waiting') and st['conclusion'] is None and started_at is None
+        if not (skipped or waiting):
             return False
     return True
 
@@ -400,7 +407,9 @@ def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic, *, ru
     1..GITHUB_RUN_ATTEMPT-1 must, the running attempt not having uploaded yet. An attempt without a ledger is excused
     only when it provably never began: its run still waits (a status in NEVER_STARTED, latest attempt only) or the jobs
     API of that attempt shows the Bake-off step never started. A status that is not a known one (also null, or another
-    case) refuses. An unknown spend is never counted as zero."""
+    case) refuses. The running run must itself be in the listing (else its earlier attempts would be skipped unseen).
+    One more excuse: a completed run concluded `cancelled`, attempt 1, with no job and no artifact of any kind (a dispatch
+    cancelled before it got a job). An unknown spend is never counted as zero."""
     if not re.fullmatch(r'\d+', str(run_id or '')):
         raise PriorSpendUnreadable('GITHUB_RUN_ID is missing or malformed')
     this_attempt = _attempt_number(run_attempt)
@@ -421,23 +430,26 @@ def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic, *, ru
             raise PriorSpendUnreadable(f'the {key} listing is malformed')
         return items
 
-    def never_started(rid: int, attempt: int) -> bool:
+    def jobs_of(rid: int, attempt: int) -> list:
         jobs = listing(f'{GITHUB_API}/repos/{repo}/actions/runs/{rid}/attempts/{attempt}/jobs?per_page={JOBS_PER_PAGE}', 'jobs')
         if len(jobs) >= JOBS_PER_PAGE:
             raise PriorSpendUnreadable(f'the jobs listing of run {rid} did not end in one page')
-        return _bakeoff_never_started(jobs)
+        return jobs
 
     try:
         runs_seen = []
         for page in range(1, MAX_RUN_PAGES + 1):
             runs = listing(f'{GITHUB_API}/repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs'
                            f'?per_page={LIST_PER_PAGE}&page={page}', 'workflow_runs')
-            runs_seen += [(int(r['id']), r['status'], r['run_attempt']) for r in runs]
+            runs_seen += [(int(r['id']), r['status'], r['run_attempt'], r.get('conclusion')) for r in runs]
             if len(runs) < LIST_PER_PAGE:
                 break                                          # the last page
         else:
             raise PriorSpendUnreadable(f'the run listing did not end in {MAX_RUN_PAGES} pages')
-        for seen_id, status, listed_attempt in runs_seen:
+        if str(run_id) not in {str(r[0]) for r in runs_seen}:
+            # the earlier attempts of THIS run are read only through its own listing entry: without it they would be skipped
+            raise PriorSpendUnreadable('the running run is not in the run listing: its earlier attempts cannot be checked')
+        for seen_id, status, listed_attempt, conclusion in runs_seen:
             mine = str(seen_id) == str(run_id)
             if mine:
                 latest = this_attempt - 1                      # the running attempt has not uploaded; earlier ones must have
@@ -447,10 +459,11 @@ def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic, *, ru
                 latest = _attempt_number(listed_attempt)
             if not latest:
                 continue                                       # attempt 1 of this run: nothing earlier to read
-            found = set()
+            found, n_artifacts = set(), 0
             for page in range(1, MAX_RUN_ARTIFACT_PAGES + 1):
                 arts = listing(f'{GITHUB_API}/repos/{repo}/actions/runs/{seen_id}/artifacts'
                                f'?per_page={LIST_PER_PAGE}&page={page}', 'artifacts')
+                n_artifacts += len(arts)
                 for art in arts:
                     name = art['name']
                     if not name.startswith(LEDGER_PREFIX):
@@ -470,7 +483,11 @@ def prior_spend(repo: str, token: str, urlopen=None, clock=time.monotonic, *, ru
                     continue
                 if not mine and attempt == latest and status in NEVER_STARTED:
                     continue                                   # this attempt still waits: it has spent nothing
-                if never_started(seen_id, attempt):
+                jobs = jobs_of(seen_id, attempt)
+                if not jobs and not mine and attempt == latest == 1 and status == 'completed' and conclusion == 'cancelled' \
+                        and n_artifacts == 0:
+                    continue                                   # a dispatch cancelled before it got a job (runs 47379464480, 47379464498)
+                if _bakeoff_never_started(jobs):
                     continue                                   # cancelled in the queue / failed before the step
                 raise PriorSpendUnreadable(f'run {seen_id} attempt {attempt} has no ledger artifact: its spend is unknown')
     except PriorSpendUnreadable:
