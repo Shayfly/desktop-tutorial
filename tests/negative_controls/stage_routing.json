@@ -232,6 +232,127 @@
    "expect_failed": [
     "test_a_missing_quote_or_a_bad_marker_raises_and_is_never_read_as_an_ordinary_build"
    ]
+  },
+  {
+   "id": "S3-1",
+   "what": "the gateway does not ask for a stream: a 32000-token Opus answer is one silent request bounded by the 300 s socket timeout",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "                body['stream'] = True\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer",
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_a_streamed_answer_cut_at_max_tokens_is_continued"
+   ],
+   "expect_failed": [
+    "test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer",
+    "test_a_streamed_answer_cut_at_max_tokens_is_continued"
+   ]
+  },
+  {
+   "id": "S3-2",
+   "what": "the catalog's Opus entry loses \"stream\": true",
+   "mutations": [
+    {
+     "file": "infra/worker-host/model-catalog.json",
+     "old": "\"output_per_million\": \"20\",\n    \"max_output_tokens\": 128000,\n    \"timeout_seconds\": 300,\n    \"stream\": true,\n",
+     "new": "\"output_per_million\": \"20\",\n    \"max_output_tokens\": 128000,\n    \"timeout_seconds\": 300,\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_every_staged_model_whose_floor_outlasts_its_timeout_without_streaming_streams"
+   ],
+   "expect_failed": [
+    "test_every_staged_model_whose_floor_outlasts_its_timeout_without_streaming_streams"
+   ]
+  },
+  {
+   "id": "S3-3",
+   "what": "a stream that ends before message_stop is returned as a whole answer",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "    if not stopped:\n        raise ModelGatewayError",
+     "new": "    if False:\n        raise ModelGatewayError"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ],
+   "expect_failed": [
+    "test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ]
+  },
+  {
+   "id": "S3-4",
+   "what": "the stream has no wall-clock bound",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "        if clock() - started > wall:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ],
+   "expect_failed": [
+    "test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ]
+  },
+  {
+   "id": "S3-5",
+   "what": "an error event in the stream is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "        elif kind == 'error':\n",
+     "new": "        elif kind == 'error-ignored':\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ],
+   "expect_failed": [
+    "test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ]
+  },
+  {
+   "id": "S3-6",
+   "what": "the output tokens of message_delta are not counted (usage keeps message_start's 1)",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            doc['usage'].update(event.get('usage') or {})\n        elif kind == 'message_stop':",
+     "new": "            pass\n        elif kind == 'message_stop':"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer"
+   ],
+   "expect_failed": [
+    "test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer"
+   ]
+  },
+  {
+   "id": "S3-7",
+   "what": "the catalog accepts a stream flag on a non-Anthropic entry or a non-boolean value",
+   "mutations": [
+    {
+     "file": "omni_prod/model_catalog.py",
+     "old": "        if not isinstance(stream, bool) or (stream and api_style != 'anthropic'):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_a_model_without_stream_sends_no_stream_field_and_a_bad_value_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_model_without_stream_sends_no_stream_field_and_a_bad_value_is_refused"
+   ]
   }
  ]
 }

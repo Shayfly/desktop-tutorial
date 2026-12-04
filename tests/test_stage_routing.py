@@ -269,6 +269,8 @@ class TheVisualReview(unittest.TestCase):
             response = {'content': [{'type': 'text', 'text': verdict}], 'stop_reason': 'end_turn'}
         else:
             response = {'choices': [{'message': {'content': verdict}, 'finish_reason': 'stop'}]}
+        if body.get('stream') is True:      # review of #645 (S3): the catalog's Opus and Fable entries stream
+            return io.BytesIO(_stream([verdict], out_tokens=usage['output_tokens']))
         return io.BytesIO(json.dumps({'model': body['model'], 'usage': usage, **response}).encode())
 
     def gateway(self, *, account=OWNER, budget='5', catalog=None, policy=None):
@@ -455,3 +457,126 @@ class TheRealCatalogAndTheNightlyBuild(unittest.TestCase):
                     S.plan_for(OWNER, {'nightly_selftest': bad})
             self.assertIsNone(S.plan_for(OWNER, {'nightly_selftest': True}))
             self.assertIsNotNone(S.plan_for(OWNER, {'nightly_selftest': False}))
+
+
+def _sse(events) -> bytes:
+    return ''.join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events).encode()
+
+
+def _stream(text_parts, stop='end_turn', *, out_tokens=900, stop_event=True, extra=()):
+    events = [{'type': 'message_start', 'message': {'id': 'msg_1', 'model': 'claude-opus-5-5', 'content': [],
+                                                    'usage': {'input_tokens': 1200, 'output_tokens': 1,
+                                                              'cache_read_input_tokens': 0}}},
+              {'type': 'ping'},
+              {'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'thinking', 'thinking': ''}},
+              {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'thinking_delta', 'thinking': 'hmm'}},
+              {'type': 'content_block_stop', 'index': 0},
+              {'type': 'content_block_start', 'index': 1, 'content_block': {'type': 'text', 'text': ''}},
+              *({'type': 'content_block_delta', 'index': 1, 'delta': {'type': 'text_delta', 'text': t}} for t in text_parts),
+              {'type': 'content_block_stop', 'index': 1}, *extra,
+              {'type': 'message_delta', 'delta': {'stop_reason': stop}, 'usage': {'output_tokens': out_tokens}}]
+    if stop_event:
+        events.append({'type': 'message_stop'})
+    return _sse(events)
+
+
+class _StreamWire:
+    def __init__(self, *answers):
+        self.answers, self.bodies, self.timeouts = list(answers), [], []
+
+    def urlopen(self, req, timeout=None):
+        self.bodies.append(json.loads(req.data.decode()))
+        self.timeouts.append(timeout)
+        answer = self.answers.pop(0)
+        resp = io.BytesIO(answer)
+        resp.headers = {}
+        resp.__enter__ = lambda *a: resp
+        return _Ctx(resp)
+
+
+class _Ctx:
+    def __init__(self, resp):
+        self.resp = resp
+
+    def __enter__(self):
+        return self.resp
+
+    def __exit__(self, *a):
+        return False
+
+
+class TheLongAnswerStreams(unittest.TestCase):
+    """Review of #645, S3. A non-streaming request is bounded as a whole by the socket timeout (300 s in the catalog), and
+    the stage plan asks Opus for 32000 tokens and Fable for 16000: by Anthropic's own non-streaming estimate (128000 output
+    tokens per hour) that is 900 s and 450 s. The real catalog's Opus and Fable entries stream; the real
+    OpenAICompatibleGateway sends `stream: true` and assembles the answer and its usage from the events. Only the HTTP
+    transport is a double."""
+
+    def endpoint(self, model):
+        from omni_prod.model_catalog import parse_model_catalog
+        raw = (Path(__file__).resolve().parent.parent / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
+        env = {m['api_key_env']: 'k' for m in json.loads(raw)}
+        entry = next(m for m in parse_model_catalog(raw, env) if m.option.model == model)
+        return entry.endpoint or entry.stage_endpoint
+
+    def test_every_staged_model_whose_floor_outlasts_its_timeout_without_streaming_streams(self):
+        from omni_prod.stage_routing import MEASUREMENT_PLAN
+        real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5'}
+        needs = set()
+        for stage in MEASUREMENT_PLAN.values():
+            for name in stage.all_models():
+                ep = self.endpoint(real[name])
+                if stage.max_tokens_floor * 3600 / 128000 > ep.timeout_seconds:
+                    needs.add(real[name])
+                    self.assertTrue(ep.stream, f'{real[name]}: {stage.max_tokens_floor} tokens in {ep.timeout_seconds} s')
+        self.assertEqual(needs, {'claude-opus-5-5', 'claude-fable-5-2'})
+
+    def test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer(self):
+        from omni_prod.model_gateway import OpenAICompatibleGateway
+        wire = _StreamWire(_stream(['{"ok": ', 'true}']))
+        gw = OpenAICompatibleGateway(self.endpoint('claude-opus-5-5'), urlopen=wire.urlopen)
+        text = gw.complete(system='s', user='u', max_tokens=32000)
+        self.assertEqual(text, '{"ok": true}')
+        self.assertIs(wire.bodies[0]['stream'], True)
+        self.assertEqual(wire.bodies[0]['max_tokens'], 32000)
+        self.assertEqual(wire.timeouts, [300.0])
+        self.assertEqual((gw.last_usage.input_tokens, gw.last_usage.output_tokens), (1200, 900))
+        self.assertEqual(gw.last_finish_reason, 'end_turn')
+        self.assertEqual(gw.last_response_model, 'claude-opus-5-5')
+
+    def test_a_streamed_answer_cut_at_max_tokens_is_continued(self):
+        from omni_prod.model_gateway import OpenAICompatibleGateway
+        wire = _StreamWire(_stream(['first half, '], stop='max_tokens'), _stream(['second half.']))
+        gw = OpenAICompatibleGateway(self.endpoint('claude-fable-5-2'), urlopen=wire.urlopen)
+        self.assertEqual(gw.complete(system='s', user='u', max_tokens=16000), 'first half, second half.')
+        self.assertEqual(len(wire.bodies), 2)
+        self.assertTrue(all(b['stream'] is True for b in wire.bodies))
+
+    def test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly(self):
+        from omni_prod.model_gateway import ModelGatewayError, ModelHTTPError, OpenAICompatibleGateway, _read_anthropic_stream
+        overloaded = {'type': 'error', 'error': {'type': 'overloaded_error', 'message': 'Overloaded'}}
+        gw = OpenAICompatibleGateway(self.endpoint('claude-opus-5-5'),
+                                     urlopen=_StreamWire(_stream(['par'], extra=(overloaded,))).urlopen)
+        with self.assertRaises(ModelHTTPError) as ctx:
+            gw.complete(system='s', user='u', max_tokens=100)
+        self.assertEqual(ctx.exception.status, 529)       # what the same overload answers without streaming (HTTP 529)
+        gw = OpenAICompatibleGateway(self.endpoint('claude-opus-5-5'),
+                                     urlopen=_StreamWire(_stream(['par'], stop_event=False)).urlopen)
+        with self.assertRaisesRegex(ModelGatewayError, 'before message_stop'):
+            gw.complete(system='s', user='u', max_tokens=100)
+        ticks = iter(range(0, 10_000, 7))
+        with self.assertRaisesRegex(ModelGatewayError, 'passed its 20 s bound'):
+            _read_anthropic_stream(io.BytesIO(_stream(['a'] * 50)), wall_seconds=20, clock=lambda: next(ticks))
+
+    def test_a_model_without_stream_sends_no_stream_field_and_a_bad_value_is_refused(self):
+        from omni_prod.model_catalog import ModelCatalogError, parse_model_catalog
+        from omni_prod.model_gateway import ModelEndpoint
+        self.assertFalse(self.endpoint('claude-sonnet-5-5').stream)
+        base = {'name': 'x-one', 'model': 'm', 'api_key_env': 'PROV_API_KEY', 'quality': 80,
+                'base_url': 'https://api.example.com/v1', 'input_per_million': '1', 'output_per_million': '1'}
+        parse_model_catalog(json.dumps([{**base, 'api': 'anthropic', 'stream': True}]), {'PROV_API_KEY': 'k'})   # valid
+        for bad in ({'stream': 'yes', 'api': 'anthropic'}, {'stream': True}):
+            with self.assertRaisesRegex(ModelCatalogError, 'stream must be true or false', msg=repr(bad)):
+                parse_model_catalog(json.dumps([{**base, **bad}]), {'PROV_API_KEY': 'k'})
+        with self.assertRaises(ValueError):
+            ModelEndpoint(name='n', base_url='https://x.invalid', model='m', stream=True)
