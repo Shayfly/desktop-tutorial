@@ -571,6 +571,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NC19",
+   "what": "restore() leaves the events of the searched branch in the counts and the log",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    resetEvents();          // what fired in the branch just searched belongs to no game: the next branch starts from no events\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_restore_clears_the_events_of_the_branch_the_solver_searched"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

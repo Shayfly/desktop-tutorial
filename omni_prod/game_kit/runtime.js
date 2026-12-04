@@ -6,8 +6,9 @@
  * window.__148aiKinds and gets the host below. Keyboard on the computer, on-screen buttons on a touch
  * screen, a fixed 60 Hz simulation, a seeded random source, and an end screen in the game's own language.
  *
- * window.__game is the probe's window into the REAL state (omni_prod/game_kit/probe.py): it reads, it never plays.
- * fastForward() steps the same simulation the frame loop steps, with whatever input the probe is holding.
+ * window.__game is the probe's window into the REAL state (omni_prod/game_kit/probe.py). fastForward() steps the same
+ * simulation the frame loop steps, with whatever input the probe is holding; save/restore/play/pick (at the end of this
+ * file) let the probe's solver search inputs on that simulation (warehouse 151).
  */
 /*@@148AI-LAYERS@@*/
 (function () {
@@ -679,4 +680,37 @@
     replayed: function () { return REPLAY && REPLAY.hash !== null ?
       { hash: REPLAY.hash, step: REPLAY.at, status: REPLAY.status, counts: REPLAY.counts, layers: REPLAY.layers } : null; }
   };
+
+  // ---- the solver's seam (warehouse 151): the probe proves a win by searching inputs on THIS simulation ----
+  // save() copies everything step() reads or writes: the state, the random seed, the held input and the jump buffer, so
+  // restore() returns the game exactly there and the same inputs play the same way again. play() holds the named inputs
+  // through press(), the function the keys and the buttons call, runs the same step() n times without sound, and lets go.
+  // pick() is a match move through match.pick(), the function a tap calls. The frame counter is the page's, not the game's.
+  // A kind whose state lives outside G (the rider's, in its own closure) carries it through KIND.save()/KIND.restore().
+  window.__game.save = function () {
+    return JSON.stringify({ G: G, seed: seed, input: input, jumpBuffer: jumpBuffer, k: KIND.save ? KIND.save() : null }); };
+  // begin() as a player's start makes it, silent: the solver starts from here, never from where the frame loop had got to
+  window.__game.begin = function () {
+    var sound = DEF.sound; DEF.sound = false;
+    try { begin(); } finally { DEF.sound = sound; }
+    return G.status; };
+  window.__game.restore = function (snap) {
+    var o = JSON.parse(snap), k;
+    for (k in o.G) if (k !== 'frames') G[k] = o.G[k];
+    seed = o.seed; jumpBuffer = o.jumpBuffer; for (k in input) input[k] = !!o.input[k];
+    if (KIND.restore) KIND.restore(o.k);
+    resetEvents();          // what fired in the branch just searched belongs to no game: the next branch starts from no events
+    if (G.status === 'playing') screen.hidden = true;
+    return G.status; };
+  window.__game.play = function (keys, n) {
+    var sound = DEF.sound, i, k; DEF.sound = false;
+    try { for (i = 0; i < keys.length; i++) press(keys[i], true);
+          for (i = 0; i < n && G.status === 'playing'; i++) step(STEP); }
+    finally { for (k in input) input[k] = false; DEF.sound = sound; }
+    return G.status; };
+  window.__game.pick = function (a, b) {
+    var sound = DEF.sound; DEF.sound = false;
+    try { if (DEF.kind !== 'match' || G.status !== 'playing') return G.status; G.world.sel = null; match.pick(a); match.pick(b); }
+    finally { DEF.sound = sound; }
+    return G.status; };
 })();
