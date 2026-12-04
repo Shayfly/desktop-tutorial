@@ -1,0 +1,61 @@
+{
+ "_about": "Hebrew display faces of omni_prod/typography/font_pairs.json whose static TTF is bundled, unmodified, so the logo wordmark can be set as outlines (paths) with no network and no font load. Only these families can set a logo; any other raises FontFileUnavailable. Licence: SIL OFL 1.1 (redistribution of the unmodified font with its licence file; outlines in an SVG are artwork, not font software).",
+ "families": {
+  "Bellefair": {
+   "file": "Bellefair-Regular.ttf",
+   "sha256": "5c0cd4d526e6dfcb189106af6b5e6ec99a54efb6d458dfd61626ce6dc0f03026",
+   "licence": "OFL-1.1",
+   "licence_file": "OFL-bellefair.txt",
+   "source": "https://github.com/google/fonts/tree/main/ofl/bellefair",
+   "read_on": "2026-11-30"
+  },
+  "Bona Nova": {
+   "file": "BonaNova-Regular.ttf",
+   "sha256": "d72f7715b6b66096e0cc2971e4954f8be33bdced1f143f9c5739a03cdb60bede",
+   "licence": "OFL-1.1",
+   "licence_file": "OFL-bonanova.txt",
+   "source": "https://github.com/google/fonts/tree/main/ofl/bonanova",
+   "read_on": "2026-11-30"
+  },
+  "David Libre": {
+   "file": "DavidLibre-Regular.ttf",
+   "sha256": "923f06e0f6dc84e1649d8cc5d5e12a8d663adf6aba83ba15baa5d559fb47b86e",
+   "licence": "OFL-1.1",
+   "licence_file": "OFL-davidlibre.txt",
+   "source": "https://github.com/google/fonts/tree/main/ofl/davidlibre",
+   "read_on": "2026-11-30"
+  },
+  "Karantina": {
+   "file": "Karantina-Bold.ttf",
+   "sha256": "fc099ee72a843fb5b4d574abd099e047eec4cf476a1a2c65fe520e1cdcc897be",
+   "licence": "OFL-1.1",
+   "licence_file": "OFL-karantina.txt",
+   "source": "https://github.com/google/fonts/tree/main/ofl/karantina",
+   "read_on": "2026-11-30"
+  },
+  "Secular One": {
+   "file": "SecularOne-Regular.ttf",
+   "sha256": "2f45092a521db5042887941edfef73178ed7c5ba7fdfc5b6f581d44aab7b0234",
+   "licence": "OFL-1.1",
+   "licence_file": "OFL-secularone.txt",
+   "source": "https://github.com/google/fonts/tree/main/ofl/secularone",
+   "read_on": "2026-11-30"
+  },
+  "Suez One": {
+   "file": "SuezOne-Regular.ttf",
+   "sha256": "3ef86844aad0cf9db7dcbda326f3d2f54cc4ccfe56db949e9e0c60a17031bd41",
+   "licence": "OFL-1.1",
+   "licence_file": "OFL-suezone.txt",
+   "source": "https://github.com/google/fonts/tree/main/ofl/suezone",
+   "read_on": "2026-11-30"
+  },
+  "Varela Round": {
+   "file": "VarelaRound-Regular.ttf",
+   "sha256": "e1e47eb66dbc2ddc106661338e712d9176c9e83c669a82fde155324823d03aa2",
+   "licence": "OFL-1.1",
+   "licence_file": "OFL-varelaround.txt",
+   "source": "https://github.com/google/fonts/tree/main/ofl/varelaround",
+   "read_on": "2026-11-30"
+  }
+ }
+}

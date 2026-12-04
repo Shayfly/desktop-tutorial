@@ -81,6 +81,33 @@ def _assert_transition(expected: str, target: str) -> None:
         raise InvalidAttemptTransition(f"invalid provider attempt transition {expected}->{target}")
 
 
+RETRY_SUFFIX = '-retry'
+
+
+def retry_requirement_problem(original: Mapping[str, Any] | None, requirement) -> str | None:
+    """Why `requirement` may not be added as the one retry of an existing requirement, or None when it may (the owner,
+    2026-11-30: one second try for an image that does not match, at most one extra paid image per image slot). A retry is
+    the same capability as its original, named `<original>-retry`, marked `constraints.retry_of`; the original must be a
+    requirement of the build that is not itself a retry, so a retry can never be retried."""
+    constraints = dict(requirement.constraints or {})
+    rid, base = str(requirement.id), str(constraints.get('retry_of') or '')
+    if not base or rid != base + RETRY_SUFFIX:
+        return f'a retry is named <original>{RETRY_SUFFIX} and says which requirement it retries (constraints.retry_of)'
+    if original is None:
+        return f'the requirement {base} is not in this build'
+    if dict(original.get('constraints') or {}).get('retry_of'):
+        return f'{base} is itself a retry: a slot is retried once'
+    if original['capability_key'] != requirement.key:
+        return f'a retry is the capability of its original ({original["capability_key"]}), not {requirement.key}'
+    if requirement.dependency_ids:
+        return 'a retry has no dependencies of its own'
+    return None
+
+
+def is_retry_row(constraints: Mapping[str, Any] | None) -> bool:
+    return bool((constraints or {}).get('retry_of'))
+
+
 class MemoryCapabilityRepository:
     """Reference implementation of durable capability semantics.
 
@@ -125,6 +152,30 @@ class MemoryCapabilityRepository:
                 "artifact_key": None,
                 "verification": {},
             }
+
+    def add_retry_requirement(self, *, build_id: str, requirement) -> bool:
+        """Add the one retry of a requirement of this plan (see retry_requirement_problem). The plan itself is not
+        touched: create_plan() of the same plan stays valid on a resumed build. Idempotent for the same retry (False);
+        a different retry for the same slot raises. Returns True when the row was added."""
+        original = self._requirements.get((build_id, str(requirement.constraints.get('retry_of') or '')))
+        problem = retry_requirement_problem(original, requirement)
+        if problem:
+            raise ValueError(problem)
+        key = (build_id, requirement.id)
+        existing = self._requirements.get(key)
+        if existing is not None:
+            if (existing['capability_key'], existing['purpose'], existing['required'], existing['quantity'],
+                    dict(existing['constraints'])) != (requirement.key, requirement.purpose, requirement.required,
+                                                       requirement.quantity, dict(requirement.constraints)):
+                raise ValueError(f'retry drift for {requirement.id}')
+            return False
+        self._requirements[key] = {
+            "build_id": build_id, "requirement_id": requirement.id, "capability_key": requirement.key,
+            "purpose": requirement.purpose, "required": requirement.required, "quantity": requirement.quantity,
+            "constraints": dict(requirement.constraints), "dependency_ids": (), "status": "PLANNED",
+            "selected_provider": None, "pricing_version": None, "artifact_key": None, "verification": {},
+        }
+        return True
 
     # V2 canonical name. Keep save_plan as an adapter for executor code.
     def save_plan(self, build_id: str, plan: CapabilityPlan) -> None:
@@ -386,6 +437,8 @@ class PostgresCapabilityRepository:
                     for row in cur.fetchall() or []:
                         constraints = json.loads(row[5]) if isinstance(row[5], str) else (row[5] or {})
                         dependencies = json.loads(row[6]) if isinstance(row[6], str) else (row[6] or [])
+                        if is_retry_row(constraints):      # the one retry of a slot is not part of the plan (add_retry_requirement)
+                            continue
                         stored[row[0]] = (row[1], row[2], bool(row[3]), int(row[4]), constraints, list(dependencies))
                     expected = {
                         r.id: (r.key, r.purpose, bool(r.required), int(r.quantity),
@@ -394,6 +447,50 @@ class PostgresCapabilityRepository:
                     }
                     if stored != expected:
                         raise ValueError(f"plan drift for build {build_id}")
+
+    def add_retry_requirement(self, *, build_id: str, requirement) -> bool:
+        """The memory twin's add_retry_requirement in one transaction: no schema change, the retry is an ordinary row of
+        build_capability_requirements that create_plan() leaves out of its drift check."""
+        original_id = str(requirement.constraints.get('retry_of') or '')
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT requirement_id, capability_key, constraints_json
+                           FROM build_capability_requirements WHERE build_id=%s AND requirement_id=%s FOR UPDATE""",
+                        (build_id, original_id))
+                    found = cur.fetchone()
+                    original = None
+                    if found:
+                        raw = found[2]
+                        original = {'capability_key': found[1],
+                                    'constraints': json.loads(raw) if isinstance(raw, str) else (raw or {})}
+                    problem = retry_requirement_problem(original, requirement)
+                    if problem:
+                        raise ValueError(problem)
+                    cur.execute(
+                        """
+                        INSERT INTO build_capability_requirements(
+                            build_id, requirement_id, capability_key, purpose,
+                            required, quantity, constraints_json, dependency_ids_json
+                        ) VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb)
+                        ON CONFLICT (build_id, requirement_id) DO NOTHING
+                        """,
+                        (build_id, requirement.id, requirement.key, requirement.purpose, requirement.required,
+                         requirement.quantity, json.dumps(dict(requirement.constraints)), json.dumps([])))
+                    added = cur.rowcount == 1
+                    if not added:
+                        cur.execute(
+                            """SELECT capability_key, purpose, required, quantity, constraints_json
+                               FROM build_capability_requirements WHERE build_id=%s AND requirement_id=%s""",
+                            (build_id, requirement.id))
+                        row = cur.fetchone()
+                        stored_constraints = json.loads(row[4]) if isinstance(row[4], str) else (row[4] or {})
+                        if (row[0], row[1], bool(row[2]), int(row[3]), stored_constraints) != (
+                                requirement.key, requirement.purpose, bool(requirement.required),
+                                int(requirement.quantity), dict(requirement.constraints)):
+                            raise ValueError(f'retry drift for {requirement.id}')
+                    return added
 
     def save_plan(self, build_id: str, plan: CapabilityPlan) -> None:
         self.create_plan(build_id=build_id, plan=plan)

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "8cb6ab1adff0f220c2e2cd763f87ba7cb5e1abb87fc6d4ecb0909392362bbae3",
+ "reason": "fifteen negative-controls shards instead of fourteen (#639): the matrix, NC_SHARD's denominator, the shard mutations, the every-shard assertion and law 5's count follow the new list; the rest of this file's deleted lines are the bundle's, as already declared.",
+ "pr": "639",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the bundle's new controls planned 556 s in the slowest of fourteen shards against the 550 s budget, so validate and test were red; fifteen shards plan 519 s and every control still runs once, without raising any timeout."
+}

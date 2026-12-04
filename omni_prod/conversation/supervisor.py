@@ -553,6 +553,12 @@ def _lines(items) -> str:
 _SENTENCE = re.compile(r'[^.!?\n]*(?:[.!?]+\)?|$)', re.S)
 
 
+# Production 2026-12-01 (the owner's platformer): the model wrote "אני צריך ממך רק דבר אחד: 1. <question>? זה משנה איך נבנה ...";
+# the question was taken out and its lead-in "...: 1." and its explanation "זה משנה ..." stayed, a dangling stub in the reply.
+_LEAD_IN = re.compile(r':\s*\d+[.)]?$')
+_POINTS_BACK = re.compile(r'(?:זה|זאת|כך|this|that|it)\s', re.I)
+
+
 def _no_question(text: str) -> str:
     """The text without any sentence that asks something: used when the question itself is shown as a card, so
     the turn asks it once (Michael 2026-11-13: the model's sentence and the card asked the same thing)."""
@@ -565,8 +571,10 @@ def _no_question(text: str) -> str:
             continue
         if '?' in x or '؟' in x:
             after_question = True                   # the question goes ...
-        elif after_question and x.startswith('('):
-            continue                                # ... with its "(I understood: X.)" -- a guess, not a fact
+            if out and _LEAD_IN.search(out[-1]):
+                out.pop()                           # ... and the lead-in whose list it was ("I need one thing: 1.")
+        elif after_question and (x.startswith('(') or _POINTS_BACK.match(x)):
+            continue                                # ... with its "(I understood: X.)" and "This decides how..." -- orphans
         elif x in delegate:
             continue                                # "you can also say 'you decide'": the card has that button
         else:

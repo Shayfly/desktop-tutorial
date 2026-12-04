@@ -110,6 +110,7 @@
 | rtl_verify | RTL | RTL_H_SCROLL |
 | rtl_verify | RTL | RTL_ICON_MIRROR |
 | rtl_verify | RTL | RTL_LABEL_SIDE |
+| rtl_verify | RTL | RTL_LATIN_TOKEN |
 | rtl_verify | RTL | RTL_LIST_SIDE |
 | rtl_verify | RTL | RTL_NAV_ORDER |
 | rtl_verify | RTL | RTL_NUMBER_REVERSED |

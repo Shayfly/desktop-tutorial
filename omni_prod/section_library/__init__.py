@@ -28,7 +28,10 @@ from pathlib import Path
 from urllib.parse import quote
 
 from .. import channels as CH
+from .. import photo_picker as PP
+from .. import logo_picker as LP
 from .. import typography as T
+from . import open_resources as OR
 
 HERE = Path(__file__).resolve().parent
 # shipped without its comments: a comment that names what the page avoids must not read as the thing itself
@@ -195,17 +198,25 @@ def direction_for(palette: str) -> dict:
     return DIRECTIONS['palettes'][palette]
 
 
+ICONS = json.loads((HERE / 'icons.json').read_text(encoding='utf-8'))['icons']
+# icon name -> Lucide name (icons.json); 'whatsapp' is a brand mark Lucide does not carry, drawn here as it always was
+_LUCIDE = {'phone': 'phone', 'mail': 'mail', 'arrow': 'arrow-left', 'menu': 'menu', 'pin': 'map-pin', 'clock': 'clock',
+           'map': 'map', 'check': 'check'}
+_WHATSAPP = ('<path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/><path d="M9 9.5c.5 2 2 3.5 4 4l1.2-1.2 2 1-.6 1.7c-3.4.4-7-3.2-6.6-6.6'
+             'l1.7-.6 1 2z"/>')
+
+
 def _icon(name: str) -> str:
-    """Line icons drawn here (no third-party icon set): phone, whatsapp, mail, arrow."""
-    paths = {
-        'phone': '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
-        'whatsapp': '<path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/><path d="M9 9.5c.5 2 2 3.5 4 4l1.2-1.2 2 1-.6 1.7c-3.4.4-7-3.2-6.6-6.6l1.7-.6 1 2z"/>',
-        'mail': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
-        'arrow': '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
-        'menu': '<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>',
-    }
-    return (f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
-            f'stroke-linejoin="round" aria-hidden="true" focusable="false">{paths[name]}</svg>')
+    """Line icons: Lucide (ISC, icons.json, inlined as SVG -- no icon font, no script) and the WhatsApp mark. Always
+    aria-hidden: an icon never carries the meaning, the visible label next to it does. An unknown name raises."""
+    if name == 'whatsapp':
+        body = _WHATSAPP
+    elif name in _LUCIDE:
+        body = ''.join('<' + tag + ''.join(f' {k}="{v}"' for k, v in attrs.items()) + '/>' for tag, attrs in ICONS[_LUCIDE[name]])
+    else:
+        raise KeyError(f'no icon {name!r}; one of {sorted(_LUCIDE) + ["whatsapp"]}')
+    return (f'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+            f'stroke-linejoin="round" aria-hidden="true" focusable="false">{body}</svg>')
 
 
 # The hero panel's drawing, one per direction (no stock photo, no clip-art of the trade). It sits in the panel's top part
@@ -223,6 +234,41 @@ ARTS = {
 }
 DEFAULT_ART = {'formal': 'lines', 'warm': 'arches', 'bold': 'diagonals', 'elegant': None}
 
+# Image placements (the owner, 2026-11-30): how the page's pictures sit. Content key `placement`; without it the page is
+# what it was before the key existed. The default of each business palette is in directions.json; the customer's own words
+# win (`placement_for`).
+#   full   the hero picture spans the full width behind the headline
+#   fixed  the same, and the picture stays put while the page scrolls over it
+#   split  picture and text alternate sides: the about picture opposite the hero panel; gallery rows alternate
+#   grid   small uniform thumbnails in a grid (a catalogue)
+_PLACEMENT_SPECS = {k: v for k, v in DIRECTIONS['placements'].items() if not k.startswith('_')}
+PLACEMENTS = tuple(_PLACEMENT_SPECS)
+MOTIONS = ('scroll', 'none')
+
+
+def placement_for(entry: dict, text: str | None = None) -> str:
+    """The placement of a page: the first one the customer's words name (the earliest mention wins; directions.json
+    `placements[*].words`), else the palette entry's own `placement` (the vertical's default). An entry with a placement
+    the library does not have raises -- never a silent default."""
+    t = (text or '').lower()
+    hits = sorted((t.index(w.lower()), name) for name, spec in _PLACEMENT_SPECS.items()
+                  for w in spec['words'] if w.lower() in t)
+    chosen = hits[0][1] if hits else entry.get('placement')
+    if chosen not in PLACEMENTS:
+        raise ValueError(f'placement {chosen!r} is not one of {PLACEMENTS}')
+    return chosen
+
+
+def _map_data(m: dict) -> dict:
+    """The map's facts: lat, lng (decimal degrees), zoom (default 16), label (optional). Anything else raises."""
+    extra = set(m) - {'lat', 'lng', 'zoom', 'label'}
+    lat, lng, zoom = m.get('lat'), m.get('lng'), m.get('zoom', 16)
+    ok = (isinstance(lat, (int, float)) and isinstance(lng, (int, float)) and not isinstance(lat, bool)
+          and not isinstance(lng, bool) and -90 <= lat <= 90 and -180 <= lng <= 180 and isinstance(zoom, int) and 1 <= zoom <= 19)
+    if extra or not ok:
+        raise ValueError(f'map needs lat (-90..90), lng (-180..180) and an optional zoom (1..19), got {m!r}')
+    return {'lat': float(lat), 'lng': float(lng), 'zoom': zoom}
+
 
 def _art(name: str | None) -> str:
     if name is None:
@@ -233,15 +279,18 @@ def _art(name: str | None) -> str:
             f'stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">{ARTS[name]}</svg>')
 
 
-def img(image: dict, *, eager: bool = False, cls: str = '') -> str:
+def img(image: dict, *, eager: bool = False, cls: str = '', decorative: bool = False,
+        priority: bool = True) -> str:
     """A customer image: src, alt (required, said, never empty for content), optional width/height. The first screen's
     image loads eagerly with high priority; every other image is lazy (perf gates)."""
-    if not image.get('alt'):
+    if not image.get('alt') and not decorative:
         raise ValueError(f"an image without alt text: {image.get('src')!r}")
+    alt = '' if decorative else image['alt']      # decorative: the business name is written next to it (header brand)
     size = ''.join(f' {k}="{int(image[k])}"' for k in ('width', 'height') if image.get(k))
-    load = ' loading="eager" fetchpriority="high"' if eager else ' loading="lazy"'
+    load = (' loading="eager"' + (' fetchpriority="high"' if priority else '')) if eager else ' loading="lazy"'
     klass = f' class="{ea(cls)}"' if cls else ''
-    return f'<img{klass} src="{ea(image["src"])}" alt="{ea(image["alt"])}"{size}{load} decoding="async">'
+    hidden = ' aria-hidden="true"' if decorative else ''      # alt="" is accepted by the a11y gate only when marked so
+    return f'<img{klass} src="{ea(image["src"])}" alt="{ea(alt)}"{hidden}{size}{load} decoding="async">'
 
 
 def tel(phone: str) -> str:
@@ -270,10 +319,31 @@ def _need(d: dict, keys: tuple, where: str) -> None:
         raise ValueError(f'{where}: missing {missing} (a section is given in full or left out; nothing is filled in)')
 
 
+CRUMBS_LABEL = 'מיקום באתר'
+_TITLE_TAG = re.compile(r'<h2 class="title" id="[^"]+">.*?</h2>', re.S)
+
+
+def _title(d: dict, key: str) -> str:
+    """A section's own title, exactly as its head writes it (read back from the head, so the tag is written once)."""
+    m = _TITLE_TAG.search(_head({k: v for k, v in d.items() if k != '_page'}, key))
+    if m is None:
+        raise ValueError(f'section {key!r} has a head without its title')
+    return m.group(0)
+
+
 def _head(d: dict, key: str) -> str:
     _need(d, ('title',), key)
     eyebrow = f'<p class="eyebrow">{e(d["eyebrow"])}</p>' if d.get('eyebrow') else ''
     lead = f'<p class="lead">{e(d["lead"])}</p>' if d.get('lead') else ''
+    pg = d.get('_page')
+    if pg:
+        # the section that opens a page of a multi-page site (site_plan.py): under a breadcrumb back to the home page,
+        # the page's name is its one h1 (in the eyebrow's place: the name of the page, as the menu says it) and the
+        # section's own title stays the h2 it is, so the headings below it keep their order (h1, h2, h3)
+        crumbs = (f'<nav class="crumbs" aria-label="{CRUMBS_LABEL}"><a href="{ea(pg["home"])}">{e(pg["home_label"])}</a>'
+                  f'<span aria-hidden="true">/</span><span aria-current="page">{e(pg["label"])}</span></nav>')
+        return (f'<div class="section-head section-head--page">{crumbs}<h1 class="page-name">{e(pg["label"])}</h1>'
+                + _title(d, key) + f'{lead}</div>')
     return f'<div class="section-head">{eyebrow}<h2 class="title" id="{key}-title">{e(d["title"])}</h2>{lead}</div>'
 
 
@@ -286,17 +356,47 @@ def _section(key: str, tone: str, inner: str, wrap: str = '') -> str:
 _LONG_NAV = 48          # characters of link text: more than this does not fit beside the brand on a laptop
 
 
-def header(c: dict, rendered: list[str]) -> str:
+CURRENT = ' class="is-current" aria-current="page"'
+
+
+def site_links(site: dict) -> str:
+    """The page links of a multi-page site, in the menu's order; the page being rendered is marked (aria-current and a
+    class the style reads). The same links in the header, the phone's sheet menu and the footer."""
+    return ''.join(f'<a href="{ea(p["file"])}"{CURRENT if p["id"] == site["current"] else ""}>{e(p["label"])}</a>'
+                   for p in site['pages'])
+
+
+def _to(c: dict, key: str) -> str:
+    """Where a section is: on this page (`#key`), or on its own page of a multi-page site."""
+    return (c.get('_site_href') or {}).get(key) or f'#{key}'
+
+
+def header(c: dict, rendered: list[str], site: dict | None = None) -> str:
     items = [(i, t) for i, t in c.get('nav', ()) if i in rendered]       # never a link to a section that was left out
     links = ''.join(f'<a href="#{ea(i)}">{e(t)}</a>' for i, t in items)
+    top = '#top'
+    if site is not None:
+        # a multi-page site: the menu is the site's pages, and the brand leads home from every other page
+        items = [(p['file'], p['label']) for p in site['pages']]
+        links = site_links(site)
+        top = '#top' if site.get('head') is None else site['pages'][0]['file']
     long = len(items) > 5 or sum(len(t) for _, t in items) > _LONG_NAV
     tagline = f'<span>{e(c["tagline"])}</span>' if c.get('tagline') else ''
+    if c.get('brand_kit'):      # the generated logo kit (logo_picker): the lockup image is the brand; the name stays in the text
+        tagline += f'<img class="brand-logo" src="{LP.marker("logo")}" alt="" aria-hidden="true" height="48" decoding="async">'
     nav = f'<nav class="nav" aria-label="ניווט ראשי">{links}</nav>' if items else ''
-    menu = (f'<details class="menu"><summary aria-label="ניווט באתר">{_icon("menu")}</summary>'
+    menu = (f'<details class="menu{" menu--sheet" if site is not None else ""}"><summary aria-label="ניווט באתר">{_icon("menu")}</summary>'
             f'<nav aria-label="ניווט ראשי בטלפון">{links}</nav></details>'
             if items else '')
+    logo = c.get('brand_image')      # the brand slot: an uploaded logo or a generated icon, before the name
+    if logo:
+        brand = (f'<a class="brand brand--logo" href="{top}">{img(logo, eager=True, cls="brand-logo", decorative=not logo.get('alt'),
+                                 priority=False)}'
+                 f'<span class="brand-text"><b>{e(c["name"])}</b>{tagline}</span></a>')
+    else:
+        brand = f'<a class="brand" href="{top}"><b>{e(c["name"])}</b>{tagline}</a>'
     return (f'<header class="site-header{" site-header--long" if long else ""}"><div class="wrap">'
-            f'<a class="brand" href="#top"><b>{e(c["name"])}</b>{tagline}</a>{nav}'
+            f'{brand}{nav}'
             f'<div class="header-actions">{_call(c, cls="btn btn-primary header-call")}{menu}</div></div></header>')
 
 
@@ -308,7 +408,7 @@ def has_panel(c: dict) -> bool:
 def hero(c: dict, tone: str, direction: str, merge_stats: bool = False) -> str:
     h = c['hero']
     _need(h, ('title', 'lead', 'cta'), 'hero')
-    primary_href = '#contact' if c.get('contact') else tel(c['phone'])
+    primary_href = _to(c, 'contact') if c.get('contact') else tel(c['phone'])
     second = _whatsapp(c) or (_call(c, cls='btn btn-secondary') if c.get('contact') else '')
     eyebrow = f'<p class="eyebrow">{e(h["eyebrow"])}</p>' if h.get('eyebrow') else ''
     note = f'<p class="hero-note">{e(h["note"])}</p>' if h.get('note') else ''
@@ -320,18 +420,34 @@ def hero(c: dict, tone: str, direction: str, merge_stats: bool = False) -> str:
     facts = ''.join(f'<div><dt>{e(f[0])}</dt><dd>' + (f'<a href="{ea(f[2])}">{e(f[1])}</a>' if len(f) > 2 else _val(f[1]))
                     + '</dd></div>' for f in h.get('panel_facts', ()))
     art = h.get('art', DEFAULT_ART[direction])
-    visual = img(h['image'], eager=True, cls='panel-photo') if h.get('image') else _art(None if art == 'none' else art)
+    visual = img(h['image'], eager=not c.get('brand_image'), cls='panel-photo') if h.get('image') else _art(None if art == 'none' else art)
     figure = (f'<p class="panel-figure">{e(h["panel_figure"])}</p><p class="panel-caption">{e(h.get("panel_caption", ""))}</p>'
               if h.get('panel_figure') else '')
     if merge_stats:
         # elegant (round 2): the panel figure and the numbers strip are one row in the first screen, not two bands
         row = ([(h['panel_figure'], h.get('panel_caption', ''))] if h.get('panel_figure') else []) + stats_shown(c)
         figure = '<dl class="panel-stats">' + ''.join(f'<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>' for v, k in row) + '</dl>'
+    if c.get('placement') in ('full', 'fixed') and h.get('image'):
+        return _hero_full(c, h, copy, facts, figure, fixed=c['placement'] == 'fixed')
     banner = ' hero--banner' if _layout(c, 'hero') == 'banner' else ''
     return (f'<section class="hero{banner}" id="top" aria-labelledby="hero-title"><div class="wrap">{copy}'
             f'<div class="panel{" panel--photo" if h.get("image") else ""}" role="group" '
             f'aria-label="{ea(h.get("panel_label") or c["name"])}">{"" if h.get("image") else visual}{figure}'
             f'{f"<dl>{facts}</dl>" if facts else ""}{visual if h.get("image") else ""}</div></div></section>')
+
+
+def _hero_full(c: dict, h: dict, copy: str, facts: str, figure: str, *, fixed: bool) -> str:
+    """The hero with its picture across the full width behind the headline (placement full), and kept in place while the
+    page scrolls over it (placement fixed: the picture is fixed inside a clipped box, which works on phones too). The
+    colour over the picture is the primary at 92%, the text its contrast colour: the contract's own pair."""
+    parallax = ' data-parallax' if c.get('motion') == 'scroll' and not fixed else ''
+    pic = img(h['image'], eager=True, cls='hero-img').replace('<img ', f'<img{parallax} ', 1)
+    bg = f'<div class="hero-bg{" hero-bg--fixed" if fixed else ""}">{pic}</div>'
+    panel = (f'<div class="panel panel--facts" role="group" aria-label="{ea(h.get("panel_label") or c["name"])}">{figure}'
+             f'{f"<dl>{facts}</dl>" if facts else ""}</div>') if (figure or facts) else ''
+    solo = '' if panel else ' hero--solo'
+    return (f'<section class="hero hero--full{" hero--fixed" if fixed else ""}{solo}" id="top" aria-labelledby="hero-title">'
+            f'{bg}<div class="wrap">{copy}{panel}</div></section>')
 
 
 def stats_shown(c: dict) -> list:
@@ -445,7 +561,8 @@ def gallery(c: dict, tone: str) -> str:
     g = c['gallery']
     figs = ''.join(f'<figure>{img(i)}' + (f'<figcaption>{e(i["caption"])}</figcaption>' if i.get('caption') else '')
                    + '</figure>' for i in g['images'])
-    return _section('gallery', tone, f'{_head(g, "gallery")}<div class="gallery">{figs}</div>')
+    kind = {'grid': ' gallery--thumbs', 'split': ' gallery--rows'}.get(c.get('placement'), '')
+    return _section('gallery', tone, f'{_head(g, "gallery")}<div class="gallery{kind}">{figs}</div>')
 
 
 def process(c: dict, tone: str) -> str:
@@ -473,6 +590,32 @@ def cta(c: dict, tone: str) -> str:
 
 
 FORM_NOTE = 'השליחה פותחת את וואטסאפ עם ההודעה מוכנה. היא נשלחת רק כשתלחצו שם על שליחה, ולא נשמרת באתר.'
+
+
+# a Lucide icon before the label of a contact row; the visible label stays (the icon is aria-hidden and carries nothing)
+_ROW_ICON = {'טלפון': 'phone', 'וואטסאפ': 'whatsapp', 'דוא״ל': 'mail', 'כתובת': 'pin', 'שעות פעילות': 'clock'}
+
+
+def _label(text: str) -> str:
+    icon = _ROW_ICON.get(re.sub(r'<[^>]+>', '', text).split(' · ')[0])
+    return f'{_icon(icon)}<span>{text}</span>' if icon else text
+
+
+MAP_ATTRIBUTION = 'המפה: © תורמי OpenStreetMap, ברישיון ODbL'
+
+
+def _map(c: dict) -> str:
+    """A location map (Leaflet + OpenStreetMap), from a lat/lng the customer's page was given -- never looked up here.
+    Nothing loads until the visitor presses the button (no tile request on page load, the OSM policy's low volume);
+    without JavaScript the link opens openstreetmap.org. The attribution is visible before and after the map opens."""
+    m = _map_data(c['map'])
+    lat, lng, zoom = m['lat'], m['lng'], m['zoom']
+    osm = f'https://www.openstreetmap.org/?mlat={lat}&amp;mlon={lng}#map={zoom}/{lat}/{lng}'
+    return (f'<div class="map" data-lat="{lat}" data-lng="{lng}" data-zoom="{zoom}" data-assets="{OR.HREF}">'
+            f'<button class="btn btn-secondary map-load" type="button" hidden>{_icon("pin")}<span>הצגת המפה</span></button>'
+            f'<div class="map-canvas" role="region" aria-label="מפה: {ea(c["name"])}" hidden></div>'
+            f'<p class="map-note"><a href="{osm}">פתיחה ב-OpenStreetMap</a> · {MAP_ATTRIBUTION} '
+            f'(<a href="https://www.openstreetmap.org/copyright">זכויות יוצרים</a>)</p></div>')
 
 
 def _phone_label(p: dict) -> str:
@@ -519,7 +662,7 @@ def contact(c: dict, tone: str) -> str:
         rows.append(('שעות פעילות', _val(c['hours'])))
     if ui is not None and ui['items']:
         rows.append(('ערוצים ורשתות', CH.render(ui['items'], lang=ui['lang'], layout='list')))
-    info = ''.join(f'<div{(" class=" + chr(34) + r[2] + chr(34)) if len(r) > 2 else ""}><dt>{r[0]}</dt><dd>{r[1]}</dd></div>'
+    info = ''.join(f'<div{(" class=" + chr(34) + r[2] + chr(34)) if len(r) > 2 else ""}><dt>{_label(r[0])}</dt><dd>{r[1]}</dd></div>'
                    for r in rows)
     form = ''
     if c.get('whatsapp'):                       # the form hands the message to WhatsApp; no number -> no form
@@ -536,7 +679,8 @@ def contact(c: dict, tone: str) -> str:
                 f'</textarea></div>'
                 f'<button class="btn btn-primary" type="submit">{_icon("whatsapp")}<span>{e(k.get("submit") or "המשך בוואטסאפ")}</span></button>'
                 f'<p class="form-note">{e(k.get("note") or FORM_NOTE)}</p></form>')
-    return _section('contact', tone, f'<div>{_head(k, "contact")}<dl class="contact-list">{info}</dl></div>{form}', 'contact')
+    where = _map(c) if c.get('map') else ''
+    return _section('contact', tone, f'<div>{_head(k, "contact")}<dl class="contact-list">{info}</dl>{where}</div>{form}', 'contact')
 
 
 LEGAL_LINK_TEXT = 'מידע משפטי ופרטיות'
@@ -548,8 +692,10 @@ def _legal_link(c: dict) -> str:
     return f' · <a href="{ea(c["legal_href"])}">{LEGAL_LINK_TEXT}</a>' if c.get('legal_href') else ''
 
 
-def footer(c: dict, rendered: list[str]) -> str:
+def footer(c: dict, rendered: list[str], site: dict | None = None) -> str:
     links = ''.join(f'<a href="#{ea(i)}">{e(t)}</a>' for i, t in c.get('nav', ()) if i in rendered)
+    if site is not None:
+        links = site_links(site)
     nav = f'<nav aria-label="ניווט בתחתית העמוד">{links}</nav>' if links else ''
     reach = [f'<a href="{tel(c["phone"])}">{e(c["phone"])}</a>']
     if c.get('email'):
@@ -565,9 +711,10 @@ def footer(c: dict, rendered: list[str]) -> str:
     ui = c.get('channel_ui')                                  # warehouse 155: the icon row under the contact details
     icons = (f'<div class="channels-block">{CH.render(ui["items"], lang=ui["lang"], layout="row")}</div>'
              if ui is not None and ui['items'] else '')
+    credit = ''.join(f'<p class="photo-credit">{PP.credit_html(p)}</p>' for p in c.get('photo_credits') or ())
     return (f'<footer class="site-footer"><div class="wrap"><div><b>{e(c["name"])}</b>{tagline}</div>{nav}'
             f'<div><b>יצירת קשר</b>{"".join(f"<p>{r}</p>" for r in reach)}{icons}</div>'
-            f'<p class="legal">© {year}{e(c["name"])}{_legal_link(c)}</p></div></footer>')
+            f'{credit}<p class="legal">© {year}{e(c["name"])}{_legal_link(c)}</p></div></footer>')
 
 
 # ---- in-page windows (omni_prod/window_catalog.py) the library renders itself, deterministically ---------------------
@@ -737,8 +884,27 @@ def _schema(c: dict) -> str:
     return f'<script type="application/ld+json">{raw}</script>'
 
 
+MORE_ARROW = 'arrow'
+SITE_KEYS = {'kind', 'current', 'pages', 'head', 'href', 'more'}
+
+
+def _check_site(site: dict, order) -> None:
+    """A multi-page site's context for one page (site_plan.site_pages builds it). Anything else raises."""
+    if not isinstance(site, dict) or set(site) != SITE_KEYS:
+        raise ValueError(f'site must name exactly {sorted(SITE_KEYS)}')
+    ids = [p.get('id') for p in site['pages']]
+    if site['current'] not in ids or len(set(ids)) != len(ids) or any(not p.get('file') or not p.get('label') for p in site['pages']):
+        raise ValueError(f'site pages {ids!r}: every page needs an id, a file and a label, and the current page is one of them')
+    if order is None:
+        raise ValueError('a page of a multi-page site is rendered with its own section order')
+    if site['head'] is not None and (not order or order[0] != site['head'] or 'hero' in order):
+        raise ValueError(f"an inner page opens with its own section {site['head']!r} and has no hero; its order is {order!r}")
+    if site['head'] is None and site['current'] != ids[0]:
+        raise ValueError('only the first page of a site (the home page) opens with the hero')
+
+
 def page(content: dict, contract: dict, order: list[str] | None = None, windows=(),
-         draft: dict | None = None, page_type: str | None = None) -> tuple[str, list[str]]:
+         draft: dict | None = None, page_type: str | None = None, site: dict | None = None) -> tuple[str, list[str]]:
     """(html, skipped section keys). `contract` is a G-APPLE contract (contract.build). `order` is the customer's own
     outline as section keys (the hero always opens the page); without it, ORDER. `windows` are the approved window ids
     (window_catalog), each one of RENDERED_WINDOWS. A missing required fact, an unknown section key, an unknown art
@@ -748,6 +914,13 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     order (the customer's own `order`, when given, still wins), raises when the content lacks a section the type cannot do
     without, says in `skipped` a section it has content for that the skeleton leaves out, and carries data-page-type.
     Without it the page is byte-identical to what it was before the keyword existed (tests/test_page_types.py).
+
+    `site` (the owner, 2026-12-01; site_plan.site_pages): this page is one of a multi-page site. The header, the phone's
+    sheet menu and the footer then link the site's pages (the current one marked), `order` is this page's own sections,
+    an inner page (site['head'] names its opening section) has no hero and its opening section carries the page's h1,
+    a section in site['more'] ends with a link to its full page, and links to a section on another page go there
+    (site['href']). Without `site` the page is byte-identical to what it was before the keyword existed
+    (tests/test_site_plan.py).
 
     `draft` (the direction sketch, S6.3): {'ribbon': the draft ribbon's text}. The page then carries the ribbon and a
     noindex meta, and a section whose content is {'outline': True, 'title': ...} is rendered as an outline block. Without
@@ -766,49 +939,99 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             order = list(skeleton['sections'])
     outlined = {k for k, v in c.items() if draft is not None and is_outline(v)}
     window_html = windows_markup(windows)
+    inner = None                       # the opening section of an inner page of a multi-page site
+    if site is not None:
+        if draft is not None or page_type is not None:
+            raise ValueError('a page of a multi-page site is neither a draft nor a page type')
+        _check_site(site, order)
+        inner = site['head']
+        c = dict(c, _site_href=dict(site['href']))
     sequence = ORDER
     if order is not None:
         known = dict(ORDER)
         unknown = [k for k in order if k not in known]
         if unknown or len(set(order)) != len(order):
             raise ValueError(f'outline {order!r}: unknown or repeated sections {unknown}')
-        keys = ['hero'] + [k for k in order if k != 'hero']
+        keys = ([] if inner else ['hero']) + [k for k in order if k != 'hero']
         sequence = tuple((k, known[k]) for k in keys) + tuple((k, f) for k, f in ORDER if k not in keys)
     direction = c['direction']
     if direction not in DIRECTIONS['directions']:
         raise ValueError(f'unknown art direction {direction!r}')
-    merge = direction == 'elegant' and has_panel(c) and bool(stats_shown(c)) and (order is None or 'stats' in order)
+    merge = (direction == 'elegant' and not inner and has_panel(c) and bool(stats_shown(c))
+             and (order is None or 'stats' in order))
     rendered, skipped = [], []
     for key, fn in sequence:
         if key == 'stats' and merge:
             skipped.append('stats:merged into the hero panel (elegant)')
+        elif inner and key == 'hero':
+            continue                    # an inner page of a site has no hero: its opening section carries the h1
         elif (order is None or key in order or key == 'hero') and c.get(key) and (key != 'stats' or stats_shown(c)):
             rendered.append(key)
         elif skeleton is not None and key not in order and c.get(key):
             skipped.append(f'{key}:not in the {page_type} skeleton')
         else:
             skipped.append(key)
+    placement, motion = c.get('placement'), c.get('motion', 'none')
+    if placement is not None and placement not in PLACEMENTS:
+        raise ValueError(f'unknown placement {placement!r}; one of {PLACEMENTS}')
+    if motion not in MOTIONS:
+        raise ValueError(f'unknown motion {motion!r}; one of {MOTIONS}')
+    if c.get('map'):
+        _map_data(c['map'])
+        if 'contact' not in rendered:
+            skipped.append('map:the page has no contact section to hold it')
+    if placement in ('full', 'fixed') and not c['hero'].get('image') and not inner:
+        skipped.append(f'placement:{placement} needs a hero picture; the page keeps its standard hero')
+    if placement == 'grid' and 'gallery' not in rendered:
+        skipped.append('placement:grid has no gallery on this page')
+    if placement == 'split' and not (c.get('about', {}).get('image') or 'gallery' in rendered):
+        skipped.append('placement:split has no about picture and no gallery to alternate')
     c = dict(c, _merged=('stats',) if merge else (), _layout=layout_for(c))
     kept, dropped = about_facts(c, rendered) if c.get('about') and 'about' not in outlined else ([], [])
+    if inner:                           # no hero panel on this page: nothing was said before the about facts
+        kept, dropped = list((c.get('about') or {}).get('facts') or ()), []
     skipped += [f'about.facts:{k} (already shown)' for k in dropped]
     # a number the panel already shows is said once; the strip's copy is left out and reported
-    skipped += [f'stats:{v} (shown in the hero panel)' for v, _ in c.get('stats') or () if v == c['hero'].get('panel_figure')]
+    if not inner:
+        skipped += [f'stats:{v} (shown in the hero panel)' for v, _ in c.get('stats') or () if v == c['hero'].get('panel_figure')]
     tone = tones(rendered, direction)
+    if inner:                           # the page's opening section sits on the plain page, under the header
+        tone = {inner: 'section--page', **tones(rendered[1:], direction)}
     fns = dict(sequence)
     special = {'hero': lambda: hero(c, '', direction, merge), 'about': lambda: about(c, tone.get('about', ''), kept),
                **{k: (lambda k=k: outline_block(k, tone.get(k, ''), c[k])) for k in outlined if k in rendered}}
-    body = ''.join(special[k]() if k in special else fns[k](c, tone.get(k, '')) for k in rendered)
-    if not c['hero'].get('image'):
-        # no hero photo: the page's first image is still the first one the browser meets -- it is not deferred
+
+    def one(k: str) -> str:
+        block = special[k]() if k in special else fns[k](c, tone.get(k, ''))
+        more = (site['more'] if site is not None else {}).get(k)
+        if more:                        # a teaser on the home page: one link to the section's full page
+            end = '</div></section>'
+            if not block.endswith(end):
+                raise ValueError(f'section {k!r} cannot carry a link to its full page')
+            block = (block[:-len(end)] + f'<p class="more"><a class="btn btn-secondary" href="{ea(more["href"])}">'
+                     f'<span>{e(more["label"])}</span>{_icon(MORE_ARROW)}</a></p>' + end)
+        return block
+    body = ''.join(one(k) for k in rendered)
+    if (inner or not c['hero'].get('image')) and not c.get('brand_image'):
+        # no hero photo and no brand image: the page's first image is the first one the browser meets -- not deferred.
+        # With a brand image in the header THAT is the first image (eager); G4 allows one, every later one is lazy.
         body = body.replace(' loading="lazy"', ' loading="eager"', 1)
+    if motion == 'scroll':
+        body = body.replace('<section class="section', '<section data-reveal class="section')   # the sections after the hero fade in
     script, locked = page_fonts(contract)
     if locked is not None:
         single = locked['display']['weights'] == [400]
     else:
         single = any(n in contract['tokens'].get('--font-display', '') for n in DIRECTIONS['single_weight_display'])
     ribbon = f'<div class="draft-ribbon" role="note">{e(draft["ribbon"])}</div>' if draft is not None else ''
-    markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header(c, rendered)}'
-              f'<main id="main">{body}</main>{footer(c, rendered)}{mobile_bar(c)}{SCRIPT}')
+    # an inner page has no hero (#top): the phone action bar steps aside while the page's opening section is on screen
+    script_tag = SCRIPT.replace('document.getElementById("top")', 'document.querySelector("main>section")') if inner else SCRIPT
+    if inner and script_tag == SCRIPT:
+        raise ValueError('the page script no longer names the hero: an inner page cannot point it at its opening section')
+    markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header(c, rendered, site)}'
+              f'<main id="main">{body}</main>{footer(c, rendered, site)}{mobile_bar(c)}{script_tag}'
+              f'{OR.script_tags(OR.MOTION) if motion == "scroll" else ""}'
+              f'{OR.script_tags(OR.MAP) if c.get("map") and "contact" in rendered else ""}')
     T.check_headings(markup, script)            # a heading longer than its script's limit raises (warehouse 129)
     classes = {k for m in re.findall(r'class="([^"]*)"', markup) for k in m.split()}
     channel_css = CH.CSS if 'class="chans ' in markup else ''      # warehouse 155: only a page that draws channels
@@ -818,10 +1041,14 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             f'<meta property="og:title" content="{ea(c["title"])}"><meta property="og:description" content="{ea(c["description"])}">'
             f'<meta property="og:type" content="website"><meta property="og:locale" content="{T.script(script)["og_locale"]}">'
             f'{"<meta name=robots content=noindex>" if draft is not None else ""}'
-            f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}{channel_css}</style>{_schema(c)}')
+            f'{LP.head_links() if c.get("brand_kit") else ""}'
+            f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}{channel_css}</style>'
+            f'{"" if inner else _schema(c)}')            # the business's structured data is said once, on the home page
     doc = (f'<!doctype html><html {T.html_attrs(script)}><head>{head}</head>'
            f'<body data-direction="{direction}" data-148-kit="section-library/{LIBRARY_VERSION}" '
            f'{f"data-page-type={page_type} " if page_type else ""}'
+           f'{f"""data-site="{ea(site["kind"])}" data-page="{ea(site["current"])}" """ if site is not None else ""}'
+           f'{f"data-placement={placement} " if placement else ""}'
            f'data-layout="{" ".join(f"{k}:{v}" for k, v in c["_layout"].items())}"'
            f'{" data-display-weight=regular" if single else ""}>{markup}</body></html>')
     from ..bidi_ranges import wrap_ranges        # "09:00–18:00" stays in its order on a right-to-left page

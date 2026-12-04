@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/content_corrections.json",
+ "deleted_sha256": "81bf98bf9e3be7e430984c268b86b17922b567f3ece58a4b8b8c2cc2ac8c2710",
+ "reason": "owner order 2026-11-29: no token limits. NC12 follows the moved line (max_tokens_sent); NC8 no longer expects test_a_call_that_stops_at_the_model_maximum_is_said_loudly to fail, because the router now asks every model for its maximum whatever the call site requests, so a call-site cap cannot change that test; the two tests that read the call site's request still fail on the mutation",
+ "pr": "609",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; owner order 2026-11-29: no token limits"
+}

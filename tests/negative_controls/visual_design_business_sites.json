@@ -1,0 +1,229 @@
+{
+ "pr": "library-for-all-visual-design",
+ "sha256": [
+  "tests/test_visual_design_business_sites.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the sticky header and its 3 to 6 anchors are dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "(1) Navigation: a sticky header (position: sticky; top: 0) with the business name and 3 to 6 anchor links ",
+     "new": "(1) Navigation: a header with the business name and links "
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_1_a_sticky_header_nav_of_3_to_6_anchors_and_a_hamburger_with_aria_expanded"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the hamburger loses its aria-expanded",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "carries aria-expanded (false/true, toggled by script), ",
+     "new": "carries "
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_1_a_sticky_header_nav_of_3_to_6_anchors_and_a_hamburger_with_aria_expanded"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the h1:h2 ratio is dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "differ by a ratio of at least 1.4 (e.g.",
+     "new": "differ (e.g."
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_2_a_type_scale_with_h1_over_h2_of_1_4_h1_32px_and_no_italic_wordmark"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the wordmark may be italic again",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "is never italic. ",
+     "new": "is styled as you like. "
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_2_a_type_scale_with_h1_over_h2_of_1_4_h1_32px_and_no_italic_wordmark"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "menu items may be a card each again",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "never one big card per item; cards are only",
+     "new": "one card per item is fine; cards are only"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_3_menu_and_price_items_are_compact_rows_never_a_card_each"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "two filled CTAs are allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "exactly one filled primary CTA per view",
+     "new": "filled CTAs as needed"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_4_one_filled_primary_cta_and_an_outline_secondary"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the secondary CTA is no longer an outline",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "CTA is an outline button (transparent, 1-2px border), never a second filled button. ",
+     "new": "CTA is a button. "
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_4_one_filled_primary_cta_and_an_outline_secondary"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a floating button may cover content",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "so it never covers text, prices, forms or the ",
+     "new": "so it sits there. Footer: the "
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_5_a_floating_button_never_covers_content"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "section rhythm is dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "'three consecutive sections with the same background colour",
+     "new": "'six consecutive sections with the same background colour"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_6_section_rhythm_never_three_equal_backgrounds_in_a_row"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the footer asks for no copyright line",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "and a copyright line with the year. ",
+     "new": "and nothing else. "
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_7_a_full_footer_with_nav_address_contact_and_copyright"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "Latin handles are no longer isolated",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "wrapped in <bdi dir=\"ltr\">...</bdi>, so punctuation",
+     "new": "wrapped in a span, so punctuation"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_8_latin_handles_and_emails_are_in_bdi_ltr"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the app header-bar guidance is deleted",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "a header bar with the product name and a one-line description; content ",
+     "new": "a header; content "
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_the_app_guidance_is_kept"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the model is no longer asked which kind it builds",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "First decide what you build from the request: an APP or DASHBOARD (forms, tables, data screens) ",
+     "new": "Build what is asked: forms, tables, data screens "
+    }
+   ],
+   "targets": [
+    "tests/test_visual_design_business_sites.py"
+   ],
+   "expect_failed": [
+    "test_the_model_is_told_to_decide_which_kind_it_builds"
+   ]
+  }
+ ]
+}

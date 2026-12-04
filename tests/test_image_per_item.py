@@ -143,10 +143,15 @@ class EachNamedItemGetsItsOwnPicture(unittest.TestCase):
         for item in ITEMS:
             self.assertIn(f'It shows "{item}": put it next to that item.', rules)
 
-    def test_a_wrong_picture_of_one_item_stops_the_build(self):
+    def test_a_wrong_picture_of_one_item_is_left_out_and_does_not_stop_the_build(self):
+        # the owner, 2026-11-30 (bld_0e1609ea): only the MAIN picture stops a build; the item whose picture did not
+        # match is checked, left out of the page, and said so in the evidence (it stopped the build until then)
         run = build_images(Vision(wrong={'מצתים'}))
-        self.assertIsInstance(run.error, M.ImageDoesNotMatch)
-        self.assertIn('asked "מצתים"', str(run.error))
+        self.assertIsNone(run.error)
+        kept = [img.alt for img in run.core.generated_images]
+        self.assertEqual(sorted(kept), sorted((BUSINESS_LINE,) + tuple(i for i in ITEMS if i != 'מצתים')))
+        (left,) = [v for v in run.core.image_match if v.get('left_out')]
+        self.assertEqual((left['subject'], left['status'], left['required']), ('מצתים', 'DROPPED', True))
 
 
 class WhenNoItemsAreNamedOrAsked(unittest.TestCase):

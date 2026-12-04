@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/section_library.json",
+ "deleted_sha256": "32880a5fb91f6a1fa721b0364bc31c4282be50368c96a3186a12142f60e66f37",
+ "reason": "Bundle #628 CI fixes: the section_library controls NC3, NC5, NC13, NC23 and NC24 also expect the multi-page tests their mutations break; every earlier expected test stays",
+ "pr": "#628",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- each control now checks more tests, none fewer"
+}

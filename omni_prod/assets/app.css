@@ -978,3 +978,38 @@ main:focus{outline:none}
   .sidebar .sbFoot:not(:has(#sbSettings[open])){position:sticky;bottom:0;background:var(--nav-bg);padding-block-end:max(8px,env(safe-area-inset-bottom))}
 }
 .sidebar .sbHint{margin:0;padding-inline:12px;color:var(--nav-meta)}
+
+/* ---- photos and logo chosen in the chat (the owner, 2026-11-30) ---- */
+.pickCard{display:flex;flex-direction:column;gap:.7rem;white-space:normal;max-width:min(46rem,100%);width:100%}
+.pickCard h3{margin:0;font-size:1.05rem}
+.pickCard h4{margin:0 0 .35rem;font-size:.95rem}
+.pickSlot{border-block-start:1px solid var(--rule);padding-block-start:.7rem;display:flex;flex-direction:column;gap:.55rem}
+.pickSlot:first-of-type{border-block-start:0;padding-block-start:0}
+.pickSearch .row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.pickSearch input[type=text]{flex:1 1 12rem;width:auto;min-width:0}
+.pickActions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.pickCard button{min-height:44px}
+.pickCard button:disabled{opacity:.55;cursor:not-allowed}
+.pickCard fieldset{border:0;margin:0;padding:0;min-width:0}
+.pickCard legend{font-weight:650;font-size:.9rem;padding:0;margin-block-end:.4rem}
+.pickGrid{display:grid;gap:.5rem}
+.photoGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.logoGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pickOpt{position:relative;margin:0;border:2px solid var(--rule);border-radius:var(--radius-control);background:var(--surface);overflow:hidden;
+  display:flex;flex-direction:column}
+.pickOpt label{display:block;cursor:pointer;position:relative;margin:0}
+.pickOpt input[type=radio]{position:absolute;inset-block-start:.4rem;inset-inline-start:.4rem;width:1.4rem;height:1.4rem;margin:0;padding:0;
+  accent-color:var(--signal);z-index:1;cursor:pointer}
+.pickOpt img{display:block;width:100%;height:auto;background:var(--sunk)}
+.photoOpt img{aspect-ratio:4/3;object-fit:cover}
+.pickOpt:has(input:checked){border-color:var(--signal);box-shadow:0 0 0 2px var(--signal)}
+.pickOpt:has(input:focus-visible){outline:3px solid var(--signal);outline-offset:2px}
+.pickOpt figcaption,.pickLabel{display:block;padding:.3rem .45rem;font-size:.78rem;line-height:1.35;color:var(--slate);overflow-wrap:anywhere}
+.pickLabel{color:var(--ink);font-weight:650;font-size:.88rem}
+.photoCredit a{color:var(--slate)}
+.pickDone{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+.photoDone{width:96px;height:72px;object-fit:cover;border-radius:var(--radius-control);border:1px solid var(--rule)}
+.logoChosen{width:min(18rem,100%);height:auto;border:1px solid var(--rule);border-radius:var(--radius-control);background:#fff}
+@media(max-width:559px){.logoGrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:359px){.photoGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:no-preference){.pickOpt{transition:box-shadow .12s,border-color .12s}}

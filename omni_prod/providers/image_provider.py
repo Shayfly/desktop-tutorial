@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 import hashlib
 import json
+import logging
 import os
 import struct
 import time
@@ -55,10 +56,20 @@ from ..provider_router import parse_retry_after_seconds
 from ..provider_usage import _cost
 from ..safe_fetch import SafeFetcher, UnsafeURL
 
+_LOG = logging.getLogger(__name__)
 CAPABILITY_KEY = "media.image.generate"
 OPTIONAL_MEDIA_KEYS = ("media.audio.tts", "media.audio.sfx", "media.audio.music", "media.3d.mesh.generate")
 _FORMATS = {"png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg", "webp": "image/webp"}
+# A 429 on submit is transient (production 2026-12-02: "replicate rate limited submit" stopped an owner build with
+# $9.92 of credit). The submit waits Retry-After (else 2, 4, 8 s) and asks again: at most this many tries, and never more
+# than this many seconds of waiting in all; a limit that outlasts them raises ProviderRateLimited as before.
+RATE_LIMIT_ATTEMPTS = 4
+RATE_LIMIT_BUDGET_SECONDS = 60.0
+RATE_LIMIT_BACKOFF_SECONDS = 2.0
+# Replicate models whose input has no num_outputs (one image per prediction).
+_SINGLE_OUTPUT_MODELS = ("black-forest-labs/flux-1.1-pro",)
 _EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+EXTRA_INPUTS = ("megapixels", "go_fast", "size", "style")
 
 
 class ProviderRateLimited(RuntimeError):
@@ -104,7 +115,7 @@ class ImageProviderConfig:
     estimated_usd_per_image: Decimal | None = None
     maximum_usd_per_image: Decimal | None = None
     price_source: str = ""
-    # Michael 2026-11-13: "output" when the model is billed per output image (FLUX schnell), anything else when not.
+    # Michael 2026-11-13: "output" when the model is billed per output image (FLUX), anything else when not.
     # Only an "output" model gets a computed_from_usage cost (measured outputs x the versioned price) -- never actual.
     billing_unit: str = ""
     max_bytes: int = 20 * 1024 * 1024
@@ -332,7 +343,14 @@ class PredictionImageProvider:
     def __init__(self, *, config: ImageProviderConfig, resolve_reference: Callable[[str], str], journal,
                  urlopen=None, sleep: Callable[[float], None] | None = None, poll_interval_seconds: float = 2.0,
                  spend_env: Mapping[str, str] | None = None,
-                 max_rate_limit_wait_seconds: float = 30.0, fetcher: SafeFetcher | None = None) -> None:
+                 max_rate_limit_wait_seconds: float = 30.0, fetcher: SafeFetcher | None = None,
+                 rate_limit_attempts: int = RATE_LIMIT_ATTEMPTS,
+                 rate_limit_budget_seconds: float = RATE_LIMIT_BUDGET_SECONDS,
+                 rate_limit_backoff_seconds: float = RATE_LIMIT_BACKOFF_SECONDS) -> None:
+        if int(rate_limit_attempts) < 1:
+            raise ValueError(f"rate_limit_attempts must be at least 1, not {rate_limit_attempts!r}")
+        if float(rate_limit_budget_seconds) < 0 or float(rate_limit_backoff_seconds) <= 0:
+            raise ValueError("rate_limit_budget_seconds must be >= 0 and rate_limit_backoff_seconds > 0")
         status, reason = config.status()
         if status != "PARTIAL":
             raise ValueError(f"image provider is {status}: {reason}")
@@ -353,6 +371,9 @@ class PredictionImageProvider:
         self.sleep = sleep or time.sleep
         self.poll_interval_seconds = poll_interval_seconds
         self.max_rate_limit_wait_seconds = max_rate_limit_wait_seconds
+        self.rate_limit_attempts = int(rate_limit_attempts)
+        self.rate_limit_budget_seconds = float(rate_limit_budget_seconds)
+        self.rate_limit_backoff_seconds = float(rate_limit_backoff_seconds)
         # Fail-closed journal + provider-side retrieval by task id.
         self.durable_idempotency = True
         self.durable_result_retrieval = True
@@ -436,11 +457,26 @@ class PredictionImageProvider:
                 f"{self.name}: a previous submit for {idempotency_key} may have reached the provider and the "
                 "provider has no declared idempotency header; manual reconciliation required")
         body: dict[str, Any] = {"input": {"prompt": self._prompt(requirement),
-                                          "output_format": self.config.output_format,
-                                          "num_outputs": int(requirement.quantity)}}
+                                          "output_format": self.config.output_format}}
+        if self.config.model in _SINGLE_OUTPUT_MODELS:   # exact: a longer id (-ultra, -dev) is another model
+            # FLUX 1.1 [pro] makes one image per prediction and takes no num_outputs: a quantity above 1 would be
+            # paid for once and delivered once, so it is refused here, before any request.
+            if int(requirement.quantity) != 1:
+                self.journal.clear(idempotency_key)
+                raise ValueError(f"{self.config.model} makes one image per request; quantity {requirement.quantity}")
+        else:
+            body["input"]["num_outputs"] = int(requirement.quantity)
         ratio = str(requirement.constraints.get("aspect_ratio") or "")
         if ratio and self.config.base_url.rstrip("/") == "https://api.replicate.com/v1":
             body["input"]["aspect_ratio"] = ratio      # #324: the proportions its page purpose needs
+        # Owner 2026-11-30 (logo sketches): model inputs beyond the prompt -- a smaller render (megapixels) -- from a
+        # closed list. A key outside it raises: an input nobody reviewed never reaches a paid request.
+        extra = requirement.constraints.get("input_extra") or {}
+        unknown = sorted(set(extra) - set(EXTRA_INPUTS))
+        if unknown:
+            raise ValueError(f"input_extra keys {unknown} are not allowed; allowed: {sorted(EXTRA_INPUTS)}")
+        if self.config.base_url.rstrip("/") == "https://api.replicate.com/v1":
+            body["input"].update({k: extra[k] for k in extra})
         if self.config.version:
             body["version"] = self.config.version
         else:
@@ -449,18 +485,34 @@ class PredictionImageProvider:
             if not (self.config.base_url == "https://api.replicate.com/v1"
                     and self.config.submit_path.startswith("/models/")):
                 body["model"] = self.config.model
-        try:
-            prediction = self._json("POST", self.config.base_url + self.config.submit_path, body=body,
-                                    idempotency_key=idempotency_key)
-        except error.HTTPError as exc:
-            if exc.code == 429:
-                self.journal.clear(idempotency_key)  # rejected before creation: safe to retry later
-                raise ProviderRateLimited(f"{self.name} rate limited submit",
-                                          retry_after_seconds=parse_retry_after_seconds(exc.headers.get("Retry-After"))) from None
-            if 400 <= exc.code < 500:
-                self.journal.clear(idempotency_key)  # definite rejection: nothing was created
-                raise RuntimeError(f"{self.name} rejected submit: HTTP {exc.code}") from None
-            raise RuntimeError(f"{self.name} submit outcome unknown: HTTP {exc.code}") from None  # keep INTENT
+        attempt, waited = 0, 0.0
+        while True:
+            attempt += 1
+            try:
+                prediction = self._json("POST", self.config.base_url + self.config.submit_path, body=body,
+                                        idempotency_key=idempotency_key)
+                break
+            except error.HTTPError as exc:
+                if exc.code == 429:
+                    # a 429 proves nothing was created, so the same request (same idempotency key) is safe to repeat
+                    retry_after = parse_retry_after_seconds(exc.headers.get("Retry-After"))
+                    wait = (max(float(retry_after), 1.0) if retry_after is not None
+                            else self.rate_limit_backoff_seconds * 2 ** (attempt - 1))
+                    if attempt >= self.rate_limit_attempts or waited + wait > self.rate_limit_budget_seconds:
+                        _LOG.error("IMAGE_PROVIDER_RATE_LIMITED_GIVING_UP provider=%s attempt=%s/%s waited=%.1fs "
+                                   "retry_after=%s", self.name, attempt, self.rate_limit_attempts, waited, retry_after)
+                        self.journal.clear(idempotency_key)  # rejected before creation: safe to retry later
+                        raise ProviderRateLimited(f"{self.name} rate limited submit",
+                                                  retry_after_seconds=retry_after) from None
+                    _LOG.warning("IMAGE_PROVIDER_RATE_LIMITED provider=%s attempt=%s/%s retry_after=%s waiting=%.1fs",
+                                 self.name, attempt, self.rate_limit_attempts, retry_after, wait)
+                    self.sleep(wait)
+                    waited += wait
+                    continue
+                if 400 <= exc.code < 500:
+                    self.journal.clear(idempotency_key)  # definite rejection: nothing was created
+                    raise RuntimeError(f"{self.name} rejected submit: HTTP {exc.code}") from None
+                raise RuntimeError(f"{self.name} submit outcome unknown: HTTP {exc.code}") from None  # keep INTENT
         task_id = str(prediction.get("id") or "").strip()
         if not task_id:
             raise RuntimeError(f"{self.name} submit returned no task id")

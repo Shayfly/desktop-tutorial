@@ -35,7 +35,7 @@ MD_OUT = ROOT / 'docs' / 'PROVIDER_MATRIX.md'
 SCHEMA = 'provider-matrix/1'
 # The matrix is a dated statement: lifecycle/price "now" is this day, so a
 # regenerated file is reproducible and changes only when the date is bumped.
-AS_OF = date(2026, 11, 18)
+AS_OF = date(2026, 11, 30)
 
 CREDENTIAL_EVIDENCE = {DEPLOY_NOTICE.ref, VERCEL_ENV_NAMES.ref}
 CONNECTION_EVIDENCE = {PROBE.ref, REPLICATE_ACCOUNT.ref}
@@ -198,6 +198,11 @@ def validate(matrix: dict | None = None, catalog: list[dict] | None = None) -> l
                             f'{row.input_per_million}/{row.output_per_million} (effective {row.effective_from})')
         if lifecycle.state(c['model'], AS_OF) == lifecycle.RETIRED:
             problems.append(f'{c["name"]}: RETIRED model in the catalog')
+    from . import media_providers
+    inv_adapters = {e.adapter_implementation_path for e in INVENTORY if e.adapter_implementation_path}
+    for name in media_providers.PRODUCTION_PROVIDERS:
+        if not any(name in a for a in inv_adapters):
+            problems.append(f'media provider {name} is registered for production without an inventory entry')
     names = {c['name'] for c in catalog}
     for key in inv_catalog:
         if key not in names:

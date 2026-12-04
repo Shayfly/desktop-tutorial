@@ -18,7 +18,12 @@ BROWSER_ONLY = ('test_every_variant_in_every_direction_passes_every_gate_and_nev
                 'test_the_largest_page_fits_every_width_and_stays_readable',
                 'test_the_production_visual_check_finds_nothing_it_enforces_on_a_phone_or_a_desktop',
                 'test_the_purged_page_is_pixel_identical_to_the_full_stylesheet',
-                'test_the_render_check_sees_every_element_settled_after_300ms')
+                'test_the_render_check_sees_every_element_settled_after_300ms',
+                # site-structure (2026-12-01): the multi-page site in Chromium (menu sheet, every page, whole-page capture)
+                'test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces',
+                'test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page',
+                'test_the_menu_leads_to_every_page_and_marks_the_page_it_is_on',
+                'test_the_whole_page_capture_returns_one_readable_sheet_per_page_of_the_site')
 
 
 class TheBrowserJob(unittest.TestCase):

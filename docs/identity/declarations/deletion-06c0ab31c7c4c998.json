@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_worker.py",
+ "deleted_sha256": "d0d4718b4e5fa70cfe955922b1ff852ad2530f496530ba4b3810f25694977de2",
+ "reason": "_snapshot and finalize_native: the same required_ready / blocking conditions, rewritten to exempt a requirement degraded by a provider rate limit (verification.degraded); every other failed required requirement still blocks.",
+ "pr": "replicate-rate-limit",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades the system: a transient provider 429 no longer ends an owner build as worker_exception; the image submit retries a bounded number of times and a still-limited image is left out and reported."
+}

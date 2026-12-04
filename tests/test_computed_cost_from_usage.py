@@ -11,14 +11,14 @@ REPLICATE = {'REPLICATE_API_TOKEN': 'x', 'OMNI_IMAGE_PROVIDER': 'replicate'}
 
 
 class ComputedFromUsage(unittest.TestCase):
-    def test_flux_schnell_is_billed_per_output_and_gets_a_computed_cost(self):
+    def test_flux_pro_is_billed_per_output_and_gets_a_computed_cost(self):
         c = ImageProviderConfig.from_env(REPLICATE)
         self.assertEqual(c.billing_unit, 'output')
         got = computed_from_usage(c, outputs=2, status='succeeded')
         self.assertEqual(got['cost_basis'], 'computed_from_usage')
-        self.assertEqual(Decimal(got['computed_cost_usd']), Decimal('0.006'))
-        self.assertEqual(got['unit_price_usd'], '0.003')
-        self.assertEqual(got['price_source'], 'https://replicate.com/pricing#2026-10-06')
+        self.assertEqual(Decimal(got['computed_cost_usd']), Decimal('0.08'))
+        self.assertEqual(got['unit_price_usd'], '0.04')
+        self.assertEqual(got['price_source'], 'https://replicate.com/pricing#2026-11-30')
         self.assertNotIn('actual_cost_usd', got)
 
     def test_only_per_output_models_only_succeeded_outputs(self):

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/routed_gateway.py",
+ "deleted_sha256": "662c3a453443826a325486edf80bf81090e7afcf2edf7e26cea3c0091ecdb6f2",
+ "reason": "complete_json takes cache_breaks and the attempt record is metered with the usage; the replaced lines are the old signature and metered_cost call",
+ "pr": "branch claude/agents-upgrade (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the repair loop's prompt can be cached (the largest cost line of the builds, 0 cached tokens in 14 days of production) and a cached prompt is metered at what the provider bills instead of its uncached part only"
+}

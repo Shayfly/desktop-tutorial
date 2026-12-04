@@ -183,7 +183,9 @@ class SkillGateExecutor:
         report = self._inner.execute(repository=repository, spec=spec)
         # the served page of THIS round only: the smoke keeps its last page when a later round fails before it runs
         rendered = getattr(self._inner, 'last_pages', None) if report.passed else None
-        result = check(self.gate, self.view(repository), rendered if isinstance(rendered, dict) else None)
+        from ..rights_sources import approved_hotlinks   # the photos the customer chose from Unsplash are known sources
+        with approved_hotlinks(getattr(self._core, 'approved_hotlinks', None)):
+            result = check(self.gate, self.view(repository), rendered if isinstance(rendered, dict) else None)
         self.last_gate = {**result, 'mode': self.mode}
         if result['status'] == 'NOT_RUN':
             _LOG.warning('GATE_NOT_RUN gate=%s %s', self.gate, result['reason'])

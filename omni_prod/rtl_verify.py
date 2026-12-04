@@ -21,6 +21,9 @@ where the browser PUTS things. So the gate opens each page of the product in Chr
   RTL_ICON_MIRROR     an arrow of known meaning points the wrong way: "next" points right, "back" points left
   RTL_H_SCROLL        the page scrolls sideways at 320, 375, 390, 768 or 1280 px
   RTL_CUT_OFF         part of an element is beyond the right edge, where a right-to-left page cannot scroll to
+  RTL_LATIN_TOKEN     a Latin token with @, a dot or a slash (a handle, an email, a URL) is not isolated: "@maya.gelato" is
+                      drawn "maya.gelato@" (production 2026-11-30, bld_28fdcdc4); it must sit in <bdi dir="ltr"> or an
+                      element with dir="ltr"
   RTL_PHYSICAL_CSS    margin/padding/border/inset/float/text-align written with left or right where a logical
                       property (inline-start, inline-end, start, end) exists; a rule scoped to [dir] is left alone
 
@@ -68,11 +71,11 @@ ACCEPTANCE_ID = 'gate-RTL-verify'
 PAGES_PATH = f'{SCRIPT_DIR}/rtl_pages.json'
 MAX_PAGES = 3                         # the home page and the pages it links to; OMNI_RTL_MAX_PAGES overrides (tests)
 MAX_FINDINGS_PER_PAGE = 40            # per page: the script keeps this many of each page's findings and counts the rest
-MAX_FAILURES = 16                     # one failure per distinct code (there are 16): the repair sees every kind at once
+MAX_FAILURES = 17                     # one failure per distinct code (there are 17): the repair sees every kind at once
 SIZES = ((320, False), (375, False), (390, True), (768, False), (1280, True))       # (width, the full component audit as well)
 CODES = ('RTL_DOC_DIR', 'RTL_DOC_LANG', 'RTL_BLOCK_LTR', 'RTL_TEXT_ALIGN', 'RTL_FIELD_DIR', 'RTL_FIELD_NOT_LTR',
          'RTL_LABEL_SIDE', 'RTL_TABLE_ORDER', 'RTL_NAV_ORDER', 'RTL_LIST_SIDE', 'RTL_NUMBER_REVERSED',
-         'RTL_READING_ORDER', 'RTL_ICON_MIRROR', 'RTL_H_SCROLL', 'RTL_CUT_OFF', 'RTL_PHYSICAL_CSS')
+         'RTL_READING_ORDER', 'RTL_LATIN_TOKEN', 'RTL_ICON_MIRROR', 'RTL_H_SCROLL', 'RTL_CUT_OFF', 'RTL_PHYSICAL_CSS')
 _LOG = logging.getLogger(__name__)
 
 _FIX = {
@@ -91,6 +94,8 @@ _FIX = {
     'RTL_LIST_SIDE': 'Use padding-inline-start for the list so the bullets are on the right.',
     'RTL_NUMBER_REVERSED': 'Wrap the time range, phone number or number range in <bdi dir="ltr">...</bdi> so it reads as written.',
     'RTL_READING_ORDER': 'Remove the override (unicode-bidi:bidi-override, direction:ltr) so Hebrew and Latin words follow right-to-left reading order.',
+    'RTL_LATIN_TOKEN': 'Wrap every handle, email address and URL in <bdi dir="ltr">...</bdi> (for example <bdi dir="ltr">@maya.gelato</bdi>) '
+                       'so it reads as written; without it the "@" is drawn at the wrong end.',
     'RTL_ICON_MIRROR': 'In a right-to-left page "next" points left and "back" points right: swap the glyph or mirror the icon '
                        '(transform:scaleX(-1)) for the one named. An arrow that already points that way is correct: leave it as it is.',
     'RTL_H_SCROLL': 'Make every element fit the width: no fixed width wider than the screen, wrap long text, no sideways scroll at 320 px.',
@@ -102,7 +107,7 @@ _FIX = {
 
 # Runs in the page. opts = {full: bool}. Returns {applicable, script, findings: [{kind, at, detail}], checked: {...}}.
 AUDIT_JS = r'''(opts) => {
-  const F = [], seen = new Set(), checked = {text_nodes: 0, fields: 0, tables: 0, menus: 0, lists: 0, tokens: 0, icons: 0, icons_unjudged: 0, rules: 0};
+  const F = [], seen = new Set(), checked = {text_nodes: 0, fields: 0, tables: 0, menus: 0, lists: 0, tokens: 0, latin_tokens: 0, icons: 0, icons_unjudged: 0, rules: 0};
   const doc = document.documentElement, vw = doc.clientWidth;
   const RTLCH = /[֐-׿؀-ۿݐ-ݿיִ-﷿ﹰ-﻿]/;
   const HEB = /[֐-׿]/g, ARA = /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/g, LAT = /[A-Za-z]/g;
@@ -248,6 +253,19 @@ AUDIT_JS = r'''(opts) => {
       const x = ra.getBoundingClientRect(), y = rb.getBoundingClientRect();
       if (Math.abs(x.top - y.top) > x.height * 0.6) continue;
       if (!((x.left + x.right) / 2 > (y.left + y.right) / 2 + 1)) { add('RTL_READING_ORDER', el, '"' + v.slice(a.start, a.end).slice(0, 14) + '" then "' + v.slice(b.start, b.end).slice(0, 14) + '" run left-to-right'); break; } } }
+
+  // ---- a Latin token with @, a dot or a slash (a handle, an email, a URL) is isolated: dir="ltr" (its element is laid
+  // out left-to-right). "@maya.gelato" in a right-to-left line is drawn "maya.gelato@": the "@" is neutral and takes the
+  // direction of the line. Judged when the token shares its text with Hebrew or Arabic, or starts with a neutral sign
+  // (@, #); a token that is alone in its element and starts with a letter is drawn in order and is only counted.
+  const TOKEN = /[@#]?[A-Za-z0-9][A-Za-z0-9_+-]*(?:[@.\/][A-Za-z0-9_+-]+)+|@[A-Za-z0-9_.]*[A-Za-z0-9_]/g;
+  for (const {n, el} of nodes) { if (checked.latin_tokens > 300) break;
+    if (cs(el).direction !== 'rtl') continue;
+    const v = n.nodeValue, shared = RTLCH.test(v); TOKEN.lastIndex = 0; let m;
+    while ((m = TOKEN.exec(v)) && checked.latin_tokens <= 300) { const t = m[0];
+      if (!/[A-Za-z]{2}/.test(t) || !/[@.\/]/.test(t)) continue;
+      checked.latin_tokens++;
+      if (shared || /^[@#]/.test(t)) add('RTL_LATIN_TOKEN', el, '"' + t.slice(0, 30) + '" is not in dir="ltr"'); } }
 
   // ---- arrows: judged only when BOTH their meaning and their direction are known; every other arrow is counted in
   // checked.icons_unjudged and never passed. Meaning: next or back, from the icon's class / data-icon, else from the

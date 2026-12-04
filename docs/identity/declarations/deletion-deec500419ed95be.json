@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_attempt_ledger.py",
+ "deleted_sha256": "f7ff211b8b3de5b5add04c0a4993164e00cd71f6ef507f054fa5c6de5a5ecf23",
+ "reason": "owner order 2026-11-29: no token limits. Lines replaced: the request-size clamp / customer-text cut / cap message become the model maximum / a 60,000 ceiling / a message naming the cap; tests updated to the new authorization",
+ "pr": "609",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; owner order 2026-11-29: no token limits"
+}

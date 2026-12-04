@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "COST_MODEL.md",
+ "deleted_sha256": "ee4c6c4a61ccb9a1e24a5018db6df895f29e9a6e9c6f26b524f839b89d19bb52",
+ "reason": "Product change, owner 2026-11-30 (image model flux-schnell to flux-1.1-pro): one paragraph's Replicate example named FLUX schnell; it names FLUX 1.1 [pro] at $0.04 per image",
+ "pr": "none: branch claude/image-tier-up, no PR",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the cost model states the price the ledger computes with, and the old text would mislead a reader about the per-image cost"
+}

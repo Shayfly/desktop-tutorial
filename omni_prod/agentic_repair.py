@@ -191,8 +191,11 @@ class AgenticRepairAgent:
                 'history': _trim(history),
             }
             try:
-                kwargs = dict(system=_SYSTEM, user=json.dumps(payload, ensure_ascii=False), max_tokens=32000,
+                user, cache_breaks = step_prompt(payload)
+                kwargs = dict(system=_SYSTEM, user=user, max_tokens=32000,
                               schema=ACTION_SCHEMA)
+                if getattr(self.gateway, 'accepts_cache_breaks', False):
+                    kwargs['cache_breaks'] = cache_breaks
                 if getattr(self.gateway, 'accepts_task_tag', False):
                     from .autonomous_agents import _code_shape_guard
                     kwargs['validate'] = lambda d: _code_shape_guard({'files': d.get('files')} if isinstance(d, dict) else {})
@@ -240,6 +243,36 @@ class AgenticRepairAgent:
             return self.fallback.repair(spec=spec, repo_summary=repo_summary, failures=failures)
         self.trace.append({'result': 'submitted' if submitted else 'steps_exhausted', 'files': [c['path'] for c in changed]})
         return parse_patch({'files': changed})
+
+
+# What a step's prompt says, in the order it is written: what stays the same for the whole build, then for the whole
+# round, then the steps so far (each step only adds one), and last what changes at every step.
+_STABLE_FOR_THE_BUILD = ('spec',)
+_STABLE_FOR_THE_ROUND = ('failures', 'candidate_files')
+_CHANGES_EVERY_STEP = ('repository', 'edited', 'steps_left')
+
+
+def step_prompt(payload: dict) -> tuple[str, tuple[int, ...]]:
+    """(user text, cache breaks) of one repair step. The text is ONE JSON object with exactly the keys and values of
+    `payload`; only the order of the keys is chosen, so that each step's prompt starts with the previous step's
+    (production, 14 days to 2026-12-01: the old order put `repository` and `steps_left` before `history`, so two steps
+    of a round shared only the spec and the failures, and a provider that caches a repeated start of a prompt --
+    Gemini and OpenAI by themselves, Anthropic at the breaks -- could reuse no step). The breaks are the offsets where
+    the build's part, the round's part and every earlier step end (model_gateway.cache_blocks)."""
+    dumps = lambda value: json.dumps(value, ensure_ascii=False)       # noqa: E731
+    known = set(_STABLE_FOR_THE_BUILD + _STABLE_FOR_THE_ROUND + _CHANGES_EVERY_STEP) | {'history'}
+    if set(payload) != known:
+        raise ValueError(f'a repair step prompt has exactly the keys {sorted(known)}, not {sorted(payload)}')
+    pair = lambda key: dumps(key) + ': ' + dumps(payload[key])       # noqa: E731
+    parts = ['{' + ', '.join(pair(k) for k in _STABLE_FOR_THE_BUILD),
+             ''.join(', ' + pair(k) for k in _STABLE_FOR_THE_ROUND) + ', "history": [']
+    parts += [(', ' if i else '') + dumps(item) for i, item in enumerate(payload['history'])]
+    tail = ']' + ''.join(', ' + pair(k) for k in _CHANGES_EVERY_STEP) + '}'
+    breaks, at = [], 0
+    for part in parts:
+        at += len(part)
+        breaks.append(at)
+    return ''.join(parts) + tail, tuple(breaks)
 
 
 def _short(data: dict) -> dict:

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m5_media_provider_adapters.py",
+ "deleted_sha256": "64034924018a18f16038ff89e1e7cac4b50161d3b101b1218e3d618eb74df589",
+ "reason": "test_rate_limit_is_explicit_with_retry_after: with a bounded retry in the provider, one 429 is no longer an error, so the double now answers 429 to every try; the assertions (ProviderRateLimited, retry_after_seconds 2, journal cleared, later submit works) are unchanged. The new behaviour is tested in tests/test_image_rate_limit.py.",
+ "pr": "replicate-rate-limit",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades the system: a transient provider 429 no longer ends an owner build as worker_exception; the image submit retries a bounded number of times and a still-limited image is left out and reported."
+}

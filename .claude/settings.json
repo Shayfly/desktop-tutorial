@@ -52,7 +52,14 @@
       "mcp__claude-code-remote__get_session",
       "mcp__claude-code-remote__list_sessions",
       "mcp__claude-code-remote__list_triggers",
-      "mcp__claude-code-remote__send_later"
+      "mcp__claude-code-remote__send_later",
+      "mcp__Neon__run_sql",
+      "mcp__Neon__run_sql_transaction",
+      "mcp__Neon__describe_table_schema",
+      "mcp__Neon__get_database_tables",
+      "mcp__Neon__list_branches",
+      "mcp__Neon__describe_project",
+      "mcp__Neon"
     ],
     "deny": [
       "Bash(git push --force:*)",
@@ -60,6 +67,9 @@
       "Bash(git push origin main:*)",
       "Bash(git push origin HEAD:main:*)",
       "Bash(git reset --hard origin/main:*)"
+    ],
+    "ask": [
+      "mcp__Neon__delete_project"
     ]
   }
 }

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/g_apple/contract.py",
+ "deleted_sha256": "655c8d3633dd955d31f5e774e9991f83d39e650d61a6264a05bdde0a920b6ef4",
+ "reason": "two lines of build() replaced: the primary was only required 3:1 (MIN_UI_CONTRAST) and its pair check likewise; now held to 4.5:1 as text (the gate's own minimum) via _text_primary",
+ "pr": "claude/contrast-fix",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-01",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it fixes a production build failure (gate-G3-a11y_contrast CONTRAST_LOW) by guaranteeing AA for the customer's primary colour on every build, with a test and two negative controls"
+}

@@ -48,8 +48,8 @@
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "count = self._picture_count(IMAGE_KEY, purpose, prompt)[\"count\"] if subject else 0",
-     "new": "count = 1 if subject else 0"
+     "old": "count = self._picture_count(IMAGE_KEY, purpose, prompt, gallery_asked=\"gallery\" in kinds)[\"count\"]",
+     "new": "count = 1"
     }
    ],
    "targets": [
@@ -89,8 +89,8 @@
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "        if _kind(purpose) == \"icon\":\n            return {\"asked\": 1, \"uploaded\": 0, \"count\": 1}\n",
-     "new": ""
+     "old": "        if kind == \"icon\" or (kind == \"hero\" and gallery_asked):\n",
+     "new": "        if kind == \"hero\" and gallery_asked:\n"
     }
    ],
    "targets": [

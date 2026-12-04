@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/selftest_briefs.json",
+ "deleted_sha256": "85c84aea687fb3a1434c17b4ef878424e28419395872d6dd47e13f90af18c59b",
+ "reason": "[Bundle 2026-11-30] the game brief of the nightly self-test gains answers to the three game questions that claude/games-night added (game_play, game_levels, game_controls), and the file's version goes 2 to 3 (the file's own rule: a changed brief changes what is measured). Without them the real-path test failed on claude/games-night alone: the brief needs the customer's answer to 'game_play'.",
+ "pr": "Bundle 2026-11-30 (claude/bundle-2026-11-30)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the bundle carries the owner's 2026-11-30 requests (business-site library, open resources, FLUX pro images, icons as SVG, badges and RTL, Unsplash picker, logo kit and wiring, image retry, games night); the per-branch records for this path are merged into this one record because a declaration is bound to the digest of the lines the combined change deletes, and the combined digest differs from each branch's own. Reasons of the merged records follow. "
+}

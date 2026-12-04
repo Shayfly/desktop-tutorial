@@ -86,6 +86,30 @@ _BUSINESS_FACTS = re.compile(r'(?<!\d)0\d{1,2}[- ]?\d{3}[- ]?\d{4}(?!\d)|(?<![\w
 _NEGATION = re.compile(r'(?:בלי|ללא|אין|לא|without|no)\s+(?:\S+\s+){0,2}$', re.I)
 
 
+# What only a game that is PLAYED has: a hero that jumps, levels, lives, enemies, things to collect, a goal. Production
+# 2026-11-30 22:09Z (prj_1OUkjJ1E02UHlQ): the owner described a platformer in full ("קוף ... קופץ בין פלטפורמות", "5 שלבים",
+# "3 לבבות", "נחשים") and ended with "טבלת ניקוד"; "ניקוד" is an app cue (score keeping for a board-game app), so the game
+# was skipped, nothing matched, and the request fell to the web-app default: the conversation asked about personal data and
+# a content site. A request that names a game AND describes how it is played is a game whatever its app cues say; "ניקוד"
+# alone, or "אפליקציה לניהול ניקוד במשחקי לוח", is still not one.
+_PLAY_CUES = (
+    r'קופץ|קופצת|לקפוץ|קפיצ|jump', r'שלבים|שלב\b|levels?\b|stages?\b', r'לבבות|חיים\b|lives\b|hearts?\b',
+    r'נחשים|נחש\b|אויבים|אויב\b|מפלצות|enem(?:y|ies)|snakes?\b|monsters?', r'פלטפורמ|platform',
+    r'לאסוף|אוסף|בננות|מטבעות|coins?\b|collect', r'דגל|סוף השלב|boss|בוס\b', r'מכשולים|obstacles?',
+    r'הגיבור|דמות|hero\b|player\b|שחקן',
+)
+
+
+def _plays_like_a_game(t: str) -> bool:
+    """At least three DIFFERENT kinds of play cue in the text (see _PLAY_CUES)."""
+    return sum(1 for rx in _PLAY_CUES if re.search(rx, t, re.I)) >= 3
+
+
+def _describes_a_game_unnamed(t: str) -> bool:
+    """Five DIFFERENT kinds of play cue: a game described in full without ever using a game word."""
+    return sum(1 for rx in _PLAY_CUES if re.search(rx, t, re.I)) >= 5
+
+
 def _asks_for_an_app(t: str) -> bool:
     """An app cue the request asks FOR -- "בלי טופס הרשמה" (no sign-up form) names a cue and asks for none of it."""
     return any(not _NEGATION.search(t[max(0, m.start() - 40):m.start()]) for m in _APP_CUES.finditer(t))
@@ -172,9 +196,15 @@ def classify_family(text: str) -> str:
         # "אני רוצה אתר שבו מתאמנות נרשמות לשיעור ומבטלות" asks for a site that RUNS something: an app
         # (classification corpus 2026-11-17)
         return 'web_app' if first == 'website' and _asks_for_an_app(t) else first
+    # Production 2026-12-01 14:10Z (prj_wmXPt9IRA23zbg, the owner's "הקופיף והבננות"): a platformer described in full --
+    # hero, jump, 5 levels, 3 hearts, snakes, bananas, a flag, a time limit -- and never the word "משחק". No rule matched,
+    # the default was web_app, and the chat asked about personal data and a content site. Five different play cues in a
+    # text that names no site and asks for no product are a game, whatever word is missing.
+    if _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):
+        return 'game'
     for family, pattern in _RULES:
         if re.search(pattern, t, re.I):
-            if family == 'game' and _asks_for_an_app(t):
+            if family == 'game' and _asks_for_an_app(t) and not _plays_like_a_game(t):
                 continue                       # "אפליקציה לניהול ניקוד במשחקי לוח" manages scores; it is no game
             # the product the request opens with resolves a conflict between keyword cues ("אתר לחנות משחקים" is
             # not a game). A request with no cue keeps the web_app default as before: "אתר לניהול ספרייה עם מנויים"

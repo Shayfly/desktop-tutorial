@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/rights_sources.py",
+ "deleted_sha256": "de8ef413f01d05d1a1ae42899c151b5c22d76dd25b9c0dc5195b78ba4d7e5a05",
+ "reason": "MATCH_KEYS gains 'approved_hotlinks', the match kind of the customer-chosen photo; the earlier keys stay.",
+ "pr": "none yet (branch claude/unsplash-picker)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It adds the Unsplash photo picker the owner approved in chat on 2026-11-30; the declared line only gains an indent or a name, nothing is removed from what it checks."
+}

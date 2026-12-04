@@ -1,0 +1,131 @@
+{
+ "pr": "library-for-all-brand-logo-hero",
+ "sha256": [
+  "tests/test_library_brand_logo_hero.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the hero image is eager again beside a header brand image (two eager images: gate G4 IMG_NOT_LAZY)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "eager=not c.get('brand_image'), cls='panel-photo'",
+     "new": "eager=True, cls='panel-photo'"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_logo_hero.py"
+   ],
+   "expect_failed": [
+    "test_logo_plus_hero_and_icon_plus_hero_pass_every_worker_gate"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the brand image asks for high fetch priority again",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "priority=False)",
+     "new": "priority=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_logo_hero.py"
+   ],
+   "expect_failed": [
+    "test_logo_plus_hero_and_icon_plus_hero_pass_every_worker_gate"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the decorative logo is not marked aria-hidden (gate G3 ALT_MISSING on alt=\"\")",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "' aria-hidden=\"true\"' if decorative else ''",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_logo_hero.py",
+    "tests/test_library_brand_slot.py"
+   ],
+   "expect_failed": [
+    "test_logo_plus_hero_and_icon_plus_hero_pass_every_worker_gate",
+    "test_the_page_with_a_logo_passes_every_gate_that_judges_a_page",
+    "test_the_uploaded_logo_is_decorative_the_name_is_beside_it",
+    "test_the_uploaded_logo_is_the_headers_first_element_decorative_beside_the_name"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an uploaded logo no longer drops the generated icon (the executor fails on an icon the page never shows)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    icons = [i for i in images if _kind(i.purpose) == 'icon']\n    if not icons:",
+     "new": "    icons = []\n    if not icons:"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_logo_hero.py"
+   ],
+   "expect_failed": [
+    "test_with_a_logo_the_icon_is_dropped_said_and_the_real_executor_passes"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the drop of the generated icon is not in the build evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "evidence['generated_icons_dropped'] = dropped_icons",
+     "new": "evidence['generated_icons_dropped_x'] = dropped_icons"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_logo_hero.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_puts_the_drop_in_the_build_evidence"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the customer's logo or icon word is not in the route's evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "'words': [t for t in _ICON_TERMS if t in said]",
+     "new": "'words': []"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_logo_hero.py"
+   ],
+   "expect_failed": [
+    "test_every_logo_or_icon_word_the_customer_said_is_recorded"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a generated icon with an alt is rendered decorative (the image checker then fails it: empty alt)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "decorative=not logo.get('alt')",
+     "new": "decorative=True"
+    }
+   ],
+   "targets": [
+    "tests/test_library_brand_logo_hero.py"
+   ],
+   "expect_failed": [
+    "test_a_generated_icon_keeps_its_alt_because_the_image_checker_requires_one"
+   ]
+  }
+ ]
+}

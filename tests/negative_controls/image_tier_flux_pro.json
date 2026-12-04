@@ -1,0 +1,64 @@
+{
+ "pr": "image-tier-flux-pro",
+ "sha256": [
+  "tests/test_image_tier_flux_pro.py",
+  "omni_prod/providers/replicate_connection.py",
+  "omni_prod/providers/image_provider.py",
+  "omni_prod/intelligence/prices.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the default image model reverts to flux-schnell",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/replicate_connection.py",
+     "old": "DEFAULT_MODEL = 'black-forest-labs/flux-1.1-pro'",
+     "new": "DEFAULT_MODEL = 'black-forest-labs/flux-schnell'"
+    }
+   ],
+   "targets": [
+    "tests/test_image_tier_flux_pro.py"
+   ],
+   "expect_failed": [
+    "test_default_model_is_flux_1_1_pro_and_not_schnell",
+    "test_the_request_has_no_num_outputs_and_a_quantity_above_one_is_refused_before_any_call"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the price row of the default model is missing from the schedule",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/prices.py",
+     "old": "    _row('replicate', 'black-forest-labs/flux-1.1-pro', src=REPLICATE_PRICING,",
+     "new": "    _row('replicate', 'black-forest-labs/flux-1.1-pro-unpriced', src=REPLICATE_PRICING,"
+    }
+   ],
+   "targets": [
+    "tests/test_image_tier_flux_pro.py"
+   ],
+   "expect_failed": [
+    "test_the_model_has_a_source_backed_price_row",
+    "test_the_price_row_starts_on_the_day_the_price_was_read"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "FLUX 1.1 [pro] is sent num_outputs again, and a quantity above one is no longer refused",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "_SINGLE_OUTPUT_MODELS = (\"black-forest-labs/flux-1.1-pro\",)",
+     "new": "_SINGLE_OUTPUT_MODELS = (\"black-forest-labs/none\",)"
+    }
+   ],
+   "targets": [
+    "tests/test_image_tier_flux_pro.py"
+   ],
+   "expect_failed": [
+    "test_the_request_has_no_num_outputs_and_a_quantity_above_one_is_refused_before_any_call"
+   ]
+  }
+ ]
+}

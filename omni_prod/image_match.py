@@ -20,8 +20,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from .capability_worker import CapabilityStageBlocked
+from .build_control import BuildDeadline
+from .intake.budget import BudgetError
+from .model_policy import ModelPolicyViolation
 
 _SYSTEM = (
     'You check a generated image against what a customer asked to see. You get ONE image and the customer\'s own '
@@ -89,14 +93,18 @@ def check_optional(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
         row = {'requirement_id': img.requirement_id, 'sha256': img.sha256, 'subject': subject, 'required': False}
         if not subject:
             row.update(status='DROPPED', reason='no subject recorded: the customer did not ask for this picture')
+            row['why'] = 'no_subject'
             verdicts.append(row)
             continue
         try:
             data = _ask(gateway, img, subject)
+        except (BudgetError, ModelPolicyViolation, BuildDeadline):
+            raise                          # a limit of the build (money, calls, time) is never an image verdict
         except Exception as exc:
             logging.getLogger(__name__).warning('IMAGE_MATCH_OPTIONAL_NOT_RUN requirement=%s: %s',
                                                 img.requirement_id, exc)
             row.update(status='DROPPED', reason=f'could not be checked: {str(exc)[:200]}')
+            row['why'] = 'not_checked'
             verdicts.append(row)
             continue
         row.update(shows=str(data.get('shows') or '')[:200], reason=str(data.get('reason') or '')[:300])
@@ -105,7 +113,33 @@ def check_optional(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
             keep.append(img)
         else:
             row['status'] = 'DROPPED'
+            row['why'] = 'mismatch'
         verdicts.append(row)
+    return keep, verdicts
+
+
+def check_secondary(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
+    """The pictures the customer asked for that are not the page's main picture: an icon, a picture of one item, a second
+    take of the main one (the owner, 2026-11-30: "a mismatch on a decorative or secondary asset must not stop the build").
+
+    Same judgment as `check_optional`, and the same safe side: a picture is kept only when it was checked AND matches;
+    otherwise it is left out of the page and the verdict says so, with `left_out: True` and `required: True` (they did
+    ask for it, so the customer is told, in plain Hebrew, in the build's evidence -- never a silent drop). Nothing is
+    raised. The main picture stays with `verify` (it blocks). Returns (images to keep, verdicts)."""
+    keep, verdicts = check_optional(gateway, images, subjects)
+    # what the customer is told it was: the picture's own subject, or -- when none was recorded -- its alt or purpose
+    names = {img.requirement_id: (getattr(img, 'alt', '') or getattr(img, 'purpose', '') or img.requirement_id)
+             for img in images}
+    for row in verdicts:
+        row['required'] = True
+        if row['status'] == 'DROPPED':
+            row['left_out'] = True
+            if row.get('why') == 'no_subject':
+                row['subject'] = names[row['requirement_id']]
+                row['named_by'] = 'alt_or_purpose'      # not the customer's subject: no question was asked about it
+                row['reason'] = 'no subject recorded: this picture cannot be checked, so it is left out'
+            purpose = str(next((getattr(i, 'purpose', '') for i in images if i.requirement_id == row['requirement_id']), ''))
+            row['picture'] = 'logo' if re.search(r'\bicon\b|logo', purpose, re.I) else 'picture'
     return keep, verdicts
 
 

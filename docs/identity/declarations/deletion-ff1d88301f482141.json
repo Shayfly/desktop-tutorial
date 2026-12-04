@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/default_hero.json",
+ "deleted_sha256": "9eacf5486ca3a979fb4cda1befa8c37ac36ce508bafa5609805aa462be3dfef8",
+ "reason": "the mutation target of NC4 follows the changed line in media_pipeline (same control, same expected failing test)",
+ "pr": "claude/icons-not-images",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a build of the owner's own ice-cream site (bld_0e1609ea) failed on a vegan badge that was sent to the image generator; the change draws badges as inline SVG and stops a secondary picture from failing a build"
+}

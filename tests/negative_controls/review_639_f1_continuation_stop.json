@@ -1,0 +1,79 @@
+{
+ "pr": "review-639-f1-continuation-stop",
+ "controls": [
+  {
+   "id": "F1-NC1",
+   "what": "a stop raised inside a continuation is wrapped into ModelGatewayError by _attempt",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if exc is self._stop_signal:\n                raise                                 # a stop from before_call is not a model failure: never wrapped\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_continuation_stop.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_during_the_second_continuation_reaches_the_worker_and_each_request_is_priced_once",
+    "test_a_stop_during_a_continuation_does_not_escalate_to_the_next_model",
+    "test_a_deadline_during_a_continuation_ends_the_call_as_a_deadline"
+   ]
+  },
+  {
+   "id": "F1-NC2",
+   "what": "the route loop treats a stop as a model failure and escalates to the next model",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                    if exc is self._stop_signal:          # a stop is not a route failure: no escalation\n                        raise\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_continuation_stop.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_during_the_second_continuation_reaches_the_worker_and_each_request_is_priced_once",
+    "test_a_stop_during_a_continuation_does_not_escalate_to_the_next_model",
+    "test_a_deadline_during_a_continuation_ends_the_call_as_a_deadline"
+   ]
+  },
+  {
+   "id": "F1-NC3",
+   "what": "the continuation ledger does not mark the stop hook's exception",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                router._stop_signal = stop\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continuation_stop.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_during_the_second_continuation_reaches_the_worker_and_each_request_is_priced_once",
+    "test_a_stop_during_a_continuation_does_not_escalate_to_the_next_model",
+    "test_a_deadline_during_a_continuation_ends_the_call_as_a_deadline"
+   ]
+  },
+  {
+   "id": "F1-NC4",
+   "what": "last_usage keeps the previous continuation's usage when a stop ends the loop (counted twice, original lost)",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "                self.last_usage = first_usage if self.continuation_ledger is not None else total_usage\n                self.last_finish_reason = reason\n                raise\n",
+     "new": "                raise\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continuation_stop.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_during_the_second_continuation_reaches_the_worker_and_each_request_is_priced_once"
+   ]
+  }
+ ]
+}

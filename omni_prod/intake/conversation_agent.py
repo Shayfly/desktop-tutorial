@@ -318,21 +318,27 @@ def source_text(questions, qid: str, message: str) -> str:
     return message
 
 
+# The owner, 2026-11-30 22:11Z (production, prj_1OUkjJ1E02UHlQ): "האתר לא ישמור שום פרטים של אנשים. נכון? (כן / לא)". He meant
+# "no details are kept" and typed "לא": a "no" to a sentence that itself says "not". The sentence read as "not correct", the
+# conversation asked again, and the owner was stuck. Every confirmation below states the fact POSITIVELY, so that "yes"
+# means the stated fact and "no" means its opposite (tests/test_confirmation_is_positive.py checks every sentence: no
+# negator in the statement itself).
 CONFIRM = {
     'access_scope': {
         'add_login': ('רק לוודא: האתר פתוח לכולם לצפייה, הפניות מהטופס נשמרות, ורק אתם רואים אותן אחרי כניסה עם סיסמה. נכון? (כן / לא)',
                       'Just to check: the site is open to everyone to look at, the form inquiries are saved, and only you see them after signing in with a password. Right? (yes / no)'),
-        'internal_link': ('רק לוודא: זה כלי פנימי, הקישור נשאר אצלכם בלבד, ואף אחד מבחוץ לא משתמש בו. פרטים של אנשים כן נשמרים בו. נכון? (כן / לא)',
-                          'Just to check: this is an internal tool, the link stays with you only and nobody outside uses it. People\'s details are kept in it. Right? (yes / no)'),
-        'no_personal': ('רק לוודא: האתר לא שומר שום פרטים של אנשים. נכון? (כן / לא)',
-                        'Just to check: the site keeps no details of people at all. Right? (yes / no)')},
+        'internal_link': ('רק לוודא: זה כלי פנימי, הקישור נשאר אצלכם, ורק אתם משתמשים בו. פרטים של אנשים נשמרים בו. נכון? (כן / לא)',
+                          'Just to check: this is an internal tool, the link stays with you and only you use it. People\'s details are kept in it. Right? (yes / no)'),
+        'no_personal': ('רק לוודא: האתר אנונימי לגמרי. המבקרים משתמשים בו, וכל פרט שלהם (שם, טלפון, מייל) נשאר אצלם. נכון? (כן / לא)',
+                        'Just to check: the site is fully anonymous. Visitors use it and every detail of theirs (name, phone, email) stays with them. Right? (yes / no)')},
     'personal_data': {
         'yes': ('רק לוודא: האתר ישמור פרטים של אנשים (שם, טלפון, מייל). נכון? (כן / לא)',
                 'Just to check: the site will keep details of people (name, phone, email). Right? (yes / no)'),
-        'no': ('רק לוודא: האתר לא ישמור שום פרטים של אנשים. נכון? (כן / לא)',
-               'Just to check: the site will not keep any details of people. Right? (yes / no)')},
+        'no': ('רק לוודא: האתר אנונימי לגמרי. המבקרים משתמשים בו, וכל פרט שלהם (שם, טלפון, מייל) נשאר אצלם. נכון? (כן / לא)',
+               'Just to check: the site is fully anonymous. Visitors use it and every detail of theirs (name, phone, email) stays with them. Right? (yes / no)')},
     'login': {
-        'none': ('רק לוודא: לא צריך שום כניסה עם סיסמה. נכון? (כן / לא)', 'Just to check: no sign-in with a password is needed. Right? (yes / no)'),
+        'none': ('רק לוודא: כל אחד פותח את האתר ומשתמש בו ישר, הכניסה פתוחה לכולם. נכון? (כן / לא)',
+                 'Just to check: anyone opens the site and uses it right away; entry is open to everyone. Right? (yes / no)'),
         'simple': ('רק לוודא: צריך כניסה פשוטה עם סיסמה, אותן הרשאות לכולם. נכון? (כן / לא)',
                    'Just to check: a simple sign-in with a password, the same rights for everyone. Right? (yes / no)'),
         'roles': ('רק לוודא: צריך כניסה עם הרשאות שונות, למשל מנהל ועובד. נכון? (כן / לא)',

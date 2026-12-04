@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/build_checkpoint.py",
+ "deleted_sha256": "8cd52fbb4a1c50c9a2c5a479add9570a27bffc11403bd3fb89293cda850181f0",
+ "reason": "owner order 2026-11-29: no token limits; continuations are part of their original call for the call limit; authorization at the model maximum; the cap message names cap and amounts",
+ "pr": "609",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-11-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; owner order 2026-11-29: no token limits"
+}
