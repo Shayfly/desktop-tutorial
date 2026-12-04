@@ -190,9 +190,11 @@ jobs:
   # width, six planted faults (tests/test_game_kit.py) and the game kit's browser-only controls. A job of its own:
   # browser-python's steps already fill its 27-minute cap (measured on main: browser tests 181 s of 240, controls
   # 614 s of 780). Locally the tests take about 45 s and the 7 browser controls about 2 minutes. A skip fails here too.
+  # 2026-12-04 (review of #653, N6): the controls step took 4 min 3 s of its 5-minute cap with 22 controls; it has 10 minutes now
+  # (and the job 25) for the solver's controls and the ones that follow.
   game-kit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -235,7 +237,7 @@ jobs:
           PY
       - name: Negative controls (browser)
         if: always()
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           NC_ENV: browser
           NC_JOBS: "2"
@@ -243,11 +245,11 @@ jobs:
 
   # Game plan G4a (2026-12-04): the `rider` kind is played in real Chromium -- game_probe on a computer, a phone and a 1024x600
   # tablet with touch; the trace hash of the real frame loop against fastForward and node; "+300" inside right-to-left text
-  # (tests/test_game_rider.py) -- and its browser-only controls (tests/negative_controls/game_rider.json, NCB1-NCB4). A job
+  # (tests/test_game_rider.py) -- and its browser-only controls (tests/negative_controls/game_rider.json, NCB1-NCB8). A job
   # of its own, shaped like modification-screen, so game-kit's steps stay inside its cap. A skip fails here too.
   game-rider:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -290,7 +292,7 @@ jobs:
           PY
       - name: Negative controls (browser)
         if: always()
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           NC_ENV: browser
           NC_SCOPE: declared

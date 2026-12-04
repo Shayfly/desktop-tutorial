@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_rider.json",
+ "deleted_sha256": "ec3a831877ee7676e18c98dfac88b1220dabec403193f6ecf47d118268eeab4b",
+ "reason": "three expected-failure lists (NC1, NC4, NC6) each gain the new rider tests the mutation also breaks; only the last item's comma changes, no expectation is removed (review of #653)",
+ "pr": "claude/game-g6-probe-proof",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: CI job 145347860914 showed the controls' expected lists were stale after the new rider tests; each extra failure was checked as a legitimate reason, so the controls are exact again"
+}
