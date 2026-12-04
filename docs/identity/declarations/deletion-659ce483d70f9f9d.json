@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-04",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes a money-safety hole in the image bake-off (an earlier run with no ledger artifact was counted as US$0, contradicting CLAUDE.md s3), pins the concurrency guard that stops two paid runs reading the same prior spend, and makes the job-timeout bound follow the real worst case; the deleted lines are the old signatures, call sites, the 40-minute timeout, the old time constants and the control lists that now name more tests."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes a money-safety hole in the image bake-off (an earlier run with no ledger artifact was counted as US$0, contradicting CLAUDE.md s3), adds a test that holds the existing concurrency guard (two paid runs must not read the same prior spend; the concurrency block itself is unchanged), and makes the job-timeout bound follow the real worst case; the deleted lines are the old signatures, call sites, the 40-minute timeout, the old time constants and the control lists that now name more tests."
 }

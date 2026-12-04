@@ -2,6 +2,7 @@
 
 | ID | Owner | Status | Evidence |
 |---|---|---|---|
+| IMAGE-BAKEOFF-LEDGER-SAFETY (#652) | Claude Code | Review round 3 fixes (B-1 orphan container, S-a, S-b, S-c, nits) implemented, verified locally; HOLD for exact-head CI and the separate review; workflow not dispatched | `claude/bakeoff-ledger-safety`; `tests/test_image_bakeoff.py`; controls `tests/negative_controls/image_bakeoff.json` NC100-NC111; STATUS.md 2026-12-04 |
 | G4A-RIDER (game plan G4a, inbox/010 order 2) | Claude Code | Implemented, verified locally (node + Chromium, controls 6/6 and 4/4); draft PR, CI on the exact SHA pending; builder wiring is G4b | `claude/game-g4a-rider`; `tests/test_game_rider.py`; `tests/negative_controls/game_rider.json` |
 | PR-A1 REPAIR-PLAN-RESTORED | Claude Code | Implemented, verified locally (18 tests, controls 10/10); pushed as [#659](https://github.com/Shayfly/desktop-tutorial/pull/659), HOLD for exact-head CI and the separate review; not verified on a live build | `claude/repair-plan-restored`; `tests/test_repair_plan_refused.py`; controls `tests/negative_controls/repair_ownership.json`; STATUS.md 2026-12-04 |
 | USER-PROFILE (migration 054) | Claude Code | #605 merged with main 2026-12-04; sign-in no longer breaks before 054 is applied; HOLD for exact-head CI and the main session's go; 054 applied by deploy-worker on the `[release]` merge after a Neon backup branch | `claude/user-profile`: `tests/test_creator_profiles.py`, `tests/test_creator_profiles_pg.py`, `tests/profile_name_local.cjs`, controls user_profile; STATUS.md 2026-11-29 |
