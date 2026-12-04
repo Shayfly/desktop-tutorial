@@ -1,3 +1,20 @@
+# 2026-12-04 — Reasoning-floor follow-ups of #651, review fixes S-1, S-2, N-1, N-2, N-5 (PR #655), Claude Code; branch `claude/reasoning-floor-followup`
+
+- **Finding S-1 (separate Opus review):** ordering routes by the floored allowance moved gpt-6-luna ($0.50/M out) behind gemini-3.8-flash
+  ($3.75/M out) on escalation: an undisclosed paid-route change. Probe, real catalog, `ranked_routes({'max_tokens': 200})`, budget $5, task
+  general / image_prompt: main `[gpt-6-luna, gemini-3.1-flash-lite, gemini-3.5-flash-lite, gemini-3.8-flash]`; branch before the fix
+  `[gemini-3.1-flash-lite, gemini-3.5-flash-lite, gemini-3.8-flash, gpt-6-luna]`; after the fix identical to main (also conversation
+  `[claude-sonnet-5-5, gemini-3.8-flash, gpt-6.1-sol, gpt-6-luna]`, and budget $0.002).
+- **Decision (coordinator):** the ORDER is main's (by the requested tokens). The floor stays only where it protects: `fit_to_budget` refuses an
+  allowance below the floor, the floored `max_tokens` is what is sent, the intake quote uses the floor. N2 (floored ordering) is dropped.
+- **N-1:** the failure text now names the floor when the floor refused the fit (`... below gpt-6-luna's output floor of 2048 tokens`).
+  `fit_to_budget` delegates to `_fit_to_budget`, which also returns the floor. **N-2:** `_model_floor`'s stage_models lookup is tested.
+- **Evidence:** `tests/test_reasoning_floor_followup.py` + `tests/test_reasoning_model_output_floor.py` 14 passed; controls
+  `reasoning_floor_followup` NC1-NC7 7/7 PASS and `reasoning_model_output_floor` NC1-NC3 3/3 PASS; 69 router/catalog/budget test files
+  (+3 new) branch 962 passed 148 skipped 0 failed, main 4cfd3004 933 passed 148 skipped 0 failed; `deletions_declared.py` and
+  `weakening_declared.py origin/main` exit 0; declarations of this PR: 3 before, 3 after (the stale routed_gateway one replaced; directory 419 -> 419).
+- **Not done:** N-3 (operator probes) is a follow-up. Full-suite comparison: see the pull request body.
+
 # 2026-12-04 — Game plan G4a: the `rider` game kind (Claude Code; branch `claude/game-g4a-rider`, built on main `7e66df5`)
 
 - **Order:** inbox/010 order 2 (designer-level games), game plan step G4a. An original 2D trick-riding kind: a rider on two spring wheels crosses ground built from a closed list (flat, hill, slope, ramp, bumps, gap), jumps, flips, lands, crashes and respawns at a checkpoint.
