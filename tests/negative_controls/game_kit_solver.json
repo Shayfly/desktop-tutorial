@@ -56,8 +56,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/probe.py",
-     "old": "  const over = () => spent >= a.budget ||",
-     "new": "  const over = () => (a.budget > 0 && spent >= a.budget) ||"
+     "old": "    limit = spent + a.budgets[n];",
+     "new": "    limit = spent + (a.budgets[n] || 1e12);"
     }
    ],
    "targets": [
@@ -146,6 +146,201 @@
    ],
    "expect_failed": [
     "test_a_route_that_does_not_win_again_from_the_start_fails"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the verdict takes a report that does not cover every level, from the first (review of #653, S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "covered != list(range(res['of_levels']))",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSolversVerdict"
+   ],
+   "expect_failed": [
+    "test_a_report_that_does_not_start_at_the_first_level_fails",
+    "test_a_report_that_stops_before_the_last_level_fails"
+   ]
+  },
+  {
+   "id": "NC9",
+   "envs": [
+    "browser"
+   ],
+   "what": "the solver starts from where the frame loop had got to, not from begin(): a level won at the first step is never looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "  g.begin();                                    // the game as a player's start makes it: the frame loop has not moved it on\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_a_level_won_before_the_probe_looks_is_still_checked"
+   ],
+   "expect_failed": [
+    "test_a_level_won_before_the_probe_looks_is_still_checked"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the builder takes a version 3 (rider) definition from the model before G4b",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "if isinstance(defn, dict) and (defn.get('schema') == SCHEMA_V3 or defn.get('kind') == 'rider'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_builder_gates.py"
+   ],
+   "expect_failed": [
+    "test_a_version_3_definition_from_the_model_is_refused_twice_and_the_build_fails_out_loud",
+    "test_the_corrective_call_names_the_problem_and_a_version_1_answer_is_taken",
+    "test_a_rider_game_json_in_a_repository_fails_the_probe_step_before_any_browser",
+    "test_the_gate_only_refuses_what_the_builder_does_not_take"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the probe's result in the build log is cut at 3000 characters without a word (the old behaviour)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "    if len(text) <= EVIDENCE_CHARS:\n        return text\n",
+     "new": "    if True:\n        return text[:3000]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_builder_gates.py::TheProbeResultIsNeverCutSilently"
+   ],
+   "expect_failed": [
+    "test_a_report_of_ten_levels_is_whole",
+    "test_a_solver_report_over_the_bound_keeps_every_level_and_says_it_was_summarised",
+    "test_a_report_that_cannot_be_summarised_enough_is_cut_with_a_notice_and_still_parses",
+    "test_findings_keep_their_shape_and_a_long_list_says_it_was_cut"
+   ]
+  },
+  {
+   "id": "NC12",
+   "envs": [
+    "browser"
+   ],
+   "what": "the levels share one pool of steps again: the first level's allowance is all there is (review of #653, S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "    limit = spent + a.budgets[n];",
+     "new": "    limit = a.budgets[0];"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_every_level_has_its_own_budget_not_a_shared_pool"
+   ],
+   "expect_failed": [
+    "test_every_level_has_its_own_budget_not_a_shared_pool"
+   ]
+  },
+  {
+   "id": "NC13",
+   "envs": [
+    "browser"
+   ],
+   "what": "a level's budget ignores its size: a level three times as wide gets the allowance of a sample",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "        return max(1.0, len(lv['rows'][0]) / PLATFORMER_REF_COLS)",
+     "new": "        return 1.0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_a_wider_level_gets_a_budget_in_proportion"
+   ],
+   "expect_failed": [
+    "test_a_wider_level_gets_a_budget_in_proportion"
+   ]
+  },
+  {
+   "id": "NC14",
+   "envs": [
+    "browser"
+   ],
+   "what": "a search the wall-clock cap stopped is reported as if it ended on its own (the stop reason is dropped)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "lv.wall_capped = !!win.wall; }",
+     "new": "lv.wall_capped = false; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheGamesPlay::test_a_search_stopped_by_the_clock_says_so_and_is_not_a_spent_budget"
+   ],
+   "expect_failed": [
+    "test_a_search_stopped_by_the_clock_says_so_and_is_not_a_spent_budget"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the verdict calls a search stopped by the clock a spent budget",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "            if lv.get('wall_capped'):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSolversVerdict"
+   ],
+   "expect_failed": [
+    "test_a_search_stopped_by_the_clock_is_not_called_a_spent_budget"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the builder takes a platformer of any total width, a shooter of any speed or size: a game bigger than the solver can search is built and then fails the probe (review of #653, S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if cols > PLATFORMER_MAX_COLS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_builder_gates.py::TheBuilderAsksForWhatTheSolverCanProve"
+   ],
+   "expect_failed": [
+    "test_four_levels_of_180_columns_are_refused_with_the_limit_named",
+    "test_the_model_is_told_the_limits_in_the_prompt_and_in_the_corrective_call"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the builder takes a shooter of any speed and any number of enemies",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if fast > SHOOTER_MAX_SPEED:",
+     "new": "        if False:"
+    },
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if total > SHOOTER_MAX_ENEMIES:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_builder_gates.py::TheBuilderAsksForWhatTheSolverCanProve"
+   ],
+   "expect_failed": [
+    "test_fast_waves_and_too_many_enemies_are_refused_each_with_its_limit"
    ]
   }
  ]

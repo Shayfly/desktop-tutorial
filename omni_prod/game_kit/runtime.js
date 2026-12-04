@@ -554,11 +554,19 @@
   // restore() returns the game exactly there and the same inputs play the same way again. play() holds the named inputs
   // through press(), the function the keys and the buttons call, runs the same step() n times without sound, and lets go.
   // pick() is a match move through match.pick(), the function a tap calls. The frame counter is the page's, not the game's.
-  window.__game.save = function () { return JSON.stringify({ G: G, seed: seed, input: input, jumpBuffer: jumpBuffer }); };
+  // A kind whose state lives outside G (the rider's, in its own closure) carries it through KIND.save()/KIND.restore().
+  window.__game.save = function () {
+    return JSON.stringify({ G: G, seed: seed, input: input, jumpBuffer: jumpBuffer, k: KIND.save ? KIND.save() : null }); };
+  // begin() as a player's start makes it, silent: the solver starts from here, never from where the frame loop had got to
+  window.__game.begin = function () {
+    var sound = DEF.sound; DEF.sound = false;
+    try { begin(); } finally { DEF.sound = sound; }
+    return G.status; };
   window.__game.restore = function (snap) {
     var o = JSON.parse(snap), k;
     for (k in o.G) if (k !== 'frames') G[k] = o.G[k];
     seed = o.seed; jumpBuffer = o.jumpBuffer; for (k in input) input[k] = !!o.input[k];
+    if (KIND.restore) KIND.restore(o.k);
     if (G.status === 'playing') screen.hidden = true;
     return G.status; };
   window.__game.play = function (keys, n) {

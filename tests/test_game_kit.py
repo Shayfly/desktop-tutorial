@@ -256,6 +256,53 @@ class TheGamesPlay(unittest.TestCase):
         self.assertTrue(r['measures']['computer']['solver']['levels'][0]['idle_wins'])
         self.assertFalse(r['ok'])
 
+    def test_a_level_won_before_the_probe_looks_is_still_checked(self):
+        """The solver starts from begin(), not from where the frame loop had got to in the 150 ms after the start key: a
+        level that is won at its first step used to be level 2 when the solver looked, and level 1 was never checked."""
+        r = self.probe_definition(platformer_with(_WON_AT_ONCE, _EASY))
+        solver = r['measures']['computer']['solver']
+        self.assertEqual([lv['level'] for lv in solver['levels']], [0, 1], solver)
+        self.assertIn(('idle_win', 'computer'), [(f['kind'], f['where']) for f in self.solver_findings(r)], r['findings'])
+        self.assertIn('level 1', next(f['message'] for f in r['findings'] if f['kind'] == 'idle_win'))
+
+    def test_every_level_has_its_own_budget_not_a_shared_pool(self):
+        """Review of #653 (S2): one pool of steps for every level starved the later ones (three sample levels need about 136,000
+        steps each; a pool of 400,000 left the third 128,000 and it failed). Each level now has its allowance."""
+        d = broken('platformer', lambda d: d.update(levels=[d['levels'][0]] * 3, time_limit_s=300))
+        r = self.probe_definition(d, solver_budget=200_000)
+        self.assertEqual(self.solver_findings(r), [], r['findings'])
+        levels = r['measures']['computer']['solver']['levels']
+        self.assertEqual([(lv['won_by_solver'], lv['budget']) for lv in levels], [(True, 200_000)] * 3, levels)
+        self.assertGreater(sum(lv['steps'] for lv in levels), 200_000, 'the three levels together used more than one allowance')
+
+    def test_a_wider_level_gets_a_budget_in_proportion(self):
+        """A level three times as wide needs about three times the steps (measured: 136,000 for 60 columns, 442,000 for 180)."""
+        rows = SAMPLES['platformer']['levels'][0]['rows']
+        wide = [(r.replace('F', '.') + r.replace('P', '.').replace('F', '.') + r.replace('P', '.')) for r in rows]
+        d = broken('platformer', lambda d: d.update(levels=[{'rows': wide}], time_limit_s=300))
+        r = self.probe_definition(d, solver_budget=200_000)
+        self.assertEqual(self.solver_findings(r), [], r['findings'])
+        lv = r['measures']['computer']['solver']['levels'][0]
+        self.assertEqual(lv['budget'], 600_000)
+        self.assertGreater(lv['steps'], 200_000, 'it won with more steps than a sample level is allowed')
+
+    def test_a_search_stopped_by_the_clock_says_so_and_is_not_a_spent_budget(self):
+        """The wall-clock cap is reported on its own (`wall_capped`, `wall_cap_ms`), never as a budget that ran out."""
+        from unittest import mock
+        import omni_prod.game_kit.probe as P
+        with mock.patch.object(P, 'SOLVER_WALL_MS', 50):
+            r = self.probe_definition(SAMPLES['platformer'])
+        found = self.solver_findings(r)
+        self.assertEqual([f['kind'] for f in found], ['not_proven_winnable'], r['findings'])
+        self.assertIn('wall-clock cap of 0.05 s', found[0]['message'])
+        self.assertNotIn('budget ran out', found[0]['message'])
+        solver = r['measures']['computer']['solver']
+        self.assertEqual(solver['wall_cap_ms'], 50)
+        lv = solver['levels'][0]
+        self.assertTrue(lv['wall_capped'], lv)
+        self.assertFalse(lv['budget_exhausted'], lv)
+        self.assertLess(lv['steps'], lv['budget'], 'it stopped long before its steps were used')
+
     def test_a_budget_of_zero_proves_nothing(self):
         r = self.probe_definition(SAMPLES['runner'], solver_budget=0)
         found = self.solver_findings(r)
@@ -268,6 +315,8 @@ _EASY = ['................', '................', '................', '..........
          '..P..........F..', '################', '################']
 _PIT = ['................', '................', '................', '................', '................',
         '..P..........F..', '######......####', '######......####']      # 6 tiles: 240 px, the jump carries about 195
+# the flag is touched at the first step: by the time the probe has pressed start and looked, the frame loop has won it
+_WON_AT_ONCE = ['................'] * 4 + ['..P.............', '..F.............', '################']
 # the fall to the flag takes about 0.6 s: the game must still be playing when the probe has started it (150 ms)
 _FALL_ON_FLAG = ['..P.............'] + ['................'] * 9 + ['..F.............', '................', '################']
 
@@ -314,6 +363,43 @@ class TheSolversVerdict(unittest.TestCase):
         res = self.report()
         res['levels'] = []
         self.assertEqual(self.kinds(res), ['not_proven_winnable'])
+
+    def test_a_search_stopped_by_the_clock_is_not_called_a_spent_budget(self):
+        from omni_prod.game_kit.probe import _solver_findings
+        res = self.report(won_by_solver=False, budget_exhausted=False, wall_capped=True, budget=800000, furthest={'x': 482, 'of_x': 2400})
+        res['wall_cap_ms'] = 45000
+        out = _solver_findings(res)
+        self.assertEqual([k for k, _m in out], ['not_proven_winnable'])
+        self.assertIn('wall-clock cap of 45 s', out[0][1])
+        self.assertNotIn('budget ran out', out[0][1])
+        self.assertIn('800000 allowed for this level', out[0][1])
+
+    def test_each_level_has_its_own_budget_in_proportion_to_its_size(self):
+        from omni_prod.game_kit import probe as P
+        plat = SAMPLES['platformer']
+        self.assertEqual(P._level_weight(plat, 0), 1.0)
+        wide = broken('platformer', lambda d: d['levels'].__setitem__(0, {'rows': [r * 3 for r in d['levels'][0]['rows']]}))
+        self.assertEqual(P._level_weight(wide, 0), 3.0)
+        self.assertEqual(P._level_weight(SAMPLES['match'], 0), 1.0)
+        longer = broken('runner', lambda d: d.update(levels=[dict(d['levels'][0], length_s=90)], time_limit_s=100))
+        self.assertEqual(P._level_weight(longer, 0), 2.0)
+
+    # review of #653 (S1): the verdict's own docstring says a report that covers fewer levels than the game has fails
+    def test_a_report_that_does_not_start_at_the_first_level_fails(self):
+        res = self.report(level=1)
+        res['of_levels'] = 2
+        self.assertEqual(self.kinds(res), ['not_proven_winnable'], 'level 2 alone, won, replay won: the first level was never looked at')
+
+    def test_a_report_that_stops_before_the_last_level_fails(self):
+        res = self.report()
+        res['of_levels'] = 2
+        self.assertEqual(self.kinds(res), ['not_proven_winnable'], 'level 1 won, level 2 never searched')
+
+    def test_a_report_of_every_level_in_order_is_enough(self):
+        res = self.report()
+        res['levels'] = [dict(res['levels'][0], level=n) for n in range(3)]
+        res['of_levels'] = 3
+        self.assertEqual(self.kinds(res), [])
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'playwright is required to play the games')

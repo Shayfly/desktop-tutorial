@@ -59,12 +59,16 @@ _BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { cons
 # simulation steps (and a wall-clock cap); a budget spent without a win is "not proven", a failure that names the level
 # and the furthest point reached.
 SOLVER_BUDGET_STEPS = 400_000     # 60 per second of play; the sample platformer's win costs about a fifth of it
+PLATFORMER_REF_COLS, RUNNER_REF_SECONDS, SHOOTER_REF_ENEMIES, RIDER_REF_TILES = 60, 45, 30, 161     # the samples' sizes
 SOLVER_WALL_MS = 45_000           # inside one 150 s sandbox attempt (builder.BROWSER_PROBE_SECONDS) with both widths
 _SOLVER = r"""(a) => {
-  const g = window.__game, t0 = performance.now(), start = g.save(), kind = g.kind;
-  let spent = 0;
+  const g = window.__game, t0 = performance.now(), kind = g.kind;
+  g.begin();                                    // the game as a player's start makes it: the frame loop has not moved it on
+  const start = g.save();
+  let spent = 0, limit = 0;                     // `limit` is `spent` plus what the search in hand may use (its level's budget)
   const S = () => g.state();
-  const over = () => spent >= a.budget || performance.now() - t0 > a.wallMs;
+  const wallOut = () => performance.now() - t0 > a.wallMs;
+  const over = () => spent >= limit || wallOut();
   const run = (keys, n) => { const s0 = S().steps, st = g.play(keys, n); spent += S().steps - s0; return st; };
   const plan = {
     platformer: { seg: 6, beam: 48, acts: [['right'], ['right', 'jump'], ['jump'], ['left'], ['left', 'jump'], []],
@@ -79,6 +83,13 @@ _SOLVER = r"""(a) => {
       value: (s, seen) => s.lives * 1e5 + s.level * 1e4 + s.score * 10 - Math.abs(seen.targetDx || 0) / 10,
       key: s => [s.lives, s.level, Math.round(s.player.x / 12), Math.round(s.player.y / 12), s.score].join(),
       far: s => ({ wave: s.level + 1, of_waves: a.waves, score: s.score }) },
+    // the rider: gas always on (a rider who coasts only loses speed); jump, lean back, lean forward or nothing. The key keeps
+    // speed and angle apart, so two riders at one place with different spin are not merged.
+    rider: { seg: 6, beam: 24, acts: [['right'], ['right', 'jump'], ['right', 'left'], ['right', 'down'], []],
+      value: s => s.lives * 1e5 + s.player.x,
+      key: (s, se) => [s.lives, Math.round(s.player.x / 8), Math.round(s.player.y / 8), Math.round(se.vx / 40), Math.round(se.angle * 4),
+                       se.airborne ? 1 : 0].join(),
+      far: s => ({ x: s.player.x, of_x: Math.round(g.layer.finish()) }) },
     match: { beam: 6, value: s => s.score * 100 + s.moves,
       far: s => ({ score: s.score, of_score: a.target, moves_left: s.moves }) }
   }[kind];
@@ -109,7 +120,7 @@ _SOLVER = r"""(a) => {
           const st = apply(i), s = S(), path = node.path.concat([i]);
           if (goal(st, s)) return { found: true, snap: g.save(), steps: spent - from, best: s, path: path };
           if (st !== 'playing') continue;
-          const sn = g.save(), v = value(s, g.sense()), k = plan.key ? plan.key(s) : sn, prev = next.get(k);
+          const sn = g.save(), se = g.sense(), v = value(s, se), k = plan.key ? plan.key(s, se) : sn, prev = next.get(k);
           if (!prev || prev.v < v) next.set(k, { snap: sn, v: v, s: s, path: path });
           if (v > best.v) best = { v: v, s: s };
         }
@@ -117,7 +128,7 @@ _SOLVER = r"""(a) => {
       }
       layer = [...next.values()].sort((p, q) => q.v - p.v).slice(0, plan.beam);
     }
-    return { found: false, steps: spent - from, best: best.s, exhausted: over() };
+    return { found: false, steps: spent - from, best: best.s, exhausted: spent >= limit, wall: wallOut() };
   }
   const idleSteps = Math.round((a.timeLimit + 5) * 60);
   // a platformer's levels follow one another in one run; the other kinds have one level (a shooter's waves are its parts)
@@ -130,11 +141,14 @@ _SOLVER = r"""(a) => {
     const idle = g.play([], idleSteps);
     lv.idle_end = idle; lv.idle_wins = done(idle, S(), n) || (kind === 'platformer' && S().level > n);
     lv.loss_reachable = idle === 'lost';
-    if (!lv.loss_reachable)                     // the game must be losable: search for a loss as hard as for a win
+    if (!lv.loss_reachable) {                   // the game must be losable: search for a loss as hard as for a win
+      limit = spent + a.lossBudget;
       lv.loss_reachable = search(snap, st => st === 'lost', s => -s.lives * 1e5 + s.time).found;
+    }
+    limit = spent + a.budgets[n];               // this level's own allowance, not what the levels before it left over
     const win = search(snap, (st, s) => done(st, s, n), plan.value);
-    lv.won_by_solver = win.found; lv.steps = win.steps; lv.furthest = plan.far(win.best);
-    if (!win.found) lv.budget_exhausted = !!win.exhausted;
+    lv.won_by_solver = win.found; lv.steps = win.steps; lv.budget = a.budgets[n]; lv.furthest = plan.far(win.best);
+    if (!win.found) { lv.budget_exhausted = !!win.exhausted; lv.wall_capped = !!win.wall; }
     levels.push(lv);
     if (!win.found) break;
     lv.inputs = win.path.length; route.push(...win.path);
@@ -143,7 +157,7 @@ _SOLVER = r"""(a) => {
     if (S().status === 'won') break;
     snap = win.snap;
   }
-  // the route found, played again from the start in one go: a save or restore that is not exact cannot pass this
+  // the route found, played again from the saved start (begin()) in one go: a save or restore that is not exact cannot pass this
   let replay = null;
   if (levels.length && levels[levels.length - 1].won_by_solver) {
     g.restore(start);
@@ -152,17 +166,38 @@ _SOLVER = r"""(a) => {
     replay = st;
   }
   g.restore(start);
-  return { levels: levels, of_levels: a.levels, steps: spent, budget_steps: a.budget, replay: replay,
+  return { levels: levels, of_levels: a.levels, steps: spent, budget_steps: a.budgets.reduce((x, y) => x + y, 0), wall_cap_ms: a.wallMs, replay: replay,
            wall_ms: Math.round(performance.now() - t0) };
 }"""
 
 
+def _level_weight(defn: dict, n: int) -> float:
+    """How big level n is next to the sample's, which the base budget is sized for (never below 1). The search needs steps
+    in proportion to the play it has to find: a platformer's width, a runner's seconds, a shooter's enemies, a rider's tiles."""
+    kind = defn['kind']
+    if kind == 'rider':
+        return max(1.0, sum(p['len'] for p in defn['track']) / RIDER_REF_TILES)
+    lv = defn['levels'][n]
+    if kind == 'platformer':
+        return max(1.0, len(lv['rows'][0]) / PLATFORMER_REF_COLS)
+    if kind == 'runner':
+        return max(1.0, lv['length_s'] / RUNNER_REF_SECONDS)
+    if kind == 'shooter':
+        return max(1.0, sum(w['count'] for w in lv['waves']) / SHOOTER_REF_ENEMIES)
+    return 1.0
+
+
 def _solve(page, defn: dict, budget: int, wall_ms: int) -> dict:
-    lv0 = defn['levels'][0]
-    width = len(lv0['rows'][0]) * 40 if defn['kind'] == 'platformer' else None
+    """Run the solver. `budget` is the allowance of a sample-sized level, in simulation steps; each level gets that times its
+    own weight (_level_weight), so a longer level is not starved by a shared pool. `wall_ms` is the cap on the whole search."""
+    kind = defn['kind']
+    lv0 = (defn.get('levels') or [{}])[0]          # a rider game has a track, not levels: it is one level
+    width = len(lv0['rows'][0]) * 40 if kind == 'platformer' else None
+    count = len(defn['levels']) if kind != 'rider' else 1
     return page.evaluate(_SOLVER, {
-        'budget': int(budget), 'wallMs': int(wall_ms), 'timeLimit': defn['time_limit_s'],
-        'levels': len(defn['levels']), 'width': width, 'length': lv0.get('length_s'),
+        'budgets': [int(budget * _level_weight(defn, n)) for n in range(count)], 'lossBudget': int(budget) // 4,
+        'wallMs': int(wall_ms), 'timeLimit': defn['time_limit_s'],
+        'levels': count, 'width': width, 'length': lv0.get('length_s'),
         'waves': len(lv0.get('waves') or ()), 'target': lv0.get('target'), 'cols': lv0.get('cols'), 'rows': lv0.get('rows')})
 
 
@@ -177,13 +212,23 @@ def _solver_findings(res: dict) -> list[tuple[str, str]]:
         if not lv['loss_reachable']:
             out.append(('loss_unreachable', f'level {n}: no input sequence loses the game'))
         if not lv['won_by_solver']:
-            why = 'the budget ran out' if lv.get('budget_exhausted') else 'every path ended'
+            # a stop by the clock is not a spent budget: the two are told apart, and the numbers of both are in the message
+            if lv.get('wall_capped'):
+                why = f'the wall-clock cap of {res.get("wall_cap_ms", SOLVER_WALL_MS) / 1000:g} s stopped the search, not the step budget'
+            elif lv.get('budget_exhausted'):
+                why = 'the budget ran out'
+            else:
+                why = 'every path ended'
             out.append(('not_proven_winnable', f'level {n}: no win found in {lv["steps"]} simulation steps '
-                                               f'({res["budget_steps"]} allowed, {why}); furthest {lv["furthest"]}'))
-    if not out and (len(res['levels']) < 1 or not res['levels'][-1]['won_by_solver']):
-        out.append(('not_proven_winnable', f'the solver covered {len(res["levels"])} of {res["of_levels"]} levels'))
+                                               f'({lv.get("budget", res["budget_steps"])} allowed for this level, {why}); furthest {lv["furthest"]}'))
+    covered = [lv['level'] for lv in res['levels']]
+    if not out and (not res['levels'] or covered != list(range(res['of_levels'])) or not res['levels'][-1]['won_by_solver']):
+        # every level, from the first, in order: a report of level 2 alone (the first was won before the solver looked)
+        # or a report that stops early proves nothing about the levels it does not name
+        out.append(('not_proven_winnable', f'the solver covered levels {[n + 1 for n in covered]} of {res["of_levels"]}, '
+                                           f'it must cover 1 to {res["of_levels"]}, each won'))
     if not out and res['replay'] != 'won':
-        out.append(('not_proven_winnable', f'the winning route played again from the start ended {res["replay"]!r}, not won'))
+        out.append(('not_proven_winnable', f'the winning route played again from the saved start ended {res["replay"]!r}, not won'))
     return out
 
 
