@@ -35,6 +35,12 @@ on:
         description: "paid: the build's request instead of the default booking app (e.g. a content site with a main image, to prove warehouse 118); empty = the default"
         required: false
         default: ""
+      crash_at:
+        description: "crash: where the worker is killed. spec (default) = at the second model call; round = only after a round checkpoint was written, which proves the generator call is not made again on resume"
+        type: choice
+        options: [spec, round]
+        required: false
+        default: spec
       qa_build_max_usd:
         description: "The QA cap on ONE build's authorized cost (default 2.00, the owner 2026-11-22: a content site reserves about 2.00 at approval, so the old default blocked every one). Never above 2.00, the platform's per-build cap"
         required: false
@@ -120,14 +126,22 @@ jobs:
 
       - name: Crash recovery (kill the build worker mid-build)
         if: inputs.stage == 'crash'
+        env:
+          CRASH_AT: ${{ inputs.crash_at }}
         run: |
           set -uo pipefail
           run() { docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres $QA_ENV \
-                    -v "$RUNNER_TEMP/pd:/out" "$IMG" python -m omni_prod.postdeploy_checks "$1" 2>&1 \
+                    -e POSTDEPLOY_CRASH_AT="${CRASH_AT:-spec}" -v "$RUNNER_TEMP/pd:/out" "$IMG" python -m omni_prod.postdeploy_checks "$1" 2>&1 \
                     | grep -E '^(::|POSTDEPLOY|Traceback|[A-Za-z]+Error)' ; }
           rc=0
           run crash-create || rc=1
-          echo "::notice title=postdeploy crash::killing the build worker (SIGKILL, no drain)"
+          # the kill and recover_now(1) touch every running build of the host: only when the drill's build is the only one
+          if [ "$rc" = 0 ]; then run crash-guard || rc=1; fi
+          if [ "$rc" != 0 ]; then
+            echo "::error title=postdeploy crash::the worker was NOT killed (the drill's build did not reach its kill point, or another build is queued or running); the drill's own build runs to its end under its cap"
+            exit 1
+          fi
+          echo "::notice title=postdeploy crash::killing the build worker (SIGKILL, no drain), crash_at=${CRASH_AT:-spec}"
           docker kill "$(docker compose ps -q worker)" >/dev/null
           docker compose start worker
           sleep 170  # the killed worker's registration (ttl 135 s) must expire first
