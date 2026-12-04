@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/g_apple/__init__.py",
+ "deleted_sha256": "859e7697c1e10c0d3683141a13f5641da3a8d7f21050b154e913b83a3a2e56a1",
+ "reason": "install() signature and the mode line gain the applicable switch (a game build installs no web design contract)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: game builds (bld_9f402362) failed because their verification stages never ran; the deleted lines are replaced by the same lines carrying the game chain"
+}
