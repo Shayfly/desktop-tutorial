@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/discovery.py",
+ "deleted_sha256": "b4ce07ea058e367b9b57876cb7515ff3e0cbf7c28ca5075404586ef30597d852",
+ "reason": "#647 review 3 (SF-4): one import line in note_customer_texts extended with own_handle_spans; the line is rewritten, none removed without a replacement",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a handle the customer sends in a later message now answers the brief's template-samples line, which tells them to send it in a message."
+}
