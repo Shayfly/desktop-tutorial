@@ -460,6 +460,9 @@ USAGE_SCHEMA = 'owner-usage/1'
 ACTION_TYPES = ('new_build', 'modification', 'repair', 'screenshot_fix', 'conversation_turn', 'direction_sketch')
 # an intake reservation whose quote names one of these tasks is that action; every other one is a conversation turn
 INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix')
+# A2 live search (#658): its grounding calls are intake reservations of task a2_grounding, an action of their own
+ACTION_TYPES = ACTION_TYPES + ('a2_grounding',)
+INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('a2_grounding',)
 _MEASURED_BUILD_BASIS = ('ACTUAL', 'COMPUTED_FROM_USAGE')
 
 
