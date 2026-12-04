@@ -21,16 +21,24 @@
     "test_a_423_forever_fails_loudly_after_the_last_backoff_with_the_ref",
     "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
     "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried",
+    "test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data",
     "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
+    "test_a_fast_run_is_not_cut",
     "test_a_missing_bootstrap_file_fails_before_the_delete",
+    "test_a_poll_answered_with_http_500_fails_at_once_and_does_not_wait",
     "test_a_pr_that_is_only_on_page_two_protects_its_branch",
     "test_a_replace_whose_delete_failed_never_creates",
     "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
+    "test_a_timeout_on_a_plain_delete_names_the_ref_and_the_run_goes_on",
+    "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
     "test_an_old_open_pr_branch_is_replaced_not_kept",
     "test_an_operation_that_failed_fails_at_once",
     "test_an_operation_that_never_finishes_fails_after_the_bound_naming_the_ref",
     "test_any_other_status_is_not_retried",
+    "test_deleted_but_not_created_again_holds_no_data",
+    "test_each_terminal_state_fails_at_once",
     "test_psql_missing_after_the_delete_is_reported_with_its_type",
+    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left",
     "test_the_create_waits_until_the_delete_operation_is_finished",
     "test_the_run_stops_at_the_first_failed_replace"
    ]
@@ -51,7 +59,11 @@
    "expect_failed": [
     "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
     "test_a_branch_younger_than_an_hour_is_kept_with_its_own_warning",
+    "test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data",
     "test_a_pr_that_is_only_on_page_two_protects_its_branch",
+    "test_a_timeout_on_a_plain_delete_names_the_ref_and_the_run_goes_on",
+    "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
+    "test_deleted_but_not_created_again_holds_no_data",
     "test_the_create_waits_until_the_delete_operation_is_finished"
    ]
   },
@@ -73,17 +85,26 @@
     "test_a_423_forever_fails_loudly_after_the_last_backoff_with_the_ref",
     "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
     "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried",
+    "test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data",
     "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
+    "test_a_failed_open_pr_fetch_makes_no_write_call",
+    "test_a_fast_run_is_not_cut",
     "test_a_missing_bootstrap_file_fails_before_the_delete",
+    "test_a_poll_answered_with_http_500_fails_at_once_and_does_not_wait",
     "test_a_pr_that_is_only_on_page_two_protects_its_branch",
     "test_a_replace_whose_delete_failed_never_creates",
     "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
+    "test_a_timeout_on_a_plain_delete_names_the_ref_and_the_run_goes_on",
+    "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
     "test_an_error_on_page_two_fails_and_deletes_nothing",
     "test_an_old_open_pr_branch_is_replaced_not_kept",
     "test_an_operation_that_failed_fails_at_once",
     "test_an_operation_that_never_finishes_fails_after_the_bound_naming_the_ref",
     "test_any_other_status_is_not_retried",
+    "test_deleted_but_not_created_again_holds_no_data",
+    "test_each_terminal_state_fails_at_once",
     "test_psql_missing_after_the_delete_is_reported_with_its_type",
+    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left",
     "test_the_create_waits_until_the_delete_operation_is_finished",
     "test_the_run_stops_at_the_first_failed_replace"
    ]
@@ -105,7 +126,8 @@
     "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
     "test_a_pr_that_is_only_on_page_two_protects_its_branch",
     "test_a_protected_branch_is_untouched_and_its_warning_does_not_promise_a_deletion",
-    "test_a_protected_branch_with_an_unreadable_date_is_protected"
+    "test_a_protected_branch_with_an_unreadable_date_is_protected",
+    "test_a_replacement_whose_delete_failed_is_counted_and_so_is_the_one_not_started"
    ]
   },
   {
@@ -124,12 +146,17 @@
    "expect_failed": [
     "test_a_423_forever_fails_loudly_after_the_last_backoff_with_the_ref",
     "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried",
+    "test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data",
     "test_a_missing_bootstrap_file_fails_before_the_delete",
+    "test_a_poll_answered_with_http_500_fails_at_once_and_does_not_wait",
     "test_a_replace_whose_delete_failed_never_creates",
     "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
+    "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
     "test_an_operation_that_failed_fails_at_once",
     "test_an_operation_that_never_finishes_fails_after_the_bound_naming_the_ref",
     "test_any_other_status_is_not_retried",
+    "test_deleted_but_not_created_again_holds_no_data",
+    "test_each_terminal_state_fails_at_once",
     "test_psql_missing_after_the_delete_is_reported_with_its_type",
     "test_the_run_stops_at_the_first_failed_replace"
    ]
@@ -219,8 +246,12 @@
    ],
    "expect_failed": [
     "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
+    "test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data",
     "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
+    "test_a_timeout_on_a_plain_delete_names_the_ref_and_the_run_goes_on",
+    "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
     "test_an_old_closed_branch_is_deleted_and_not_created_again",
+    "test_deleted_but_not_created_again_holds_no_data",
     "test_the_create_waits_until_the_delete_operation_is_finished",
     "test_the_run_stops_at_the_first_failed_replace"
    ]
@@ -239,8 +270,10 @@
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
+    "test_a_poll_answered_with_http_500_fails_at_once_and_does_not_wait",
     "test_an_operation_that_failed_fails_at_once",
     "test_an_operation_that_never_finishes_fails_after_the_bound_naming_the_ref",
+    "test_each_terminal_state_fails_at_once",
     "test_the_create_waits_until_the_delete_operation_is_finished"
    ]
   },
@@ -278,7 +311,9 @@
    "expect_failed": [
     "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
     "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried",
+    "test_a_fast_run_is_not_cut",
     "test_any_other_status_is_not_retried",
+    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left",
     "test_the_run_stops_at_the_first_failed_replace"
    ]
   },
@@ -323,14 +358,16 @@
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "                    still += len(replace) - i - 1\n                break",
-     "new": "                    still += len(replace) - i - 1"
+     "old": "                still += _stop(replace[i + 1:], 'stopped after a failed replacement')\n                break",
+     "new": "                still += _stop(replace[i + 1:], 'stopped after a failed replacement')"
     }
    ],
    "targets": [
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
+    "test_a_replacement_whose_delete_failed_is_counted_and_so_is_the_one_not_started",
+    "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
     "test_the_run_stops_at_the_first_failed_replace"
    ]
   },
@@ -348,6 +385,7 @@
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
+    "test_a_failed_open_pr_fetch_makes_no_write_call",
     "test_a_pr_that_is_only_on_page_two_protects_its_branch",
     "test_an_error_on_page_two_fails_and_deletes_nothing"
    ]
@@ -383,7 +421,251 @@
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_a_replace_whose_delete_failed_never_creates"
+    "test_a_replace_whose_delete_failed_never_creates",
+    "test_a_replacement_whose_delete_failed_is_counted_and_so_is_the_one_not_started"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the total deadline of the replace loop is removed (S-1)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "            if _clock() - started > REPLACE_TOTAL_SECONDS:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the total deadline no longer fits the 10-minute job (S-1)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "REPLACE_TOTAL_SECONDS = 360 ",
+     "new": "REPLACE_TOTAL_SECONDS = 3600 "
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "psql has no timeout (S-1)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "capture_output=True, text=True,\n                           timeout=PSQL_TIMEOUT_SECONDS)",
+     "new": "capture_output=True, text=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_psql_has_a_timeout_and_its_error_never_carries_the_uri"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a psql timeout escapes with the command line, which holds the uri (S-1)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    except subprocess.TimeoutExpired:",
+     "new": "    except ZeroDivisionError:"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_psql_has_a_timeout_and_its_error_never_carries_the_uri"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the uri is cut to 200 characters before it is redacted (reviewer, _psql)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "[-1].replace(uri, '***')[:200])",
+     "new": "[-1][:200].replace(uri, '***'))"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_uri_cut_by_the_200_char_limit_is_redacted_whole"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "an exception out of the replacement DELETE is not caught (N-1)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    except Exception as exc:  # noqa: BLE001 - a timeout can come",
+     "new": "    except ZeroDivisionError as exc:  # noqa: BLE001 - a timeout can come"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "an exception out of the plain DELETE is not caught (N-1)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "            except Exception as exc:              # noqa: BLE001 - name the ref",
+     "new": "            except ZeroDivisionError as exc:              # noqa: BLE001 - name the ref"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_timeout_on_a_plain_delete_names_the_ref_and_the_run_goes_on"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the branches not started are not counted as still holding data (N-2, MA)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    return len(rest)",
+     "new": "    return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_replacement_whose_delete_failed_is_counted_and_so_is_the_one_not_started",
+    "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
+    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a failed plain delete is not counted as still holding data (N-2, MB)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "            failed += st not in (200, 202)\n            still += st not in (200, 202)\n            print(f'::{level} title=customer data in preview::{word} {b[",
+     "new": "            failed += st not in (200, 202)\n            still += 0\n            print(f'::{level} title=customer data in preview::{word} {b["
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_replacement_whose_delete_failed_is_counted_and_so_is_the_one_not_started"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a replacement that failed with not deleted is not counted (N-2)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "                still += still_holds_data(why)",
+     "new": "                still += 0"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data",
+    "test_a_replacement_whose_delete_failed_is_counted_and_so_is_the_one_not_started",
+    "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "only the state failed ends the wait; error, cancelled and skipped wait out the bound (N-3, MC)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "if status in ('failed', 'error', 'cancelled', 'skipped'):",
+     "new": "if status in ('failed',):"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_each_terminal_state_fails_at_once"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a non-200 poll waits out the bound instead of failing at once (N-3, MD)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "            if st != 200:\n                return f'operation {op}: HTTP {st}'",
+     "new": "            if False:\n                return f'operation {op}: HTTP {st}'"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_poll_answered_with_http_500_fails_at_once_and_does_not_wait"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a created branch that is not schema-only is reported as a bootstrap failure (N-5)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "if seen['created'] and (made.get('init_source') != SCHEMA_ONLY or made.get('default') or made.get('primary')):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "a failed open-PR fetch goes on with the PRs it has and writes (N-7)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "            sys.exit(f'::error title=github::listing open PRs failed: HTTP {st}')",
+     "new": "            return refs"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_open_pr_fetch_makes_no_write_call",
+    "test_an_error_on_page_two_fails_and_deletes_nothing"
    ]
   }
  ]

@@ -34,6 +34,9 @@ def base():
             br('preview/fix/protected', protected=True), br('preview/fix/clean', init_source='schema-only')]
 
 
+HOOK = {}      # per-test knobs of run(): delete_seconds, delete_raises, op_http, created_init, calls
+
+
 class FakeClock:
     def __init__(self):
         self.t, self.sleeps = 0.0, []
@@ -52,17 +55,25 @@ def run(branches=None, apply=True, create_statuses=(201,), open_refs=('fix/open-
     branches = base() if branches is None else branches
     calls, clock = [], FakeClock()
     ops, creates = list(op_statuses), list(create_statuses)
+    HOOK['calls_seen'] = calls
 
     def fake_call(base_url, method, path, token, accept='application/json'):
         if method == 'GET' and '/pulls' in path:
             if pulls is not None:
                 return pulls(path)
             return 200, [{'head': {'ref': r}} for r in open_refs]
+        if method == 'GET' and '/operations/' in path and HOOK.get('op_http'):
+            calls.append(('OP', path.rsplit('/', 1)[1]))
+            return HOOK['op_http'], None
         if method == 'GET' and '/operations/' in path:
             calls.append(('OP', path.rsplit('/', 1)[1]))
             return 200, {'operation': {'id': 'op1', 'status': ops.pop(0) if len(ops) > 1 else ops[0]}}
         if method == 'GET' and '/branches' in path:
             return 200, {'branches': branches}
+        if method == 'DELETE' and HOOK.get('delete_raises') and HOOK['delete_raises'] in path:
+            raise HOOK['delete_exc']
+        if method == 'DELETE' and HOOK.get('delete_seconds'):
+            clock.t += HOOK['delete_seconds']
         if method == 'DELETE':
             calls.append(('DELETE', path.rsplit('/', 1)[1]))
             return 200, {'operations': [{'id': 'op1'}]}
@@ -71,6 +82,9 @@ def run(branches=None, apply=True, create_statuses=(201,), open_refs=('fix/open-
     def fake_json(base_url, method, path, token, body):
         assert method == 'POST' and path.endswith('/branches')
         calls.append(('CREATE', body['branch']['name']))
+        if HOOK.get('created_init'):
+            return 201, {'branch': {'name': body['branch']['name'], 'init_source': HOOK['created_init']},
+                         'connection_uris': [{'connection_uri': 'postgres://u@h/db'}]}
         status = creates.pop(0) if len(creates) > 1 else creates[0]
         if status != 201:
             return status, None
@@ -295,6 +309,158 @@ class OpenPrPagination(unittest.TestCase):
             with self.assertRaises(SystemExit) as cm:
                 run(pulls=lambda path, body=body: (200, body))
             self.assertIn('is not a list', str(cm.exception))
+
+
+class Hooked(unittest.TestCase):
+    def setUp(self):
+        HOOK.clear()
+        self.addCleanup(HOOK.clear)
+
+
+class TotalDeadline(Hooked):
+    """S-1: the job has timeout-minutes: 10; no new replacement starts after REPLACE_TOTAL_SECONDS of the run."""
+
+    def sixteen(self):
+        bs = [br('main', default=True, primary=True)] + [br(f'preview/pr/{i:02d}') for i in range(16)]
+        return bs, tuple(f'pr/{i:02d}' for i in range(16))
+
+    def test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left(self):
+        bs, refs = self.sixteen()
+        HOOK['delete_seconds'] = 100
+        rc, calls, out, clock = run(bs, open_refs=refs)
+        done = [c for c in calls if c[0] == 'CREATE']
+        self.assertEqual(rc, 1)
+        self.assertEqual(len(done), 4)                                  # started at 0, 100, 200, 300 s; 400 s is past 360
+        self.assertLess(clock.t, 600)
+        for i in range(4, 16):
+            self.assertIn(f'::error title=customer data in preview::not replaced: preview/pr/{i:02d} (ref pr/{i:02d})', out)
+        self.assertNotIn('not replaced: preview/pr/03 ', out)
+        self.assertIn('12 preview branches still hold production data', out)
+
+    def test_a_fast_run_is_not_cut(self):
+        bs, refs = self.sixteen()
+        rc, calls, out, _ = run(bs, open_refs=refs)
+        self.assertEqual((rc, len([c for c in calls if c[0] == 'CREATE'])), (0, 16))
+        self.assertNotIn('not replaced', out)
+
+    def test_psql_has_a_timeout_and_its_error_never_carries_the_uri(self):
+        import subprocess
+        uri = 'postgres://user:SECRETPW@host/db'
+        seen = {}
+
+        def fake_run(cmd, **kw):
+            seen.update(kw)
+            raise subprocess.TimeoutExpired(cmd, kw.get('timeout'))
+        with mock.patch('subprocess.run', fake_run):
+            with self.assertRaises(RuntimeError) as cm:
+                N._psql(uri, 'select 1')
+        self.assertEqual(seen.get('timeout'), N.PSQL_TIMEOUT_SECONDS)
+        self.assertLessEqual(N.PSQL_TIMEOUT_SECONDS * 2, N.REPLACE_TOTAL_SECONDS)
+        self.assertIn('timed out', str(cm.exception))
+        self.assertNotIn('SECRETPW', str(cm.exception))
+        self.assertNotIn('SECRETPW', repr(cm.exception.__cause__))
+
+    def test_a_uri_cut_by_the_200_char_limit_is_redacted_whole(self):
+        uri = 'postgres://user:SECRETPW@host/' + 'd' * 40
+        stderr = 'x' * 170 + uri + '\n'                                  # the uri straddles character 200
+
+        r = mock.Mock(returncode=1, stdout='', stderr=stderr)
+        with mock.patch('subprocess.run', return_value=r):
+            with self.assertRaises(RuntimeError) as cm:
+                N._psql(uri, 'select 1')
+        self.assertNotIn('SECRETPW', str(cm.exception))
+        self.assertNotIn('postgres://user', str(cm.exception))
+        self.assertLessEqual(len(str(cm.exception)), len('psql failed: ') + 200)
+
+
+class DeleteRaises(Hooked):
+    """N-1: an exception out of the DELETE (timeout, URLError) is an error naming the ref, outcome unknown."""
+
+    def test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest(self):
+        import urllib.error
+        bs = base() + [br('preview/fix/open-two')]
+        HOOK.update(delete_raises='br-preview-fix-open-pr', delete_exc=urllib.error.URLError('timed out'))
+        rc, calls, out, _ = run(bs, open_refs=('fix/open-pr', 'fix/open-two'))
+        self.assertEqual(rc, 1)
+        self.assertRegex(out, r'preview/fix/open-pr \(ref fix/open-pr\): outcome unknown: the DELETE raised URLError')
+        self.assertIn('not replaced: preview/fix/open-two (ref fix/open-two)', out)
+        self.assertNotIn(('CREATE', 'preview/fix/open-two'), calls)
+        self.assertNotIn(('CREATE', 'preview/fix/open-pr'), calls)
+        self.assertIn('4 preview branches still hold production data', out)      # the unknown one, the one not started, two young
+
+    def test_a_timeout_on_a_plain_delete_names_the_ref_and_the_run_goes_on(self):
+        HOOK.update(delete_raises='br-preview-fix-closed-old', delete_exc=TimeoutError('slow'))
+        rc, calls, out, _ = run()
+        self.assertEqual(rc, 1)
+        self.assertIn('preview/fix/closed-old: outcome unknown: the DELETE raised TimeoutError: slow', out)
+        self.assertIn(('CREATE', 'preview/fix/open-pr'), calls)
+        self.assertIn('3 preview branches still hold production data', out)      # the unknown delete and two young
+
+
+class Counting(Hooked):
+    """N-2: the summary counts every branch that still holds data."""
+
+    def test_a_replacement_whose_delete_failed_is_counted_and_so_is_the_one_not_started(self):
+        bs = base() + [br('preview/fix/open-two')]
+
+        def fake_call(base_url, method, path, token, accept='application/json'):
+            if method == 'GET' and '/pulls' in path:
+                return 200, [{'head': {'ref': 'fix/open-pr'}}, {'head': {'ref': 'fix/open-two'}}]
+            if method == 'GET':
+                return 200, {'branches': bs}
+            return 500, None
+        out = io.StringIO()
+        with mock.patch.object(N, '_call', fake_call), mock.patch.dict(os.environ, {'NEON_API_KEY': 'k', 'GH_TOKEN': 't'}), \
+                redirect_stdout(out):
+            rc = N.main(['--project', 'p', '--repo', 'o/r', '--check-schema-only', '--apply'])
+        self.assertEqual(rc, 1)
+        # closed-old (plain delete failed) + open-pr (replace failed, not deleted) + open-two (not started) + 2 young ones
+        self.assertIn('5 preview branches still hold production data', out.getvalue())
+
+    def test_deleted_but_not_created_again_holds_no_data(self):
+        rc, _, out, _ = run(create_statuses=(500,))
+        self.assertEqual(rc, 1)
+        self.assertIn('2 preview branches still hold production data', out)     # only the two young ones
+
+
+class TerminalStates(Hooked):
+    """N-3: every ending of the delete operation, and a non-200 poll, fail at once."""
+
+    def test_each_terminal_state_fails_at_once(self):
+        for state in ('failed', 'error', 'cancelled', 'skipped'):
+            rc, calls, out, clock = run(op_statuses=(state,))
+            self.assertEqual((rc, clock.sleeps), (1, []), state)
+            self.assertNotIn(('CREATE', 'preview/fix/open-pr'), calls)
+            self.assertIn(f"ended {state!r}", out)
+
+    def test_a_poll_answered_with_http_500_fails_at_once_and_does_not_wait(self):
+        HOOK['op_http'] = 500
+        rc, calls, out, clock = run()
+        self.assertEqual((rc, clock.sleeps), (1, []))
+        self.assertIn('operation op1: HTTP 500', out)
+        self.assertNotIn(('CREATE', 'preview/fix/open-pr'), calls)
+
+
+class NotSchemaOnly(Hooked):
+    """N-5: Neon created a branch that is not schema-only: say it may hold production data."""
+
+    def test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data(self):
+        HOOK['created_init'] = 'parent-data'
+        rc, _, out, _ = run()
+        self.assertEqual(rc, 1)
+        self.assertIn('NOT schema-only', out)
+        self.assertIn("init_source='parent-data'", out)
+        self.assertIn('it may hold production data', out)
+        self.assertNotIn('exists without the schema', out)
+        self.assertIn('3 preview branches still hold production data', out)     # that one and the two young ones
+
+
+class FetchFailureWritesNothing(Hooked):
+    def test_a_failed_open_pr_fetch_makes_no_write_call(self):
+        page1 = [{'head': {'ref': f'x/{i}'}} for i in range(100)]
+        with self.assertRaises(SystemExit):
+            run(pulls=lambda path: (200, page1) if path.endswith('page=1') else (502, None))
+        self.assertEqual(HOOK['calls_seen'], [])        # no DELETE, no CREATE, no operation poll
 
 
 if __name__ == '__main__':
