@@ -364,19 +364,22 @@
   },
   {
    "id": "NC18",
-   "what": "the read timeout is not cut to the time remaining: the timeout restarts on every byte",
+   "what": "the watchdog timer is never started: chunk sizes, trailers and header drips run past the deadline",
    "mutations": [
     {
      "file": "omni_prod/a2/search.py",
-     "old": "sock.settimeout(min(TIMEOUT_SECONDS, remaining))",
-     "new": "sock.settimeout(TIMEOUT_SECONDS)  # NEGATIVE CONTROL"
+     "old": "self.timer.start()",
+     "new": "pass  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_a2_live_search.py"
    ],
    "expect_failed": [
-    "test_the_last_read_waits_only_for_what_is_left_of_the_deadline"
+    "test_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_a_status_line_and_headers_dripped_forever_are_cut_at_the_deadline",
+    "test_a_trailer_dripped_forever_is_cut_at_the_deadline"
    ]
   },
   {
@@ -461,8 +464,8 @@
    "mutations": [
     {
      "file": "omni_prod/a2/search.py",
-     "old": "if any(host == d or host.endswith('.' + d) for d in _WILDCARD_DNS):",
-     "new": "if False:"
+     "old": "for d in _WILDCARD_DNS + _SPECIAL_USE):",
+     "new": "for d in _SPECIAL_USE):"
     }
    ],
    "targets": [
@@ -470,24 +473,25 @@
    ],
    "expect_failed": [
     "test_every_spelling_of_an_internal_address_is_refused",
-    "test_an_internal_form_named_as_a_source_and_in_the_text_is_dropped"
+    "test_an_internal_form_named_as_a_source_and_in_the_text_is_dropped",
+    "test_reserved_and_special_use_names_are_refused"
    ]
   },
   {
    "id": "NC24",
-   "what": "a finished body is read once more on a closed socket (EBADF on every good answer)",
+   "what": "a fired watchdog is not reported as TimeoutError (the raw IncompleteRead or OSError escapes)",
    "mutations": [
     {
      "file": "omni_prod/a2/search.py",
-     "old": "if response.isclosed():",
-     "new": "if False:"
+     "old": "raise TimeoutError('Gemini response exceeded the total deadline') from exc",
+     "new": "raise exc"
     }
    ],
    "targets": [
     "tests/test_a2_live_search.py"
    ],
    "expect_failed": [
-    "test_a_prompt_answer_still_returns"
+    "test_a_status_line_and_headers_dripped_forever_are_cut_at_the_deadline"
    ]
   },
   {
@@ -496,16 +500,193 @@
    "mutations": [
     {
      "file": "omni_prod/a2/search.py",
-     "old": "deadline = time.monotonic() + TOTAL_DEADLINE_SECONDS",
-     "new": "deadline = time.monotonic() + 10**9"
+     "old": "_Watchdog(time.monotonic() + TOTAL_DEADLINE_SECONDS)",
+     "new": "_Watchdog(time.monotonic() + 10**9)"
     }
    ],
    "targets": [
     "tests/test_a2_live_search.py"
    ],
    "expect_failed": [
-    "test_a_server_that_drips_a_byte_per_timeout_is_cut_at_the_total_deadline",
-    "test_the_last_read_waits_only_for_what_is_left_of_the_deadline"
+    "test_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_a_status_line_and_headers_dripped_forever_are_cut_at_the_deadline",
+    "test_a_trailer_dripped_forever_is_cut_at_the_deadline",
+    "test_a_server_that_goes_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a truncated body after the watchdog fired is returned as an answer",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "    if dog.fired.is_set():                              # a truncated",
+     "new": "    if False:                              # a truncated"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_a_server_that_goes_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
+    "test_a_trailer_dripped_forever_is_cut_at_the_deadline"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the watchdog does not shut the socket down: a blocked read is never ended",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "sock.shutdown(socket.SHUT_RDWR)",
+     "new": "pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
+    "test_a_status_line_and_headers_dripped_forever_are_cut_at_the_deadline",
+    "test_a_trailer_dripped_forever_is_cut_at_the_deadline"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a search-queries field that is not a list is counted as no queries (the fee drops to $0)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "if queries is not None and not isinstance(queries, list):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py",
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_search_fee_is_never_dropped_to_zero",
+    "test_a_search_fee_that_cannot_be_counted_is_never_settled_as_zero"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "sources without queries are priced with 0 queries",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "if not queries and meta.get('groundingChunks'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py",
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_search_fee_is_never_dropped_to_zero",
+    "test_a_search_fee_that_cannot_be_counted_is_never_settled_as_zero"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "an unknown query count is priced instead of held as an unknown cost",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": " or search_queries is None",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py",
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_search_fee_is_never_dropped_to_zero",
+    "test_a_search_fee_that_cannot_be_counted_is_never_settled_as_zero"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "userinfo, a backslash or a percent sign in the authority is allowed in a candidate",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "if any(c in netloc for c in '\\\\@%'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_a_backslash_or_userinfo_in_the_authority_is_never_a_candidate"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "reserved and special-use TLDs (.local, .internal, .lan, .test ...) are public",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "_WILDCARD_DNS + _SPECIAL_USE):",
+     "new": "_WILDCARD_DNS):"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_reserved_and_special_use_names_are_refused"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the added wildcard-DNS names (vcap.me, local.gd, rbndr.us ...) are public",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "'lacolhost.com', 'local.gd', 'localho.st', 'fuf.me', 'rbndr.us')",
+     "new": "'lacolhost.com')"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_reserved_and_special_use_names_are_refused"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "the connection timeout is not cut to the time remaining: a server silent after the headers holds the read for the per-read timeout",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "self.timeout = min(self.timeout or TIMEOUT_SECONDS, left)",
+     "new": "self.timeout = self.timeout or TIMEOUT_SECONDS"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_connect_waits_only_for_what_is_left_of_the_deadline"
    ]
   }
  ]

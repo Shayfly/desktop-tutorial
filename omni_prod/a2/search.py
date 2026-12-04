@@ -26,6 +26,8 @@ import json
 import os
 import re
 import socket
+import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_CEILING, Decimal
@@ -102,7 +104,7 @@ LEASE_SECONDS = 180                                   # > TIMEOUT_SECONDS: an ex
 MAX_BODY_BYTES = 2_000_000
 GENERATE_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 _REDIRECT_HOST = 'vertexaisearch.cloud.google.com'    # grounding sources point here; never a candidate
-_URL = re.compile(r'https://[^\s"\'<>()\[\]{},|`]+')
+_URL = re.compile(r'https://[^\s"\'<>()\[\]{},|`\\]+')
 _CITY = re.compile(r'^[^\W\d_](?:[^\W\d_]|[ \'\-])*$')
 _AUDIENCES, _STYLES = ('public', 'business', 'internal'), ('conservative', 'warm', 'bold')
 
@@ -195,7 +197,7 @@ def actual_cost(usage: dict, search_queries: int, quote: dict) -> Decimal | None
     if any(v is not None and not _count_ok(v) for v in counts):
         raise ValueError('malformed usage: a token count is not a non-negative integer')
     prompt, out, tool, thoughts = counts
-    if prompt is None or out is None:
+    if prompt is None or out is None or search_queries is None:
         return None
     tokens_in, tokens_out = prompt + (tool or 0), out + (thoughts or 0)
     return (Decimal(tokens_in) * Decimal(quote['input_per_million'])
@@ -205,7 +207,10 @@ def actual_cost(usage: dict, search_queries: int, quote: dict) -> Decimal | None
 
 # Public wildcard-DNS services: any name under them resolves to the address written in the name (127.0.0.1.nip.io).
 # A suffix list can never be complete, so it only closes the well-known ones.
-_WILDCARD_DNS = ('nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me', 'traefik.me', 'localhost.direct')
+_WILDCARD_DNS = ('nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me', 'traefik.me', 'localhost.direct', 'vcap.me',
+                 'lacolhost.com', 'local.gd', 'localho.st', 'fuf.me', 'rbndr.us')
+# Reserved or special-use names (RFC 6761, 6762, 7686, 8375): never a public site.
+_SPECIAL_USE = ('internal', 'local', 'lan', 'home.arpa', 'localhost', 'test', 'invalid', 'example', 'onion')
 _NUMERIC_LABEL = re.compile(r'0x[0-9a-f]*|[0-9]+')
 
 
@@ -241,7 +246,7 @@ def _public_host(host: str) -> bool:
     host = (host or '').strip().lower().rstrip('.')
     if not host or host == 'localhost' or host.endswith('.localhost'):
         return False
-    if any(host == d or host.endswith('.' + d) for d in _WILDCARD_DNS):
+    if any(host == d or host.endswith('.' + d) for d in _WILDCARD_DNS + _SPECIAL_USE):
         return False
     bare = host.strip('[]')
     if ':' in bare:
@@ -287,6 +292,13 @@ def parse_grounded(payload: dict) -> dict:
         except ValueError:
             raw_host = ''
         host = _domain(raw_host)
+        try:
+            netloc = urlsplit(u).netloc
+        except ValueError:
+            netloc = '\\'
+        if any(c in netloc for c in '\\@%'):             # userinfo or a backslash: a browser reads another host than urlsplit
+            dropped += 1
+            continue
         if not _public_host(raw_host) or len(u) > 2000:    # localhost, private, link-local, metadata addresses
             dropped += 1
             continue
@@ -299,49 +311,97 @@ def parse_grounded(payload: dict) -> dict:
         if u not in seen:
             seen.add(u)
             urls.append(u)
-    queries = meta.get('webSearchQueries') or []
+    queries = meta.get('webSearchQueries')
+    if queries is not None and not isinstance(queries, list):
+        raise ValueError('malformed webSearchQueries: the search fee cannot be counted')
+    if not queries and meta.get('groundingChunks'):
+        count = None                # sources without the queries that found them: the fee is unknown, never $0
+    else:
+        count = len(queries or [])
     return {'urls': urls[:URLS_PER_TIER], 'cut': max(0, len(urls) - URLS_PER_TIER), 'dropped_ungrounded': dropped,
-            'search_queries': len(queries) if isinstance(queries, list) else 0,
+            'search_queries': count,
             'usage': payload.get('usageMetadata') or {}}
 
 
-def _response_socket(response):
-    """The socket under an urllib response (http.client.HTTPResponse -> BufferedReader -> SocketIO._sock). Not found:
-    the deadline cannot be enforced, so the call fails closed instead of running unbounded."""
-    sock = getattr(getattr(getattr(response, 'fp', None), 'raw', None), '_sock', None)
-    if sock is None or not hasattr(sock, 'settimeout'):
-        raise RuntimeError('cannot reach the response socket: the total deadline cannot be enforced')
-    return sock
+class _Watchdog:
+    """One bound over every phase of a request (connect, TLS, status line, headers, body, chunk sizes, trailers).
+    urllib's timeout restarts on every byte, and http.client reads chunk-size lines and trailers in loops of its own, so
+    a server that sends a byte before each timeout is never cut by a per-read timeout. After the connection exists a
+    timer shuts its socket down at the deadline: every blocked or looping read then ends, and the caller reports
+    TimeoutError. DNS resolution (getaddrinfo) takes no timeout and is the one phase this does not bound."""
+
+    def __init__(self, deadline: float):
+        self.deadline = deadline
+        self.fired = threading.Event()
+        self.timer = None
+
+    def remaining(self) -> float:
+        return self.deadline - time.monotonic()
+
+    def arm(self, sock) -> None:
+        def fire():
+            self.fired.set()
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass                                    # already closed: the read it was blocking has ended anyway
+        self.timer = threading.Timer(max(0.0, self.remaining()), fire)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def cancel(self) -> None:
+        if self.timer is not None:
+            self.timer.cancel()
+
+
+def _watched(base, dog: _Watchdog):
+    class Watched(base):
+        def connect(self):
+            left = dog.remaining()
+            if left <= 0:
+                raise TimeoutError('Gemini call exceeded the total deadline before it connected')
+            self.timeout = min(self.timeout or TIMEOUT_SECONDS, left)       # connect, and the TLS handshake
+            super().connect()
+            dog.arm(self.sock)
+    return Watched
 
 
 def http_transport(model: str, body: dict, api_key: str) -> dict:
-    """One POST to Gemini's generateContent, no redirect followed, bounded body -- as providers/google_image.py does."""
+    """One POST to Gemini's generateContent, no redirect followed, bounded body -- as providers/google_image.py does.
+    The whole call, from connect to the last byte, is bounded by TOTAL_DEADLINE_SECONDS (_Watchdog); past it, TimeoutError."""
+    import http.client
     from urllib import request
     from ..model_discovery import NoRedirect
     req = request.Request(GENERATE_URL.format(model=model), data=json.dumps(body).encode('utf-8'), method='POST',
                           headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key,
                                    'User-Agent': '148AI-a2-search/1'})
-    import time
-    deadline = time.monotonic() + TOTAL_DEADLINE_SECONDS
+    dog = _Watchdog(time.monotonic() + TOTAL_DEADLINE_SECONDS)
+
+    class Http(request.HTTPHandler):
+        def http_open(self, r):
+            return self.do_open(_watched(http.client.HTTPConnection, dog), r)
+
+    class Https(request.HTTPSHandler):
+        def https_open(self, r):
+            return self.do_open(_watched(http.client.HTTPSConnection, dog), r, context=self._context)
+
     chunks, size = [], 0
-    with request.build_opener(NoRedirect()).open(req, timeout=min(TIMEOUT_SECONDS, TOTAL_DEADLINE_SECONDS)) as response:
-        sock = _response_socket(response)
-        while size <= MAX_BODY_BYTES:
-            if response.isclosed():                     # the whole body was read: http.client closed the socket
-                break
-            # urllib's timeout restarts on every byte, so a server that drips one byte per timeout would hold this call
-            # for ever: before each read the socket may wait only for what is left of the total deadline
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError('Gemini response exceeded the total deadline')
-            sock.settimeout(min(TIMEOUT_SECONDS, remaining))
-            want = min(65536, MAX_BODY_BYTES + 1 - size)
-            # read1: at most one recv, so the bound above holds; read(n) would loop on the socket until n bytes
-            chunk = response.read1(want) if hasattr(response, 'read1') else response.read(want)
-            if not chunk:
-                break
-            chunks.append(chunk)
-            size += len(chunk)
+    try:
+        with request.build_opener(NoRedirect(), Http(), Https()).open(req, timeout=TIMEOUT_SECONDS) as response:
+            while size <= MAX_BODY_BYTES:
+                chunk = response.read(min(65536, MAX_BODY_BYTES + 1 - size))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+    except (OSError, http.client.HTTPException) as exc:     # a socket shut down mid-read ends as OSError/IncompleteRead
+        if dog.fired.is_set() and not isinstance(exc, TimeoutError):
+            raise TimeoutError('Gemini response exceeded the total deadline') from exc
+        raise
+    finally:
+        dog.cancel()
+    if dog.fired.is_set():                              # a truncated body that ended without an error is not an answer
+        raise TimeoutError('Gemini response exceeded the total deadline')
     raw = b''.join(chunks)
     if len(raw) > MAX_BODY_BYTES:
         raise RuntimeError('Gemini response exceeds the byte limit')

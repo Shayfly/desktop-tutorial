@@ -327,6 +327,28 @@ class PG(unittest.TestCase):
                 rows = self.rows()
                 self.assertEqual([(r[1], r[2], r[3]) for r in rows], [('UNKNOWN', 'UNKNOWN', None)])
 
+    def test_a_search_fee_that_cannot_be_counted_is_never_settled_as_zero(self):
+        """webSearchQueries that is not a list is a failed call; sources without queries settle with the cost UNKNOWN
+        (the quote stays held). Neither settles an estimate that leaves out the $0.014 per query."""
+        def reply(queries):
+            r = self.answer(queries=2, tool_tokens=1)
+            if queries == 'missing':
+                del r['candidates'][0]['groundingMetadata']['webSearchQueries']
+            else:
+                r['candidates'][0]['groundingMetadata']['webSearchQueries'] = queries
+            return r
+        for n, queries in enumerate(('abc', {'a': 1}, 7)):
+            with self.subTest(queries=queries):
+                self.vertical = 'v' + uuid.uuid4().hex[:10]
+                with self.assertRaises(S.LiveSearchFailed):
+                    self.ledger_call(self.future(40 + n), f'run-{uuid.uuid4().hex[:8]}', 1, lambda q=queries: reply(q))
+                self.assertEqual([(r[1], r[2], r[3]) for r in self.rows()], [('UNKNOWN', 'UNKNOWN', None)])
+        for n, queries in enumerate(('missing', [])):
+            with self.subTest(queries=queries):
+                self.vertical = 'v' + uuid.uuid4().hex[:10]
+                self.ledger_call(self.future(50 + n), f'run-{uuid.uuid4().hex[:8]}', 1, lambda q=queries: reply(q))
+                self.assertEqual([(r[1], r[2], r[3]) for r in self.rows()], [('UNKNOWN', 'UNKNOWN', None)])
+
     def test_a_lease_that_expired_during_the_call_is_a_failed_call_not_a_stale_claim(self):
         at = self.future(9)
 
