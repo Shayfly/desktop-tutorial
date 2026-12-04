@@ -263,6 +263,26 @@
     "test_a_reservation_of_last_month_released_now_leaves_this_months_meters_alone",
     "test_the_reconciler_never_labels_a_cost_it_did_not_receive_as_actual"
    ]
+  },
+  {
+   "id": "NC14",
+   "what": "B1 guard raises 'subscription row missing' again when a reservation has no subscription row (the regression of 10568b9c in CI)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "        return True\n    return bool(row[0])",
+     "new": "        raise RuntimeError('subscription row missing')  # NEGATIVE CONTROL\n    return bool(row[0])"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_release_settle_and_release_failed_without_a_subscription_row_still_resolve_the_reservation"
+   ]
   }
  ]
 }

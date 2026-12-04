@@ -298,6 +298,27 @@ class TheReservationReconciler(unittest.TestCase):
             self.assertIsNone(actual, b)
             self.assertEqual(Decimal(str(settled)), Decimal(cost), b)
 
+    def test_release_settle_and_release_failed_without_a_subscription_row_still_resolve_the_reservation(self):
+        """No row, no meters: the cycle question does not arise and the paths behave as on main (no error, the
+        reservation resolves). Reached by internal-QA style reservations and by settlements whose row is gone."""
+        for how in ('release', 'settle', 'release_failed'):
+            with self.subTest(how):
+                bid = self.reserved_build(build_status='failed', attempts=[])
+                with self.pool.connection() as conn:
+                    conn.execute('DELETE FROM creator_subscriptions WHERE user_id = %s', (self.user,))
+                    conn.commit()
+                if how == 'release':
+                    self.subs.release(build_id=bid)
+                elif how == 'settle':
+                    self.subs.settle(build_id=bid, actual_provider_cost_usd=Decimal('0.12'))
+                else:
+                    self.subs.release_failed(build_id=bid, computed_provider_cost_usd=Decimal('0.12'))
+                self.assertEqual(self.status(bid), 'SETTLED' if how == 'settle' else 'RELEASED')
+                with self.pool.connection() as conn:     # restore the row for the next case
+                    conn.execute("INSERT INTO creator_subscriptions(user_id, plan_code, cycle, credits_used, provider_spend_usd) "
+                                 "VALUES (%s, 'pro', %s, 0, 0)", (self.user, self.subs._cycle_now()))
+                    conn.commit()
+
     def test_release_failed_refuses_an_unknown_label_and_a_label_on_a_reported_cost(self):
         bid = self.reserved_build(build_status='failed', attempts=[])
         with self.assertRaises(ValueError):

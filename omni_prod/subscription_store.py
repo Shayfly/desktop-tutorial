@@ -59,7 +59,9 @@ def reservation_in_row_cycle(cur, build_id: str, user_id: str) -> bool:
                 (build_id, user_id))
     row = cur.fetchone()
     if row is None:
-        raise RuntimeError('subscription row missing')
+        # No subscription row: there are no meters to protect (the UPDATEs that follow match nothing), which is what the
+        # release and settle paths did before this guard; the cycle question does not arise. Nothing is invented here.
+        return True
     return bool(row[0])
 
 
