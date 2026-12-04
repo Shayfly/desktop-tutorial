@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skills_runtime.py",
+ "deleted_sha256": "00e0e6a4e62bf5a2062f4ec55b53684d6e49bc2b31a282c2ffebb7235850a0fb",
+ "reason": "#647 review 2 (B-1): the fact_canon import line and the bad_phones line of the truth gate are rewritten to add the sample-number spans (page_dummy_phones) and the template-handle check",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a page that shows a template's sample phone number or a handle the customer gave only in brackets is blocked as invented; it only adds blocking cases, no check is removed."
+}
