@@ -24,6 +24,7 @@
     "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
     "test_a_missing_bootstrap_file_fails_before_the_delete",
     "test_a_pr_that_is_only_on_page_two_protects_its_branch",
+    "test_a_replace_whose_delete_failed_never_creates",
     "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
     "test_an_old_open_pr_branch_is_replaced_not_kept",
     "test_an_operation_that_failed_fails_at_once",
@@ -75,6 +76,7 @@
     "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
     "test_a_missing_bootstrap_file_fails_before_the_delete",
     "test_a_pr_that_is_only_on_page_two_protects_its_branch",
+    "test_a_replace_whose_delete_failed_never_creates",
     "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
     "test_an_error_on_page_two_fails_and_deletes_nothing",
     "test_an_old_open_pr_branch_is_replaced_not_kept",
@@ -123,6 +125,7 @@
     "test_a_423_forever_fails_loudly_after_the_last_backoff_with_the_ref",
     "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried",
     "test_a_missing_bootstrap_file_fails_before_the_delete",
+    "test_a_replace_whose_delete_failed_never_creates",
     "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
     "test_an_operation_that_failed_fails_at_once",
     "test_an_operation_that_never_finishes_fails_after_the_bound_naming_the_ref",
@@ -364,6 +367,23 @@
    ],
    "expect_failed": [
     "test_a_200_that_is_not_a_list_fails"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a replace goes on to create after a failed delete (reviewer M2)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    if st not in (200, 202):\n        return f'not deleted: HTTP {st}'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_replace_whose_delete_failed_never_creates"
    ]
   }
  ]

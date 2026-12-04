@@ -239,6 +239,29 @@ class FailureAfterTheDelete(unittest.TestCase):
         self.assertIn('stopped; not replaced: preview/fix/open-two', out)
 
 
+class FailedDelete(unittest.TestCase):
+    def test_a_replace_whose_delete_failed_never_creates(self):
+
+        branches = base()
+        calls = []
+        out = io.StringIO()
+
+        def fake_call(base_url, method, path, token, accept='application/json'):
+            if method == 'GET' and '/pulls' in path:
+                return 200, [{'head': {'ref': 'fix/open-pr'}}]
+            if method == 'GET':
+                return 200, {'branches': branches}
+            calls.append((method, path))
+            return (500, None) if 'open-pr' in path else (200, {})
+        created = []
+        with mock.patch.object(N, '_call', fake_call), \
+                mock.patch.object(N, '_call_json', lambda *a: created.append(a) or (201, {})), \
+                mock.patch.dict(os.environ, {'NEON_API_KEY': 'k', 'GH_TOKEN': 't'}), redirect_stdout(out):
+            rc = N.main(['--project', 'p', '--repo', 'o/r', '--check-schema-only', '--apply'])
+        self.assertEqual((rc, created), (1, []))
+        self.assertIn('(ref fix/open-pr): not deleted: HTTP 500', out.getvalue())
+
+
 class OpenPrPagination(unittest.TestCase):
     """S-C: open_pr_refs reads every page and fails closed."""
 
