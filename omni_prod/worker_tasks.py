@@ -1680,6 +1680,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             result = engine.build(build_prompt, resume=resume)
         else:
             result = engine.build(build_prompt)
+        from .visual_qa import motion_after_verification   # visual_qa.motion: once, on the kept version, evidence only
+        motion_after_verification(getattr(engine, 'executor', None), result.repository,
+                                  bool(getattr(result.report, 'passed', False)))
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')
@@ -2388,6 +2391,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             spec=spec, repository=repository, followup=request['followup'],
             target_markets=request['target_markets'], rights_evidence=rights_evidence,
         )
+        from .visual_qa import motion_after_verification   # visual_qa.motion: once, on the kept version, evidence only
+        motion = motion_after_verification(executor, outcome.candidate_repository or {},
+                                           bool(getattr(outcome.report, 'passed', False)))
         status = _MODIFICATION_STATUS_MAP.get(outcome.status)
         if status is None:
             # CandidateModificationEngine.propose() never actually returns
@@ -2433,6 +2439,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['cost_data_missing'] = cost_data_missing(gateway)
     evidence['measurement'] = change_measurement(
         gateway, action_type=_measurement_action(outcome), account_id=request['user_id'], project_id=project_id)
+    evidence['visual_qa'] = {'motion': motion}        # a modification stores no other visual evidence today
 
     error_code = error_message = None
     if status == 'FAILED' and outcome.gates is not None and outcome.gates.passed:

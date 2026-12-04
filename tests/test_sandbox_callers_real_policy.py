@@ -179,8 +179,13 @@ class TheMotionCallerThroughTheRealPolicyTests(unittest.TestCase):
         runner = MotionStubRunner()
         repo = dict(repository(bug=False))
         repo['public/index.html'] = '<main><section data-reveal class="section"><h2>x</h2></section></main>'
+        from unittest import mock
+        from omni_prod.build_control import BuildControl, ControlledExecutor
+        from omni_prod.visual_qa import motion_after_verification
         ex = VisualQAExecutor(Inner(runner))
-        ex.execute(repository=repo, spec=SPEC)
+        chain = ControlledExecutor(ex, BuildControl(mock.MagicMock(checkpoint=mock.MagicMock(return_value=False)), 'b'))
+        report = chain.execute(repository=repo, spec=SPEC)                 # the seam the build and the modification share
+        motion_after_verification(chain, repo, report.passed)             # the worker's one call after the engine
         [req] = [r for r in runner.requests if r['build_id'] == 'visual-motion']
         self.assertEqual(req['profile'], BROWSER_PROFILE)
         argv = req['argv']

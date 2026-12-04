@@ -366,13 +366,22 @@ def full_page_shots(repository, run) -> tuple[list[dict], dict]:
 #   reveal          after the first scroll at least one [data-reveal] element was hidden, and later shown in full
 #   end_visible     after scrolling to the end every [data-reveal] element is at opacity 1 (content never stays hidden)
 #   parallax        a [data-parallax] element's transform changes when the page scrolls
-#   reduced_motion  with reduced motion: no animation (document.getAnimations()), nothing hidden, no transform moved
+#   reduced_motion  with reduced motion: no animation (document.getAnimations()), nothing hidden, no transform moved,
+#                   and, when gsap is on the page, gsap's global timeline holds no tween of a page element (its
+#                   own delayed calls -- ScrollTrigger's refresh -- move nothing and are not counted)
+# Limits (recorded in the evidence as `limits`): document.getAnimations() sees CSS animations and transitions and the Web
+# Animations API only. An animation driven by GSAP or by requestAnimationFrame writes inline styles frame by frame and is
+# invisible to it; under reduced motion such motion is caught only through what it does (an element hidden, a transform
+# moved) and, for gsap, through gsap.globalTimeline.getChildren(). Other rAF loops are not seen. The walk opens "/" alone.
 #   no_h_scroll     the page never scrolls sideways while it moves
 MOTION_FLAG = 'OMNI_VISUAL_MOTION'
 MOTION_MODES = ('off', 'warn')
 MOTION_CHECKS = ('reveal', 'end_visible', 'parallax', 'reduced_motion', 'no_h_scroll')
 MOTION_BUDGET_S = 60            # the walks of one run, after the server answered; the browser sandbox stops a run at 150 s
 MOTION_MAX_STEPS = 40           # scroll steps of one walk
+MOTION_LIMITS = ('document.getAnimations() does not see GSAP or requestAnimationFrame animation; under reduced motion '
+                 'gsap is checked through gsap.globalTimeline.getChildren() and other rAF motion only through what it '
+                 'hides or moves', 'the walk opens "/" alone')
 
 
 def motion_mode() -> str:
@@ -406,7 +415,10 @@ STATE = r"""(mobile) => {
           parallax: [...document.querySelectorAll('[data-parallax]')].map(el => getComputedStyle(el).transform),
           sw: doc.scrollWidth, limit: mobile ? Math.min(innerWidth, screen.width) : innerWidth, y: Math.round(scrollY),
           max_y: Math.max(0, doc.scrollHeight - innerHeight), vh: innerHeight,
-          anims: A.length, running: A.filter(a => a.playState === 'running').length};
+          anims: A.length, running: A.filter(a => a.playState === 'running').length,
+          gsap: (window.gsap && gsap.globalTimeline && gsap.globalTimeline.getChildren)
+                ? gsap.globalTimeline.getChildren(true, true, false)
+                      .filter(t => (t.targets ? t.targets() : []).some(x => x instanceof Element)).length : -1};
 }"""
 NAMES = r"""() => [...document.querySelectorAll('[data-reveal]')].map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')
   + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''))"""
@@ -436,7 +448,7 @@ GONE = lambda s: {i for i, (o, hid, gone) in enumerate(s["reveal"]) if gone}
 
 def walk(page, mobile, deadline):
     w = {"complete": False, "steps": 0, "samples": 0, "h_overflow": [], "animations_max": 0, "running_max": 0,
-         "parallax_moved": False, "hidden_max": 0}
+         "parallax_moved": False, "hidden_max": 0, "gsap_tweens_max": -1, "url": "/"}
     page.goto(base + "/", wait_until="load", timeout=15000)
     s = page.evaluate(STATE, mobile)                          # the first frame after load: a running entrance shows here
     w["animations_at_load"], w["running_at_load"] = s["anims"], s["running"]
@@ -458,6 +470,7 @@ def walk(page, mobile, deadline):
         w["hidden_max"] = max(w["hidden_max"], len(hidden))
         w["animations_max"] = max(w["animations_max"], s["anims"])
         w["running_max"] = max(w["running_max"], s["running"])
+        w["gsap_tweens_max"] = max(w["gsap_tweens_max"], s["gsap"])
         if s["parallax"] != s0["parallax"]:
             w["parallax_moved"] = True
         if s["sw"] > s["limit"] + 2 and len(w["h_overflow"]) < 5:
@@ -536,12 +549,15 @@ def _check(status: str, detail: str, **more) -> dict:
     return {'status': status, 'detail': detail, **more}
 
 
-def motion_evidence(data: dict) -> dict:
+def motion_evidence(data: dict, marked=()) -> dict:
     """The five checks from what MOTION_SCRIPT measured. A walk that did not reach the end makes the checks that need it
-    NOT_RUN, never PASS; a page with no element of a kind makes its check NOT_APPLICABLE."""
+    NOT_RUN, never PASS; a page with no element of a kind makes its check NOT_APPLICABLE. `marked`: the site's .html files
+    that mark an element to reveal; when the walked page shows none although the site marks some, the reveal checks are
+    NOT_RUN (the walk did not reach them), never NOT_APPLICABLE."""
     if data.get('error'):
         return {'status': 'NOT_RUN', 'mode': 'warn', 'reason': str(data['error'])[:300]}
     walks = data['walks']
+    walked = next((w.get('url') for w in walks.values() if isinstance(w, dict) and w.get('url')), None) or '/'
     moving = {k: walks.get(k) or {'complete': False, 'stopped': 'not measured'} for k in ('desktop', 'mobile')}
     reduced = walks.get('reduced') or {'complete': False, 'stopped': 'not measured'}
     checks: dict[str, dict] = {}
@@ -552,7 +568,12 @@ def motion_evidence(data: dict) -> dict:
             checks[name] = _check('NOT_RUN', why)
     else:
         reveal = {k: int(w.get('reveal_elements') or 0) for k, w in moving.items()}
-        if not any(reveal.values()):
+        if not any(reveal.values()) and marked:
+            why = (f"the walked page ({walked}) shows no [data-reveal] element, but the site marks some in "
+                   f"{', '.join(list(marked)[:6])}: the walk did not reach them")
+            checks['reveal'] = _check('NOT_RUN', why)
+            checks['end_visible'] = _check('NOT_RUN', why)
+        elif not any(reveal.values()):
             checks['reveal'] = _check('NOT_APPLICABLE', 'no [data-reveal] element on the page')
             checks['end_visible'] = _check('NOT_APPLICABLE', 'no [data-reveal] element on the page')
         elif not any(w.get('scrollable', True) for w in moving.values()):
@@ -595,6 +616,8 @@ def motion_evidence(data: dict) -> dict:
                  'hidden': int(reduced.get('hidden_max') or 0),
                  'still_hidden_at_end': len(reduced.get('still_hidden_at_end') or []),
                  'parallax_moved': bool(reduced.get('parallax_moved'))}
+        if int(reduced.get('gsap_tweens_max', -1)) >= 0:        # gsap on the page: its timeline must stay empty
+            found['gsap_tweens'] = int(reduced['gsap_tweens_max'])
         bad = [k for k, v in found.items() if v]
         checks['reduced_motion'] = _check('FAIL' if bad else 'PASS',
                                           f'with reduced motion the page still moved: {", ".join(bad)}' if bad
@@ -609,15 +632,17 @@ def motion_evidence(data: dict) -> dict:
     alerts += [f'{k}: {c["detail"]}' for k, c in checks.items() if c['status'] == 'FAIL' and k != 'end_visible']
     alerts += [f'{k}: NOT_RUN ({c["detail"]})' for k, c in checks.items() if c['status'] == 'NOT_RUN']
     counts = {k: w.get('info') for k, w in walks.items() if isinstance(w, dict) and w.get('info')}
-    return {'status': status, 'mode': 'warn', 'content_hidden': content_hidden, 'alerts': alerts[:8], 'checks': checks,
-            'counts': counts,
+    return {'status': status, 'mode': 'warn', 'walked': walked, 'content_hidden': content_hidden, 'alerts': alerts[:8],
+            'checks': checks, 'counts': counts, 'limits': MOTION_LIMITS,
             'walks': {k: {f: w.get(f) for f in ('complete', 'stopped', 'steps', 'samples')}
                       for k, w in walks.items() if isinstance(w, dict)}}
 
 
 MOTION_MARKERS = ('data-reveal', 'data-parallax', 'assets/motion.js')
-# The motion run takes up to the browser sandbox's 150 s; it is not started when less than this is left before the
-# build's hard stop (BuildControl.time_left, 1020 s), so a warn-mode measurement can never push a build past it.
+# The browser sandbox stops one run at 150 s (sandbox_service.py, profile 'browser'). The motion pass runs after the
+# verification passed and starts only when at least this much is left before the build's hard stop
+# (BuildControl.time_left), so its one run ends at least 90 s before that stop. The 90 s is a margin chosen here, not a
+# measured cost of what follows.
 MOTION_MIN_SECONDS_LEFT = 150 + 90
 
 
@@ -630,6 +655,59 @@ def site_has_motion(repository) -> bool:
 
 def motion_not_run(reason: str) -> dict:
     return {'status': 'NOT_RUN', 'mode': 'warn', 'reason': reason}
+
+
+def motion_pending() -> dict:
+    """What a verification round records: the motion pass never runs inside a round. It runs once, after the whole
+    verification passed on the version that is kept (final_motion), and replaces this with its evidence."""
+    return motion_not_run('the motion pass runs once, after the whole verification passed on the version that is kept; '
+                          'it has not run for this round')
+
+
+def final_motion(chain, repository, time_left) -> dict:
+    """The motion pass on the chain's visual check (build_control.ControlledExecutor.motion_once calls it, once)."""
+    from .behavior_acceptance import find_in_chain
+    visual = find_in_chain(chain, VisualQAExecutor)
+    if visual is None:
+        return motion_not_run('the verification chain has no visual check')
+    return visual._motion(repository, time_left)
+
+
+def motion_after_verification(executor, repository, passed: bool) -> dict:
+    """visual_qa.motion of a build or a modification: called once by each worker path after its engine returned, with
+    the version it keeps. Warn mode: whatever happens here is recorded (in the visual check's last_visual['motion'] and
+    returned) and nothing else; it never fails the build. A stop order (a cancel, the hard stop, the queue's timeout, the
+    attempt ledger) still stops it, as at every other sandbox run (T4)."""
+    from .behavior_acceptance import find_in_chain
+    from .build_control import ControlledExecutor
+    try:
+        controlled = find_in_chain(executor, ControlledExecutor)
+        if motion_mode() == 'off':
+            evidence = {'status': 'OFF', 'mode': 'off', 'reason': f'{MOTION_FLAG}=off'}
+        elif not passed:
+            evidence = motion_not_run('the version that is kept did not pass the verification: the motion pass runs '
+                                      'only on one that did')
+        elif controlled is None:
+            evidence = motion_not_run("no build control around the verification: the build's time limit is not known "
+                                      "here, and the motion pass is not started without it")
+        else:
+            evidence = controlled.motion_once(repository)
+    except Exception as exc:
+        from .verification_verdict import reraise_control
+        reraise_control(exc)
+        evidence = motion_not_run(f'{type(exc).__name__}: {exc}'[:200])
+    if evidence.get('status') == 'NOT_RUN':
+        log.warning('visual_qa.motion NOT_RUN: %s', evidence.get('reason'))
+    visual = find_in_chain(executor, VisualQAExecutor)
+    if visual is not None and isinstance(visual.last_visual, dict):
+        visual.last_visual['motion'] = evidence
+    return evidence
+
+
+def reveal_pages(repository) -> list[str]:
+    """The site's .html files that mark an element to reveal (N-1: the walk opens "/" alone)."""
+    return sorted(path for path, text in dict(repository or {}).items()
+                  if isinstance(text, str) and path.endswith('.html') and 'data-reveal' in text)
 
 
 def motion_pass(repository, run) -> dict:
@@ -646,7 +724,7 @@ def motion_pass(repository, run) -> dict:
     if data is None:
         return {'status': 'NOT_RUN', 'mode': 'warn', 'reason': 'no motion report',
                 'tail': (str(result.get('stdout', '')) + str(result.get('stderr', '')))[-300:]}
-    evidence = motion_evidence(data)
+    evidence = motion_evidence(data, marked=reveal_pages(repository))
     if evidence['status'] != 'PASS':
         log.warning('visual_qa.motion %s: %s', evidence['status'], '; '.join(evidence.get('alerts') or [evidence.get('reason', '')]))
     return evidence
@@ -697,7 +775,6 @@ class VisualQAExecutor:
         self.last_full_shots = None        # OMNI_REVIEW_FULL_PAGE=on: every page whole, [{'page', 'viewport', 'image', 'cut'}]
         self.last_visual: dict | None = None
         self.visual_rounds: list[dict] = []
-        self.time_left = None              # BuildControl.time_left, installed per build (build_control.install)
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
@@ -708,23 +785,29 @@ class VisualQAExecutor:
             return report
         return self.check(repository=repository, spec=spec, report=report)
 
-    def _motion(self, repository, run, skip: str | None) -> dict:
-        """visual_qa.motion (warn mode: never decides the build). The browser run happens only on a round the visual check
-        passed, for a site that carries motion; otherwise the evidence names why it did not run."""
+    def _motion(self, repository, time_left) -> dict:
+        """visual_qa.motion of the version that passed (evidence only): the one bounded browser run, or why none ran."""
         if motion_mode() == 'off':
             return {'status': 'OFF', 'mode': 'off', 'reason': f'{MOTION_FLAG}=off'}
         if not site_has_motion(repository):
             return {'status': 'NOT_APPLICABLE', 'mode': 'warn',
                     'reason': 'no .html page of the site marks an element to reveal or move, and none names motion.js'}
-        if skip:
-            return motion_not_run(f'{skip}: the motion pass runs on a round it passed')
-        if getattr(self, '_others_failed', False):
-            return motion_not_run('another check of the group failed this round: the round goes to repair, the motion '
-                                  'pass runs on a round every earlier check passed')
-        time_left = self.__dict__.get('time_left')
-        if callable(time_left) and time_left() < MOTION_MIN_SECONDS_LEFT:
-            return motion_not_run(f"less than {MOTION_MIN_SECONDS_LEFT} s remain before the build's hard stop "
-                                  f"({int(time_left())} s): the motion pass was not started")
+        if not self._enabled:
+            return motion_not_run('the visual check is off on this host')
+        run = getattr(self._inner, '_run', None)
+        if not callable(run):
+            return motion_not_run('no sandbox runner')
+        if not callable(time_left):          # B-1: an unknown time limit is not an unlimited one
+            return motion_not_run("the build's time limit is not known here: the motion pass is not started without it")
+        try:
+            left = float(time_left())
+        except Exception as exc:
+            from .verification_verdict import reraise_control
+            reraise_control(exc)
+            return motion_not_run(f"the build's time limit could not be read ({type(exc).__name__}): not started")
+        if left < MOTION_MIN_SECONDS_LEFT:
+            return motion_not_run(f"{int(left)} s remain before the build's hard stop, less than {MOTION_MIN_SECONDS_LEFT} s: "
+                                  f"the motion pass was not started")
         try:
             return motion_pass(repository, run)
         except Exception as exc:          # the evidence never decides a build by crashing
@@ -732,14 +815,9 @@ class VisualQAExecutor:
             reraise_control(exc)
             return motion_not_run(f'{type(exc).__name__}: {exc}'[:200])
 
-    # VerificationGroup: told whether an earlier check failed this round (product_review.py does the same); the motion
-    # pass, evidence only, is not run on a round that goes to repair anyway.
-    group_context = True
-
-    def check(self, *, repository, spec, report, others_failed: bool = False):
+    def check(self, *, repository, spec, report):
         """This stage's own check on a report in which everything before it passed (VerificationGroup runs it
         directly; execute() keeps the standalone short-circuit)."""
-        self._others_failed = others_failed            # read by _motion (the evidence-only motion pass)
         if not self._enabled:
             return report
         from .verification_verdict import no_checks, reraise_control, unverified
@@ -788,21 +866,21 @@ class VisualQAExecutor:
         blocking = [(v, f) for v, e in viewports.items() for f in e.get('findings', []) if f['kind'] in enforce]
         if status == 'NOT_RUN' and not blocking:       # T4: a viewport that was not inspected verified nothing
             self.last_visual = {'status': 'NOT_RUN', 'mode': 'enforce' if enforce else 'shadow', 'viewports': viewports}
-            self.last_visual['motion'] = self._motion(repository, run, 'a viewport of the visual check was not inspected')
+            self.last_visual['motion'] = motion_pending()
             self.visual_rounds.append({'status': 'NOT_RUN', 'counts': {}})
             why = '; '.join(f"{v}: {e.get('reason')}" for v, e in viewports.items() if e.get('status') == 'NOT_RUN')
             return unverified(VISUAL_FAILURE_ID, why, report.build_log)
         inspected = sum(int(e.get('controls') or 0) + int(e.get('text_elements') or 0) for e in viewports.values())
         if not blocking and inspected == 0 and not any(e.get('findings') for e in viewports.values()):
             self.last_visual = {'status': 'NO_CHECKS', 'mode': 'enforce' if enforce else 'shadow', 'viewports': viewports}
-            self.last_visual['motion'] = self._motion(repository, run, 'the visual check inspected nothing')
+            self.last_visual['motion'] = motion_pending()
             self.visual_rounds.append({'status': 'NO_CHECKS', 'counts': {}})
             return no_checks(VISUAL_FAILURE_ID, 'no control and no text element was inspected', report.build_log)
         if status == 'PASS' and any(e.get('findings') for e in viewports.values()):
             status = 'FINDINGS'
         self.last_visual = {'status': 'FAIL' if blocking else status, 'mode': 'enforce' if enforce else 'shadow',
                             'enforced_rules': sorted(enforce), 'viewports': viewports}
-        self.last_visual['motion'] = self._motion(repository, run, 'the visual check failed this round' if blocking else None)
+        self.last_visual['motion'] = motion_pending()
         self.visual_rounds.append({'status': self.last_visual['status'],
                                    'counts': {v: e.get('counts', {}) for v, e in viewports.items()}})
         if not blocking:

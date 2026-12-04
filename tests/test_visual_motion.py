@@ -153,6 +153,7 @@ class TheMotionOfARealSite(unittest.TestCase):
             self.assertEqual(check['status'], 'PASS', (name, check))
             self.assertEqual((check['animations'], check['running'], check['hidden'], check['parallax_moved']),
                              (0, 0, 0, False), name)
+            self.assertEqual(check['gsap_tweens'], 0, name)          # gsap is on the page; its timeline stays empty
 
     def test_nothing_scrolls_sideways_while_the_page_moves(self):
         for name in ('production', 'parallax'):
@@ -217,11 +218,25 @@ class _Inner:
         return {'returncode': 0, 'stdout': QA, 'stderr': ''}
 
 
-def _check(motion, repository=SITE, env=None):
+def _control(left: float = 1000.0):
+    """The real BuildControl on a clock that reads `left` seconds before the build's hard stop."""
+    from omni_prod.build_control import BuildControl
+    clock = [0.0]
+    control = BuildControl(mock.MagicMock(checkpoint=mock.MagicMock(return_value=False)), 'bld_t', clock=lambda: clock[0])
+    clock[0] = control.stop_at_seconds - left
+    return control
+
+
+def _check(motion, repository=SITE, env=None, left=1000.0):
+    """One verification through the seam the build and the modification share (ControlledExecutor), then the one call
+    each worker path makes after its engine returned (motion_after_verification)."""
+    from omni_prod.build_control import ControlledExecutor
     inner = _Inner(motion)
     ex = VQ.VisualQAExecutor(inner)
+    chain = ControlledExecutor(ex, _control(left))
     with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': '', **(env or {})}):
-        report = ex.execute(repository=repository, spec=None)
+        report = chain.execute(repository=repository, spec=None)
+        VQ.motion_after_verification(chain, repository, report.passed)
     return report, ex.last_visual.get('motion'), inner.calls
 
 
@@ -231,6 +246,7 @@ class TheMotionEvidenceInTheBuild(unittest.TestCase):
         self.assertTrue(report.passed)
         self.assertEqual(calls, ['visual-desktop', 'visual-mobile', 'visual-motion'])
         self.assertEqual((motion['status'], motion['mode'], motion['content_hidden']), ('PASS', 'warn', {}))
+        self.assertEqual(motion['walked'], '/')                                  # N-1: the page that was walked
 
     def test_content_left_hidden_is_named_first_and_never_fails_the_build(self):
         stuck = _walk(still_hidden_at_end=['section#faq.section'])
@@ -279,7 +295,8 @@ class TheMotionEvidenceInTheBuild(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(VQ.motion_mode(), 'warn')
 
-    def test_a_round_the_visual_check_failed_runs_no_motion_pass_and_says_why(self):
+    def test_a_version_the_visual_check_failed_runs_no_motion_pass_and_says_why(self):
+        from omni_prod.build_control import ControlledExecutor
         inner = _Inner(_report())
         inner_run = inner._run
         inner._run = lambda repo, argv, tag, profile=None: (
@@ -287,74 +304,196 @@ class TheMotionEvidenceInTheBuild(unittest.TestCase):
                                                                         'controls': 3, 'text_elements': 5}), 'stderr': ''}
             if tag == 'visual-mobile' else inner_run(repo, argv, tag, profile))
         ex = VQ.VisualQAExecutor(inner)
+        chain = ControlledExecutor(ex, _control())
         with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': 'h_overflow'}):
-            self.assertFalse(ex.execute(repository=SITE, spec=None).passed)
+            report = chain.execute(repository=SITE, spec=None)
+            self.assertFalse(report.passed)
+            self.assertIn('has not run for this round', ex.last_visual['motion']['reason'])    # the round's own record
+            VQ.motion_after_verification(chain, SITE, report.passed)
         self.assertEqual(ex.last_visual['motion']['status'], 'NOT_RUN')
-        self.assertIn('failed this round', ex.last_visual['motion']['reason'])
+        self.assertIn('did not pass the verification', ex.last_visual['motion']['reason'])
         self.assertNotIn('visual-motion', inner.calls)
 
 
-class _FailingStage:
-    """A post-build check of the group that fails every round (the round goes to repair)."""
+class _LaterReview:
+    """Stands where ProductReviewExecutor stands in investor_app's group: AFTER the visual check. Fails every round."""
 
     def __init__(self, inner):
         self._inner = inner
 
     def check(self, *, repository, spec, report):
         from omni_prod.autonomous_core import AcceptanceFailure
-        return ExecutionReport(False, (AcceptanceFailure('PREVIEW', 'the preview did not start'),), '')
+        return ExecutionReport(False, (AcceptanceFailure('REVIEW', 'review finding'),), '')
 
 
-class TheMotionPassNeverCostsABuildItsTime(unittest.TestCase):
-    """Review of 0eb0aacb (B1): warn mode could still change a build's outcome through its time, one motion run of up to
-    150 s on every round the visual threshold passed, rounds that go to repair included."""
+class TheMotionPassRunsOnceAfterTheVerification(unittest.TestCase):
+    """Second review of #662 (80155267), decided by the coordinator: the motion pass is evidence only and runs ONCE per build
+    or modification, after the version that is kept passed the whole verification group; never inside a round."""
 
-    def test_a_round_where_an_earlier_check_failed_runs_no_motion_pass(self):
+    def test_rounds_that_fail_only_in_a_later_stage_run_no_motion_at_all(self):
+        """The reviewer's p2: the review (after the visual check) fails three rounds; no browser motion run starts."""
+        from omni_prod.build_control import ControlledExecutor
         from omni_prod.verification_group import VerificationGroup
         inner = _Inner(_report())
         visual = VQ.VisualQAExecutor(inner)
-        group = VerificationGroup(inner, [_FailingStage(inner), visual])
+        chain = ControlledExecutor(VerificationGroup(inner, [visual, _LaterReview(visual)]), _control())
         with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
             for _ in range(3):
-                self.assertFalse(group.execute(repository=SITE, spec=None).passed)
+                report = chain.execute(repository=SITE, spec=None)
+                self.assertFalse(report.passed)
+            VQ.motion_after_verification(chain, SITE, report.passed)
+        self.assertEqual(inner.calls.count('visual-desktop'), 3)          # the visual check itself ran each round
         self.assertEqual(inner.calls.count('visual-motion'), 0, inner.calls)
-        self.assertEqual(inner.calls.count('visual-desktop'), 3)          # the visual check itself still ran each round
         self.assertEqual(visual.last_visual['motion']['status'], 'NOT_RUN')
-        self.assertIn('another check of the group failed', visual.last_visual['motion']['reason'])
 
-    def test_a_round_where_every_check_passed_runs_it(self):
-        from omni_prod.verification_group import VerificationGroup
+    def test_a_build_that_passes_in_round_two_runs_the_motion_pass_once_on_that_version(self):
+        """The real engine and repair loop (the fakes of test_j3_three_repair_round_policy), the real install(): rounds 0
+        and 1 fail, round 2 passes, and the worker's call after the engine returned runs one motion pass."""
+        from types import SimpleNamespace
+        from tests.test_j3_three_repair_round_policy import Architect, Generator, Repairer
+        from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine
+        from omni_prod.build_control import install
+
+        class Verifier(_Inner):
+            def execute(self, *, repository, spec):
+                self.calls.append('round:' + repository['app.py'])
+                ok = repository['app.py'] == 'v2'
+                return ExecutionReport(ok, () if ok else (AcceptanceFailure('A1', 'failed at ' + repository['app.py']),), '')
+        inner = Verifier(_report())
+        engine = AutonomousProductEngine(architect=Architect(), generator=Generator(), repairer=Repairer(),
+                                         executor=VQ.VisualQAExecutor(inner), max_repair_rounds=4)
+        engine._summary = lambda repo, failures=(): {'files': [{'path': k, 'content': v} for k, v in repo.items()]}
+        engine.repository_transform = lambda repo: {**repo, **SITE}
+        install(engine, SimpleNamespace(), _control())
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
+            result = engine.build('site')
+            self.assertEqual((result.status, result.repository['app.py']), ('ready', 'v2'))
+            self.assertNotIn('visual-motion', inner.calls)                 # never inside a round
+            for _ in range(2):                                             # a second call runs nothing more
+                motion = VQ.motion_after_verification(engine.executor, result.repository, result.report.passed)
+        self.assertEqual(inner.calls, ['round:v0', 'round:v1', 'round:v2', 'visual-desktop', 'visual-mobile',
+                                       'visual-motion'])
+        self.assertEqual(motion['status'], 'PASS')
+
+    def test_the_motion_pass_never_runs_on_a_version_that_did_not_pass_here(self):
+        from omni_prod.build_control import ControlledExecutor
+        inner = _Inner(_report())
+        chain = ControlledExecutor(VQ.VisualQAExecutor(inner), _control())
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
+            self.assertTrue(chain.execute(repository=SITE, spec=None).passed)
+            other = {**SITE, 'public/about.html': '<main data-reveal></main>'}
+            motion = VQ.motion_after_verification(chain, other, True)
+        self.assertEqual(motion['status'], 'NOT_RUN')
+        self.assertIn('did not pass the whole verification in this run', motion['reason'])
+        self.assertNotIn('visual-motion', inner.calls)
+
+    def test_low_or_unknown_time_left_is_NOT_RUN_with_its_reason_and_no_browser_run(self):
+        report, motion, calls = _check(_report(), left=VQ.MOTION_MIN_SECONDS_LEFT - 1)
+        self.assertTrue(report.passed)
+        self.assertNotIn('visual-motion', calls)
+        self.assertEqual(motion['status'], 'NOT_RUN')
+        self.assertIn("before the build's hard stop", motion['reason'])
+        _, motion, calls = _check(_report(), left=VQ.MOTION_MIN_SECONDS_LEFT + 1)
+        self.assertEqual((motion['status'], calls.count('visual-motion')), ('PASS', 1))
+        self.assertEqual(VQ.MOTION_MIN_SECONDS_LEFT, 150 + 90)              # the sandbox's 150 s browser run + 90 s
+        # B-1: a time limit that is missing or not callable is NOT_RUN, never unlimited time
+        inner = _Inner(_report())
+        visual = VQ.VisualQAExecutor(inner)
+        for missing in (None, 600):
+            with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
+                motion = VQ.final_motion(visual, SITE, missing)
+            self.assertEqual(motion['status'], 'NOT_RUN', missing)
+            self.assertIn('time limit is not known', motion['reason'])
+        self.assertNotIn('visual-motion', inner.calls)
+
+    def test_a_chain_without_the_build_control_starts_no_motion_pass(self):
         inner = _Inner(_report())
         visual = VQ.VisualQAExecutor(inner)
         with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
-            self.assertTrue(VerificationGroup(inner, [visual]).execute(repository=SITE, spec=None).passed)
-        self.assertEqual(inner.calls.count('visual-motion'), 1)
-        self.assertEqual(visual.last_visual['motion']['status'], 'PASS')
-
-    def test_low_time_left_is_NOT_RUN_with_its_reason_and_no_browser_run(self):
-        inner = _Inner(_report())
-        ex = VQ.VisualQAExecutor(inner)
-        ex.time_left = lambda: VQ.MOTION_MIN_SECONDS_LEFT - 1
-        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
-            self.assertTrue(ex.execute(repository=SITE, spec=None).passed)
+            self.assertTrue(visual.execute(repository=SITE, spec=None).passed)
+            motion = VQ.motion_after_verification(visual, SITE, True)
+        self.assertEqual(motion['status'], 'NOT_RUN')
+        self.assertIn('no build control', motion['reason'])
         self.assertNotIn('visual-motion', inner.calls)
-        self.assertEqual(ex.last_visual['motion']['status'], 'NOT_RUN')
-        self.assertIn("before the build's hard stop", ex.last_visual['motion']['reason'])
-        ex.time_left = lambda: VQ.MOTION_MIN_SECONDS_LEFT + 1
-        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
-            ex.execute(repository=SITE, spec=None)
-        self.assertEqual(inner.calls.count('visual-motion'), 1)
-        self.assertGreaterEqual(VQ.MOTION_MIN_SECONDS_LEFT, 150 + 60)    # the sandbox's 150 s browser run, with margin
 
-    def test_the_build_control_gives_the_visual_check_the_builds_time(self):
-        from types import SimpleNamespace
+
+class _ModInner(_Inner):
+    """The modification's chain under the visual check: a version passes once its app.py is WORKING."""
+
+    def execute(self, *, repository, spec):
+        from omni_prod.autonomous_core import AcceptanceFailure
+        self.calls.append('round:' + repository.get('app.py', ''))
+        ok = repository.get('app.py') == 'WORKING'
+        return ExecutionReport(ok, () if ok else (AcceptanceFailure('A1', 'not working', 'app.py'),), '')
+
+
+class TheMotionPassOnTheModificationPath(unittest.TestCase):
+    """worker_tasks._run_modification_job builds its own BuildControl and ControlledExecutor and never calls install()
+    (the reviewer's p1). The real job runs here, with the harness of tests/test_m4_worker.py and a clock that reads
+    `left` seconds before the hard stop when the motion pass is asked."""
+
+    def run_job(self, left):
+        import test_m4_worker as M
         from omni_prod import build_control as BC
-        visual = VQ.VisualQAExecutor(_Inner(_report()))
-        engine = SimpleNamespace(executor=visual)
-        control = BC.BuildControl(mock.MagicMock(checkpoint=mock.MagicMock(return_value=False)), 'bld_t')
-        BC.install(engine, SimpleNamespace(), control)
-        self.assertIs(visual.time_left.__self__, control)
-        self.assertGreater(visual.time_left(), VQ.MOTION_MIN_SECONDS_LEFT)
+        from omni_prod import worker_tasks
+        inner = _ModInner(_report())
+        harness = M.ModHarness(category='missing_requirement', repo={'app.py': 'BROKEN', **SITE},
+                               executor=VQ.VisualQAExecutor(inner))
+        def make(jobs, mod_id):
+            ticks = []
+
+            def clock():           # the start reads 0; every later read is `left` seconds before the hard stop
+                ticks.append(1)
+                return 0.0 if len(ticks) == 1 else control.stop_at_seconds - left
+            control = BC.BuildControl(jobs, mod_id, clock=clock)
+            return control
+        with mock.patch.object(worker_tasks, 'BuildControl', make), \
+                mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
+            status = worker_tasks._run_modification_job(
+                'mod_1', jobs=harness.jobs, spec_repo=harness.spec_repo, workspace=harness.workspace,
+                subscriptions=harness.subs, components_factory=harness.factory,
+                quality_fn=lambda **kw: harness.quality, security_fn=lambda repo: harness.security,
+                rights_engine=harness.rights, control_jobs=mock.MagicMock(checkpoint=mock.MagicMock(return_value=False)))
+        return status, harness.jobs.final['evidence_json']['visual_qa']['motion'], inner.calls
+
+    def test_twenty_seconds_before_the_hard_stop_no_browser_run_starts(self):
+        status, motion, calls = self.run_job(left=20)
+        self.assertEqual(status, 'READY_FOR_REVIEW')                       # warn mode never changes the outcome
+        self.assertNotIn('visual-motion', calls)
+        self.assertEqual(motion['status'], 'NOT_RUN')
+        self.assertIn("20 s remain before the build's hard stop", motion['reason'])
+
+    def test_with_time_left_the_kept_version_gets_one_motion_pass(self):
+        status, motion, calls = self.run_job(left=900)
+        self.assertEqual(status, 'READY_FOR_REVIEW')
+        self.assertEqual(calls.count('visual-motion'), 1, calls)
+        self.assertEqual(calls[-1], 'visual-motion')                       # after the last round, not inside one
+        self.assertEqual(motion['status'], 'PASS')
+
+
+class TheMotionPassOnTheBuildPath(unittest.TestCase):
+    """worker_tasks._run_live_build_job (the harness of tests/test_m3_preview_logic.py): the real install() wraps the
+    chain, the engine's rounds go through it, and the worker's one call after engine.build records the motion of the kept
+    version in the build's evidence (visual_qa.motion)."""
+
+    def test_the_build_evidence_holds_one_motion_pass_of_the_kept_version(self):
+        from tests.test_m3_preview_logic import BuildHarness
+        harness = BuildHarness()
+        inner = _ModInner(_report())
+        harness.engine.executor = VQ.VisualQAExecutor(inner)
+        kept = {'app.py': 'WORKING', **SITE}
+        harness.result.repository = kept
+
+        def build(prompt, **kw):              # round 0 fails, round 1 passes: the engine stops at its first pass
+            for app in ('BROKEN', 'WORKING'):
+                harness.engine.executor.execute(repository={**kept, 'app.py': app}, spec=None)
+            return harness.result
+        harness.engine.build.side_effect = build
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
+            harness.run()
+        self.assertEqual(inner.calls, ['round:BROKEN', 'round:WORKING', 'visual-desktop', 'visual-mobile', 'visual-motion'])
+        motion = harness.final['evidence_json']['visual_qa']['motion']
+        self.assertEqual(motion['status'], 'PASS')
 
 
 class TheMotionEvidenceIsHonest(unittest.TestCase):
@@ -369,22 +508,62 @@ class TheMotionEvidenceIsHonest(unittest.TestCase):
         flat = _walk(scrollable=False, hidden_after_first_scroll=0, hidden_then_revealed=0, steps=0)
         _, motion, _ = _check(_report(desktop=flat, mobile=flat))
         self.assertEqual(motion['checks']['reveal']['status'], 'NOT_APPLICABLE')
+        self.assertIn('fits the screen', motion['checks']['reveal']['detail'])
         self.assertEqual(motion['checks']['end_visible']['status'], 'PASS')
         self.assertEqual(motion['status'], 'PASS')
 
     def test_the_worker_refuses_a_wrong_flag_at_start_and_the_evidence_export_lists_it(self):
+        import types
         from omni_prod import evidence_export, worker
-        with mock.patch.dict(os.environ, {VQ.MOTION_FLAG: 'enforce'}), \
+
+        class Started(Exception):
+            """The worker got past the flag check and started connecting to its queue."""
+        redis = types.ModuleType('redis')
+        redis.Redis = mock.MagicMock(**{'from_url.side_effect': Started})
+        rq = types.ModuleType('rq')
+        rq.Queue = rq.Worker = mock.MagicMock()
+        with mock.patch.dict(os.environ, {VQ.MOTION_FLAG: 'enforce', 'OMNI_REDIS_URL': 'redis://127.0.0.1:1'}), \
+                mock.patch.dict(sys.modules, {'redis': redis, 'rq': rq}), \
                 mock.patch('omni_prod.secret_redaction.install_log_redaction'), \
                 mock.patch('omni_prod.build_incidents.config_from_env'):
             with self.assertRaises(ValueError):
                 worker.main()
+            with mock.patch.dict(os.environ, {VQ.MOTION_FLAG: 'warn'}), self.assertRaises(Started):
+                worker.main()                                                 # a right value goes on to the queue
         self.assertIn('OMNI_VISUAL_MOTION', evidence_export.NON_SECRET_FLAGS)
 
     def test_a_site_without_motion_says_which_files_were_read(self):
         _, motion, _ = _check(_report(), repository={'public/index.html': '<main></main>', 'public/app.js': 'data-reveal'})
         self.assertEqual(motion['status'], 'NOT_APPLICABLE')
         self.assertIn('no .html page', motion['reason'])
+
+    def test_a_reveal_on_a_page_the_walk_did_not_open_is_NOT_RUN_not_NOT_APPLICABLE(self):
+        """N-1 (the reviewer's p3): a site of pages where only about.html reveals; the walk opens "/" and finds none."""
+        repo = {'public/index.html': '<main><h1>home</h1></main>',
+                'public/about.html': '<main><section data-reveal class="section">team</section></main>'}
+        home = _walk(reveal_elements=0, hidden_after_first_scroll=0, hidden_then_revealed=0)
+        _, motion, calls = _check(_report(desktop=home, mobile=home, reduced=dict(home)), repository=repo)
+        self.assertEqual(calls.count('visual-motion'), 1)
+        for name in ('reveal', 'end_visible'):
+            self.assertEqual(motion['checks'][name]['status'], 'NOT_RUN', name)
+            self.assertIn('public/about.html', motion['checks'][name]['detail'])
+        self.assertEqual((motion['status'], motion['walked']), ('NOT_RUN', '/'))
+        flat = {'public/index.html': '<main><script src="assets/motion.js"></script></main>'}       # no page marks any
+        _, motion, _ = _check(_report(desktop=home, mobile=home, reduced=dict(home)), repository=flat)
+        self.assertEqual(motion['checks']['reveal']['status'], 'NOT_APPLICABLE')
+
+    def test_reduced_motion_names_what_it_cannot_see_and_reads_gsaps_timeline(self):
+        """N-3: document.getAnimations() does not see GSAP or rAF animation; gsap's own timeline is read instead."""
+        _, motion, _ = _check(_report())
+        self.assertTrue(any('requestAnimationFrame' in limit for limit in motion['limits']))
+        quiet = _walk(hidden_after_first_scroll=0, hidden_then_revealed=0, gsap_tweens_max=0)
+        _, motion, _ = _check(_report(reduced=quiet))
+        self.assertEqual((motion['checks']['reduced_motion']['status'], motion['checks']['reduced_motion']['gsap_tweens']),
+                         ('PASS', 0))
+        tweening = dict(quiet, gsap_tweens_max=3)
+        _, motion, _ = _check(_report(reduced=tweening))
+        self.assertEqual(motion['checks']['reduced_motion']['status'], 'FAIL')
+        self.assertIn('gsap_tweens', motion['checks']['reduced_motion']['detail'])
 
 
 if __name__ == '__main__':

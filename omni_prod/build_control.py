@@ -148,6 +148,22 @@ class ControlledExecutor:
     def __init__(self, inner, control: BuildControl):
         self._inner = inner
         self._control = control
+        self._passed: set[str] = set()     # fingerprints of the versions that passed the whole chain here
+        self._motion: dict | None = None   # visual_qa.motion of this build or modification, once
+
+    def motion_once(self, repository) -> dict:
+        """visual_qa.motion (evidence only, PR-1 of the visual plan): the one motion pass of this build or modification.
+        The build and the modification both wrap their verification here; each worker path calls this once, after its
+        engine returned, with the version it keeps (visual_qa.motion_after_verification). It runs only when that very
+        version passed the whole chain through this executor, never inside a round, and a second call runs nothing."""
+        if self._motion is None:
+            from .visual_qa import final_motion, motion_not_run
+            if _fingerprint(repository) not in self._passed:
+                self._motion = motion_not_run('the version that is kept did not pass the whole verification in this run: '
+                                              'the motion pass runs only on one that did')
+            else:
+                self._motion = final_motion(self._inner, repository, self._control.time_left)
+        return self._motion
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
@@ -157,6 +173,8 @@ class ControlledExecutor:
         self._control.checks += 1
         n = self._control.checks
         report = self._inner.execute(repository=repository, spec=spec)
+        if getattr(report, 'passed', False):          # visual_qa.motion runs only on a version that passed (motion_once)
+            self._passed.add(_fingerprint(repository))
         self._control.flush_attempts()
         failures = list(getattr(report, 'failures', None) or [])
         if self._control.recorder is not None:
@@ -172,6 +190,11 @@ class ControlledExecutor:
         return report
 
 
+def _fingerprint(repository) -> str:
+    from .autonomous_core import AutonomousProductEngine
+    return AutonomousProductEngine._fingerprint(dict(repository or {}))
+
+
 def install(engine, gateway, control: BuildControl):
     """Attach the control to a live engine and its gateway. Returns the engine."""
     if hasattr(gateway, 'before_call'):
@@ -182,11 +205,6 @@ def install(engine, gateway, control: BuildControl):
     # judged on its best version, instead of starting a round the queue would kill
     getattr(engine, 'core', engine).out_of_time = control.out_of_repair_time
     getattr(engine, 'core', engine).time_left = control.time_left
-    from .behavior_acceptance import find_in_chain
-    from .visual_qa import VisualQAExecutor
-    visual = find_in_chain(getattr(engine, 'executor', None), VisualQAExecutor)
-    if visual is not None:          # visual_qa.motion (evidence only) is not started when too little time is left
-        visual.time_left = control.time_left
     return engine
 
 
