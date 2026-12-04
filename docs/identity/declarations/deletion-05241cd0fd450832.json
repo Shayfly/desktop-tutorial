@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "a1fd96491543c7532c87633f0b3ccff0619664827f0152b05cec1ee653ab25a2",
+ "reason": "G6 review of #653 (warehouse 151): lines rewritten to give the solver a rider plan, per-level budgets and a full-coverage verdict; builder gates; rider fixes; no behaviour removed",
+ "pr": "653",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the independent review of PR 653 found the solver unable to play the rider kind, a verdict that accepted a report missing levels, a step budget shared by all levels, a build log cut silently, and rider.js faults (hop farming, shake under reduced motion); the changed lines are the probe's signatures and solver text, the rider engine's state list and land rule, the builder's validation door and probe log, two job caps raised for the added controls, and a test list that names the new controls. No check is weakened: every changed line is tightened or kept, and the caps only give more time."
+}
