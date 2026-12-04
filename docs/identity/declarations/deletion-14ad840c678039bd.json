@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-04",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- A2 search gains live Gemini grounding behind a default-off flag, with hard caps recorded in the database before each call (owner's small capped spend, inbox/011 order 4); the removed lines are a docstring that said live search was not wired, signatures that gained a parameter, and the old live() that only raised"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- A2 search gains live Gemini grounding behind a default-off flag, with caps recorded in the database before each call and hard against HEADROOM (2) times the estimate (owner's small capped spend, inbox/011 order 4); the removed lines are a docstring that said live search was not wired, signatures that gained a parameter, and the old live() that only raised"
 }

@@ -237,6 +237,91 @@ class PG(unittest.TestCase):
         self.assertEqual([(r[1], r[2], r[3]) for r in rows], [('UNKNOWN', 'UNKNOWN', None)])
         self.assertEqual(S.Ledger(self.svc).month_counted(at), rows[0][4])
 
+    # -- the caps are hard against HEADROOM x the estimate; a larger overrun is recorded and stops the next call --------
+    def ledger_call(self, at, run_key, tier, transport):
+        prompt = S.prompt_for(tier, vertical=self.vertical, category='retail', city='Rehovot')
+        quote = S.quote_call(prompt, model=S.DEFAULT_MODEL, cache_key=self.key(), tier=tier, when=at)
+        return S.Ledger(self.svc, clock=lambda: at).call(run_key=run_key, tier=tier, quote=quote, now=at,
+                                                        send=transport, model=S.DEFAULT_MODEL), quote
+
+    @staticmethod
+    def answer(*, queries, tool_tokens):
+        body = Gemini()('m', {}, 'k')
+        body['candidates'][0]['groundingMetadata']['webSearchQueries'] = [f'q{i}' for i in range(queries)]
+        body['usageMetadata']['toolUsePromptTokenCount'] = tool_tokens
+        return body
+
+    def month_room(self, at, quote):
+        """Seed the month so that exactly HEADROOM x the estimate still fits under $5."""
+        held = (quote.amount_usd * 2).quantize(B.Q, rounding=B.ROUND_CEILING)
+        self.seed(f'a2-live-{at:%Y-%m}', 'run-earlier', str(Decimal('5') - held), settle=True)
+        return held
+
+    def test_a_call_whose_headroom_does_not_fit_under_the_month_cap_is_refused(self):
+        at = self.future(10)
+        self.seed(f'a2-live-{at:%Y-%m}', 'run-earlier', '4.90', settle=True)   # the probe: $4.90 in the month
+        g = Gemini()
+        with self.assertRaises(S.LiveSearchRefused) as caught:
+            self.run_live(g, now=at)        # the estimate (~$0.08) fits under $5, twice the estimate (~$0.16) does not
+        self.assertEqual((caught.exception.code, g.bodies, self.rows()), ('budget_month', [], []))
+
+    def test_an_overrun_within_the_headroom_stays_under_the_cap(self):
+        at = self.future(5)
+        prompt = S.prompt_for(1, vertical=self.vertical, category='retail', city='Rehovot')
+        quote = S.quote_call(prompt, model=S.DEFAULT_MODEL, cache_key=self.key(), tier=1, when=at)
+        self.month_room(at, quote)
+        # 10 searches and 3000 tool tokens: about 1.8x the estimate's tokens-and-fee mix, above the estimate's 5 searches
+        reply = self.answer(queries=10, tool_tokens=3000)
+        (result, sent), _ = self.ledger_call(at, f'run-{uuid.uuid4().hex[:8]}', 1, lambda: reply)
+        self.assertTrue(sent)
+        actual = self.sql("SELECT actual_usd FROM intake_reservations WHERE quote->>'cache_key' = %s", (self.key(),))[0][0]
+        self.assertTrue(quote.amount_usd < actual <= quote.amount_usd * S.HEADROOM, (quote.amount_usd, actual))
+        self.assertLessEqual(S.Ledger(self.svc).month_counted(at), S.MONTH_CAP_USD)
+
+    def test_an_overrun_beyond_the_headroom_is_recorded_and_blocks_the_next_call(self):
+        at = self.future(6)
+        prompt = S.prompt_for(1, vertical=self.vertical, category='retail', city='Rehovot')
+        quote = S.quote_call(prompt, model=S.DEFAULT_MODEL, cache_key=self.key(), tier=1, when=at)
+        self.month_room(at, quote)
+        run_key = f'run-{uuid.uuid4().hex[:8]}'
+        reply = self.answer(queries=40, tool_tokens=200_000)           # the probe: 40 searches and 200k tool tokens
+        (_, sent), _ = self.ledger_call(at, run_key, 1, lambda: reply)
+        self.assertTrue(sent)
+        self.assertGreater(S.Ledger(self.svc).month_counted(at), S.MONTH_CAP_USD)      # recorded, not hidden
+        rid = self.sql("SELECT id FROM intake_reservations WHERE quote->>'cache_key' = %s", (self.key(),))[0][0]
+        loss = self.sql('SELECT cause, overrun_usd FROM company_loss_events WHERE reservation_id = %s', (rid,))
+        self.assertEqual([r[0] for r in loss], ['metered_overrun'])
+        later = Gemini()
+        with self.assertRaises(S.LiveSearchRefused) as caught:
+            self.ledger_call(at, f'run-{uuid.uuid4().hex[:8]}', 2, lambda: later('m', {}, 'k'))   # another run: only the month stops it
+        self.assertEqual(caught.exception.code, 'budget_month')
+        self.assertEqual(later.bodies, [])
+
+    # -- a bad answer or an expired lease is LiveSearchFailed, the money stays held ---------------------------------
+    def test_a_malformed_usage_block_is_a_failed_call_with_the_quote_held(self):
+        for n, bad in enumerate(({'usageMetadata': 'oops'}, {'usageMetadata': {'promptTokenCount': 5,
+                                                                              'candidatesTokenCount': 5,
+                                                                              'toolUsePromptTokenCount': 'x'}})):
+            with self.subTest(n=n):
+                self.vertical = 'v' + uuid.uuid4().hex[:10]
+                at = self.future(7 + n)
+                reply = {**self.answer(queries=2, tool_tokens=1), **bad}
+                with self.assertRaises(S.LiveSearchFailed):
+                    self.ledger_call(at, f'run-{uuid.uuid4().hex[:8]}', 1, lambda: reply)
+                rows = self.rows()
+                self.assertEqual([(r[1], r[2], r[3]) for r in rows], [('UNKNOWN', 'UNKNOWN', None)])
+
+    def test_a_lease_that_expired_during_the_call_is_a_failed_call_not_a_stale_claim(self):
+        at = self.future(9)
+
+        def reconciled_meanwhile():
+            self.sql("UPDATE intake_reservations SET state = 'UNKNOWN', cost_state = 'UNKNOWN', "
+                     "failure_reason = 'lease expired' WHERE quote->>'cache_key' = %s", (self.key(),))
+            return self.answer(queries=2, tool_tokens=1)
+        with self.assertRaises(S.LiveSearchFailed):
+            self.ledger_call(at, f'run-{uuid.uuid4().hex[:8]}', 1, reconciled_meanwhile)
+        self.assertEqual(self.states(), ['UNKNOWN'])
+
     # -- no call without a known price, a key and the spend switch ---------------------------------------------------
     def test_an_unknown_model_price_means_no_call_and_no_reservation(self):
         g = Gemini()

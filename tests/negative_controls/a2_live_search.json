@@ -3,7 +3,8 @@
  "sha256": [
   "tests/test_a2_live_search.py",
   "tests/test_a2_live_search_pg.py",
-  "omni_prod/a2/search.py"
+  "omni_prod/a2/search.py",
+  "omni_prod/owner_costs.py"
  ],
  "controls": [
   {
@@ -217,8 +218,10 @@
    ],
    "expect_failed": [
     "test_a_failed_call_keeps_its_quote_held",
-    "test_a_run_that_did_not_answer_every_tier_is_not_reused",
+    "test_a_malformed_usage_block_is_a_failed_call_with_the_quote_held",
     "test_a_second_customer_in_the_same_vertical_costs_nothing",
+    "test_an_overrun_beyond_the_headroom_is_recorded_and_blocks_the_next_call",
+    "test_an_overrun_within_the_headroom_stays_under_the_cap",
     "test_every_call_is_reserved_and_executing_before_it_is_sent_and_settled_after",
     "test_last_months_spend_does_not_count_this_month",
     "test_the_cache_lasts_thirty_days_and_no_longer",
@@ -243,6 +246,101 @@
    ],
    "expect_failed": [
     "test_every_call_is_reserved_and_executing_before_it_is_sent_and_settled_after"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the headroom is removed: a call is admitted when only the estimate fits under the cap, so one overrun crosses it",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "HEADROOM = 2 ",
+     "new": "HEADROOM = 1  # NEGATIVE CONTROL "
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_call_whose_headroom_does_not_fit_under_the_month_cap_is_refused"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a malformed usage block escapes as AttributeError instead of LiveSearchFailed",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "        except Exception as exc:                       # sent, or maybe sent: the quote stays held",
+     "new": "        except OSError as exc:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_malformed_usage_block_is_a_failed_call_with_the_quote_held"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a lease that expired during the call raises StaleClaim instead of LiveSearchFailed",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "        except B.StaleClaim:\n            raise LiveSearchFailed",
+     "new": "        except ZeroDivisionError:  # NEGATIVE CONTROL\n            raise LiveSearchFailed"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_lease_that_expired_during_the_call_is_a_failed_call_not_a_stale_claim"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "internal hosts (10.x, 169.254.169.254, 127.x) become candidates",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "    return ip.is_global and not ip.is_multicast",
+     "new": "    return True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_internal_hosts_are_never_candidates_even_when_named_as_a_source",
+    "test_a_public_ip_literal_is_not_rejected_by_the_host_check"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "an A2 call shows as a conversation turn in the owner's cost report",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_costs.py",
+     "old": "INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix', 'a2_grounding')",
+     "new": "INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix')"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py"
+   ],
+   "expect_failed": [
+    "test_an_a2_grounding_reservation_is_its_own_action_not_a_conversation_turn"
    ]
   }
  ]

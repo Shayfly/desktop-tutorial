@@ -121,6 +121,27 @@ class Parse(unittest.TestCase):
         q = S.quote_call('x', model='gemini-3.5-flash-lite', cache_key='k', tier=1, when=date(2026, 12, 4))
         self.assertIsNone(S.actual_cost({}, 2, q.envelope))
 
+    def test_internal_hosts_are_never_candidates_even_when_named_as_a_source(self):
+        bad = ['https://10.0.0.5/admin', 'https://169.254.169.254/latest/', 'https://127.0.0.1/', 'https://192.168.1.2/',
+               'https://localhost/x', 'https://100.64.0.1/']
+        sources = ['10.0.0.5', '169.254.169.254', '127.0.0.1', '192.168.1.2', 'localhost', 'good.example.com']
+        got = S.parse_grounded(grounded_payload(bad + ['https://good.example.com/'], sources))
+        self.assertEqual(got['urls'], ['https://good.example.com/'])
+        self.assertEqual(got['dropped_ungrounded'], len(bad))
+
+    def test_a_public_ip_literal_is_not_rejected_by_the_host_check(self):
+        self.assertTrue(S._public_host('93.184.216.34'))
+        self.assertFalse(S._public_host('10.0.0.5'))
+
+
+class OwnerCostReport(unittest.TestCase):
+    def test_an_a2_grounding_reservation_is_its_own_action_not_a_conversation_turn(self):
+        from omni_prod import owner_costs
+        row = ('irs_1', 'a2-live', 'run-x', 'SETTLED', 'ESTIMATED', Decimal('0.1'), 'a2_grounding', None)
+        self.assertEqual(owner_costs._intake_action(row)['action'], 'a2_grounding')
+        row = row[:6] + ('conversation_turn',) + row[7:]
+        self.assertEqual(owner_costs._intake_action(row)['action'], 'conversation_turn')
+
 
 if __name__ == '__main__':
     unittest.main()
