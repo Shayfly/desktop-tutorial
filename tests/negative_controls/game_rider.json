@@ -196,6 +196,154 @@
    "expect_failed": [
     "test_the_probe_passes_on_the_computer_the_phone_and_the_tablet"
    ]
+  },
+  {
+   "id": "NC7",
+   "what": "the rider's saved state leaves out the speed (vx): restore() does not put the rider back where it was",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "'x', 'y', 'a', 'vx', 'vy',",
+     "new": "'x', 'y', 'a', 'vy',"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderStateIsSavedAndRestoredExactly::test_a_run_replayed_from_a_saved_step_is_the_same_run"
+   ],
+   "expect_failed": [
+    "test_a_run_replayed_from_a_saved_step_is_the_same_run"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "restore() leaves the collected items collected: a search that went on past an item cannot take it again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "S.items.forEach(function (it, k) { it.got = !!o.got[k]; });",
+     "new": "/* NEGATIVE CONTROL: items stay as they are */"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderStateIsSavedAndRestoredExactly::test_a_run_replayed_from_a_saved_step_is_the_same_run"
+   ],
+   "expect_failed": [
+    "test_a_run_replayed_from_a_saved_step_is_the_same_run"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "hop farming: a flight pays every time, so a rider that only presses jump collects air time again and again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "var piece = T.pieceAt(S.takeoffX), repeat = S.paid.indexOf(piece) >= 0;",
+     "new": "var piece = T.pieceAt(S.takeoffX), repeat = false;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderStateIsSavedAndRestoredExactly::test_repeated_hops_on_flat_ground_score_once"
+   ],
+   "expect_failed": [
+    "test_repeated_hops_on_flat_ground_score_once"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the head-crash rule is gone: a rider that flips over keeps riding upside down",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "if (!T.pit(hx) && hy > T.at(hx) - 2) { crash('head'); return; }",
+     "new": "if (false && !T.pit(hx) && hy > T.at(hx) - 2) { crash('head'); return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderStateIsSavedAndRestoredExactly::test_a_rider_whose_head_touches_the_ground_crashes"
+   ],
+   "expect_failed": [
+    "test_a_rider_whose_head_touches_the_ground_crashes"
+   ]
+  },
+  {
+   "id": "NCB5",
+   "envs": [
+    "browser"
+   ],
+   "what": "the camera shakes under prefers-reduced-motion: a player who asked for less motion still gets the shake",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "function shake(n) { if (!(reduceQuery && reduceQuery.matches)) fx.shake = Math.max(fx.shake, n); }",
+     "new": "function shake(n) { fx.shake = Math.max(fx.shake, n); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderPlays::test_no_camera_shake_under_reduced_motion"
+   ],
+   "expect_failed": [
+    "test_no_camera_shake_under_reduced_motion"
+   ]
+  },
+  {
+   "id": "NCB6",
+   "envs": [
+    "browser"
+   ],
+   "what": "the page's save() leaves the rider's own state out (it lives in rider.js, not in G): restore() brings back the old score and position only",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "k: KIND.save ? KIND.save() : null }); };",
+     "new": "k: null }); };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderPlays::test_the_rider_state_saved_in_the_page_comes_back_exactly"
+   ],
+   "expect_failed": [
+    "test_the_rider_state_saved_in_the_page_comes_back_exactly"
+   ]
+  },
+  {
+   "id": "NCB7",
+   "envs": [
+    "browser"
+   ],
+   "what": "the solver has no plan for the rider again (the probe throws, the build is NOT_RUN)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "    rider: { seg: 6, beam: 24,",
+     "new": "    riderX: { seg: 6, beam: 24,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderPlays::test_the_solver_proves_the_rider_sample_and_reports_how_far_it_got"
+   ],
+   "expect_failed": [
+    "test_the_solver_proves_the_rider_sample_and_reports_how_far_it_got"
+   ]
+  },
+  {
+   "id": "NCB8",
+   "envs": [
+    "browser"
+   ],
+   "what": "a rider track nobody can finish in the time is proven winnable (the search reports a win it did not find)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "        if not lv['won_by_solver']:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_rider.py::TheRiderPlays::test_a_track_the_rider_cannot_finish_in_the_time_is_not_proven_winnable"
+   ],
+   "expect_failed": [
+    "test_a_track_the_rider_cannot_finish_in_the_time_is_not_proven_winnable"
+   ]
   }
  ]
 }
