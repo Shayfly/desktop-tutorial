@@ -771,8 +771,16 @@ CRASH_PROMPT = ('אתר בעברית לרשימת ספרים לקריאה: הו�
 
 CRASH_AT = ('spec', 'round')          # where the drill kills the worker: before the generator is paid / after a round checkpoint
 CRASH_DRILL_MAX_USD = Decimal('2.00')  # the platform's per-build cap; the drill's build runs on the QA account under it
-BUSY_SQL = ("SELECT id, status FROM build_jobs WHERE lower(status) IN ('queued', 'running') AND id <> %s "
-            "ORDER BY created_at LIMIT 20")
+# Queued or running work the kill and recover_now(1) would hit: other builds (build_jobs.status) and customers' modifications
+# (modification_requests.status, CHECK in infra/postgres/033: 'QUEUED' / 'RUNNING' in capitals). The drill's own build is
+# the only row excluded; a modification id is never a build id, so it needs no filter.
+BUSY_SQL = ("SELECT id, status FROM ("
+            "SELECT id, status, created_at FROM build_jobs WHERE lower(status) IN ('queued', 'running') AND id <> %s "
+            "UNION ALL "
+            "SELECT id, status, created_at FROM modification_requests WHERE lower(status) IN ('queued', 'running')"
+            ") busy ORDER BY created_at LIMIT 20")
+CRASH_RUNNING_WAIT_S = 120.0   # S2: how long the guard waits for the drill build's own row to be 'running' before the kill
+CRASH_RUNNING_POLL_S = 3.0
 
 
 def crash_at() -> str:
@@ -797,7 +805,7 @@ def crash_cap() -> Decimal:
 
 
 def other_active_builds(own_build: str) -> list[tuple]:
-    """Every build that is queued or running except the drill's own."""
+    """Every build or customer modification that is queued or running, except the drill's own build."""
     return list(sql(BUSY_SQL, (own_build,)))
 
 
@@ -841,13 +849,22 @@ def stage_crash_guard(state: dict) -> None:
     they happen only when the drill's build is the only one queued or running. Otherwise: an error and a failing exit,
     the kill does not happen (the drill's own build then runs to its end under its cap)."""
     b = state['crash_build']
-    busy = other_active_builds(b)
+    # S2: the kill is meant for the drill's own build, so its own row must be 'running' now (not queued, not finished).
+    # A bounded wait; on timeout a loud failure and no kill.
+    wait(lambda: build_row(b) if str(build_row(b).get('status')).lower() == 'running' else None,
+         CRASH_RUNNING_WAIT_S, CRASH_RUNNING_POLL_S)
     row = build_row(b)
     record('crash: state before the kill', True, json.dumps(row, ensure_ascii=False, default=str))
     state['crash_row_before'] = row
+    if str(row.get('status')).lower() != 'running':
+        record('crash: the drill build is running', False,
+               f"NOT killing the worker: {b} is {row.get('status')!r}, not 'running', after {CRASH_RUNNING_WAIT_S:g} s")
+        return
+    record('crash: the drill build is running', True, f'{b} status={row.get("status")}')
+    busy = other_active_builds(b)
     if busy:
         record('crash: no other build is queued or running', False,
-               f'NOT killing the worker: {len(busy)} other build(s) active {[(i, st) for i, st in busy][:5]}')
+               f'NOT killing the worker: {len(busy)} other build(s) or modification(s) active {[(i, st) for i, st in busy][:5]}')
         return
     record('crash: no other build is queued or running', True, f'only {b} is active')
 

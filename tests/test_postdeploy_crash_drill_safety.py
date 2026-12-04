@@ -35,15 +35,21 @@ def at(m):
     return datetime(2026, 12, 4, 10, m, tzinfo=timezone.utc)
 
 
-def guard(busy):
+@pytest.fixture(autouse=True)
+def fast_waits(monkeypatch):
+    monkeypatch.setattr(p, 'CRASH_RUNNING_WAIT_S', 0.05)
+    monkeypatch.setattr(p, 'CRASH_RUNNING_POLL_S', 0.01)
+
+
+def guard(busy, own_status='running'):
     asked = []
 
     def sql(query, params=()):
         asked.append((query, params))
-        if query.startswith('SELECT id, status FROM build_jobs'):
+        if query.startswith('SELECT id, status FROM ('):
             return list(busy)
         if query.startswith('SELECT status, recovery_attempts'):
-            return [('running', 0, None, {'stage': 'round', 'round': 0})]
+            return [(own_status, 0, None, {'stage': 'round', 'round': 0})]
         raise AssertionError(query)
     state = {'crash_build': BUILD}
     p.RESULTS.clear()
@@ -56,8 +62,55 @@ def test_guard_refuses_when_a_customer_build_runs():
     state, results, asked = guard([('bld_customer', 'running'), ('bld_other', 'QUEUED')])
     assert results[GUARD]['ok'] is False
     assert 'NOT killing' in results[GUARD]['detail'] and 'bld_customer' in results[GUARD]['detail']
-    assert any(q.startswith('SELECT id, status FROM build_jobs') and params == (BUILD,) for q, params in asked)
+    assert any(q.startswith('SELECT id, status FROM (') and params == (BUILD,) for q, params in asked)
     assert "lower(status) IN ('queued', 'running')" in p.BUSY_SQL and 'id <> %s' in p.BUSY_SQL
+
+
+def test_busy_sql_counts_queued_and_running_modifications_too():
+    """S1: run the real BUSY_SQL on a database (sqlite stands in: plain SELECT / UNION ALL / lower(), %s -> ?)."""
+    import sqlite3
+    db = sqlite3.connect(':memory:')
+    db.execute('CREATE TABLE build_jobs (id TEXT, status TEXT, created_at TEXT)')
+    db.execute('CREATE TABLE modification_requests (id TEXT, status TEXT, created_at TEXT)')
+    db.executemany('INSERT INTO build_jobs VALUES (?,?,?)', [
+        (BUILD, 'running', '1'), ('bld_done', 'ready', '2'), ('bld_q', 'queued', '3')])
+    db.executemany('INSERT INTO modification_requests VALUES (?,?,?)', [
+        ('mod_run', 'RUNNING', '4'), ('mod_q', 'QUEUED', '5'), ('mod_ready', 'READY_FOR_REVIEW', '6'),
+        ('mod_acc', 'ACCEPTED', '7'), ('mod_fail', 'FAILED', '8')])
+    rows = db.execute(p.BUSY_SQL.replace('%s', '?'), (BUILD,)).fetchall()
+    assert rows == [('bld_q', 'queued'), ('mod_run', 'RUNNING'), ('mod_q', 'QUEUED')]
+
+
+def test_guard_refuses_when_a_customer_modification_runs():
+    _, results, _ = guard([('mod_1', 'RUNNING')])
+    assert results[GUARD]['ok'] is False and 'mod_1' in results[GUARD]['detail']
+
+
+RUNNING = 'crash: the drill build is running'
+
+
+def test_guard_refuses_when_the_drill_build_is_not_running_yet():
+    """S2: queued, or already finished, is not a build to kill a worker under: bounded wait, then a loud failure."""
+    for status in ('queued', 'ready'):
+        _, results, asked = guard([], own_status=status)
+        assert results[RUNNING]['ok'] is False and 'NOT killing' in results[RUNNING]['detail'], status
+        assert GUARD not in results                     # it never got as far as the busy check
+        assert not any(q.startswith('SELECT id, status FROM (') for q, _ in asked)
+
+
+def test_guard_waits_for_the_drill_build_to_start_running():
+    seen = iter(['queued', 'queued', 'running', 'running', 'running'])
+    asked = []
+
+    def sql(query, params=()):
+        if query.startswith('SELECT status, recovery_attempts'):
+            return [(next(seen, 'running'), 0, None, None)]
+        asked.append(query)
+        return []
+    p.RESULTS.clear()
+    with mock.patch.object(p, 'sql', sql):
+        p.stage_crash_guard({'crash_build': BUILD})
+    assert {r['check']: r['ok'] for r in p.RESULTS}[RUNNING] is True and GUARD in {r['check'] for r in p.RESULTS}
 
 
 def test_guard_passes_when_only_the_drill_build_is_active_and_records_the_row():
@@ -80,7 +133,7 @@ def test_guard_failure_makes_the_stage_exit_nonzero(monkeypatch, tmp_path):
         assert p.main(['crash-guard']) == 1
 
 
-def verify(ledger_authorized, settled):
+def verify(ledger_authorized, settled, estimated='1.00'):
     attempts = [('t1', 0, 'architecture', 'ok', at(1)), ('t1', 1, 'codegen', 'ok', at(2)), ('t2', 0, 'repair', 'ok', at(9))]
 
     def sql(query, params=()):
@@ -104,7 +157,7 @@ def verify(ledger_authorized, settled):
     state = {'token': 't', 'crash_project': 'prj', 'crash_build': BUILD, 'crash_at': 'round'}
     p.RESULTS.clear()
     with mock.patch.object(p, 'sql', sql), mock.patch.object(p, 'api', api), \
-            mock.patch.object(p, 'reservation', return_value={'status': 'SETTLED', 'settled': settled, 'estimated': '1.00'}), \
+            mock.patch.object(p, 'reservation', return_value={'status': 'SETTLED', 'settled': settled, 'estimated': estimated}), \
             mock.patch.object(p, 'record_agent_graph'), mock.patch('builtins.print'):
         p.stage_crash_verify(state)
     return {r['check']: r for r in p.RESULTS}
@@ -166,3 +219,36 @@ def test_create_stops_before_any_build_when_the_cap_is_wrong(monkeypatch):
     with mock.patch.object(p, 'new_account', side_effect=AssertionError('an account was created')):
         with pytest.raises(RuntimeError):
             p.stage_crash_create({})
+
+
+CAP = 'crash: reservation within the hard cap'
+
+
+def test_the_reservation_above_the_hard_cap_fails_the_check():
+    assert verify('0.11227', '0.11887', estimated='2.00')[CAP]['ok'] is True
+    assert verify('0.11227', '0.11887', estimated='2.01')[CAP]['ok'] is False
+    assert verify('0.11227', '0.11887', estimated=None)[CAP]['ok'] is False
+
+
+def test_a_cap_above_two_dollars_is_refused(monkeypatch):
+    monkeypatch.setenv('OMNI_QA_BUILD_MAX_USD', '2.01')
+    with pytest.raises(RuntimeError):
+        p.crash_cap()
+    monkeypatch.delenv('OMNI_QA_BUILD_MAX_USD')
+    with pytest.raises(RuntimeError):                    # unset is not a default
+        p.crash_cap()
+
+
+def test_an_unknown_crash_at_is_never_replaced_by_a_default(monkeypatch):
+    monkeypatch.setenv('POSTDEPLOY_CRASH_AT', 'sometime')
+    with pytest.raises(RuntimeError, match='sometime'):
+        p.crash_at()
+
+
+def test_the_round_clause_only_applies_to_crash_at_round():
+    spec_only = [('a', 0, 'architecture', 'ok', at(1)), ('b', 0, 'repair', 'ok', at(5))]
+    rec = {'resumed_from': {'checkpoint': 'spec'}}
+    assert p.resume_verdict(spec_only, rec, 'spec')[0] is True
+    assert p.resume_verdict(spec_only, rec, 'round')[0] is False
+    done = spec_only[:1] + [('a', 1, 'codegen', 'ok', at(2))] + spec_only[1:]
+    assert p.resume_verdict(done, rec, 'round')[0] is True
