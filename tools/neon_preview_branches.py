@@ -10,13 +10,15 @@ removes it. This tool:
                        old". Only preview/* branches; their data is disposable test data.
   * --check-schema-only  warehouse 110 (the owner 2026-11-29): a preview branch must hold no customer rows. The Neon
                        integration creates them with init_source=parent-data (a copy of Production). Such a branch is
-                       reported red; with --apply it is deleted (its data is disposable)
+                       reported red; with --apply it is deleted (its data is disposable), or, when its git branch has an
+                       open PR and it is older than --min-age-hours, deleted and created again schema-only under the same
+                       name (no customer row survives; a younger one is kept with a warning)
   * --create-schema-only REF   creates `preview/REF` from main as init_source=schema-only, empties public and applies the
                        bootstrap (schema + migration records + reference rows, no customer rows)
   * always             alerts (::error, exit 1) when more than --alert-over preview branches remain
 
-Dry run unless --apply. Never touches a non-preview branch (main, backups), a protected or default branch, or the
-branch of an open PR. Every result line is its own GitHub annotation. No secret is printed: NEON_API_KEY and
+Dry run unless --apply. Never touches a non-preview branch (main, backups), a protected or default branch; the prune never
+touches the branch of an open PR (the schema-only check replaces it, see above). Every result line is its own GitHub annotation. No secret is printed: NEON_API_KEY and
 GH_TOKEN come from the environment and are only sent to their own APIs.
 """
 from __future__ import annotations
@@ -165,12 +167,46 @@ def plan(branches: list[dict], open_refs: set[str], *, only: str | None, min_age
     return delete, keep
 
 
+def _created_at(branch: dict) -> dt.datetime | None:
+    """The branch's creation time, or None when it is missing, not text, not a date, or has no time zone."""
+    value = branch.get('created_at')
+    if not isinstance(value, str):
+        return None
+    try:
+        at = dt.datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return at if at.tzinfo is not None else None
+
+
+def is_protected(branch: dict) -> bool:
+    return bool(branch.get('protected') or branch.get('default') or branch.get('primary'))
+
+
 def schema_only_plan(branches: list[dict], open_refs: set[str], *, min_age_hours: float,
-                     now: dt.datetime) -> tuple[list[dict], list[tuple[dict, str]]]:
-    """(delete, keep-with-reason) over the preview branches that hold a copy of Production data. It is plan() applied to
-    those branches, so the open-PR, minimum-age and protected rules are the same ones, not a second copy of them."""
+                     now: dt.datetime) -> tuple[list[dict], list[dict], list[tuple[dict, str]]]:
+    """(delete, replace, keep-with-reason) over the preview branches that hold a copy of Production data (warehouse 110:
+    no customer rows may survive). It is plan() applied to those branches, so the protected and minimum-age rules are
+    the same ones, not a second copy. `replace` = old enough and the git branch has an open PR: the branch is deleted and
+    created again schema-only, so the PR keeps a preview database and no customer row. A branch with no readable
+    creation time is never touched: plan() sees it as created now, and whatever it would delete is kept as 'age unknown'."""
     dirty = [b for b in branches if holds_customer_data(b)]
-    return plan(dirty, open_refs, only=None, min_age_hours=min_age_hours, now=now)
+    unknown = {b['name'] for b in dirty if _created_at(b) is None}
+    probe = [{**b, 'created_at': now.isoformat()} if b['name'] in unknown else b for b in dirty]
+    original = {b['name']: b for b in dirty}
+    old, kept = plan(probe, set(), only=None, min_age_hours=min_age_hours, now=now)
+    delete, replace, keep = [], [], []
+    for b in old:
+        name = b['name']
+        if name in unknown:
+            keep.append((original[name], 'age unknown'))
+        elif name[len(PREFIX):] in open_refs:
+            replace.append(original[name])
+        else:
+            delete.append(original[name])
+    for b, why in kept:
+        keep.append((original[b['name']], why if why == 'protected' or b['name'] not in unknown else 'age unknown'))
+    return delete, replace, keep
 
 
 def _ts(value: str | None) -> dt.datetime | None:
@@ -222,6 +258,65 @@ def latest_migration_at(repo_root: str, ref: str = 'origin/main') -> tuple[str, 
     return latest, at
 
 
+KEEP_TEXT = {
+    'protected': 'protected, default or primary; never touched',
+    'younger than the minimum age': 'younger than the minimum age; replaced or deleted by a later run',
+}
+
+
+def replace_schema_only(project: str, branch: dict, branches: list[dict], token: str) -> str:
+    """Deletes `branch` and creates preview/<ref> again, schema-only, through create_schema_only (the --create-schema-only
+    path). Returns '' on success, else the reason. No retry: the caller reports it and the run fails."""
+    import pathlib
+    st, _ = _call(NEON, 'DELETE', f'/projects/{project}/branches/{branch["id"]}', token)
+    if st not in (200, 202):
+        return f'not deleted: HTTP {st}'
+    boot = pathlib.Path(__file__).resolve().parents[1] / 'infra/staging/bootstrap_neon_empty.sql'
+    try:
+        create_schema_only(project, branch['name'][len(PREFIX):], [b for b in branches if b['id'] != branch['id']],
+                           token, boot.read_text(encoding='utf-8'))
+    except RuntimeError as exc:
+        return f'DELETED but not created again: {exc}'
+    return ''
+
+
+def check_schema_only(a, branches: list[dict], neon_key: str, gh_token: str) -> int:
+    """warehouse 110, acceptance 2: no preview branch keeps customer rows. Dry run: red for each. --apply: delete the old
+    ones, and REPLACE (delete, create schema-only) the old ones whose PR is open; young ones are kept with a warning."""
+    delete, replace, keep = schema_only_plan(branches, open_pr_refs(a.repo, gh_token), min_age_hours=a.min_age_hours,
+                                             now=dt.datetime.now(dt.timezone.utc))
+    holding = delete + replace + [b for b, why in keep if why != 'protected']
+    failed = 0
+    if not a.apply:
+        for b in holding:
+            print(f'::error title=customer data in preview::{b["name"]} holds a copy of Production '
+                  f'(init_source={b.get("init_source")!r})')
+        for b, why in keep:
+            if why == 'age unknown':
+                print(f'::error title=customer data in preview::{b["name"]} has no readable created_at; kept, age unknown')
+    else:
+        for b, why in keep:
+            if why == 'age unknown':
+                failed += 1
+                print(f'::error title=customer data in preview::{b["name"]} has no readable created_at; kept, age unknown')
+            else:
+                print(f'::warning title=customer data in preview kept::{b["name"]} ({KEEP_TEXT[why]})')
+        for b in delete:
+            st, _ = _call(NEON, 'DELETE', f'/projects/{a.project}/branches/{b["id"]}', neon_key)
+            level, word = ('notice', 'deleted') if st in (200, 202) else ('error', 'not deleted')
+            failed += st not in (200, 202)
+            print(f'::{level} title=customer data in preview::{word} {b["name"]} (init_source={b.get("init_source")!r}) HTTP {st}')
+        for b in replace:
+            why = replace_schema_only(a.project, b, branches, neon_key)
+            failed += bool(why)
+            if why:
+                print(f'::error title=customer data in preview::{b["name"]} (ref {b["name"][len(PREFIX):]}): {why}')
+            else:
+                print(f'::notice title=customer data in preview::replaced {b["name"]}: schema-only again')
+    print(f'::notice title=schema-only summary::{len(holding)} preview branches hold production data')
+    return 1 if (holding and not a.apply) or failed else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--project', required=True)
@@ -253,26 +348,7 @@ def main(argv=None) -> int:
         print(f'::notice title=schema-only branch::{name} {result}')
         return 0
     if a.check_schema_only:
-        failed = 0
-        dirty = [b for b in branches if holds_customer_data(b) and not (b.get('protected') or b.get('default') or b.get('primary'))]
-        delete, keep = schema_only_plan(branches, open_pr_refs(a.repo, gh_token) if a.apply else set(),
-                                        min_age_hours=a.min_age_hours, now=dt.datetime.now(dt.timezone.utc))
-        for b, why in keep:
-            if a.apply:
-                print(f'::warning title=customer data in preview kept::{b["name"]} ({why}); it is deleted in a later run')
-        for b in dirty:
-            if a.apply:
-                if b not in delete:
-                    continue                               # kept by plan(): open PR, younger than the minimum age
-                st, _ = _call(NEON, 'DELETE', f'/projects/{a.project}/branches/{b["id"]}', neon_key)
-                level, word = ('notice', 'deleted') if st in (200, 202) else ('error', 'not deleted')
-                failed += st not in (200, 202)
-                print(f'::{level} title=customer data in preview::{word} {b["name"]} (init_source={b.get("init_source")!r}) HTTP {st}')
-            else:
-                print(f'::error title=customer data in preview::{b["name"]} holds a copy of Production '
-                      f'(init_source={b.get("init_source")!r})')
-        print(f'::notice title=schema-only summary::{len(dirty)} preview branches hold production data')
-        return 1 if (dirty and not a.apply) or failed else 0
+        return check_schema_only(a, branches, neon_key, gh_token)
     if a.reset_before:
         if a.reset_before == 'latest':           # read from git, never written down
             import pathlib

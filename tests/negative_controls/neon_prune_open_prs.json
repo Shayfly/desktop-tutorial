@@ -6,38 +6,37 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the open-PR protection is removed from plan()",
+   "what": "an old open-PR branch is deleted and not created again",
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "        elif only is None and ref in open_refs:",
-     "new": "        elif False:"
+     "old": "        elif name[len(PREFIX):] in open_refs:\n            replace.append(original[name])",
+     "new": "        elif False:\n            replace.append(original[name])"
     }
    ],
    "targets": [
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_an_open_pr_branch_is_kept",
-    "test_only_a_closed_old_unprotected_branch_is_deleted"
+    "test_an_old_open_pr_branch_is_replaced_not_kept",
+    "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried"
    ]
   },
   {
    "id": "NC2",
-   "what": "the minimum-age protection is removed from plan()",
+   "what": "the minimum-age rule is dropped from the schema-only step",
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "        elif only is None and (now - created).total_seconds() < min_age_hours * 3600:",
-     "new": "        elif False:"
+     "old": "old, kept = plan(probe, set(), only=None, min_age_hours=min_age_hours, now=now)",
+     "new": "old, kept = plan(probe, set(), only=None, min_age_hours=0, now=now)"
     }
    ],
    "targets": [
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_a_branch_younger_than_an_hour_is_kept",
-    "test_only_a_closed_old_unprotected_branch_is_deleted"
+    "test_a_branch_younger_than_an_hour_is_kept_with_its_own_warning"
    ]
   },
   {
@@ -46,35 +45,139 @@
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "open_pr_refs(a.repo, gh_token) if a.apply else set()",
-     "new": "set()"
+     "old": "open_pr_refs(a.repo, gh_token), min_age_hours",
+     "new": "set(), min_age_hours"
     }
    ],
    "targets": [
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_an_open_pr_branch_is_kept",
-    "test_only_a_closed_old_unprotected_branch_is_deleted"
+    "test_an_old_open_pr_branch_is_replaced_not_kept",
+    "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried"
    ]
   },
   {
    "id": "NC4",
-   "what": "the schema-only plan bypasses plan() and deletes every dirty branch",
+   "what": "a protected branch is no longer protected in plan()",
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "    return plan(dirty, open_refs, only=None, min_age_hours=min_age_hours, now=now)",
-     "new": "    return dirty, []"
+     "old": "        if b.get('protected') or b.get('default') or b.get('primary'):\n            keep.append((b, 'protected'))",
+     "new": "        if False:\n            keep.append((b, 'protected'))"
     }
    ],
    "targets": [
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_an_open_pr_branch_is_kept",
-    "test_a_branch_younger_than_an_hour_is_kept",
-    "test_only_a_closed_old_unprotected_branch_is_deleted"
+    "test_a_protected_branch_is_untouched_and_its_warning_does_not_promise_a_deletion",
+    "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
+    "test_a_protected_branch_with_an_unreadable_date_is_protected"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a failed create after the delete does not fail the run",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "            failed += bool(why)",
+     "new": "            failed += 0"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_create_failure_after_the_delete_is_an_error_naming_the_ref_and_is_not_retried"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the dry-run list drops the protected filter (second copy of the rule gone: protected listed red)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "[b for b, why in keep if why != 'protected']",
+     "new": "[b for b, why in keep]"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an unreadable created_at is not detected and crashes plan()",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "if _created_at(b) is None}",
+     "new": "if False}"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_none_garbage_or_naive_created_at_never_crashes_and_is_never_touched",
+    "test_an_unknown_age_branch_is_kept_even_with_a_zero_minimum_age",
+    "test_a_protected_branch_with_an_unreadable_date_is_protected"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the keep warning line is not printed",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "print(f'::warning title=customer data in preview kept::",
+     "new": "print(f'::notice title=customer data in preview kept::"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_branch_younger_than_an_hour_is_kept_with_its_own_warning"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the protected warning promises a later deletion",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "'protected': 'protected, default or primary; never touched'",
+     "new": "'protected': 'protected; replaced or deleted by a later run'"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_protected_branch_is_untouched_and_its_warning_does_not_promise_a_deletion"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "an old closed branch is replaced like an open one",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        else:\n            delete.append(original[name])",
+     "new": "        else:\n            replace.append(original[name])"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_an_old_closed_branch_is_deleted_and_not_created_again"
    ]
   }
  ]
