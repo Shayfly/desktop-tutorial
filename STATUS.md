@@ -5742,3 +5742,14 @@ Owner order 2026-11-29 ~18:25Z (DECISIONS.md, verbatim): no agent or model call 
 - Evidence: tests/test_output_continuation.py 7 passed; `scripts/run_negative_controls.py no_token_limit_continuation` 7/7 PASS.
 
 **Not done:** the Venice intake path (`providers/venice.py`, `venice_gateway.py`) and the intake interpreter's own limits (MAX_MESSAGE_CHARS 8,000, recent_messages 180, context 2,400) are PR #608's files; the shared module is ready for them. The catalogue's `max_output_tokens` values are the operator's numbers (not checked against provider pages here). The full suite was not run here (the main session runs it).
+
+## 2026-12-04 -- Site profiles: what an excellent site in each sector contains (Claude Code)
+
+Owner order: the standing order of inbox/010-012 (keep building toward world-class sites). Plan: site-level plan section 7 layer A, first part (the data layer and its generator only; intake and the renderer are not touched).
+
+**Implemented, verified locally (no site opened, no paid call):**
+- `omni_prod/domain_registry.py` reads an optional `## 12. Site profile` section of every domain file and a profile-only file (`docs/domains/profiles/<slug>.md`) for the sectors with no domain file. The registry carries per profile `typical_sections` (ordered, level must or premium), `objects` (typed fields: flavour with allergens and price_by_size, branch with hours incl. Friday and motzash, kashrut and accessibility, order_link wolt/tenbis/site/whatsapp) and `questions` (each names the field or section it fills and its source). Every profile is `verified: false`.
+- The 7 categories with no domain file (`alcohol`, `catering`, `digital_marketing`, `furniture_interior`, `jewelry`, `moving`, `vets`; `CATEGORY_DOMAIN` None entries, `omni_prod/domain_registry.py`) now read profile-only files. Ice-cream shops (`gelato-shop`) have a profile but no engine category reaches it: `vertical_palettes.json` has none and `cafes`/`bakeries` read cafe-bakery.md.
+- Tests: `tests/test_domain_profiles.py`; controls: `scripts/run_negative_controls.py domain_profiles`.
+
+**Not verified:** every profile line is the author's draft; the 15 gelato, the cafe-bakery, restaurant, hair-salon, beauty, fitness, clinic, lawyer and real-estate questions come from search snippets of 2026-12-04 (no site was opened, report_he.md), the rest from the author's general knowledge. **Not done:** intake offering the profile as "assumed" suggestions (PR #658 owns intake), the renderer using the profile, an ice-cream engine category.

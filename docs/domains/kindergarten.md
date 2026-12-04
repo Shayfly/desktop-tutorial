@@ -384,3 +384,61 @@ Image-to-text ratio: **estimate**. Text-led on references 2 to 4 (5 to 26 image 
 7. Sub-pages (fees, location pages, enquiry flows) were not fetched. Whether any reference shows fees publicly is not known; none did on its home page.
 8. The statement that larger settings use childcare-management software is the author's belief, supported only by one reference mentioning a parent app.
 9. No references in Hebrew, Arabic or any non-Latin script.
+
+## 12. Site profile
+
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+
+### Typical sections
+
+| # | Section | Level | Why |
+|---|---|---|---|
+| 1 | Hero with the registration action | must | Parents look for a place and a call. |
+| 2 | Age groups and daily schedule | must | Parents compare by age and hours. |
+| 3 | Staff and qualifications | must | Trust; licences are the customer's own. |
+| 4 | Fees and registration | must | Cost and process. |
+| 5 | Location and hours | must | Incl. Friday closing time. |
+| 6 | Safety and licence | must | Supervision licence number is a legal fact. |
+| 7 | Photo gallery | premium | Only with parents' consent for any child. |
+| 8 | Menu and kashrut | premium | Meals matter. |
+
+### Objects
+
+#### group
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Group. |
+| age_range | text | yes | Ages. |
+| hours | hours_week | yes | Incl. Friday. |
+| monthly_fee | money | no | Fee. |
+
+#### staff_member
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | Name. |
+| role | text | yes | Role. |
+| qualification | text | no | Training. |
+
+#### branch
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| name | text | yes | The branch or the premises name. |
+| address | text | yes | Street, number, city. |
+| phone | phone | yes | The number visitors call. |
+| hours | hours_week | yes | Each day, with Friday and Saturday night (motzash) separate; closed days stated. |
+| accessibility | longtext | no | Physical access at this place. |
+| parking | text | no | Where visitors park. |
+
+### Questions
+
+| # | Question | Fills | Source |
+|---|---|---|---|
+| 1 | Which ages do you take? | group.age_range | author |
+| 2 | What are the hours, and when do you close on Friday? | group.hours | author |
+| 3 | What are the fees and the registration process? | section:Fees and registration | author |
+| 4 | What is your supervision licence? | section:Safety and licence | author |
+| 5 | Who is on the staff, and what are their qualifications? | staff_member.qualification | author |
+| 6 | Do you want photos of the children? Only with written consent. | section:Photo gallery | author |
