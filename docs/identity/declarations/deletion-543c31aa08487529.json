@@ -1,7 +1,7 @@
 {
  "kind": "deletion",
  "path": "omni_prod/worker_tasks.py",
- "deleted_sha256": "fd25ce7d131d103eb1aacdf708ba5138773ffa30f6c865415651476844d4dfe2",
+ "deleted_sha256": "264e4c08ace8bcce5d563b6f74556b9d6dd17a2882d9522a50fd49241e919f64",
  "reason": "game_engine_for hands the production chain to the game engine; the G-APPLE install call gains applicable; behavior_evidence reads a game's play; the FLOW install call gains applicable (second review of #646, S-C: a game is played by game_probe, not clicked through)",
  "pr": "646",
  "author": "claude",
