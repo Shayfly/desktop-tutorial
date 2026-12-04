@@ -1,0 +1,44 @@
+{
+ "pr": "red-evidence",
+ "sha256": [
+  "tests/test_postdeploy_crash_gate_workflow.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the workflow ignores a failing crash-guard and kills the worker anyway",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "if [ \"$rc\" = 0 ]; then run crash-guard || rc=1; fi",
+     "new": "if [ \"$rc\" = 0 ]; then run crash-guard || true; fi  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_the_guard_failing_means_no_kill_and_a_failing_step"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the workflow kills the worker before running the guard",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "run crash-create || rc=1\n",
+     "new": "run crash-create || rc=1\n          docker kill \"$(docker compose ps -q worker)\" >/dev/null  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_postdeploy_crash_gate_workflow.py"
+   ],
+   "expect_failed": [
+    "test_the_build_not_reaching_the_kill_point_means_no_kill",
+    "test_the_guard_failing_means_no_kill_and_a_failing_step",
+    "test_when_the_guard_passes_the_kill_comes_after_it"
+   ]
+  }
+ ]
+}
