@@ -299,7 +299,7 @@ class Shards(unittest.TestCase):
         self.assertEqual(step['run'], 'python scripts/run_negative_controls.py')
         self.assertEqual(step['env']['NC_SHARD'], '${{ matrix.shard }}/' + str(len(shards)))
         self.assertEqual(shards, list(range(1, len(shards) + 1)))       # 1..n: no shard is missing
-        self.assertEqual(shards, list(range(1, 16)))                    # 2026-12-04: fifteen (#639); dropping the last shard is caught
+        self.assertEqual(shards, list(range(1, 17)))                    # 2026-12-04: sixteen (follow-up of #668, after fifteen in #639); dropping the last shard is caught
         for where in (step, job):
             self.assertNotIn('if', where)                               # no shard's controls are skipped
             self.assertNotIn('continue-on-error', where)
