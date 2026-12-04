@@ -2248,7 +2248,7 @@ class ConversationSupervisor:
         not one the interpreter also took as a change (`edited`: the fields it set). "I don't know / skip / you decide"
         records the stated default at once. Anything else is not recorded: the question is asked once more, at most
         ASK_PICTURE_AT_MOST times in all, and then the stated default is recorded (in the summary and the contract)."""
-        from ..capability_planner import ASK_PICTURE_AT_MOST, read_picture_answer
+        from ..capability_planner import ALL_THE_ITEMS, ASK_PICTURE_AT_MOST, read_picture_answer, request_items
         log = logging.getLogger(__name__)
         qid = self._contract_asked(project_id)
         if qid not in d.PICTURE_QUESTIONS:
@@ -2274,6 +2274,13 @@ class ConversationSupervisor:
             return       # one line of a list, and this reply is not a labelled list of pictures ("תמונה לכל אחד מאלה: ..."):
             #              a "no", a "כן", "I don't know" or an answer about another line is not this line's answer
         kind, value = read_picture_answer(message, qid)
+        if kind == 'unread' and value == ALL_THE_ITEMS:
+            # "כל הפריטים" (review of 81476d27, N4): all of them -- the items the customer listed in the request are the
+            # answer, never "no list" (which after the second question became "items as text, no pictures")
+            listed = request_items(brief.prompt)
+            if listed:
+                kind, value, message = 'answer', listed, ', '.join(listed)
+                log.info('PICTURE_ANSWER_ALL_ITEMS project=%s items=%d', project_id, len(listed))
         if kind == 'answer' and edited:
             kind, value = 'unread', 'also read as a change of ' + ', '.join(sorted(set(edited)))
         if kind == 'answer':

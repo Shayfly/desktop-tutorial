@@ -187,6 +187,35 @@ _ALL_OF_THEM = re.compile(r"כל\s+ה?(?:פריט|פריטים|דבר|דברים
 # said, answers another question -- not the picture's subject and not a decline (review of 81476d27, S1)
 _WITHOUT_OTHER = re.compile(_BUILD_WITHOUT + r"\s+[^,.;!:]+")
 _FILLER = re.compile(r"(?<![\wא-ת])(?:כן|לא|אוקיי|אוקי|טוב|בסדר|סבבה|ok|okay|yes|no)(?![\wא-ת])|[\W_]+", re.I)
+ALL_THE_ITEMS = 'a phrase for all the items, not a list of them'
+_BULLET = re.compile(r'^\s*[•·*\-–]\s*(\S.*)$')
+_ITEM_NAME_END = re.compile(r'\s*(?::|\(|\s[–—-]\s|\d|₪)')
+
+
+def request_items(full_prompt: str) -> tuple[str, ...]:
+    """The items the customer listed in their own request under the line that asks for a picture of each of them (review
+    of 81476d27, N4): "הטעמים שלנו, עם תמונה, שם, תיאור קצר ומחיר לכל טעם:" and the bullets after it ("• פיסטוק
+    סיציליאני: 18 ₪" -> "פיסטוק סיציליאני"). The first such list of at least two items; () when there is none. Read only
+    from the request (the text before the approved brief), the customer's own words."""
+    from .site_content.facts import request_text
+    from .site_content.one_page import _picture_per_item as asks_each
+    lines = request_text(full_prompt).splitlines()
+    for at, line in enumerate(lines):
+        if _BULLET.match(line) or not asks_each(' '.join(line.split())):
+            continue
+        items = []
+        for following in lines[at + 1:]:
+            bullet = _BULLET.match(following)
+            if not bullet:
+                break
+            name = _ITEM_NAME_END.split(bullet.group(1), 1)[0].strip(' .,"\'')
+            if name and len(name.split()) <= MAX_ANSWER_ITEM_WORDS and name not in items:
+                items.append(name)
+        if len(items) >= 2:
+            return tuple(items)
+    return ()
+
+
 _LONG_NUMBER = re.compile(r"\d[\d\s\-]{4,}\d")             # a phone or another number, never an item or a picture
 
 
@@ -225,7 +254,7 @@ def read_picture_answer(text: str, qid: str) -> tuple[str, object]:
         return 'unread', 'a phone, an address or another fact'
     label, colon, listed = text.partition(":")
     if qid == 'image_items' and _ALL_OF_THEM.search(listed if colon else text):     # not the label ("תמונה לכל אחד מאלה:")
-        return 'unread', 'a phrase for all the items, not a list of them'
+        return 'unread', ALL_THE_ITEMS            # the supervisor reads the items from the request (request_items)
     if qid == 'image_subject':
         if colon and not re.search(r"תמונה|picture|image|photo|صورة", label, re.I):
             return 'unread', 'a labelled field'

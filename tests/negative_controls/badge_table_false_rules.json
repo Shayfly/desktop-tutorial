@@ -6,54 +6,115 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "A bracketed list after 'icons' is read as a badge and its items again.",
+   "what": "neither the bracket reader nor the ל/על/ב rule: the step-icon list in brackets becomes a badge again",
    "mutations": [
     {
      "file": "omni_prod/badge_icons.py",
-     "old": "if label[:1] in '([{':",
-     "new": "if False:"
+     "old": "        bracketed = _BRACKETED_LABEL.match(label_text)\n",
+     "new": "        bracketed = None\n"
+    },
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "        elif rest and _HEBREW_START.match(rest) and not _BINDS_TO.match(rest):",
+     "new": "        elif False:"
     }
    ],
    "targets": [
     "tests/test_badge_table_false_rules.py"
    ],
    "expect_failed": [
+    "test_a_bracketed_badge_label_keeps_its_rule",
     "test_a_bracketed_list_of_what_the_icons_depict_binds_nothing",
-    "test_so_no_acceptance_check_is_installed"
+    "test_so_no_acceptance_check_is_installed",
+    "test_the_production_requests_bind_nothing"
    ]
   },
   {
    "id": "NC2",
-   "what": "The badge-table check is installed for a request with items and no badge rule.",
+   "what": "a bracketed badge label is not read as one: \"(טבעוני)\" is the label and the vegan rule is wrong",
    "mutations": [
     {
      "file": "omni_prod/badge_icons.py",
-     "old": "if not table.get('rows') or not table.get('rules'):",
-     "new": "if not table.get('rows'):"
+     "old": "        bracketed = _BRACKETED_LABEL.match(label_text)\n",
+     "new": "        bracketed = None\n"
     }
    ],
    "targets": [
     "tests/test_badge_table_false_rules.py"
    ],
    "expect_failed": [
-    "test_items_without_a_badge_rule_install_no_check"
+    "test_a_bracketed_badge_label_keeps_its_rule"
    ]
   },
   {
    "id": "NC3",
-   "what": "'All the items' is recorded as the one item of the pictures list.",
+   "what": "a Hebrew icon list after a colon binds a badge again",
    "mutations": [
     {
-     "file": "omni_prod/capability_planner.py",
-     "old": "if qid == 'image_items' and _ALL_OF_THEM.search(listed if colon else text):",
-     "new": "if False:"
+     "file": "omni_prod/badge_icons.py",
+     "old": "        elif rest and _HEBREW_START.match(rest) and not _BINDS_TO.match(rest):",
+     "new": "        elif False:"
     }
    ],
    "targets": [
     "tests/test_badge_table_false_rules.py"
    ],
    "expect_failed": [
-    "test_the_production_answer_is_not_recorded_as_a_list"
+    "test_the_production_requests_bind_nothing"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the generator is told the page is compared when no check is installed",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "    if not binds(table):\n        return ''",
+     "new": "    if not table.get('rows'):\n        return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_a_comparison_is_said_exactly_when_it_is_installed",
+    "test_no_comparison_no_claim_of_one"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "items without a rule install the check again",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "    if not binds(table):\n        return False",
+     "new": "    if not table.get('rows'):\n        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_a_comparison_is_said_exactly_when_it_is_installed",
+    "test_items_without_a_badge_rule_install_no_check"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "\"all the items\" is not read from the request: after two asks the items become text only",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if listed:\n                kind, value, message",
+     "new": "            if False:\n                kind, value, message"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_all_the_dishes_is_a_picture_of_each_dish",
+    "test_all_the_items_means_a_picture_for_each_item_the_customer_listed"
    ]
   }
  ]
