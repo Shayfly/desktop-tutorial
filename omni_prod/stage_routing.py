@@ -109,7 +109,9 @@ def plan_for(account_id) -> StagePlan | None:
     """The plan this account's builds follow, or None (the normal routing). Raises on an unknown flag value."""
     if stage_routing_mode() != 'owner':
         return None
-    from .pricing import owner_account
+    from .pricing import nightly_selftest_build, owner_account
+    if nightly_selftest_build():      # the self-test measures the customer path inside a $2 cap: it never takes the owner's plan
+        return None
     return StagePlan(dict(MEASUREMENT_PLAN)) if owner_account(account_id) else None
 
 

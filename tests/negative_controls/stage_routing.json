@@ -160,6 +160,42 @@
    "expect_failed": [
     "test_each_stage_goes_to_its_model_and_only_to_it"
    ]
+  },
+  {
+   "id": "M10",
+   "what": "Opus's catalog maximum goes back to 16384: staged codegen is clamped below its 32000 floor.",
+   "mutations": [
+    {
+     "file": "infra/worker-host/model-catalog.json",
+     "old": "\"output_per_million\": \"20\",\n    \"max_output_tokens\": 128000,",
+     "new": "\"output_per_million\": \"20\",\n    \"max_output_tokens\": 16384,"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRealCatalogAndTheNightlyBuild::test_the_real_catalog_lets_every_staged_model_reach_its_stage_floor",
+    "tests/test_stage_routing.py::TheRealCatalogAndTheNightlyBuild::test_staged_codegen_with_the_real_maximums_gets_at_least_32000_when_the_caller_asks_for_64000"
+   ],
+   "expect_failed": [
+    "test_the_real_catalog_lets_every_staged_model_reach_its_stage_floor",
+    "test_staged_codegen_with_the_real_maximums_gets_at_least_32000_when_the_caller_asks_for_64000"
+   ]
+  },
+  {
+   "id": "M11",
+   "what": "plan_for ignores the nightly self-test marker: the owner-account self-test takes the owner-only plan.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "    if nightly_selftest_build():",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRealCatalogAndTheNightlyBuild::test_the_nightly_self_test_build_takes_no_stage_plan_even_on_the_owner_account"
+   ],
+   "expect_failed": [
+    "test_the_nightly_self_test_build_takes_no_stage_plan_even_on_the_owner_account"
+   ]
   }
  ]
 }

@@ -390,3 +390,44 @@ class TheStage(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TheRealCatalogAndTheNightlyBuild(unittest.TestCase):
+    """Review of #640: the plan's output floors met the real catalog's maximums, and the nightly self-test took the plan."""
+
+    def _real_catalog(self):
+        from omni_prod.model_catalog import parse_model_catalog
+        raw = (Path(__file__).resolve().parent.parent / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
+        env = {m['api_key_env']: 'k' for m in json.loads(raw)}
+        return {m.option.model: m.max_output_tokens for m in parse_model_catalog(raw, env)}
+
+    def test_the_real_catalog_lets_every_staged_model_reach_its_stage_floor(self):
+        from omni_prod.stage_routing import MEASUREMENT_PLAN
+        maxima = self._real_catalog()
+        for task, stage in MEASUREMENT_PLAN.items():
+            for model in stage.first:
+                real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5'}[model]
+                self.assertGreaterEqual(maxima[real], stage.max_tokens_floor, f'{task}/{model}')
+
+    def test_staged_codegen_with_the_real_maximums_gets_at_least_32000_when_the_caller_asks_for_64000(self):
+        from omni_prod import stage_routing as S
+        maxima = self._real_catalog()
+        gw = _gw((_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', maxima['claude-sonnet-5-5']),
+                  _model(OPUS, 'claude-opus-5-5', 1, '4', '20', maxima['claude-opus-5-5']),
+                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', maxima['claude-fable-5-2'])))
+        with _on():
+            S.bind(gw, OWNER)
+        gw.complete_json(system='s', user='u', max_tokens=64000, task='codegen')
+        (name, tokens), = _Provider.calls
+        self.assertEqual(name, OPUS)
+        self.assertGreaterEqual(tokens, 32000)
+
+    def test_the_nightly_self_test_build_takes_no_stage_plan_even_on_the_owner_account(self):
+        from omni_prod import stage_routing as S
+        with _on():
+            self.assertIsNotNone(S.plan_for(OWNER))
+            with mock.patch.dict(os.environ, {'OMNI_NIGHTLY_SELFTEST': '1'}):
+                self.assertIsNone(S.plan_for(OWNER))
+                gw = _gw()
+                self.assertIsNone(S.bind(gw, OWNER))
+                self.assertIsNone(gw.stage_plan)
