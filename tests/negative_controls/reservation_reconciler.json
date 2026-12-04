@@ -1,105 +1,166 @@
 {
-  "pr": "reservation-reconciler",
-  "sha256": [
-    "tests/test_reservation_reconciler.py",
-    "tests/test_reservation_reconciler_pg.py"
-  ],
-  "controls": [
+ "pr": "reservation-reconciler",
+ "sha256": [
+  "tests/test_reservation_reconciler.py",
+  "tests/test_reservation_reconciler_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the old behaviour: a terminal reservation with an authorized-but-unmetered attempt is never released",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
     {
-      "id": "NC1",
-      "what": "the old behaviour: a terminal reservation with an authorized-but-unmetered attempt is never released",
-      "envs": [
-        "pg"
-      ],
-      "mutations": [
-        {
-          "file": "omni_prod/subscription_store.py",
-          "old": "                    if action == 'release':\n                        user_id, credits_reserved, estimated_cost = row[0], row[2], Decimal(str(row[3]))",
-          "new": "                    if False:  # NEGATIVE CONTROL: never release\n                        user_id, credits_reserved, estimated_cost = row[0], row[2], Decimal(str(row[3]))"
-        }
-      ],
-      "targets": [
-        "tests/test_reservation_reconciler_pg.py"
-      ],
-      "expect_failed": [
-        "test_a_cancelled_build_with_an_authorized_unmetered_attempt_ends_released_and_counters_return"
-      ]
-    },
-    {
-      "id": "NC2",
-      "what": "an attempt whose outcome is still unknown is released (a call may still be billed)",
-      "mutations": [
-        {
-          "file": "omni_prod/reservation_reconciler.py",
-          "old": "    if any(not stale for o, m, why, a, stale in rows if o == 'unknown'):",
-          "new": "    if False:  # NEGATIVE CONTROL"
-        }
-      ],
-      "targets": [
-        "tests/test_reservation_reconciler.py"
-      ],
-      "expect_failed": [
-        "test_unknown_or_unmetered_success_is_held",
-        "test_a_recent_unknown_attempt_still_holds_and_the_query_asks_the_database_for_staleness"
-      ],
-      "expect_failed_pg": [
-        "test_unknown_or_unmetered_success_is_held"
-      ]
-    },
-    {
-      "id": "NC3",
-      "what": "the janitor enters the reconciler on any object with the method (a test double included)",
-      "mutations": [
-        {
-          "file": "omni_prod/maintenance.py",
-          "old": "    if isinstance(subscriptions, PostgresSubscriptionService):\n",
-          "new": "    if hasattr(subscriptions, 'reconcile_terminal_reservation'):\n"
-        }
-      ],
-      "targets": [
-        "tests/test_reservation_reconciler.py"
-      ],
-      "expect_failed": [
-        "test_a_test_double_never_enters_the_reconciler"
-      ],
-      "expect_failed_pg": [
-        "test_a_test_double_never_enters_the_reconciler"
-      ]
-    },
-    {
-      "id": "NC4",
-      "what": "an attempt left unknown for ever holds the reservation for ever (the 2026-11-16 stuck pair): staleness is ignored",
-      "mutations": [
-        {
-          "file": "omni_prod/reservation_reconciler.py",
-          "old": "    if any(not stale for o, m, why, a, stale in rows if o == 'unknown'):",
-          "new": "    if any(True for o, m, why, a, stale in rows if o == 'unknown'):"
-        }
-      ],
-      "targets": [
-        "tests/test_reservation_reconciler.py"
-      ],
-      "expect_failed": [
-        "test_an_attempt_left_unknown_past_the_bound_is_charged_its_worst_case_not_held_for_ever",
-        "test_a_stale_unknown_with_no_authorized_cost_and_nothing_metered_is_released"
-      ]
-    },
-    {
-      "id": "NC5",
-      "what": "a stale unknown attempt is released for free: its authorized worst case is not charged",
-      "mutations": [
-        {
-          "file": "omni_prod/reservation_reconciler.py",
-          "old": "    total += sum((Decimal(str(a or 0)) for *_, a in unknown_stale), Decimal('0'))\n",
-          "new": ""
-        }
-      ],
-      "targets": [
-        "tests/test_reservation_reconciler.py"
-      ],
-      "expect_failed": [
-        "test_an_attempt_left_unknown_past_the_bound_is_charged_its_worst_case_not_held_for_ever"
-      ]
+     "file": "omni_prod/subscription_store.py",
+     "old": "                    if action == 'release':\n                        user_id, credits_reserved, estimated_cost = row[0], row[2], Decimal(str(row[3]))",
+     "new": "                    if False:  # NEGATIVE CONTROL: never release\n                        user_id, credits_reserved, estimated_cost = row[0], row[2], Decimal(str(row[3]))"
     }
-  ]
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_cancelled_build_with_an_authorized_unmetered_attempt_ends_released_and_counters_return"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an attempt whose outcome is still unknown is released (a call may still be billed)",
+   "mutations": [
+    {
+     "file": "omni_prod/reservation_reconciler.py",
+     "old": "    if any(not stale for o, m, why, a, stale in rows if o == 'unknown'):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler.py"
+   ],
+   "expect_failed": [
+    "test_unknown_or_unmetered_success_is_held",
+    "test_a_recent_unknown_attempt_still_holds_and_the_query_asks_the_database_for_staleness"
+   ],
+   "expect_failed_pg": [
+    "test_unknown_or_unmetered_success_is_held"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the janitor enters the reconciler on any object with the method (a test double included)",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "    if isinstance(subscriptions, PostgresSubscriptionService):\n",
+     "new": "    if hasattr(subscriptions, 'reconcile_terminal_reservation'):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler.py"
+   ],
+   "expect_failed": [
+    "test_a_test_double_never_enters_the_reconciler"
+   ],
+   "expect_failed_pg": [
+    "test_a_test_double_never_enters_the_reconciler"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an attempt left unknown for ever holds the reservation for ever (the 2026-11-16 stuck pair): staleness is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/reservation_reconciler.py",
+     "old": "    if any(not stale for o, m, why, a, stale in rows if o == 'unknown'):",
+     "new": "    if any(True for o, m, why, a, stale in rows if o == 'unknown'):"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler.py"
+   ],
+   "expect_failed": [
+    "test_an_attempt_left_unknown_past_the_bound_is_charged_its_worst_case_not_held_for_ever",
+    "test_a_stale_unknown_with_no_authorized_cost_and_nothing_metered_is_released"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a stale unknown attempt is released for free: its authorized worst case is not charged",
+   "mutations": [
+    {
+     "file": "omni_prod/reservation_reconciler.py",
+     "old": "    total += sum((Decimal(str(a or 0)) for *_, a in unknown_stale), Decimal('0'))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler.py"
+   ],
+   "expect_failed": [
+    "test_an_attempt_left_unknown_past_the_bound_is_charged_its_worst_case_not_held_for_ever"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the staleness bound is never reached on real PostgreSQL: a killed worker's unknown call holds the reservation for ever",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/reservation_reconciler.py",
+     "old": "UNKNOWN_ATTEMPT_STALE_HOURS = 24\n",
+     "new": "UNKNOWN_ATTEMPT_STALE_HOURS = 1000000\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_call_older_than_a_day_on_a_failed_build_is_charged_its_authorized_cost_and_released",
+    "test_the_nightly_money_guard_does_not_call_stuck_what_the_reconciler_still_holds"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the nightly guard counts a day-old reservation the reconciler is still holding as stuck (review of #645, N2)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/nightly_smoke.py",
+     "old": "AND a.outcome = 'unknown' ",
+     "new": "AND false "
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_nightly_money_guard_does_not_call_stuck_what_the_reconciler_still_holds"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the guard waits for ever on an unknown call: a reservation the reconciler should have released is never reported",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/nightly_smoke.py",
+     "old": "    hours = int(UNKNOWN_ATTEMPT_STALE_HOURS) + RECONCILER_GRACE_HOURS\n",
+     "new": "    hours = 1000000\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_nightly_money_guard_does_not_call_stuck_what_the_reconciler_still_holds"
+   ]
+  }
+ ]
 }

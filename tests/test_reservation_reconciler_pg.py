@@ -159,6 +159,48 @@ class TheReservationReconciler(unittest.TestCase):
         self.assertNotIn(bid, self.reconcile())
         self.assertEqual(self.status(bid), 'RESERVED')
 
+    def age(self, build_id, *, reservation_hours, attempt_hours):
+        with self.pool.connection() as conn:
+            conn.execute("UPDATE credit_reservations SET created_at = now() - make_interval(hours => %s) WHERE build_id = %s",
+                         (reservation_hours, build_id))
+            conn.execute("UPDATE task_attempts SET created_at = now() - make_interval(mins => %s) WHERE build_id = %s",
+                         (int(attempt_hours * 60), build_id))
+            conn.commit()
+
+    def test_an_unknown_call_older_than_a_day_on_a_failed_build_is_charged_its_authorized_cost_and_released(self):
+        """Review of #640/#645: the worker was killed between writing the attempt 'unknown' and completing it
+        (bld_426addd3, bld_0e142230: 18 days RESERVED). On real PostgreSQL, the verdict's staleness is the database's own
+        clock (task_attempts.created_at); a younger unknown call is still held."""
+        fresh = self.reserved_build(build_status='failed', attempts=[('unknown', Decimal('0.30'), None)])
+        stale = self.reserved_build(build_status='failed', attempts=[('unknown', Decimal('0.30'), None),
+                                                                     ('ok', Decimal('0.05'), Decimal('0.02'))])
+        self.age(fresh, reservation_hours=24, attempt_hours=23)
+        self.age(stale, reservation_hours=26, attempt_hours=25)
+        out = self.reconcile()
+        self.assertEqual(out[fresh]['action'], 'hold')
+        self.assertEqual(self.status(fresh), 'RESERVED')
+        self.assertEqual((out[stale]['action'], Decimal(out[stale]['metered_usd'])), ('release_metered', Decimal('0.32')))
+        self.assertEqual(self.status(stale), 'RELEASED')
+
+    def guard_count(self):
+        from omni_prod.nightly_smoke import stuck_reservations_sql
+        with self.pool.connection() as conn:
+            return conn.execute(stuck_reservations_sql()).fetchone()[0]
+
+    def test_the_nightly_money_guard_does_not_call_stuck_what_the_reconciler_still_holds(self):
+        """Review of #645 (N2), the guard's real query on real PostgreSQL. A day-old reservation whose unknown call is
+        younger than the reconciler's bound (24 h) plus its grace (1 h) is held by the reconciler and is not stuck; an
+        older one, or a day-old reservation with no such call, is."""
+        before = self.guard_count()
+        waiting = self.reserved_build(build_status='failed', attempts=[('unknown', Decimal('0.30'), None)])
+        self.age(waiting, reservation_hours=25, attempt_hours=24.5)
+        self.assertEqual(self.guard_count(), before)
+        overdue = self.reserved_build(build_status='failed', attempts=[('unknown', Decimal('0.30'), None)])
+        self.age(overdue, reservation_hours=27, attempt_hours=26)
+        no_call = self.reserved_build(build_status='running', attempts=[])
+        self.age(no_call, reservation_hours=25, attempt_hours=0)
+        self.assertEqual(self.guard_count(), before + 2)
+
 
 if __name__ == '__main__':
     unittest.main()
