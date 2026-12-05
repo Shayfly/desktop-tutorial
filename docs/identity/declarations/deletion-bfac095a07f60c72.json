@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/negative_controls/reservation_reconciler.json",
  "deleted_sha256": "401063d511bc6e022f2503765f5da87cb72671c9c33830d8934c7700dd582d24",
- "reason": "Modified lines of the merge-round-2 review of #645: the closing brace of the last control gains a comma when controls NC20 and NC21 are appended; nothing is dropped (replaces the record of the earlier digest)",
+ "reason": "Modified lines of #645 in the reservation-reconciler control spec: the digest covers the 67 lines of main's version that are replaced, i.e. the whole old file reindented plus NC2's mutation text, which follows the changed reconciler code (and expects one more test); main's NC1 to NC3 are all kept and nothing is dropped (replaces the record of an earlier digest)",
  "pr": "645",
  "author": "claude-code",
  "reviewer": "shai",
