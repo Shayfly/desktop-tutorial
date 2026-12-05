@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "9b87032378b73e2209c52773c51efd7076a504e3b51e6bd787b98c067a30b644",
+ "reason": "Modified lines of the review fixes of #645 (rounds 1 and 2: B1 S3 N1 N2, B-1 S-1 S-2 N-a): each removed line is replaced by its changed form (a new argument, condition, window or a control's new text); nothing is dropped",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the nightly self-test follow its quote on the worker and reads its marker strictly, streams the long Opus/Fable answers and fails a mid-stream refusal instead of returning half an answer, keeps the reservation of a served stream error instead of recording $0, reads a one-page request as one page, counts a failure in the month it was reserved, and stops the money guard from false alarms"
+}

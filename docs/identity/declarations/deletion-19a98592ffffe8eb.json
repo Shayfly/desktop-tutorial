@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_reservation_reconciler_pg.py",
+ "deleted_sha256": "385aea27699d7bc27ba10cbc6c115d5654ae018d0293a43a1235e9fae6731d54",
+ "reason": "Modified lines of the review of the merge with #672 and of merge-rounds 2 and 3: the NC15 scenario sets the host clock a month ahead, the backdate is clamped to the month start, and reconcile() passes an age floor (0 in a month's first minutes) through the older_than_minutes seam, while the real_floor call passes no keyword so the default the janitor uses is tested; every assertion is kept (replaces the record of the earlier digest)",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the production default of the reconciler's age floor, which the janitor relies on, had lost its only test; the real-floor call now runs that default and control NC22 mutates it, so a floor of 0 in production fails a test"
+}

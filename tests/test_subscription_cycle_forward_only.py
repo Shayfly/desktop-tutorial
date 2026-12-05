@@ -3,6 +3,7 @@ a recording cursor on the real `PostgresSubscriptionService._roll_cycle` (the Po
 tests/test_subscription_rollover_race_pg.py)."""
 from __future__ import annotations
 
+import contextlib
 import logging
 import unittest
 from decimal import Decimal
@@ -32,9 +33,18 @@ class _SkewCur(_Cur):
         return ('pro', self._months.pop(0), 1, Decimal('0.1'))
 
 
+class _OnDbClock:
+    """The real `_roll_cycle`, handed the database's cycle the way `_load` and `reserve` hand it (`current=str(row[4])`).
+    #645 S-a: the cycle comes from the database's clock, so the clock under test is the argument, never `_cycle_now`."""
+    def __init__(self, svc, clock):
+        self._svc, self._clock = svc, clock
+
+    def _roll_cycle(self, cur, user_id, row, *, for_update):
+        return self._svc._roll_cycle(cur, user_id, row, for_update=for_update, current=self._clock)
+
+
 def _service(clock):
-    svc = PostgresSubscriptionService(pool=None)
-    return svc, mock.patch.object(PostgresSubscriptionService, '_cycle_now', staticmethod(lambda: clock))
+    return _OnDbClock(PostgresSubscriptionService(pool=None), clock), contextlib.nullcontext()
 
 
 class RollCycle(unittest.TestCase):
@@ -110,6 +120,77 @@ class RollCycle(unittest.TestCase):
         with clock:
             self.assertEqual(svc._roll_cycle(cur, 'usr_a', row, for_update=False), row)
         self.assertEqual(cur.sql, [])
+
+
+class _Conn:
+    def __init__(self, cur):
+        self._cur = cur
+
+    def cursor(self):
+        return self
+
+    def __enter__(self):
+        return self._cur
+
+    def __exit__(self, *a):
+        return False
+
+
+class _LoadCur(_Cur):
+    def __init__(self, row):
+        super().__init__(1, fresh=row)
+
+    def execute(self, sql, params=()):
+        super().execute(sql, params)
+
+
+class LoadAndReserveTakeTheCycleFromTheDatabase(unittest.TestCase):
+    """#645 S-a over #672: the real `_load` and `reserve` hand `_roll_cycle` the cycle the DATABASE returned in the same SELECT
+    (row[4]); a host clock that says something else changes nothing."""
+    def test_load_rolls_to_the_database_cycle_and_never_asks_the_host_clock(self):
+        svc = PostgresSubscriptionService(pool=None)
+        cur = _LoadCur(('pro', '2026-10', 7, Decimal('2.5'), '2026-12'))
+        with mock.patch.object(PostgresSubscriptionService, '_cycle_now', staticmethod(lambda: self.fail('host clock read'))):
+            plan, cycle, credits, spend = svc._load('usr_a', _Conn(cur))
+        self.assertEqual((cycle, credits, spend), ('2026-12', 0, Decimal('0')))
+        updates = [p for sql, p in cur.sql if sql.startswith('UPDATE')]
+        self.assertEqual(updates, [('2026-12', 'usr_a', '2026-10')])
+
+    def test_the_select_carries_the_databases_clock(self):
+        from omni_prod import subscription_store as ss
+        with mock.patch.object(ss, '_DB_CYCLE_SQL', "'2031-01'"):
+            self.assertIn("provider_spend_usd,'2031-01' FROM creator_subscriptions", ss._select_row_with_db_cycle())
+
+
+class _ReserveCur(_Cur):
+    def __init__(self, first):
+        super().__init__(1)
+        self._rows = [first, None]
+
+    def fetchone(self):
+        return self._rows.pop(0) if self._rows else None
+
+
+class ReserveTakesTheCycleFromTheDatabase(unittest.TestCase):
+    """#645 S-a over #672, the production admission path: the real `reserve` rolls to the cycle the DATABASE returned (row[4])
+    and never asks the host clock; its reservation row is stamped with the cycle it charged (S1)."""
+    def test_reserve_rolls_to_the_database_cycle_and_never_asks_the_host_clock(self):
+        svc = PostgresSubscriptionService(pool=None)
+        cur = _ReserveCur(('pro', '2026-10', 7, Decimal('2.5'), '2026-12'))
+        with mock.patch.object(PostgresSubscriptionService, '_cycle_now', staticmethod(lambda: self.fail('host clock read'))):
+            svc.reserve(cur, build_id='b', user_id='usr_a', project_id='p', cost_class='light', credits=1,
+                        estimated_provider_cost_usd=Decimal('0.1'))
+        updates = [p for sql, p in cur.sql if sql.startswith('UPDATE creator_subscriptions SET cycle')]
+        self.assertEqual(updates, [('2026-12', 'usr_a', '2026-10')])
+
+    def test_the_reservation_is_stamped_with_the_cycle_it_was_charged_to(self):
+        svc = PostgresSubscriptionService(pool=None)
+        cur = _ReserveCur(('pro', '2026-12', 7, Decimal('2.5'), '2026-12'))
+        svc.reserve(cur, build_id='b', user_id='usr_a', project_id='p', cost_class='light', credits=1,
+                    estimated_provider_cost_usd=Decimal('0.1'))
+        (sql, params), = [(s_, p) for s_, p in cur.sql if 'INSERT INTO credit_reservations' in s_]
+        self.assertIn('GREATEST(now(), LEAST(', sql)
+        self.assertEqual(params[-1], '2026-12')
 
 
 if __name__ == '__main__':

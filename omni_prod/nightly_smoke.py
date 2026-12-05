@@ -95,9 +95,26 @@ def check_worker_health(p: Probe):
     return True, f'{workers} עובדי בנייה רשומים, וסביבת הבדיקות המבודדת (גם למשחקים) עונה.'
 
 
+# Review of #645 (N2). A reservation over a day old is stuck -- unless the reconciler is still entitled to wait for it: its
+# build has a provider call left 'unknown' that is younger than the reconciler's own staleness bound
+# (reservation_reconciler.UNKNOWN_ATTEMPT_STALE_HOURS) plus one hour for the maintenance loop to run. The call is made
+# after the reservation, so for that stretch the guard reported "stuck" while the reconciler was correctly holding, and
+# the reconciler then released it unaided. Once that bound passes, the row counts again.
+RECONCILER_GRACE_HOURS = 1
+
+
+def stuck_reservations_sql() -> str:
+    from .reservation_reconciler import UNKNOWN_ATTEMPT_STALE_HOURS
+    hours = int(UNKNOWN_ATTEMPT_STALE_HOURS) + RECONCILER_GRACE_HOURS
+    return ("SELECT count(*) FROM credit_reservations cr WHERE cr.status = 'RESERVED' "
+            "AND cr.created_at < now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM task_attempts a "
+            "WHERE a.build_id = cr.build_id AND a.kind = 'provider_call' AND a.outcome = 'unknown' "
+            f"AND a.created_at >= now() - interval '{hours} hours')")
+
+
 def check_money_and_account_guards(p: Probe):
     problems = list(p.founder_guards())
-    stuck = p.sql("SELECT count(*) FROM credit_reservations WHERE status = 'RESERVED' AND created_at < now() - interval '1 day'")[0][0]
+    stuck = p.sql(stuck_reservations_sql())[0][0]
     no_cost = p.sql("SELECT count(*) FROM credit_reservations WHERE status = 'SETTLED' AND settled_provider_cost_usd IS NULL")[0][0]
     if stuck:
         problems.append(f'{stuck} שריונות כסף תקועים מעל יום')

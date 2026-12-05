@@ -47,7 +47,7 @@ class ThePreviewRouteChecksTheFullReserve(unittest.TestCase):
         from omni_prod.subscription_store import PostgresSubscriptionService
         IA, client = _api()
         cycle = PostgresSubscriptionService(pool=Pool(ScriptedCursor([])))._cycle_now()
-        cur = ScriptedCursor([('basic', cycle, 0, Decimal(spend))])
+        cur = ScriptedCursor([('basic', cycle, 0, Decimal(spend), cycle)])
         service = PostgresSubscriptionService(pool=Pool(cur))
         self.seen = []
 

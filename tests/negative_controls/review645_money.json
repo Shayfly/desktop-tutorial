@@ -1,0 +1,130 @@
+{
+ "pr": "review645-money",
+ "sha256": [
+  "tests/test_review645_money.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "S1: a stream that fails after HTTP 200 is recorded 'error' with metered NULL again (the reconciler reads it as nothing spent)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if usage is None and self._served(exc):",
+     "new": "            if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_review645_money.py"
+   ],
+   "expect_failed": [
+    "test_every_way_a_stream_can_fail_after_200_is_recorded_unknown_not_error",
+    "test_the_reconciler_holds_it_then_charges_its_worst_case_never_zero"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "S1: a stream cut before message_stop (no error event) is not marked served",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "                            stream_exc.served = True\n",
+     "new": "                            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_review645_money.py"
+   ],
+   "expect_failed": [
+    "test_every_way_a_stream_can_fail_after_200_is_recorded_unknown_not_error"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "S2: the stream bound is 3600 s whatever the build's time left",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "    return min(ANTHROPIC_STREAM_WALL_SECONDS, max(1.0, float(time_left())))",
+     "new": "    return ANTHROPIC_STREAM_WALL_SECONDS  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_review645_money.py"
+   ],
+   "expect_failed": [
+    "test_the_bound_is_the_shorter_of_the_cap_and_the_time_left",
+    "test_the_router_hands_the_build_clock_to_the_stream_it_reads"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "S2: the router does not hand the build clock to its gateway",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                gateway.build_time_left = self.time_left\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_review645_money.py"
+   ],
+   "expect_failed": [
+    "test_the_router_hands_the_build_clock_to_the_stream_it_reads"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "S2: BuildControl install does not give the router the time left",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        gateway.time_left = control.time_left       # review of #645 (S2): a stream never outlives the build's stop time\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_review645_money.py"
+   ],
+   "expect_failed": [
+    "test_a_real_build_control_installs_its_time_left_on_the_gateway"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "S-d: a served failure of a continuation is recorded 'error' with metered NULL again",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                record.outcome = 'unknown'      # review of #645 (S-d): the same rule as a first request's failure\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_review645_money.py"
+   ],
+   "expect_failed": [
+    "test_a_served_failure_of_a_continuation_is_unknown_and_the_reconciler_holds_it"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "S2: a read may block for the whole idle timeout, past the stream bound",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "on_read_budget(left if idle_seconds is None else min(idle_seconds, left))",
+     "new": "on_read_budget(idle_seconds or left)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_review645_money.py"
+   ],
+   "expect_failed": [
+    "test_each_read_is_given_the_shorter_of_the_idle_timeout_and_the_time_left",
+    "test_a_real_socket_that_stalls_is_cut_at_the_bound_not_at_the_idle_timeout"
+   ]
+  }
+ ]
+}

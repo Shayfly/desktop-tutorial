@@ -103,6 +103,22 @@ def check_data() -> None:
     check(DATA, _order_keys(), DIRECTIONS['palettes'])
 
 
+def _only_per_use(t: str, word: str) -> bool:
+    """Every place `word` stands in `t` is "one page PER ..." (a page for each thing): that asks for several pages, not for
+    one (review of #645, S3)."""
+    return all(_PAGE_PER_TAIL.match(t, i + len(word)) for i in _positions(t, word))
+
+
+def _positions(t: str, word: str):
+    i = t.find(word)
+    while i != -1:
+        yield i
+        i = t.find(word, i + 1)
+
+
+_PAGE_PER_TAIL = re.compile(r'\s+(?:per|each|for\s+each|for\s+every|לכל|لكل)\b')
+
+
 def kind_for(palette: str, text: str | None = None, *, outline: bool = False) -> tuple[str, str]:
     """(kind, why) of a business's site: one page when the customer gave their own outline (the outline IS the page) or
     asked for one page in their own words; else the kind of the business palette. An unknown palette raises."""
@@ -111,7 +127,7 @@ def kind_for(palette: str, text: str | None = None, *, outline: bool = False) ->
     if outline:
         return LANDING, "the customer's own outline is the page"
     t = (text or '').lower()
-    hit = next((w for w in DATA['one_page_words'] if w.lower() in t), None)
+    hit = next((w for w in DATA['one_page_words'] if w.lower() in t and not _only_per_use(t, w.lower())), None)
     if hit:
         return LANDING, f'the customer asked for one page ("{hit}")'
     return DATA['palettes'][palette], f'the site kind of palette {palette}'
@@ -120,7 +136,191 @@ def kind_for(palette: str, text: str | None = None, *, outline: bool = False) ->
 def asks_for_pages(text: str | None) -> str | None:
     """The customer's own words that ask for a catalogue or several pages (site_plans.json `multi_page_words`), or None."""
     t = (text or '').lower()
+    return _word_that_asks_for_pages(t) or _explicit_pages(t)
+
+
+def _word_that_asks_for_pages(t: str) -> str | None:
     return next((w for w in DATA['multi_page_words'] if w.lower() in t), None)
+
+
+# Review of #645 (S1/S2): a count or a page name counts only where it is about THIS site. A count must attach to a site word
+# ("a 3-page site", "a website with 5 pages", "אתר עם 5 עמודים", "אתר תלת עמודי"), so "the menu is 3 pages" or "the brochure
+# has 12 pages" is not a site of several pages. A name must be a page a website has (the vocabulary below), so "a Facebook
+# page and an Instagram page" or "the front page and back page of the flyer" name no page of the site. Not a stoplist: a word
+# outside the vocabulary is never a page name, whatever it is.
+_NUMBER_WORDS = {'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
+                 'שני': 2, 'שתי': 2, 'שלושה': 3, 'שלוש': 3, 'ארבעה': 4, 'ארבע': 4, 'חמישה': 5, 'חמש': 5, 'שישה': 6, 'שש': 6,
+                 'שבעה': 7, 'שבע': 7, 'שמונה': 8, 'תשעה': 9, 'תשע': 9, 'עשרה': 10, 'עשר': 10}
+_HE_PREFIX_COUNT = {'דו': 2, 'תלת': 3, 'ארבע': 4, 'חמש': 5, 'שש': 6, 'שבע': 7}   # "אתר תלת עמודי", "אתר דו-עמודי"
+_N = r'(\d{1,2}|' + '|'.join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r')'
+_SITE_EN = r'(?:web[\s-]?site|site)'
+_SITE_HE = r'ה?אתר'
+_COUNTED_SITE = (
+    re.compile(_N + r'[\s-]+pages?[\s-]+' + _SITE_EN + r'(?!\w)'),                                  # a 3-page site
+    re.compile(r'(?<!\w)' + _SITE_EN + r'\s+(?:with|of|that has|having|containing|including|consisting of)\s+'
+               r'(?:about\s+|around\s+|roughly\s+|up to\s+)?' + _N + r'\s+(?:pages|עמודים|דפים)(?!\w)'),
+    re.compile(r'(?<!\w)' + _SITE_HE + r'\s+(?:עם|בן|של|הכולל|שכולל|ובו|בעל|שיש בו)\s+(?:כ-?|בערך\s+)?' + _N
+               + r'\s+(?:עמודים|דפים|pages)(?!\w)'),
+    re.compile(r'(?<!\w)' + _SITE_HE + r'\s+(' + '|'.join(_HE_PREFIX_COUNT) + r')[\s-]?(?:עמודי|דפי)(?:ם|ת)?(?!\w)'),
+)
+# the pages a website has, each spelling to one id (so "home page" and "עמוד הבית" are one page, not two)
+_PAGE_NAMES_EN = {'home': 'home', 'homepage': 'home', 'main': 'home', 'about': 'about', 'about us': 'about',
+                  'services': 'services', 'service': 'services', 'contact': 'contact', 'contact us': 'contact',
+                  'gallery': 'gallery', 'menu': 'menu', 'blog': 'blog', 'shop': 'shop', 'store': 'shop',
+                  'products': 'products', 'product': 'products', 'pricing': 'pricing', 'prices': 'pricing', 'faq': 'faq',
+                  'team': 'team', 'portfolio': 'portfolio', 'testimonials': 'testimonials', 'reviews': 'testimonials',
+                  'careers': 'careers', 'jobs': 'careers', 'booking': 'booking', 'bookings': 'booking',
+                  'reservations': 'booking', 'events': 'events', 'news': 'news', 'catalog': 'catalog',
+                  'catalogue': 'catalog', 'projects': 'projects', 'clients': 'clients', 'thank you': 'thanks',
+                  'thank-you': 'thanks', 'thanks': 'thanks', 'sign up': 'signup', 'sign-up': 'signup', 'signup': 'signup',
+                  'registration': 'signup', 'login': 'login', 'log in': 'login', 'sign in': 'login', 'account': 'account',
+                  'checkout': 'checkout', 'cart': 'cart', 'courses': 'courses', 'lessons': 'courses', 'pricelist': 'pricing',
+                  'terms': 'terms', 'privacy': 'privacy', 'accessibility': 'accessibility'}
+_PAGE_NAMES_HE = {'בית': 'home', 'הבית': 'home', 'ראשי': 'home', 'הראשי': 'home', 'אודות': 'about', 'אודותינו': 'about',
+                  'עלינו': 'about', 'שירותים': 'services', 'השירותים': 'services', 'צור קשר': 'contact',
+                  'צרו קשר': 'contact', 'יצירת קשר': 'contact', 'גלריה': 'gallery', 'הגלריה': 'gallery', 'תפריט': 'menu',
+                  'התפריט': 'menu', 'בלוג': 'blog', 'הבלוג': 'blog', 'חנות': 'shop', 'החנות': 'shop', 'מוצרים': 'products',
+                  'המוצרים': 'products', 'מחירון': 'pricing', 'מחירים': 'pricing', 'המחירים': 'pricing',
+                  'שאלות נפוצות': 'faq', 'צוות': 'team', 'הצוות': 'team', 'תיק עבודות': 'portfolio',
+                  'המלצות': 'testimonials', 'ההמלצות': 'testimonials', 'ביקורות': 'testimonials', 'קריירה': 'careers',
+                  'דרושים': 'careers', 'הזמנות': 'booking', 'הזמנה': 'booking', 'הזמנת תור': 'booking',
+                  'אירועים': 'events', 'חדשות': 'news', 'קטלוג': 'catalog', 'הקטלוג': 'catalog', 'פרויקטים': 'projects',
+                  'הפרויקטים': 'projects', 'לקוחות': 'clients', 'תודה': 'thanks', 'התודה': 'thanks', 'הרשמה': 'signup',
+                  'ההרשמה': 'signup', 'התחברות': 'login', 'כניסה': 'login', 'קופה': 'checkout', 'תשלום': 'checkout',
+                  'סל קניות': 'cart', 'קורסים': 'courses', 'תקנון': 'terms', 'פרטיות': 'privacy', 'נגישות': 'accessibility'}
+
+
+# Arabic (review of #645, S3): the page names a website has, so that "بدون صفحة من نحن" (without an about page) is read as what
+# it says. Each spelling to the same ids as the English and Hebrew ones.
+_PAGE_NAMES_AR = {'الرئيسية': 'home', 'الصفحة الرئيسية': 'home', 'من نحن': 'about', 'عنا': 'about', 'الخدمات': 'services',
+                  'خدماتنا': 'services', 'اتصل بنا': 'contact', 'تواصل معنا': 'contact', 'اتصال': 'contact',
+                  'المعرض': 'gallery', 'معرض الصور': 'gallery', 'القائمة': 'menu', 'قائمة الطعام': 'menu',
+                  'المدونة': 'blog', 'المتجر': 'shop', 'المنتجات': 'products', 'الأسعار': 'pricing',
+                  'الاسعار': 'pricing', 'الفريق': 'team', 'الأسئلة الشائعة': 'faq', 'الحجز': 'booking',
+                  'الحجوزات': 'booking', 'آراء العملاء': 'testimonials'}
+
+
+def _alternation(words) -> str:
+    return '(?:' + '|'.join(re.escape(w).replace(r'\ ', r'\s+') for w in sorted(words, key=len, reverse=True)) + ')'
+
+
+_EN_NAME = _alternation(_PAGE_NAMES_EN)
+_HE_NAME = _alternation(_PAGE_NAMES_HE)
+_AR_NAME = _alternation(_PAGE_NAMES_AR)
+_AR_SEP = r'(?:\s*[,،]\s*و?|\s+و)'
+_EN_SEP = r'(?:\s*,\s*(?:and\s+|&\s+)?|\s+and\s+|\s*&\s*|\s*/\s*)'
+_HE_SEP = r'(?:\s*,\s*ו?|\s+ו|\s*/\s*)'
+_NAMED = (
+    re.compile(r'(?<![\w-])' + _EN_NAME + r'[\s-]+pages?(?!\w)'),                                  # an about page
+    re.compile(r'(?<![\w-])' + _EN_NAME + r'(?:' + _EN_SEP + _EN_NAME + r')+\s+pages(?!\w)'),       # home, about and contact pages
+    re.compile(r'(?<!\w)pages?\s*(?::|-|–|like|such as|including|for)\s*' + _EN_NAME + r'(?:' + _EN_SEP + _EN_NAME + r')*'),
+    re.compile(r'(?<!\w)[בלוה]{0,2}(?:עמוד|דף|עמודי|דפי|עמודים|דפים)\s*:?\s*' + _HE_NAME + r'(?:' + _HE_SEP + _HE_NAME
+               + r')*(?![\w֐-׿])'),
+    re.compile(r'(?<!\w)و?صفح(?:ة|ات)\s*:?\s*' + _AR_NAME + r'(?:' + _AR_SEP + _AR_NAME + r')*(?!\w)'),    # صفحة من نحن
+)
+_NAME_IN_SPAN = re.compile(r'(?<![\w֐-׿])(?:ו|و)?(' + _HE_NAME + r'|' + _EN_NAME + r'|' + _AR_NAME + r')(?![\w֐-׿])')
+
+
+def _page_id(name: str) -> str | None:
+    key = ' '.join(name.split())
+    return _PAGE_NAMES_EN.get(key) or _PAGE_NAMES_HE.get(key) or _PAGE_NAMES_AR.get(key)
+
+
+def _counted_site(t: str) -> str | None:
+    for pattern in _COUNTED_SITE:
+        for m in pattern.finditer(t):
+            word = m.group(1)
+            n = (int(word) if word.isdigit() else _NUMBER_WORDS.get(word) or _HE_PREFIX_COUNT[word])
+            if n >= 2:
+                return m.group(0)
+    return None
+
+
+# Review of #645 (S3): a page named in the request counts only when the customer WANTS it on this site. Not when it is refused
+# ("no about page", "בלי עמוד אודות", "بدون صفحة من نحن") nor when it is said to exist elsewhere ("we already have a gallery
+# page and a menu page on instagram"): both read from the sentence around the name.
+_NEGATOR = re.compile(
+    r"(?:^|[\s,;(])(?:ו|و)?(?:no|without|not|skip|excluding|exclude|except|don'?t\s+(?:need|want)|do\s+not\s+(?:need|want)|"
+    r"doesn'?t\s+need|no\s+need\s+for|בלי|ללא|אין\s+צורך\s+ב|לא\s+צריך|לא\s+צריכים|לא\s+רוצה|לא\s+רוצים|בלי\s+צורך\s+ב|"
+    r"بدون|بلا|لا\s+(?:أريد|اريد|نريد|أحتاج|احتاج|نحتاج)|لا)\s*(?:(?:an?|the|any|our|my|separate|extra|כל|ال)\s+)*$")
+_PLATFORM = (r'instagram|facebook|etsy|tiktok|linkedin|twitter|youtube|pinterest|shopify|wix|wordpress|amazon|ebay|whatsapp|telegram|'
+             r'yelp|tripadvisor|google|אינסטגרם|פייסבוק|אטסי|טיקטוק|לינקדאין|יוטיוב|ווטסאפ|גוגל|אינסטא|انستغرام|فيسبوك|يوتيوب|واتساب')
+_ANY_NAME = '(?:' + '|'.join((_EN_NAME, _HE_NAME, _AR_NAME)) + ')'
+# "... on instagram": the PAGE itself lives on the platform. It must stand right after the page (or after more pages of the
+# same list: "a gallery page and a menu page on instagram"), with at most "is / are / already ..." between; "a google map on the
+# contact page", "a whatsapp button", "a link to our instagram", "a yelp-rated restaurant" are not that (review of #645, S3).
+_ELSEWHERE_AFTER = re.compile(
+    r'^(?:\s*(?:,|and|&|ו)\s*(?:(?:an?|the|our|my)\s+)*(?:עמוד\s+|דף\s+|صفحة\s+)?' + _ANY_NAME + r'(?:\s+pages?)?)*'
+    r"\s*(?:(?:is|are|lives?|exists?|already\s+\w+|כבר\s+\w+)\s+)?"
+    r'(?:(?:on|at|in|via|from)\s+(?:(?:our|my|the)\s+)?(?:' + _PLATFORM + r')|(?:ב|מ)(?:' + _PLATFORM + r')|'
+    r'(?:على|في|عبر)\s+(?:' + _PLATFORM + r'))(?![\w-])')
+# "we already have a gallery page": "already" governs only the page that stands right after it.
+_ELSEWHERE_BEFORE = re.compile(
+    r"(?:already\s+(?:have|has|got|exist\w*)|existing|כבר\s+יש(?:\s+(?:לנו|לי))?|כבר\s+קיים\w*|لدينا\s+بالفعل|عندنا\s+بالفعل)"
+    r"\s*(?:(?:an?|the|our|my)\s+)*$")
+_SENTENCE_END = '.!?;\n؟'
+
+
+def _wanted(t: str, m) -> bool:
+    start = max((t.rfind(c, 0, m.start()) for c in _SENTENCE_END), default=-1) + 1
+    ends = [i for i in (t.find(c, m.end()) for c in _SENTENCE_END) if i != -1]
+    end = min(ends) if ends else len(t)
+    before, after = t[start:m.start()], t[m.end():end]
+    if _NEGATOR.search(before) or _ELSEWHERE_BEFORE.search(before) or _ELSEWHERE_AFTER.search(after):
+        return False
+    return True
+
+
+def _named_pages(t: str) -> set[str]:
+    ids = set()
+    for pattern in _NAMED:
+        for m in pattern.finditer(t):
+            if not _wanted(t, m):
+                continue
+            ids.update(i for i in (_page_id(n) for n in _NAME_IN_SPAN.findall(m.group(0))) if i)
+    return ids
+
+
+# Review of #645, S-2: a request that states one page ("a single landing page including about, services and contact
+# sections", "עמוד אחד עם עמוד בית, אודות וצור קשר") names sections of that page, not pages of a site. "One page per
+# service" / "עמוד אחד לכל שירות" is a count of pages, not one page.
+_SINGLE_PAGE = (
+    re.compile(r'(?<![\w-])(?:single|one|1)[\s-]+(?:landing[\s-]+)?page(?![\w-])(?!\s+(?:per|each|for\s+each|for\s+every)\b)'),
+    re.compile(r'(?<![\w\u0590-\u05ff])[בלוה]{0,2}(?:עמוד|דף)(?:\s+נחיתה)?\s+(?:אחד|יחיד)(?![\w\u0590-\u05ff])(?!\s+לכל)'),
+)
+
+
+# "one page per service", "עמוד אחד לכל שירות": a page for each of several things, which is several pages.
+_PAGE_PER = (
+    re.compile(r'(?<![\w-])(?:single|one|1)[\s-]+page\s+(?:per|each|for\s+each|for\s+every)\s+\w+'),
+    re.compile(r'(?<![\w\u0590-\u05ff])[בלוה]{0,2}(?:עמוד|דף)\s+(?:אחד|יחיד)\s+לכל\s+[\w\u0590-\u05ff]+'),
+    re.compile(r'صفحة\s+واحدة\s+لكل\s+\w+'),
+)
+
+
+def _page_per(t: str) -> str | None:
+    return next((m.group(0) for p in _PAGE_PER for m in [p.search(t)] if m), None)
+
+
+def _states_one_page(t: str) -> str | None:
+    return next((m.group(0) for p in _SINGLE_PAGE for m in [p.search(t)] if m), None)
+
+
+def _explicit_pages(t: str) -> str | None:
+    """The customer's own count of a site's pages, two or more ("a 3-page site", "אתר עם 5 עמודים"), or two or more
+    different pages a website has, named as pages ("about, services and contact pages", "עמוד בית, אודות וצור קשר"): a
+    request for several pages in words that no fixed word list holds. One page, a lone named page ("a home page for my
+    shop"), a count of something else ("the menu is 3 pages") or pages that are not the site's ("a Facebook page") is not
+    several, nor is a request that states one page (`_states_one_page`). `t` is lower-cased."""
+    if _states_one_page(t):
+        return None
+    counted = _counted_site(t)
+    if counted:
+        return counted
+    names = _named_pages(t)
+    if len(names) >= 2:
+        return 'pages named: ' + ', '.join(sorted(names))
+    return _page_per(t)
 
 
 def kind_for_request(palette: str, text: str | None = None, *, outline: bool = False) -> tuple[str, str]:

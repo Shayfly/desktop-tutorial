@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/subscription_rollover_race.json",
+ "deleted_sha256": "3283a739047d06ecd9783cda5b5d3d09e045197fee134a10f299f1f7820e87f4",
+ "reason": "#645 S-a: the cycle comes from the database clock; #672's guarantees are kept on that clock: NC4's mutation anchor follows the changed call (current=str(row[4])); NC7 added",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the billing cycle now comes from one clock, the database's (#645 S-a), and #672's guarantees (conditional, forward-only roll; CYCLE_BACKWARDS_REFUSED) hold on that clock, so a skewed host cannot reopen B1"
+}

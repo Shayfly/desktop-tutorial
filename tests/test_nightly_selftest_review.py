@@ -96,6 +96,18 @@ class S2WorkerFollowsTheQuote(unittest.TestCase):
                 play(gw, nightly_game)
             self.assertEqual(gw.policy.max_external_calls_per_build, 3)
 
+    def test_a_non_boolean_marker_in_the_quote_raises_on_the_worker_and_is_never_read_as_unbounded(self):
+        """Review of #645, N-a: `quote_owner_unlimited` read `nightly_selftest is not True`, so a corrupt marker ("true",
+        1) gave the owner's build no limit. It now reads the marker as the stage plan does: a non-boolean raises."""
+        from omni_prod.worker_tasks import quote_owner_unlimited
+        for bad in ('true', 1, 'yes', None):
+            request = self.admitted(True)
+            request['economics_quote']['components']['nightly_selftest'] = bad
+            with self.subTest(marker=bad), self.assertRaisesRegex(ValueError, 'nightly_selftest must be true or false'):
+                self.worker_binding(request)
+            with self.subTest(marker=bad), self.assertRaises(ValueError):
+                quote_owner_unlimited(request)
+
     def test_the_marker_is_never_set_by_default_and_a_bad_value_raises(self):
         from omni_prod.pricing import nightly_selftest_build
         with mock.patch.dict(os.environ, {k: v for k, v in os.environ.items() if k != 'OMNI_NIGHTLY_SELFTEST'}, clear=True):

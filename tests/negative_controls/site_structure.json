@@ -984,6 +984,324 @@
    "expect_failed": [
     "test_the_parts_ledger_claims_every_page_of_the_site_and_says_a_missing_or_unlisted_one"
    ]
+  },
+  {
+   "id": "NC52",
+   "what": "a count of two or more pages of the site no longer asks for several pages",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "        if n >= 2:\n                return m.group(0)",
+     "new": "        if n >= 99:\n                return m.group(0)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_an_explicit_count_of_two_or_more_pages_of_the_site_keeps_the_business_kind"
+   ],
+   "expect_failed": [
+    "test_an_explicit_count_of_two_or_more_pages_of_the_site_keeps_the_business_kind"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "a count counts without a site word: \"the menu is 3 pages\" and \"the brochure has 12 pages\" become several pages (S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "_COUNTED_SITE = (\n",
+     "new": "_COUNTED_SITE = (\n    re.compile(_N + r'\\s+(?:pages|עמודים|דפים)(?!\\w)'),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_count_of_something_else_or_pages_that_are_not_the_sites_stay_one_page"
+   ],
+   "expect_failed": [
+    "test_a_count_of_something_else_or_pages_that_are_not_the_sites_stay_one_page"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "any word before \"page\" is a page name, not only the pages a website has: Facebook/Instagram, front/back count (S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "_EN_NAME = _alternation(_PAGE_NAMES_EN)\n_HE_NAME = _alternation(_PAGE_NAMES_HE)",
+     "new": "_EN_NAME = r\"[a-z][a-z'-]*\"\n_HE_NAME = r'[\\u0590-\\u05ff\"-]+'"
+    },
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    return _PAGE_NAMES_EN.get(key) or _PAGE_NAMES_HE.get(key)",
+     "new": "    return key"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_count_of_something_else_or_pages_that_are_not_the_sites_stay_one_page"
+   ],
+   "expect_failed": [
+    "test_a_count_of_something_else_or_pages_that_are_not_the_sites_stay_one_page"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "a list of two or more named pages no longer asks for several pages",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    if len(names) >= 2:",
+     "new": "    if len(names) >= 99:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_list_of_two_or_more_named_pages_keeps_the_business_kind_and_names_real_pages"
+   ],
+   "expect_failed": [
+    "test_a_list_of_two_or_more_named_pages_keeps_the_business_kind_and_names_real_pages"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "any single named page counts as several: \"a home page for my shop\" leaves the landing",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    if len(names) >= 2:",
+     "new": "    if len(names) >= 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_count_of_something_else_or_pages_that_are_not_the_sites_stay_one_page",
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_one_page_or_a_lone_page_name_stays_the_landing"
+   ],
+   "expect_failed": [
+    "test_a_count_of_something_else_or_pages_that_are_not_the_sites_stay_one_page",
+    "test_one_page_or_a_lone_page_name_stays_the_landing"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "the Hebrew list loses its \"ו\" (and): \"עמוד בית, אודות וצור קשר\" drops contact (S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "_HE_SEP = r'(?:\\s*,\\s*ו?|\\s+ו|\\s*/\\s*)'",
+     "new": "_HE_SEP = r'(?:\\s*,\\s*)'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_list_of_two_or_more_named_pages_keeps_the_business_kind_and_names_real_pages"
+   ],
+   "expect_failed": [
+    "test_a_list_of_two_or_more_named_pages_keeps_the_business_kind_and_names_real_pages"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "the Hebrew adjective count is gone: \"אתר תלת עמודי\" is one page (S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "_HE_PREFIX_COUNT = {'דו': 2, 'תלת': 3,",
+     "new": "_HE_PREFIX_COUNT = {'דוו': 2, 'תללת': 3,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_an_explicit_count_of_two_or_more_pages_of_the_site_keeps_the_business_kind"
+   ],
+   "expect_failed": [
+    "test_an_explicit_count_of_two_or_more_pages_of_the_site_keeps_the_business_kind"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "a plural list of names before \"pages\" is not read: \"home, about, services and contact pages\" is one page (S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    re.compile(r'(?<![\\w-])' + _EN_NAME + r'(?:' + _EN_SEP + _EN_NAME + r')+\\s+pages(?!\\w)'),",
+     "new": "    re.compile(r'(?!x)x'),"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_list_of_two_or_more_named_pages_keeps_the_business_kind_and_names_real_pages"
+   ],
+   "expect_failed": [
+    "test_a_list_of_two_or_more_named_pages_keeps_the_business_kind_and_names_real_pages"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "\"pages: home, about, contact\" is not read (S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "(?::|-|–|like|such as|including|for)",
+     "new": "(?:QQQ)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_list_of_two_or_more_named_pages_keeps_the_business_kind_and_names_real_pages"
+   ],
+   "expect_failed": [
+    "test_a_list_of_two_or_more_named_pages_keeps_the_business_kind_and_names_real_pages"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a request that states one page has its sections read as named pages (review of #645, S-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    if _states_one_page(t):\n        return None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_count_of_something_else_or_pages_that_are_not_the_sites_stay_one_page"
+   ],
+   "expect_failed": [
+    "test_a_count_of_something_else_or_pages_that_are_not_the_sites_stay_one_page"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "\"one page per service\" / \"עמוד אחד לכל שירות\" is taken as a single page (review of #645, S-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "(?!\\s+(?:per|each|for\\s+each|for\\s+every)\\b)",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "(?!\\s+לכל)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_one_page_per_item_is_a_count_of_pages_not_a_single_page"
+   ],
+   "expect_failed": [
+    "test_one_page_per_item_is_a_count_of_pages_not_a_single_page"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "S3 of the review of #645: a page the customer refuses (no / without / בלי / ללא / بدون) is counted as a page of the site",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    if _NEGATOR.search(before) or _ELSEWHERE_BEFORE.search(before) or _ELSEWHERE_AFTER.search(after):",
+     "new": "    if _ELSEWHERE_BEFORE.search(before) or _ELSEWHERE_AFTER.search(after):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_page_the_customer_refuses_or_says_exists_elsewhere_is_not_a_page_of_the_site"
+   ],
+   "expect_failed": [
+    "test_a_page_the_customer_refuses_or_says_exists_elsewhere_is_not_a_page_of_the_site"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "S3: a page said to exist elsewhere (on instagram / etsy, 'we already have') is counted as a page of the site",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    if _NEGATOR.search(before) or _ELSEWHERE_BEFORE.search(before) or _ELSEWHERE_AFTER.search(after):",
+     "new": "    if _NEGATOR.search(before):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_page_the_customer_refuses_or_says_exists_elsewhere_is_not_a_page_of_the_site"
+   ],
+   "expect_failed": [
+    "test_a_page_the_customer_refuses_or_says_exists_elsewhere_is_not_a_page_of_the_site"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "S3: a refusal drops every page of the request, not only its own",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    if _NEGATOR.search(before) or _ELSEWHERE_BEFORE.search(before) or _ELSEWHERE_AFTER.search(after):",
+     "new": "    if re.search(r'(?<!\\w)(?:no|without|בלי|ללא|بدون)(?!\\w)', t) or _ELSEWHERE_BEFORE.search(before) or _ELSEWHERE_AFTER.search(after):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_the_pages_still_wanted_beside_a_refusal_are_still_several"
+   ],
+   "expect_failed": [
+    "test_the_pages_still_wanted_beside_a_refusal_are_still_several"
+   ]
+  },
+  {
+   "id": "NC66",
+   "what": "S3: kind_for takes 'one page per service' as the one-page words again",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "w.lower() in t and not _only_per_use(t, w.lower())",
+     "new": "w.lower() in t"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_one_page_per_item_is_several_pages_through_the_route_not_the_landing"
+   ],
+   "expect_failed": [
+    "test_one_page_per_item_is_several_pages_through_the_route_not_the_landing"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "S3: 'one page per service' alone asks for no pages",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "    return _page_per(t)\n",
+     "new": "    return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_one_page_per_item_is_several_pages_through_the_route_not_the_landing"
+   ],
+   "expect_failed": [
+    "test_one_page_per_item_is_several_pages_through_the_route_not_the_landing"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "S3 false negatives: any platform name after a page drops it again (a google map, a whatsapp button, a link to our instagram)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "_ELSEWHERE_AFTER.search(after):",
+     "new": "re.search(_PLATFORM, after):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_platform_or_an_already_that_is_not_about_the_page_does_not_drop_the_pages"
+   ],
+   "expect_failed": [
+    "test_a_platform_or_an_already_that_is_not_about_the_page_does_not_drop_the_pages"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "S3 false negatives: 'already' anywhere before a page drops it again (I already have a logo, and I need home, about and contact pages)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "_ELSEWHERE_BEFORE.search(before)",
+     "new": "re.search(r'already|כבר', before)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_plan.py::TheRequestAsksForPages::test_a_platform_or_an_already_that_is_not_about_the_page_does_not_drop_the_pages"
+   ],
+   "expect_failed": [
+    "test_a_platform_or_an_already_that_is_not_about_the_page_does_not_drop_the_pages"
+   ]
   }
  ]
 }
