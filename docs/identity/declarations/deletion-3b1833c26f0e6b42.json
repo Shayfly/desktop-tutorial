@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/domains/butcher-deli.md",
+ "deleted_sha256": "9557e141d3a125322c22429233a71d92ca1cff930e5675f595a518037031893b",
+ "reason": "the typical sections table gains the optional When column (its header, separator and every row are rewritten with the extra cell); nothing else in the file changes",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the When column lets a must section such as kashrut apply only to a business for which the condition holds (review of #668, S3)."
+}

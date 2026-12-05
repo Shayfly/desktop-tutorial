@@ -408,7 +408,7 @@ Image-to-text ratio: **estimate**. Mixed: reference 7 is text-heavy because of b
 
 ## 12. Site profile
 
-Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from: `snippet-no-url` is a search snippet of 2026-12-04 whose URL was not kept, `author` is the author's own knowledge.
 
 ### Typical sections
 
@@ -418,7 +418,7 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 | 2 | Treatments and specialties | must | Each with who it is for. |
 | 3 | The doctors | must | Name, field and licence. |
 | 4 | Online booking or phone | must | Which one the clinic really supports. |
-| 5 | Open now and hours | must | "Open Now" is a pattern on one reference; incl. Friday. |
+| 5 | Open now and hours | must | An "Open now" marker helps a patient (unconfirmed: no source kept for it as a pattern); incl. Friday. |
 | 6 | Insurance and health funds | must | Visitors ask who pays. |
 | 7 | Licences and who approves content | must | Medical content needs the doctor's approval. |
 | 8 | Why us | premium | Differentiation. |
@@ -458,8 +458,8 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | Which treatments are booked online, and which only by phone? | section:Online booking or phone | research-2026-12-04 |
-| 2 | Which health funds and insurers do you work with? | section:Insurance and health funds | research-2026-12-04 |
-| 3 | What are the doctors' licences? | doctor.licence | research-2026-12-04 |
-| 4 | Who approves the medical content? | section:Licences and who approves content | research-2026-12-04 |
-| 5 | What are the hours, including Friday? | branch.hours | research-2026-12-04 |
+| 1 | Which treatments are booked online, and which only by phone? | section:Online booking or phone | snippet-no-url |
+| 2 | Which health funds and insurers do you work with? | section:Insurance and health funds | snippet-no-url |
+| 3 | What are the doctors' licences? | doctor.licence | snippet-no-url |
+| 4 | Who approves the medical content? | section:Licences and who approves content | snippet-no-url |
+| 5 | What are the hours, including Friday? | branch.hours | snippet-no-url |

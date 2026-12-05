@@ -413,7 +413,7 @@ Image-to-text ratio: **estimate**. Image-led: reference 1 returned 18 images aga
 
 ## 12. Site profile
 
-Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from: `snippet-no-url` is a search snippet of 2026-12-04 whose URL was not kept, `author` is the author's own knowledge.
 
 ### Typical sections
 
@@ -455,8 +455,8 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | Do you sell, rent, or both? | listing.deal | research-2026-12-04 |
-| 2 | Which areas do you cover? | section:Areas served | research-2026-12-04 |
-| 3 | Where do your listings come from? | section:Listings | research-2026-12-04 |
-| 4 | What is your licence? | agent.licence | research-2026-12-04 |
-| 5 | Do you offer a free valuation? | section:Valuation request | research-2026-12-04 |
+| 1 | Do you sell, rent, or both? | listing.deal | snippet-no-url |
+| 2 | Which areas do you cover? | section:Areas served | snippet-no-url |
+| 3 | Where do your listings come from? | section:Listings | snippet-no-url |
+| 4 | What is your licence? | agent.licence | snippet-no-url |
+| 5 | Do you offer a free valuation? | section:Valuation request | snippet-no-url |
