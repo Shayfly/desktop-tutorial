@@ -105,7 +105,7 @@ class TheBrowserJob(unittest.TestCase):
         self.assertEqual(ran, sorted([
             ('section_library', '1/3', None), ('section_library', '2/3', None), ('section_library', '3/3', None),
             ('library_cookie_banner', None, None),
-            ('site_menu_drawer', None, 'declared'),        # PR-5 (2026-12-04): the menu drawer's 12 controls, all in Chromium
+            ('site_menu_drawer', None, 'declared'),        # PR-5 (2026-12-04): the menu drawer's 13 controls, all in Chromium
             ('typography_126_129', None, 'declared'),      # bundle 2 (warehouse 126): its 4 browser controls
             ('repair_converge_offscreen', None, 'declared'),   # #541: visual_qa's viewport and widening tests need Chromium
             ('hero_overlay_stacking', None, 'declared'),
@@ -123,7 +123,7 @@ class TheBrowserJob(unittest.TestCase):
                 self.assertEqual(step['if'].split(' && ')[0], 'always()')       # a red test step does not hide the controls
         for k in (1, 2, 3, 4):      # measured: 410 to 480 s of work on 2 vCPU in the slowest; the step limits keep a margin of 1.5
             nc_limit = sum(s['timeout-minutes'] for s in self.steps_of(k) if s.get('name', '').startswith('Negative controls (browser'))
-            self.assertGreaterEqual(nc_limit, {1: 4, 2: 10, 3: 10, 4: 12}[k])
+            self.assertGreaterEqual(nc_limit, {1: 9, 2: 10, 3: 10, 4: 12}[k])
 
     def test_a_control_only_a_browser_test_can_catch_runs_only_where_the_browser_is(self):
         spec = json.loads((ROOT / 'tests/negative_controls/section_library.json').read_text(encoding='utf-8'))

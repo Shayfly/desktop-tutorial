@@ -1,5 +1,5 @@
 {
- "_": "Measured wall seconds of the controls that run in the browser-python job (NC_ENV=browser, NC_JOBS=2, a 4-vCPU runner), from main run 46424874224 (job 141869147252): the time between each spec's SPEC notices in the step 'Negative controls (browser)' (700 s in all). Read through NC_COSTS by scripts/run_negative_controls.py cost(), and used as measured (not scaled by what runs in v24-ci). On the 2-vCPU private-repository runners the same step ran 1.9 times as long (section_library: 525 s -> 1,012 s, run 46438792956, job 141917889986). A spec cut into parts by MAX_UNIT_SECONDS is shared by NC_SHARD i/n.",
+ "_": "Measured wall seconds of the controls that run in the browser-python job (NC_ENV=browser, NC_JOBS=2, a 4-vCPU runner), from main run 46424874224 (job 141869147252): the time between each spec's SPEC notices in the step 'Negative controls (browser)' (700 s in all). Read through NC_COSTS by scripts/run_negative_controls.py cost(), and used as measured (not scaled by what runs in v24-ci). On the 2-vCPU private-repository runners the same step ran 1.9 times as long (section_library: 525 s -> 1,012 s, run 46438792956, job 141917889986). site_menu_drawer.json is measured later, in #676 (run 47507437574, job 145634829326, 12 controls on 2 vCPU, 262.6 s from the font_load result to the last one) and stated in this table's 4-vCPU units: 262.6 / 1.9 = 138 s. A spec cut into parts by MAX_UNIT_SECONDS is shared by NC_SHARD i/n.",
  "costs": {
   "section_library.json": 525,
   "library_cookie_banner.json": 32,
@@ -7,6 +7,6 @@
   "repair_converge_offscreen.json": 63,
   "hero_overlay_stacking.json": 48,
   "font_load_deterministic.json": 1,
-  "site_menu_drawer.json": 154
+  "site_menu_drawer.json": 138
  }
 }
