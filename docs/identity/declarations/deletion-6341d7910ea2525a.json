@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/worker_route.py",
+ "deleted_sha256": "dd6019c848773d2bb8360b121def2e4e6507c1dc7b35ad5a9aef29c7ba9dcbf4",
+ "reason": "replaced in place: the model context and its JSON carry the platform truth and is_request; the stored product family is read instead of the word list",
+ "pr": "claude/model-decides-family",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the owner ordered it on 2026-12-05 ('תתקן את כל הבאגים ואת הבקשה'): the product type of a new request is read by the model instead of a word list, a question is answered without starting a product, and the model is told what the platform really builds"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/output_profile_router.json",
+ "deleted_sha256": "297d7b48d8f6cba232c6f6e8cca7f6b234b7c38b2664bfb1bd73235c1a87750e",
+ "reason": "follows the moved gate: the A0 control mutates both calls (a new request after the model, a project with a brief before it) and names the replacing test; the big-spec fake model now gives web_app, the family the request has (site + booking app), because the model's family is stored and read",
+ "pr": "claude/model-decides-family",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the owner ordered it on 2026-12-05: the product type of a new request is read by the model; the controls and fakes follow the moved gate"
+}

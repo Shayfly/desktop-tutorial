@@ -221,6 +221,22 @@ def classify_family(text: str) -> str:
     return 'web_app'
 
 
+# The owner, 2026-12-05: "it is not supposed to be rules, it is supposed to be a free conversation". The family of a NEW
+# request is what the conversation model read in the whole message (its product_family), stored once on the brief under
+# this hint; every later reader takes it from there instead of guessing again from words. The rules above remain only
+# for a brief the model never read (the deterministic route), and that is logged where it is decided.
+FAMILY_HINT = 'output_family'
+
+
+def brief_family(brief) -> str:
+    """The brief's product family: the one the model decided when the request arrived, else the rules over its prompt."""
+    hints = getattr(brief, 'hints', None) or {}
+    stored = hints.get(FAMILY_HINT)
+    if stored is not None and stored not in FAMILIES:
+        raise ValueError(f'unknown stored output family {stored!r}')
+    return stored or classify_family(getattr(brief, 'prompt', '') or '')
+
+
 def requested_family(text: str) -> str | None:
     """The family the customer explicitly asked to have built: a request verb + product, or the product the message
     opens with. None when products are only mentioned in passing ("המטרה: למכור משחקים לילדים") or the message is a
