@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/domains/README.md",
+ "deleted_sha256": "764696a97c573ef9c787472467b3fbb9cdf9744368861a2fbbc5121acf8a2355",
+ "reason": "the format table rows for Typical sections and Questions, one sentence about parts and the Hebrew summary are reworded: the optional When column and its two conditions, the two source labels, the separator-row rule",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the format document must match what the generator accepts after the follow-up (review of #668, S1, S3, S4, N1, and of #670, SF1)."
+}

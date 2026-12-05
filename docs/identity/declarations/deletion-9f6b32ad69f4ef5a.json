@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/identity/declarations/deletion-402b2988422f0cd9.json",
+ "deleted_sha256": "32212868ea96eb1fde6478ebae97ea44bc5051f8d4fa7573e6756bfa12b6cb0f",
+ "reason": "the pr field named a placeholder instead of the pull request number; it is now 668 (the pull request that carries this declaration)",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a declaration names its real pull request (review of #668, N2)."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/domains/real-estate-agent.md",
+ "deleted_sha256": "e1b33b3be8692d06e4d247409fa4e5a26dd7e77a86abb3eaedee6275241f104a",
+ "reason": "the profile questions that came from the 2026-12-04 search snippets change label from research-2026-12-04 to snippet-no-url (the rest of the rows are not touched); the intro sentence says what each label means",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops the registry from naming a research source it cannot show while still telling a reader which questions came from unverifiable snippets and which from the author (review of #668, S4, and of #670, SF1)."
+}

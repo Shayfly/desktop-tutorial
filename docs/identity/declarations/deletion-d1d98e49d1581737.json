@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/domains/lawyer.md",
+ "deleted_sha256": "a749d3c15d191d134a562e7164a0d09b61551692fb3e63e0857a0a6ebd1a6f29",
+ "reason": "the profile questions that came from the 2026-12-04 search snippets change label from research-2026-12-04 to snippet-no-url (the rest of the rows are not touched); the intro sentence says what each label means",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops the registry from naming a research source it cannot show while still telling a reader which questions came from unverifiable snippets and which from the author (review of #668, S4, and of #670, SF1)."
+}

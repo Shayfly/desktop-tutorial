@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "TASKS.md",
+ "deleted_sha256": "127f660e6c56d991de9d29c416e3291a6f7ba04b3dc86f9d3a92a4b33ddc59ff",
+ "reason": "the SITE-PROFILES-A row said draft PR pending, HOLD; it now says merged as #668 with the follow-up",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the task board matches the repository (review of #668, N3)."
+}

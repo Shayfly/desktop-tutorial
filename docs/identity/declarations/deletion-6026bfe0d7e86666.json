@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/domain_legal_127.json",
+ "deleted_sha256": "535adff7947b21aacca7d5d50f994b426e2c23899a1907e9c54ce15f30d39235",
+ "reason": "control NC13's anchor is re-pointed at the line 'return _public(domains[slug])' that replaced 'return domains[slug]'; the mutation is the same (an unknown slug returns None)",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the control still kills the unknown-slug test after the lookups began returning copies without the profile."
+}

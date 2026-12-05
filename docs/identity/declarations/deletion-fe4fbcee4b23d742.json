@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/domains/clinic.md",
+ "deleted_sha256": "1c851c05ac281a0e59366fa1e849357f872d16ae7be4ec0960e66ab527f68e39",
+ "reason": "the profile questions that came from the 2026-12-04 search snippets change label from research-2026-12-04 to snippet-no-url (the rest of the rows are not touched); the intro sentence says what each label means; one typical-section reason that cited one reference without a source is reworded as unconfirmed",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops the registry from naming a research source it cannot show while still telling a reader which questions came from unverifiable snippets and which from the author (review of #668, S4, and of #670, SF1). The reworded reason stops presenting a search-snippet claim as an observed fact (review of #670, SF2)."
+}

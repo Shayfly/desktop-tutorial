@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "STATUS.md",
+ "deleted_sha256": "3bd485ff81db0de5439c7a860085b5c263f55aa7d537629a84d414f30739b870",
+ "reason": "the stale 'Not verified' paragraph of the 2026-12-04 site-profile section (PR #658 owns intake; research source claims) replaced by the merged state, the follow-up and the honest provenance",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the status text no longer says what the code no longer does (review of #668, N3)."
+}
