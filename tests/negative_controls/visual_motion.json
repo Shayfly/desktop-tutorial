@@ -501,7 +501,7 @@
   },
   {
    "id": "NC25",
-   "what": "gsap's timeline is read only at the scroll samples, as before the third review: a half-second gsap tween that ignores reduced motion ends before the first scroll sample and reads PASS (S-4)",
+   "what": "gsap's timeline is read only at the scroll samples, as before the third review: a half-second gsap tween that ignores reduced motion ends before the first scroll sample and reads PASS (S-4); the watcher's reading (GSAP_SEEN) is gone too, so the between-samples tween of S-A is missed as well",
    "envs": [
     "browser"
    ],
@@ -521,7 +521,8 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
-    "test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught"
+    "test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught",
+    "test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher"
    ]
   },
   {
