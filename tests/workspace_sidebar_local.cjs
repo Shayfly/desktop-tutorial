@@ -79,6 +79,7 @@ async function createByFirstMessage(page, text, title) {
       await page.goto('/');
       await page.locator('#email').fill(`sidebar-${width}-${Date.now()}@example.test`);
       await page.locator('#password').fill('local-sidebar-test-only');
+      await page.locator('#registerBtn').click();                // sign-up shows the name field (owner 2026-12-05)
       await page.locator('#firstName').fill('Dana');         // the sign-up asks for the first name (migration 054)
       await page.locator('#registerBtn').click();
       await page.locator('#workspaceView').waitFor();
