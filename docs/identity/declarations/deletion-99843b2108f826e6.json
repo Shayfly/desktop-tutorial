@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_click_flow.py",
+ "deleted_sha256": "91f59143202197a9ed291430b59cf44cf12f5d9a31791df519bd7fdcbca26adf",
+ "reason": "Four lines replaced: `PORT = 18491` (the fixed fixture port becomes a per-process free port), the two-line `subprocess.run(..., timeout=CF.WALL_SECONDS + 60, env=env)` (becomes a process-group Popen that stops the whole probe on a timeout: SIGTERM first, SIGKILL after a bound), and the `return {... done.returncode ...}` that read the replaced `done`; no assertion is dropped",
+ "pr": "664",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: parallel negative controls no longer pass vacuously and a timed-out probe no longer leaves its server"
+}

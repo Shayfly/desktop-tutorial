@@ -1,0 +1,128 @@
+{
+ "pr": "click-flow-port-squatter",
+ "sha256": [
+  "tests/test_click_flow.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the probe no longer looks whether the product's port already answers: it starts its own server (which cannot bind) and the readiness check passes against the leftover server, so the walk judges a page that is not the product's",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "busy = _answers()\nfor _ in range(4):",
+     "new": "busy = False  # NEGATIVE CONTROL\nfor _ in range(4):"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
+   ],
+   "expect_failed": [
+    "test_a_port_that_already_answers_is_not_started_over_and_not_judged"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the probe stops only the server's own process, not its group, so a server that forked leaves its child running (the leftover app.py of 2026-12-04)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        try: os.killpg(srv.pid, _sig)\n",
+     "new": "        try: os.kill(srv.pid, _sig)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
+   ],
+   "expect_failed": [
+    "test_a_server_that_forked_leaves_no_process_behind",
+    "test_a_signal_to_the_probes_group_takes_its_server_and_the_servers_child_with_it",
+    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it",
+    "test_the_real_runner_takes_a_forking_server_down_when_its_wall_clock_runs_out"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the probe installs no SIGTERM/SIGINT handler: a signal to the probe's group ends the probe and the server, which sits in its own session, keeps running with its child",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    signal.signal(_s, _on_signal)\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
+   ],
+   "expect_failed": [
+    "test_a_signal_to_the_probes_group_takes_its_server_and_the_servers_child_with_it",
+    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it",
+    "test_the_real_runner_takes_a_forking_server_down_when_its_wall_clock_runs_out"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the server is not tied to the probe's life (no PR_SET_PDEATHSIG): a probe killed outright leaves its server",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                           start_new_session=True, preexec_fn=_die_with_the_probe)\n",
+     "new": "                           start_new_session=True)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
+   ],
+   "expect_failed": [
+    "test_a_probe_that_is_killed_outright_does_not_leave_its_server"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the runner's timeout path goes back to SIGKILL only (no SIGTERM first): the probe's handler never runs, and a forking server's child is orphaned (review of #664, SF1)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "tests/test_click_flow.py",
+     "old": "    os.killpg(proc.pid, signal.SIGTERM)\n    try:\n        proc.communicate(timeout=grace)\n        return\n",
+     "new": "    try:  # NEGATIVE CONTROL\n        proc.communicate(timeout=0)\n        return\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
+   ],
+   "expect_failed": [
+    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it",
+    "test_the_real_runner_takes_a_forking_server_down_when_its_wall_clock_runs_out"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the call site of the runner's timeout path (LocalBrowserSandbox._run) goes back to SIGKILL of the probe's group with no SIGTERM first: the probe's handler never runs and a forking server's child is orphaned (delta review of #664, F1; NC5 mutates the helper, this one the call)",
+   "mutations": [
+    {
+     "file": "tests/test_click_flow.py",
+     "old": "                stop_the_probe_group(proc)\n                raise\n",
+     "new": "                os.killpg(proc.pid, signal.SIGKILL); proc.communicate()  # NEGATIVE CONTROL\n                raise\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
+   ],
+   "expect_failed": [
+    "test_the_real_runner_takes_a_forking_server_down_when_its_wall_clock_runs_out"
+   ]
+  }
+ ]
+}
