@@ -42,6 +42,7 @@
     "tests/test_open_resources.py"
    ],
    "expect_failed": [
+    "test_a_page_without_the_keys_is_what_it_was",
     "test_every_placement_page_passes_the_blocking_gates_and_the_static_check_with_its_files",
     "test_every_script_is_deferred_and_same_origin_and_the_page_loads_no_cdn",
     "test_the_route_render_carries_the_placement_and_the_motion_and_ships_the_files_its_page_names"

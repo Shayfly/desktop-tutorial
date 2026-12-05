@@ -122,7 +122,7 @@ class EveryHebrewPairOnTheLibraryPage(unittest.TestCase):
                         found.append('not exactly one h1')
                     if len(doc) >= PREVIEW_CUT:
                         found.append(f'{len(doc)} characters: past the truth gate cut')
-                    if re.findall(r'<link rel="stylesheet" href="([^"]+)"', doc) != [
+                    if re.findall(r'<link rel="stylesheet" href="((?!assets/)[^"]+)"', doc) != [   # the site's own vendored style (assets/menu.css) is not a font
                             re.search(r'href="([^"]+)">$', T.font_link(p)).group(1)]:
                         found.append('the page does not load exactly its pair')
                     if found:
