@@ -12,8 +12,13 @@ import subprocess
 import sys
 import textwrap
 import time
+import threading
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
+
+from tests.fake_modules import fake_modules
 
 ROOT = Path(__file__).resolve().parents[1]
 # Scheduling allowance for loaded CI hosts; still far below the 600 s loop.
@@ -133,6 +138,112 @@ class SigtermTests(unittest.TestCase):
         self.assertLess(elapsed, EXIT_WITHIN_SECONDS)
         self.assertEqual(out.splitlines()[0], 'pass done')                 # never cut in the middle
         self.assertIn('intake maintain:', out)
+
+
+class StopFlagTests(unittest.TestCase):
+    """2026-12-04: the loop's stop flag was a threading.Event, whose set() and wait() share one non-reentrant lock. A signal
+    handler runs between two bytecodes of the main thread, and one such point is inside Event.wait just after it took that
+    lock: the handler's set() then waited for a lock its own thread held, forever (faulthandler dump of the hung child:
+    threading.py:623 set <- _on_term <- threading.py:300 __enter__ <- threading.py:652 wait; 3 of 600 real SIGTERMs on
+    Python 3.12.3 under load). The window is a few instructions wide, so the real-signal tests above hit it only now and
+    then. This test puts the handler inside that window on purpose: it fires the captured handler while a patched
+    Event.wait holds the Event's own lock, exactly where the interpreter can interrupt it."""
+
+    def _run_relay_main(self, wakeup_calls):
+        from omni_prod.intake import budget, reservation_worker as RW
+        handlers, calls = {}, []
+
+        class WaitHoldingItsLock(threading.Event):
+            def wait(self, timeout=None):
+                if threading.current_thread().name != 'relay-main-under-test':
+                    return super().wait(timeout)                   # the interpreter's own events (Thread.start) stay real
+                with self._cond:                                  # what Event.wait does first
+                    calls.append(timeout)
+                    handlers[signal.SIGTERM](signal.SIGTERM, None)    # the signal lands here
+                return False
+
+        class Svc:
+            def __init__(self, pool): pass
+            def relay_once(self, enqueue): return 0
+            def reconcile(self): return 0
+
+        db = types.ModuleType('omni_prod.db')
+        db.DatabasePool = type('DatabasePool', (), {'__init__': lambda self, url: None, 'close': lambda self: None})
+        env = {'OMNI_DATABASE_URL': 'postgresql://fake/db', 'OMNI_REDIS_URL': 'redis://fake:6379/0'}
+        result = []
+
+        real_select = __import__('select').select
+
+        def select_with_the_signal(r, w, x, timeout=None):        # the same signal, landing inside a select() wait
+            if threading.current_thread().name != 'relay-main-under-test':
+                return real_select(r, w, x, timeout)
+            handlers[signal.SIGTERM](signal.SIGTERM, None)
+            return [], [], []
+
+        def run():
+            result.append(RW.relay_main(['maintain', '--loop', '600']))
+        with mock.patch.dict(os.environ, env), fake_modules({'omni_prod.db': db}), \
+                mock.patch.object(budget, 'ReservationService', Svc), mock.patch.object(threading, 'Event', WaitHoldingItsLock), \
+                mock.patch('select.select', select_with_the_signal), \
+                mock.patch.object(signal, 'set_wakeup_fd', lambda fd, **kw: wakeup_calls.append(fd) or -1), \
+                mock.patch.object(signal, 'signal', lambda sig, h: handlers.__setitem__(sig, h)):
+            worker = threading.Thread(target=run, daemon=True, name='relay-main-under-test')     # a deadlock must fail the test, not hang the suite
+            worker.start()
+            worker.join(10)
+            self.assertFalse(worker.is_alive(), 'the stop handler deadlocked on the lock of the wait it interrupted')
+        return result
+
+    def test_the_handler_does_not_need_a_lock_the_interrupted_wait_holds(self):
+        self.assertEqual(self._run_relay_main([]), [0])
+
+    def test_the_c_level_wakeup_fd_covers_the_gap_before_select_and_is_removed_after(self):
+        """The window between the Python-level check and the select() call: only signal.set_wakeup_fd (the C handler writes to
+        the pipe itself) makes select() return there. Seen as one hung child in 800 stress runs of the first version."""
+        calls = []
+        self.assertEqual(self._run_relay_main(calls), [0])
+        self.assertEqual(len(calls), 2, calls)
+        self.assertGreater(calls[0], 2)                         # the flag's pipe, installed while the loop runs
+        self.assertEqual(calls[1], -1)                          # and taken off when it ends
+
+    def test_a_stop_set_before_the_wait_is_still_seen_by_the_wait(self):
+        from omni_prod.intake import reservation_worker as RW
+        flag = RW._StopFlag()
+        self.addCleanup(flag.close)
+        flag.set()                                                # a signal that lands just before the wait
+        t0 = time.monotonic()
+        self.assertTrue(flag.wait(30))
+        self.assertLess(time.monotonic() - t0, 5)
+
+
+class RqExecuteTests(unittest.TestCase):
+    """rq_execute is the omni-intake job entry. Its `finally` once carried the signal cleanup of relay_main (commit 2587ecd5, a
+    Claude paste error): every job raised NameError there, and a failing job lost its own error behind it. No test called it."""
+
+    def _run(self, execute):
+        from omni_prod.intake import reservation_worker as RW
+        closed = []
+        db = types.ModuleType('omni_prod.db')
+        db.DatabasePool = type('DatabasePool', (), {'__init__': lambda self, url: None, 'close': lambda self: closed.append(1)})
+        env = {'OMNI_INTAKE_MODEL': '1', 'OMNI_DATABASE_URL': 'postgresql://fake/db'}
+        with mock.patch.dict(os.environ, env), fake_modules({'omni_prod.db': db}), \
+                mock.patch.object(RW, 'execute_reservation', execute):
+            try:
+                return RW.rq_execute('res-1'), closed
+            except Exception as exc:                     # noqa: BLE001 - the test inspects exactly what came out
+                return exc, closed
+
+    def test_a_normal_job_returns_its_result_and_closes_the_pool(self):
+        result, closed = self._run(lambda pool, rid: {'ok': True, 'state': 'SETTLED'})
+        self.assertEqual(result, {'ok': True, 'state': 'SETTLED'})
+        self.assertEqual(closed, [1])
+
+    def test_a_failing_job_raises_its_own_error_and_still_closes_the_pool(self):
+        def boom(pool, rid):
+            raise ValueError('the real error')
+        result, closed = self._run(boom)
+        self.assertIsInstance(result, ValueError)
+        self.assertEqual(str(result), 'the real error')
+        self.assertEqual(closed, [1])
 
 
 if __name__ == '__main__':

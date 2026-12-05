@@ -1,0 +1,61 @@
+{
+ "pr": "stop-flag-no-lock",
+ "sha256": [
+  "tests/test_reservation_worker_sigterm.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the stop flag is a threading.Event again (its _w kept so set_wakeup_fd still gets a value): set() in the SIGTERM handler takes the lock that the interrupted Event.wait holds, and the handler waits for itself forever (the 35 s TimeoutExpired of CI job 145194193795)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "    stop = _StopFlag()\n",
+     "new": "    import threading  # NEGATIVE CONTROL\n    stop = threading.Event()\n    stop._w = -1\n    stop.close = lambda: None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_worker_sigterm.py"
+   ],
+   "expect_failed": [
+    "test_the_c_level_wakeup_fd_covers_the_gap_before_select_and_is_removed_after",
+    "test_the_handler_does_not_need_a_lock_the_interrupted_wait_holds"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the C-level wakeup fd is not installed: a SIGTERM that lands between the Python-level check and the select() call is slept through (the one hang in 800 stress runs of the first version of the flag)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        previous_wakeup = signal.set_wakeup_fd(stop._w, warn_on_full_buffer=False)\n",
+     "new": "        previous_wakeup = -1  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_worker_sigterm.py"
+   ],
+   "expect_failed": [
+    "test_the_c_level_wakeup_fd_covers_the_gap_before_select_and_is_removed_after"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the relay_main signal cleanup is pasted into rq_execute's finally again (a Claude paste error of 2587ecd5): every job raises NameError and hides its own error",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        return execute_reservation(pool, reservation_id)\n    finally:\n        pool.close()\n",
+     "new": "        return execute_reservation(pool, reservation_id)\n    finally:\n        pool.close()\n        if wakeup_installed:  # NEGATIVE CONTROL\n            signal.set_wakeup_fd(previous_wakeup)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_worker_sigterm.py"
+   ],
+   "expect_failed": [
+    "test_a_failing_job_raises_its_own_error_and_still_closes_the_pool",
+    "test_a_normal_job_returns_its_result_and_closes_the_pool"
+   ]
+  }
+ ]
+}
