@@ -67,7 +67,7 @@ jobs:
         run: >-
           python -m pytest -q -rs --junitxml=browser.xml tests/test_section_library.py
           tests/test_section_library_conformance.py tests/test_site_content_engine.py tests/test_library_cookie_banner.py
-          tests/test_font_pairs_load.py tests/test_font_pair_on_the_real_chain.py
+          tests/test_font_pairs_load.py tests/test_font_pair_on_the_real_chain.py tests/test_library_site_menu.py
       - name: No test may be skipped
         if: always() && matrix.shard == 1
         run: |
@@ -95,9 +95,11 @@ jobs:
       # page, so the spec runs on the step's 2 workers.
       # 2026-11-27 (#558): NC1 of hero_overlay_stacking reads a rendered pixel (envs browser).
       # 2026-11-29 (warehouse 141): F1 of font_load_deterministic reads the page's fonts in Chromium (envs browser).
+      # 2026-12-04 (PR-5, the site menu): site_menu_drawer's 6 controls all drive Chromium (envs browser), each one test of
+      # tests/test_library_site_menu.py; shard 1, which also runs that file.
       - name: Negative controls (browser, shard 1)
         if: always() && matrix.shard == 1
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           NC_ENV: browser
           NC_JOBS: "2"
@@ -105,7 +107,8 @@ jobs:
         run: |
           python scripts/run_negative_controls.py library_cookie_banner; a=$?
           NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic; b=$?
-          exit $(( a | b ))
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_menu_drawer; c=$?
+          exit $(( a | b | c ))
       - name: Negative controls (browser, shard 2)
         if: always() && matrix.shard == 2
         timeout-minutes: 12
