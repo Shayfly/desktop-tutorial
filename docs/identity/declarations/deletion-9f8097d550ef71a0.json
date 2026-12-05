@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_big_spec_handoff.py",
+ "deleted_sha256": "40add0a5d912ced4a0cfe2c630b9b2f621416a6dfd187bcff8b407f9da8e337f",
+ "reason": "follows the moved gate: the A0 control mutates both calls (a new request after the model, a project with a brief before it) and names the replacing test; the big-spec fake model now gives web_app, the family the request has (site + booking app), because the model's family is stored and read",
+ "pr": "claude/model-decides-family",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the owner ordered it on 2026-12-05: the product type of a new request is read by the model; the controls and fakes follow the moved gate"
+}
