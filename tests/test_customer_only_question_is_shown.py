@@ -29,7 +29,7 @@ class FakeModel:
     """The production pattern: a friendly reply that never asks the customer-only question itself."""
 
     def interpret(self, message, brief=None):
-        model, _ = validate_model_output({'language': 'he', 'product_family': 'web_app', 'reply': MODEL_SAYS,
+        model, _ = validate_model_output({'language': 'he', 'product_family': 'website', 'reply': MODEL_SAYS,
                                           'proposals': []}, message)
         return merge(DeterministicInterpreter().interpret(message, brief), model, interpreter='model:fake',
                      cost_usd='0', cost_state='CONFIRMED_ZERO')
