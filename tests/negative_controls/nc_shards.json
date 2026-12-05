@@ -97,12 +97,12 @@
   },
   {
    "id": "NC6",
-   "what": "CI runs fifteen of the sixteen shards (shard 16 dropped)",
+   "what": "CI runs fourteen of the fifteen shards (shard 15 dropped)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -119,8 +119,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]\n",
-     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]\n"
+     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
+     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n"
     }
    ],
    "targets": [
@@ -136,8 +136,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]\n        exclude:\n          - shard: 16  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n        exclude:\n          - shard: 15  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -298,12 +298,12 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]\n",
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
      "new": "        shard: [1, 2, 3, 4, 5]  # NEGATIVE CONTROL\n"
     },
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "NC_SHARD: \"${{ matrix.shard }}/16\"",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/15\"",
      "new": "NC_SHARD: \"${{ matrix.shard }}/5\""
     }
    ],
