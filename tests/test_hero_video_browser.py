@@ -25,7 +25,7 @@ from pathlib import Path
 from omni_prod import repository_assets as RA
 from omni_prod import section_library as L
 from omni_prod.section_library import hero_video as HV
-from tests.test_hero_video import CUT, site, video_content
+from tests.test_hero_video import CUT, OK, crafted_sps, facts, sample_of, site, video_content
 
 try:
     from playwright.sync_api import sync_playwright
@@ -47,6 +47,15 @@ LOOP = 4.0                   # ok.mp4's length: the video loops, so 3.9 s -> 0.4
 def advanced(before: float, after: float) -> float:
     """Seconds the looping video moved forward between two readings less than one loop apart."""
     return (after - before) % LOOP
+
+
+def junk_slices() -> bytes:
+    """A canonical 1280x720 container (the platform's layout, accepted by the gate) whose samples are slice NAL units of junk: it
+    opens, and the decoder cannot decode a frame of it."""
+    junk = sample_of(b'\x65' + bytes(range(256)) * 4)
+    data = HV.write(facts(24, sps=crafted_sps(mbs=(80, 45)), sizes=[len(junk)] * 24, payload=junk * 24))
+    HV.check(data)
+    return data
 
 
 def launch(p):
@@ -91,8 +100,8 @@ class TheVideoInARealBrowser(unittest.TestCase):
                                        reduced_motion='reduce' if reduced else 'no-preference')
         # the fonts are Google's: the test runs without the network, so they are answered empty, never waited for
         ctx.route('**/fonts.g*/**', lambda route: route.fulfill(status=200, body=''))
-        if broken:       # the server's file is answered with bytes the browser cannot play
-            ctx.route('**/*.mp4', lambda route: route.fulfill(status=200, content_type='video/mp4', body=b'not a video'))
+        if broken:       # the server's file is answered with a file the gate accepts (its layout) whose slices no decoder can read
+            ctx.route('**/*.mp4', lambda route: route.fulfill(status=200, content_type='video/mp4', body=junk_slices()))
         if save_data:
             ctx.add_init_script("Object.defineProperty(navigator, 'connection', {value: {saveData: true}, configurable: true});")
         mp4 = []
@@ -121,6 +130,12 @@ class TheVideoInARealBrowser(unittest.TestCase):
             self.assertFalse(later['paused'])
             self.assertTrue(later['src'].endswith('/assets/148ai-video-1.mp4'), later['src'])
             self.assertGreaterEqual(len(mp4), 1)
+            # the gate's numbers are the player's: Chromium measures the file the gate measured (the whole point of a canonical layout)
+            facts_of_file = HV.probe(OK)
+            media = page.evaluate("() => { const v = document.querySelector('video[data-hero-video]'); "
+                                  "return {duration: v.duration, w: v.videoWidth, h: v.videoHeight}; }")
+            self.assertAlmostEqual(media['duration'], facts_of_file['seconds'], delta=0.01, msg=media)
+            self.assertEqual((media['w'], media['h']), (facts_of_file['width'], facts_of_file['height']), media)
             self.assertTrue(later['shown'] and not later['hidden'], later)
             self.assertGreaterEqual(min(later['w'], later['h']), 44)                  # a 44px target
             self.assertEqual(later['label'], HV.LABELS['he']['pause'])

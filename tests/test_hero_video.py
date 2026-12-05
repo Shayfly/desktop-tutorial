@@ -6,27 +6,30 @@ repository_assets carries the file and materialize() writes its bytes; the repos
 serves it; the blocking gates (G3, G4, G5), the G-APPLE static check and the 45,000-character cut judge the page. The
 browser half (it plays, it pauses, a phone and reduced motion fetch nothing) is tests/test_hero_video_browser.py.
 
-Fixture facts, measured with ffprobe 6.1.1 when they were made (2026-12-04):
-  ok.mp4     h264 1280x720 4.000 s   64,456 bytes   (the page's video)
-  long.mp4   h264  160x90 11.000 s                   (over 10 s)
-  big.mp4    h264 1920x1080 1.000 s                  (over 720p)
-  mpeg4.mp4  mpeg4 320x180 1.000 s                   (not H.264)
-  poster.jpg the first frame of ok.mp4
+The gate is a canonical-form gate (PR #660, the decision of 2026-12-05): a file is carried only when hero_video.write(
+hero_video.read(file)) is the file. The fixtures are therefore written by scripts/make_hero_video_fixture.py (ffmpeg 6.1.1,
+-bf 0, main profile, remuxed into the platform's layout); the review files of rounds 1 to 5 stay as the refusal corpus.
+
+Fixture facts, measured with ffprobe 6.1.1 when they were made (2026-12-05):
+  ok.mp4              h264 main 1280x720 4.000 s, 96 frames   88,362 bytes   (the page's video)
+  crop_322x182.mp4    h264 main  322x182 1.000 s              (a coded 336x192 picture, cropped)
+  crop_1278x718.mp4   h264 main 1278x718 1.000 s              (a coded 1280x720 picture, cropped)
+  poster.jpg          the first frame of ok.mp4
 """
 from __future__ import annotations
 
 import copy
 import hashlib
 import importlib.util
-import io
+import random
 import re
 import struct
 import tempfile
 import threading
-import time
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 from omni_prod import repository_assets as RA
 from omni_prod import section_library as L
@@ -69,122 +72,71 @@ def site(html: str, *carried) -> dict:
 
 
 class TheLimits(unittest.TestCase):
-    def test_the_fixture_is_read_from_its_own_boxes_as_ffprobe_read_it(self):
+    def test_the_fixture_is_read_from_its_own_bytes_as_ffprobe_read_it(self):
         self.assertEqual(HV.probe(OK), {'seconds': 4.0, 'width': 1280, 'height': 720, 'codec': 'avc1'})
-        self.assertEqual(HV.check(OK)['bytes'], 64_456)
+        self.assertEqual(HV.check(OK)['bytes'], 88_362)
         self.assertEqual(HV.check(OK)['sha256'], hashlib.sha256(OK).hexdigest())
-        self.assertEqual(HV.probe((FIX / 'big.mp4').read_bytes())['width'], 1920)
-        self.assertEqual(HV.probe((FIX / 'long.mp4').read_bytes())['seconds'], 11.0)
-        self.assertEqual(HV.probe((FIX / 'mpeg4.mp4').read_bytes())['codec'], 'mp4v')
+        for name, size in {'crop_322x182.mp4': (322, 182), 'crop_1278x718.mp4': (1278, 718)}.items():   # an SPS cropped under 16 px
+            with self.subTest(name):
+                got = HV.check((FIX / name).read_bytes())
+                self.assertEqual((got['width'], got['height'], got['seconds']), (*size, 1.0))
 
     def assertRefused(self, data: bytes, code: str):
         with self.assertRaises(HV.VideoRefused) as caught:
             HV.check(data)
-        self.assertEqual(caught.exception.code, code)
+        self.assertEqual(caught.exception.code, code, caught.exception)
         self.assertTrue(caught.exception.reason and caught.exception.reason_he)
         return caught.exception
 
     def test_a_file_over_2_mb_is_refused_and_one_of_exactly_2_mb_is_not(self):
-        exact = OK + free_box(HV.MAX_BYTES - len(OK))
+        exact = of_size(HV.MAX_BYTES)
         self.assertEqual(len(exact), 2_000_000)
         self.assertEqual(HV.check(exact)['bytes'], 2_000_000)
-        refused = self.assertRefused(exact + free_box(8), 'too_large')
-        self.assertIn('2,000,008 bytes is over the limit of 2,000,000', refused.reason)
+        refused = self.assertRefused(of_size(HV.MAX_BYTES + 1), 'too_large')
+        self.assertIn('2,000,001 bytes is over the limit of 2,000,000', refused.reason)
         self.assertIn('2 MB', refused.reason_he)
         meta = dict(HV.check(OK), bytes=2_000_001, src='assets/148ai-video-1.mp4')
         with self.assertRaises(HV.VideoRefused):
             HV.within(meta)            # the page's own facts are held to the same limit
 
     def test_a_video_over_10_seconds_is_refused_with_its_length(self):
-        refused = self.assertRefused((FIX / 'long.mp4').read_bytes(), 'too_long')
+        refused = self.assertRefused(HV.write(facts(3, runs=[(3, 2200)])), 'too_long')       # 3 x 2200 / 600 = 11 s
         self.assertIn('11.0 s is over the limit of 10 s', refused.reason)
+        self.assertEqual(HV.check(HV.write(facts(3, runs=[(3, 2000)])))['seconds'], 10.0)    # exactly 10 s is a file
+        # 10.0004 s rounds to 10.0: the exact length is what is judged, not its rounding
+        self.assertRefused(HV.write(facts(2, timescale=90_000, runs=[(2, 450_018)])), 'too_long')
 
     def test_a_video_over_720p_is_refused_with_its_size(self):
-        refused = self.assertRefused((FIX / 'big.mp4').read_bytes(), 'too_big_resolution')
-        self.assertIn('1920x1080 is over 720p', refused.reason)
+        refused = self.assertRefused(HV.write(facts(sps=crafted_sps(mbs=(80, 80)))), 'too_big_resolution')    # 1280x1280
+        self.assertIn('1280x1280 is over 720p', refused.reason)
+        self.assertEqual(HV.check(HV.write(facts(sps=crafted_sps(mbs=(45, 80)))))['height'], 1280)           # 720x1280 is a phone's
+        coded = self.assertRefused(with_sps(HV.write(facts()), crafted_sps(mbs=(120, 68), crop=(0, 0, 0, 4))), 'too_big_resolution')
+        self.assertIn('1920x1088 as coded (before cropping) is over 720p', coded.reason)          # a 1080p picture, cropped
+        self.assertRefused(with_sps(HV.write(facts()), crafted_sps(mbs=(81, 2))), 'too_big_resolution')      # 1296 px: no crop of < 16 px saves it
 
     def test_a_video_that_is_not_h264_is_refused(self):
-        self.assertRefused((FIX / 'mpeg4.mp4').read_bytes(), 'not_h264')
+        self.assertRefused((FIX / 'mpeg4.mp4').read_bytes(), 'not_canonical')       # mp4v: not the layout
+        meta = dict(HV.check(OK), codec='mp4v', src='assets/148ai-video-1.mp4')
+        with self.assertRaises(HV.VideoRefused) as caught:
+            HV.within(meta)                                                          # a page that says another codec
+        self.assertEqual(caught.exception.code, 'not_h264')
 
     def test_a_file_that_is_not_an_mp4_or_cannot_be_read_is_refused_never_dropped(self):
         self.assertRefused(POSTER, 'not_mp4')
         self.assertRefused(b'', 'empty')
-        self.assertRefused(OK[:200], 'unreadable')
+        self.assertRefused(OK[:200], 'not_canonical')
         at = OK.index(b'moov') - 4                        # the moov box says it runs past the end of the file
-        self.assertRefused(OK[:at] + struct.pack('>I', len(OK)) + OK[at + 4:], 'unreadable')
+        self.assertRefused(OK[:at] + struct.pack('>I', len(OK)) + OK[at + 4:], 'not_canonical')
+        self.assertRefused(OK[:OK.index(b'stsz') + 14], 'not_canonical')       # cut inside a table: its box runs past the end
 
-
-def _box_span(data: bytes, kind: bytes) -> tuple[int, int]:
-    """(start, end) of the first box of that type in a file made of a few levels of boxes (found by its name)."""
-    at = data.index(kind) - 4
-    return at, at + struct.unpack('>I', data[at:at + 4])[0]
-
-
-def with_box_body(data: bytes, kind: bytes, body: bytes) -> bytes:
-    """The file with the first box of that type holding `body` instead, its own size and the moov's size following it."""
-    a, b = _box_span(data, kind)
-    new = struct.pack('>I4s', 8 + len(body), kind) + body
-    out = data[:a] + new + data[b:]
-    m, _ = _box_span(out, b'moov')
-    return out[:m] + struct.pack('>I', struct.unpack('>I', out[m:m + 4])[0] + len(new) - (b - a)) + out[m + 4:]
-
-
-def poke(data: bytes, kind: bytes, offset: int, value: bytes) -> bytes:
-    """The file with `value` written at `offset` of the first box of that type's body."""
-    a, _ = _box_span(data, kind)
-    at = a + 8 + offset
-    return data[:at] + value + data[at + len(value):]
-
-
-class TheReader(unittest.TestCase):
-    """Review of PR #660 (probes p1, p2, p3): the limits are read from every place the file states them, and a damaged box is
-    VideoRefused('unreadable'), never another exception."""
-
-    def refused(self, data: bytes, code: str) -> HV.VideoRefused:
-        with self.assertRaises(HV.VideoRefused) as caught:
-            HV.check(data)
-        self.assertEqual(caught.exception.code, code)
-        return caught.exception
-
-    def test_a_movie_header_that_is_empty_unknown_or_shorter_than_its_fields_is_unreadable(self):
-        empty_at_eof = OK[:_box_span(OK, b'ftyp')[1]] + struct.pack('>I4s', 16, b'moov') + struct.pack('>I4s', 8, b'mvhd')
-        for name, data in {
-            'an empty mvhd that ends the file': empty_at_eof,
-            'version 7': poke(OK, b'mvhd', 0, b'\x07'),
-            'a version-0 body of 10 bytes': with_box_body(OK, b'mvhd', b'\x00' * 10),
-            'a version-1 body of 20 bytes': with_box_body(OK, b'mvhd', b'\x01' + b'\x00' * 19),
-        }.items():
-            with self.subTest(name):
-                reason = self.refused(data, 'unreadable').reason
-                if name != 'an empty mvhd that ends the file':      # the others are refused FOR the mvhd, not for the chunk
-                    self.assertIn('mvhd', reason)                    # offsets that a resized moov leaves behind
-        self.refused(poke(OK, b'mdhd', 0, b'\x07'), 'unreadable')       # the track's header is held to the same rule
-
-    def test_a_sample_description_with_no_entry_is_unreadable(self):
-        self.assertEqual(struct.unpack('>I', OK[OK.index(b'stsd') + 8:OK.index(b'stsd') + 12])[0], 1)
-        self.refused(poke(OK, b'stsd', 4, struct.pack('>I', 0)), 'unreadable')
-
-    def test_the_resolution_is_the_larger_of_the_track_header_and_the_coded_size(self):
-        entry = OK.index(b'stsd') + 4 + 8      # the first sample entry
-        self.assertEqual(struct.unpack('>HH', OK[entry + 32:entry + 36]), (1280, 720))
-        big = OK[:entry + 32] + struct.pack('>HH', 3840, 2160) + OK[entry + 36:]     # tkhd still says 1280x720
-        self.assertEqual(HV.probe(big)['width'], 3840)
-        self.assertIn('3840x2160 is over 720p', self.refused(big, 'too_big_resolution').reason)
-
-    def test_the_duration_is_the_larger_of_the_movie_header_and_the_video_tracks_own(self):
-        ts, du = struct.unpack('>II', OK[OK.index(b'mdhd') + 16:OK.index(b'mdhd') + 24])
-        long = poke(OK, b'mdhd', 16, struct.pack('>I', ts * 60))                    # mvhd still says 4 s
-        self.assertEqual(HV.probe(long)['seconds'], 60.0)
-        self.assertIn('60.0 s is over the limit of 10 s', self.refused(long, 'too_long').reason)
-        self.assertEqual(du / ts, 4.0)
-
-    def test_a_cut_short_box_is_never_a_stray_exception(self):
-        for end in range(12, len(OK), 97):                # the file cut at many points
-            with self.subTest(end=end):
-                try:
-                    HV.check(OK[:end])
-                except HV.VideoRefused:
-                    pass
+    def test_the_worst_canonical_file_is_accepted_and_the_loop_over_its_nal_units_is_bounded(self):
+        # one sample of 2 MB made of 5-byte NAL units (the most steps a file can make: every step is at least 5 bytes)
+        tiny = struct.pack('>I', 1) + b'\x41'
+        head = len(HV.write(facts(1, sizes=[0], payload=b'')))
+        n = (HV.MAX_BYTES - head) // len(tiny)
+        data = HV.write(facts(1, sizes=[n * len(tiny)], payload=tiny * n))
+        self.assertLessEqual(len(data), HV.MAX_BYTES)
+        self.assertEqual(HV.check(data)['seconds'], round(20 / 600, 3))
 
 
 class TheFacts(unittest.TestCase):
@@ -445,73 +397,6 @@ class TheScrim(unittest.TestCase):
                       html)
 
 
-class TheWorstOfEveryPlace(unittest.TestCase):
-    """Review 2 of PR #660 (S-A): a file states its length and its size in more places than its headers. Crafted files
-    (tests/fixtures/hero_video, made from ffmpeg 6.1.1 gradients; Chromium played the first two at their real length and
-    size, 29.9 s and 1920x1080):
-      long30_lie5.mp4       30 s of samples; mvhd and mdhd say 5 s
-      big1080_lie360.mp4    a 1920x1080 SPS; tkhd and the coded size say 640x360
-      two_tracks.mp4        a 320x240 first video track and a 1920x1080 second one
-      frag.mp4              a fragmented MP4: an empty moov, the samples in moof boxes"""
-
-    def refused(self, name: str, code: str) -> HV.VideoRefused:
-        with self.assertRaises(HV.VideoRefused) as caught:
-            HV.check((FIX / name).read_bytes())
-        self.assertEqual(caught.exception.code, code, caught.exception)
-        return caught.exception
-
-    def test_the_length_is_read_from_the_sample_table_when_the_headers_say_less(self):
-        data = (FIX / 'long30_lie5.mp4').read_bytes()
-        ts, du = struct.unpack('>II', data[data.index(b'mdhd') + 16:data.index(b'mdhd') + 24])
-        self.assertEqual(du / ts, 5.0)                                   # the header does say 5 s
-        self.assertEqual(HV.probe(data)['seconds'], 30.0)
-        self.assertIn('30.0 s is over the limit of 10 s', self.refused('long30_lie5.mp4', 'too_long').reason)
-
-    def test_the_size_is_read_from_the_sps_when_the_headers_say_less(self):
-        data = (FIX / 'big1080_lie360.mp4').read_bytes()
-        self.assertEqual(struct.unpack('>HH', data[data.index(b'stsd') + 4 + 8 + 32:][:4]), (640, 360))   # the headers say 640x360
-        self.assertEqual((HV.probe(data)['width'], HV.probe(data)['height']), (1920, 1080))
-        self.assertIn('1920x1080 is over 720p', self.refused('big1080_lie360.mp4', 'too_big_resolution').reason)
-
-    def test_every_video_track_counts_not_only_the_first(self):
-        self.assertIn('1920x1080 is over 720p', self.refused('two_tracks.mp4', 'too_big_resolution').reason)
-
-    def test_the_sps_is_read_with_its_cropping_for_sizes_that_are_not_a_multiple_of_16(self):
-        # ffmpeg 6.1.1 files, 1 s each; ffprobe 6.1.1 reads the same sizes from them (2026-12-04); the SPS is in 16-pixel
-        # macroblocks and the picture is its cropped part, and a mismatch with the headers would be refused
-        for name, size in {'crop_322x182.mp4': (322, 182), 'crop_1278x718.mp4': (1278, 718),
-                           'crop_444_642x362.mp4': (642, 362)}.items():      # the last: 4:4:4, High 4:4:4 Predictive
-            with self.subTest(name):
-                got = HV.check((FIX / name).read_bytes())
-                self.assertEqual((got['width'], got['height']), size)
-
-    def test_a_size_the_places_disagree_on_within_the_limits_is_refused(self):
-        entry = OK.index(b'stsd') + 4 + 8                        # ok.mp4: 1280x720 everywhere; the coded size now says 1200x700
-        lie = OK[:entry + 32] + struct.pack('>HH', 1200, 700) + OK[entry + 36:]
-        with self.assertRaises(HV.VideoRefused) as caught:
-            HV.check(lie)
-        self.assertEqual(caught.exception.code, 'size_mismatch')
-
-    def test_an_sps_that_cannot_be_read_is_refused(self):
-        a = OK.index(b'avcC') + 4
-        for name, data in {'no SPS in the avcC': OK[:a + 5] + b'\xe0' + OK[a + 6:],
-                           'an SPS cut after its profile': OK[:a + 5] + b'\xe1\x00\x03\x67\x64\x00' + OK[a + 11:],
-                           'a NAL that is not an SPS': OK[:a + 8] + b'\x68' + OK[a + 9:]}.items():
-            with self.subTest(name), self.assertRaises(HV.VideoRefused) as caught:
-                HV.check(data)
-            self.assertEqual(caught.exception.code, 'unreadable')
-        with self.assertRaises(HV.VideoRefused) as caught:       # an H.264 entry with no avcC at all
-            HV.check(OK.replace(b'avcC', b'xxxx'))
-        self.assertEqual(caught.exception.code, 'unreadable')
-
-    def test_a_fragmented_mp4_is_refused_with_its_own_reason_not_as_0_seconds(self):
-        refused = self.refused('frag.mp4', 'fragmented')
-        self.assertNotIn('0.0 s', refused.reason)
-        self.assertIn('fragmented', refused.reason)
-
-    def test_the_good_files_still_pass_with_their_real_facts(self):
-        self.assertEqual(HV.probe(OK), {'seconds': 4.0, 'width': 1280, 'height': 720, 'codec': 'avc1'})
-
 
 class TheFactsAreNumbers(unittest.TestCase):
     """Review 2 (nit): within() refuses a negative or NaN count, a non-integer or zero size."""
@@ -569,78 +454,6 @@ class TheOneGateOfTheEnvelope(unittest.TestCase):
                 RA.decode('assets/148ai-video-1.mp4', self.envelope_of((FIX / name).read_bytes()))
 
 
-class TheThirdReading(unittest.TestCase):
-    """Review 3 of PR #660: Chromium played files the gate accepted as 5 s at 640x360 as 1920x1080 and 30 s. Crafted files
-    (tests/fixtures/hero_video, ffmpeg 6.1.1 colour sources, boxes rewritten by hand; each is a small file whose headers and
-    first track say 640x360 and 5 s):
-      a1_hdlr_meta      a second track, 1080p and 30 s, whose handler says 'meta' (it still has an avc1 sample entry)
-      a2_no_hdlr        the same track with no hdlr box at all
-      b_two_stsd        one track, a sample description of two entries (the second 1080p), the chunks use the second
-      c_inband_sps      avcC says 640x360; every keyframe carries a 1920x1080 SPS in the samples
-      c2_inband_differs the in-band SPS is 1280x720 (within the limits) and differs from the avcC one
-      c3_avc3           an avc3 entry (parameter sets in the samples)
-      e_crop_from_1080  an SPS coded 1920x1088 and cropped to 1280x720
-      f_elst_x6         an edit list that plays the 5 s of media six times
-      d2_dup_stts       two stts boxes in one track (the first says 5 s, the second 30 s)
-      g_two_moov        two moov boxes (a 640x360 one and a 1080p 30 s one)
-      audio_first       a real audio track before the video track: refused since review 4 (the video is silent)"""
-
-    def refused(self, name: str, code: str) -> HV.VideoRefused:
-        with self.assertRaises(HV.VideoRefused) as caught:
-            HV.check((FIX / name).read_bytes())
-        self.assertEqual(caught.exception.code, code, caught.exception)
-        return caught.exception
-
-    def test_a_track_is_video_by_its_sample_entry_not_by_its_handler(self):
-        for name in ('a1_hdlr_meta.mp4', 'a2_no_hdlr.mp4'):
-            with self.subTest(name):
-                self.assertIn('30.0 s is over the limit of 10 s', self.refused(name, 'too_long').reason)
-                with self.assertRaises(RA.AssetCarryError):
-                    RA.decode('assets/148ai-video-1.mp4', TheOneGateOfTheEnvelope().envelope_of((FIX / name).read_bytes()))
-
-    def test_a_real_audio_track_is_refused_the_background_video_is_silent(self):
-        # review 4 X2: an audio track the gate does not measure sets how long the player runs; the file must not have one
-        self.assertIn('not video (mp4a)', self.refused('audio_first.mp4', 'non_video_track').reason)
-
-    def test_a_sample_description_of_two_entries_is_refused(self):
-        self.assertIn('2 entries', self.refused('b_two_stsd.mp4', 'unreadable').reason)
-
-    def test_a_parameter_set_in_the_samples_is_read_and_held_to_the_limits(self):
-        self.assertIn('1920x1080 is over 720p', self.refused('c_inband_sps.mp4', 'too_big_resolution').reason)
-
-    def test_an_in_band_parameter_set_that_differs_from_the_avcc_one_is_refused_within_the_limits_too(self):
-        self.refused('c2_inband_differs.mp4', 'size_mismatch')
-
-    def test_avc3_is_not_carried(self):
-        self.refused('c3_avc3.mp4', 'not_h264')
-
-    def test_the_size_as_coded_before_cropping_is_held_to_the_limit(self):
-        self.assertIn('1920x1088 as coded (before cropping) is over 720p', self.refused('e_crop_from_1080.mp4', 'too_big_resolution').reason)
-        self.assertEqual(HV.check(OK)['height'], 720)              # a real 720p, and the cropped fixtures above, still pass
-
-    def test_the_edit_list_is_part_of_the_length(self):
-        self.assertIn('30.0 s is over the limit of 10 s', self.refused('f_elst_x6.mp4', 'too_long').reason)
-
-    def test_two_boxes_of_one_kind_in_one_place_are_refused_not_judged_by_the_first(self):
-        self.assertIn('two stts boxes', self.refused('d2_dup_stts.mp4', 'unreadable').reason)
-        self.assertIn('two moov boxes', self.refused('g_two_moov.mp4', 'unreadable').reason)
-
-    def test_a_sample_table_that_does_not_match_the_file_is_unreadable_never_a_stray_exception(self):
-        first = OK.index(b'stco') - 4
-        for end in range(first, len(OK), 61):                    # the file cut inside and after the sample tables
-            with self.subTest(end=end):
-                try:
-                    HV.check(OK[:end])
-                except HV.VideoRefused:
-                    pass
-        bad_offset = poke(OK, b'stco', 8, struct.pack('>I', len(OK) - 4))         # the first chunk starts at the file's end
-        self.assertEqual(self.refused_data(bad_offset).code, 'unreadable')
-
-    def refused_data(self, data: bytes) -> HV.VideoRefused:
-        with self.assertRaises(HV.VideoRefused) as caught:
-            HV.check(data)
-        return caught.exception
-
 
 class _Bits:
     """A bit writer for crafted H.264 sequence parameter sets."""
@@ -673,30 +486,28 @@ class _Bits:
         return bytes(done)
 
 
-def crafted_sps(ident: int = 0, heavy: bool = False, aspect: tuple | None = None, mbs=(80, 45)) -> bytes:
-    """An SPS NAL unit of a 1280x720 picture (80 x 45 macroblocks): `ident` is its id (a different id is a different set of
-    bytes), `heavy` adds scaling matrices and a 255-entry picture-order cycle (the costly parts to read), `aspect` is the VUI's
-    (aspect_ratio_idc,) or (255, sar_width, sar_height)."""
+def crafted_sps(ident: int = 0, profile: int = 77, mbs=(2, 2), aspect: tuple | None = None, interlaced: bool = False,
+                crop=(0, 0, 0, 0)) -> bytes:
+    """An SPS NAL unit of a picture of mbs[0] x mbs[1] macroblocks (default 32x32). `profile` 66 or 77 are the platform's
+    (no chroma block); 100 writes the High chroma block. `aspect` is the VUI's (aspect_ratio_idc,) or (255, sar_width,
+    sar_height); `interlaced` clears frame_mbs_only_flag; `crop` is (left, right, top, bottom) in units of 2 pixels."""
     w = _Bits()
-    w.u(8, 100), w.u(16, 0x001f), w.ue(ident)
-    w.ue(1), w.ue(0), w.ue(0), w.u(1, 0)                     # 4:2:0, 8-bit, no bypass
-    if heavy:
+    w.u(8, profile), w.u(16, 0x001f), w.ue(ident)
+    if profile >= 100:
+        w.ue(1), w.ue(0), w.ue(0), w.u(1, 0), w.u(1, 0)      # 4:2:0, 8-bit, no bypass, no scaling matrices
+    w.ue(0), w.ue(2)                                         # log2_max_frame_num_minus4, pic_order_cnt_type 2
+    w.ue(1), w.u(1, 0)                                       # one reference frame, no gaps
+    w.ue(mbs[0] - 1), w.ue(mbs[1] - 1)
+    w.u(1, 0 if interlaced else 1)
+    if interlaced:
+        w.u(1, 0)                                            # mb_adaptive_frame_field_flag
+    w.u(1, 1)                                                # direct_8x8_inference_flag
+    if any(crop):
         w.u(1, 1)
-        for i in range(8):
-            w.u(1, 1)
-            for _ in range(16 if i < 6 else 64):
-                w.se(0)
+        for c in crop:
+            w.ue(c)
     else:
         w.u(1, 0)
-    w.ue(0)
-    if heavy:
-        w.ue(1), w.u(1, 0), w.se(0), w.se(0), w.ue(255)
-        for _ in range(255):
-            w.se(0)
-    else:
-        w.ue(2)
-    w.ue(1), w.u(1, 0)
-    w.ue(mbs[0] - 1), w.ue(mbs[1] - 1), w.u(1, 1), w.u(1, 1), w.u(1, 0)    # frame_mbs_only, direct_8x8, no cropping
     if aspect is None:
         w.u(1, 0)
     else:
@@ -706,165 +517,276 @@ def crafted_sps(ident: int = 0, heavy: bool = False, aspect: tuple | None = None
     return b'\x67' + w.data()
 
 
-def _box(kind: bytes, *parts: bytes) -> bytes:
-    body = b''.join(parts)
-    return struct.pack('>I4s', 8 + len(body), kind) + body
+PPS = bytes([0x68, 0xce, 0x3c, 0x80])
+SLICE = b'\x41\x00'                       # a NAL unit of type 1 (a non-IDR slice)
 
 
-def mini_mp4(avcc_sps: list, samples: list, size=(1280, 720), pasp: tuple | None = None, in_moov: bytes = b'',
-             stsc_rows=((1, None, 1),), ctts_rows=()) -> bytes:
-    """A small H.264 MP4 written from scratch (one video track, one chunk, 1 ms per sample): `avcc_sps` are the SPS NAL units
-    of the avcC, `samples` the sample payloads (each a list of NAL units, 4-byte lengths), `pasp` the sample entry's pixel
-    aspect ratio, `ctts_rows` (count, offset) composition offsets (none: no ctts box), `in_moov` extra bytes at the end of the
-    moov box."""
-    payloads = [b''.join(struct.pack('>I', len(n)) + n for n in nals) for nals in samples]
-    n = len(payloads)
-    avcc = _box(b'avcC', bytes([1, 100, 0, 31, 0xff, 0xe0 | len(avcc_sps)]),
-                *(struct.pack('>H', len(x)) + x for x in avcc_sps), b'\x01', struct.pack('>H', 4), b'\x68\xce\x3c\x80')
-    entry = _box(b'avc1', b'\x00' * 6, struct.pack('>H', 1), b'\x00' * 16, struct.pack('>HH', *size), struct.pack('>II', 0x480000, 0x480000),
-                 b'\x00' * 4, struct.pack('>H', 1), b'\x00' * 32, struct.pack('>Hh', 24, -1), avcc,
-                 _box(b'pasp', struct.pack('>II', *pasp)) if pasp else b'')
-    rows = b''.join(struct.pack('>III', first, per if per is not None else n, desc) for first, per, desc in stsc_rows)
-
-    def stbl(offset: int) -> bytes:
-        return _box(b'stbl', _box(b'stsd', struct.pack('>II', 0, 1), entry), _box(b'stts', struct.pack('>IIII', 0, 1, n, 1)),
-                    _box(b'stsc', struct.pack('>II', 0, len(stsc_rows)), rows),
-                    _box(b'ctts', struct.pack('>II', 0, len(ctts_rows)), *(struct.pack('>II', c, o) for c, o in ctts_rows)) if ctts_rows else b'',
-                    _box(b'stsz', struct.pack('>III', 0, 0, n), b''.join(struct.pack('>I', len(p)) for p in payloads)),
-                    _box(b'stco', struct.pack('>III', 0, 1, offset)))
-
-    def moov(offset: int) -> bytes:
-        tkhd = _box(b'tkhd', struct.pack('>IIIII', 0, 0, 0, 1, 0), struct.pack('>I', n), b'\x00' * 52, struct.pack('>II', size[0] << 16, size[1] << 16))
-        mdhd = _box(b'mdhd', struct.pack('>IIIIIHH', 0, 0, 0, 1000, n, 0x55c4, 0))
-        hdlr = _box(b'hdlr', struct.pack('>II4s', 0, 0, b'vide'), b'\x00' * 13)
-        mvhd = _box(b'mvhd', struct.pack('>IIIII', 0, 0, 0, 1000, n), b'\x00' * 80)
-        trak = _box(b'trak', tkhd, _box(b'mdia', mdhd, hdlr, _box(b'minf', stbl(offset))))
-        return _box(b'moov', mvhd, trak, in_moov)
-
-    head = _box(b'ftyp', b'isom', struct.pack('>I', 512), b'isomiso2avc1mp41')
-    return head + moov(len(head) + len(moov(0)) + 8) + _box(b'mdat', *payloads)
+def sample_of(*nals: bytes) -> bytes:
+    """A sample: NAL units, each with its 4-byte length."""
+    return b''.join(struct.pack('>I', len(n)) + n for n in nals)
 
 
-def add_to_moov(data: bytes, extra: bytes) -> bytes:
-    """The file with `extra` boxes at the end of its moov (the moov's size follows; the samples are not shifted)."""
-    a, b = _box_span(data, b'moov')
-    return data[:a] + struct.pack('>I', b - a + len(extra)) + data[a + 4:b] + extra + data[b:]
+def facts(count: int = 4, sps: bytes | None = None, **over) -> dict:
+    """The facts of a small synthetic file (32x32, `count` samples of 1/30 s) in the form `hero_video.write` takes."""
+    one = sample_of(SLICE)
+    f = {'timescale': 600, 'runs': [(count, 20)], 'sync': [1], 'sizes': [len(one)] * count, 'sps': sps or crafted_sps(),
+         'pps': PPS, 'payload': one * count}
+    f.update(over)
+    return f
 
 
-class TheFourthReading(unittest.TestCase):
-    """Review 4 of PR #660 (the reviewer's crafted files, read by FFmpeg 6.1 and played by Chrome for Testing 158; the copies
-    are tests/fixtures/hero_video/r4_*). The gate accepted all of these, and Chromium played them past the limits:
-      r4_x5_stz2          stsz says 0 samples, a stz2 box holds the real sizes (an in-band 1080p SPS): played at 1920x1080
-      r4_x7_ctts_30s      composition offsets spread 9.99 s of samples over 30 s: played for 29.9 s
-      r4_x4_ctts_last_60  one offset puts the last frame at 60 s: played for 64.9 s
-      r4_x9_mvex_udta     mvex and moof boxes inside udta: played for 30 s
-      r4_x3_udta_trak     a trak box inside udta (FFmpeg ignores it; refused all the same: the gate measures what it reads)
-      r4_x6_stsc_dup      an stsc whose first_chunk repeats (FFmpeg rewrites it and splits the samples differently)
-      r4_x2_audio60       a 60 s audio track under a movie header that says 5 s: played for 60 s
-      r4_x1_sar4          a 4:1 pixel aspect ratio: 640x360 decoded, played at 2560x360
-    The ones written here (mini_mp4) hold what the fixtures do not: the SPS bounds and a 1:1 aspect ratio that must pass."""
+SAMPLE_FACTS = facts(4, sync=[1, 3])
 
-    def refused(self, data: bytes, code: str) -> HV.VideoRefused:
+
+def of_size(total: int) -> bytes:
+    """A canonical file of exactly `total` bytes: one sample whose slice NAL unit is as long as that needs."""
+    def build(pad: int) -> bytes:
+        nal = b'\x41' + bytes(pad)
+        return HV.write(facts(1, sizes=[4 + len(nal)], payload=sample_of(nal)))
+    return build(total - len(build(0)))
+
+
+# ---- editing a file's box tree (the file stays a file: the sizes above the edit and the chunk offset follow it) --------
+_INSIDE = {b'stsd': 8, b'avc1': 78}       # bytes of a box's body that come before its child boxes
+
+
+def edit(data: bytes, path: list, *, body: bytes | None = None, append: bytes = b'') -> bytes:
+    """The file with the box at `path` (names from the top, each below the one before) holding `body` instead of its own, or
+    with `append` after its body (path [] is the end of the file). The sizes of the boxes above it and the stco offset move
+    with the edit, so a refusal is for what was put in and not for a size that no longer fits."""
+    start, end, chain = 0, len(data), []
+    for name in path:
+        i = start
+        while i + 8 <= end and data[i + 4:i + 8] != name:
+            i += struct.unpack('>I', data[i:i + 4])[0]
+        size = struct.unpack('>I', data[i:i + 4])[0]
+        chain.append((i, size))
+        start, end = i + 8 + _INSIDE.get(name, 0), i + size
+    old = data[chain[-1][0] + 8:chain[-1][0] + chain[-1][1]] if chain else b''
+    new = body if body is not None else old + append
+    if not chain:
+        return data + append
+    first = chain[-1][0] + 8
+    out = data[:first] + new + data[chain[-1][0] + chain[-1][1]:]
+    delta = len(new) - len(old)
+    for at, size in chain:
+        out = out[:at] + struct.pack('>I', size + delta) + out[at + 4:]
+    if path[0] == b'moov':
+        at = out.index(b'stco') + 12
+        out = out[:at] + struct.pack('>I', struct.unpack('>I', out[at:at + 4])[0] + delta) + out[at + 4:]
+    return out
+
+
+STBL = [b'moov', b'trak', b'mdia', b'minf', b'stbl']
+
+
+def with_sps(data: bytes, sps: bytes) -> bytes:
+    """The file with another SPS in its avcC (the rest as it was): a refusal is for the SPS, not for a size or a copy."""
+    avcc = bytes([1, sps[1], sps[2], sps[3], 0xff, 0xe1]) + struct.pack('>H', len(sps)) + sps + b'\x01' + struct.pack('>H', len(PPS)) + PPS
+    return edit(data, STBL + [b'stsd', b'avc1', b'avcC'], body=avcc)
+
+
+# the files the gate must refuse: the lenient parser's review files (rounds 1 to 5), each a crafted file a player reads past a
+# limit. They are not in the platform's layout, so each is refused as `not_canonical` whatever it does
+REFUSED = ('a1_hdlr_meta', 'a2_no_hdlr', 'audio_first', 'b_two_stsd', 'big', 'big1080_lie360', 'c2_inband_differs', 'c3_avc3',
+           'c_inband_sps', 'crop_444_642x362', 'd2_dup_stts', 'e_crop_from_1080', 'f_elst_x6', 'frag', 'g_two_moov', 'long',
+           'long30_lie5', 'mpeg4', 'r4_x1_sar4', 'r4_x2_audio60', 'r4_x3_udta_trak', 'r4_x4_ctts_last_60', 'r4_x5_stz2',
+           'r4_x6_stsc_dup', 'r4_x7_ctts_30s', 'r4_x9_mvex_udta', 'two_tracks',
+           'r5_c1_ctts_all_plus60_no_elst', 'r5_c7_stts_one_of_300', 'r5_p1_x9_udta_overrun_tail', 'r5_p3_udta_elst_repeat8',
+           'r5_p5_entry_udta_pasp4', 'r5_p7_x5_stz2_in_udta_overrun')
+GOOD = ('ok', 'crop_322x182', 'crop_1278x718')
+# SHA-256 of write(SAMPLE_FACTS): a change of the layout is a change of this number, and of hero_video.LAYOUT
+LAYOUT_DIGEST = 'cbb25369f4c34d7b4e8bc0ebf300f396223abf5164d3888cd2e55f5607da1fa4'
+
+
+class TheOneLayout(unittest.TestCase):
+    """The decision of 2026-12-05 (PR #660, review 5): the platform carries ONE MP4 layout, the one hero_video.write makes of a
+    file's facts. A file is accepted only when write(read(file)) is the file, its samples tile the mdat box and hold slice
+    NAL units only, and its facts are within the limits. So there is no box a player reads and the gate does not: a box the
+    layout does not have makes the file another file. Files here are written by `write` (facts()), then edited by one thing."""
+
+    def refused(self, data: bytes, code: str = 'not_canonical') -> HV.VideoRefused:
         with self.assertRaises(HV.VideoRefused) as caught:
             HV.check(data)
         self.assertEqual(caught.exception.code, code, caught.exception)
+        self.assertTrue(caught.exception.reason and any('֐' <= c <= '׿' for c in caught.exception.reason_he))
         return caught.exception
 
-    def fixture(self, name: str, code: str) -> HV.VideoRefused:
-        return self.refused((FIX / name).read_bytes(), code)
-
-    def test_the_crafted_files_are_what_they_say_and_the_mini_writer_makes_a_good_file(self):
-        good = mini_mp4([crafted_sps()], [[b'\x41\x00']] * 5)
-        self.assertEqual(HV.check(good)['width'], 1280)
-        self.assertEqual(HV.check(good)['seconds'], 0.005)
-        self.assertEqual(HV.probe(OK), {'seconds': 4.0, 'width': 1280, 'height': 720, 'codec': 'avc1'})
-
-    def test_x5_compact_sample_sizes_hide_samples_from_the_gate_and_are_refused(self):
-        self.assertIn('stz2', self.fixture('r4_x5_stz2.mp4', 'compact_sizes').reason)
-        # a second sample-size table anywhere in the movie: a stz2 or a stsz that is not the track's own
-        good = mini_mp4([crafted_sps()], [[b'\x41\x00']] * 3)
-        self.refused(add_to_moov(good, _box(b'stz2', b'\x00' * 12)), 'compact_sizes')
-        hidden = _box(b'udta', _box(b'stsz', struct.pack('>III', 0, 0, 0)))
-        self.assertIn('stsz box inside udta', self.refused(add_to_moov(good, hidden), 'unreadable').reason)
-        self.refused(add_to_moov(good, _box(b'udta', _box(b'junk', _box(b'stz2', b'\x00' * 12)))), 'compact_sizes')
-
-    def test_x7_the_composition_offsets_are_part_of_the_length(self):
-        for name, seconds in (('r4_x7_ctts_30s.mp4', '29.9'), ('r4_x4_ctts_last_60.mp4', '64.')):
+    def test_the_fixtures_are_their_own_rewrite_and_the_layout_is_pinned(self):
+        self.assertEqual(HV.LAYOUT, 1)
+        for name in GOOD:
+            data = (FIX / f'{name}.mp4').read_bytes()
             with self.subTest(name):
-                self.assertIn(seconds, self.fixture(name, 'too_long').reason)
-        # a file with B-frames (ctts) inside the limit is still a good file: ok.mp4 has one, and reads as its 4 s
-        self.assertIn(b'ctts', OK)
-        self.assertEqual(HV.check(OK)['seconds'], 4.0)
+                self.assertEqual(HV.write(HV.read(data)), data)
+        self.assertEqual(hashlib.sha256(HV.write(SAMPLE_FACTS)).hexdigest(), LAYOUT_DIGEST)
+        self.assertEqual(HV.write(HV.read(HV.write(SAMPLE_FACTS))), HV.write(SAMPLE_FACTS))
+        self.assertEqual(HV.check(HV.write(SAMPLE_FACTS))['seconds'], round(80 / 600, 3))
 
-    def test_x7_the_presentation_span_is_computed_from_the_offsets_and_a_ctts_must_cover_the_samples(self):
-        nals = [[b'\x41\x00']] * 5                                   # 5 samples of 1 ms
-        self.assertEqual(HV.probe(mini_mp4([crafted_sps()], nals, ctts_rows=((1, 2), (4, 0))))['seconds'], 0.005)      # B-frame style delay
-        spread = self.refused(mini_mp4([crafted_sps()], nals, ctts_rows=((4, 0), (1, 30000))), 'too_long')          # the last frame at 30 s
-        self.assertIn('30.005 s', spread.reason)
-        self.assertIn('does not cover', self.refused(mini_mp4([crafted_sps()], nals, ctts_rows=((4, 0),)), 'unreadable').reason)
-        self.assertIn('does not cover', self.refused(mini_mp4([crafted_sps()], nals, ctts_rows=((9, 0),)), 'unreadable').reason)
+    def test_every_review_file_and_every_other_file_of_the_corpus_is_refused_and_nothing_else_is_there(self):
+        self.assertEqual(sorted(p.stem for p in FIX.glob('*.mp4')), sorted(GOOD + REFUSED))
+        for name in REFUSED:
+            with self.subTest(name):
+                data = (FIX / f'{name}.mp4').read_bytes()
+                reason = self.refused(data).reason
+                self.assertTrue(reason)
+                with self.assertRaises(RA.AssetCarryError):
+                    RA.decode('assets/148ai-video-1.mp4', TheOneGateOfTheEnvelope().envelope_of(data))
 
-    def test_x9_a_fragment_box_at_any_depth_of_the_movie_is_refused(self):
-        self.assertIn('fragmented', self.fixture('r4_x9_mvex_udta.mp4', 'fragmented').reason)
-        good = mini_mp4([crafted_sps()], [[b'\x41\x00']] * 3)
-        for kind in (b'mvex', b'moof', b'trex'):
-            with self.subTest(kind):
-                self.refused(add_to_moov(good, _box(b'udta', _box(kind, b'\x00' * 8))), 'fragmented')
-                self.refused(add_to_moov(good, _box(b'udta', _box(b'junk', _box(b'meta', b'\x00' * 4, _box(kind, b'\x00' * 8))))), 'fragmented')
-        self.assertIn('trak box inside udta', self.fixture('r4_x3_udta_trak.mp4', 'unreadable').reason)
+    def test_no_single_byte_of_the_header_changes_the_facts_past_a_limit(self):
+        data = HV.write(SAMPLE_FACTS)
+        head = data.index(b'mdat') + 4                       # the header: every byte before the mdat payload
+        stss = data.index(b'stss') + 12
+        allowed = [(data.index(SAMPLE_FACTS['sps']), data.index(SAMPLE_FACTS['sps']) + len(SAMPLE_FACTS['sps'])),
+                   (data.index(PPS), data.index(PPS) + len(PPS)), (stss, stss + 4 * len(SAMPLE_FACTS['sync']))]
+        accepted = set()
+        for at in range(head):
+            for value in {0, 1, 0x80, 0xff, data[at] ^ 1, data[at] ^ 0x80, (data[at] + 1) & 255, (data[at] - 1) & 255} - {data[at]}:
+                mutant = data[:at] + bytes([value]) + data[at + 1:]
+                try:
+                    meta = HV.check(mutant)
+                except HV.VideoRefused:
+                    continue
+                accepted.add(at)
+                self.assertTrue(any(a <= at < b for a, b in allowed), f'byte {at} -> {value:#x} is accepted outside the SPS, PPS and stss')
+                HV.within(meta)                               # the facts of what was accepted are within every limit
+                self.assertEqual(HV.write(HV.read(mutant)), mutant)
+        self.assertTrue(accepted, 'the test never saw an accepted change: it tests nothing')
+        self.assertLess(len(accepted), 20)
 
-    def test_x6_an_stsc_whose_first_chunk_does_not_increase_is_refused(self):
-        self.assertIn('first_chunk', self.fixture('r4_x6_stsc_dup.mp4', 'unreadable').reason)
-        good = mini_mp4([crafted_sps()], [[b'\x41\x00']] * 4, stsc_rows=((1, 2, 1), (2, 2, 1)))
-        self.assertIn('the chunks hold 2 samples', self.refused(good, 'unreadable').reason)   # increasing rows, one chunk: the rest of the samples is not there
-        dup = mini_mp4([crafted_sps()], [[b'\x41\x00']] * 4, stsc_rows=((1, 1, 1), (1, 3, 1)))
-        self.assertIn('first_chunk', self.refused(dup, 'unreadable').reason)
+    def test_two_thousand_seeded_insertions_deletions_truncations_and_appends_are_refused(self):
+        data, rng, kinds = HV.write(SAMPLE_FACTS), random.Random(660), set()
+        for _ in range(2000):
+            kind, at = rng.choice(('insert', 'delete', 'truncate', 'append')), rng.randrange(len(data))
+            kinds.add(kind)
+            mutant = {'insert': data[:at] + bytes([rng.randrange(256)]) + data[at:], 'delete': data[:at] + data[at + 1:],
+                      'truncate': data[:at], 'append': data + bytes(rng.randrange(256) for _ in range(rng.randrange(1, 9)))}[kind]
+            with self.subTest(kind=kind, at=at), self.assertRaises(HV.VideoRefused):
+                HV.check(mutant)
+        self.assertEqual(kinds, {'insert', 'delete', 'truncate', 'append'})
 
-    def test_x2_a_file_with_an_audio_track_is_refused(self):
-        self.assertIn('not video (mp4a)', self.fixture('r4_x2_audio60.mp4', 'non_video_track').reason)
+    def test_every_prefix_of_a_file_raises_a_video_refused_and_nothing_else(self):
+        for data, step, dense in ((HV.write(SAMPLE_FACTS), 1, 10 ** 9), (OK, 211, 2000)):
+            at = 0
+            while at < len(data):
+                with self.subTest(at=at), self.assertRaises(HV.VideoRefused):
+                    HV.check(data[:at])
+                at += 1 if at < dense else step
 
-    def test_x1_a_pixel_aspect_ratio_other_than_1_to_1_is_refused_wherever_it_is_stated(self):
-        self.assertIn('4:1', self.fixture('r4_x1_sar4.mp4', 'non_square_pixels').reason)         # the sample entry's pasp
-        self.assertIn('aspect_ratio_idc 255', self.refused(mini_mp4([crafted_sps(aspect=(255, 4, 1))], [[b'\x41\x00']]), 'non_square_pixels').reason)
-        self.refused(mini_mp4([crafted_sps(aspect=(255, 0, 0))], [[b'\x41\x00']]), 'non_square_pixels')
-        self.refused(mini_mp4([crafted_sps(aspect=(5,))], [[b'\x41\x00']]), 'non_square_pixels')    # a predefined 4:3 pixel
-        self.refused(mini_mp4([crafted_sps()], [[b'\x41\x00']], pasp=(4, 3)), 'non_square_pixels')
-        self.refused(mini_mp4([crafted_sps()], [[b'\x41\x00']], pasp=(0, 0)), 'non_square_pixels')
-        self.refused(mini_mp4([crafted_sps()], [[b'\x41\x00', crafted_sps(aspect=(255, 2, 1))]]), 'non_square_pixels')   # in the samples
-        for good in (mini_mp4([crafted_sps(aspect=(1,))], [[b'\x41\x00']]), mini_mp4([crafted_sps(aspect=(255, 3, 3))], [[b'\x41\x00']]),
-                     mini_mp4([crafted_sps(aspect=(0,))], [[b'\x41\x00']], pasp=(1, 1))):
-            self.assertEqual(HV.check(good)['width'], 1280)
+    def test_a_translated_struct_error_is_unreadable_never_a_stray_exception(self):
+        # no file reaches this (the tests above found none); it is the last line of "every failure is a refusal"
+        for exc in (struct.error('short'), IndexError('out')):
+            with self.subTest(exc=type(exc).__name__), mock.patch.object(HV, 'read', side_effect=exc):
+                self.assertEqual(self.refused(OK, 'unreadable').code, 'unreadable')
 
-    def test_the_sps_of_a_file_are_parsed_once_each_and_at_most_16_of_them(self):
-        n = 20000
-        heavy = crafted_sps(heavy=True)
-        started = time.process_time()
-        meta = HV.check(mini_mp4([crafted_sps()], [[heavy] * n]))               # 20,000 copies: parsed once (about 3 s of CPU when each was read)
-        self.assertEqual(meta['width'], 1280)
-        self.assertLess(time.process_time() - started, 1.0)
-        sixteen = [crafted_sps(i) for i in range(16)]
-        self.assertEqual(HV.check(mini_mp4([sixteen[0]], [sixteen]))['width'], 1280)       # 16 different ones are a file
-        refused = self.refused(mini_mp4([sixteen[0]], [sixteen + [crafted_sps(16)]]), 'too_many_sps')
-        self.assertIn('more than 16', refused.reason)
+    def test_a_box_the_layout_does_not_have_is_refused_wherever_it_is_put(self):
+        data = HV.write(SAMPLE_FACTS)
+        self.assertEqual(HV.check(edit(data, STBL, append=b'')), HV.check(data))          # the editor itself changes nothing
+        free = struct.pack('>I4s', 8, b'free')
+        elst = struct.pack('>I4sII', 16, b'elst', 0, 0)
+        for what, (path, box) in {
+            'a ctts (composition offsets)': (STBL, struct.pack('>I4sII', 16, b'ctts', 0, 0)),
+            'an edts with an elst': ([b'moov', b'trak'], struct.pack('>I4s', 24, b'edts') + elst),
+            'an elst inside a udta': ([b'moov', b'trak'], struct.pack('>I4s', 32, b'udta') + struct.pack('>I4s', 24, b'edts') + elst),
+            'a udta in the movie': ([b'moov'], struct.pack('>I4s', 24, b'udta') + free + free),
+            'a udta in the track': ([b'moov', b'trak'], struct.pack('>I4s', 24, b'udta') + free + free),
+            'a udta that ends in a box that overruns it': ([b'moov'], struct.pack('>I4s', 16, b'udta') + struct.pack('>I4s', 256, b'free')),
+            'a free box in the movie': ([b'moov'], free),
+            'a pasp in the sample entry': (STBL + [b'stsd', b'avc1'], struct.pack('>I4sII', 16, b'pasp', 4, 1)),
+            'a pasp in a udta in the sample entry': (STBL + [b'stsd', b'avc1'], struct.pack('>I4s', 24, b'udta') + struct.pack('>I4sII', 16, b'pasp', 4, 1)),
+            'a trailing moof': ([], struct.pack('>I4s', 8, b'moof')),
+            'a top-level free box': ([], free),
+            'a stz2': (STBL, struct.pack('>I4s', 12, b'stz2') + bytes(4)),
+            'a second stts': (STBL, struct.pack('>I4s', 16, b'stts') + bytes(8)),
+            'a co64': (STBL, struct.pack('>I4s', 16, b'co64') + bytes(8)),
+            'an mvex': ([b'moov'], struct.pack('>I4s', 8, b'mvex')),
+        }.items():
+            with self.subTest(what):
+                self.refused(edit(data, path, append=box))
 
-    def test_a_file_of_many_different_heavy_sps_is_refused_quickly(self):
-        sets = [crafted_sps(i, heavy=True) for i in range(30)]
-        started = time.process_time()
-        self.refused(mini_mp4([sets[0]], [sets * 200]), 'too_many_sps')
-        self.assertLess(time.process_time() - started, 1.0)
+    def test_a_second_full_track_is_refused(self):
+        data = HV.write(SAMPLE_FACTS)
+        a = data.index(b'trak') - 4
+        trak = data[a:a + struct.unpack('>I', data[a:a + 4])[0]]
+        self.refused(edit(data, [b'moov'], append=trak))
 
-    def test_the_nal_units_walked_are_bounded(self):
-        started = time.process_time()
-        at_limit = mini_mp4([crafted_sps()], [[b'\x01\x09'] * HV.MAX_NALS])
-        self.assertEqual(HV.check(at_limit)['width'], 1280)
-        over = self.refused(mini_mp4([crafted_sps()], [[b'\x01\x09'] * (HV.MAX_NALS + 1)]), 'too_many_nals')
-        self.assertIn(str(HV.MAX_NALS), over.reason)
-        self.assertLess(time.process_time() - started, 2.0)
+    def test_the_durations_must_cover_every_sample_once_and_be_positive(self):
+        self.refused(HV.write(facts(3, runs=[(1, 20)])))                         # the stts covers 1 of 3 samples (review 5: c7)
+        self.refused(HV.write(facts(3, runs=[(2, 20)])))
+        self.refused(HV.write(facts(3, runs=[(4, 20)])))
+        self.refused(HV.write(facts(3, runs=[(3, 0)])))                          # a zero duration
+        self.refused(HV.write(facts(3, runs=[(0, 20), (3, 20)])))                # an empty run
+        self.refused(HV.write(facts(3, timescale=90_000, runs=[(3, 900_001)])))     # one sample longer than the whole limit
+        self.refused(HV.write(facts(3, timescale=0)))
+        self.refused(HV.write(facts(3, timescale=90_001)))
+        self.refused(HV.write(facts(0, sizes=[], payload=b'', runs=[])))         # no sample at all
 
-    def test_every_new_refusal_is_a_sentence_for_the_customer(self):
-        for name, code in (('r4_x5_stz2.mp4', 'compact_sizes'), ('r4_x2_audio60.mp4', 'non_video_track'), ('r4_x1_sar4.mp4', 'non_square_pixels')):
-            refused = self.fixture(name, code)
-            self.assertTrue(refused.reason_he and any('֐' <= c <= '׿' for c in refused.reason_he), name)
+    def test_a_sample_holds_slice_nal_units_and_nothing_else(self):
+        for byte in (0x41, 0x65, 0x21, 0x01, 0x05):                              # types 1 and 5, any nal_ref_idc
+            with self.subTest(byte=byte):
+                one = sample_of(bytes([byte, 0]))
+                self.assertEqual(HV.check(HV.write(facts(2, sizes=[len(one)] * 2, payload=one * 2)))['codec'], 'avc1')
+        for byte in (0x00, 0x02, 0x03, 0x04, 0x06, 0x07, 0x08, 0x09, 0x0b, 0x0c, 0x67, 0x68, 0x81, 0xc1):    # SEI, SPS, PPS, AUD, forbidden bit
+            with self.subTest(byte=byte):
+                hidden = sample_of(SLICE, bytes([byte, 0, 0]))
+                self.refused(HV.write(facts(1, sizes=[len(hidden)], payload=hidden)))
+        spare = facts(2, payload=sample_of(SLICE) * 2 + b'\x00\x00\x00\x02\x41\x00')       # bytes after the last sample (review 5: dos files)
+        self.assertIn('belong to no sample', self.refused(HV.write(spare)).reason)
+        one = sample_of(SLICE)
+        self.refused(HV.write(facts(2, sizes=[len(one) + 1, len(one) - 1])))     # samples that cut a NAL unit
+        self.refused(HV.write(facts(1, sizes=[len(one)], payload=struct.pack('>I', 9) + b'\x41\x00')))    # a NAL unit longer than its sample
+        self.refused(HV.write(facts(1, sizes=[3], payload=b'\x00\x00\x00')))      # a sample under 5 bytes
+        self.refused(HV.write(facts(2, sizes=[len(one), 0], payload=one)))        # an empty sample: no NAL unit, no frame
+        # a NAL unit that runs on into the next sample and ends exactly where it ends: the payload tiles, the samples do not
+        over = struct.pack('>I', 8) + b'\x41' + bytes(7)
+        self.assertIn('do not fill it', self.refused(HV.write(facts(2, sizes=[6, 6], payload=over))).reason)
+        self.refused(HV.write(facts(1, sizes=[len(one) + 99])))                   # a sample past the mdat box
+
+    def test_the_sync_samples_start_at_1_and_rise_within_the_samples(self):
+        self.assertEqual(HV.check(HV.write(facts(4, sync=[1, 2, 4])))['codec'], 'avc1')
+        for sync in ([], [2], [1, 1], [3, 1], [1, 5], [0, 1], [1, 3, 2]):
+            with self.subTest(sync=sync):
+                self.refused(HV.write(facts(4, sync=sync)))
+
+    def test_the_tables_are_bounded(self):
+        n, one = HV.MAX_SAMPLES, sample_of(SLICE)
+        self.assertEqual(HV.check(HV.write(facts(n, runs=[(n, 5)], sizes=[len(one)] * n, payload=one * n)))['seconds'], 10.0)
+        over = HV.write(facts(n + 1, runs=[(n + 1, 5)], sizes=[len(one)] * (n + 1), payload=one * (n + 1)))
+        self.assertIn('more than 1200 rows', self.refused(over).reason)
+
+    def test_the_sps_must_be_baseline_or_main_progressive_square_and_cropped_under_16_pixels(self):
+        good = HV.write(facts())
+        for name, sps, size in (('baseline', crafted_sps(profile=66), (32, 32)), ('main', crafted_sps(profile=77), (32, 32)),
+                                ('a 1:1 pixel (code 1)', crafted_sps(aspect=(1,)), (32, 32)),
+                                ('a 1:1 pixel (code 0, unspecified)', crafted_sps(aspect=(0,)), (32, 32)),
+                                ('a 3:3 pixel (code 255)', crafted_sps(aspect=(255, 3, 3)), (32, 32)),
+                                ('a 14 px crop on the right', crafted_sps(mbs=(3, 2), crop=(7, 0, 0, 0)), (34, 32)),
+                                ('a 14 px crop below', crafted_sps(mbs=(3, 3), crop=(0, 0, 0, 7)), (48, 34)),
+                                ('a crop on every side', crafted_sps(mbs=(3, 3), crop=(2, 2, 3, 3)), (40, 36))):
+            with self.subTest(name):
+                got = HV.check(HV.write(facts(sps=sps)))
+                self.assertEqual((got['width'], got['height']), size)
+        for name, sps, word in (('High profile (a chroma block)', crafted_sps(profile=100), 'profile 100'),
+                                ('High 4:4:4', crafted_sps(profile=244), 'profile 244'), ('extended', crafted_sps(profile=88), 'profile 88'),
+                                ('interlaced', crafted_sps(interlaced=True), 'interlaced'),
+                                ('a 16 px crop', crafted_sps(mbs=(3, 2), crop=(8, 0, 0, 0)), 'crops'),
+                                ('a 16 px crop split in two', crafted_sps(mbs=(3, 3), crop=(0, 0, 4, 4)), 'crops'),
+                                ('a crop that leaves nothing', crafted_sps(mbs=(1, 1), crop=(8, 0, 0, 0)), 'crops')):
+            with self.subTest(name):
+                self.assertIn(word, self.refused(with_sps(good, sps)).reason)
+        for name, sps in (('a 4:1 pixel', crafted_sps(aspect=(255, 4, 1))), ('a 4:3 pixel (code 5)', crafted_sps(aspect=(5,))),
+                          ('a pixel of 0:0', crafted_sps(aspect=(255, 0, 0))), ('a 3:0 pixel', crafted_sps(aspect=(255, 3, 0)))):
+            with self.subTest(name):
+                self.refused(with_sps(good, sps), 'non_square_pixels')
+        for name, sps in (('an SPS that ends early', crafted_sps()[:6]), ('no SPS but a PPS', b'\x68' + crafted_sps()[1:]),
+                          ('an SPS of 4 bytes', crafted_sps()[:4]), ('an SPS over 128 bytes', crafted_sps() + bytes(130))):
+            with self.subTest(name):
+                self.refused(with_sps(good, sps), 'unreadable')
+        pps = lambda body: edit(good, STBL + [b'stsd', b'avc1', b'avcC'], body=bytes([1, 0x4d, 0, 0x1f, 0xff, 0xe1]) + struct.pack(  # noqa: E731
+            '>H', len(SAMPLE_FACTS['sps'])) + SAMPLE_FACTS['sps'] + b'\x01' + struct.pack('>H', len(body)) + body)
+        self.assertEqual(HV.check(pps(PPS))['width'], 32)
+        for name, body in (('a PPS that is an SPS', b'\x67\xce\x3c\x80'), ('an empty PPS', b''), ('a PPS over 128 bytes', b'\x68' + bytes(128))):
+            with self.subTest(name):
+                self.refused(pps(body))
 
 
 class TheBrowserHalfRunsInCI(unittest.TestCase):
