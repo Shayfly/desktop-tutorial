@@ -32,6 +32,21 @@ class TheVerdict(unittest.TestCase):
         self.assertEqual(verdict(Cur([('ok', None)]), 'b')[0], 'hold')
 
 
+    def test_an_attempt_left_unknown_past_the_bound_is_charged_its_worst_case_not_held_for_ever(self):
+        """2026-11-16: bld_426addd3 and bld_0e142230 stayed RESERVED 18 days because a killed worker left one attempt 'unknown'."""
+        rows = [('ok', Decimal('0.10'), 'x', Decimal('0.2'), False), ('unknown', None, 'y', Decimal('0.27'), True)]
+        action, total, why = verdict(Cur(rows), 'b')
+        self.assertEqual((action, total), ('release_metered', Decimal('0.37')))
+        self.assertIn('authorized worst case', why)
+
+    def test_a_recent_unknown_attempt_still_holds_and_the_query_asks_the_database_for_staleness(self):
+        cur = Cur([('unknown', None, 'y', Decimal('0.27'), False)])
+        self.assertEqual(verdict(cur, 'b')[0], 'hold')
+        self.assertIn('created_at < now() - make_interval(hours', cur.sql)
+
+    def test_a_stale_unknown_with_no_authorized_cost_and_nothing_metered_is_released(self):
+        self.assertEqual(verdict(Cur([('unknown', None, 'y', None, True)]), 'b')[0], 'release')
+
 
 class TheJanitorStep(unittest.TestCase):
     def test_a_test_double_never_enters_the_reconciler(self):

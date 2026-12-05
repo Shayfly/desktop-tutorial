@@ -160,6 +160,250 @@
    "expect_failed": [
     "test_each_stage_goes_to_its_model_and_only_to_it"
    ]
+  },
+  {
+   "id": "M10",
+   "what": "Opus's catalog maximum goes back to 16384: staged codegen is clamped below its 32000 floor.",
+   "mutations": [
+    {
+     "file": "infra/worker-host/model-catalog.json",
+     "old": "\"output_per_million\": \"20\",\n    \"max_output_tokens\": 128000,",
+     "new": "\"output_per_million\": \"20\",\n    \"max_output_tokens\": 16384,"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRealCatalogAndTheNightlyBuild::test_the_real_catalog_lets_every_staged_model_reach_its_stage_floor",
+    "tests/test_stage_routing.py::TheRealCatalogAndTheNightlyBuild::test_staged_codegen_with_the_real_maximums_gets_at_least_32000_when_the_caller_asks_for_64000"
+   ],
+   "expect_failed": [
+    "test_the_real_catalog_lets_every_staged_model_reach_its_stage_floor",
+    "test_staged_codegen_with_the_real_maximums_gets_at_least_32000_when_the_caller_asks_for_64000"
+   ]
+  },
+  {
+   "id": "M11",
+   "what": "plan_for ignores the quote's nightly self-test marker: the owner-account self-test takes the owner-only plan on the worker.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "    if quote_nightly_selftest(components):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRealCatalogAndTheNightlyBuild::test_the_nightly_self_test_build_takes_no_stage_plan_even_on_the_owner_account",
+    "tests/test_stage_routing.py::TheRealCatalogAndTheNightlyBuild::test_a_missing_quote_or_a_bad_marker_raises_and_is_never_read_as_an_ordinary_build"
+   ],
+   "expect_failed": [
+    "test_the_nightly_self_test_build_takes_no_stage_plan_even_on_the_owner_account",
+    "test_a_missing_quote_or_a_bad_marker_raises_and_is_never_read_as_an_ordinary_build"
+   ]
+  },
+  {
+   "id": "M12",
+   "what": "The worker binds the stage plan without the build's quote (an empty one): the nightly self-test build takes the owner's plan.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "_bind_stage_routing(gateway, request.get('user_id'), components)",
+     "new": "_bind_stage_routing(gateway, request.get('user_id'), {})"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRealCatalogAndTheNightlyBuild::test_the_nightly_self_test_build_takes_no_stage_plan_even_on_the_owner_account"
+   ],
+   "expect_failed": [
+    "test_the_nightly_self_test_build_takes_no_stage_plan_even_on_the_owner_account"
+   ]
+  },
+  {
+   "id": "M13",
+   "what": "A non-boolean nightly_selftest marker is read by truthiness instead of raising.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "    if not isinstance(value, bool):\n        raise ValueError",
+     "new": "    if False:\n        raise ValueError"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRealCatalogAndTheNightlyBuild::test_a_missing_quote_or_a_bad_marker_raises_and_is_never_read_as_an_ordinary_build"
+   ],
+   "expect_failed": [
+    "test_a_missing_quote_or_a_bad_marker_raises_and_is_never_read_as_an_ordinary_build"
+   ]
+  },
+  {
+   "id": "S3-1",
+   "what": "the gateway does not ask for a stream: a 32000-token Opus answer is one silent request bounded by the 300 s socket timeout",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "                body['stream'] = True\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer",
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_a_streamed_answer_cut_at_max_tokens_is_continued"
+   ],
+   "expect_failed": [
+    "test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer",
+    "test_a_streamed_answer_cut_at_max_tokens_is_continued"
+   ]
+  },
+  {
+   "id": "S3-2",
+   "what": "the catalog's Opus entry loses \"stream\": true",
+   "mutations": [
+    {
+     "file": "infra/worker-host/model-catalog.json",
+     "old": "\"output_per_million\": \"20\",\n    \"max_output_tokens\": 128000,\n    \"timeout_seconds\": 300,\n    \"stream\": true,\n",
+     "new": "\"output_per_million\": \"20\",\n    \"max_output_tokens\": 128000,\n    \"timeout_seconds\": 300,\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_every_staged_model_whose_floor_outlasts_its_timeout_without_streaming_streams"
+   ],
+   "expect_failed": [
+    "test_every_staged_model_whose_floor_outlasts_its_timeout_without_streaming_streams"
+   ]
+  },
+  {
+   "id": "S3-3",
+   "what": "a stream that ends before message_stop is returned as a whole answer",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "    if not stopped:\n        raise ModelGatewayError",
+     "new": "    if False:\n        raise ModelGatewayError"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ],
+   "expect_failed": [
+    "test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ]
+  },
+  {
+   "id": "S3-4",
+   "what": "the stream has no wall-clock bound",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "        if clock() - started > wall:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ],
+   "expect_failed": [
+    "test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ]
+  },
+  {
+   "id": "S3-5",
+   "what": "an error event in the stream is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "        elif kind == 'error':\n",
+     "new": "        elif kind == 'error-ignored':\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ],
+   "expect_failed": [
+    "test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly"
+   ]
+  },
+  {
+   "id": "S3-6",
+   "what": "the output tokens of message_delta are not counted (usage keeps message_start's 1)",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            doc['usage'].update(event.get('usage') or {})\n        elif kind == 'message_stop':",
+     "new": "            pass\n        elif kind == 'message_stop':"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer"
+   ],
+   "expect_failed": [
+    "test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer"
+   ]
+  },
+  {
+   "id": "S3-7",
+   "what": "the catalog accepts a stream flag on a non-Anthropic entry or a non-boolean value",
+   "mutations": [
+    {
+     "file": "omni_prod/model_catalog.py",
+     "old": "        if not isinstance(stream, bool) or (stream and api_style != 'anthropic'):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_a_model_without_stream_sends_no_stream_field_and_a_bad_value_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_model_without_stream_sends_no_stream_field_and_a_bad_value_is_refused"
+   ]
+  },
+  {
+   "id": "B-1",
+   "what": "a refusal that comes after part of a streamed answer is returned as a successful answer",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            if payload.get('stop_reason') == 'refusal':\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_a_refusal_in_mid_stream_fails_as_a_refusal_and_its_tokens_are_metered"
+   ],
+   "expect_failed": [
+    "test_a_refusal_in_mid_stream_fails_as_a_refusal_and_its_tokens_are_metered"
+   ]
+  },
+  {
+   "id": "S-1a",
+   "what": "an error event after HTTP 200 is not marked as served",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "raise ModelHTTPError(message, status=status, served=True) if status",
+     "new": "raise ModelHTTPError(message, status=status) if status"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free"
+   ],
+   "expect_failed": [
+    "test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free"
+   ]
+  },
+  {
+   "id": "S-1b",
+   "what": "the router releases the reservation of a served error as an unbilled HTTP refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if usage is None and isinstance(exc, ModelHTTPError) and not exc.served:   # served: kept (S-1)\n                self._release_rejected(route, record)\n",
+     "new": "            if usage is None and isinstance(exc, ModelHTTPError):\n                self._release_rejected(route, record)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheLongAnswerStreams::test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free"
+   ],
+   "expect_failed": [
+    "test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free"
+   ]
   }
  ]
 }

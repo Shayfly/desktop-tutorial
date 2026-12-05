@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/reservation_reconciler.py",
+ "deleted_sha256": "347ad5ae874732dac9c916ae332ff1726c65070bd18501a31195efe805f22cb0",
+ "reason": "Modified lines of the review fixes of #645 (round 3, B1): verdict now delegates to classify, whose return values carry a fourth item (worst-case flag); nothing is dropped",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it stops a late release of an earlier month's reservation from erasing the current month's usage, stops a worst-case charge being recorded as the provider's actual, records a stream that failed after HTTP 200 as possibly spent, bounds a stream by the build's stop time, and reads refused or elsewhere-hosted pages correctly"
+}

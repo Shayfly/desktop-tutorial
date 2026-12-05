@@ -74,6 +74,23 @@
    "expect_failed": [
     "test_a_stop_during_the_second_continuation_reaches_the_worker_and_each_request_is_priced_once"
    ]
+  },
+  {
+   "id": "F1-import",
+   "what": "The module does not put tests/ on the path: unittest loading tests.test_continuation_stop by name fails on the bare sibling import (CI shard 2 on #645).",
+   "mutations": [
+    {
+     "file": "tests/test_continuation_stop.py",
+     "old": "sys.path.insert(0, os.path.dirname(__file__))\nimport test_output_continuation as T  # noqa: E402",
+     "new": "import test_output_continuation as T  # noqa: E402"
+    }
+   ],
+   "targets": [
+    "tests/test_continuation_stop.py::test_the_module_loads_by_its_package_name_in_a_fresh_interpreter"
+   ],
+   "expect_failed": [
+    "test_the_module_loads_by_its_package_name_in_a_fresh_interpreter"
+   ]
   }
  ]
 }

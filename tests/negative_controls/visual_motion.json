@@ -1,0 +1,709 @@
+{
+ "pr": "visual-motion",
+ "sha256": [
+  "omni_prod/build_control.py",
+  "omni_prod/section_library/library.css",
+  "omni_prod/section_library/vendor/motion.js",
+  "omni_prod/visual_qa.py",
+  "omni_prod/worker.py",
+  "omni_prod/worker_tasks.py",
+  "tests/test_visual_motion.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "motion.js ignores reduced motion: a visitor who asked for none still gets the sections hidden and faded in",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/motion.js",
+     "old": "if (!g || !S || window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches) return;",
+     "new": "if (!g || !S) return;"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "\"sha256\": \"c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433\",\n   \"bytes\": 1211,",
+     "new": "\"sha256\": \"e2507b7f13c726818b3b14444c3aaa0c0720c1f2e75358232cffbafbc0cb34e6\",\n   \"bytes\": 1146,"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_pass_is_PASS_on_both_sites",
+    "test_with_reduced_motion_nothing_animates_and_nothing_is_hidden"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the ScrollTrigger never fires: the sections hidden on the first scroll are never shown again",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/motion.js",
+     "old": "scrollTrigger: { trigger: el, start: \"top 92%\", once: true }",
+     "new": "scrollTrigger: { trigger: el, start: \"top -1000%\", once: true }"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "\"sha256\": \"c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433\",\n   \"bytes\": 1211,",
+     "new": "\"sha256\": \"dce30b8b103dcfd82bb48e2c2e3a15507c017b49bf5d62e11ae25b8f7553da2b\",\n   \"bytes\": 1214,"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_after_scrolling_to_the_end_no_content_stays_hidden",
+    "test_after_the_first_scroll_a_section_is_hidden_and_then_shown",
+    "test_the_whole_pass_is_PASS_on_both_sites"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the content route turns the motion off (render.py sets motion 'none'): no section of a built site is revealed",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    c['motion'] = 'scroll'          # 2026-11-30",
+     "new": "    c['motion'] = 'none'          # 2026-11-30"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_after_scrolling_to_the_end_no_content_stays_hidden",
+    "test_after_the_first_scroll_a_section_is_hidden_and_then_shown",
+    "test_the_evidence_counts_images_the_menu_and_the_effects"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the library's reduced-motion block is gone: the hero's entrance animates for a visitor who asked for no motion",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "@media (prefers-reduced-motion: reduce) {\n  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }\n}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_pass_is_PASS_on_both_sites",
+    "test_with_reduced_motion_nothing_animates_and_nothing_is_hidden"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a walk that stopped before the end of the page is judged on what it saw: an unmeasured page reads PASS",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    if any(k in not_run for k in moving):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_walk_that_did_not_reach_the_end_is_NOT_RUN_never_PASS"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "every product pays the motion browser run, also one that has no motion",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    return any(isinstance(text, str) and path.endswith('.html') and any(m in text for m in MOTION_MARKERS)",
+     "new": "    return True or any(isinstance(text, str) and path.endswith('.html') and any(m in text for m in MOTION_MARKERS)"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_site_without_motion_costs_no_browser_run_and_says_so",
+    "test_a_site_without_motion_says_which_files_were_read"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an unfinished reduced-motion walk is judged on what it saw: a page never measured with reduced motion reads PASS (review S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    if 'reduced' in not_run:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_an_unfinished_reduced_motion_walk_is_NOT_RUN_never_PASS"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the motion pass is back inside every verification round the visual check passed (second review B-1, S-1, S-2: rounds that go to repair pay for it, and a modification ran it 20 s before its hard stop)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        self.last_visual['motion'] = motion_pending()\n        self.visual_rounds.append({'status': self.last_visual['status'],",
+     "new": "        self.last_visual['motion'] = self._motion(repository, lambda: 10.0 ** 6)\n        self.visual_rounds.append({'status': self.last_visual['status'],"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_committed_a_version_the_rights_gate_did_not_release_says_no_releasable_version",
+    "test_a_build_that_passes_in_round_two_runs_the_motion_pass_once_on_that_version",
+    "test_a_build_whose_release_gate_failed_gets_no_motion_pass",
+    "test_a_chain_without_the_build_control_starts_no_motion_pass",
+    "test_a_clean_pass_is_recorded_beside_the_viewports",
+    "test_a_model_policy_violation_still_fails_the_build_with_its_own_code",
+    "test_a_modification_that_changed_nothing_gets_no_motion_pass",
+    "test_a_modification_that_is_kept_for_review_still_gets_its_one_motion_pass",
+    "test_a_modification_whose_quality_security_or_rights_gate_failed_gets_no_motion_pass",
+    "test_a_pass_asked_after_the_hard_stop_is_recorded_NOT_RUN_not_raised",
+    "test_a_reveal_on_a_page_the_walk_did_not_open_is_NOT_RUN_not_NOT_APPLICABLE",
+    "test_a_saved_build_gets_its_motion_pass_after_the_commit_and_before_the_evidence",
+    "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_a_version_the_visual_check_failed_runs_no_motion_pass_and_says_why",
+    "test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code",
+    "test_low_or_unknown_time_left_is_NOT_RUN_with_its_reason_and_no_browser_run",
+    "test_rounds_that_fail_only_in_a_later_stage_run_no_motion_at_all",
+    "test_the_build_evidence_holds_one_motion_pass_of_the_kept_version",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_motion_pass_never_runs_on_a_version_that_did_not_pass_here",
+    "test_the_pass_checks_for_a_stop_order_before_it_starts_a_browser_run",
+    "test_the_queues_job_timeout_still_fails_the_build_as_a_timeout",
+    "test_twenty_seconds_before_the_hard_stop_no_browser_run_starts",
+    "test_with_time_left_the_kept_version_gets_one_motion_pass"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the motion pass starts however little time the build has left",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        if left < needed:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_client_with_a_longer_timeout_needs_more_time_left",
+    "test_just_below_the_threshold_no_request_is_sent",
+    "test_low_or_unknown_time_left_is_NOT_RUN_with_its_reason_and_no_browser_run",
+    "test_twenty_seconds_before_the_hard_stop_no_browser_run_starts"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "no time limit is read as unlimited time (second review B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        if not callable(time_left):          # B-1: an unknown time limit is not an unlimited one\n            return motion_not_run(\"the build's time limit is not known here: the motion pass is not started without it\")\n",
+     "new": "        if not callable(time_left):\n            time_left = lambda: float('inf')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_low_or_unknown_time_left_is_NOT_RUN_with_its_reason_and_no_browser_run"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the worker no longer checks OMNI_VISUAL_MOTION at start: a wrong value surfaces only inside a build (second review N-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker.py",
+     "old": "    motion_mode()                                 # visual_qa.motion: a wrong OMNI_VISUAL_MOTION stops the worker, loudly\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_refuses_a_wrong_flag_at_start_and_the_evidence_export_lists_it"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a page that does not scroll is judged as if it should reveal on scroll (second review N-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        elif not any(w.get('scrollable', True) for w in moving.values()):\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_does_not_scroll_has_nothing_to_reveal"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the build worker never calls the seam after engine.build: a build records no motion (second review N-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            motion_after_saved_version(getattr(engine, 'executor', None), getattr(result, 'repository', None),\n                                       bool(getattr(getattr(result, 'report', None), 'passed', False)))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_model_policy_violation_still_fails_the_build_with_its_own_code",
+    "test_a_saved_build_gets_its_motion_pass_after_the_commit_and_before_the_evidence",
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code",
+    "test_the_build_evidence_holds_one_motion_pass_of_the_kept_version",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_queues_job_timeout_still_fails_the_build_as_a_timeout"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the modification worker bypasses the seam: the motion pass runs on the chain itself, without the build control and its time",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            motion = motion_after_saved_version(executor, getattr(outcome, 'candidate_repository', None) or {},\n",
+     "new": "            motion = __import__('omni_prod.visual_qa', fromlist=['x']).final_motion(executor, getattr(outcome, 'candidate_repository', None) or {}, lambda: 10.0 ** 6) if (\n"
+    },
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                                               bool(getattr(getattr(outcome, 'report', None), 'passed', False)))\n        else:",
+     "new": "                                               bool(getattr(getattr(outcome, 'report', None), 'passed', False))) else None\n        else:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_twenty_seconds_before_the_hard_stop_no_browser_run_starts"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the seam runs the motion pass on a version that did not pass the verification",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "            if _fingerprint(repository) not in self._passed:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_motion_pass_never_runs_on_a_version_that_did_not_pass_here"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the seam runs the motion pass on every call: more than once per build",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        if self._motion is None:\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_passes_in_round_two_runs_the_motion_pass_once_on_that_version"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a reveal on a page the walk did not open reads NOT_APPLICABLE (second review N-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        if not any(reveal.values()) and marked:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_reveal_on_a_page_the_walk_did_not_open_is_NOT_RUN_not_NOT_APPLICABLE"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "under reduced motion gsap's timeline is not read: GSAP motion is invisible to getAnimations() (second review N-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        if int(reduced.get('gsap_tweens_max', -1)) >= 0:        # gsap on the page: its timeline must stay empty\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_reduced_motion_names_what_it_cannot_see_and_reads_gsaps_timeline"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the modification worker reads outcome.report unguarded when it calls the motion seam: an outcome without a report (a screenshot fix whose result is then refused) fails the job before its row is written -- warn mode changed a modification's outcome",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                                               bool(getattr(getattr(outcome, 'report', None), 'passed', False)))\n        else:",
+     "new": "                                               bool(getattr(outcome.report, 'passed', False)))\n        else:"
+    }
+   ],
+   "targets": [
+    "tests/test_change_measurement.py"
+   ],
+   "expect_failed": [
+    "test_a_screenshot_fix_whose_result_cannot_be_saved_still_carries_the_measurement"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the modification worker runs the motion pass whatever the outcome: after a failed quality, security or rights gate and on no_change (S-1, third review)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if outcome.status == 'ready_for_review':\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_modification_whose_quality_security_or_rights_gate_failed_gets_no_motion_pass",
+    "test_a_modification_that_changed_nothing_gets_no_motion_pass"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the build worker runs the motion pass on every build, also one whose release gates failed and that was never saved (S-1, third review)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if ready and version is not None:\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_committed_a_version_the_rights_gate_did_not_release_says_no_releasable_version",
+    "test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run",
+    "test_a_build_whose_release_gate_failed_gets_no_motion_pass"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the build worker runs the motion pass before the version is committed (right after the engine, before the gates), as the pass did before the third review (S-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if ready and version is not None:\n",
+     "new": "        if False:\n"
+    },
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        pool = getattr(workspace, 'pool', None)\n        if not commit_version:\n",
+     "new": "        if ready:\n            from .visual_qa import motion_after_verification\n            motion_after_verification(getattr(engine, 'executor', None), getattr(result, 'repository', None), True)\n        pool = getattr(workspace, 'pool', None)\n        if not commit_version:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_model_policy_violation_still_fails_the_build_with_its_own_code",
+    "test_a_saved_build_gets_its_motion_pass_after_the_commit_and_before_the_evidence",
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code",
+    "test_the_build_evidence_holds_one_motion_pass_of_the_kept_version",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_queues_job_timeout_still_fails_the_build_as_a_timeout"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "no stop-order checkpoint before the motion browser run: a cancel issued after the last round's checkpoint is not honoured for up to the whole run (S-2, third review)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "                self._control.checkpoint()\n                self._motion = final_motion(",
+     "new": "                self._motion = final_motion("
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_pass_asked_after_the_hard_stop_is_recorded_NOT_RUN_not_raised",
+    "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_pass_checks_for_a_stop_order_before_it_starts_a_browser_run"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the time the motion pass needs is the sandbox's own 150 s browser limit, not the transport timeout the client really waits: a hung sandbox eats into the stages after the pass (S-3, third review)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    return motion_transport_seconds(run) + MOTION_MARGIN_S\n",
+     "new": "    return 150.0 + MOTION_MARGIN_S\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_client_with_a_longer_timeout_needs_more_time_left",
+    "test_just_below_the_threshold_no_request_is_sent",
+    "test_the_threshold_is_the_transport_timeout_of_the_client_in_use_plus_a_margin",
+    "test_low_or_unknown_time_left_is_NOT_RUN_with_its_reason_and_no_browser_run"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "gsap's timeline is read only at the scroll samples, as before the third review: a half-second gsap tween that ignores reduced motion ends before the first scroll sample and reads PASS (S-4); the watcher's reading (GSAP_SEEN) is gone too, so the between-samples tween of S-A is missed as well",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    w[\"gsap_tweens_max\"] = max(w[\"gsap_tweens_max\"], s[\"gsap\"], s0[\"gsap\"], page.evaluate(GSAP_SEEN))\n",
+     "new": "    pass\n"
+    },
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        w[\"gsap_tweens_max\"] = max(w[\"gsap_tweens_max\"], s[\"gsap\"], page.evaluate(GSAP_SEEN))\n",
+     "new": "        w[\"gsap_tweens_max\"] = max(w[\"gsap_tweens_max\"], s[\"gsap\"])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught",
+    "test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "`walked` is the constant '/' whatever page the browser ended on (N-2, third review)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    walked = sorted({str(w['url']) for w in walks.values() if isinstance(w, dict) and w.get('url')})   # as the browser reported them\n",
+     "new": "    walked = ['/']\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_walked_reports_the_paths_the_browser_reported_not_a_constant"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the per-frame gsap watcher is not installed (page.add_init_script of WATCH removed): a 0.2 s gsap tween that lies between the first and the second scroll sample is read by no sample and the reduced-motion walk reads PASS (S-A, review of 78b9244d)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    page.add_init_script(\"(\" + WATCH + \")(%(watch)d)\")",
+     "new": "    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the motion call sites no longer catch a stop order or the hard stop that arrives after the version is saved: the build ends CANCELLED or FAILED with its version committed and billing released, the modification FAILED (B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    except (BuildCancelled, BuildDeadline) as exc:\n        if isinstance(exc, BuildCancelled):",
+     "new": "    except ZeroDivisionError as exc:\n        if isinstance(exc, BuildCancelled):"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_a_pass_asked_after_the_hard_stop_is_recorded_NOT_RUN_not_raised"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "only a stop order is caught after the version is saved, the hard stop is re-raised: a deadline turns READY into FAILED build_timeout and READY_FOR_REVIEW into FAILED (B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    except (BuildCancelled, BuildDeadline) as exc:",
+     "new": "    except (BuildCancelled,) as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_a_pass_asked_after_the_hard_stop_is_recorded_NOT_RUN_not_raised"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the build path calls the raising motion_after_verification after workspace.commit instead of the saved-version wrapper: a stop order or the hard stop after the commit cancels or fails a saved, gated build (B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            from .visual_qa import motion_after_saved_version\n            motion_after_saved_version(getattr(engine, 'executor', None)",
+     "new": "            from .visual_qa import motion_after_verification\n            motion_after_verification(getattr(engine, 'executor', None)"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the modification path calls the raising motion_after_verification after propose() instead of the saved-version wrapper: a stop order or the hard stop turns READY_FOR_REVIEW into CANCELLED or FAILED (B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            from .visual_qa import motion_after_saved_version\n            motion = motion_after_saved_version(executor,",
+     "new": "            from .visual_qa import motion_after_verification\n            motion = motion_after_verification(executor,"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a build whose gate failed records no reason for the missing motion pass, only the round's 'has not run for this round' text (N-a)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            motion_not_saved(getattr(engine, 'executor', None),\n                             f\"{error_code or 'no error code'}\" if not ready else 'no version was committed')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_committed_a_version_the_rights_gate_did_not_release_says_no_releasable_version",
+    "test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the motion call sites catch every exception, not only a stop order and the hard stop: an unavailable attempt ledger, the queue's job timeout or a model-policy violation raised by the motion run is swallowed and mislabelled as 'build time ran out', and the build finishes READY (S-B, review of 31df110a)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    except (BuildCancelled, BuildDeadline) as exc:",
+     "new": "    except Exception as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_model_policy_violation_still_fails_the_build_with_its_own_code",
+    "test_an_unavailable_attempt_ledger_in_the_motion_run_fails_the_modification_and_releases_its_billing",
+    "test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code",
+    "test_the_queues_job_timeout_still_fails_the_build_as_a_timeout"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a build that committed a version the rights gate did not release says it saved none (N-e, review of 31df110a)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "the build has no releasable version (",
+     "new": "the build did not save a version for the customer ("
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_committed_a_version_the_rights_gate_did_not_release_says_no_releasable_version",
+    "test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run"
+   ]
+  }
+ ]
+}

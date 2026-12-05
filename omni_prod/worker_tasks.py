@@ -801,9 +801,12 @@ def quote_owner_unlimited(request: dict) -> bool:
     (pricing.nightly_selftest_build). That build keeps its $2 per-build budget, the quoted capability ceiling and the
     worker's own call limit, though the long-running worker's flag is on. Nothing else narrows it."""
     from .pricing import founder_no_build_limit
+    from .stage_routing import quote_nightly_selftest
     enabled = founder_no_build_limit((request or {}).get('user_id'))
     components = ((request or {}).get('economics_quote') or {}).get('components') or {}
-    return enabled and components.get('nightly_selftest') is not True
+    # review of #645, N-a: read as strictly as the stage plan reads it; a non-boolean marker raises, never reads as "not nightly"
+    nightly = quote_nightly_selftest(components)
+    return enabled and not nightly
 
 
 def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
@@ -853,7 +856,7 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
         # The owner's per-stage model plan (omni_prod.stage_routing): bound last, after the class restriction has settled
         # which models the gateway holds. None (the normal case) adds nothing to the evidence.
         from .stage_routing import bind as _bind_stage_routing
-        staged = _bind_stage_routing(gateway, request.get('user_id'))
+        staged = _bind_stage_routing(gateway, request.get('user_id'), components)   # the quote: a nightly self-test build takes no plan
         if staged is not None:
             out['stage_routing'] = staged
         return out
@@ -1807,6 +1810,16 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                        message=_version_message(build_id, founder_draft, gate_waste.get('banner')))
         version_id = version.id if version is not None else None
         artifact_key = getattr(version, 'artifact_key', None) if version is not None else None
+        if ready and version is not None:
+            # visual_qa.motion (S-1): only on a version that is saved -- after the quality, security, rights and release
+            # gates passed and the version was committed, before the evidence is written. A build whose gate failed gets none.
+            from .visual_qa import motion_after_saved_version
+            motion_after_saved_version(getattr(engine, 'executor', None), getattr(result, 'repository', None),
+                                       bool(getattr(getattr(result, 'report', None), 'passed', False)))
+        else:
+            from .visual_qa import motion_not_saved
+            motion_not_saved(getattr(engine, 'executor', None),
+                             f"{error_code or 'no error code'}" if not ready else 'no version was committed')
 
         spent, calls = spend_snapshot(gateway)
         from .verification_group import kept_failures
@@ -2391,6 +2404,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             control = BuildControl(control_jobs, modification_id)
             if hasattr(gateway, 'before_call'):
                 gateway.before_call = control.before_model_call
+                gateway.time_left = control.time_left   # review of #645 (S2)
             executor = ControlledExecutor(executor, control)
             control.log('phase', 'מתחיל לעבד את בקשת השינוי')
             control.checkpoint()
@@ -2405,6 +2419,16 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             spec=spec, repository=repository, followup=request['followup'],
             target_markets=request['target_markets'], rights_evidence=rights_evidence,
         )
+        # visual_qa.motion (S-1): the gates ran inside propose(); the pass runs only on a candidate that is kept as a version
+        # for review (ready_for_review), never after a failed quality, security or rights gate and never on no_change.
+        if outcome.status == 'ready_for_review':
+            from .visual_qa import motion_after_saved_version
+            motion = motion_after_saved_version(executor, getattr(outcome, 'candidate_repository', None) or {},
+                                               bool(getattr(getattr(outcome, 'report', None), 'passed', False)))
+        else:
+            from .visual_qa import motion_not_run
+            motion = motion_not_run(f'the modification is not kept for review (status {outcome.status}): '
+                                    'the motion pass runs only on a saved version')
         status = _MODIFICATION_STATUS_MAP.get(outcome.status)
         if status is None:
             # CandidateModificationEngine.propose() never actually returns
@@ -2450,6 +2474,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['cost_data_missing'] = cost_data_missing(gateway)
     evidence['measurement'] = change_measurement(
         gateway, action_type=_measurement_action(outcome), account_id=request['user_id'], project_id=project_id)
+    evidence['visual_qa'] = {'motion': motion}        # a modification stores no other visual evidence today
 
     error_code = error_message = None
     if status == 'FAILED' and outcome.gates is not None and outcome.gates.passed:

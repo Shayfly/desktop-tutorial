@@ -31,6 +31,7 @@ Rules the plan keeps:
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 STAGE_ROUTING_MODES = ('off', 'owner')
@@ -105,19 +106,36 @@ def stage_routing_mode() -> str:
     return mode
 
 
-def plan_for(account_id) -> StagePlan | None:
+def quote_nightly_selftest(components) -> bool:
+    """True when the build's admission quote says the nightly self-test admitted it (`nightly_selftest: True`, written by
+    investor_app._m5_build_economics_quote inside the self-test's container only, pricing.nightly_selftest_build). The
+    worker is a separate process that never has OMNI_NIGHTLY_SELFTEST set, so it can only follow the quote (review of #645,
+    B1: reading the environment here was a no-op on the worker). A missing quote or a non-boolean marker raises."""
+    if not isinstance(components, Mapping):
+        raise TypeError(f'stage_routing needs the build quote components, not {type(components).__name__}')
+    value = components.get('nightly_selftest', False)
+    if not isinstance(value, bool):
+        raise ValueError(f'quote component nightly_selftest must be true or false, not {value!r}')
+    return value
+
+
+def plan_for(account_id, components) -> StagePlan | None:
     """The plan this account's builds follow, or None (the normal routing). Raises on an unknown flag value."""
+    # `components` is the build's admission quote components (request['economics_quote']['components']); the flag, the
+    # account AND the quote decide (a nightly self-test quote never takes the plan).
     if stage_routing_mode() != 'owner':
+        return None
+    if quote_nightly_selftest(components):   # the self-test measures the customer path inside a $2 cap: never the owner's plan
         return None
     from .pricing import owner_account
     return StagePlan(dict(MEASUREMENT_PLAN)) if owner_account(account_id) else None
 
 
-def bind(gateway, account_id) -> dict | None:
+def bind(gateway, account_id, components) -> dict | None:
     """Bind the plan to a build's gateway when the flag and the account allow it. Returns the evidence, or None when the
     build routes normally. A gateway that cannot take the plan raises: the owner asked for a routed build, and getting a
     normal one without a word would void the measurement."""
-    plan = plan_for(account_id)
+    plan = plan_for(account_id, components)
     if plan is None:
         return None
     binder = getattr(gateway, 'bind_stage_routing', None)

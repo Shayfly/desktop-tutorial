@@ -212,7 +212,7 @@ class TheStagePlanAppliesTheModelFloor(unittest.TestCase):           # N1
                    _model(fable, 'claude-fable-5-2', 1, '40', 64000, style='anthropic'))
             gw = _gw(cat)
             with mock.patch.dict(os.environ, {'OMNI_STAGE_ROUTING': 'owner'}):
-                S.bind(gw, 'usr_GCWlMxENgr9vpwph')
+                S.bind(gw, 'usr_GCWlMxENgr9vpwph', {})
             return gw
         gw = build(0)
         gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
