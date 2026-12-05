@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/domains/profiles/gelato-shop.md",
+ "deleted_sha256": "75b47be520234a5bc3b72dba914fd7bfdf8db8b010500df306cf1503d7f14772",
+ "reason": "the typical sections table gains the optional When column (its header, separator and every row are rewritten with the extra cell); the intro sentence is rewritten; the 15 question rows change source label from research-2026-12-04 to snippet-no-url; typical-section reasons of rows 3 and 9 to 13 that cited a chain or a figure are reworded as unconfirmed",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the When column lets a must section such as kashrut apply only to a business for which the condition holds (review of #668, S3). It also stops the file naming a research source it cannot show, while telling a reader that its questions came from snippets whose URL was not kept, and stops presenting snippet claims as observed facts (review of #668, S4, and of #670, SF1, SF2)."
+}

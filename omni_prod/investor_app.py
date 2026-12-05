@@ -806,9 +806,14 @@ def project_memory(project_id:str)->dict:
     return {'project_id':project_id,'context':_memory.context(project_id),'entries':[x.__dict__ for x in _memory.list(project_id)]}
 
 
-def _verification_executor(gateway=None):
+def _verification_executor(gateway=None, *, game_stage=None):
     """The production verification chain. gateway=None leaves out the model
-    review (used by the free replay of stored versions, gate_replay --verify)."""
+    review (used by the free replay of stored versions, gate_replay --verify).
+
+    `game_stage` (a game build, omni_prod/game_kit/builder.py): a callable that takes the preview stage and returns the
+    game_probe stage. A game goes through the SAME threshold (consistency, dependencies, sandbox build and verify), the same
+    preview start and the same visual check as a site; game_probe plays the page in a real browser in place of the site's
+    behavioural plan (an HTTP plan of a data model) and of its click-through of forms, neither of which describes a canvas game."""
     remote_url=os.getenv('OMNI_SANDBOX_RUNNER_URL','').strip()
     if remote_url:
         secret=os.getenv('OMNI_SANDBOX_SHARED_SECRET','')
@@ -848,6 +853,13 @@ def _verification_executor(gateway=None):
         # Work order 001 (flag site_auth_v2): the sign-in form at 320px / 140% zoom in a real browser.
         from .auth_form_check import AuthFormExecutor
         stages.append(AuthFormExecutor(visual))
+    if game_stage is not None:
+        # a game: game_probe takes the place of the behavioural plan, the form click-through and the sign-in form check (built
+        # above, never run); the visual check follows it, so every stage reports together in the one group
+        probe=game_stage(preview)
+        visual=VisualQAExecutor(probe,enabled=os.getenv('OMNI_VISUAL_QA','1')!='0')
+        visual.full_page_review=False       # OMNI_REVIEW_FULL_PAGE=on is the site's whole-page review: no browser runs of it on a game
+        stages=[preview,probe,visual]
     # Agent OS §4/§10 (2026-10-08): QA Verifier with the web skills' checklists and static checks. Since 2026-10-19 it
     # is the LAST post-build check of the group (after the build it always runs; its findings go to the same repair).
     if gateway is not None:

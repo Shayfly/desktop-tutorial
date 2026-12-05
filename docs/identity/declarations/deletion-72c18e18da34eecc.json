@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/domains/beauty-cosmetics.md",
+ "deleted_sha256": "d7c81bce23860895dce4a4347ad1552cd0b8bc038276beee113602b6f9698ec1",
+ "reason": "the profile questions that came from the 2026-12-04 search snippets change label from research-2026-12-04 to snippet-no-url (the rest of the rows are not touched); the intro sentence says what each label means; one typical-section reason that cited one reference without a source is reworded as unconfirmed",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops the registry from naming a research source it cannot show while still telling a reader which questions came from unverifiable snippets and which from the author (review of #668, S4, and of #670, SF1). The reworded reason stops presenting a search-snippet claim as an observed fact (review of #670, SF2)."
+}
