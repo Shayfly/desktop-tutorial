@@ -257,6 +257,61 @@ def rq_execute(reservation_id: str) -> dict:
         pool.close()
 
 
+class _StopFlag:
+    """A stop flag that a signal handler may set at any point of the main thread, including inside `wait`.
+
+    `threading.Event` cannot be used here: its set() and wait() take the same non-reentrant lock. CPython runs a Python
+    signal handler between two bytecodes of the main thread, and one such point is inside `Event.wait`, right after it
+    took that lock (`with self._cond:`). The handler's `stop.set()` then asks for the lock the interrupted main thread
+    holds and waits for itself forever: the process neither exits nor answers, `docker compose stop` runs to its
+    deadline and SIGKILLs it (exit 137). Seen 2026-12-04 as 3 of 600 SIGTERMs on Python 3.12.3 (faulthandler dump of the
+    hung child: threading.py:623 set <- _on_term <- threading.py:300 __enter__ <- threading.py:652 wait) and as the
+    35 s TimeoutExpired of tests/test_reservation_worker_sigterm.py in the CI run of #652 (job 145194193795).
+    This flag takes no lock: set() stores a bool and writes one byte to a pipe; wait() selects on the pipe, so a signal
+    that lands before or during the wait is still seen (the byte stays in the pipe).
+
+    The second window is the one between the Python-level check and the select() system call: the C signal handler has
+    recorded the signal, the Python handler has not run yet, and select() sleeps through the whole interval (seen once in
+    800 stress runs on the first version of this flag, hung in select, nothing pending). `signal.set_wakeup_fd` closes it:
+    the C handler itself writes the signal number to the pipe, so select() returns whatever the Python handler is doing.
+    Any byte on the pipe therefore means "stop" (only SIGTERM and SIGINT have a Python handler in this process)."""
+
+    def __init__(self):
+        self._r, self._w = os.pipe()
+        os.set_blocking(self._r, False)
+        os.set_blocking(self._w, False)
+        self._set = False
+
+    def set(self) -> None:
+        self._set = True
+        try:
+            os.write(self._w, b'x')
+        except OSError:                          # pipe full: it is already readable
+            pass
+
+    def is_set(self) -> bool:
+        return self._set
+
+    def wait(self, timeout: float) -> bool:
+        import select
+        if not self._set:
+            ready, _, _ = select.select([self._r], [], [], timeout)
+            if ready:
+                try:
+                    os.read(self._r, 64)
+                except OSError:
+                    pass
+                self._set = True
+        return self._set
+
+    def close(self) -> None:
+        for fd in (self._r, self._w):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
 def relay_main(argv: list[str] | None = None) -> int:
     """python -m omni_prod.intake.reservation_worker {relay|reconcile|maintain} [--loop SECONDS]
     maintain = relay pending outbox rows, then reconcile expired leases (one pass each loop)."""
@@ -282,16 +337,22 @@ def relay_main(argv: list[str] | None = None) -> int:
     # without this `docker compose stop` waited the whole drain deadline and then SIGKILLed it (exit 137). The
     # current pass is never interrupted: the flag is checked between passes and wakes the sleep immediately.
     import signal
-    import threading
-    stop = threading.Event()
+    stop = _StopFlag()
 
     def _on_term(signum, _frame):
         stop.set()
+    previous = {}
     for sig in (signal.SIGTERM, signal.SIGINT):
         try:
-            signal.signal(sig, _on_term)
+            previous[sig] = signal.signal(sig, _on_term)
         except ValueError:   # not the main thread (embedded use): keep the default handling
             pass
+    wakeup_installed, previous_wakeup = False, -1
+    try:
+        previous_wakeup = signal.set_wakeup_fd(stop._w, warn_on_full_buffer=False)
+        wakeup_installed = True
+    except ValueError:       # not the main thread
+        pass
     try:
         while not stop.is_set():
             try:
@@ -312,6 +373,11 @@ def relay_main(argv: list[str] | None = None) -> int:
         return 0
     finally:
         pool.close()
+        if wakeup_installed:
+            signal.set_wakeup_fd(previous_wakeup)
+        for sig, old in previous.items():             # a late signal must not write to a closed (maybe reused) descriptor
+            signal.signal(sig, old if old is not None else signal.SIG_DFL)
+        stop.close()
 
 
 if __name__ == '__main__':
