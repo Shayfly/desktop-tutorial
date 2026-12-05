@@ -1,11 +1,11 @@
 {
  "kind": "deletion",
  "path": ".github/workflows/neon-preview-branches.yml",
- "deleted_sha256": "57972ea93db6213620c202e8f4b777c1a0b7dec0d11dc83a86837106e8227a18",
+ "deleted_sha256": "b1fd1f31e95e9790ff265822fe660b31768ee2c2dc73194ba941a5ef1651cb1f",
  "reason": "warehouse 110 acceptance 2: the schema-only step replaces an old open-PR preview branch instead of deleting it blind; docstring/comment/code lines rewritten to the new behaviour",
  "pr": "667",
  "author": "claude",
  "reviewer": "shai",
- "reviewed_at": "2026-12-04",
+ "reviewed_at": "2026-12-05",
  "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the rewritten lines are the old schema-only apply loop and its docs, which deleted every preview branch holding Production rows, including those of open PRs, with no age rule. The new behaviour: an old open-PR preview is replaced by a schema-only branch (delete, wait for Neon, create again) so no customer row survives and the PR keeps a database; an old branch with no PR is deleted; young and age-unknown branches are kept (age-unknown fails the run red); protected, default and primary branches are never touched."
 }

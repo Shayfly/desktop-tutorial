@@ -1,11 +1,11 @@
 {
  "kind": "deletion",
  "path": "tools/neon_preview_branches.py",
- "deleted_sha256": "dd26a4b8c0728f9cf2ee39241f50fb859c4096d9c398bed48888883c22a6468e",
+ "deleted_sha256": "ba1939858f7712b9993422eb79c02b6ac120b04e619e1bad1a0dee00e7faef81",
  "reason": "warehouse 110 acceptance 2: the schema-only step replaces an old open-PR preview branch instead of deleting it blind; docstring/comment/code lines rewritten to the new behaviour, and _psql gets a timeout and redacts before it cuts",
  "pr": "667",
  "author": "claude",
  "reviewer": "shai",
- "reviewed_at": "2026-12-04",
+ "reviewed_at": "2026-12-05",
  "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the rewritten lines are the old schema-only apply loop and its docs, which deleted every preview branch holding Production rows, including those of open PRs, with no age rule, plus two lines of _psql (the psql call had no timeout and its error text was cut to 200 characters before the connection uri was redacted). The new behaviour: an old open-PR preview is replaced by a schema-only branch (delete, wait for Neon, create again) with a total deadline, measured from the start of the job and checked before every replacement against the longest one replacement can take (750 s from the code's own limits), inside a 20-minute job limit, so no customer row survives and the PR keeps a database; an old branch with no PR is deleted; young and age-unknown branches are kept (age-unknown fails the run red); protected, default and primary branches are never touched; psql times out after 60 s and its error never carries the uri. Replaces the earlier record for this file, whose digest covered the deleted lines before the review fixes of 2026-12-04."
 }
