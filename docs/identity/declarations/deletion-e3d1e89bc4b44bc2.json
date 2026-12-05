@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "1338890908c95e94c11e8eafed8138eae043044877696091762dd74eb3fc4c7a",
+ "reason": "Documentation only: the law-5 paragraph names the negative-controls shards; fifteen -> seventeen and the checks (1) to (15) -> (1) to (17), with the reason of the change; the lines are rewritten, not removed",
+ "pr": "669",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the mandate text states the real shard count and check names (a stale count is a false statement about enforcement); no rule is weakened."
+}

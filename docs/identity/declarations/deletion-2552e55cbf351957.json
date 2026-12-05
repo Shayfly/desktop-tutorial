@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "a27554b071fd3c20f56cf4408478fda25653f4cd9936cdc13f09a7df8fcacc65",
+ "reason": "The cap of the slowest-shard test stays as strict as before: the old 550 s cap expressed in the new table's units is 550 * 283.8 / 549.3 = 284.2 s, rounded down to 284 (no loosening); the test is renamed (the two-core label was untrue); the shard list it pins goes 15 -> 17; the docstring is rewritten with the derivation",
+ "pr": "669",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the cap keeps the old strictness in fresh units (284 s, rounded down), derived in the docstring; the stale table that sat 0.1 percent under the old cap is replaced by a measured one and two shards are added (17 plan 250.5 s, 11.7 percent under the cap) so a PR that adds controls no longer goes red; 'do not raise the cap' stays true."
+}
