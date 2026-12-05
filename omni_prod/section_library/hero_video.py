@@ -13,7 +13,9 @@ A site's hero can play a short, silent, looping video behind its headline. What 
               file that played past a limit. The decision of 2026-12-05 replaced the parser by this form.)
   Facts       the limits are then read from facts that are the file: the length is the sum of the sample durations over the
               timescale; the size is the SPS's, with its cropping. Also checked: the samples tile the mdat box exactly and
-              hold only slice NAL units (types 1 and 5), so no SPS, SEI or parameter set hides in a sample; the stts
+              hold only slice NAL units (types 1 and 5) with no start code inside any NAL unit (`00 00 00`, `00 00 01`, `00 00 02`
+              are forbidden inside a NAL unit by H.264 7.4.1, and FFmpeg and Chromium restart at one: a second SPS or a B slice
+              can hide behind it in an SPS, a PPS or a sample; each is scanned, round 8); the stts
               covers every sample with a duration of at least 1; the sync samples start at 1 and rise; at most
               MAX_SAMPLES samples; one SPS and one PPS of at most MAX_PARAMETER_SET bytes; an SPS of the baseline or main
               profile, progressive, with a square pixel (VUI aspect absent or 1:1) and cropping under 16 pixels per axis.
@@ -116,6 +118,9 @@ def _too_short(x: float):
             'הסרטון קצר מדי (פחות מחצי אלפית שנייה); אין בו מה להציג.')
 
 
+START_CODE = re.compile(rb'\x00\x00[\x00-\x02]')   # forbidden inside a NAL unit; a decoder that finds one starts a new NAL unit there
+
+
 def _no(reason: str):
     """A file that is not in the platform's layout (or states something the layout does not carry)."""
     _refuse('not_canonical', reason, _LAYOUT_HE)
@@ -173,6 +178,10 @@ def _sps_info(nal: bytes) -> tuple:
     coding, a pixel that is not square, a crop of 16 pixels or more on an axis, a crop on the left or the top (only right and below), a size coded over 720p."""
     if not 5 <= len(nal) <= MAX_PARAMETER_SET or nal[0] & 0x9f != 7:
         _refuse('unreadable', f'the sequence parameter set is {len(nal)} bytes or not an SPS NAL unit', _UNREADABLE_HE)
+    hidden = START_CODE.search(nal)
+    if hidden:
+        _no(f'the SPS holds the start code 00 00 0{nal[hidden.end() - 1]} at byte {hidden.start()}: a decoder starts another NAL unit there '
+            '(a second SPS can sit behind it)')
     r = _Bits(nal[1:].replace(b'\x00\x00\x03', b'\x00\x00'))
     profile = r.bits(8)
     if profile not in PROFILES:
@@ -377,6 +386,9 @@ def _verified_facts(data: bytes) -> dict:
         _no(f"the file is not the platform's own layout of its facts (first difference at byte {at}; "
             f'{len(data):,} bytes where the layout has {len(again):,})')
     macroblocks = _sps_info(facts['sps'])[2]
+    hidden = START_CODE.search(facts['pps'])
+    if hidden:
+        _no(f'the PPS holds the start code 00 00 0{facts["pps"][hidden.end() - 1]} at byte {hidden.start()}: a decoder starts another NAL unit there')
     pos, payload = 0, memoryview(facts['payload'])
     for number, size in enumerate(facts['sizes'], 1):
         end = pos + size
@@ -386,6 +398,10 @@ def _verified_facts(data: bytes) -> dict:
             length = int.from_bytes(payload[pos:pos + 4], 'big')
             if length < 1 or pos + 4 + length > end:
                 _no(f'the NAL units of sample {number} do not fill it')
+            hidden = START_CODE.search(facts['payload'], pos + 4, pos + 4 + length)     # per NAL unit: the length prefixes hold zeros
+            if hidden:
+                _no(f'sample {number} holds the start code 00 00 0{facts["payload"][hidden.end() - 1]} inside a NAL unit, at byte '
+                    f'{hidden.start() - pos - 4}: a decoder starts another NAL unit there (an SPS, a PPS or a B slice can hide behind it)')
             kind = payload[pos + 4] & 0x1f
             if payload[pos + 4] & 0x9f not in SLICE_NALS:
                 _no(f'sample {number} holds a NAL unit of type {kind}: only slices ({SLICE_NALS[0]} and {SLICE_NALS[1]}) are carried')

@@ -554,7 +554,7 @@ SAMPLE_FACTS = facts(4, sync=[1, 3])
 def of_size(total: int) -> bytes:
     """A canonical file of exactly `total` bytes: one sample whose slice NAL unit is as long as that needs."""
     def build(pad: int) -> bytes:
-        nal = SLICE + bytes(pad)
+        nal = SLICE + b'\xff' * pad          # no 00 00 0x inside a NAL unit
         return HV.write(facts(1, sizes=[4 + len(nal)], payload=sample_of(nal)))
     return build(total - len(build(0)))
 
@@ -604,7 +604,7 @@ def with_sps(data: bytes, sps: bytes) -> bytes:
 REFUSED = ('a1_hdlr_meta', 'a2_no_hdlr', 'audio_first', 'b_two_stsd', 'big', 'big1080_lie360', 'c2_inband_differs', 'c3_avc3',
            'c_inband_sps', 'crop_444_642x362', 'd2_dup_stts', 'e_crop_from_1080', 'f_elst_x6', 'frag', 'g_two_moov', 'long',
            'long30_lie5', 'mpeg4', 'r4_x1_sar4', 'r4_x2_audio60', 'r4_x3_udta_trak', 'r4_x4_ctts_last_60', 'r4_x5_stz2',
-           'r4_x6_stsc_dup', 'r4_x7_ctts_30s', 'r4_x9_mvex_udta', 'poly1080', 'preorder', 'r6_bframes', 'two_tracks',
+           'r4_x6_stsc_dup', 'r4_x7_ctts_30s', 'r4_x9_mvex_udta', 'poly1080', 'preorder', 'ps_sps', 'r6_bframes', 'two_tracks',
            'r5_c1_ctts_all_plus60_no_elst', 'r5_c7_stts_one_of_300', 'r5_p1_x9_udta_overrun_tail', 'r5_p3_udta_elst_repeat8',
            'r5_p5_entry_udta_pasp4', 'r5_p7_x5_stz2_in_udta_overrun')
 GOOD = ('ok', 'crop_322x182', 'crop_1278x718')
@@ -879,6 +879,10 @@ class TheOneLayout(unittest.TestCase):
         # Root cause (Claude's): the gate trusted that the decoder reads the SPS the way the gate does; the decoder has two readings.
         good = HV.write(facts())
         wide = crafted_sps(mbs=(1 << 21, 2))              # a 21-zero Exp-Golomb code: the writer must put an 00 00 03 inside the fields
+        # NOT done (round 8, N1): a poc-2 file that the NC77 mutant ACCEPTS and the real gate refuses. A `00 00 0x` before the gate's last
+        # bit needs 16 aligned zero bits inside fields the gate reads; in a poc-2 SPS the only fields that can hold them (the size, the
+        # crop, a 0:0 aspect, the ranges) are refused anyway, so with the escape rule off this SPS is refused as too_big_resolution. The
+        # rule is a second line behind S1 (the polyglot of round 7 needed poc type 1) and NC77 can only bite on the reason text.
         self.assertIn(b'\x00\x00\x03', wide)
         refused = self.refused(with_sps(good, wide)).reason
         self.assertIn('00 00 03', refused)
@@ -893,6 +897,63 @@ class TheOneLayout(unittest.TestCase):
         self.assertIn(b'\x00\x00\x03', HV.read(data)['sps'])       # (refused by its poc type 1 first; the check above is the control)
         self.refused(data)
         self.refused(with_sps(good, crafted_sps(refs=17)))          # FFmpeg's first parse fails on this, the gate's would not
+
+    def test_a_start_code_inside_a_nal_unit_is_refused_wherever_the_unit_is_the_sps_the_pps_or_a_sample(self):
+        # round 8 B1: H.264 7.4.1 forbids 00 00 00, 00 00 01 and 00 00 02 inside a NAL unit; FFmpeg and Chromium start a NEW NAL unit at
+        # one, so a second SPS (1080p), a PPS or a B slice can hide behind it: ps_sps.mp4, ps_pps.mp4, hide1080.mp4 read 640x360 here
+        # and play at 1920x1080. Root cause (Claude's): the gate judged the units its length prefixes name, the decoder judges the bytes.
+        good, big = HV.write(facts()), crafted_sps(mbs=(80, 45))
+        for code in (b'\x00\x00\x00', b'\x00\x00\x01', b'\x00\x00\x02'):
+            with self.subTest('sps', code=code):
+                hidden = SAMPLE_FACTS['sps'] + code + big
+                refused = self.refused(with_sps(good, hidden)).reason
+                self.assertIn('SPS holds the start code', refused)
+            with self.subTest('pps', code=code):
+                body = PPS + code + big + code + PPS
+                refused = self.refused(edit(good, STBL + [b'stsd', b'avc1', b'avcC'], body=bytes([1, 0x4d, 0, 0x1f, 0xff, 0xe1]) + struct.pack(
+                    '>H', len(SAMPLE_FACTS['sps'])) + SAMPLE_FACTS['sps'] + b'\x01' + struct.pack('>H', len(body)) + body)).reason
+                self.assertIn('PPS holds the start code', refused)
+            with self.subTest('sample', code=code):
+                hidden = sample_of(SLICE + code + big + code + PPS)
+                refused = self.refused(HV.write(facts(1, sizes=[len(hidden)], payload=hidden))).reason
+                self.assertIn('inside a NAL unit', refused)
+        # a B slice behind the start code (the slice_type check only reads the first slice header of a unit)
+        hidden = sample_of(SLICE + b'\x00\x00\x01' + slice_of(6))
+        self.assertIn('inside a NAL unit', self.refused(HV.write(facts(1, sizes=[len(hidden)], payload=hidden))).reason)
+        # `00 00 03` is the escape, and zeros in the length prefixes are not in a unit: both stay accepted
+        escaped = sample_of(SLICE + b'\x00\x00\x03\x01\xff')
+        self.assertEqual(HV.check(HV.write(facts(1, sizes=[len(escaped)], payload=escaped)))['codec'], 'avc1')
+        self.assertEqual(HV.check(HV.write(facts(2)))['codec'], 'avc1')               # NAL lengths 00 00 00 02: prefixes hold zeros
+        # the reviewer's real file: the avcC SPS is <640x360 SPS> 00 00 01 <1080p SPS>; Chromium 158 drew it 1920x1080
+        self.assertIn('SPS holds the start code 00 00 01', self.refused((FIX / 'ps_sps.mp4').read_bytes()).reason)
+        # the accepted fixtures have no such sequence in their SPS, PPS or any NAL unit (the reviewer's scan, repeated)
+        for name in GOOD:
+            fx = HV.read((FIX / f'{name}.mp4').read_bytes())
+            with self.subTest(name):
+                self.assertIsNone(HV.START_CODE.search(fx['sps']))
+                self.assertIsNone(HV.START_CODE.search(fx['pps']))
+                pos = 0
+                for size in fx['sizes']:
+                    end = pos + size
+                    while pos < end:
+                        n = int.from_bytes(fx['payload'][pos:pos + 4], 'big')
+                        self.assertIsNone(HV.START_CODE.search(fx['payload'], pos + 4, pos + 4 + n))
+                        pos += 4 + n
+
+    def test_the_scan_for_start_codes_is_linear_and_the_worst_accepted_file_is_bounded(self):
+        # one 2 MB sample of 6-byte NAL units: the most NAL units a file can have; the scan runs once per unit, over that unit only
+        import time
+        tiny = struct.pack('>I', 2) + SLICE
+        head = len(HV.write(facts(1, sizes=[0], payload=b'')))
+        n = (HV.MAX_BYTES - head) // len(tiny)
+        data = HV.write(facts(1, sizes=[n * len(tiny)], payload=tiny * n))
+        start = time.process_time()
+        HV.check(data)
+        self.assertLess(time.process_time() - start, 20)      # no wall-clock claim: the figure is in STATUS.md; this only catches a quadratic scan
+        big = struct.pack('>I', 1_900_000) + SLICE + b'\xff' * 1_899_998           # one NAL unit of 1.9 MB: a single linear search
+        start = time.process_time()
+        HV.check(HV.write(facts(1, sizes=[len(big)], payload=big)))
+        self.assertLess(time.process_time() - start, 20)
 
     def test_an_exp_golomb_code_of_more_than_32_zeros_is_an_unreadable_sps(self):
         # N4: `zeros > 32`: with it removed the same file is read on (its value is 2**40 - 1) and refused for another reason

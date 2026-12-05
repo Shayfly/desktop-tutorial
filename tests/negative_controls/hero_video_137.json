@@ -921,6 +921,58 @@
    "expect_failed": [
     "test_a_slice_that_is_shown_out_of_decode_order_is_refused_so_there_are_no_b_frames"
    ]
+  },
+  {
+   "id": "NC82",
+   "what": "round 8 B1: the SPS is not scanned for a start code: an SPS followed by 00 00 0x and a second SPS is accepted as the first (ps_sps.mp4: 640x360 here, 1080p in Chromium)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    hidden = START_CODE.search(nal)\n",
+     "new": "    hidden = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_start_code_inside_a_nal_unit_is_refused_wherever_the_unit_is_the_sps_the_pps_or_a_sample",
+    "test_every_review_file_and_every_other_file_of_the_corpus_is_refused_and_nothing_else_is_there"
+   ]
+  },
+  {
+   "id": "NC83",
+   "what": "round 8 B1: the PPS is not scanned for a start code: a PPS followed by a second SPS is accepted (ps_pps.mp4)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    hidden = START_CODE.search(facts['pps'])\n",
+     "new": "    hidden = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_start_code_inside_a_nal_unit_is_refused_wherever_the_unit_is_the_sps_the_pps_or_a_sample"
+   ]
+  },
+  {
+   "id": "NC84",
+   "what": "round 8 B1: the NAL units of the samples are not scanned for a start code: a slice followed by an SPS, a PPS or a B slice is accepted (hide1080.mp4)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "hidden = START_CODE.search(facts['payload'], pos + 4, pos + 4 + length)",
+     "new": "hidden = None"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_start_code_inside_a_nal_unit_is_refused_wherever_the_unit_is_the_sps_the_pps_or_a_sample"
+   ]
   }
  ]
 }
