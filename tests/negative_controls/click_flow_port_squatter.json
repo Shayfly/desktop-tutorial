@@ -36,7 +36,8 @@
    ],
    "expect_failed": [
     "test_a_server_that_forked_leaves_no_process_behind",
-    "test_a_signal_to_the_probes_group_takes_its_server_and_the_servers_child_with_it"
+    "test_a_signal_to_the_probes_group_takes_its_server_and_the_servers_child_with_it",
+    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it"
    ],
    "envs": [
     "browser"
@@ -59,7 +60,8 @@
     "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
    ],
    "expect_failed": [
-    "test_a_signal_to_the_probes_group_takes_its_server_and_the_servers_child_with_it"
+    "test_a_signal_to_the_probes_group_takes_its_server_and_the_servers_child_with_it",
+    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it"
    ]
   },
   {
@@ -80,6 +82,26 @@
    ],
    "expect_failed": [
     "test_a_probe_that_is_killed_outright_does_not_leave_its_server"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the runner's timeout path goes back to SIGKILL only (no SIGTERM first): the probe's handler never runs, and a forking server's child is orphaned (review of #664, SF1)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "tests/test_click_flow.py",
+     "old": "    os.killpg(proc.pid, signal.SIGTERM)\n    try:\n        proc.communicate(timeout=grace)\n        return\n",
+     "new": "    try:  # NEGATIVE CONTROL\n        proc.communicate(timeout=0)\n        return\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
+   ],
+   "expect_failed": [
+    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it"
    ]
   }
  ]

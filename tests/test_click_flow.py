@@ -202,6 +202,20 @@ BLOCKED = product(_HEAD + """<script src="https://cdn.example.com/lib.js"></scri
 <script>document.getElementById('b').addEventListener('click', () => { Lib.run(); });</script></body></html>""")
 
 
+def stop_the_probe_group(proc, grace=10):
+    """The runner's timeout path (review of #664, SF1): SIGTERM first, so the probe's own handler stops its server's group (the
+    server sits in a session of its own, and SIGKILL gives the probe no handler: the kernel kills only the server, and a child
+    of a forking server is orphaned); SIGKILL only if the probe has not ended after `grace` seconds."""
+    os.killpg(proc.pid, signal.SIGTERM)
+    try:
+        proc.communicate(timeout=grace)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    os.killpg(proc.pid, signal.SIGKILL)
+    proc.communicate()
+
+
 class LocalBrowserSandbox:
     """The remote sandbox's transport replaced by a local process; the request policy is the real one."""
 
@@ -227,8 +241,7 @@ class LocalBrowserSandbox:
             try:
                 stdout, stderr = proc.communicate(timeout=CF.WALL_SECONDS + 60)
             except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-                proc.communicate()
+                stop_the_probe_group(proc)
                 raise
         return {'returncode': proc.returncode, 'stdout': stdout, 'stderr': stderr}
 
@@ -628,6 +641,7 @@ class ASquatterOnTheProductsPortIsNotTheProduct(unittest.TestCase):
 
     def _gone(self, pid, seconds=10):
         import time
+        self.assertTrue(Path('/proc').is_dir(), 'this check reads /proc: without it a live process would read as gone')
         for _ in range(int(seconds * 4)):
             try:
                 os.kill(pid, 0)
@@ -636,8 +650,8 @@ class ASquatterOnTheProductsPortIsNotTheProduct(unittest.TestCase):
             try:                                   # a zombie of this test's own child is not alive either
                 if Path(f'/proc/{pid}/stat').read_text().split(')')[-1].split()[0] == 'Z':
                     return True
-            except OSError:
-                return True
+            except (FileNotFoundError, ProcessLookupError):
+                return True                        # only these mean "gone"; any other error fails the test loudly (review of #664, SF2)
             time.sleep(0.25)
         return False
 
@@ -650,10 +664,19 @@ class ASquatterOnTheProductsPortIsNotTheProduct(unittest.TestCase):
         self.assertTrue(self._gone(child), f'the server\'s child pid {child} still alive')
 
     def test_a_probe_that_is_killed_outright_does_not_leave_its_server(self):
-        """SIGKILL gives the probe no handler: the kernel ends the server (PR_SET_PDEATHSIG; the sandbox and CI are Linux)."""
+        """SIGKILL gives the probe no handler: the kernel ends the server (PR_SET_PDEATHSIG; the sandbox and CI are Linux). Only the
+        server itself: its child is NOT covered on this path (the runner's timeout path sends SIGTERM first, see the next test)."""
         probe, server, child = self._probe_with_a_forking_server()
         os.kill(probe.pid, signal.SIGKILL)
         self.assertTrue(self._gone(server), f'server pid {server} outlived a killed probe')
+
+    def test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it(self):
+        """SF1 of the review of #664: the runner used to SIGKILL the probe's group, which left a forking server's child running
+        (a reloader's serving child holds the port). It now sends SIGTERM first so the probe's handler cleans the server's group."""
+        probe, server, child = self._probe_with_a_forking_server()
+        stop_the_probe_group(probe)
+        self.assertTrue(self._gone(server), f'server pid {server} outlived the runner\'s timeout path')
+        self.assertTrue(self._gone(child), f'the server\'s child pid {child} outlived the runner\'s timeout path')
 
     @browser_case
     def test_a_server_that_forked_leaves_no_process_behind(self):

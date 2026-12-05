@@ -146,9 +146,10 @@ for _ in range(4):                       # the previous viewport's server may st
     if not busy: break
     time.sleep(0.5); busy = _answers()
 # Its own session: the whole process group can be taken down at the end, grandchildren included. A new session is also out of
-# reach of a signal sent to the probe's group, so the cleanup is wired three ways (review of #664, S1): at exit and on a
-# normal end (_stop_server), on SIGTERM/SIGINT (the handler stops the server, then the signal does what it would have done),
-# and, on Linux, when the probe is killed outright (PR_SET_PDEATHSIG: the kernel kills the server itself).
+# reach of a signal sent to the probe's group, so the cleanup is wired (review of #664, S1, SF1): the server's whole group is
+# stopped at exit and on a normal end (_stop_server) and on SIGTERM/SIGINT (the handler stops it, then the signal does what it
+# would have done; the test runner's timeout path sends SIGTERM first for that reason). When the probe is killed outright
+# (SIGKILL: no handler) only the server's own process dies, through PR_SET_PDEATHSIG on Linux; a child it forked is NOT reached.
 srv = None
 def _stop_server():
     global srv
@@ -163,12 +164,16 @@ def _on_signal(signum, frame):
     _stop_server()
     signal.signal(signum, signal.SIG_DFL)
     os.kill(os.getpid(), signum)
+_probe_stderr = os.dup(2)                # the server's own stderr is /dev/null: a refusal below is said on the probe's
 def _die_with_the_probe():
     try:
         import ctypes
-        ctypes.CDLL(None, use_errno=True).prctl(1, int(signal.SIGKILL))      # PR_SET_PDEATHSIG; fail-safe: no libc, no effect
-    except Exception:
-        pass
+        _rc = ctypes.CDLL(None, use_errno=True).prctl(1, int(signal.SIGKILL))      # PR_SET_PDEATHSIG
+        if _rc != 0:
+            os.write(_probe_stderr, b"click-flow: PR_SET_PDEATHSIG refused (rc=%d): a killed probe leaves its server\n" % _rc)
+    except Exception as _e:              # no libc or no prctl (not Linux): said, and the other two cleanups still apply
+        try: os.write(_probe_stderr, ("click-flow: PR_SET_PDEATHSIG unavailable (%s)\n" % _e).encode())
+        except Exception: pass
 atexit.register(_stop_server)
 for _s in (signal.SIGTERM, signal.SIGINT):
     signal.signal(_s, _on_signal)

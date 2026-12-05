@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/intake/reservation_worker.py",
  "deleted_sha256": "2e78dfdeb879417a1d2d0b2b563ae923d060cf839ca307e937e6297a809a0abd",
- "reason": "Replaced lines of the fix: threading.Event stop flag replaced by the lock-free _StopFlag (the Event deadlocks in a SIGTERM handler); no behaviour is dropped",
+ "reason": "Replaced lines of the fix: threading.Event stop flag replaced by the lock-free _StopFlag (the Event deadlocks in a SIGTERM handler), and `signal.signal(sig, _on_term)` (the handler install, re-issued as `previous[sig] = signal.signal(sig, _on_term)` so the previous handlers are kept and restored); no behaviour is dropped",
  "pr": "664",
  "author": "claude-code",
  "reviewer": "shai",
