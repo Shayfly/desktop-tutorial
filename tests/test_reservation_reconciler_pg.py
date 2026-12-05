@@ -92,8 +92,9 @@ class TheReservationReconciler(unittest.TestCase):
         """Review of #645 (N-b): the age floor the reconcile helper passes. The backdate in reserved_build is clamped to the start
         of this UTC month (a reservation of the previous month would be a lapsed one, whose meters are gone), so in the first
         minutes of a month the reservation is younger than the reconciler's 10-minute floor and the tests would fail. There the
-        floor is 0 (the seam: `older_than_minutes`); the floor itself is tested by test_a_fresh_reservation_is_left_alone with
-        the real default, which does not depend on the wall time."""
+        floor is 0 (the seam: `older_than_minutes`). The floor itself is tested by test_a_fresh_reservation_is_left_alone, which
+        calls reconcile() with NO `older_than_minutes` (the default the janitor uses; control NC22 mutates that default) and
+        does not depend on the wall time."""
         from omni_prod.reservation_reconciler import MIN_AGE_MINUTES
         with self.pool.connection() as conn:
             since_start = conn.execute("SELECT extract(epoch FROM now() - (date_trunc('month', now() AT TIME ZONE 'UTC') "
@@ -101,9 +102,10 @@ class TheReservationReconciler(unittest.TestCase):
         return 0 if float(since_start) < MIN_AGE_MINUTES + 1 else MIN_AGE_MINUTES
 
     def reconcile(self, *, real_floor=False):
-        from omni_prod.reservation_reconciler import reconcile, MIN_AGE_MINUTES
-        floor = MIN_AGE_MINUTES if real_floor else self._floor_minutes()
-        return {r['build_id']: r for r in reconcile(self.subs, self.pool, apply=True, older_than_minutes=floor)}
+        from omni_prod.reservation_reconciler import reconcile
+        if real_floor:   # the production call: no keyword, so the default of `older_than_minutes` is what runs
+            return {r['build_id']: r for r in reconcile(self.subs, self.pool, apply=True)}
+        return {r['build_id']: r for r in reconcile(self.subs, self.pool, apply=True, older_than_minutes=self._floor_minutes())}
 
     def test_a_cancelled_build_with_an_authorized_unmetered_attempt_ends_released_and_counters_return(self):
         before = self.counters()

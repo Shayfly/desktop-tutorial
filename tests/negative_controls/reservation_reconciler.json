@@ -423,6 +423,26 @@
    "expect_failed": [
     "test_a_normal_reservation_is_stamped_with_the_transactions_now"
    ]
+  },
+  {
+   "id": "NC22",
+   "what": "the production default of the reconciler's age floor (the one the janitor relies on) is 0: a reservation is released the moment its build is terminal",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/reservation_reconciler.py",
+     "old": "def reconcile(subscriptions, pool, *, apply: bool, older_than_minutes: int = MIN_AGE_MINUTES,",
+     "new": "def reconcile(subscriptions, pool, *, apply: bool, older_than_minutes: int = 0,"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_fresh_reservation_is_left_alone"
+   ]
   }
  ]
 }
