@@ -641,7 +641,10 @@ class ASquatterOnTheProductsPortIsNotTheProduct(unittest.TestCase):
 
     def _gone(self, pid, seconds=10):
         import time
-        self.assertTrue(Path('/proc').is_dir(), 'this check reads /proc: without it a live process would read as gone')
+        # A file of this very process, not just a directory: an empty /proc (procfs not mounted) would read every live process as
+        # gone (review of #664, F2).
+        self.assertTrue(Path(f'/proc/{os.getpid()}/stat').is_file(),
+                        'this check reads /proc/<pid>/stat: without it a live process would read as gone')
         for _ in range(int(seconds * 4)):
             try:
                 os.kill(pid, 0)
