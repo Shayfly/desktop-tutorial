@@ -21,6 +21,7 @@ import sys
 from datetime import datetime
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+GIT_ROOT = ROOT                                    # the repository whose history specs_at() reads (a test points it elsewhere)
 TABLE = ROOT / 'scripts' / 'nc_spec_costs.json'
 SPECS = ROOT / 'tests' / 'negative_controls'
 LINE = re.compile(r'^\ufeff?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)Z NC-EVIDENCE RESULT (.+?) (\S+) (?:PASS|FAIL) ')
@@ -89,14 +90,14 @@ def count_controls(specs: dict[str, dict], names, nc) -> dict[str, int]:
 
 
 def specs_at(sha: str) -> dict[str, dict]:
-    names = subprocess.run(['git', '-C', str(ROOT), 'ls-tree', '--name-only', sha, 'tests/negative_controls/'],
+    names = subprocess.run(['git', '-C', str(GIT_ROOT), 'ls-tree', '--name-only', sha, 'tests/negative_controls/'],
                            capture_output=True, text=True)
     if names.returncode:
         raise RuntimeError(f'commit {sha} is not in this clone (git fetch it): {names.stderr.strip()[:200]}')
     out = {}
     for path in names.stdout.split():
         if path.endswith('.json'):
-            blob = subprocess.run(['git', '-C', str(ROOT), 'show', f'{sha}:{path}'], capture_output=True, text=True, check=True)
+            blob = subprocess.run(['git', '-C', str(GIT_ROOT), 'show', f'{sha}:{path}'], capture_output=True, text=True, check=True)
             out[pathlib.PurePosixPath(path).name] = json.loads(blob.stdout)
     return out
 
@@ -117,6 +118,15 @@ def run_logs(run: str) -> list[str]:
     return [_gh(f'repos/{{owner}}/{{repo}}/actions/jobs/{j["id"]}/logs') for j in nc]
 
 
+def run_head(run: str) -> str:
+    """The commit the run's jobs built. Only a push run: a pull_request run's jobs check out the MERGE ref, whose specs are not
+    those of `head_sha` (review of #673, N3), so its counts could differ from what ran."""
+    info = json.loads(_gh(f'repos/{{owner}}/{{repo}}/actions/runs/{run}'))
+    if info.get('event') != 'push':
+        raise RuntimeError(f"run {run} is a {info.get('event')!r} run, not a push: its jobs did not build head_sha; use a run on main")
+    return info['head_sha']
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('run')
@@ -126,7 +136,7 @@ def main(argv: list[str]) -> int:
     import run_negative_controls as nc
     try:
         costs = measure(run_logs(args.run), spec_files())
-        sha = json.loads(_gh(f'repos/{{owner}}/{{repo}}/actions/runs/{args.run}'))['head_sha']
+        sha = run_head(args.run)
         counts = count_controls(specs_at(sha), costs, nc)
         loaded = [(p, json.loads(p.read_text(encoding='utf-8'))) for p in sorted(SPECS.glob('*.json'))]
         absent = sorted(p.name for p, s in loaded if nc.work(s) and p.name not in costs)

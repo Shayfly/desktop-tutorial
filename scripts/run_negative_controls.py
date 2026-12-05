@@ -121,6 +121,8 @@ def spec_counts() -> dict:
     if CUSTOM_COSTS:
         return {}
     table = json.loads(COSTS_FILE.read_text(encoding='utf-8'))
+    if 'controls' not in table:
+        raise ValueError(f"{COSTS_FILE.name}: no 'controls' key: the seconds do not say how many controls they cover")
     counts, costs = table['controls'], table['costs']
     bad = [k for k, v in counts.items() if isinstance(v, bool) or not isinstance(v, int) or v <= 0]
     if bad or set(counts) != set(costs):

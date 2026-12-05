@@ -264,6 +264,11 @@ class Shards(unittest.TestCase):
 
     def test_a_table_without_counts_for_exactly_its_specs_raises(self):
         nc = self.load_with('')
+        with mock.patch.object(nc, 'COSTS_FILE', pathlib.Path(tempfile.mkdtemp()) / 'c.json'):
+            nc.COSTS_FILE.write_text(json.dumps({'costs': {'a.json': 5}}))           # no 'controls' key: ValueError, not KeyError
+            with self.assertRaises(ValueError) as caught:
+                nc.spec_counts()
+            self.assertIn("no 'controls' key", str(caught.exception))
         for counts in ({}, {'a.json': 0}, {'a.json': True}, {'a.json': 1.5}, {'a.json': 1, 'b.json': 1}):
             with self.subTest(controls=counts):
                 with mock.patch.object(nc, 'COSTS_FILE', pathlib.Path(tempfile.mkdtemp()) / 'c.json'):
@@ -376,6 +381,60 @@ class Refresh(unittest.TestCase):
         for names in (['gone.json'], ['pg.json']):                    # not in that commit / nothing runs in v24-ci
             with self.assertRaises(ValueError):
                 m.count_controls(at_run, names, nc)
+
+    @staticmethod
+    def git(repo, *args):
+        import subprocess
+        return subprocess.run(['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@t', *args],
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def grown_repo(self):
+        """A temporary repository: spec a.json has 1 control at commit A and 4 at commit B, and B is checked out."""
+        repo = pathlib.Path(tempfile.mkdtemp())
+        self.git(repo, 'init', '-q')
+        (repo / 'tests' / 'negative_controls').mkdir(parents=True)
+        control = {'id': 'NC1', 'targets': [], 'mutations': [], 'expect_failed': []}
+        shas = []
+        for n in (1, 4):
+            (repo / 'tests' / 'negative_controls' / 'a.json').write_text(json.dumps({'pr': 'p', 'controls': [control] * n}))
+            self.git(repo, 'add', '-A')
+            self.git(repo, 'commit', '-q', '-m', f'{n} controls')
+            shas.append(self.git(repo, 'rev-parse', 'HEAD'))
+        return repo, shas
+
+    def test_specs_at_reads_the_commit_not_the_checkout(self):
+        """Review of #673, S1: with B checked out, specs_at(A) must return A's one control (git show), never the four on disk."""
+        m, nc = self.mod(), load()
+        repo, (a, b) = self.grown_repo()
+        with mock.patch.object(m, 'GIT_ROOT', repo):
+            self.assertEqual(m.count_controls(m.specs_at(a), ['a.json'], nc), {'a.json': 1})
+            self.assertEqual(m.count_controls(m.specs_at(b), ['a.json'], nc), {'a.json': 4})
+            with self.assertRaises(RuntimeError):
+                m.specs_at('0' * 40)                                 # a commit this clone lacks: loud, never the checkout
+
+    def test_main_counts_from_the_sha_of_the_run_not_from_the_specs_on_disk(self):
+        """The whole path: main() asks the run for its head sha and writes the counts of THAT commit into the table."""
+        m = self.mod()
+        repo, (a, _b) = self.grown_repo()                              # the checkout (B) holds 4 controls, the run's commit (A) 1
+        log = self.line(1, 'p', 'NC1') + self.line(9, 'p', 'NC2')
+        info = json.dumps({'event': 'push', 'head_sha': a})
+        out = pathlib.Path(tempfile.mkdtemp()) / 'table.json'
+        with mock.patch.object(m, 'GIT_ROOT', repo), mock.patch.object(m, 'SPECS', repo / 'tests' / 'negative_controls'), \
+                mock.patch.object(m, 'TABLE', out), mock.patch.object(m, 'run_logs', lambda run: [log]), \
+                mock.patch.object(m, '_gh', lambda *args: info), redirect_stdout(io.StringIO()):
+            self.assertEqual(m.main(['1', '--write']), 0)
+        self.assertEqual(json.loads(out.read_text())['controls'], {'a.json': 1})
+
+    def test_a_run_that_is_not_a_push_is_refused(self):
+        """Review of #673, N3: a pull_request run built the merge ref, so its head_sha is not what the jobs ran."""
+        m = self.mod()
+        for event in ('pull_request', 'workflow_dispatch', None):
+            with self.subTest(event=event), mock.patch.object(m, '_gh', lambda *a, e=event: json.dumps({'event': e, 'head_sha': 'x'})):
+                with self.assertRaises(RuntimeError) as caught:
+                    m.run_head('9')
+                self.assertIn('not a push', str(caught.exception))
+        with mock.patch.object(m, '_gh', lambda *a: json.dumps({'event': 'push', 'head_sha': 'abc'})):
+            self.assertEqual(m.run_head('9'), 'abc')
 
     def test_the_written_table_is_read_back_by_the_runner(self):
         m, nc = self.mod(), load()
