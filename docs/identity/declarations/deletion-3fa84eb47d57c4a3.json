@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/a2/search.py",
+ "deleted_sha256": "927a25e44d8dc3b40b3edf1f2355071a9daaa518a480025db9806d46c45b946e",
+ "reason": "Fixes S1, S-1, S-2, N1, N2, N-1 and N-2 of the reviews of #658 and #666: the replaced lines are the read loop (now one watchdog over every phase), the usage and search-query handling and the host and URL checks, each replaced by a stricter one with a test and a negative control (NC17-NC34); it hardens the system against an unbounded call, a zero search fee and internal addresses.",
+ "pr": "666",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: Fixes S1, S-1, S-2, N1, N2, N-1 and N-2 of the reviews of #658 and #666: the replaced lines are the read loop (now one watchdog over every phase), the usage and search-query handling and the host and URL checks, each replaced by a stricter one with a test and a negative control (NC17-NC34); it hardens the system against an unbounded call, a zero search fee and internal addresses."
+}
