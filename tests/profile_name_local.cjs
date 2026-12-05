@@ -54,6 +54,7 @@ const htmlMutations = {
   maxlength_back: ['id="profileName" type="text" autocomplete="given-name"', 'id="profileName" type="text" autocomplete="given-name" maxlength="80"'],
   maxlength_back_first: ['id="firstName" type="text" autocomplete="given-name"', 'id="firstName" type="text" autocomplete="given-name" maxlength="80"'],
   maxlength_back_prompt: ['id="profilePromptName" type="text" autocomplete="given-name"', 'id="profilePromptName" type="text" autocomplete="given-name" maxlength="80"'],
+  maxlength_back_business: ['id="profileBusiness" type="text" autocomplete="organization"', 'id="profileBusiness" type="text" autocomplete="organization" maxlength="120"'],
 };
 if (process.env.PROFILE_LIST_MUTATIONS) { console.log([...Object.keys(scriptMutations), ...Object.keys(htmlMutations)].join('\n')); process.exit(0); }
 const browserOptions = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox', '--disable-gpu'] } : {};
