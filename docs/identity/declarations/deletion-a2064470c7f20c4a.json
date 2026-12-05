@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/vendor/manifest.json",
+ "deleted_sha256": "4cb8913632d5abf703e7a6d3c3d36e721940130a6b64effa975fa5007c7486c9",
+ "reason": "menu.css sha256 and bytes after the redundant prefers-reduced-motion block was removed (review S2 of #671)",
+ "pr": "671-followup",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; upgrade: the manifest digest follows the file; nothing weakened, the reduced-motion rule stays in library.css"
+}

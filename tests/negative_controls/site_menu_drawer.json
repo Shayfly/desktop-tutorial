@@ -18,8 +18,8 @@
     },
     {
      "file": "omni_prod/section_library/vendor/manifest.json",
-     "old": "9d7c203b1eb07fcc6cf54761e79561d624bd334d70cdfa05597c121c4a88aebd",
-     "new": "1f75dda83fbe74cb038bf851d125c236892be83689ae3808a03bbb49c3e8dd71"
+     "old": "c4487e80379c177026895929ba881f53f16051491fba91e84d8c88aff6312821",
+     "new": "ee6df5ca41ede950817d622ccdabe5e57b1fceba54c826b11f8a5f98be0b2b82"
     }
    ],
    "targets": [
@@ -123,8 +123,8 @@
     },
     {
      "file": "omni_prod/section_library/vendor/manifest.json",
-     "old": "9d7c203b1eb07fcc6cf54761e79561d624bd334d70cdfa05597c121c4a88aebd",
-     "new": "608d6ec7b94e8ac3de6f1a914922d622c986755cc617632b6343a15ad4b634bd"
+     "old": "c4487e80379c177026895929ba881f53f16051491fba91e84d8c88aff6312821",
+     "new": "b3e9ea22370e36ca4d7e7d82909d985b87d57d06d1ca1797a8564af9a583dac0"
     }
    ],
    "targets": [
@@ -179,6 +179,153 @@
    "expect_failed": [
     "test_a_draft_page_links_no_menu_file_and_keeps_the_details_menu",
     "test_a_draft_page_under_the_sketch_csp_gives_no_console_refusal"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the drawer panel loses the contract's primary colour and its readable text colour (background and colour removed)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.css",
+     "old": "  background: var(--color-primary); color: var(--color-on-primary);\n  transition: transform",
+     "new": "  transition: transform"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "c4487e80379c177026895929ba881f53f16051491fba91e84d8c88aff6312821",
+     "new": "3e220527ecabaca5b1020a0738ddfaec6e11f8a6486034354cd05560b40a20d0"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_the_panel_is_the_contracts_primary_colour_with_text_that_reads_on_it"
+   ],
+   "expect_failed": [
+    "test_the_panel_is_the_contracts_primary_colour_with_text_that_reads_on_it"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the nav never marks the section on screen (aria-current never set)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.js",
+     "old": "if (now && a.getAttribute(\"href\") === \"#\" + now.id)",
+     "new": "if (false && now && a.getAttribute(\"href\") === \"#\" + now.id)"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
+     "new": "b970d6a8b509e5167592485e09b9dc5a1a2e4a6d867a26e28d0282030ba865cc"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_the_nav_marks_the_section_on_screen"
+   ],
+   "expect_failed": [
+    "test_the_nav_marks_the_section_on_screen"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the shrunk header gives its height back to the flow without the margin: the page below it moves",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.css",
+     "old": "  .site-header[data-compact] { margin-block-end: var(--space-16); }\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "c4487e80379c177026895929ba881f53f16051491fba91e84d8c88aff6312821",
+     "new": "7bdcaddc0501f8788d7103799fc3cc658f7c6ebcdf3d3691adaa668307fa7588"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_on_a_computer_the_header_shrinks_when_the_page_is_scrolled_and_nothing_below_it_moves"
+   ],
+   "expect_failed": [
+    "test_on_a_computer_the_header_shrinks_when_the_page_is_scrolled_and_nothing_below_it_moves"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a tap on the backdrop leaves the drawer open (its click handler removed)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.js",
+     "old": "    back.addEventListener(\"click\", function () { close(true); });\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
+     "new": "b4c1a1251c9c7dd9aa1cd2fa601344a9a2c01c6e77ada3c1b9ad0eed647158ca"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_the_close_button_and_the_backdrop_close_it"
+   ],
+   "expect_failed": [
+    "test_the_close_button_and_the_backdrop_close_it"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the toggle does not point at the drawer it opens (aria-controls never set)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.js",
+     "old": "    if (nav.id) summary.setAttribute(\"aria-controls\", nav.id);\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
+     "new": "597732ee7de4a75f515418b3501cac4d3a142f684e55438bd6365cd8fc2060d6"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_the_drawer_slides_in_from_the_inline_start_side_over_a_dimmed_page"
+   ],
+   "expect_failed": [
+    "test_the_drawer_slides_in_from_the_inline_start_side_over_a_dimmed_page"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "reduced motion no longer stops transitions (the transition:none rule of library.css removed): the drawer, backdrop and header move for a visitor who asked for none",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "transition: none !important; animation: none !important;",
+     "new": "animation: none !important;"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_under_reduced_motion_the_drawer_has_no_transition_and_closes_at_once",
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_under_reduced_motion_the_header_has_no_transition"
+   ],
+   "expect_failed": [
+    "test_under_reduced_motion_the_drawer_has_no_transition_and_closes_at_once",
+    "test_under_reduced_motion_the_header_has_no_transition"
    ]
   }
  ]

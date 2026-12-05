@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_browser_python.py",
+ "deleted_sha256": "24a42477fa2001c88c0d6a984729e799acec7d8b8bce0246eba1172eb7233b4f",
+ "reason": "comment line: the menu drawer's control count 6 -> 13 (review N1 of #671; NC13 of #676), and the shard 1 floor of the step limits 4 -> 9 minutes (review S2 of #676)",
+ "pr": "676",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; upgrade: the count follows the controls; the pinned floor was raised, so the check is stricter"
+}
