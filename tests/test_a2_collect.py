@@ -47,7 +47,7 @@ class Search(unittest.TestCase):
         self.assertNotIn('0504000162', str(doc))
         self.assertEqual(len(doc['inputs']['description_sha256']), 64)
 
-    def test_live_search_is_not_wired(self):
+    def test_live_search_is_off_unless_omni_a2_live_is_set(self):
         with self.assertRaises(search.LiveSearchNotEnabled):
             search.live(vertical='butcher')
 
