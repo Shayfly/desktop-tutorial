@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "7bb2c6f3637e76c8ba1a8a3f44ef6fff2150954f66d578fd8e28746fd931b3a3",
+ "reason": "The negative-controls matrix goes from 15 to 17 shards (shard list and NC_SHARD /15 -> /17, two more Actions jobs, nothing skipped) and two history comment lines are reworded (the old test name is kept as history)",
+ "pr": "669",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: two more shards give the slowest shard 250.5 s of plan against the 284 s cap (11.7 percent room) instead of 283.8 s with none; no control is skipped, no timeout raised. The cost is two more runner jobs per PR run (measured in the PR body)."
+}

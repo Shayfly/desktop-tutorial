@@ -1,0 +1,50 @@
+/* 148AI section library menu style (written by 148AI; read with vendor/menu.js, linked from the page's head only when the page
+   has a menu). It is the style of what menu.js adds -- the drawer, its backdrop and close button, the header that shrinks, the
+   nav that marks the section on screen -- kept out of the page itself so the page stays inside the 45,000 characters the truth
+   gate reads. Same rules as library.css: the design contract's tokens only (tests/test_library_site_menu.py runs G-APPLE's
+   static check over it). */
+/* the drawer (vendor/menu.js adds data-drawer, the backdrop and the close button; without the script the <details> above is
+   the whole menu): on a phone the menu slides in from the inline-start side (the right in Hebrew), the page behind it dimmed
+   and locked. The header's blur would make it the containing block of anything fixed, so it is off while the drawer is out. */
+.site-header[data-menu-active] { z-index: 25; backdrop-filter: none; }
+html[data-menu-lock] { overflow: hidden; scrollbar-gutter: stable; }
+.menu[data-drawer] nav { position: fixed; top: 0; inset-inline: 0 auto; z-index: 2; width: min(22rem, 86vw); height: 100dvh;
+  min-height: 0; max-height: none; align-content: start; padding: var(--space-8) var(--space-24) var(--space-32);
+  border-block-end: 0; border-inline-end: 1px solid var(--color-border); box-shadow: none; transform: translateX(-100%);
+  background: var(--color-primary); color: var(--color-on-primary);
+  transition: transform var(--motion-base) var(--motion-ease); }
+html[dir="rtl"] .menu[data-drawer] nav { transform: translateX(100%); }
+.menu[data-drawer][data-open] nav, html[dir="rtl"] .menu[data-drawer][data-open] nav { transform: none; }
+.menu[data-drawer] nav a { padding: var(--space-16) 0; font-size: var(--text-20); min-height: 3rem; color: var(--color-on-primary);
+  border-block-end-color: color-mix(in srgb, var(--color-on-primary) 35%, transparent); }
+.menu[data-drawer] nav a:focus-visible, .menu[data-drawer] [data-menu-close]:focus-visible { outline-color: var(--color-on-primary); }
+.menu [data-menu-backdrop] { display: none; }
+.menu[data-drawer] [data-menu-backdrop] { display: block; position: fixed; inset: 0; z-index: 1;
+  background: color-mix(in srgb, var(--color-text) 45%, transparent); opacity: 0; transition: opacity var(--motion-base) var(--motion-ease); }
+.menu[data-drawer][data-open] [data-menu-backdrop] { opacity: 1; }
+.menu [data-menu-close] { display: grid; place-items: center; justify-self: end; min-width: 3rem; min-height: 3rem; padding: var(--space-8);
+  font: inherit; color: var(--color-on-primary); background: none; border: 0; border-radius: var(--radius); cursor: pointer;
+  transition: color var(--motion-fast) var(--motion-ease); }
+.menu [data-menu-close] svg { width: var(--space-24); height: var(--space-24); }
+.menu [data-menu-close]:hover { opacity: 0.8; }
+.menu [data-menu-close]:active { opacity: 0.8; }
+.menu [data-menu-close]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.nav a[aria-current="location"] { color: var(--color-primary); }
+.nav a[aria-current="location"] { background-size: 100% 2px; }
+.menu nav a[aria-current="location"] { font-weight: var(--weight-bold); }
+.menu[data-drawer] nav a.is-current { color: var(--color-on-primary); }   /* a multi-page site's current page, on the primary colour */
+
+/* a computer: the header shrinks once the page is scrolled (vendor/menu.js sets data-compact). Its place in the flow stays
+   the same -- the margin takes what the height gives back -- so nothing below it moves. */
+@media (min-width: 961px) {
+  .site-header { transition: margin-block-end var(--motion-base) var(--motion-ease); }
+  .site-header .wrap { transition: min-height var(--motion-base) var(--motion-ease); }
+  .site-header .brand-logo { transition: height var(--motion-base) var(--motion-ease); }
+  .site-header[data-compact] { margin-block-end: var(--space-16); }
+  .site-header[data-compact] .wrap { min-height: 3.5rem; }
+  .site-header[data-compact] .brand-logo { height: 2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu[data-drawer] nav, .menu [data-menu-backdrop], .menu [data-menu-close], .site-header, .site-header .wrap,
+  .site-header .brand-logo, .nav a { transition: none; }
+}

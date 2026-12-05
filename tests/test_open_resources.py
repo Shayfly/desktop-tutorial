@@ -64,7 +64,7 @@ def files_of(html: str) -> dict:
 class TheVendoredFiles(unittest.TestCase):
     def test_every_file_is_the_one_the_manifest_lists_and_nothing_else_is_there(self):
         OR.check()
-        self.assertEqual(set(OR.FILES), {'gsap.min.js', 'ScrollTrigger.min.js', 'leaflet.js', 'leaflet.css', 'motion.js', 'map.js'})
+        self.assertEqual(set(OR.FILES), {'gsap.min.js', 'ScrollTrigger.min.js', 'leaflet.js', 'leaflet.css', 'motion.js', 'map.js', 'menu.js', 'menu.css'})
         for name, entry in OR.FILES.items():
             self.assertEqual(hashlib.sha256((OR.VENDOR / name).read_bytes()).hexdigest(), entry['sha256'], name)
 
@@ -171,8 +171,10 @@ class ThePageAndItsGates(unittest.TestCase):
 
     def test_a_page_without_the_keys_is_what_it_was(self):
         html, _ = page(D.CONTENT, C.build(D.BRIEF_DESIGN))
-        for needle in ('data-placement', 'data-reveal', 'assets/', 'map-load', 'hero--full'):
+        for needle in ('data-placement', 'data-reveal', 'assets/gsap', 'assets/Scroll', 'assets/motion.js', 'assets/map.js', 'map-load', 'hero--full'):
             self.assertNotIn(needle, html)
+        self.assertEqual(re.findall(r'<script\b[^>]*\bsrc="[^"]*"[^>]*>', html), ['<script src="assets/menu.js" defer>'])   # the menu's drawer only
+        self.assertEqual(re.findall(r'<link rel="stylesheet" href="assets/[^"]*">', html), ['<link rel="stylesheet" href="assets/menu.css">'])
 
     def test_a_placement_that_needs_a_picture_says_so_when_the_page_has_none(self):
         c = copy.deepcopy(D.CONTENT)
@@ -192,7 +194,7 @@ class ThePageAndItsGates(unittest.TestCase):
     def test_every_script_is_deferred_and_same_origin_and_the_page_loads_no_cdn(self):
         html = self.by['full'][0]
         tags = re.findall(r'<script\b[^>]*\bsrc="[^"]*"[^>]*>', html)
-        self.assertEqual(tags, ['<script src="assets/gsap.min.js" defer>', '<script src="assets/ScrollTrigger.min.js" defer>',
+        self.assertEqual(tags, ['<script src="assets/menu.js" defer>', '<script src="assets/gsap.min.js" defer>', '<script src="assets/ScrollTrigger.min.js" defer>',
                                 '<script src="assets/motion.js" defer>', '<script src="assets/map.js" defer>'])
         hosts = set(re.findall(r'(?:src|href)="https?://([^/"]+)', html))
         self.assertLessEqual(hosts, {'fonts.googleapis.com', 'fonts.gstatic.com', 'www.openstreetmap.org', 'waze.com',
@@ -220,7 +222,7 @@ class ThePageAndItsGates(unittest.TestCase):
         self.assertIn('https://www.openstreetmap.org/copyright', html)
         self.assertIn('https://www.openstreetmap.org/?mlat=32.0853&amp;mlon=34.7818#map=16/32.0853/34.7818', html)
         self.assertNotIn('leaflet', html.split('</style>', 1)[1].replace('assets/map.js', ''))     # Leaflet is not named in the page
-        self.assertEqual(sorted(OR.site_files(html)), sorted('public/assets/' + n for n in OR.MOTION + OR.MAP + OR.MAP_LAZY))
+        self.assertEqual(sorted(OR.site_files(html)), sorted('public/assets/' + n for n in OR.MENU_CSS + OR.MENU + OR.MOTION + OR.MAP + OR.MAP_LAZY))
 
     def test_the_osm_tile_policy_is_followed(self):
         html = self.by['full'][0]
@@ -236,8 +238,8 @@ class ThePageAndItsGates(unittest.TestCase):
 
     def test_without_a_map_or_motion_the_page_ships_neither(self):
         html, _, _ = render_page(placement='split')
-        self.assertEqual(OR.site_files(html), {})
-        self.assertNotIn('<script src=', html)
+        self.assertEqual(sorted(OR.site_files(html)), ['public/assets/menu.css', 'public/assets/menu.js'])          # the menu's drawer is the one file every page has
+        self.assertEqual(re.findall(r'<script src="[^"]*"', html), ['<script src="assets/menu.js"'])
 
     def test_a_map_without_a_contact_section_is_said_not_dropped_silently(self):
         c = content(map={'lat': 1.0, 'lng': 2.0}, placement='split')
