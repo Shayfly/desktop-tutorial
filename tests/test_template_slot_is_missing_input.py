@@ -80,7 +80,7 @@ class AtIntake(unittest.TestCase):
         self.assertNotIn('tel:', prompt)
         self.assertNotIn('+972500000000', prompt)
         self.assertIn(MISSING_PREFIX + 'phone; address.', prompt)
-        self.assertIn(HANDLE_SLOTS_LINE + '[@kala.jaffa].', prompt)
+        self.assertIn(HANDLE_SLOTS_LINE + 'instagram [@kala.jaffa].', prompt)
         self.assertEqual({k for k, _ in facts_to_show(prompt)}, {'hours'})     # the generator is told no phone, no address
 
     def test_gate_1_asks_for_the_real_values_and_will_not_approve_without_them(self):
