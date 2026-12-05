@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": ".github/workflows/browser-python.yml",
  "deleted_sha256": "a7b404d01bd4c4953aa23d1e248d31880ac970b9c8f536ecf3395a90d55a43d3",
- "reason": "comment line: site_menu_drawer's control count 6 -> 13 (review N1 of #671, NC8-NC12; NC13 of review S1 of #676); shard 1 controls step timeout 7 (the line #671 had) is untouched on main, only the count line is replaced",
+ "reason": "comment line: site_menu_drawer's control count 6 -> 13 (review N1 of #671; NC13 of review S1 of #676), and the shard 1 'Negative controls' step timeout-minutes 7 -> 9 (review S2 of #676: measured 297 s, margin 1.41 against the stated 1.5)",
  "pr": "676",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-05",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; upgrade: the count follows the controls; the shard step limit was raised, not lowered"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; upgrade: the count follows the controls; the step limit was raised, not lowered, so a slow shard is no longer cut before the 1.5 margin"
 }
