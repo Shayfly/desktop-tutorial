@@ -379,5 +379,53 @@ class TheMenuScriptIsAVendoredFile(unittest.TestCase):
         self.assertNotIn('menu.css', doc)
 
 
+SKETCH_CSP = re.search(r"_SKETCH_PAGE_HEADERS = \{\s*'Content-Security-Policy': \((.*?)\),\s*'X-Frame",
+                       open(os.path.join(os.path.dirname(__file__), '..', 'omni_prod', 'investor_app.py'), encoding='utf-8').read(),
+                       re.S)
+
+
+class TheSketchPreviewLoadsNoFileOfTheSite(unittest.TestCase):
+    """The sketch preview is served with `sandbox` and a CSP that admits no file of the site (investor_app
+    _SKETCH_PAGE_HEADERS). A draft page therefore links neither menu.css nor menu.js and keeps the plain <details> menu;
+    a link the CSP refuses is a console error that fails the product's own browser check."""
+
+    def test_a_draft_page_links_no_menu_file_and_keeps_the_details_menu(self):
+        doc = L.page(D.CONTENT, D.build()[1], draft={'ribbon': 'draft'})[0]
+        self.assertIn('class="menu', doc)
+        self.assertNotIn('menu.css', doc)
+        self.assertNotIn('menu.js', doc)
+        self.assertIn('assets/menu.css', L.page(D.CONTENT, D.build()[1])[0])     # the real page still has both
+
+    @unittest.skipUnless(CHROMIUM, 'the console is read in a local Chromium (playwright)')
+    def test_a_draft_page_under_the_sketch_csp_gives_no_console_refusal(self):
+        from playwright.sync_api import sync_playwright
+        self.assertIsNotNone(SKETCH_CSP, 'the sketch page headers moved: this test reads them from investor_app.py')
+        csp = ''.join(re.findall(r'"([^"]*)"', SKETCH_CSP.group(1)))
+        self.assertIn("default-src 'none'", csp)
+        doc = re.sub(r'<link[^>]+fonts\.g[^>]+>', '', L.page(D.CONTENT, D.build()[1], draft={'ribbon': 'draft'})[0])
+        files = OR.site_files(L.page(D.CONTENT, D.build()[1])[0])
+        with sync_playwright() as pw:
+            br = pw.chromium.launch()
+            pg = br.new_page()
+            seen = []
+            pg.on('console', lambda m: seen.append(m.text))
+
+            def serve(route):
+                url = route.request.url
+                if url.endswith('/sketch'):
+                    route.fulfill(status=200, body=doc, headers={'content-type': 'text/html; charset=utf-8',
+                                                                  'content-security-policy': csp})
+                else:
+                    name = url.rsplit('/', 1)[-1]
+                    body = next((t for k, t in files.items() if k.endswith(name)), '')
+                    route.fulfill(status=200 if body else 404, body=body,
+                                  headers={'content-type': 'text/css' if url.endswith('.css') else 'text/javascript'})
+            pg.route('**/*', serve)
+            pg.goto('http://platform.test/sketch')
+            pg.wait_for_timeout(300)
+            br.close()
+        self.assertEqual([m for m in seen if 'Refused' in m or 'policy' in m.lower()], [])
+
+
 if __name__ == '__main__':
     unittest.main()

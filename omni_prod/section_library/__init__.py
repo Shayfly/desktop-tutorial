@@ -1024,7 +1024,9 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     if inner and script_tag == SCRIPT:
         raise ValueError('the page script no longer names the hero: an inner page cannot point it at its opening section')
     header_html = header(c, rendered, site)
-    has_menu = 'class="menu' in header_html
+    # a draft (the sketch preview) is served with `sandbox` and a CSP that admits no file of the site: it runs no script and
+    # may not load menu.css, so it keeps the plain <details> menu and links neither file
+    has_menu = 'class="menu' in header_html and draft is None
     markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header_html}'
               f'<main id="main">{body}</main>{footer(c, rendered, site)}{mobile_bar(c)}{script_tag}'
               f'{OR.script_tags(OR.MENU) if has_menu else ""}'

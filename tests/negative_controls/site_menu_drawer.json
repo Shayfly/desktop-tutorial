@@ -158,6 +158,27 @@
    "expect_failed": [
     "test_a_tap_on_a_link_closes_it_and_the_page_scrolls_to_the_section"
    ]
+  },
+  {
+   "id": "NC7",
+   "what": "a sketch preview page (draft) links menu.css and menu.js, which its sandbox CSP refuses: a console refusal",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "has_menu = 'class=\"menu' in header_html and draft is None",
+     "new": "has_menu = 'class=\"menu' in header_html"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheSketchPreviewLoadsNoFileOfTheSite"
+   ],
+   "expect_failed": [
+    "test_a_draft_page_links_no_menu_file_and_keeps_the_details_menu",
+    "test_a_draft_page_under_the_sketch_csp_gives_no_console_refusal"
+   ]
   }
  ]
 }
