@@ -1,3 +1,10 @@
+# 2026-12-05 - neon-preview-branches root cause 3: the schema-only check ran only when the prune was green (Claude Code; branch `claude/neon-schema-check-always`, built on main `2146c8a8`)
+
+- Root (Claude's workflow from #667, found 2026-12-05 in daily run 47264551593): the steps "prune (dispatch) / report and alert (daily)" and "no preview branch may hold customer data (warehouse 110)" had no `!cancelled()`, so a red earlier step skipped them. The prune goes red by design at "69 preview branches (limit 50)", so the check that shows the parent-data problem never ran when it mattered.
+- Now: both steps have `if: ${{ !cancelled() && (<their event condition>) }}`; no `continue-on-error`, so each red step still turns the job red. The reset step is first and the PR-event steps are single, so they need nothing.
+- Evidence (local): `tests/test_neon_schema_only_prune.py` 45 passed (was 44; the new test parses the YAML and asserts `!cancelled()`, the dispatch/schedule condition, and no `continue-on-error`); `NC_JOBS=1 scripts/run_negative_controls.py neon_prune_open_prs` 42/42 PASS (NC41 and NC42 remove `!cancelled()` from each step).
+- Not done / owner decisions: the `pull_request_target` trigger is untouched (GitHub's 2026-12-02 change for public repositories is the owner's decision); the workflow was not dispatched, no `apply=true`, no Neon call, so the real daily run with the change is unobserved.
+
 # 2026-12-05 - PR #667 second review (S-1', N-a, N-b, N-c): the budget is anchored to the job start and checks the longest replacement (Claude Code; branch `claude/neon-prune-open-prs`)
 
 - Root (Claude's, found by the separate reviewer of 3aad2d64): `REPLACE_TOTAL_SECONDS = 360` was measured from the start of the last step and checked only before a replacement started, while one replacement can take 750 s from the code's own limits (DELETE 60 + wait 120 + one request in flight 60 + 5 create attempts x 60 + 2+4+8+16 backoff + 3 psql x 60) and the job had 600 s. Fake-clock probe: a replacement started at 352 s ended at 678 s (fast HTTP) and at 985 s (slow HTTP). The signature_note said "fits the 10-minute job"; it did not.

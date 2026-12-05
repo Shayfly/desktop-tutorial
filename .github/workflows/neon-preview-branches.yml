@@ -67,15 +67,18 @@ jobs:
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: python3 tools/neon_preview_branches.py --project "$NEON_PROJECT" --repo "$GITHUB_REPOSITORY" --only "$HEAD_REF" --apply --alert-over 100000
+      # !cancelled(): a red step before (the reset, the prune's own over-50 alert) must not skip the report or the schema-only
+      # check; a step that fails still turns the job red. Found 2026-12-05 in daily run 47264551593 (the prune was red at 69
+      # branches and the check never ran).
       - name: prune (dispatch) / report and alert (daily)
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
         env:
           APPLY: ${{ inputs.apply }}
         run: |
           if [ "$APPLY" = "true" ]; then flag=--apply; else flag=; fi
           python3 tools/neon_preview_branches.py --project "$NEON_PROJECT" --repo "$GITHUB_REPOSITORY" $flag
       - name: no preview branch may hold customer data (warehouse 110)
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
         env:
           APPLY: ${{ inputs.apply }}
         run: |

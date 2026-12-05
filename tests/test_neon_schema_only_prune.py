@@ -368,6 +368,21 @@ class TotalDeadline(Hooked):
         first = text.index('    steps:')
         self.assertLess(text.index('echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"'), text.index('uses: actions/checkout', first))
 
+    def test_the_report_and_the_schema_only_check_run_after_an_earlier_step_failed_and_keep_their_event_condition(self):
+        # Daily run 47264551593: the prune was red (69 branches, limit 50) and the check never ran, because a step without
+        # always()/!cancelled() is skipped after a failure. Both steps must run on a failure, only on dispatch or schedule.
+        import yaml
+        wf = yaml.safe_load((pathlib.Path(__file__).resolve().parents[1] / '.github/workflows/neon-preview-branches.yml').read_text())
+        steps = {s['name']: s for s in wf['jobs']['hygiene']['steps'] if 'name' in s}
+        wanted = ['prune (dispatch) / report and alert (daily)', 'no preview branch may hold customer data (warehouse 110)']
+        for name in wanted:
+            cond = steps[name]['if']
+            self.assertRegex(cond, r'^\$\{\{ !cancelled\(\) && \(', name)
+            self.assertIn("github.event_name == 'workflow_dispatch'", cond, name)
+            self.assertIn("github.event_name == 'schedule'", cond, name)
+            self.assertNotIn('continue-on-error', steps[name], name)     # a red step still turns the job red
+        self.assertNotIn('continue-on-error', wf['jobs']['hygiene'])
+
     def worst_tail(self, before):
         """One replacement whose every call is as slow as its limit allows: each HTTP call 59 s, the delete finishes at the last
         poll, four 423 on the create, three psql calls of 59 s. `before` seconds of the job were spent in earlier steps."""

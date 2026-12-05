@@ -808,6 +808,40 @@
    "expect_failed": [
     "test_the_wait_polls_at_most_one_request_after_its_deadline_however_many_operations"
    ]
+  },
+  {
+   "id": "NC41",
+   "what": "the prune/report step loses !cancelled() and is skipped after a red reset",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "      - name: prune (dispatch) / report and alert (daily)\n        if: ${{ !cancelled() && (",
+     "new": "      - name: prune (dispatch) / report and alert (daily)\n        if: ${{ ("
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_the_report_and_the_schema_only_check_run_after_an_earlier_step_failed_and_keep_their_event_condition"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "the schema-only check loses !cancelled() and is skipped after a red prune (run 47264551593)",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "      - name: no preview branch may hold customer data (warehouse 110)\n        if: ${{ !cancelled() && (",
+     "new": "      - name: no preview branch may hold customer data (warehouse 110)\n        if: ${{ ("
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_the_report_and_the_schema_only_check_run_after_an_earlier_step_failed_and_keep_their_event_condition"
+   ]
   }
  ]
 }
