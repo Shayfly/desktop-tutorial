@@ -160,8 +160,11 @@ class PostgresSubscriptionService:
             return row
         log = logging.getLogger(__name__)
         if cycle > current:                       # 'YYYY-MM' sorts as time does
-            log.error('CYCLE_BACKWARDS_REFUSED user=%s stored=%s clock=%s: the billing cycle never moves backwards; the '
-                      'meters are untouched and billing continues in the stored cycle', user_id, cycle, current)
+            import json                           # F4 of #672: one structured ERROR line with a stable code (as credit_alert)
+            log.error('billing_alert %s', json.dumps(
+                {'alert': 'cycle_backwards_refused', 'code': 'CYCLE_BACKWARDS_REFUSED', 'user': user_id, 'stored': cycle,
+                 'clock': current, 'effect': 'the billing cycle never moves backwards; the meters are untouched and '
+                 'billing continues in the stored cycle'}, sort_keys=True))
             return row
         for _attempt in range(self._ROLL_ATTEMPTS):
             cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 '

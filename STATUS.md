@@ -1,3 +1,11 @@
+# 2026-12-05 - F4 of the #672 review: an alert line when the billing cycle refuses to move backwards (Claude Code; branch `claude/cycle-backwards-alert`, built on main `28f3bc87`)
+
+- Order: inbox/012 (continue every upgrade task); task: follow-up F4 of #672 review 7431132559. F2 (a reservation of an older cycle erasing the current cycle's charge) is NOT in this PR: it is built and proven locally on `claude/cycle-crossing-release` (not pushed) and is to be rebuilt on #645's `reservation_in_row_cycle` once #645 is on main (law 9: one helper).
+- Root cause: `CYCLE_BACKWARDS_REFUSED` was a free-text ERROR line on every request of an affected user, with no stable shape; a host with a clock far ahead leaves rows that stop resetting until someone repairs them, and nothing structured told anyone.
+- Now: one structured ERROR line `billing_alert {json}` (alert, code `CYCLE_BACKWARDS_REFUSED`, user, stored, clock, effect), the shape of `credit_alert`; billing behaviour unchanged (meters untouched, the stored cycle continues). No new service.
+- Evidence (local): `tests/test_cycle_backwards_alert.py` + `tests/test_subscription_cycle_forward_only.py` 9 passed; `scripts/run_negative_controls.py cycle_backwards_alert` -> `2/2 PASS (NC1 NC2)` (NC1 WARNING instead of ERROR, NC2 renamed code); `subscription_rollover_race` (NC_ENV=pg, PostgreSQL 16 scratch cluster) `6/6 PASS`.
+- Not done: no dedupe or rate limit of the line; no repair path for rows rolled forward by a wrong clock; no live run.
+
 # 2026-12-04 — Two tests on main: the SIGTERM handler deadlock and a leftover server on the click-flow port (Claude Code; branch `claude/main-test-fixes`, PR #664)
 
 - **Root causes (verified):** (1) `omni_prod/intake/reservation_worker.py`: the maintain loop's stop flag was a `threading.Event`; the SIGTERM handler's `set()` takes the lock the interrupted `Event.wait` holds and waits for itself (faulthandler dump `threading.py:623 set <- _on_term <- :300 __enter__ <- :652 wait`; 3 of 600 SIGTERMs hung on Python 3.12.3). (2) `omni_prod/click_flow.py`: the probe judged whatever answered on the product's port; a leftover `app.py` (pid 19565, port 18491) served another fixture's page, so a page with no action read `partial`.

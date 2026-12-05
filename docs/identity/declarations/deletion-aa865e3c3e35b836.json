@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/subscription_store.py",
+ "deleted_sha256": "66305a5029f52afc2f4d7b5f70dced0dc97458a9268c9e09c04c8f40daacf488",
+ "reason": "F4 of the #672 review: the free-text two-line log.error('CYCLE_BACKWARDS_REFUSED user=... ') call is replaced by one structured billing_alert JSON line carrying the same code.",
+ "pr": "follow-up of 672",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the free-text CYCLE_BACKWARDS_REFUSED log call becomes a structured billing_alert line with the same code, so a log scanner can match it and read user, stored cycle and clock; tests/test_cycle_backwards_alert.py and its two controls prove it."
+}
