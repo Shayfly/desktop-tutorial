@@ -34,6 +34,7 @@ def base():
             br('preview/fix/protected', protected=True), br('preview/fix/clean', init_source='schema-only')]
 
 
+WALL0 = 1_800_000_000.0     # the fake wall clock at the start of run()
 HOOK = {}      # per-test knobs of run(): delete_seconds, delete_raises, op_http, created_init, calls
 
 
@@ -49,11 +50,18 @@ class FakeClock:
         self.t += seconds
 
 
+def timed_psql(uri, sql):
+    HOOK['psql_calls'] = HOOK.get('psql_calls', 0) + 1
+    HOOK['clock'].t += HOOK.get('psql_seconds', 0)
+    return '0'
+
+
 def run(branches=None, apply=True, create_statuses=(201,), open_refs=('fix/open-pr', 'fix/fresh-open'), op_statuses=('finished',),
         psql=None, pulls=None, boot_missing=False):
     """-> (rc, calls, output, clock). calls = ordered ('DELETE', id) / ('CREATE', name) / ('OP', id)."""
     branches = base() if branches is None else branches
     calls, clock = [], FakeClock()
+    HOOK['clock'] = clock
     ops, creates = list(op_statuses), list(create_statuses)
     HOOK['calls_seen'] = calls
 
@@ -67,6 +75,9 @@ def run(branches=None, apply=True, create_statuses=(201,), open_refs=('fix/open-
             return HOOK['op_http'], None
         if method == 'GET' and '/operations/' in path:
             calls.append(('OP', path.rsplit('/', 1)[1]))
+            clock.t += HOOK.get('http_seconds', 0)
+            if HOOK.get('op_finish'):
+                return 200, {'operation': {'id': 'op1', 'status': 'finished' if clock.t - HOOK['del_t'] >= HOOK['op_finish'] else 'running'}}
             return 200, {'operation': {'id': 'op1', 'status': ops.pop(0) if len(ops) > 1 else ops[0]}}
         if method == 'GET' and '/branches' in path:
             return 200, {'branches': branches}
@@ -75,6 +86,8 @@ def run(branches=None, apply=True, create_statuses=(201,), open_refs=('fix/open-
         if method == 'DELETE' and HOOK.get('delete_seconds'):
             clock.t += HOOK['delete_seconds']
         if method == 'DELETE':
+            clock.t += HOOK.get('http_seconds', 0)
+            HOOK['del_t'] = clock.t
             calls.append(('DELETE', path.rsplit('/', 1)[1]))
             return 200, {'operations': [{'id': 'op1'}]}
         raise AssertionError((method, path))
@@ -82,6 +95,9 @@ def run(branches=None, apply=True, create_statuses=(201,), open_refs=('fix/open-
     def fake_json(base_url, method, path, token, body):
         assert method == 'POST' and path.endswith('/branches')
         calls.append(('CREATE', body['branch']['name']))
+        clock.t += HOOK.get('http_seconds', 0)
+        if HOOK.get('locked_tries') and calls.count(('CREATE', body['branch']['name'])) <= HOOK['locked_tries']:
+            return 423, None
         if HOOK.get('created_init'):
             return 201, {'branch': {'name': body['branch']['name'], 'init_source': HOOK['created_init']},
                          'connection_uris': [{'connection_uri': 'postgres://u@h/db'}]}
@@ -94,9 +110,11 @@ def run(branches=None, apply=True, create_statuses=(201,), open_refs=('fix/open-
     argv = ['--project', 'p', '--repo', 'o/r', '--check-schema-only'] + (['--apply'] if apply else [])
     out = io.StringIO()
     with mock.patch.object(N, '_call', fake_call), mock.patch.object(N, '_call_json', fake_json), \
-            mock.patch.object(N, '_psql', psql or (lambda uri, sql: '0')), \
+            mock.patch.object(N, '_psql', psql or timed_psql), \
             mock.patch.object(N, '_clock', clock.now), mock.patch.object(N, '_sleep', clock.sleep), \
-            mock.patch.dict(os.environ, {'NEON_API_KEY': 'k', 'GH_TOKEN': 't'}), redirect_stdout(out):
+            mock.patch.object(N, '_wall', lambda: WALL0 + clock.t), \
+            mock.patch.dict(os.environ, {'NEON_API_KEY': 'k', 'GH_TOKEN': 't', N.JOB_START_ENV: str(WALL0 - HOOK.get('before', 0))}), \
+            redirect_stdout(out):
         if boot_missing:
             with mock.patch('pathlib.Path.read_text', side_effect=FileNotFoundError('bootstrap')):
                 rc = N.main(argv)
@@ -318,7 +336,9 @@ class Hooked(unittest.TestCase):
 
 
 class TotalDeadline(Hooked):
-    """S-1: the job has timeout-minutes: 10; no new replacement starts after REPLACE_TOTAL_SECONDS of the run."""
+    """S-1 / S-1': the job has timeout-minutes: 20 (JOB_TIMEOUT_SECONDS). A replacement starts only if the time already spent in
+    the JOB (JOB_STARTED_AT, set by the first step) plus the longest one replacement can take, MAX_ONE_REPLACEMENT_SECONDS,
+    still fits; the branches left are named."""
 
     def sixteen(self):
         bs = [br('main', default=True, primary=True)] + [br(f'preview/pr/{i:02d}') for i in range(16)]
@@ -330,12 +350,79 @@ class TotalDeadline(Hooked):
         rc, calls, out, clock = run(bs, open_refs=refs)
         done = [c for c in calls if c[0] == 'CREATE']
         self.assertEqual(rc, 1)
-        self.assertEqual(len(done), 4)                                  # started at 0, 100, 200, 300 s; 400 s is past 360
-        self.assertLess(clock.t, 600)
+        self.assertEqual(len(done), 4)          # started at 0, 100, 200, 300 s; 400 s + the longest replacement is past the budget
+        self.assertLess(clock.t, N.JOB_TIMEOUT_SECONDS)
         for i in range(4, 16):
             self.assertIn(f'::error title=customer data in preview::not replaced: preview/pr/{i:02d} (ref pr/{i:02d})', out)
         self.assertNotIn('not replaced: preview/pr/03 ', out)
         self.assertIn('12 preview branches still hold production data', out)
+
+    def test_the_budget_numbers_are_the_ones_this_file_derives(self):
+        self.assertEqual(N.MAX_ONE_REPLACEMENT_SECONDS, 60 + 120 + 60 + 5 * 60 + (2 + 4 + 8 + 16) + 3 * 60)   # 750
+        self.assertEqual(N.REPLACE_TOTAL_SECONDS, 1200 - 60)
+        self.assertEqual(N.REPLACE_TOTAL_SECONDS - N.MAX_ONE_REPLACEMENT_SECONDS, 390)    # the latest start
+
+    def test_the_workflow_limit_is_the_job_limit_this_file_budgets_for_and_it_records_the_job_start_first(self):
+        text = (pathlib.Path(__file__).resolve().parents[1] / '.github/workflows/neon-preview-branches.yml').read_text()
+        self.assertIn(f'timeout-minutes: {N.JOB_TIMEOUT_SECONDS // 60}\n', text)
+        first = text.index('    steps:')
+        self.assertLess(text.index('echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"'), text.index('uses: actions/checkout', first))
+
+    def worst_tail(self, before):
+        """One replacement whose every call is as slow as its limit allows: each HTTP call 59 s, the delete finishes at the last
+        poll, four 423 on the create, three psql calls of 59 s. `before` seconds of the job were spent in earlier steps."""
+        bs = [br('main', default=True, primary=True), br('preview/pr/00')]
+        HOOK.update(before=before, http_seconds=59, op_finish=110, locked_tries=4, psql_seconds=59, psql_calls=0)
+        return run(bs, open_refs=('pr/00',))
+
+    def test_the_longest_replacement_that_may_start_ends_inside_the_job_limit(self):
+        rc, calls, out, clock = self.worst_tail(before=N.REPLACE_TOTAL_SECONDS - N.MAX_ONE_REPLACEMENT_SECONDS)
+        self.assertEqual(rc, 0, out)
+        self.assertIn(('CREATE', 'preview/pr/00'), calls)
+        self.assertEqual(HOOK['psql_calls'], 3)
+        self.assertGreater(clock.t, 500)                              # it really ran long (the delete wait, the 423, the psql)
+        self.assertLess(HOOK['before'] + clock.t, N.JOB_TIMEOUT_SECONDS - N.JOB_SAFETY_SECONDS)
+
+    def test_a_replacement_that_could_pass_the_job_limit_is_not_started_and_the_ref_is_named(self):
+        rc, calls, out, _ = self.worst_tail(before=N.REPLACE_TOTAL_SECONDS - N.MAX_ONE_REPLACEMENT_SECONDS + 1)
+        self.assertEqual(rc, 1)
+        self.assertEqual([c for c in calls if c[0] in ('DELETE', 'CREATE')], [])
+        self.assertIn('::error title=customer data in preview::not replaced: preview/pr/00 (ref pr/00)', out)
+        self.assertIn('1 preview branches still hold production data', out)
+
+    def test_time_spent_before_this_step_counts(self):
+        bs, refs = self.sixteen()
+        HOOK['before'] = N.REPLACE_TOTAL_SECONDS - N.MAX_ONE_REPLACEMENT_SECONDS - 150      # 240 s spent by earlier steps
+        HOOK['delete_seconds'] = 100
+        rc, calls, out, clock = run(bs, open_refs=refs)
+        self.assertEqual(len([c for c in calls if c[0] == 'CREATE']), 2)                    # starts at 240+0 and 240+100; 240+200 > 390
+        self.assertEqual(rc, 1)
+        self.assertLess(HOOK['before'] + clock.t, N.JOB_TIMEOUT_SECONDS)
+
+    def test_a_missing_job_start_warns_loudly_and_a_bad_one_is_fatal(self):
+        for bad in ('abc', str(WALL0 + 10_000)):
+            with mock.patch.dict(os.environ, {N.JOB_START_ENV: bad}), mock.patch.object(N, '_wall', lambda: WALL0):
+                with self.assertRaises(SystemExit):
+                    N.job_elapsed_seconds()
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {N.JOB_START_ENV: ''}), redirect_stdout(out):
+            self.assertEqual(N.job_elapsed_seconds(), 0.0)
+        self.assertIn('::warning title=job start unknown::', out.getvalue())
+
+    def test_the_wait_polls_at_most_one_request_after_its_deadline_however_many_operations(self):
+        polls = []
+
+        def fake(base_url, method, path, token, accept='application/json'):
+            polls.append(path)
+            clock.t += 59
+            return 200, {'operation': {'status': 'finished'}}
+        clock = FakeClock()
+        resp = {'operations': [{'id': f'op{i}'} for i in range(10)]}
+        with mock.patch.object(N, '_call', fake), mock.patch.object(N, '_clock', clock.now), mock.patch.object(N, '_sleep', clock.sleep):
+            why = N.wait_for_operations('p', resp, 'k')
+        self.assertIn('not polled', why)
+        self.assertLessEqual(clock.t, N.OPERATION_WAIT_SECONDS + N.HTTP_TIMEOUT_SECONDS)
+        self.assertLessEqual(len(polls), 3)
 
     def test_a_fast_run_is_not_cut(self):
         bs, refs = self.sixteen()
@@ -355,10 +442,11 @@ class TotalDeadline(Hooked):
             with self.assertRaises(RuntimeError) as cm:
                 N._psql(uri, 'select 1')
         self.assertEqual(seen.get('timeout'), N.PSQL_TIMEOUT_SECONDS)
-        self.assertLessEqual(N.PSQL_TIMEOUT_SECONDS * 2, N.REPLACE_TOTAL_SECONDS)
         self.assertIn('timed out', str(cm.exception))
         self.assertNotIn('SECRETPW', str(cm.exception))
         self.assertNotIn('SECRETPW', repr(cm.exception.__cause__))
+        self.assertTrue(cm.exception.__suppress_context__)          # `from None`: the TimeoutExpired, whose text holds the uri, is not printed
+        self.assertNotIn('SECRETPW', ''.join(__import__('traceback').format_exception(cm.exception)))
 
     def test_a_uri_cut_by_the_200_char_limit_is_redacted_whole(self):
         uri = 'postgres://user:SECRETPW@host/' + 'd' * 40
@@ -453,6 +541,15 @@ class NotSchemaOnly(Hooked):
         self.assertIn('it may hold production data', out)
         self.assertNotIn('exists without the schema', out)
         self.assertIn('3 preview branches still hold production data', out)     # that one and the two young ones
+
+    def test_a_schema_only_branch_whose_schema_migrations_has_rows_is_reported_as_possibly_holding_data_and_counted(self):
+        """N-c: Neon says schema-only, the branch says 42 rows: the message and the count agree with what was found."""
+        rc, _, out, _ = run(psql=lambda uri, sql: '42')
+        self.assertEqual(rc, 1)
+        self.assertIn("schema_migrations holds '42' rows", out)
+        self.assertIn('it may hold production data', out)
+        self.assertNotIn('exists without the schema', out)
+        self.assertIn('3 preview branches still hold production data', out)
 
 
 class FetchFailureWritesNothing(Hooked):

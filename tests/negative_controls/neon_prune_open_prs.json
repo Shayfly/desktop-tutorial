@@ -28,6 +28,8 @@
     "test_a_poll_answered_with_http_500_fails_at_once_and_does_not_wait",
     "test_a_pr_that_is_only_on_page_two_protects_its_branch",
     "test_a_replace_whose_delete_failed_never_creates",
+    "test_a_replacement_that_could_pass_the_job_limit_is_not_started_and_the_ref_is_named",
+    "test_a_schema_only_branch_whose_schema_migrations_has_rows_is_reported_as_possibly_holding_data_and_counted",
     "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
     "test_a_timeout_on_a_plain_delete_names_the_ref_and_the_run_goes_on",
     "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
@@ -40,7 +42,9 @@
     "test_psql_missing_after_the_delete_is_reported_with_its_type",
     "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left",
     "test_the_create_waits_until_the_delete_operation_is_finished",
-    "test_the_run_stops_at_the_first_failed_replace"
+    "test_the_longest_replacement_that_may_start_ends_inside_the_job_limit",
+    "test_the_run_stops_at_the_first_failed_replace",
+    "test_time_spent_before_this_step_counts"
    ]
   },
   {
@@ -61,6 +65,7 @@
     "test_a_branch_younger_than_an_hour_is_kept_with_its_own_warning",
     "test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data",
     "test_a_pr_that_is_only_on_page_two_protects_its_branch",
+    "test_a_schema_only_branch_whose_schema_migrations_has_rows_is_reported_as_possibly_holding_data_and_counted",
     "test_a_timeout_on_a_plain_delete_names_the_ref_and_the_run_goes_on",
     "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
     "test_deleted_but_not_created_again_holds_no_data",
@@ -93,6 +98,8 @@
     "test_a_poll_answered_with_http_500_fails_at_once_and_does_not_wait",
     "test_a_pr_that_is_only_on_page_two_protects_its_branch",
     "test_a_replace_whose_delete_failed_never_creates",
+    "test_a_replacement_that_could_pass_the_job_limit_is_not_started_and_the_ref_is_named",
+    "test_a_schema_only_branch_whose_schema_migrations_has_rows_is_reported_as_possibly_holding_data_and_counted",
     "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
     "test_a_timeout_on_a_plain_delete_names_the_ref_and_the_run_goes_on",
     "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
@@ -106,7 +113,9 @@
     "test_psql_missing_after_the_delete_is_reported_with_its_type",
     "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left",
     "test_the_create_waits_until_the_delete_operation_is_finished",
-    "test_the_run_stops_at_the_first_failed_replace"
+    "test_the_longest_replacement_that_may_start_ends_inside_the_job_limit",
+    "test_the_run_stops_at_the_first_failed_replace",
+    "test_time_spent_before_this_step_counts"
    ]
   },
   {
@@ -150,6 +159,7 @@
     "test_a_missing_bootstrap_file_fails_before_the_delete",
     "test_a_poll_answered_with_http_500_fails_at_once_and_does_not_wait",
     "test_a_replace_whose_delete_failed_never_creates",
+    "test_a_schema_only_branch_whose_schema_migrations_has_rows_is_reported_as_possibly_holding_data_and_counted",
     "test_a_timeout_in_the_bootstrap_names_the_ref_and_the_type_and_says_the_branch_exists",
     "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
     "test_an_operation_that_failed_fails_at_once",
@@ -248,6 +258,7 @@
     "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
     "test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data",
     "test_a_dry_run_changes_nothing_and_is_red_for_every_branch_that_holds_data",
+    "test_a_schema_only_branch_whose_schema_migrations_has_rows_is_reported_as_possibly_holding_data_and_counted",
     "test_a_timeout_on_a_plain_delete_names_the_ref_and_the_run_goes_on",
     "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
     "test_an_old_closed_branch_is_deleted_and_not_created_again",
@@ -292,7 +303,8 @@
    ],
    "expect_failed": [
     "test_a_423_forever_fails_loudly_after_the_last_backoff_with_the_ref",
-    "test_a_423_is_retried_with_the_backoff_and_then_succeeds"
+    "test_a_423_is_retried_with_the_backoff_and_then_succeeds",
+    "test_the_longest_replacement_that_may_start_ends_inside_the_job_limit"
    ]
   },
   {
@@ -314,7 +326,8 @@
     "test_a_fast_run_is_not_cut",
     "test_any_other_status_is_not_retried",
     "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left",
-    "test_the_run_stops_at_the_first_failed_replace"
+    "test_the_run_stops_at_the_first_failed_replace",
+    "test_time_spent_before_this_step_counts"
    ]
   },
   {
@@ -427,11 +440,11 @@
   },
   {
    "id": "NC20",
-   "what": "the total deadline of the replace loop is removed (S-1)",
+   "what": "the pre-check before each replacement (time spent in the job + the longest replacement against the budget) is removed (S-1')",
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "            if _clock() - started > REPLACE_TOTAL_SECONDS:",
+     "old": "            if elapsed + MAX_ONE_REPLACEMENT_SECONDS > REPLACE_TOTAL_SECONDS:",
      "new": "            if False:"
     }
    ],
@@ -439,24 +452,29 @@
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left"
+    "test_a_replacement_that_could_pass_the_job_limit_is_not_started_and_the_ref_is_named",
+    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left",
+    "test_time_spent_before_this_step_counts"
    ]
   },
   {
    "id": "NC21",
-   "what": "the total deadline no longer fits the 10-minute job (S-1)",
+   "what": "the budget is far past the job's limit (S-1')",
    "mutations": [
     {
      "file": "tools/neon_preview_branches.py",
-     "old": "REPLACE_TOTAL_SECONDS = 360 ",
-     "new": "REPLACE_TOTAL_SECONDS = 3600 "
+     "old": "REPLACE_TOTAL_SECONDS = JOB_TIMEOUT_SECONDS - JOB_SAFETY_SECONDS",
+     "new": "REPLACE_TOTAL_SECONDS = 36 * JOB_TIMEOUT_SECONDS"
     }
    ],
    "targets": [
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
-    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left"
+    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left",
+    "test_the_budget_numbers_are_the_ones_this_file_derives",
+    "test_the_longest_replacement_that_may_start_ends_inside_the_job_limit",
+    "test_time_spent_before_this_step_counts"
    ]
   },
   {
@@ -558,6 +576,7 @@
     "tests/test_neon_schema_only_prune.py"
    ],
    "expect_failed": [
+    "test_a_replacement_that_could_pass_the_job_limit_is_not_started_and_the_ref_is_named",
     "test_a_replacement_whose_delete_failed_is_counted_and_so_is_the_one_not_started",
     "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest",
     "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left"
@@ -596,6 +615,7 @@
    "expect_failed": [
     "test_a_created_branch_that_is_not_schema_only_is_reported_as_possibly_holding_data",
     "test_a_replacement_whose_delete_failed_is_counted_and_so_is_the_one_not_started",
+    "test_a_schema_only_branch_whose_schema_migrations_has_rows_is_reported_as_possibly_holding_data_and_counted",
     "test_a_timeout_on_the_delete_of_a_replacement_names_the_ref_and_lists_the_rest"
    ]
   },
@@ -666,6 +686,127 @@
    "expect_failed": [
     "test_a_failed_open_pr_fetch_makes_no_write_call",
     "test_an_error_on_page_two_fails_and_deletes_nothing"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "psql's timeout error keeps the TimeoutExpired as context, whose text holds the uri (N-a)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "raise RuntimeError(f'psql timed out after {PSQL_TIMEOUT_SECONDS} s') from None",
+     "new": "raise RuntimeError(f'psql timed out after {PSQL_TIMEOUT_SECONDS} s')"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_psql_has_a_timeout_and_its_error_never_carries_the_uri"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the budget is moved a little (the safety margin is dropped) (N-b)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "JOB_SAFETY_SECONDS = 60 ",
+     "new": "JOB_SAFETY_SECONDS = 0 "
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_sixteen_slow_replacements_stop_inside_the_job_limit_and_name_every_branch_left",
+    "test_the_budget_numbers_are_the_ones_this_file_derives"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the time spent before the step is not counted: the budget starts at this process (S-1')",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "(job_elapsed_seconds() if a.apply and replace else 0.0)",
+     "new": "0.0"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_replacement_that_could_pass_the_job_limit_is_not_started_and_the_ref_is_named",
+    "test_time_spent_before_this_step_counts"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a schema-only branch that holds rows is reported as 'exists without the schema' (N-c)",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if isinstance(exc, NotEmptyBranch):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_a_schema_only_branch_whose_schema_migrations_has_rows_is_reported_as_possibly_holding_data_and_counted"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the workflow's job limit is back at 10 minutes while the budget assumes 20 (S-1')",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "    timeout-minutes: 20\n",
+     "new": "    timeout-minutes: 10\n"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_limit_is_the_job_limit_this_file_budgets_for_and_it_records_the_job_start_first"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the job start is no longer recorded before the checkout (S-1')",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "        run: echo \"JOB_STARTED_AT=$(date +%s)\" >> \"$GITHUB_ENV\"",
+     "new": "        run: echo \"JOB_STARTED=$(date +%s)\" >> \"$GITHUB_ENV\""
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_limit_is_the_job_limit_this_file_budgets_for_and_it_records_the_job_start_first"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the wait polls every operation again after its deadline",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if _clock() > deadline:                # one request",
+     "new": "        if False:                # one request"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_the_wait_polls_at_most_one_request_after_its_deadline_however_many_operations"
    ]
   }
  ]

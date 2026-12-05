@@ -35,13 +35,14 @@ import urllib.request
 NEON = 'https://console.neon.tech/api/v2'
 GITHUB = 'https://api.github.com'
 PREFIX = 'preview/'
+HTTP_TIMEOUT_SECONDS = 60          # one Neon or GitHub request (urllib timeout)
 
 
 def _call(base: str, method: str, path: str, token: str, accept: str = 'application/json'):
     req = urllib.request.Request(base + path, method=method,
                                  headers={'Authorization': 'Bearer ' + token, 'Accept': accept})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_SECONDS) as r:
             raw = r.read()
             return r.status, (json.loads(raw) if raw else None)
     except urllib.error.HTTPError as e:
@@ -53,7 +54,7 @@ def _call_json(base: str, method: str, path: str, token: str, body: dict):
                                  headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json',
                                           'Content-Type': 'application/json'})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_SECONDS) as r:
             raw = r.read()
             return r.status, (json.loads(raw) if raw else None)
     except urllib.error.HTTPError as e:
@@ -72,6 +73,10 @@ def holds_customer_data(branch: dict) -> bool:
 def creation_body(parent_id: str, name: str) -> dict:
     return {'branch': {'name': name, 'parent_id': parent_id, 'init_source': SCHEMA_ONLY},
             'endpoints': [{'type': 'read_write'}]}
+
+
+class NotEmptyBranch(RuntimeError):
+    """Neon says schema-only but schema_migrations has rows: the branch may hold data and was not touched."""
 
 
 def create_schema_only(project: str, ref: str, branches: list[dict], token: str, bootstrap_sql: str,
@@ -103,7 +108,7 @@ def create_schema_only(project: str, ref: str, branches: list[dict], token: str,
     print(f'::add-mask::{uri}')
     count = run_sql(uri, 'SELECT count(*) FROM schema_migrations').strip()
     if count != '0':
-        raise RuntimeError(f'{name}: schema_migrations holds {count!r} rows, so this is not an empty schema-only branch; '
+        raise NotEmptyBranch(f'{name}: schema_migrations holds {count!r} rows, so this is not an empty schema-only branch; '
                            'nothing was wiped')
     run_sql(uri, 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;')
     run_sql(uri, bootstrap_sql)
@@ -270,8 +275,19 @@ KEEP_TEXT = {
 OPERATION_WAIT_SECONDS = 120      # the whole wait for Neon's asynchronous delete
 OPERATION_POLL_SECONDS = 5        # fixed interval
 CREATE_BACKOFF_SECONDS = (2, 4, 8, 16)   # retries after HTTP 423 only: one try plus four retries
-PSQL_TIMEOUT_SECONDS = 60         # one psql call; the job's own limit is 10 minutes
-REPLACE_TOTAL_SECONDS = 360       # no new replacement starts after this; neon-preview-branches.yml has timeout-minutes: 10
+PSQL_TIMEOUT_SECONDS = 60         # one psql call
+PSQL_CALLS_PER_REPLACEMENT = 3    # count of schema_migrations, DROP/CREATE SCHEMA, the bootstrap
+JOB_TIMEOUT_SECONDS = 20 * 60     # = timeout-minutes of the job in neon-preview-branches.yml (a test compares them)
+JOB_SAFETY_SECONDS = 60           # left over, for the summary line and for process start-up
+JOB_START_ENV = 'JOB_STARTED_AT'  # epoch seconds, written by the first step of the job
+# The longest ONE replacement can run, from this file's own limits: the DELETE; the wait (OPERATION_WAIT_SECONDS plus one
+# request still in flight at its deadline); the create (every attempt at full timeout plus every backoff); the psql calls.
+MAX_ONE_REPLACEMENT_SECONDS = (HTTP_TIMEOUT_SECONDS
+                               + OPERATION_WAIT_SECONDS + HTTP_TIMEOUT_SECONDS
+                               + (len(CREATE_BACKOFF_SECONDS) + 1) * HTTP_TIMEOUT_SECONDS + sum(CREATE_BACKOFF_SECONDS)
+                               + PSQL_CALLS_PER_REPLACEMENT * PSQL_TIMEOUT_SECONDS)
+REPLACE_TOTAL_SECONDS = JOB_TIMEOUT_SECONDS - JOB_SAFETY_SECONDS   # a replacement starts only if it can end inside this
+_wall = time.time
 _clock = time.monotonic
 _sleep = time.sleep
 
@@ -281,6 +297,8 @@ def wait_for_operations(project: str, delete_response, token: str) -> str:
     ops = [o.get('id') for o in ((delete_response or {}).get('operations') or []) if isinstance(o, dict)]
     deadline = _clock() + OPERATION_WAIT_SECONDS
     for op in ops:
+        if _clock() > deadline:                # one request at most after the deadline, however many operations there are
+            return f'operation {op} not polled: the {OPERATION_WAIT_SECONDS} s wait is spent'
         while True:
             st, data = _call(NEON, 'GET', f'/projects/{project}/operations/{op}', token)
             status = ((data or {}).get('operation') or {}).get('status') if st == 200 else None
@@ -347,11 +365,31 @@ def replace_schema_only(project: str, branch: dict, branches: list[dict], token:
         if seen['created'] and (made.get('default') or made.get('primary') or made.get('init_source') != SCHEMA_ONLY):
             return (f'DELETED, then Neon created the branch but it is NOT schema-only '
                     f'(init_source={made.get("init_source")!r}); {HOLDS_DATA}, and it was not touched ({type(exc).__name__}: {exc})')
+        if isinstance(exc, NotEmptyBranch):
+            return (f'DELETED, then Neon created the branch and called it schema-only, but {exc}; {HOLDS_DATA}, '
+                    f'and it was not touched')
         if seen['created']:
             return (f'DELETED, then the schema-only branch WAS created but its bootstrap failed '
                     f'({type(exc).__name__}: {exc}); it exists without the schema')
         return f'DELETED but not created again while {stage} ({type(exc).__name__}: {exc})'
     return ''
+
+
+def job_elapsed_seconds() -> float:
+    """Seconds the job has run when this is called: now minus the epoch the first step wrote into JOB_STARTED_AT. Absent: a
+    loud warning, and the run is measured from this process (the earlier steps are then not counted). Not a number: fatal."""
+    raw = os.environ.get(JOB_START_ENV, '')
+    if not raw:
+        print(f'::warning title=job start unknown::{JOB_START_ENV} is not set; the time budget counts from this process only')
+        return 0.0
+    try:
+        at = float(raw)
+    except ValueError:
+        raise SystemExit(f'{JOB_START_ENV}={raw!r} is not a number of epoch seconds') from None
+    elapsed = _wall() - at
+    if elapsed < 0:
+        raise SystemExit(f'{JOB_START_ENV}={raw!r} is in the future')
+    return elapsed
 
 
 def _stop(rest: list[dict], reason: str) -> int:
@@ -371,7 +409,7 @@ def check_schema_only(a, branches: list[dict], neon_key: str, gh_token: str) -> 
                                              now=dt.datetime.now(dt.timezone.utc))
     holding = delete + replace + [b for b, why in keep if why != 'protected']
     failed, still = 0, 0
-    started = _clock()
+    started, before = _clock(), (job_elapsed_seconds() if a.apply and replace else 0.0)
     if not a.apply:
         for b, verb in [(b, 'would be deleted') for b in delete] + [(b, 'would be replaced by a schema-only branch') for b in replace]:
             print(f'::error title=customer data in preview::{b["name"]} holds a copy of Production '
@@ -409,9 +447,11 @@ def check_schema_only(a, branches: list[dict], neon_key: str, gh_token: str) -> 
             still += st not in (200, 202)
             print(f'::{level} title=customer data in preview::{word} {b["name"]} (init_source={b.get("init_source")!r}) HTTP {st}')
         for i, b in enumerate(replace):
-            if _clock() - started > REPLACE_TOTAL_SECONDS:
+            elapsed = before + _clock() - started
+            if elapsed + MAX_ONE_REPLACEMENT_SECONDS > REPLACE_TOTAL_SECONDS:
                 failed += 1
-                still += _stop(replace[i:], f'the {REPLACE_TOTAL_SECONDS} s budget of the whole run is spent')
+                still += _stop(replace[i:], f'{elapsed:.0f} s of the job spent and one replacement can take {MAX_ONE_REPLACEMENT_SECONDS} s; '
+                                            f'the job ends at {JOB_TIMEOUT_SECONDS} s')
                 break
             why = replace_schema_only(a.project, b, branches, neon_key)
             if why:
