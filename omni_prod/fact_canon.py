@@ -727,9 +727,8 @@ def page_links_network(page_html: str, network: str, allowed=()) -> bool:
     to a handle in `allowed` (the customer's own, B-1 of round 7) is not one."""
     hosts = [h for h, n in _HOST_NETWORK.items() if n == network]          # every host of the network (instagr.am too)
     _, links = _page_text_and_links(page_html)
-    own_hosts = '(?:' + '|'.join(re.escape(h) for h in hosts) + ')'
     for a in allowed:
-        links = re.sub(_HOST_PREFIX + own_hosts + r'/@?' + re.escape(a.lstrip('@')) + r'(?![\w\-@]|\.\w)/?', ' ', links, flags=re.I)
+        links = re.sub(_HOST_PREFIX + _SOCIAL_HOST + r'/@?' + re.escape(a.lstrip('@')) + r'(?![\w\-@]|\.\w)/?', ' ', links, flags=re.I)
     return bool(hosts) and any(re.search(r'(?<![\w-])(?:[\w-]+\.)*' + re.escape(h) + r'(?:[/?#"\' ]|$)', links, re.I)
                                for h in hosts)
 

@@ -19,7 +19,7 @@ import sys
 import unittest
 
 from omni_prod import discovery as d
-from omni_prod.fact_canon import (HANDLE_SLOTS_LINE, _network_word, _handle_slot_list, build_canon, gate_view, handle_slots, page_links_network, page_shows_any_handle,
+from omni_prod.fact_canon import (HANDLE_SLOTS_LINE, _handle_is_given, _network_word, _handle_slot_list, handle_slot_phrases, build_canon, gate_view, handle_slots, page_links_network, page_shows_any_handle,
                                   own_request_handles, page_shows_handle, read_explicit_handles, sample_handles, unconfirmed_networks)
 from omni_prod.skills_runtime import _invented_contact
 
@@ -888,6 +888,38 @@ class TheHebrewPrefixesVavAndLamedAreTheLabelsOwn(unittest.TestCase):
         for label in ('אטיקטוק: kala_tt', 'xולטיקטוק: kala_tt'):
             self.assertEqual(own_request_handles(IG_REQ + ' ' + label), [], label)
             self.assertEqual(read_explicit_handles(label), [], label)
+
+
+class TheLabelHandleAndTheBoundariesOfTheOwnReader(unittest.TestCase):
+    """Round 8 review N-2: mutations that survived round 7."""
+
+    def test_a_label_handle_needs_a_letter(self):
+        for label in ('טיקטוק: 12345', 'instagram: 2024', 'tiktok - 99.9'):
+            self.assertEqual(own_request_handles(IG_REQ + ' ' + label), [], label)
+
+    def test_a_label_inside_a_longer_word_is_no_label(self):
+        for label in ('xtiktok: kala_tt', 'a.tiktok: kala_tt', 'מtiktok: kala_tt'):
+            self.assertEqual(own_request_handles(IG_REQ + ' ' + label), [], label)
+
+    def test_a_one_letter_handle_is_no_handle(self):
+        self.assertEqual(own_request_handles(IG_REQ + ' הכינוי @a'), [])
+        self.assertEqual(own_request_handles(IG_REQ + ' הכינוי @ab'), [(None, 'ab')])
+
+    def test_a_reserved_path_is_no_handle(self):
+        for tail in (' https://instagram.com/explore', ' הכינוי @explore', ' https://www.instagram.com/p/', ' https://tiktok.com/@reels'):
+            self.assertEqual(own_request_handles(IG_REQ + tail), [], tail)
+
+    def test_a_sample_with_no_network_is_written_as_social_when_bare(self):          # (net or bare)
+        self.assertEqual(handle_slot_phrases('אתר. סושיאל [kala.jaffa]'), ['social [kala.jaffa]'])
+        self.assertEqual(handle_slot_phrases('אתר. [@kala.jaffa]'), ['[@kala.jaffa]'])
+        self.assertEqual(handle_slot_phrases('אתר. אינסטגרם [@kala.jaffa]'), ['instagram [@kala.jaffa]'])
+
+    def test_an_email_or_a_foreign_host_is_not_the_given_handle(self):               # the lookbehind of _handle_is_given
+        for req in ('אתר. info@kala.jaffa אינסטגרם [@kala.jaffa]', 'אתר. notinstagram.com/kala.jaffa אינסטגרם [@kala.jaffa]',
+                    'אתר. a/@kala.jaffa אינסטגרם [@kala.jaffa]'):
+            self.assertFalse(_handle_is_given(req, 'kala.jaffa'), req)
+        for req in ('אתר. @kala.jaffa אינסטגרם [@kala.jaffa]', 'אתר. https://www.instagram.com/kala.jaffa אינסטגרם [@kala.jaffa]'):
+            self.assertTrue(_handle_is_given(req, 'kala.jaffa'), req)
 
 
 if __name__ == '__main__':

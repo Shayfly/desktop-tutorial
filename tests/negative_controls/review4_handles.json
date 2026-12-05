@@ -1323,6 +1323,194 @@
       "expect_failed": [
         "test_the_network_word_of_a_prefixed_label"
       ]
+    },
+    {
+      "id": "H80",
+      "what": "round 8 N-2: <li> is no block tag",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "input|li|main",
+          "new": "input|main"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_separates_the_words_of_an_email"
+      ]
+    },
+    {
+      "id": "H81",
+      "what": "round 8 N-2: <br> is no block tag",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "body|br|caption",
+          "new": "body|caption"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_separates_the_words_of_an_email"
+      ]
+    },
+    {
+      "id": "H82",
+      "what": "round 8 N-2: <div> is no block tag",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "dialog|div|dl",
+          "new": "dialog|dl"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_separates_the_words_of_an_email"
+      ]
+    },
+    {
+      "id": "H83",
+      "what": "round 8 N-2: <td> is no block tag",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "table|tbody|td|textarea",
+          "new": "table|tbody|textarea"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_separates_the_words_of_an_email"
+      ]
+    },
+    {
+      "id": "H84",
+      "what": "round 8 N-2: <tr> is no block tag",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "thead|title|tr|ul",
+          "new": "thead|title|ul"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_separates_the_words_of_an_email"
+      ]
+    },
+    {
+      "id": "H85",
+      "what": "round 8 N-2: the e-mail / foreign host lookbehind of _handle_is_given is gone",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?:(?<![\\w.@/])[@＠]|(?<![\\w.@/-])' + _HOST_PREFIX + _SOCIAL_HOST",
+          "new": "(?:[@＠]|' + _HOST_PREFIX + _SOCIAL_HOST"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_email_or_a_foreign_host_is_not_the_given_handle"
+      ]
+    },
+    {
+      "id": "H86",
+      "what": "round 8 N-2: a bare sample of no network is written without its word",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "if slot in open_ and (net or bare):",
+          "new": "if slot in open_ and net:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_sample_with_no_network_is_written_as_social_when_bare"
+      ]
+    },
+    {
+      "id": "H87",
+      "what": "round 8 N-2: a label handle needs no letter",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "if net and re.search(r'[A-Za-z]', h) and not",
+          "new": "if net and not"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_handle_needs_a_letter"
+      ]
+    },
+    {
+      "id": "H88",
+      "what": "round 8 N-2: the label of the own reader has no left boundary",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_OWN_LABEL = re.compile(r'(?<![\\w.])' + _LABEL",
+          "new": "_OWN_LABEL = re.compile(r'' + _LABEL"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_inside_a_longer_word_is_no_label",
+        "test_the_label_is_still_a_whole_word"
+      ]
+    },
+    {
+      "id": "H89",
+      "what": "round 8 N-2: a one-letter @x is a handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "if len(m.group('h')) >= 2:",
+          "new": "if True:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_one_letter_handle_is_no_handle"
+      ]
+    },
+    {
+      "id": "H90",
+      "what": "round 8 N-2: a reserved path is a handle of the own reader",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "and handle.lower() not in _RESERVED_PATH\n                and not _inspired_before",
+          "new": "\n                and not _inspired_before"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_reserved_path_is_no_handle"
+      ]
     }
   ]
 }
