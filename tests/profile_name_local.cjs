@@ -54,6 +54,8 @@ const htmlMutations = {
   maxlength_back: ['id="profileName" type="text" autocomplete="given-name"', 'id="profileName" type="text" autocomplete="given-name" maxlength="80"'],
   maxlength_back_first: ['id="firstName" type="text" autocomplete="given-name"', 'id="firstName" type="text" autocomplete="given-name" maxlength="80"'],
   maxlength_back_prompt: ['id="profilePromptName" type="text" autocomplete="given-name"', 'id="profilePromptName" type="text" autocomplete="given-name" maxlength="80"'],
+  // sign-in shows the first-name field again (owner 2026-12-05: the name belongs to the sign-up step)
+  name_on_signin: ['<label id="nameRow" hidden>', '<label id="nameRow">'],
   maxlength_back_business: ['id="profileBusiness" type="text" autocomplete="organization"', 'id="profileBusiness" type="text" autocomplete="organization" maxlength="120"'],
 };
 if (process.env.PROFILE_LIST_MUTATIONS) { console.log([...Object.keys(scriptMutations), ...Object.keys(htmlMutations)].join('\n')); process.exit(0); }
@@ -133,6 +135,10 @@ function runMutations() {
       await page.goto('/');
       await page.locator('#email').fill(email());
       await page.locator('#password').fill(PASSWORD);
+      assert.equal(await page.locator('#firstName').isVisible(), false, 'sign-in asks only for email and password (owner 2026-12-05)');
+      await page.locator('#registerBtn').click();                       // choosing sign-up shows the name question
+      assert.equal(await page.locator('#firstName').isVisible(), true, 'choosing sign-up shows the first-name field');
+      assert.equal(registers.length, 0, 'showing the sign-up questions sends nothing');
       await page.locator('#registerBtn').click();
       await page.waitForTimeout(600);
       assert.equal(await page.locator('#workspaceView').isVisible(), false, 'no account is made without a first name');
@@ -233,6 +239,7 @@ function runMutations() {
       await page.goto('/');
       await page.locator('#email').fill(email());
       await page.locator('#password').fill(PASSWORD);
+      await page.locator('#registerBtn').click();                       // sign-up shows the name field
       await page.locator('#firstName').fill('Maya');
       await page.locator('#registerBtn').click();
       await page.locator('#workspaceView').waitFor();
@@ -309,6 +316,7 @@ function runMutations() {
       await page.goto('/');
       await page.locator('#email').fill(email());
       await page.locator('#password').fill(PASSWORD);
+      await page.locator('#registerBtn').click();                       // sign-up shows the name field
       await page.locator('#firstName').fill('<img src=x onerror="window.__xss=1">');
       await page.locator('#registerBtn').click();
       await page.locator('#workspaceView').waitFor();
