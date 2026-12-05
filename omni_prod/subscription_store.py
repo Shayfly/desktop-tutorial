@@ -52,6 +52,9 @@ def _class_free(user_id) -> bool:
 # The one expression for 'the current cycle'. A test may replace the module constant with a SQL literal such as "'2026-12'" to
 # stand for the database's clock (two hosts racing a rollover, a clock behind the stored cycle); nothing reads the host's clock.
 _DB_CYCLE_SQL = "to_char(now() AT TIME ZONE 'UTC','YYYY-MM')"
+# The database's wall clock, which a reservation's created_at may not pass (a test replaces it to stand for 'the boundary has
+# been crossed while this transaction was open'; #645 S1).
+_DB_WALL_CLOCK_SQL = "clock_timestamp()"
 
 
 def _select_row_with_db_cycle() -> str:
@@ -221,11 +224,12 @@ class PostgresSubscriptionService:
                 log.info('CYCLE_ROLLOVER_LOST_RACE user=%s read=%s now=%s: another transaction rolled first; the committed '
                          'row is used', user_id, cycle, str(fresh[1]))
                 return fresh
-            # Our UPDATE matched nothing and the committed row is still before our clock's cycle. Under READ COMMITTED
-            # (the pool's default) this is clock skew between hosts across a month boundary: another host, whose clock
-            # is a month behind ours, rolled the row to ITS month and committed. (Under REPEATABLE READ the UPDATE raises
-            # SerializationFailure before reaching here.) Roll again from the cycle that is now committed. Its charge
-            # belongs to that earlier cycle and is legitimately not carried into ours. A bounded retry, then fail loudly.
+            # Our UPDATE matched nothing and the committed row is still before OUR cycle. Under READ COMMITTED (the pool's
+            # default) the clock is the database's now(), the START time of each transaction (#645 S-a), so this happens when two
+            # transactions started on either side of a month boundary: the one that started earlier rolled the row to ITS month
+            # and committed after ours read. (Under REPEATABLE READ the UPDATE raises SerializationFailure before reaching here.)
+            # Roll again from the cycle that is now committed. Its charge belongs to that earlier cycle and is legitimately not
+            # carried into ours. A bounded retry, then fail loudly.
             row, cycle = fresh, str(fresh[1])
         raise RuntimeError(f'subscription cycle rollover for {user_id} lost a race {self._ROLL_ATTEMPTS} times and the row '
                            f'is still at {cycle} (clock {current})')
@@ -428,8 +432,16 @@ class PostgresSubscriptionService:
 
         if allowed:
             cur.execute(
-                "INSERT INTO credit_reservations(build_id, account_id, project_id, credits_reserved, estimated_provider_cost_usd, status) VALUES (%s, %s, %s, %s, %s, 'RESERVED') ON CONFLICT (build_id) DO NOTHING",
-                (build_id, user_id, project_id, charge, estimate)
+                # Review of #645 (S1): now() is the transaction's START. A reserve that began before a month boundary can find the
+                # row already rolled forward by another transaction, and it charges that NEW cycle's meters; created_at (DEFAULT
+                # now()) would then name the OLD month and release_failed would refund nothing (a lost refund). The reservation is
+                # stamped with the cycle it was actually charged to: never earlier than now(), never later than the wall clock
+                # (_DB_WALL_CLOCK_SQL), so it is not a future time for the reconciler's age tests. No schema change; the
+                # alternative is a per-reservation charged-cycle column (owner's decision).
+                "INSERT INTO credit_reservations(build_id, account_id, project_id, credits_reserved, estimated_provider_cost_usd, status, created_at) "
+                "VALUES (%s, %s, %s, %s, %s, 'RESERVED', GREATEST(now(), LEAST(((%s || '-01')::date::timestamp AT TIME ZONE 'UTC'), "
+                + _DB_WALL_CLOCK_SQL + "))) ON CONFLICT (build_id) DO NOTHING",
+                (build_id, user_id, project_id, charge, estimate, cycle)
             )
             if cur.rowcount == 1:
                 cur.execute('UPDATE creator_subscriptions SET credits_used=%s, provider_spend_usd=%s WHERE user_id=%s', (used + charge, spend + estimate, user_id))

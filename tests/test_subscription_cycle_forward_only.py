@@ -162,5 +162,36 @@ class LoadAndReserveTakeTheCycleFromTheDatabase(unittest.TestCase):
             self.assertIn("provider_spend_usd,'2031-01' FROM creator_subscriptions", ss._select_row_with_db_cycle())
 
 
+class _ReserveCur(_Cur):
+    def __init__(self, first):
+        super().__init__(1)
+        self._rows = [first, None]
+
+    def fetchone(self):
+        return self._rows.pop(0) if self._rows else None
+
+
+class ReserveTakesTheCycleFromTheDatabase(unittest.TestCase):
+    """#645 S-a over #672, the production admission path: the real `reserve` rolls to the cycle the DATABASE returned (row[4])
+    and never asks the host clock; its reservation row is stamped with the cycle it charged (S1)."""
+    def test_reserve_rolls_to_the_database_cycle_and_never_asks_the_host_clock(self):
+        svc = PostgresSubscriptionService(pool=None)
+        cur = _ReserveCur(('pro', '2026-10', 7, Decimal('2.5'), '2026-12'))
+        with mock.patch.object(PostgresSubscriptionService, '_cycle_now', staticmethod(lambda: self.fail('host clock read'))):
+            svc.reserve(cur, build_id='b', user_id='usr_a', project_id='p', cost_class='light', credits=1,
+                        estimated_provider_cost_usd=Decimal('0.1'))
+        updates = [p for sql, p in cur.sql if sql.startswith('UPDATE creator_subscriptions SET cycle')]
+        self.assertEqual(updates, [('2026-12', 'usr_a', '2026-10')])
+
+    def test_the_reservation_is_stamped_with_the_cycle_it_was_charged_to(self):
+        svc = PostgresSubscriptionService(pool=None)
+        cur = _ReserveCur(('pro', '2026-12', 7, Decimal('2.5'), '2026-12'))
+        svc.reserve(cur, build_id='b', user_id='usr_a', project_id='p', cost_class='light', credits=1,
+                    estimated_provider_cost_usd=Decimal('0.1'))
+        (sql, params), = [(s_, p) for s_, p in cur.sql if 'INSERT INTO credit_reservations' in s_]
+        self.assertIn('GREATEST(now(), LEAST(', sql)
+        self.assertEqual(params[-1], '2026-12')
+
+
 if __name__ == '__main__':
     unittest.main()

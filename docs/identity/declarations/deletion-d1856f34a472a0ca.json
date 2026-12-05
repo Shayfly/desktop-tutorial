@@ -7,5 +7,5 @@
  "author": "claude-code",
  "reviewer": "shai",
  "reviewed_at": "2026-12-05",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the billing cycle now comes from one clock, the database's (#645 S-a), and #672's guarantees (conditional, forward-only roll; CYCLE_BACKWARDS_REFUSED) hold on that clock, so a skewed host cannot reopen B1"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: #655's test called stage_routing.bind with two arguments after #645 made it three, so the required test, validate and negative-control jobs failed on a TypeError; passing the same `{}` components the stage-routing tests use for the owner restores those jobs while the test still asserts the planned model's own output floor"
 }

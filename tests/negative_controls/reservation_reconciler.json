@@ -363,6 +363,26 @@
    "expect_failed": [
     "test_a_cost_above_the_estimate_of_an_earlier_cycle_reservation_is_still_a_company_loss"
    ]
+  },
+  {
+   "id": "NC19",
+   "what": "S1 of the review of the merge with #672: the reservation is no longer stamped with the cycle it was charged to, so a reserve that straddles the month boundary is refunded 0 by release_failed",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "'RESERVED', GREATEST(now(), LEAST(((%s || '-01')",
+     "new": "'RESERVED', LEAST(now(), LEAST(((%s || '-01')"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_reserve_that_straddles_the_month_boundary_is_stamped_with_the_cycle_it_was_charged_to"
+   ]
   }
  ]
 }

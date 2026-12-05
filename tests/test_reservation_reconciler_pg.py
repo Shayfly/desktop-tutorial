@@ -61,7 +61,7 @@ class TheReservationReconciler(unittest.TestCase):
         with self.pool.connection() as conn:
             return conn.execute('SELECT status FROM credit_reservations WHERE build_id = %s', (build_id,)).fetchone()[0]
 
-    def reserved_build(self, *, build_status, attempts):
+    def reserved_build(self, *, build_status, attempts, backdate=True):
         """A real reservation (90 credits, 0.70 USD -- the two stuck in production), a build in `build_status`,
         and provider-call attempts given as (outcome, authorized, metered). Aged past the reconciler's floor."""
         build_id = f'bld_{uuid.uuid4().hex}'
@@ -79,8 +79,13 @@ class TheReservationReconciler(unittest.TestCase):
                                     "authorized_cost_usd, metered_cost_usd, outcome) "
                                     "VALUES (%s, %s, 't', 'code', %s, 'provider_call', %s, %s, %s)",
                                     (f'att_{uuid.uuid4().hex}', build_id, i, authorized, metered, outcome))
-                    cur.execute("UPDATE credit_reservations SET created_at = now() - interval '1 hour' WHERE build_id = %s",
-                                (build_id,))
+                    if backdate:
+                        # Aged past the reconciler's 10-minute floor but never into the previous month: the backdate is clamped
+                        # to the start of the current UTC month (review of #645, N3; a 1-hour backdate crossed it in a month's
+                        # first hour).
+                        cur.execute("UPDATE credit_reservations SET created_at = GREATEST(now() - interval '15 minutes', "
+                                    "date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') WHERE build_id = %s",
+                                    (build_id,))
         return build_id
 
     def reconcile(self):
@@ -328,9 +333,9 @@ class TheReservationReconciler(unittest.TestCase):
         from omni_prod.subscription_store import PostgresSubscriptionService as P
         with self.pool.connection() as conn:
             db_cycle = conn.execute("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM')").fetchone()[0]
-            prev = conn.execute("SELECT to_char(now() AT TIME ZONE 'UTC' - interval '1 month', 'YYYY-MM')").fetchone()[0]
+            ahead = conn.execute("SELECT to_char(now() AT TIME ZONE 'UTC' + interval '1 month', 'YYYY-MM')").fetchone()[0]
         self.set_counters(0, Decimal('0'))
-        with mock.patch.object(P, '_cycle_now', staticmethod(lambda: prev)):
+        with mock.patch.object(P, '_cycle_now', staticmethod(lambda: ahead)):
             a = self.reserved_build(build_status='failed', attempts=[])
             self.subs.snapshot(self.user)
             b = self.reserved_build(build_status='failed', attempts=[])
@@ -340,6 +345,33 @@ class TheReservationReconciler(unittest.TestCase):
         with self.pool.connection() as conn:
             self.assertEqual(conn.execute('SELECT cycle FROM creator_subscriptions WHERE user_id=%s', (self.user,)).fetchone()[0], db_cycle)
         self.assertEqual(self.status(b), 'RESERVED')
+
+    def test_a_reserve_that_straddles_the_month_boundary_is_stamped_with_the_cycle_it_was_charged_to(self):
+        """Review of the merge with #672 (S1). now() is the transaction's START: a reserve that began before the boundary finds the
+        row already rolled forward, is refused the roll back (CYCLE_BACKWARDS_REFUSED) and charges the NEW cycle's meters, while
+        created_at (DEFAULT now()) named the OLD month: release_failed then refunded 0 (the probe: 90 credits kept for a failed
+        build). Stood in here: the stored cycle is next month's, the transaction's clock says this month, and the wall clock has
+        crossed into next month. The reservation is stamped with the cycle it was charged to, so its release refunds."""
+        from unittest import mock
+        from omni_prod import subscription_store as ss
+        with self.pool.connection() as conn:
+            db_cycle = conn.execute("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM')").fetchone()[0]
+            nxt = conn.execute("SELECT to_char(now() AT TIME ZONE 'UTC' + interval '1 month', 'YYYY-MM')").fetchone()[0]
+            conn.execute('UPDATE creator_subscriptions SET cycle=%s, credits_used=0, provider_spend_usd=0 WHERE user_id=%s',
+                         (nxt, self.user))
+            conn.commit()
+        crossed = "((date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC' + interval '5 seconds')"
+        with mock.patch.object(ss, '_DB_CYCLE_SQL', f"'{db_cycle}'"), mock.patch.object(ss, '_DB_WALL_CLOCK_SQL', crossed):
+            with self.assertLogs('omni_prod.subscription_store', level='ERROR'):
+                a = self.reserved_build(build_status='failed', attempts=[], backdate=False)
+            self.assertEqual(self.counters()[0], 90)                 # charged to the stored (next) cycle
+            with self.pool.connection() as conn:
+                made = conn.execute("SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM') FROM credit_reservations "
+                                    "WHERE build_id=%s", (a,)).fetchone()[0]
+            self.assertEqual(made, nxt)
+            out = self.subs.release_failed(build_id=a, computed_provider_cost_usd=Decimal('0.1'))
+        self.assertEqual(out['credits_refunded'], 90)
+        self.assertEqual(self.counters()[0], 0)
 
     def test_the_release_of_an_earlier_cycle_is_not_recorded_as_a_refund(self):
         """Review of #645 (S-b): nothing was given back, so the ledger says delta 0 under its own reason and the result says
