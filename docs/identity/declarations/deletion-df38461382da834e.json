@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "0a20cc205dad419b2c5b4c304ee7586d18bf0fa3f1591de6f549cd7132d42c80",
+ "reason": "replaced in place: the type gate of a new request runs after the model; early turns carry the model call's cost; the gap detector and the spec replay take the brief's stored family; a question is skipped by the request carry; the old control follows the renamed replay call",
+ "pr": "#678",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the owner ordered it on 2026-12-05 ('תתקן את כל הבאגים ואת הבקשה'): the product type of a new request is read by the model, a question is answered without starting a product, and the review fixes keep cost and gaps right"
+}
