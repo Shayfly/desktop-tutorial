@@ -179,12 +179,17 @@
     "test_a_modification_that_changed_nothing_gets_no_motion_pass",
     "test_a_modification_that_is_kept_for_review_still_gets_its_one_motion_pass",
     "test_a_modification_whose_quality_security_or_rights_gate_failed_gets_no_motion_pass",
+    "test_a_pass_asked_after_the_hard_stop_is_recorded_NOT_RUN_not_raised",
     "test_a_reveal_on_a_page_the_walk_did_not_open_is_NOT_RUN_not_NOT_APPLICABLE",
     "test_a_saved_build_gets_its_motion_pass_after_the_commit_and_before_the_evidence",
+    "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
     "test_a_version_the_visual_check_failed_runs_no_motion_pass_and_says_why",
     "test_low_or_unknown_time_left_is_NOT_RUN_with_its_reason_and_no_browser_run",
     "test_rounds_that_fail_only_in_a_later_stage_run_no_motion_at_all",
     "test_the_build_evidence_holds_one_motion_pass_of_the_kept_version",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
     "test_the_motion_pass_never_runs_on_a_version_that_did_not_pass_here",
     "test_the_pass_checks_for_a_stop_order_before_it_starts_a_browser_run",
     "test_twenty_seconds_before_the_hard_stop_no_browser_run_starts",
@@ -268,7 +273,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "            motion_after_verification(getattr(engine, 'executor', None), getattr(result, 'repository', None),\n                                      bool(getattr(getattr(result, 'report', None), 'passed', False)))\n",
+     "old": "            motion_after_saved_version(getattr(engine, 'executor', None), getattr(result, 'repository', None),\n                                       bool(getattr(getattr(result, 'report', None), 'passed', False)))\n",
      "new": ""
     }
    ],
@@ -277,7 +282,9 @@
    ],
    "expect_failed": [
     "test_a_saved_build_gets_its_motion_pass_after_the_commit_and_before_the_evidence",
-    "test_the_build_evidence_holds_one_motion_pass_of_the_kept_version"
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_build_evidence_holds_one_motion_pass_of_the_kept_version",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled"
    ]
   },
   {
@@ -286,7 +293,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "            motion = motion_after_verification(executor, getattr(outcome, 'candidate_repository', None) or {},\n",
+     "old": "            motion = motion_after_saved_version(executor, getattr(outcome, 'candidate_repository', None) or {},\n",
      "new": "            motion = __import__('omni_prod.visual_qa', fromlist=['x']).final_motion(executor, getattr(outcome, 'candidate_repository', None) or {}, lambda: 10.0 ** 6) if (\n"
     },
     {
@@ -299,6 +306,8 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
+    "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW",
     "test_twenty_seconds_before_the_hard_stop_no_browser_run_starts"
    ]
   },
@@ -419,6 +428,7 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
+    "test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run",
     "test_a_build_whose_release_gate_failed_gets_no_motion_pass"
    ]
   },
@@ -441,7 +451,10 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
-    "test_a_saved_build_gets_its_motion_pass_after_the_commit_and_before_the_evidence"
+    "test_a_saved_build_gets_its_motion_pass_after_the_commit_and_before_the_evidence",
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_build_evidence_holds_one_motion_pass_of_the_kept_version",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled"
    ]
   },
   {
@@ -458,6 +471,11 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
+    "test_a_pass_asked_after_the_hard_stop_is_recorded_NOT_RUN_not_raised",
+    "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
     "test_the_pass_checks_for_a_stop_order_before_it_starts_a_browser_run"
    ]
   },
@@ -521,6 +539,99 @@
    ],
    "expect_failed": [
     "test_walked_reports_the_paths_the_browser_reported_not_a_constant"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the motion call sites no longer catch a stop order or the hard stop that arrives after the version is saved: the build ends CANCELLED or FAILED with its version committed and billing released, the modification FAILED (B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    except (BuildCancelled, BuildDeadline) as exc:\n        if isinstance(exc, BuildCancelled):",
+     "new": "    except ZeroDivisionError as exc:\n        if isinstance(exc, BuildCancelled):"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_a_pass_asked_after_the_hard_stop_is_recorded_NOT_RUN_not_raised"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "only a stop order is caught after the version is saved, the hard stop is re-raised: a deadline turns READY into FAILED build_timeout and READY_FOR_REVIEW into FAILED (B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    except (BuildCancelled, BuildDeadline) as exc:",
+     "new": "    except (BuildCancelled,) as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_a_pass_asked_after_the_hard_stop_is_recorded_NOT_RUN_not_raised"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the build path calls the raising motion_after_verification after workspace.commit instead of the saved-version wrapper: a stop order or the hard stop after the commit cancels or fails a saved, gated build (B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            from .visual_qa import motion_after_saved_version\n            motion_after_saved_version(getattr(engine, 'executor', None)",
+     "new": "            from .visual_qa import motion_after_verification\n            motion_after_verification(getattr(engine, 'executor', None)"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the modification path calls the raising motion_after_verification after propose() instead of the saved-version wrapper: a stop order or the hard stop turns READY_FOR_REVIEW into CANCELLED or FAILED (B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            from .visual_qa import motion_after_saved_version\n            motion = motion_after_saved_version(executor,",
+     "new": "            from .visual_qa import motion_after_verification\n            motion = motion_after_verification(executor,"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
+    "test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a build whose gate failed records no reason for the missing motion pass, only the round's 'has not run for this round' text (N-a)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            motion_not_saved(getattr(engine, 'executor', None),\n                             f\"{error_code or 'no error code'}\" if not ready else 'no version was committed')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run"
    ]
   }
  ]

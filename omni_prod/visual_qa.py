@@ -741,6 +741,41 @@ def motion_after_verification(executor, repository, passed: bool) -> dict:
     return evidence
 
 
+def motion_not_saved(executor, why: str) -> dict:
+    """N-a: a build whose gate failed (or that saved no version) runs no motion pass; say why in the evidence in place of
+    the round's "has not run for this round" text, as the modification path does."""
+    from .behavior_acceptance import find_in_chain
+    evidence = motion_not_run(f'the build did not save a version for the customer ({why}): the motion pass runs only on a '
+                              'saved version')
+    visual = find_in_chain(executor, VisualQAExecutor)
+    if visual is not None and isinstance(visual.last_visual, dict):
+        visual.last_visual['motion'] = evidence
+    return evidence
+
+
+def motion_after_saved_version(executor, repository, passed: bool) -> dict:
+    """motion_after_verification for a version that is already saved (the build after workspace.commit, the modification
+    after propose() kept it for review). Warn mode is evidence only and never changes the outcome relative to main (B-1): a
+    stop order or the hard stop that arrives only now, during the motion pass, cannot un-save the version, so it is recorded
+    as motion NOT_RUN and the build finishes READY (billing settled), the modification READY_FOR_REVIEW. Only these two are
+    caught, and only here; every other control exception (attempt ledger, queue timeout, model policy) still propagates."""
+    from .build_control import BuildCancelled, BuildDeadline
+    try:
+        return motion_after_verification(executor, repository, passed)
+    except (BuildCancelled, BuildDeadline) as exc:
+        if isinstance(exc, BuildCancelled):
+            reason = 'stop order arrived after the version was saved; motion pass skipped'
+        else:
+            reason = 'build time ran out after the version was saved; motion pass skipped'
+        evidence = motion_not_run(reason)
+        log.warning('visual_qa.motion NOT_RUN: %s', reason)
+        from .behavior_acceptance import find_in_chain
+        visual = find_in_chain(executor, VisualQAExecutor)
+        if visual is not None and isinstance(visual.last_visual, dict):
+            visual.last_visual['motion'] = evidence
+        return evidence
+
+
 def reveal_pages(repository) -> list[str]:
     """The site's .html files that mark an element to reveal (N-1: the walk opens "/" alone)."""
     return sorted(path for path, text in dict(repository or {}).items()

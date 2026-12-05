@@ -1797,9 +1797,13 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         if ready and version is not None:
             # visual_qa.motion (S-1): only on a version that is saved -- after the quality, security, rights and release
             # gates passed and the version was committed, before the evidence is written. A build whose gate failed gets none.
-            from .visual_qa import motion_after_verification
-            motion_after_verification(getattr(engine, 'executor', None), getattr(result, 'repository', None),
-                                      bool(getattr(getattr(result, 'report', None), 'passed', False)))
+            from .visual_qa import motion_after_saved_version
+            motion_after_saved_version(getattr(engine, 'executor', None), getattr(result, 'repository', None),
+                                       bool(getattr(getattr(result, 'report', None), 'passed', False)))
+        else:
+            from .visual_qa import motion_not_saved
+            motion_not_saved(getattr(engine, 'executor', None),
+                             f"{error_code or 'no error code'}" if not ready else 'no version was committed')
 
         spent, calls = spend_snapshot(gateway)
         from .verification_group import kept_failures
@@ -2397,8 +2401,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         # visual_qa.motion (S-1): the gates ran inside propose(); the pass runs only on a candidate that is kept as a version
         # for review (ready_for_review), never after a failed quality, security or rights gate and never on no_change.
         if outcome.status == 'ready_for_review':
-            from .visual_qa import motion_after_verification
-            motion = motion_after_verification(executor, getattr(outcome, 'candidate_repository', None) or {},
+            from .visual_qa import motion_after_saved_version
+            motion = motion_after_saved_version(executor, getattr(outcome, 'candidate_repository', None) or {},
                                                bool(getattr(getattr(outcome, 'report', None), 'passed', False)))
         else:
             from .visual_qa import motion_not_run

@@ -751,3 +751,138 @@ class TheMotionEvidenceIsHonest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AStopOrderAfterTheVersionIsSavedNeverChangesTheOutcome(unittest.TestCase):
+    """B-1 (review of 78b9244d): the motion pass is warn-mode evidence. A stop order or the hard stop that arrives while it
+    is about to start, after the version is saved, is recorded as motion NOT_RUN; the build finishes READY with its
+    result_version_id and billing settled, the modification READY_FOR_REVIEW, exactly as on main. The real
+    _run_live_build_job and _run_modification_job (the reviewer's probe_post_commit and probe_mod_stop)."""
+    CANCEL = 'stop order arrived after the version was saved; motion pass skipped'
+    DEADLINE = 'build time ran out after the version was saved; motion pass skipped'
+
+    def build(self, mode, flag='warn'):
+        import omni_prod.build_control as BC
+        from tests.test_m3_preview_logic import BuildHarness
+        harness = BuildHarness()
+        inner = _ModInner(_report())
+        harness.engine.executor = VQ.VisualQAExecutor(inner)
+        kept = {'app.py': 'WORKING', **SITE}
+        harness.result.repository = kept
+        state = {'stop': False}
+
+        def build(prompt, **kw):
+            harness.engine.executor.execute(repository=kept, spec=None)
+            return harness.result
+        harness.engine.build.side_effect = build
+        harness.jobs.checkpoint = lambda _id: state['stop']
+
+        def commit(**kw):
+            if mode == 'cancel':
+                state['stop'] = True          # the owner presses stop while the gates / the commit run
+            return harness.workspace.commit.return_value
+        harness.workspace.commit.side_effect = commit
+        real_elapsed = BC.BuildControl.elapsed
+
+        def elapsed(self):
+            if mode == 'deadline' and harness.workspace.commit.called:
+                return self.stop_at_seconds + 1       # the hard stop passed during the gates / the commit
+            return real_elapsed(self)
+        env = {'OMNI_VISUAL_QA_ENFORCE': '', 'OMNI_RELEASE_POLICY': 'shadow', 'OMNI_VISUAL_MOTION': flag}
+        with mock.patch.dict(os.environ, env), mock.patch.object(BC.BuildControl, 'elapsed', elapsed):
+            returned = harness.run()
+        return harness, inner.calls, returned
+
+    def modification(self, mode, flag='warn'):
+        import omni_prod.build_control as BC
+        import test_m4_worker as M
+        from omni_prod import worker_tasks
+        inner = _ModInner(_report())
+        harness = M.ModHarness(category='missing_requirement', repo={'app.py': 'BROKEN', **SITE},
+                               executor=VQ.VisualQAExecutor(inner))
+        state = {'after': False}
+        real_propose = worker_tasks.CandidateModificationEngine.propose
+
+        def propose(engine, **kw):
+            outcome = real_propose(engine, **kw)
+            state['after'] = True                # the gates ran; the candidate is kept for review
+            return outcome
+        control_jobs = mock.MagicMock(checkpoint=mock.MagicMock(side_effect=lambda _id: mode == 'cancel' and state['after']))
+        real_elapsed = BC.BuildControl.elapsed
+
+        def elapsed(self):
+            return self.stop_at_seconds + 1 if (mode == 'deadline' and state['after']) else real_elapsed(self)
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': '', 'OMNI_VISUAL_MOTION': flag}), \
+                mock.patch.object(worker_tasks.CandidateModificationEngine, 'propose', propose), \
+                mock.patch.object(BC.BuildControl, 'elapsed', elapsed):
+            status = worker_tasks._run_modification_job(
+                'mod_1', jobs=harness.jobs, spec_repo=harness.spec_repo, workspace=harness.workspace,
+                subscriptions=harness.subs, components_factory=harness.factory,
+                quality_fn=lambda **kw: harness.quality, security_fn=lambda repo: harness.security,
+                rights_engine=harness.rights, control_jobs=control_jobs)
+        return harness, inner.calls, status
+
+    def check_build(self, mode, reason):
+        harness, calls, returned = self.build(mode)
+        final = harness.final
+        self.assertEqual((returned, str(final['target'])), ('ready', 'BuildStatus.READY'), mode)
+        self.assertIsNone(final.get('error_code'), mode)
+        self.assertTrue(harness.workspace.commit.called, mode)
+        self.assertEqual(final['result_version_id'], 'ver_1', mode)
+        self.assertEqual(final['evidence_json']['billing'], 'settled', mode)
+        self.assertNotIn('visual-motion', calls, mode)             # no browser run started
+        motion = final['evidence_json']['visual_qa']['motion']
+        self.assertEqual((motion['status'], motion['reason']), ('NOT_RUN', reason), mode)
+
+    def test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled(self):
+        self.check_build('cancel', self.CANCEL)
+
+    def test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled(self):
+        self.check_build('deadline', self.DEADLINE)
+
+    def check_modification(self, mode, reason):
+        harness, calls, status = self.modification(mode)
+        self.assertEqual(status, 'READY_FOR_REVIEW', mode)
+        self.assertEqual(harness.jobs.final['status'], 'READY_FOR_REVIEW', mode)
+        self.assertIsNone(harness.jobs.final.get('error_code'), mode)
+        self.assertNotIn('visual-motion', calls, mode)
+        motion = harness.jobs.final['evidence_json']['visual_qa']['motion']
+        self.assertEqual((motion['status'], motion['reason']), ('NOT_RUN', reason), mode)
+
+    def test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW(self):
+        self.check_modification('cancel', self.CANCEL)
+
+    def test_the_hard_stop_after_propose_leaves_the_modification_READY_FOR_REVIEW(self):
+        self.check_modification('deadline', self.DEADLINE)
+
+    def test_the_catch_is_only_around_the_motion_pass_a_stop_before_the_commit_still_cancels(self):
+        from tests.test_m3_preview_logic import BuildHarness
+        harness = BuildHarness()
+        harness.jobs.checkpoint = lambda _id: True            # the owner pressed stop before any round ran
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': '', 'OMNI_RELEASE_POLICY': 'shadow'}):
+            returned = harness.run()
+        self.assertEqual(returned, 'cancelled')
+        self.assertFalse(harness.workspace.commit.called)
+        self.assertEqual(harness.final['error_code'], 'cancelled_by_user')
+
+    def test_a_pass_asked_after_the_hard_stop_is_recorded_NOT_RUN_not_raised(self):
+        from omni_prod.build_control import BuildControl, ControlledExecutor
+        inner = _Inner(_report())
+        clock = [0.0]
+        control = BuildControl(mock.MagicMock(checkpoint=mock.MagicMock(return_value=False)), 'bld_d', clock=lambda: clock[0])
+        chain = ControlledExecutor(VQ.VisualQAExecutor(inner), control)
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
+            report = chain.execute(repository=SITE, spec=None)
+            clock[0] = control.stop_at_seconds + 5            # past the hard stop
+            motion = VQ.motion_after_saved_version(chain, SITE, report.passed)
+        self.assertEqual((motion['status'], motion['reason']), ('NOT_RUN', self.DEADLINE))
+        self.assertNotIn('visual-motion', inner.calls)
+
+    def test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run(self):
+        """N-a: the build path gives the reason, as the modification path does."""
+        for kw, code in (({'quality': False}, 'quality_gate_failed'), ({'security': False}, 'security_gate_failed')):
+            harness, calls, _ = TheMotionPassRunsOnlyOnAVersionThatIsSaved().build(**kw)
+            motion = harness.final['evidence_json']['visual_qa']['motion']
+            self.assertEqual(motion['status'], 'NOT_RUN', kw)
+            self.assertIn(code, motion['reason'], kw)
+            self.assertIn('did not save a version', motion['reason'], kw)
