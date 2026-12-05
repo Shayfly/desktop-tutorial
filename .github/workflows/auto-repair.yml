@@ -75,7 +75,7 @@ jobs:
           if git status --porcelain | grep -E '^.. (\.github/|infra/postgres/|docs/identity/)'; then
             echo "::error title=repair::the agent changed a protected path; nothing is pushed"; exit 1
           fi
-          [ -f REPAIR_NOTE.md ] || echo "The agent wrote no note." > REPAIR_NOTE.md
+          if [ ! -f REPAIR_NOTE.md ]; then echo "The agent wrote no note." > REPAIR_NOTE.md; fi
           mv REPAIR_NOTE.md /tmp/note.md
           B="auto-repair/$BID"
           git config user.name "148ai-auto-repair"; git config user.email "auto-repair@users.noreply.github.com"
