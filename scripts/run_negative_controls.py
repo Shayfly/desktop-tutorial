@@ -95,7 +95,7 @@ def work(spec: dict) -> int:
 # do not run there; a table of the job's own seconds is used as measured, not scaled (cost() below).
 CUSTOM_COSTS = (os.getenv('NC_COSTS') or '').strip()
 COSTS_FILE = ROOT / (CUSTOM_COSTS or 'scripts/nc_spec_costs.json')
-SECONDS_PER_CONTROL = 1.32         # a spec the table does not list: the table's mean (4,026 s over 3,051 controls, v24-ci run 47441923139 on main 95f9ae9, 2026-12-04)
+SECONDS_PER_CONTROL = 2.73         # a spec the table does not list: the table's mean (6,524 s over 2,393 controls, run 46446997353, 2 vCPU)
 
 
 def spec_costs() -> dict:
