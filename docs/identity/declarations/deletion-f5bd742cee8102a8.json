@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "docs/domains/food-stall.md",
  "deleted_sha256": "917a85ddf138e3576972a981ec8cd135c0155bef5e8acd3fb765f48404c688c2",
- "reason": "typical sections table gains the optional When column (header, separator and rows rewritten); the profile questions that came from the 2026-12-04 search snippets change label from research-2026-12-04 to snippet-no-url (the rest of the rows are not touched); the intro sentence says what each label means",
+ "reason": "the typical sections table gains the optional When column (its header, separator and every row are rewritten with the extra cell); nothing else in the file changes",
  "pr": "670",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-05",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the When column lets a must section such as kashrut or a table reservation apply only when its condition holds, and the source labels stay honest about unverifiable snippets (review of #668, S3, S4, and of #670, SF1)."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the When column lets a must section such as kashrut apply only to a business for which the condition holds (review of #668, S3)."
 }

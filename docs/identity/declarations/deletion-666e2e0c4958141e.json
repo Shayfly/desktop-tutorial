@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_domain_profiles.py",
+ "deleted_sha256": "7ed960414b3e74c6f4106c3a8771df32d4dfcbec276adef0099a67e8c3e3d4af",
+ "reason": "the ice-cream test is renamed and its last assertion compares the source with 'snippet-no-url' instead of D.SOURCES[0]; the source-refusal test swaps the snippet label instead of the old research label; the cafe test is renamed (research to snippet)",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the same behaviours are asserted against the two allowed labels, and the renames stop the tests naming a source the repository cannot show (review of #668, S4, and of #670, SF1, N6)."
+}

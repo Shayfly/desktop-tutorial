@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "docs/domains/cafe-bakery.md",
  "deleted_sha256": "e9cf3aa809edd04b4c503706133dfe634c9b0317c332e4518191fe6daa2a569b",
- "reason": "typical sections table gains the optional When column (header, separator and rows rewritten); the profile questions that came from the 2026-12-04 search snippets change label from research-2026-12-04 to snippet-no-url (the rest of the rows are not touched); the intro sentence says what each label means; typical-section reasons that cited a chain or a figure without a source are reworded as unconfirmed or lose the figure; the restaurant accessibility row gains its caveat",
+ "reason": "the typical sections table gains the optional When column (its header, separator and every row are rewritten with the extra cell); the intro sentence is rewritten; the 11 question rows change source label from research-2026-12-04 to snippet-no-url; typical-section reason of row 9 (Nutritional values) is reworded as unconfirmed",
  "pr": "670",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-05",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the When column lets a must section such as kashrut or a table reservation apply only when its condition holds, and the source labels stay honest about unverifiable snippets (review of #668, S3, S4, and of #670, SF1). The reworded reasons stop presenting search-snippet claims as observed facts (review of #670, SF2, and of #668, N4)."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the When column lets a must section such as kashrut apply only to a business for which the condition holds (review of #668, S3). It also keeps the question labels honest about snippets whose URL was not kept and stops presenting one snippet claim as an observed fact (review of #668, S4, and of #670, SF1, SF2)."
 }
