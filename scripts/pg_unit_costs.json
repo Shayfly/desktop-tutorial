@@ -34,6 +34,7 @@
   "tests/test_maintenance_live_postgres.py": 0.8,
   "tests/test_preview_access.py": 4.3,
   "tests/test_release_policy.py": 1.0,
+  "tests/test_subscription_rollover_race_pg.py": 3.4,
   "focused": 201.1
  }
 }

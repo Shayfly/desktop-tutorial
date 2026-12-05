@@ -89,6 +89,13 @@ class CatalogModel:
         }
 
 
+def floored_output_tokens(requested: int, min_output_tokens: int, max_output_tokens: int) -> int:
+    """The output allowance a call to one model is authorized at when it keeps the call site's ask: what was asked,
+    raised to the model's own floor (catalog `min_output_tokens`), never above its maximum. The ONE place this rule
+    lives: the router, the stage router and the intake quote all call it (law 9)."""
+    return min(max(int(requested), int(min_output_tokens or 0)), int(max_output_tokens))
+
+
 def _decimal(value, field: str, name: str) -> Decimal:
     try:
         d = Decimal(str(value))
