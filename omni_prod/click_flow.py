@@ -1070,11 +1070,27 @@ class ClickFlowExecutor:
         return replace(report, passed=False, failures=tuple(report.failures) + problems)
 
 
-def install(engine, *, prompt: str) -> str:
+NOT_APPLICABLE = 'not_applicable'
+
+
+def install(engine, *, prompt: str, applicable: bool | None = None) -> str:
     """Install FLOW on a build. Returns the gate's mode. The mode is written to the engine and said in the log on every
-    build, OFF included (a gate switched off in silence is a forgotten gate; the owner, 2026-11-16)."""
+    build, OFF included (a gate switched off in silence is a forgotten gate; the owner, 2026-11-16).
+
+    `applicable=False` (a canvas game, as for G-APPLE): the page has no link, anchor or form to click, and its touch and canvas
+    buttons would all read as "does nothing" to a click-through of a site (review of #646, S-C). Nothing is installed and the
+    mode in the evidence is `not_applicable`, so a game is never an input of FLOW's calibration. game_probe plays the game.
+    Not given, `applicable` is what the worker wrote on the engine (`flow_applicable`); a build that says nothing is a site's."""
     core = getattr(engine, 'core', engine)
-    m = mode()
+    if applicable is None:
+        applicable = bool(getattr(core, 'flow_applicable', True))
+    m = mode() if applicable else NOT_APPLICABLE        # a bad OMNI_GATE_FLOW still raises on an applicable build
+    if not applicable:
+        modes = dict(getattr(core, 'gate_modes', None) or {})
+        modes[GATE] = m
+        core.gate_modes = modes
+        _LOG.info('GATE_NOT_APPLICABLE gate=%s: a game has no page actions to click; game_probe plays it', GATE)
+        return m
     modes = dict(getattr(core, 'gate_modes', None) or {})
     modes[GATE] = m
     core.gate_modes = modes

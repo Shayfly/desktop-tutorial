@@ -9,10 +9,10 @@
 |---|---|---|
 | `omni_prod/verification_verdict.py` | `0dbe68cebd37f09e2103af9c0a7767e5691b931f6182890877cfc89f7efd8cc4` | — |
 | `omni_prod/browser_probe.py` | `b2e6eacf7a9eb7150669d689c9110e2f73cfebb2b9a145c7c5371c813af2686a` | — |
-| `omni_prod/visual_qa.py` | `0974f6e04826985bdea77c36e7cd13e267aac5450542c78175282f21204ef598` | — |
+| `omni_prod/visual_qa.py` | `c541b63268d4000029f8a8b66d49d19c60f35f98b2818c9ebcf9333fdf7d86f9` | — |
 | `omni_prod/behavior_acceptance.py` | `c8e32d382d151fd24d6883250003639590b4711571797d9bad63f3c8fdcfcd87` | — |
 | `omni_prod/preview_smoke.py` | `a7d91098f68d95b05bffb97ab1569df11b46fdc40ab411496bee56017401163e` | — |
-| `omni_prod/verification_group.py` | `73c35d2082a2e596eba432364282f3e7c35516c96bee36694abc74f57772358a` | — |
+| `omni_prod/verification_group.py` | `6a14a8eb49035abac27400f284073ea38e890005516ad262c854da11a2fd39b6` | — |
 | `tools/redteam_verification_boundaries.py` | `b7bf43a075963c3d626b1817f23fc3ad9a34d0f7195bc1b123e3ecfe3e45fbf1` | — |
 
 ## The 26 original cases

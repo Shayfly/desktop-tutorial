@@ -388,7 +388,10 @@ jobs:
   # both a database and a browser, which no other job has; locally the tests take about 50 s. A skip fails here too.
   game-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 2026-12-04 (#646): the sandbox images and the runner are built here, and every game round runs the production chain in
+    # the runner (locally one passing build takes about 50 s, the file about 4.5 minutes, the game2d controls 25 minutes on 4
+    # cores with another suite running): the steps are sized from that and the job holds them.
+    timeout-minutes: 62
     services:
       postgres:
         image: postgres:16
@@ -420,9 +423,50 @@ jobs:
           done
           echo "::error title=playwright install::failed 3 times; the game build tests cannot run"
           exit 1
+      # Review of #646 (B1, 2026-12-04): a game goes through the production verification chain, which runs every stage in the
+      # SANDBOX RUNNER, so the job runs the real one, built and started as infra/worker-host/docker-compose.yml builds and starts
+      # it in production (the same contexts, tags, environment and volumes; tests/test_game_build_in_ci.py keeps them equal):
+      # the execution image, the browser image, and the runner with the host's docker socket. The shared secret is made here,
+      # per run, and masked; it is never printed. No runner -> the tests skip, and a skip fails this job.
+      - name: Build the sandbox images and start the sandbox runner
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          docker build -t omni-sandbox:latest infra/sandbox
+          docker build -t omni-browser-sandbox:latest infra/browser-sandbox
+          docker build -f infra/sandbox-runner/Dockerfile -t omni-sandbox-runner:ci .
+          secret=$(python -c 'import secrets; print(secrets.token_hex(32))')
+          echo "::add-mask::$secret"
+          echo "OMNI_SANDBOX_SHARED_SECRET=$secret" >> "$GITHUB_ENV"
+          echo "OMNI_SANDBOX_RUNNER_URL=http://127.0.0.1:8010" >> "$GITHUB_ENV"
+          sudo mkdir -p /var/lib/omni-sandbox/tmp
+          OMNI_SANDBOX_SHARED_SECRET="$secret" docker run -d --name sandbox-runner -p 127.0.0.1:8010:8010 \
+            -e OMNI_SANDBOX_SHARED_SECRET -e TMPDIR=/var/lib/omni-sandbox/tmp \
+            -v /var/run/docker.sock:/var/run/docker.sock -v /var/lib/omni-sandbox:/var/lib/omni-sandbox omni-sandbox-runner:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8010/health; then echo; echo "::notice title=sandbox runner::healthy after ${i} tries"; exit 0; fi
+            sleep 2
+          done
+          echo "::error title=sandbox runner::/health did not answer in 60 s"
+          docker logs sandbox-runner | tail -50
+          exit 1
       - name: Game build tests
-        timeout-minutes: 6
+        timeout-minutes: 14
+        env:
+          GAME_BUILD_TIMES: gamebuild-times.jsonl
         run: python -m pytest -q -rs --junitxml=gamebuild.xml tests/test_game_build_pg.py
+      - name: Game build wall time
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          p = pathlib.Path('gamebuild-times.jsonl')
+          rows = [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+          if not rows:
+              print('::warning title=game build time::no build recorded its time (the test that measures it did not reach that line)')
+          for r in rows:
+              print(f"::notice title=game build time::{r['what']}: {r['seconds']} s of the 1020 s hard stop; the chain's rounds {r['chain_rounds']} s")
+          PY
       - name: No test may be skipped
         if: always()
         run: |
@@ -441,7 +485,7 @@ jobs:
           PY
       - name: Negative controls (game build)
         if: always()
-        timeout-minutes: 8
+        timeout-minutes: 25
         env:
           NC_ENV: game
           # 27 controls took 31 s each in a row (a9a6619: 7.7 minutes for 22 of 25, then the step limit). Two at a time, as the
