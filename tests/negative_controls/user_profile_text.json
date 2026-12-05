@@ -37,6 +37,7 @@
    "expect_failed": [
     "test_a_joiner_never_starts_or_ends_a_word",
     "test_joiners_are_capped_and_never_adjacent",
+    "test_joiners_between_mark_runs_do_not_reset_the_mark_cap",
     "test_joiners_stay_inside_real_names"
    ]
   },
@@ -177,7 +178,25 @@
     "tests/test_creator_profiles.py"
    ],
    "expect_failed": [
-    "test_a_pile_of_combining_marks_is_capped_at_four_per_character"
+    "test_a_pile_of_combining_marks_is_capped_at_four_per_character",
+    "test_joiners_between_mark_runs_do_not_reset_the_mark_cap"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a joiner between two runs of combining marks resets the count, so 36 marks on one base pass",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        elif c not in _JOINERS:",
+     "new": "        else:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_joiners_between_mark_runs_do_not_reset_the_mark_cap"
    ]
   },
   {

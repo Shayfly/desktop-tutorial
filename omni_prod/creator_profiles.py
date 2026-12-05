@@ -102,7 +102,7 @@ def _text(field: str, value, *, maximum: int) -> str:
     # (2) Every other Default_Ignorable_Code_Point (_DEFAULT_IGNORABLE, Unicode DerivedCoreProperties, assigned or not: CGJ,
     #     Hangul fillers, variation selectors, U+2065, U+FFF0..., U+E0100..) is refused, except ONE variation selector 15/16
     #     directly after a visible character (the text/emoji presentation of "heart" or "keycap").
-    # (3) A run of combining marks (Mn/Me) is capped at _MARKS_MAX per base, so a name cannot hide a letter under a pile.
+    # (3) A run of combining marks (Mn/Me) is capped at _MARKS_MAX per base (ZWJ/ZWNJ between marks do not reset the count), so a name cannot hide a letter under a pile.
     # (4) EVERY word (the greeting shows the first one alone) holds a character that draws something: a letter, number,
     #     symbol or punctuation mark (L*, N*, S*, P*) that is not one of the blank-looking ones in _BLANKS.
     # Known limit (decided with the review of #665): the England/Scotland/Wales flags are tag sequences and are refused.
@@ -118,7 +118,10 @@ def _text(field: str, value, *, maximum: int) -> str:
         raise ProfileError(field, 'contains too many joiner characters')
     run = 0
     for c in text:
-        run = run + 1 if unicodedata.category(c) in ('Mn', 'Me') else 0
+        if unicodedata.category(c) in ('Mn', 'Me'):
+            run += 1
+        elif c not in _JOINERS:      # ZWJ/ZWNJ pass through the count: they do not start a fresh run of marks on the same base
+            run = 0
         if run > _MARKS_MAX:
             raise ProfileError(field, f'has more than {_MARKS_MAX} combining marks on one character')
     for word in text.split(' '):

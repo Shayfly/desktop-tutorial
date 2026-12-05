@@ -52,6 +52,8 @@ const scriptMutations = {
 const htmlMutations = {
   // the inputs count UTF-16 units again: typing 80 emoji keeps 40, 80 decomposed letters keep 40
   maxlength_back: ['id="profileName" type="text" autocomplete="given-name"', 'id="profileName" type="text" autocomplete="given-name" maxlength="80"'],
+  maxlength_back_first: ['id="firstName" type="text" autocomplete="given-name"', 'id="firstName" type="text" autocomplete="given-name" maxlength="80"'],
+  maxlength_back_prompt: ['id="profilePromptName" type="text" autocomplete="given-name"', 'id="profilePromptName" type="text" autocomplete="given-name" maxlength="80"'],
 };
 if (process.env.PROFILE_LIST_MUTATIONS) { console.log([...Object.keys(scriptMutations), ...Object.keys(htmlMutations)].join('\n')); process.exit(0); }
 const browserOptions = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox', '--disable-gpu'] } : {};
@@ -136,6 +138,10 @@ function runMutations() {
       assert.equal(registers.length, 0, 'no sign-up request is sent without a first name');
       assert.match(await page.locator('#authMsg').innerText(), /שם פרטי/, 'the missing name is said, in words');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'firstName', 'the name field is focused');
+      // real typing into the sign-up field: no UTF-16 maxlength, so 80 emoji (160 units) are kept whole
+      await page.locator('#firstName').click();
+      await page.keyboard.insertText('\u{1F600}'.repeat(80));
+      assert.equal([...(await page.locator('#firstName').inputValue())].length, 80, 'typing 80 emoji into the sign-up name keeps 80 characters');
       await page.locator('#firstName').fill('  נועה   לוי ');
       await page.locator('#registerBtn').click();
       await page.locator('#workspaceView').waitFor();
@@ -184,6 +190,9 @@ function runMutations() {
         await selectProject(''); return { inside, outside: $('profilePrompt').hidden };
       });
       assert.deepEqual(overProject, { inside: true, outside: false }, 'opening a project hides the prompt and the welcome shows it again');
+      await page.locator('#profilePromptName').click();
+      await page.keyboard.insertText('\u{1F600}'.repeat(80));
+      assert.equal([...(await page.locator('#profilePromptName').inputValue())].length, 80, 'typing 80 emoji into the prompt name keeps 80 characters');
       await page.locator('#profilePromptName').fill('   ');
       await page.locator('#profilePromptSave').click();
       assert.match(await page.locator('#profilePromptMsg').innerText(), /שם פרטי/, 'an empty name is refused in words');
