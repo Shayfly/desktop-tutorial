@@ -369,7 +369,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PAGES = {"/": "index.html", "/index.html": "index.html", "/legal.html": "legal.html"}
 ASSETS = {"gsap.min.js": "application/javascript", "ScrollTrigger.min.js": "application/javascript",
-          "motion.js": "application/javascript", "map.js": "application/javascript",
+          "motion.js": "application/javascript", "map.js": "application/javascript", "menu.js": "application/javascript", "menu.css": "text/css",
           "leaflet.js": "application/javascript", "leaflet.css": "text/css"}
 TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 TYPES[".mp4"] = "video/mp4"      # warehouse 137: the hero's background video, a file the build carries

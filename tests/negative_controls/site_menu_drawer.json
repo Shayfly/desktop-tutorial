@@ -1,0 +1,185 @@
+{
+ "pr": "site-menu-drawer",
+ "sha256": [
+  "tests/test_library_site_menu.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the drawer opens from the physical left in Hebrew (inset-inline replaced by left): from the wrong side in RTL",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.css",
+     "old": "inset-inline: 0 auto; z-index: 2;",
+     "new": "left: 0; right: auto; z-index: 2;"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "9d7c203b1eb07fcc6cf54761e79561d624bd334d70cdfa05597c121c4a88aebd",
+     "new": "1f75dda83fbe74cb038bf851d125c236892be83689ae3808a03bbb49c3e8dd71"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_the_drawer_slides_in_from_the_inline_start_side_over_a_dimmed_page"
+   ],
+   "expect_failed": [
+    "test_the_drawer_slides_in_from_the_inline_start_side_over_a_dimmed_page"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "focus escapes the open drawer (the Tab trap and the focusin guard removed)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.js",
+     "old": "if (ev.key !== \"Tab\") return;",
+     "new": "return;"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/menu.js",
+     "old": "d.addEventListener(\"focusin\", function (ev) { if (shown() && !nav.contains(ev.target)) focusable()[0].focus(); });",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
+     "new": "c0e5f879ce936f0eba75f1c4fdea5d48a1efdad5aed9698c1b92f2403cfb3aa6"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_focus_starts_in_the_drawer_and_never_leaves_it"
+   ],
+   "expect_failed": [
+    "test_focus_starts_in_the_drawer_and_never_leaves_it"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the page behind the open drawer is not locked (data-menu-lock never set)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.js",
+     "old": "      root.setAttribute(\"data-menu-lock\", \"\");\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
+     "new": "41bd206ea67c5403c1cf610fa5586f2bc17b1cd3111b646860d104f3ea108163"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_the_page_behind_the_drawer_does_not_scroll_and_scrolls_again_when_it_closes"
+   ],
+   "expect_failed": [
+    "test_the_page_behind_the_drawer_does_not_scroll_and_scrolls_again_when_it_closes"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "Escape is ignored by the open drawer",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.js",
+     "old": "if (ev.key === \"Escape\") { ev.preventDefault(); close(true); return; }",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
+     "new": "012f309c0d358df89e885cdf5ff0b5b6836f793534b0978eefea22e44cc02794"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_escape_closes_it_and_the_toggle_gets_the_focus_back"
+   ],
+   "expect_failed": [
+    "test_escape_closes_it_and_the_toggle_gets_the_focus_back"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the drawer links lose their 44px floor (padding and min-height removed): small touch targets",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.css",
+     "old": ".menu[data-drawer] nav a { padding: var(--space-16) 0; font-size: var(--text-20); min-height: 3rem; color",
+     "new": ".menu[data-drawer] nav a { padding: 0; font-size: var(--text-20); color"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "9d7c203b1eb07fcc6cf54761e79561d624bd334d70cdfa05597c121c4a88aebd",
+     "new": "608d6ec7b94e8ac3de6f1a914922d622c986755cc617632b6343a15ad4b634bd"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_every_control_in_the_drawer_is_at_least_44_css_px"
+   ],
+   "expect_failed": [
+    "test_every_control_in_the_drawer_is_at_least_44_css_px"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a tap on a link leaves the drawer open and the page locked (the link handler removed)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/menu.js",
+     "old": "      if (a) close(false);                              // the lock is gone before the browser scrolls to the link\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
+     "new": "43d147a62b8971c9db8ec2617d2e177c8930f4bb250b57123bad54933f262d68"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_a_tap_on_a_link_closes_it_and_the_page_scrolls_to_the_section"
+   ],
+   "expect_failed": [
+    "test_a_tap_on_a_link_closes_it_and_the_page_scrolls_to_the_section"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a sketch preview page (draft) links menu.css and menu.js, which its sandbox CSP refuses: a console refusal",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "has_menu = 'class=\"menu' in header_html and draft is None",
+     "new": "has_menu = 'class=\"menu' in header_html"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheSketchPreviewLoadsNoFileOfTheSite::test_a_draft_page_links_no_menu_file_and_keeps_the_details_menu",
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_a_draft_page_under_the_sketch_csp_gives_no_console_refusal"
+   ],
+   "expect_failed": [
+    "test_a_draft_page_links_no_menu_file_and_keeps_the_details_menu",
+    "test_a_draft_page_under_the_sketch_csp_gives_no_console_refusal"
+   ]
+  }
+ ]
+}
