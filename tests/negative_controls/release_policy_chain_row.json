@@ -1,0 +1,61 @@
+{
+ "pr": "646-b1-release-policy-chain-row",
+ "sha256": [
+  "tests/test_release_policy.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the release policy adds no row for a failed chain whose failing id is a stage's own advisory one: READY for a failed build",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "    if not chain_passed and not r.blocking:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_release_policy.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_chain_is_never_ready",
+    "test_a_game_probe_stage_that_crashes_is_a_behaviour_failure_not_a_test_failure",
+    "test_the_chain_row_is_there_only_when_nothing_else_blocks_and_a_passed_chain_has_none"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the verification group does not know the game probe stage: its crash is GAMEPROBE_EXCEPTION and fails the tests row",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "              'GameProbeExecutor': 'BEHAVIOR'}",
+     "new": "              }"
+    }
+   ],
+   "targets": [
+    "tests/test_release_policy.py"
+   ],
+   "expect_failed": [
+    "test_a_game_probe_stage_that_crashes_is_a_behaviour_failure_not_a_test_failure"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a game's report says web_saas",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "        r.product_family = 'game' ",
+     "new": "        r.product_family = 'web_saas' "
+    }
+   ],
+   "targets": [
+    "tests/test_release_policy.py"
+   ],
+   "expect_failed": [
+    "test_a_game_report_is_of_the_game_family_and_a_site_of_the_web_one"
+   ]
+  }
+ ]
+}
