@@ -80,7 +80,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          set -uo pipefail                  # every exit code below is taken explicitly (&& rc=0 || rc=$?)
+          set +e -uo pipefail               # every exit code below is taken explicitly; +e: Actions runs `bash -e`, which killed the loop at a failed build before record and finish (2026-12-05)
           SRC="$GITHUB_WORKSPACE/selftest-src"                  # the nested checkout; the workspace root and its .env are never touched
           STATE="$RUNNER_TEMP/selftest"; rm -rf "$STATE"; mkdir -p "$STATE"
           # The python of the self-test (briefs, cap, results) is stdlib only: the host's, else the pinned slim image.

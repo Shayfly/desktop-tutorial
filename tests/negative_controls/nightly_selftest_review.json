@@ -605,6 +605,23 @@
       "expect_failed": [
         "test_a_non_boolean_marker_in_the_quote_raises_on_the_worker_and_is_never_read_as_unbounded"
       ]
+    },
+    {
+      "id": "R7a",
+      "what": "the self-test step runs under Actions' bash -e again: a failed build ends the night before record and finish, leaving a $2 charge and no report",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "          set +e -uo pipefail ",
+          "new": "          set -uo pipefail    "
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_failed_build_does_not_kill_the_loop_before_record_and_finish"
+      ]
     }
   ]
 }

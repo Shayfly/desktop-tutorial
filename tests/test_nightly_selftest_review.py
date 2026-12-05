@@ -475,3 +475,17 @@ class S6TheGuardsAreTested(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_a_failed_build_does_not_kill_the_loop_before_record_and_finish():
+    """2026-12-05: the step has no `shell:`, so Actions runs it with `bash -e`. Under pipefail a build container that exited
+    non-zero ended the whole script at `docker run ... | grep`, before `record` and `finish`: the provisional $2 stayed in
+    the ledger, nothing was reported, and every later run that day stopped at the cap with 0 builds. The step's own
+    options line, run under `bash -e` exactly as Actions does, must survive a failing pipeline."""
+    import subprocess
+    text = WORKFLOW.read_text(encoding='utf-8')
+    line = next(l.strip() for l in text.splitlines() if l.strip().startswith('set ') and 'pipefail' in l and 'every exit code' in l)
+    opts = line.split('#', 1)[0].strip()
+    out = subprocess.run(['bash', '-e', '-c', f'{opts}; false | cat >/dev/null; rc=${{PIPESTATUS[0]}}; echo "after rc=$rc"'],
+                         capture_output=True, text=True, timeout=10)
+    assert out.stdout.strip() == 'after rc=1', (opts, out.stdout, out.stderr)
