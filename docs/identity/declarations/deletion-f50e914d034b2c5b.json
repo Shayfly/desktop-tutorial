@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-04",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the new required row release/verification_chain_passed had no customer words in Arabic, so an Arabic-speaking customer would have seen an English check name; the guard test tests/test_not_run_list.py now fails when any language table lacks a check name. Test: tests/test_not_run_list.py"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it keeps the three checkNames tables (he, en, ar) complete, which tests/ui_languages_browser.cjs and the guard in tests/test_not_run_list.py require; today the release/verification_chain_passed row is FAIL-only (release_policy.py:316) and checkNames is read only by notRunLine for not_run rows, so no customer saw the gap. Test: tests/test_not_run_list.py"
 }

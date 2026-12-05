@@ -124,6 +124,28 @@
    "expect_failed": [
     "test_every_language_names_every_check_the_hebrew_table_names"
    ]
+  },
+  {
+   "id": "NC7",
+   "what": "a checkNames key in en and ar only, none in he: the guard is symmetric, not 'he is the reference' (review of #646, N1)",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "verification_chain_passed:'all verification stages passing'}",
+     "new": "verification_chain_passed:'all verification stages passing', only_in_en_and_ar:'x'}"
+    },
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "\"verification_chain_passed\":\"اجتياز جميع مراحل الفحص\"}",
+     "new": "\"verification_chain_passed\":\"اجتياز جميع مراحل الفحص\",\"only_in_en_and_ar\":\"x\"}"
+    }
+   ],
+   "targets": [
+    "tests/test_not_run_list.py"
+   ],
+   "expect_failed": [
+    "test_every_language_names_every_check_the_hebrew_table_names"
+   ]
   }
  ]
 }
