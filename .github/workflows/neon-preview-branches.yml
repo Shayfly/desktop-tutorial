@@ -9,8 +9,9 @@ name: neon preview branches
 #   * PR opened/updated    -> create `preview/<git branch>` as a SCHEMA-ONLY branch (warehouse 110, the owner 2026-11-29:
 #                            a preview holds no customer rows), emptied and bootstrapped from main's migrations
 #   * daily / dispatch     -> any preview branch with init_source other than schema-only (a copy of Production) is a red
-#                            run; dispatch with apply=true deletes it
-# Never touches main, backups, protected branches or the branch of an open PR. Needs the repository secret
+#                            run; dispatch with apply=true deletes it, or, if its PR is open and it is older than an hour, deletes it and
+#                            creates it again schema-only (the PR keeps a preview database, no customer row survives)
+# Never touches main, backups or protected branches; the prune never touches the branch of an open PR. Needs the repository secret
 # NEON_API_KEY. Each result line is its own annotation.
 on:
   push:
@@ -35,12 +36,15 @@ concurrency:
 jobs:
   hygiene:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       NEON_PROJECT: aged-tree-68103298
     steps:
+      # The job's own start, for the time budget of the replacements (tools/neon_preview_branches.py reads JOB_STARTED_AT).
+      - name: record the job start
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
       # Base-branch code only (pull_request_target): the PR's own code is never checked out or run with the secret.
       - uses: actions/checkout@v5
         with:
