@@ -155,7 +155,7 @@ def test_a_pile_of_combining_marks_is_capped_at_four_per_character():
 
 def test_joiners_between_mark_runs_do_not_reset_the_mark_cap():
     m = '\u0301'
-    _refused('a' + (m * 4 + '\u200d') * 8 + m * 4)           # 36 marks on one base, bridged by 8 ZWJ
+    _refused('a' + (m * 4 + '\u200d') * 8 + m * 4)           # 8 x 4 + 4 = 36 marks, bridged by 8 ZWJ (35 on base 'a' after NFC folds one into the letter)
     _refused('a' + (m * 3 + '\u200c') * 2 + m * 3)           # 9 marks bridged by ZWNJ
     _refused('a' + m * 4 + '\u200d' + m * 2, field='business_name')
     # base q has no composed form, so NFC keeps all four marks: the cap really is exercised at its boundary (on 'a' NFC folds one mark away)
@@ -165,7 +165,7 @@ def test_joiners_between_mark_runs_do_not_reset_the_mark_cap():
 
 
 def test_an_unassigned_code_point_does_not_reset_the_mark_cap():
-    # Cn is a mark in a newer Unicode than this interpreter's (U+0897, U+1ACF..U+1AEB are Mn in the browser). U+0378 is unassigned in every version.
+    # some Cn code points (U+0897, U+1ACF..U+1AEB) are marks in a newer Unicode than this interpreter's; U+0378 is unassigned in every version.
     m = '\u0301'
     assert unicodedata.category('\u0378') == 'Cn'
     _refused('q' + (m * 4 + '\u1acf') * 8 + m * 4)          # 36 marks on one base, bridged by 8 newer marks
@@ -174,6 +174,16 @@ def test_an_unassigned_code_point_does_not_reset_the_mark_cap():
     _refused('q' + (m * 2 + '\u0378') * 3 + m * 2)
     assert cp.validate(display_name='q' + m * 4 + ' Noa', preferred_lang=None, business_name=None)[0] == 'q' + m * 4 + ' Noa'
 
+
+def test_a_pile_of_unassigned_code_points_counts_as_marks():
+    m = '\u0301'
+    assert unicodedata.category('\u1acf') in ('Cn', 'Mn')
+    _refused('q' + '\u1acf' * 5)                              # no bridge at all: 5 newer marks on one base
+    _refused('q' + '\u1acf' * 79)
+    _refused('q' + '\u1acf' * 5, field='business_name')
+    _refused('q' + m * 4 + '\u0897')                          # 4 known marks + 1 newer
+    _refused('q' + '\u0378' * 5)
+    assert cp.validate(display_name='q' + '\u1acf' * 4, preferred_lang=None, business_name=None)[0] == 'q' + '\u1acf' * 4
 
 def test_the_blank_looking_symbols_do_not_make_a_name():
     for ch in ('\U0001d159', '\U00013441', '\U00013442', '\u303f', '\u2800'):

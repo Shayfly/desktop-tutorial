@@ -179,6 +179,7 @@
    ],
    "expect_failed": [
     "test_a_pile_of_combining_marks_is_capped_at_four_per_character",
+    "test_a_pile_of_unassigned_code_points_counts_as_marks",
     "test_an_unassigned_code_point_does_not_reset_the_mark_cap",
     "test_joiners_between_mark_runs_do_not_reset_the_mark_cap"
    ]
@@ -189,8 +190,8 @@
    "mutations": [
     {
      "file": "omni_prod/creator_profiles.py",
-     "old": "        elif c not in _JOINERS and unicodedata.category(c) != 'Cn':",
-     "new": "        elif unicodedata.category(c) != 'Cn':"
+     "old": "        elif c not in _JOINERS:      # ZWJ/ZWNJ pass through the count: they do not start a fresh run of marks on the same base",
+     "new": "        else:"
     }
    ],
    "targets": [
@@ -202,18 +203,19 @@
   },
   {
    "id": "NC38",
-   "what": "an unassigned code point (Cn) between combining marks resets the count, so a newer mark bridges 36 marks on one base",
+   "what": "an unassigned code point (Cn) is neither a mark nor a pass-through but resets the count, so a newer mark bridges 36 marks on one base",
    "mutations": [
     {
      "file": "omni_prod/creator_profiles.py",
-     "old": "        elif c not in _JOINERS and unicodedata.category(c) != 'Cn':",
-     "new": "        elif c not in _JOINERS:"
+     "old": "        if unicodedata.category(c) in ('Mn', 'Me', 'Cn'):",
+     "new": "        if unicodedata.category(c) in ('Mn', 'Me'):"
     }
    ],
    "targets": [
     "tests/test_creator_profiles.py"
    ],
    "expect_failed": [
+    "test_a_pile_of_unassigned_code_points_counts_as_marks",
     "test_an_unassigned_code_point_does_not_reset_the_mark_cap"
    ]
   },
@@ -223,8 +225,8 @@
    "mutations": [
     {
      "file": "omni_prod/creator_profiles.py",
-     "old": "        if unicodedata.category(c) in ('Mn', 'Me'):",
-     "new": "        if unicodedata.category(c) in ('Mn', 'Me') or c in _JOINERS:"
+     "old": "        if unicodedata.category(c) in ('Mn', 'Me', 'Cn'):",
+     "new": "        if unicodedata.category(c) in ('Mn', 'Me', 'Cn') or c in _JOINERS:"
     }
    ],
    "targets": [
@@ -232,6 +234,28 @@
    ],
    "expect_failed": [
     "test_joiners_between_mark_runs_do_not_reset_the_mark_cap"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "an unassigned code point (Cn) passes through the mark count (neither resets nor counts), so 79 newer marks sit on one base",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        if unicodedata.category(c) in ('Mn', 'Me', 'Cn'):",
+     "new": "        if unicodedata.category(c) in ('Mn', 'Me'):"
+    },
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        elif c not in _JOINERS:      # ZWJ/ZWNJ pass through",
+     "new": "        elif c not in _JOINERS and unicodedata.category(c) != 'Cn':      # ZWJ/ZWNJ pass through"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_pile_of_unassigned_code_points_counts_as_marks"
    ]
   },
   {
