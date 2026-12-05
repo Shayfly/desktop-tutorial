@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "83eab1fc3dfad27f3df9652d4a445ed7943f9c532b57ebb3ddfc3fc664cac2bf",
+ "reason": "the 'what' text of NC8 and NC9 said shard 14 while the CI matrix has fifteen; it now says the last shard (text only)",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a control's description matches what it mutates (review of #670, N-d)."
+}

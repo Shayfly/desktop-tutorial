@@ -10,7 +10,7 @@
    "mutations": [
     {
      "file": "omni_prod/routed_gateway.py",
-     "old": "out_tokens = min(max(requested, int(getattr(model, 'min_output_tokens', 0))), out_tokens)",
+     "old": "out_tokens = floored_output_tokens(requested, getattr(model, 'min_output_tokens', 0), out_tokens)",
      "new": "out_tokens = min(requested, out_tokens)  # NEGATIVE CONTROL"
     }
    ],

@@ -224,7 +224,7 @@
    "mutations": [
     {
      "file": "omni_prod/domain_registry.py",
-     "old": "    if slug not in domains:\n        raise DomainError(f'unknown domain {slug!r}')\n    return domains[slug]\n",
+     "old": "    if slug not in domains:\n        raise DomainError(f'unknown domain {slug!r}')\n    return _public(domains[slug])\n",
      "new": "    return domains.get(slug)\n"
     }
    ],
