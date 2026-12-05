@@ -24,7 +24,8 @@ Loud, never silent: an envelope whose bytes do not match its sha256, whose bytes
 that sits at a path whose extension says another type, raises `AssetCarryError` at the point that writes it. An
 envelope is decoded only under `assets/` with an image extension: it cannot smuggle an arbitrary binary file.
 An .mp4 envelope (warehouse 137, the hero's background video) is held to the same word: its bytes must pass
-section_library.hero_video.check (at most 2 MB, 10 s and 720p, H.264, every box read), else the same AssetCarryError.
+section_library.hero_video.check (at most 2 MB, 10 s and 720p, H.264, and the platform's one MP4 layout byte for byte),
+else the same AssetCarryError.
 """
 from __future__ import annotations
 
@@ -39,7 +40,7 @@ from pathlib import Path, PurePosixPath
 PREFIX = '148ai-binary:v1;'
 ASSET_DIR = 'assets'
 # Warehouse 137 (2026-12-04): the hero's background video is carried the same way, as an MP4 under assets/. It is opened
-# only by hero_video.check (_check_kind below): the one gate, with its limits (2 MB, 10 s, 720p, H.264) and a full read.
+# only by hero_video.check (_check_kind below): the one gate, with its limits (2 MB, 10 s, 720p, H.264) and the canonical layout.
 MIME_EXT = {'image/webp': '.webp', 'image/jpeg': '.jpg', 'image/png': '.png', 'video/mp4': '.mp4'}
 EXT_MIME = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4'}
 _HEAD = re.compile(r'148ai-binary:v1;mime=(image/(?:webp|jpeg|png)|video/mp4);sha256=([0-9a-f]{64});base64,')
@@ -95,7 +96,7 @@ def asset_path(kind: str, index, mime: str) -> str:
 
 def _check_kind(data: bytes, mime: str, what: str) -> None:
     from .providers.image_provider import sniff_image
-    if mime == 'video/mp4':      # the one gate of the hero video (law 9): its size, length, resolution and codec, read from its boxes
+    if mime == 'video/mp4':      # the one gate of the hero video (law 9): its size, length, resolution, codec and layout
         from .section_library import hero_video
         try:
             hero_video.check(data)
