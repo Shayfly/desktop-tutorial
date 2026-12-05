@@ -311,6 +311,11 @@ def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None
         proc_env = {**os.environ, **(env_extra or {}), 'PYTHONPATH': str(repo), 'OMNI_EVIDENCE_NOTICES': ''}
         for key in RUNNER_SETTINGS:           # the runner's own settings never reach the tests it runs: a test of the
             proc_env.pop(key, None)           # runner itself must see a plain environment
+        if (ENV if nc_env is None else nc_env) != 'browser':
+            # #662 N-d: a control of any environment but the browser one runs without a browser, as in v24-ci. A test file
+            # with a real-browser class (tests/test_visual_motion.py) skips it on this flag, so a machine that has playwright
+            # and Chromium does not launch one outside the browser lock (CLAUDE.md 8a) for a control that expects none.
+            proc_env['OMNI_TESTS_NO_BROWSER'] = '1'
         try:
             proc = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                                    f'--junitxml={report}', *spec['targets']],

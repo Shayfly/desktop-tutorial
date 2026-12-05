@@ -1,0 +1,43 @@
+{
+ "pr": "nc-runner-no-browser",
+ "sha256": [
+  "scripts/run_negative_controls.py",
+  "tests/test_negative_controls_runner.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the runner stops setting OMNI_TESTS_NO_BROWSER for a control outside the browser environment: a machine with playwright launches Chromium outside the browser lock for the default-env controls of visual_motion (#662 N-d)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        if (ENV if nc_env is None else nc_env) != 'browser':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_runner.py"
+   ],
+   "expect_failed": [
+    "test_the_default_and_the_pg_environments_run_without_a_browser"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the runner sets OMNI_TESTS_NO_BROWSER in the browser environment too: the browser controls would skip their own browser tests",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        if (ENV if nc_env is None else nc_env) != 'browser':",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_runner.py"
+   ],
+   "expect_failed": [
+    "test_the_browser_environment_does_not_set_the_flag"
+   ]
+  }
+ ]
+}
