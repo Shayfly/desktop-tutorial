@@ -279,6 +279,7 @@
         "test_a_correction_in_a_later_message_replaces_the_first",
         "test_a_handle_needs_a_letter_and_a_known_shape",
         "test_a_label_form_then_a_url_in_one_message_the_last_in_writing_order_wins",
+        "test_a_label_form_with_a_vav_or_lamed",
         "test_a_labelled_customer_message_is_never_read",
         "test_a_sample_with_no_network_takes_any_network_label",
         "test_a_url_after_a_label_form_wins_and_inside_one_message_the_last_wins",
@@ -378,6 +379,7 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_handle_right_after_an_inline_element_is_caught",
         "test_every_form_of_the_sample_on_the_page_is_blocked",
         "test_inline_tags_and_comments_inside_a_handle",
         "test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample",
@@ -402,6 +404,7 @@
         "test_a_handle_with_no_network_lets_plain_text_pass_and_no_link",
         "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url",
         "test_a_label_form_without_an_at_is_the_customers_own",
+        "test_a_network_word_between_the_phrase_and_the_handle",
         "test_an_inspiration_is_not_the_customers_own",
         "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link",
         "test_every_form_of_the_sample_on_the_page_is_blocked",
@@ -545,7 +548,9 @@
       "expect_failed": [
         "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
         "test_a_handle_with_no_network_lets_plain_text_pass_and_no_link",
+        "test_a_label_form_with_a_vav_or_lamed",
         "test_a_label_form_without_an_at_is_the_customers_own",
+        "test_a_phrase_that_only_contains_the_word_is_no_inspiration",
         "test_the_customers_own_handle_of_another_network_may_be_shown_and_linked"
       ]
     },
@@ -563,7 +568,8 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link"
+        "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link",
+        "test_the_customers_own_handle_after_a_network_word_is_still_own"
       ]
     },
     {
@@ -758,7 +764,8 @@
         "test_read_explicit_handles_unit",
         "test_sentences_are_not_forms",
         "test_the_gates_placeholder_is_not_a_handle",
-        "test_the_label_is_a_whole_word"
+        "test_the_label_is_a_whole_word",
+        "test_the_label_is_still_a_whole_word"
       ]
     },
     {
@@ -803,7 +810,7 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "re.sub(r'<[^>]+>', ' ', flat)",
+          "old": "re.sub(r'<[^>]+>', ' ', flat_html)",
           "new": "re.sub(r'<[^>]+>', ' ', html_)"
         }
       ],
@@ -813,6 +820,7 @@
       "expect_failed": [
         "test_a_comment_inside_a_handle_with_a_sample_of_no_network",
         "test_an_email_with_a_tag_inside_is_no_handle",
+        "test_an_email_with_a_tag_inside_is_still_no_handle",
         "test_any_tag_that_is_not_a_block_tag_is_inline",
         "test_inline_tags_and_comments_inside_a_handle"
       ]
@@ -906,6 +914,7 @@
       ],
       "expect_failed": [
         "test_a_network_from_a_later_occurrence_wins_over_none",
+        "test_a_sample_with_no_network_is_written_as_social_when_bare",
         "test_the_line_carries_the_network_of_each_sample",
         "test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample"
       ]
@@ -941,6 +950,7 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_sample_with_no_network_is_written_as_social_when_bare",
         "test_the_line_carries_the_network_of_each_sample"
       ]
     },
@@ -969,7 +979,7 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "and not _INSPIRED.search(head[max(0, m.start() - 30):m.start()])):",
+          "old": "and not _inspired_before(head, m.start())):",
           "new": "):"
         }
       ],
@@ -977,7 +987,10 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_an_inspiration_is_not_the_customers_own"
+        "test_a_network_word_between_the_phrase_and_the_handle",
+        "test_an_inspiration_clause_ends_at_its_punctuation",
+        "test_an_inspiration_is_not_the_customers_own",
+        "test_the_phrases_of_round_7_still_work"
       ]
     },
     {
@@ -1011,6 +1024,7 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_label_form_with_a_vav_or_lamed",
         "test_a_label_form_without_an_at_is_the_customers_own"
       ]
     },
@@ -1089,8 +1103,8 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "[^>]*>', '', html_, flags=re.S | re.I)\n    seen",
-          "new": "[^>]*>', ' ', html_, flags=re.S | re.I)\n    seen"
+          "old": "[^>]*>', '', html_, flags=re.S | re.I)\n    flat = ",
+          "new": "[^>]*>', ' ', html_, flags=re.S | re.I)\n    flat = "
         }
       ],
       "targets": [
@@ -1099,8 +1113,62 @@
       "expect_failed": [
         "test_a_comment_inside_a_handle_with_a_sample_of_no_network",
         "test_an_email_with_a_tag_inside_is_no_handle",
+        "test_an_email_with_a_tag_inside_is_still_no_handle",
         "test_any_tag_that_is_not_a_block_tag_is_inline",
         "test_inline_tags_and_comments_inside_a_handle"
+      ]
+    },
+    {
+      "id": "H68",
+      "what": "round 8 SF-1: the spaced reading (every tag is a space) is gone",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    seen = flat + '\\n \\n' + spaced\n",
+          "new": "    seen = flat\n"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_handle_right_after_an_inline_element_is_caught",
+        "test_a_bare_sample_right_after_an_inline_element_is_caught"
+      ]
+    },
+    {
+      "id": "H69",
+      "what": "round 8 SF-1: an e-mail of the flat reading is no longer erased from the spaced one",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_FLAT_EMAIL.finditer(flat)",
+          "new": "_FLAT_EMAIL.finditer('')"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_email_with_a_tag_inside_is_still_no_handle",
+        "test_an_email_with_a_tag_inside_is_no_handle"
+      ]
+    },
+    {
+      "id": "H70",
+      "what": "round 8 SF-1: a network word before the @ is no e-mail local part",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "if not _SOCIAL_WORD.fullmatch(m.group(0).split('@')[0])",
+          "new": "if True"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_bare_sample_right_after_an_inline_element_is_caught"
       ]
     }
   ]

@@ -661,6 +661,9 @@ _BLOCK_TAGS = ('address|article|aside|blockquote|body|br|caption|dd|details|dial
                'table|tbody|td|textarea|tfoot|th|thead|title|tr|ul|video|audio|canvas|svg|picture|source|track|embed|object|meta|link|noscript')
 
 
+_FLAT_EMAIL = re.compile(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}')
+
+
 def _page_text_and_links(page_html: str) -> tuple[str, str]:
     """(visible text, link targets): href, an on* handler, data-href/url/link, JSON-LD sameAs and url. class=, alt= and
     other attributes are not read."""
@@ -672,11 +675,16 @@ def _page_text_and_links(page_html: str) -> tuple[str, str]:
     # "https://instagram.com/%40realcafe" is the handle @realcafe (N-1); NFKC and no zero-width or bidi marks (S-3, round 6)
     import html as _html
     # SF-5 (round 7): a handle split by an inline tag ("@<b>kala</b>.jaffa", a comment, <kbd>, a custom <x-handle>) reads whole
-    # to a visitor, and so does an e-mail with a tag inside ("<b>info</b>@cafe.co.il"). Only a block tag separates words; any
-    # other tag, and a comment, is nothing
-    import html as _html
-    flat = re.sub(r'<!--.*?-->|</?(?!(?:' + _BLOCK_TAGS + r')\b)[A-Za-z][\w:-]*\b[^>]*>', '', html_, flags=re.S | re.I)
-    seen = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', flat)), unquote=False))
+    # to a visitor, and so does an e-mail with a tag inside ("<b>info</b>@cafe.co.il"): the FLAT reading, where only a block
+    # tag separates words. SF-1 (round 8): two adjacent elements ("<a>Follow</a><a>@x</a>") read as two words to a visitor: the
+    # SPACED reading, where every tag is a space. Both readings are searched; a match of the spaced one is dropped where the flat
+    # reading shows a real e-mail at that spot (local@domain.tld), so "<b>info</b>@cafe.co.il" is still no handle
+    flat_html = re.sub(r'<!--.*?-->|</?(?!(?:' + _BLOCK_TAGS + r')\b)[A-Za-z][\w:-]*\b[^>]*>', '', html_, flags=re.S | re.I)
+    flat = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', flat_html)), unquote=False))
+    spaced = decode_entities(normalise_text(_html.unescape(re.sub(r'<!--.*?-->|<[^>]+>', ' ', html_, flags=re.S)), unquote=False))
+    for email in {m.group(0) for m in _FLAT_EMAIL.finditer(flat) if not _SOCIAL_WORD.fullmatch(m.group(0).split('@')[0])}:
+        spaced = re.sub(r'\s*'.join(re.escape(c) for c in email), ' ', spaced, flags=re.I)
+    seen = flat + '\n \n' + spaced
     return seen, decode_entities(normalise_text(_html.unescape(links + ' ' + ld)))
 
 

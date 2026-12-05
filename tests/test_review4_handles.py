@@ -713,9 +713,6 @@ class TheReaderIsOneFunction(unittest.TestCase):
         self.assertEqual(page_shows_any_handle('<p>info@kala.co.il</p>'), [])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 
 def _page_problems(req, body):
     found = _invented_contact({'index.html': PAGE.format(body)}, {'request': req, 'canon': build_canon(req)})
@@ -808,3 +805,36 @@ class AnInlineTagOfAnyKindDoesNotHideAHandle(unittest.TestCase):
         self.assertEqual(_page_problems(IG_REQ, '<p><a href="mailto:info@cafe.co.il"><b>info</b>@cafe.co.il</a></p>'), [])
         self.assertEqual(page_shows_any_handle('<p><kbd>info</kbd>@cafe.co.il</p>'), [])
         self.assertEqual(page_shows_any_handle('<p>x</p><p>@real_one</p>'), ['real_one'])
+
+
+BARE_REQ = 'אתר תדמית לבית קפה ביפו. טלפון 03-5551234. אינסטגרם [kala.jaffa].'
+
+
+class AnAdjacentElementIsAWordOfItsOwn(unittest.TestCase):
+    """Round 8 review SF-1: "<a>Follow</a><a>@x</a>" reads as two words to a visitor (the spaced reading), next to the flat one
+    of round 7 ("<b>info</b>@cafe.co.il" is one e-mail)."""
+
+    def test_a_handle_right_after_an_inline_element_is_caught(self):                # mutation H68
+        for body in ('<p><a href="#">Follow</a><a href="#">@stranger_cafe</a></p>',
+                     '<div><label>Instagram</label><span>@stranger_cafe</span></div>',
+                     '<p><strong>עקבו</strong><span>@stranger_cafe</span></p>',
+                     '<p><strong>Instagram:</strong><span>@stranger_cafe</span></p>'):
+            self.assertTrue(_page_problems(IG_REQ, body), body)
+
+    def test_a_bare_sample_right_after_an_inline_element_is_caught(self):
+        for body in ('<p><strong>עקבו</strong><span>@kala.jaffa</span></p>', '<p><span>Instagram</span><span>@kala.jaffa</span></p>'):
+            self.assertTrue(_page_problems(BARE_REQ, body), body)
+
+    def test_an_email_with_a_tag_inside_is_still_no_handle(self):
+        for body in ('<p><b>info</b>@cafe.co.il</p>', '<p>info@<b>cafe</b>.co.il</p>', '<p><i>x</i><b>info</b>@cafe.co.il</p>'):
+            self.assertEqual(_page_problems(IG_REQ, body), [], body)
+            self.assertEqual(page_shows_any_handle(body), [], body)
+
+    def test_a_block_tag_separates_the_words_of_an_email(self):                    # N-2: li, br, div, td, tr
+        for body in ('<ul><li>info</li><li>@realone.co.il</li></ul>', 'info<br>@realone.co.il', '<div>info</div><div>@realone.co.il</div>',
+                     '<table><tr><td>info</td><td>@realone.co.il</td></tr></table>', '<tr>info</tr><tr>@realone.co.il</tr>'):
+            self.assertEqual(page_shows_any_handle(body), ['realone.co.il'], body)
+
+
+if __name__ == '__main__':
+    unittest.main()
