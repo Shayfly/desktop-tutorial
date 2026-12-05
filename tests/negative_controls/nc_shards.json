@@ -97,12 +97,12 @@
   },
   {
    "id": "NC6",
-   "what": "CI runs seventeen of the eighteen shards (shard 18 dropped)",
+   "what": "CI skips shard 17 (the matrix keeps eighteen entries but lists 18 and 19 for 17 and 18, so the plan does not change and the cap test is not involved: round-14 review of #647, S-1)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
      "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]  # NEGATIVE CONTROL\n"
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -165,12 +165,12 @@
   },
   {
    "id": "NC10",
-   "what": "review 2026-11-26, finding 6: a shard's work counts every control, the pg job's own too (two bases again)",
+   "what": "review 2026-11-26, finding 6: a shard's work counts every control, the pg job's own too (two bases again); the mutant counts them as one unit for a spec that has any, so the plan barely moves and the control bites whatever the headroom",
    "mutations": [
     {
      "file": "scripts/run_negative_controls.py",
      "old": "    return sum(1 for c in spec['controls'] if runs_here(c))\n",
-     "new": "    return len(spec['controls'])  # NEGATIVE CONTROL\n"
+     "new": "    return sum(1 for c in spec['controls'] if runs_here(c)) + any(not runs_here(c) for c in spec['controls'])  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -349,7 +349,7 @@
   },
   {
    "id": "NC20",
-   "what": "CI runs thirteen shards: the slowest plans about 354 s against the 284 s cap (about 25 percent over, so a table refresh a few percent lower still fails it); fourteen plan 329 s, fifteen 307 s and eighteen 256 s (planned with the default units, as the cap test always does)",
+   "what": "CI runs thirteen shards: the slowest plans about 359 s against the 284 s cap (about 26 percent over, so a table refresh a few percent lower still fails it); fourteen plan 333 s, fifteen 311 s and eighteen 259 s (planned with the default units, as the cap test always does)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
@@ -488,6 +488,23 @@
    ],
    "expect_failed": [
     "test_a_table_without_counts_for_exactly_its_specs_raises"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "round-14 review of #647, S-1: the step's NC_SHARD names seventeen shards while the matrix lists eighteen (only the divisor is wrong; the plan is unchanged)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/18\"",
+     "new": "NC_SHARD: \"${{ matrix.shard }}/17\""
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_ci_runs_every_shard"
    ]
   }
  ]

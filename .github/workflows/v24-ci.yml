@@ -210,7 +210,7 @@ jobs:
   # still runs on every push; nothing is skipped.
   negative-controls:
     # 2026-12-05 (#647): EIGHTEEN shards. #647 adds about 90 controls (review4_handles) and the table is scaled to each spec's controls, so 17 shards
-    # plan 270.7 s (13 s under the 284 s cap) and the 16 shards of control NC6 plan 287.6 s, over it: 18 plan 255.6 s (10 percent under the cap).
+    # plan 270.7 s (13 s under the 284 s cap) at 2cba059e; at 385633ab plus the round-14 controls (nc.plan, default units) 18 plan 259.0 s (8.8 percent under the cap), 17 plan 274.4 s and 16 plan 291.4 s, over it. The shard controls NC6, NC10, NC28 and nc-parallel NC6 do not depend on that headroom (round 14 of #647).
     # 2026-12-05 (later): SEVENTEEN shards, the cap of the slowest-shard test is 284 s (the old 550 s in the new table's units): 17 plan 259.0 s,
     # 15 plan 293.7 s and fail (table scaled to each spec's controls now, S1 of the review of #669; 283.8 s before). The next lines are from the FIFTEEN-shard refresh; scripts/nc_spec_costs.json is wall seconds per spec at NC_JOBS=4 from main run 47434563518 (a push
     # with 15 shards; the runner's core count was not printed: not recorded, a later refresh should print it). The comments below are history:

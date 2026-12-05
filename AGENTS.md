@@ -163,7 +163,7 @@ GitHub rule. "Not required" means a red result does not block a merge.
      - A weakening that only adds lines passes every check: a new `skip`, `xfail`, `continue-on-error` or `|| true`.
    - *Missing:* a required check that diffs the PR against main and fails on new skip or xfail markers,
      `continue-on-error` or `|| true`, unless declared and signed. The regression floor should be read from main
-     (CLAUDE.md §4). `light` and the fifteen checks `negative-controls (1)` to `(15)` should be required. A rule
+     (CLAUDE.md §4). `light` and the eighteen checks `negative-controls (1)` to `(18)` should be required. A rule
      that required the old single check `negative-controls` would block every pull request: no job reports a check by
      that name any more.
 

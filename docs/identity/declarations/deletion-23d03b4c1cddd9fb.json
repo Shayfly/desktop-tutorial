@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_parallel.json",
+ "deleted_sha256": "9b1fab99034efacdd3d06f7c9d61029b5d6ced4da487e474e65750d76c1c3f8a",
+ "reason": "Round 14 (S-1): nc-parallel NC6 sets the fallback seconds per control to 0.70 instead of 2.73 and its text says so. Same test (test_the_fallback_weight_is_the_mean_of_the_table) is expected and nothing else fails",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the control still fails the fallback-mean test, but a fallback below the table's mean plans less (248.7 s against 259.0 s), so it can no longer cross the 284 s cap and fail the cap test as an extra, which turned negative-controls (11) red at 2cba059e."
+}
