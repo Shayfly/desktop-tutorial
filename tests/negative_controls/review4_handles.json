@@ -1542,7 +1542,7 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "    html_ = re.sub(r'<wbr\\b[^>]*>', '', html_, flags=re.I)",
+          "old": "    html_ = re.sub(r'<wbr\\b[^<>]*>', '', html_, flags=re.I)",
           "new": "    html_ = html_"
         }
       ],

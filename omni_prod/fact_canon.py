@@ -690,7 +690,7 @@ def _page_readings(html_: str) -> tuple[str, str]:
     Follow@kala.jaffa). One pass over the text (SF-2 of round 9): the inline tags leave a marker, the e-mails are found once
     and blanked in one rebuild, however many there are."""
     import html as _html
-    html_ = re.sub(r'<wbr\b[^>]*>', '', html_, flags=re.I)             # N-2 of round 10: invisible, no word break, no marker
+    html_ = re.sub(r'<wbr\b[^<>]*>', '', html_, flags=re.I)             # N-2 of round 10: invisible, no word break, no marker
     marked = _INLINE_TAG.sub(lambda m: _MARK_CLOSE if (m.group(0).startswith('<!--') or m.group(1)) else _MARK_OPEN,
                              html_.replace(_MARK_CLOSE, '').replace(_MARK_OPEN, ''))
     marked = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', marked)), unquote=False))
