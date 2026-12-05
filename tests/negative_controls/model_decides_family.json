@@ -18,8 +18,10 @@
     "tests/test_model_decides_family.py"
    ],
    "expect_failed": [
+    "test_a_question_is_not_carried_into_the_next_brief",
     "test_a_request_still_starts_a_brief",
     "test_a_site_with_a_video_in_it_is_a_site",
+    "test_the_gaps_follow_the_models_family",
     "test_the_model_wins_over_the_words_in_both_directions"
    ]
   },
@@ -37,7 +39,8 @@
     "tests/test_model_decides_family.py"
    ],
    "expect_failed": [
-    "test_a_site_with_a_video_in_it_is_a_site"
+    "test_a_site_with_a_video_in_it_is_a_site",
+    "test_the_gaps_follow_the_models_family"
    ]
   },
   {
@@ -131,7 +134,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            return Turn('requirements', lang, interp.reply.strip(), None, [])\n",
+     "old": "            return self._paid(turn, interp)\n",
      "new": "            pass\n"
     }
    ],
@@ -139,7 +142,8 @@
     "tests/test_model_decides_family.py"
    ],
    "expect_failed": [
-    "test_a_question_gets_the_models_answer_and_no_brief"
+    "test_a_question_gets_the_models_answer_and_no_brief",
+    "test_a_question_is_not_carried_into_the_next_brief"
    ]
   },
   {
@@ -191,6 +195,57 @@
    ],
    "expect_failed": [
     "test_an_unreadable_is_request_is_unknown_not_a_guess"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a paid question or refusal is stored as free, with no reservation",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if interp is not None:\n            turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))\n            turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id\n            turn.interpretation",
+     "new": "        if False:\n            turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))\n            turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id\n            turn.interpretation"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_a_paid_question_or_refusal_keeps_its_cost"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the gap detector guesses the family from the words again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if stored is not None:\n            return spec if spec",
+     "new": "        if False:\n            return spec if spec"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_the_gaps_follow_the_models_family"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a question the model answered becomes part of the next brief's request",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                   if m.get('role') == 'customer' and i not in asked and",
+     "new": "                   if m.get('role') == 'customer' and"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_a_question_is_not_carried_into_the_next_brief"
    ]
   }
  ]

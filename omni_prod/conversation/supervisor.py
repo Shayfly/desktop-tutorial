@@ -1527,8 +1527,12 @@ class ConversationSupervisor:
             before = page[0]['id']
         else:
             older_unread = True                           # the bound was reached: older rows were not read
-        earlier = [m.get('content') or '' for m in read
-                   if m.get('role') == 'customer' and not (m.get('interpretation') or {}).get('system')
+        # a customer message the model answered as a question (is_request false) is not part of the request: its answer,
+        # the next stored row, carries interpretation.question (review of #678)
+        asked = {i for i, m in enumerate(read) if m.get('role') == 'customer' and i + 1 < len(read)
+                 and read[i + 1].get('role') == 'assistant' and (read[i + 1].get('interpretation') or {}).get('question')}
+        earlier = [m.get('content') or '' for i, m in enumerate(read)
+                   if m.get('role') == 'customer' and i not in asked and not (m.get('interpretation') or {}).get('system')
                    and not (m.get('interpretation') or {}).get('label')]   # a platform label is not their words (128)
         if earlier and earlier[-1] == message:
             earlier = earlier[:-1]                        # the current message was stored at turn start
@@ -1557,10 +1561,21 @@ class ConversationSupervisor:
             logging.getLogger(__name__).warning('REQUEST_CUT project=%s %s', project_id, self.request_cut)
         return whole
 
+    @staticmethod
+    def _paid(turn, interp):
+        """A turn that ends right after the model read the message still carries that call's cost and reservation
+        (review of #678: a paid question or refusal was stored as CONFIRMED_ZERO with no reservation)."""
+        if interp is not None:
+            turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
+            turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
+            turn.interpretation = {**(turn.interpretation or {}), 'interpreter': interp.interpreter}
+        return turn
+
     def _route_output(self, row, message, lang, account_id=None, model_family=None) -> Turn | None:
         """A0 (warehouse 69, released 2026-11-15): the output type is decided before the interpreter, the model and
         the brief. A type without an output profile is refused in the customer's words -- "not yet; this, yes" --
-        with no default chosen, no question asked, no brief saved and no model called. The exit is the keyboard:
+        with no default chosen, no question asked and no brief saved. Since 2026-12-05 a NEW request is refused only
+        after the model read it (its product_family), so that turn carries the model call's cost. The exit is the keyboard:
         the customer describes the site or app instead and the conversation continues as usual.
         A new project reads the whole message (the classifier's rules). A project that already has a brief refuses
         only an EXPLICIT request for another product, so an answer that mentions games in passing never restarts it."""
@@ -1632,7 +1647,9 @@ class ConversationSupervisor:
                 and str(interp.interpreter or '').startswith('model') and (interp.reply or '').strip()):
             # the owner, 2026-12-05: "מה אתה יודע לעשות" is a question, not a product. The model answers it; no brief is
             # started and no list of questions about a product nobody asked for is sent.
-            return Turn('requirements', lang, interp.reply.strip(), None, [])
+            turn = Turn('requirements', lang, interp.reply.strip(), None, [])
+            turn.interpretation = {'question': True}      # _whole_request never carries it into a later brief
+            return self._paid(turn, interp)
         if row is None and message:
             from ..intake.families import FAMILIES
             # a model turn is labelled 'model:<name>+deterministic' (worker_route.merge); a family the model did not give
@@ -1643,7 +1660,7 @@ class ConversationSupervisor:
                 model_family = interp.product_family
             refused = self._route_output(row, message, lang, account_id, model_family=model_family)
             if refused is not None:
-                return refused
+                return self._paid(refused, interp)
         if message:
             self._note_required_asked(row, message, interp)
         from ..intake import conversation_agent as agent
@@ -2617,8 +2634,9 @@ class ConversationSupervisor:
         said, proposals, typed = self._heard(message, answers, getattr(interp, 'proposals', ()), lang)
         if not said:
             return None, None
-        spec, previous, held = self._replayed_spec(project_id)
-        spec = self._family_for(spec, said, typed)
+        stored = self._stored_family(brief)
+        spec, previous, held = self._replayed_spec(project_id, stored)
+        spec = self._family_for(spec, said, typed, stored)
         settle, unsure, hold, assume = self._clarify(spec, previous, said, typed)
         spec.hear(said, proposals, settle=settle)      # "what?" keeps the question open (explained, not skipped)
         if hold or self._unsettled_sensitive(spec, previous, settle):
@@ -2741,11 +2759,15 @@ class ConversationSupervisor:
         return True, False, False, True                      # explained already: move on with the default, shown
 
     @staticmethod
-    def _family_for(spec, said, typed):
+    def _family_for(spec, said, typed, stored=None):
         """The product family comes from what the customer TYPED. A button label never changes it (the label of
-        content_only=yes, "...בלי שמירת נתונים", reads as another family and used to wipe the whole spec)."""
+        content_only=yes, "...בלי שמירת נתונים", reads as another family and used to wipe the whole spec).
+        2026-12-05 (review of #678): a brief whose family the model decided (hints.output_family) is that family here
+        too; the words never override it (the owner's restaurant brief had gaps of 'media' while it was a website)."""
         from ..intake.families import classify_family, named_family
         from ..intake.gaps import Spec
+        if stored is not None:
+            return spec if spec is not None and spec.kind == stored else Spec(stored, [])
         kind = named_family(said) if typed else None
         if spec is None:
             return Spec(kind or (classify_family(said) if typed else 'website'), [])
@@ -2753,7 +2775,12 @@ class ConversationSupervisor:
             return Spec(kind, [])
         return spec
 
-    def _replayed_spec(self, project_id):
+    @staticmethod
+    def _stored_family(brief):
+        from ..intake.families import FAMILY_HINT
+        return ((getattr(brief, 'hints', None) or {}).get(FAMILY_HINT)) if brief is not None else None
+
+    def _replayed_spec(self, project_id, stored=None):
         """(spec, the field asked in the last assistant turn, fields held open) rebuilt from the store: every customer turn before
         this one is heard again (buttons with their stored answers, typed text with the deterministic interpreter)
         and every question the assistant asked is logged again from its stored `asked`. (None, None) when there is
@@ -2779,7 +2806,7 @@ class ConversationSupervisor:
                 props = DeterministicInterpreter().interpret(typed_text, None).proposals if typed_text else ()
                 said, props, typed = self._heard(typed_text, answers, props, lang)
                 said = said or text
-                spec = self._family_for(spec, said, typed)
+                spec = self._family_for(spec, said, typed, stored)
                 settle, _, hold, _ = self._clarify(spec, previous, said, typed)   # the same rule as the live turn
                 spec.hear(said, props, settle=settle)
                 if hold or self._unsettled_sensitive(spec, previous, settle):

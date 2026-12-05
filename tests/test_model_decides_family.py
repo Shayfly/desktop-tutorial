@@ -44,6 +44,7 @@ class _Model:
         out.interpreter = 'model:claude-sonnet+deterministic'
         out.dropped = list(self.dropped)
         out.is_request, out.reply = self.is_request, self.reply
+        out.cost_usd, out.cost_state, out.reservation_id = '0.0123', 'CONFIRMED', 'res_123'
         return out
 
 
@@ -146,6 +147,32 @@ class AQuestionIsAnsweredNotTurnedIntoAProduct(unittest.TestCase):
         interp, dropped = validate_model_output(raw, self.ASK)
         self.assertIsNone(interp.is_request)
         self.assertTrue(any(x.startswith('is_request') for x in dropped))
+
+
+class ReviewOf678(unittest.TestCase):
+    def test_a_paid_question_or_refusal_keeps_its_cost(self):
+        for model, msg in ((_Model('web_app', is_request=False, reply='אני בונה אתרים.'), 'מה אתה יודע לעשות?'),
+                           (_Model('media'), SONG)):
+            with self.subTest(msg):
+                sup, t = _turn(model, msg)
+                self.assertEqual((str(t.cost_usd), t.cost_state, t.reservation_id), ('0.0123', 'CONFIRMED', 'res_123'))
+                stored = [m for m in sup.store.messages_for('p', limit=10) if m['role'] == 'assistant'][-1]
+                self.assertTrue(str(stored['interpretation'].get('interpreter', '')).startswith('model'))
+
+    def test_the_gaps_follow_the_models_family(self):
+        sup, t = _turn(_Model('website'))
+        self.assertEqual((t.gaps or {}).get('kind'), 'website')
+
+    def test_a_question_is_not_carried_into_the_next_brief(self):
+        sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore())
+        lane = (None, {'lane': lanes.STANDARD, 'task': 'conversation'})
+        with mock.patch.object(ConversationSupervisor, '_classify', return_value=lane):
+            with mock.patch.object(ConversationSupervisor, '_interpreter',
+                                   return_value=_Model('web_app', is_request=False, reply='אני בונה אתרים.')):
+                sup.turn(project_id='p', account_id='a', message='מה אתה יודע לעשות?', lang='he')
+            with mock.patch.object(ConversationSupervisor, '_interpreter', return_value=_Model('website', reply='הבנתי.')):
+                t = sup.turn(project_id='p', account_id='a', message=BRIEF, lang='he')
+        self.assertNotIn('מה אתה יודע לעשות', t.brief_row.brief.prompt)
 
 
 class TheModelIsToldWhatADeliverableIs(unittest.TestCase):

@@ -91,7 +91,7 @@
       "mutations": [
         {
           "file": "omni_prod/conversation/supervisor.py",
-          "old": "        spec, previous, held = self._replayed_spec(project_id)\n",
+          "old": "        spec, previous, held = self._replayed_spec(project_id, stored)\n",
           "new": "        spec, previous, held = None, None, set()  # NEGATIVE CONTROL\n"
         }
       ],
