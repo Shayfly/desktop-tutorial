@@ -1,0 +1,42 @@
+{
+ "pr": "cycle-backwards-alert",
+ "sha256": [
+  "tests/test_cycle_backwards_alert.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the refusal drops to a WARNING: an ERROR-level log scanner no longer sees it",
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "            log.error('billing_alert %s', json.dumps(",
+     "new": "            log.warning('billing_alert %s', json.dumps(  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_cycle_backwards_alert.py"
+   ],
+   "expect_failed": [
+    "test_a_clock_behind_the_stored_cycle_raises_one_structured_error_with_a_stable_code"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the stable code is renamed: scanners matching CYCLE_BACKWARDS_REFUSED go blind",
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "'code': 'CYCLE_BACKWARDS_REFUSED'",
+     "new": "'code': 'CYCLE_BACKWARDS'"
+    }
+   ],
+   "targets": [
+    "tests/test_cycle_backwards_alert.py"
+   ],
+   "expect_failed": [
+    "test_a_clock_behind_the_stored_cycle_raises_one_structured_error_with_a_stable_code"
+   ]
+  }
+ ]
+}

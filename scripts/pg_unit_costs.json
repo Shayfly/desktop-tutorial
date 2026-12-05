@@ -11,6 +11,7 @@
   "tests/test_a2_live_search_pg.py": 6.0,
   "tests/test_direction_sketch_funding_pg.py": 6.2,
   "tests/test_media_infra_pg.py": 2.9,
+  "tests/test_cycle_ahead_alert_pg.py": 3.0,
   "tests/test_owner_costs_pg.py": 3.0,
   "tests/test_owner_usage_pg.py": 3.0,
   "tests/test_contract_scope_lineage_pg.py": 1.8,

@@ -135,6 +135,7 @@ jobs:
             tests/test_creator_profiles_pg.py \
             tests/test_maintenance_live_postgres.py \
             tests/test_subscription_rollover_race_pg.py \
+            tests/test_cycle_ahead_alert_pg.py \
             tests/test_preview_access.py \
             tests/test_release_policy.py
       - name: Focused PostgreSQL, Redis and build-idempotency regressions

@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_cycle_ahead_alert_pg.py",
+ "line_sha256": "21a0d636a6da74c5c2bf9d42f84213d35896ddeb091eec739350c283402545d4",
+ "count": 1,
+ "reason": "The pg test skips without M4D2_DATABASE_URL, the same convention as every *_pg test: it runs in intake-budget-pg and in the negative controls with NC_ENV=pg (NC3 needs it), where a missing database fails the control.",
+ "pr": "follow-up of 674",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the SQL of the new owner-banner alert is proven on a real PostgreSQL 16 (8 passed locally with the rollover pg test) and the skip is the repository's existing pg-test convention, not a loosened check."
+}
