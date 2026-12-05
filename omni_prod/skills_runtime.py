@@ -400,7 +400,7 @@ def _invented_contact(repository: dict, context: dict) -> list[StaticFinding]:
     canon of the approved request, not with a guess. A phone/WhatsApp number (E.164) or a street address (normalised)
     on the page that is not in the canon is invented. Testimonials need a canon source or an "לדוגמה" label."""
     from .fact_canon import (addr_matches, bare_sample_handles, page_dummy_phones, page_links_network, page_phones,
-                             handle_answers, page_shows_handle, page_shows_any_handle, sample_handles, unconfirmed_networks)
+                             handle_answers, own_request_handles, page_shows_handle, page_shows_any_handle, sample_handles, unconfirmed_networks)
     canon = _canon(context)
     phones, streets = canon.values('phone'), canon.values('address')
     out = []
@@ -466,9 +466,11 @@ def _invented_contact(repository: dict, context: dict) -> list[StaticFinding]:
         bare = {h.lower() for h in bare_sample_handles(request)}
         samples = ['@' + h for h in sample_handles(request) if page_shows_handle(text, h, bare=h.lower() in bare)]
         unconfirmed = unconfirmed_networks(request)
-        samples += ['a link to ' + n + ' (the customer did not confirm a handle)' for n in unconfirmed if page_links_network(text, n)]
+        mine = own_request_handles(request)         # B-1 of round 7: a handle the customer wrote in their own request is theirs
+        samples += ['a link to ' + n + ' (the customer did not confirm a handle)' for n in unconfirmed
+                    if page_links_network(text, n, allowed=mine)]
         if unconfirmed:     # round 6 of #647 (S-3): no @handle text either, except one the customer confirmed
-            given = [v[1] for v in handle_answers(request).values() if v[1]]
+            given = [v[1] for v in handle_answers(request).values() if v[1]] + mine
             samples += ['@' + h for h in page_shows_any_handle(text, given) if '@' + h not in samples]
         if samples:
             out.append(StaticFinding('skill.copy_quality', 'blocking', path,

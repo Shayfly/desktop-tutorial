@@ -113,7 +113,7 @@ class OnlyAnExplicitFormConfirms(unittest.TestCase):
         self.assertIn("Social handle answer: kala.jaffa => given @cafe_kala (instagram)", d.requirements_text(b))
         shown = [l for l in d.gate_canon(b)['lines'] if '@cafe_kala' in l]
         self.assertEqual(len(shown), 1)
-        self.assertIn('instagram', shown[0])
+        self.assertIn('אינסטגרם', shown[0])
         self.assertEqual(readers(b, '<a href="https://instagram.com/cafe_kala">@cafe_kala</a>'), (False, False, []))
         self.assertTrue(readers(b, LINK)[2])                 # the sample itself stays off the page
 
@@ -213,7 +213,7 @@ class TheLatestFormWins(unittest.TestCase):
 
     def test_a_url_after_a_label_form_wins_and_inside_one_message_the_last_wins(self):
         self.assertEqual([e['value'] for e in handles_of(brief_after('instagram: @a_one', 'https://instagram.com/b_two'))], ['@b_two'])
-        self.assertEqual([e['value'] for e in handles_of(brief_after('instagram: @a_one ואז instagram: @b_two'))], ['@b_two'])
+        self.assertEqual([e['value'] for e in handles_of(brief_after('instagram: @a_one\ninstagram: @b_two'))], ['@b_two'])
 
     def test_a_correction_in_a_later_message_replaces_the_first(self):
         b = brief_after('instagram: @kala_cafe')
@@ -434,6 +434,251 @@ class TheLinkTargetsAreDecoded(unittest.TestCase):
         self.assertEqual(handle_slots('אינסטגרם [@a_one / @b_two] ... [@a_one]'), ['[@a_one / @b_two]'])
 
 
+class OwnHandlesOfTheRequestAreAllowed(unittest.TestCase):
+    """Round 7, B-1: a handle the customer wrote in their own request (outside every bracket) is theirs on the page, also when a
+    template sample of ANOTHER network is open (main allowed it; round 6 blocked it)."""
+    REQ = 'אתר תדמית לבית קפה ביפו. טלפון 03-5551234. אינסטגרם [@kala.jaffa]. הטיקטוק שלנו @kala_tt'
+
+    def _problems(self, body, req=None):
+        req = req or self.REQ
+        found = _invented_contact({'index.html': PAGE.format(body)}, {'request': req, 'canon': build_canon(req)})
+        return [f.problem for f in found if 'handle' in f.problem or 'template sample' in f.problem]
+
+    def test_the_customers_own_handle_of_another_network_may_be_shown_and_linked(self):
+        self.assertEqual(self._problems('<a href="https://www.tiktok.com/@kala_tt">@kala_tt</a>'), [])
+        self.assertEqual(self._problems('<p>@kala_tt</p>'), [])
+
+    def test_the_sample_and_any_other_handle_stay_blocked(self):
+        self.assertTrue(self._problems('<a href="https://instagram.com/kala.jaffa">@kala.jaffa</a>'))
+        self.assertTrue(self._problems('<p>@kala_tt</p><p>@cafe_best</p>'))
+
+    def test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link(self):
+        req = 'אתר תדמית. טלפון 03-5551234. https://instagram.com/mine_cafe וגם אינסטגרם [@kala.jaffa]'
+        self.assertEqual(self._problems('<a href="https://instagram.com/mine_cafe">i</a>', req), [])
+        self.assertTrue(self._problems('<a href="https://instagram.com/someone_else">i</a>', req))
+
+
+class TheGateNamesEachSamplesOwnNetwork(unittest.TestCase):
+    """Round 7, SF-1: gate 1 tells the customer the form for the network of each sample (not always instagram), in the right
+    number, with the network named in the language of the gate; a sample with no network takes any network label."""
+
+    def _lines(self, prompt, lang):
+        b = d.Brief(prompt=prompt)
+        return [l for l in d.gate_canon(b, lang)['lines'] if 'לא נציג' in l or "We won't" in l]
+
+    def test_a_tiktok_sample_is_asked_with_the_tiktok_form(self):
+        [he] = self._lines('אתר. טלפון 03-5551234. טיקטוק [@tt_one]', 'he')
+        self.assertIn('טיקטוק: @', he)
+        self.assertNotIn('אינסטגרם', he)
+        [en] = self._lines('site. tiktok [@tt_one]', 'en')
+        self.assertIn('tiktok: @yours', en)
+        self.assertNotIn('instagram', en)
+
+    def test_two_samples_are_plural_and_each_has_its_network(self):
+        [he] = self._lines(TWO, 'he')
+        self.assertIn('הדוגמאות [@a_one], [@b_two]', he)
+        self.assertIn('אינסטגרם: @', he)
+        self.assertIn('פייסבוק: @', he)
+        [en] = self._lines(TWO.replace('אינסטגרם', 'instagram').replace('פייסבוק', 'facebook'), 'en')
+        self.assertIn('samples [@a_one], [@b_two]', en)
+        self.assertIn('instagram: @yours', en)
+        self.assertIn('facebook: @yours', en)
+
+    def test_one_sample_is_singular(self):
+        [he] = self._lines(PROMPT, 'he')
+        self.assertIn('הדוגמה [@kala.jaffa] (היא מתבנית', he)
+
+    def test_a_sample_with_no_network_is_asked_for_a_network_name(self):
+        [he] = self._lines('אתר. טלפון 03-5551234. [@kala.jaffa]', 'he')
+        self.assertIn('שם הרשת: @', he)
+
+    def test_a_sample_with_no_network_takes_any_network_label(self):
+        prompt = 'אתר. טלפון 03-5551234. [@kala.jaffa]'
+        for msg, net in (('tiktok: @real_one', 'tiktok'), ('אינסטגרם: @real_one', 'instagram')):
+            b = brief_after(msg, prompt=prompt)
+            self.assertEqual([(e['value'], e['network']) for e in handles_of(b)], [('@real_one', net)], msg)
+
+    def test_the_recorded_answer_names_the_network_in_hebrew(self):
+        b = brief_after('אינסטגרם: @real_one')
+        [line] = [l for l in d.gate_canon(b, 'he')['lines'] if '@real_one' in l]
+        self.assertIn('(אינסטגרם)', line)
+        [line] = [l for l in d.gate_canon(b, 'en')['lines'] if '@real_one' in l]
+        self.assertIn('(instagram)', line)
+
+
+class AChangeRequestThatAddsASampleReachesGateOne(unittest.TestCase):
+    """Round 7, SF-2, through the real supervisor (no hand-built Brief): after approval screen 1 the customer asks to add a link
+    "[@kala.jaffa]"; the next gate-1 message must carry it in interpretation.gate1_samples, the gate must say it will not be
+    shown, and an explicit form after it sets the handle."""
+    REQ = 'אתר תדמית לבית קפה "קלה" ביפו. טלפון 03-5551234. כתובת רחוב יפת 10, יפו.'
+    ANSWERS = {'personal_data': 'לא', 'content_only': 'כן, אתר תוכן בלבד, לא שומרים כלום'}
+
+    def setUp(self):
+        os.environ['OMNI_INTAKE_AGENT'] = '1'
+        os.environ['OMNI_SITE_LIBRARY'] = 'on'
+        sys.path.insert(0, os.path.dirname(__file__))
+        from omni_prod import conversation_rehearsal as R
+        from test_conversation_rehearsal import Scripted
+        self.sup = R._Supervisor(Scripted())
+
+    def tearDown(self):
+        os.environ.pop('OMNI_INTAKE_AGENT', None)
+        os.environ.pop('OMNI_SITE_LIBRARY', None)
+
+    def _to_gate(self, message):
+        sup = self.sup
+        t = sup.turn(project_id='p', account_id='a', message=message, lang='he')
+        for _ in range(12):
+            asked = list(getattr(t, 'asked_in_words', None) or [q.id for q in t.questions])
+            if any(a['type'] == 'approve_spec' for a in t.actions):
+                return t
+            t = sup.turn(project_id='p', account_id='a', message=self.ANSWERS.get(asked[0] if asked else None, 'תחליטו אתם על השאר'),
+                         lang='he')
+        self.fail('gate 1 was never offered')
+
+    def test_the_added_sample_is_recorded_and_answerable(self):
+        self._to_gate(self.REQ)
+        recorded = lambda: [m['interpretation'][d.GATE1_SAMPLES] for m in self.sup.store.messages_for('p', limit=500)
+                            if m.get('role') == 'assistant' and (m.get('interpretation') or {}).get(d.GATE1_SAMPLES)]
+        self.assertEqual(recorded(), [])
+        self._to_gate('תוסיפו גם קישור לאינסטגרם [@kala.jaffa]')
+        self.assertEqual(recorded()[-1], ['kala.jaffa'])
+        brief = self.sup.briefs.latest('p').brief
+        self.assertTrue(any('לא נציג באתר את הדוגמה [@kala.jaffa]' in l for l in d.gate_canon(brief)['lines']))
+        self.assertTrue(any(l.startswith(HANDLE_SLOTS_LINE) for l in d.requirements_text(brief).splitlines()))
+        self.sup.turn(project_id='p', account_id='a', message='אינסטגרם: @realcafe', lang='he')
+        brief = self.sup.briefs.latest('p').brief
+        self.assertEqual([(e['sample'], e['value']) for e in handles_of(brief)], [('kala.jaffa', '@realcafe')])
+
+    def test_a_replay_of_the_stored_messages_changes_nothing(self):
+        self._to_gate(self.REQ)
+        self._to_gate('תוסיפו גם קישור לאינסטגרם [@kala.jaffa]')
+        row = self.sup.briefs.latest('p')
+        again = self.sup._collected('p', 'a', row)
+        self.assertEqual(again.fingerprint, row.fingerprint)
+
+    def test_collected_reads_the_answer_from_the_stored_messages(self):
+        """M5: the supervisor's _collected is a reader of the handles too (a brief that lost them gets them back)."""
+        import copy, types
+        self._to_gate(self.REQ + ' אינסטגרם [@kala.jaffa]')
+        self.sup.turn(project_id='p', account_id='a', message='אינסטגרם: @realcafe', lang='he')
+        row = self.sup.briefs.latest('p')
+        stripped = d.Brief.from_dict(copy.deepcopy(row.brief.to_dict()))
+        facts = dict(stripped.assets['facts'])
+        facts.pop('handles')
+        stripped.assets['facts'] = facts
+        stub = types.SimpleNamespace(**{**row.__dict__, 'brief': stripped}) if hasattr(row, '__dict__') else row
+        got = self.sup._collected('p', 'a', stub)
+        self.assertEqual([e['value'] for e in handles_of(got.brief)], ['@realcafe'])
+
+
+class TheHandleHoldsOnlyHandleCharacters(unittest.TestCase):
+    """Round 7, SF-3: [A-Za-z0-9._] with a letter; the gate's own placeholder is never recorded as a handle."""
+
+    def test_the_gates_placeholder_is_not_a_handle(self):
+        for msg in ('אינסטגרם: @השם_שלכם', 'instagram: @השם_שלכם', 'instagram: @yours_name_עוד', 'אינסטגרם: @קפה'):
+            self.assertEqual(read_explicit_handles(msg), [], msg)
+            self.assertEqual(handles_of(brief_after(msg)), [], msg)
+
+    def test_a_handle_needs_a_letter_and_a_known_shape(self):
+        for msg in ('instagram: 12345', 'instagram: @..', 'instagram: @_', 'instagram: @' + 'a' * 31):
+            self.assertEqual(read_explicit_handles(msg), [], msg)
+        self.assertEqual(read_explicit_handles('instagram: @a.1_2'), [('instagram', 'a.1_2', '@a.1_2')])
+
+    def test_a_word_of_later_is_not_a_handle(self):
+        for word in ('later', 'soon', 'yet', 'maybe', 'unknown'):
+            self.assertEqual(read_explicit_handles('instagram: ' + word), [], word)
+            self.assertEqual(handles_of(brief_after('אינסטגרם: ' + word)), [], word)
+
+    def test_the_label_is_a_whole_word(self):
+        for msg in ('xinstagram: @a1', 'מאינסטגרם: @a1', 'instagramm: @a1'):
+            self.assertEqual(read_explicit_handles(msg), [], msg)
+
+
+class AFormCountsOnlyAsItsOwnAnswer(unittest.TestCase):
+    """Round 7, SF-4: the whole message, or a whole line of it, is the form. A sentence that holds one is not read."""
+
+    def test_sentences_are_not_forms(self):
+        for msg in ('תעשו עיצוב כמו בפרופיל אינסטגרם @starbucks', 'אין לנו אינסטגרם: @kala.jaffa זה לא שלנו',
+                    'make it like instagram: @starbucks please', 'משהו כמו instagram.com/bluebottle',
+                    'כתבתי לכם באינסטגרם: @x1 אבל לא ענו', 'don\'t use instagram: @kala.jaffa'):
+            self.assertEqual(read_explicit_handles(msg), [], msg)
+            self.assertEqual(handles_of(brief_after(msg)), [], msg)
+
+    def test_the_accepted_phrasings(self):
+        for msg in ('האינסטגרם שלנו: @x1', 'באינסטגרם: @x1', 'אינסטגרם - @x1', 'our instagram: @x1', 'instagram: @x1.',
+                    'שלום\ninstagram: @x1\nתודה'):
+            self.assertEqual([h for _, h, _ in read_explicit_handles(msg)], ['x1'], msg)
+
+    def test_a_label_is_not_a_url_form_and_a_url_alone_on_a_line_is(self):
+        self.assertEqual([h for _, h, _ in read_explicit_handles('הנה:\nhttps://instagram.com/x1\nתודה')], ['x1'])
+        self.assertEqual(read_explicit_handles('תראו https://instagram.com/x1 איזה יפה'), [])
+        self.assertEqual([h for _, h, _ in read_explicit_handles('instagram: https://instagram.com/x1')], ['x1'])
+        self.assertEqual([h for _, h, _ in read_explicit_handles('https://instagram.com/x1 https://instagram.com/y2')], ['x1', 'y2'])
+
+    def test_several_forms_on_one_line_are_each_a_form_and_one_bad_part_rejects_the_line(self):
+        self.assertEqual([(n, h) for n, h, _ in read_explicit_handles('instagram: @a1, tiktok: @b2')], [('instagram', 'a1'), ('tiktok', 'b2')])
+        self.assertEqual(read_explicit_handles('בבקשה, instagram: @a1'), [])
+
+    def test_a_label_form_then_a_url_in_one_message_the_last_in_writing_order_wins(self):
+        b = brief_after('instagram: @a_one\nhttps://instagram.com/b_two')
+        self.assertEqual([e['value'] for e in handles_of(b)], ['@b_two'])
+        b = brief_after('https://instagram.com/b_two\ninstagram: @a_one')
+        self.assertEqual([e['value'] for e in handles_of(b)], ['@a_one'])
+
+
+class ADeleteFormCancelsAConfirmedHandle(unittest.TestCase):
+    """Round 7, nit: "instagram: none" / "אינסטגרם: אין" takes back a confirmed handle; the sample is open (never shipped) again."""
+
+    def test_the_cancel_form_is_read(self):
+        for msg in ('instagram: none', 'אינסטגרם: אין', 'אינסטגרם - בלי', 'instagram: no'):
+            self.assertEqual(read_explicit_handles(msg), [('instagram', '', '')], msg)
+
+    def test_a_confirmed_handle_is_cancelled_and_the_page_shows_nothing(self):
+        b = brief_after('instagram: @real_one', 'אינסטגרם: אין')
+        self.assertEqual(handles_of(b), [])
+        self.assertEqual(readers(b, '<a href="https://instagram.com/real_one">@real_one</a>')[:2], (True, True))
+        self.assertTrue(readers(b, '<a href="https://instagram.com/real_one">@real_one</a>')[2])
+        b = brief_after('instagram: @real_one', 'אינסטגרם: אין', 'instagram: @again_one')
+        self.assertEqual([e['value'] for e in handles_of(b)], ['@again_one'])
+
+    def test_a_cancel_with_no_handle_set_changes_nothing(self):
+        self.assertEqual(handles_of(brief_after('instagram: none')), [])
+
+    def test_a_cancel_of_another_network_leaves_the_handle(self):
+        b = brief_after('instagram: @real_one', 'tiktok: none')
+        self.assertEqual([e['value'] for e in handles_of(b)], ['@real_one'])
+
+
+class AnInlineTagDoesNotHideAHandle(unittest.TestCase):
+    """Round 7, SF-5: "@<b>kala</b>.jaffa" reads as @kala.jaffa to a visitor."""
+
+    def test_inline_tags_and_comments_inside_a_handle(self):
+        b = brief_after()
+        for body in ('<p>@<b>kala</b>.jaffa</p>', '<p>@kala<span>.jaffa</span></p>', '<p>@kala<!-- x -->.jaffa</p>',
+                     '<p>@ka<i>l</i>a.<em>jaffa</em></p>', '<p>＠<b>cafe</b>_best</p>'):
+            self.assertTrue(readers(b, body)[2], body)
+        self.assertEqual(page_shows_any_handle('<p>@<b>kala</b>.jaffa</p>'), ['kala.jaffa'])
+
+    def test_block_tags_still_separate_words(self):
+        self.assertEqual(page_shows_any_handle('<p>@</p><p>kala.jaffa</p>'), [])
+        self.assertEqual(page_shows_any_handle('<div>info@</div><div>kala.co.il</div>'), [])
+        self.assertTrue(page_shows_handle('<p>kala</p><p>jaffa</p>', 'kala'))
+        self.assertFalse(page_shows_handle('<p>kala</p><p>jaffa</p>', 'kala.jaffa'))
+
+
+class TheFormAnswerIsNotAMessage(unittest.TestCase):
+    """M3: a customer message the platform stored for a form answer (interpretation.label) is not a message of the customer."""
+
+    def test_a_labelled_customer_message_is_never_read(self):
+        b = d.Brief(prompt=PROMPT)
+        msgs = [cust(PROMPT), gate('kala.jaffa'),
+                {'role': 'customer', 'content': 'instagram: @from_a_form', 'interpretation': {'label': 'content'}}]
+        self.assertFalse(d.note_handle_answers(b, msgs))
+        self.assertEqual(handles_of(b), [])
+        self.assertTrue(d.note_handle_answers(b, msgs + [cust('instagram: @typed')]))
+
+
 class TheReaderIsOneFunction(unittest.TestCase):
     def test_read_explicit_handles_unit(self):
         self.assertEqual(read_explicit_handles(''), [])
@@ -445,7 +690,7 @@ class TheReaderIsOneFunction(unittest.TestCase):
         self.assertEqual([n for n, _, _ in read_explicit_handles('facebook: kalafb, instagram: ig1')], ['facebook', 'instagram'])
         self.assertEqual(read_explicit_handles('instagram: info@x.com'), [])
         self.assertEqual(read_explicit_handles('אינסטגרם: @real\u200bcafe'), [('instagram', 'realcafe', '@realcafe')])
-        self.assertEqual(read_explicit_handles('האינסטגרם שלנו @realcafe'), [])
+        self.assertEqual(read_explicit_handles('האינסטגרם שלנו @realcafe'), [('instagram', 'realcafe', '@realcafe')])
 
     def test_the_page_reader_normalises(self):
         self.assertEqual(page_shows_any_handle('<p>@cafe\u200b_best</p>'), ['cafe_best'])

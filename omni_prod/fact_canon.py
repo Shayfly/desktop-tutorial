@@ -462,6 +462,16 @@ def _handle_is_given(clean: str, name: str) -> bool:
     return any(not in_slot(ranges, *m.span()) for m in own.finditer(head))
 
 
+def own_request_handles(text: str) -> list[str]:
+    """The handles the customer wrote in their own request outside every bracket ("@x" or a profile URL), any network: what
+    the page may show for a network that also holds a template sample (B-1 of round 7: what _handle_is_given recognises)."""
+    head = decode_entities(_request_head(text or ''))
+    ranges = [m.span() for m in _HANDLE_BRACKET.finditer(head)] + slot_ranges(head)
+    pat = re.compile(r'(?:(?<![\w.@/])[@＠]|' + _HOST_PREFIX + _SOCIAL_HOST + r'/@?)(' + r'[A-Za-z0-9._]{2,30})(?![\w\-@]|\.\w)', re.I)
+    return list(dict.fromkeys(m.group(1).rstrip('.') for m in pat.finditer(head)
+                              if not in_slot(ranges, *m.span()) and m.group(1).lower() not in _RESERVED_PATH))
+
+
 def pending_handle_samples(text: str) -> list[tuple[str, str, str | None]]:
     """[(slot, handle, network)] the handle question is still open for: a bracketed sample the customer neither wrote outside
     the brackets of their request nor answered (a given handle, or a removal)."""
@@ -508,12 +518,16 @@ def handle_answer_line(entry: dict) -> str:
 # network label followed by a handle ("instagram: @x", "אינסטגרם: @x", "tiktok @x") or a profile URL on a known host. A bare
 # token, a bare @x with no network, or a token in a sentence is never read, and nothing in the request text is read.
 _ZERO_WIDTH = re.compile('[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad]')
-_LABEL_HANDLE = re.compile(
-    r'(?<![\w])(' + '|'.join(_SOCIAL_WORDS.values()) + r')(?![\w])\s*(?:[:：]\s*[@＠]?|\s[@＠])([\w.]*\w)(?![\w@\-]|\.\w)', re.I)
-_URL_PROFILE = re.compile(_HOST_PREFIX + r'(' + _SOCIAL_HOST + r')/(@?[\w.\-]+)/?(\?[^\s]*)?', re.I)
-
-
-_NOT_YET = {'later', 'soon', 'yet', 'none', 'nothing', 'nope', 'tbd', 'unknown', 'אין', 'לא', 'עדיין', 'אחר', 'בהמשך', 'בקרוב', 'מאוחר'}
+_HANDLE_CHARS = r'[A-Za-z0-9._]{1,30}'              # what an instagram, tiktok, facebook or x handle may hold (never Hebrew)
+_LABEL_ALT = '|'.join(_SOCIAL_WORDS.values())
+_LABEL = r'(?:(?:ה|ב)?(?P<l1>' + _LABEL_ALT + r')(?:\s+(?:שלנו|שלי))?|(?:our|my)\s+(?P<l2>' + _LABEL_ALT + r'))'
+_SEP = r'(?:\s*[:：]\s*[@＠]?|\s*[-–—]\s*[@＠]?|\s+[@＠])'
+_LABEL_FORM = re.compile(r'^' + _LABEL + _SEP + r'(?P<h>' + _HANDLE_CHARS + r')[.!]?$', re.I)
+_CANCEL_FORM = re.compile(r'^' + _LABEL + r'(?:\s*[:：]\s*|\s*[-–—]\s*)(?:none|no|nothing|אין|בלי|ללא)[.!]?$', re.I)
+_URL_PROFILE = re.compile(_HOST_PREFIX + r'(' + _SOCIAL_HOST + r')/(@?[A-Za-z0-9._]+)/?(\?[^\s]*)?', re.I)
+_URL_FORM = re.compile(r'^(?:' + _LABEL + r'\s*[:：\-–—]\s*)?' + _HOST_PREFIX + r'(?P<host>' + _SOCIAL_HOST
+                       + r')/(?P<seg>@?[A-Za-z0-9._]+)/?(?P<q>\?[^\s]*)?[.!]?$', re.I)
+_NOT_YET = {'later', 'soon', 'yet', 'tbd', 'unknown', 'not', 'sure', 'maybe'}
 
 
 def normalise_text(text: str, unquote: bool = True) -> str:
@@ -523,33 +537,56 @@ def normalise_text(text: str, unquote: bool = True) -> str:
 
 
 def _network_word(word: str) -> str | None:
+    word = re.sub(r'^(?:ה|ב)', '', word.strip()) if not re.fullmatch('|'.join(_SOCIAL_WORDS.values()), word.strip(), re.I) else word.strip()
     for net, rx in _SOCIAL_WORDS.items():
-        if re.fullmatch(rx, word.strip(), re.I):
+        if re.fullmatch(rx, word, re.I):
             return net
     return None
 
 
+def _form_of(segment: str):
+    """(network, handle, value) when the segment is, as a whole, one explicit form: "instagram: @x", "אינסטגרם: @x", "tiktok @x",
+    "האינסטגרם שלנו: @x", "באינסטגרם: @x", "אינסטגרם - @x", a profile URL (alone, or after its label), or a cancel
+    ("instagram: none", "אינסטגרם: אין" -> handle ''). A sentence that holds a form is not one (SF-4)."""
+    seg = segment.strip()
+    m = _CANCEL_FORM.match(seg)
+    if m:
+        net = _network_word(m.group('l1') or m.group('l2'))
+        return (net, '', '') if net else None
+    m = _URL_FORM.match(seg)
+    if m:
+        net, h = _HOST_NETWORK.get(m.group('host').lower()), m.group('seg').lstrip('@')
+        if not net or h.lower() in _RESERVED_PATH or h.lower() in _NOT_A_HANDLE:
+            return None
+        if h.lower() == 'profile.php':
+            return None
+        return (net, h.rstrip('.'), '@' + h.rstrip('.'))
+    m = _LABEL_FORM.match(seg)
+    if m:
+        net, h = _network_word(m.group('l1') or m.group('l2')), m.group('h').rstrip('.')
+        if net and re.search(r'[A-Za-z]', h) and h.lower() not in _NOT_A_HANDLE and h.lower() not in _ANSWER_STOPWORDS \
+                and h.lower() not in _NOT_YET:
+            return (net, h, '@' + h)
+    return None
+
+
 def read_explicit_handles(message: str) -> list[tuple[str, str, str]]:
-    """[(network, handle, value as the fact)] the message sets, in the order written; the last one for a network wins. Only
-    the two explicit forms are read (see above); a reserved path (a post, a reel), a platform name and a placeholder word
-    are no handle."""
+    """[(network, handle, value as the fact)] the message sets, in the order written; the last one for a network wins; a handle
+    of '' cancels the network. A form counts only when it stands as its own answer: the whole message, or a whole line of it
+    (comma-separated forms on one line are each a form), is just the form. A sentence that holds one, a bare token and a bare
+    @x are never read (SF-4); a handle holds only [A-Za-z0-9._] (SF-3, so the gate's own placeholder is never one)."""
     text = normalise_text(message)
-    found: list[tuple[int, str, str, str]] = []
-    for m in _URL_PROFILE.finditer(text):
-        net, seg = _HOST_NETWORK.get(m.group(1).lower()), m.group(2).lstrip('@')
-        if seg.lower() == 'profile.php' and net == 'facebook':
-            idm = re.search(r'[?&]id=(\d+)', m.group(3) or '')
-            if idm:
-                found.append((m.start(), net, f'profile.php?id={idm.group(1)}', f'https://www.facebook.com/profile.php?id={idm.group(1)}'))
-        elif net and seg.rstrip('.').lower() not in _RESERVED_PATH and seg.lower() not in _NOT_A_HANDLE and re.fullmatch(r'[\w.\-]*\w', seg):
-            found.append((m.start(), net, seg.rstrip('.'), '@' + seg.rstrip('.')))
-    rest = _URL_PROFILE.sub(lambda m: ' ' * len(m.group(0)), text)        # same offsets: the order written is kept
-    for m in _LABEL_HANDLE.finditer(rest):
-        net, h = _network_word(m.group(1)), m.group(2)
-        if net and h.lower() not in _NOT_A_HANDLE and h.lower() not in _ANSWER_STOPWORDS and h.lower() not in _NOT_YET and re.search(r'[A-Za-z\u0590-\u05FF]', h):
-            found.append((m.start(), net, h, '@' + h))
-    found.sort(key=lambda t: t[0])
-    return [(n, h, v) for _, n, h, v in found]
+    out: list[tuple[str, str, str]] = []
+    for line in re.split(r'[\r\n]+', text):
+        if not line.strip():
+            continue
+        forms = [_form_of(seg) for seg in re.split(r'\s*[,;،|]\s*|(?<![:：\-–—])\s+(?=https?://|(?:www\.)?' + _SOCIAL_HOST + '/)', line.strip())]
+        if forms and all(forms):
+            out.extend(forms)
+    fb = re.fullmatch(r'\s*(?:(?:' + _LABEL + r')\s*[:：\-–—]\s*)?' + _HOST_PREFIX + r'facebook\.com/profile\.php\?id=(?P<fid>\d+)[.!]?\s*', text, re.I)
+    if fb:
+        out.append(('facebook', f'profile.php?id={fb.group("fid")}', f'https://www.facebook.com/profile.php?id={fb.group("fid")}'))
+    return out
 
 
 def _structured_urls(html_: str) -> str:
@@ -584,7 +621,13 @@ def _page_text_and_links(page_html: str) -> tuple[str, str]:
     links = ' '.join(a or b or c for a, b, c in re.findall(attr + r'\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))', html_, re.I))
     # "https://instagram.com/%40realcafe" is the handle @realcafe (N-1); NFKC and no zero-width or bidi marks (S-3, round 6)
     import html as _html
-    return (decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', html_)), unquote=False)),
+    # SF-5 (round 7): a handle split by an inline tag ("@<b>kala</b>.jaffa", a comment) reads whole to a visitor, so the text is
+    # read twice, tags as a space and inline tags as nothing, and both are searched
+    inline = re.sub(r'<!--.*?-->|</?(?:b|i|u|s|em|strong|span|font|small|big|sub|sup|mark|code|abbr|bdi|bdo|wbr|a|q|cite|ins|del)\b[^>]*>',
+                    '', html_, flags=re.S | re.I)
+    block = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', html_)), unquote=False))
+    joined = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', inline)), unquote=False))
+    return (block + ' ' + joined if joined != block else block,
             decode_entities(normalise_text(_html.unescape(links + ' ' + ld))))
 
 
@@ -609,10 +652,13 @@ def page_shows_any_handle(page_html: str, allowed=()) -> list[str]:
     return [h for h in dict.fromkeys(m.group(1) for m in _AT_HANDLE.finditer(seen)) if h.lower() not in ok]
 
 
-def page_links_network(page_html: str, network: str) -> bool:
-    """True when the page links to the network (its host in a link target): what a removed handle must not leave behind."""
+def page_links_network(page_html: str, network: str, allowed=()) -> bool:
+    """True when the page links to the network (its host in a link target): what a removed handle must not leave behind. A link
+    to a handle in `allowed` (the customer's own, B-1 of round 7) is not one."""
     hosts = [h for h, n in _HOST_NETWORK.items() if n == network]          # every host of the network (instagr.am too)
     _, links = _page_text_and_links(page_html)
+    for a in allowed:
+        links = re.sub(_HOST_PREFIX + _SOCIAL_HOST + r'/@?' + re.escape(a.lstrip('@')) + r'(?![\w\-@]|\.\w)/?', ' ', links, flags=re.I)
     return bool(hosts) and any(re.search(r'(?<![\w-])(?:[\w-]+\.)*' + re.escape(h) + r'(?:[/?#"\' ]|$)', links, re.I)
                                for h in hosts)
 
@@ -856,6 +902,8 @@ _PROVIDES = {'phone': ('phone',), 'hours': ('hours', 'hours_day'), 'address': ('
 OMIT = {'phone': 'phone -- show no call or WhatsApp button and no phone number anywhere',
         'hours': 'opening hours -- leave out the opening-hours section and any day or time',
         'address': 'address -- show no street address and no map or navigation link to one'}
+_NETWORK_NAMES = {'he': {'instagram': 'אינסטגרם', 'facebook': 'פייסבוק', 'tiktok': 'טיקטוק', 'twitter': 'טוויטר'},
+                  'en': {'instagram': 'instagram', 'facebook': 'facebook', 'tiktok': 'tiktok', 'twitter': 'twitter'}}
 _NEEDED_TEXT = {
     'he': {'needed': 'ביקשתם {what}, אבל לא כתבתם {fact}. מה {fact}? אפשר לכתוב בהודעה, או לאשר בנייה בלעדיו — '
                      'ואז {omit} (לא נמציא).',
@@ -864,7 +912,9 @@ _NEEDED_TEXT = {
            'slot_real': 'את {fact} כתבתם בסוגריים מרובעים: {slot}. ערך בסוגריים לא נרשם אצלנו כעובדה. אם זה {fact} שלכם, '
                         'כתבו אותו שוב בלי סוגריים; אפשר גם לאשר בנייה בלעדיו — ואז {omit} (לא נמציא).',
            'handles': 'לא נציג באתר את הדוגמה {slots} (היא מתבנית, לא שלכם). כדי להציג את הפרופיל שלכם כתבו: '
-                      'אינסטגרם: @השם_שלכם (או הדביקו את הקישור לפרופיל).',
+                      '{examples} (או הדביקו את הקישור לפרופיל).',
+           'handles_many': 'לא נציג באתר את הדוגמאות {slots} (הן מתבנית, לא שלכם). כדי להציג את הפרופילים שלכם כתבו, '
+                           'בשורה לכל רשת: {examples} (או הדביקו את הקישור לפרופיל).',
            'handle_given': 'רשמנו את התשובה שלכם: {handle} ({network}) במקום הדוגמה {sample}.',
            'waived': 'אישרתם לבנות בלי {fact}: {omit}.',
            'what': {'phone': 'כפתור חיוג או וואטסאפ', 'hours': 'אזור שעות פתיחה', 'address': 'כתובת באתר'},
@@ -878,7 +928,9 @@ _NEEDED_TEXT = {
                         'yours, send it again without the brackets; or approve building without it -- then {omit} (we '
                         'never invent it).',
            'handles': "We won't show the sample {slots} (it is a template's, not yours). To show your handle, write: "
-                      "instagram: @yours (or paste the profile link).",
+                      "{examples} (or paste the profile link).",
+           'handles_many': "We won't show the samples {slots} (they are a template's, not yours). To show your handles, write "
+                           "one line per network: {examples} (or paste the profile link).",
            'handle_given': 'We recorded your answer: {handle} ({network}) in place of the sample {sample}.',
            'waived': 'You approved building without {fact}: {omit}.',
            'what': {'phone': 'a call or WhatsApp button', 'hours': 'an opening-hours section', 'address': 'an address'},
@@ -923,10 +975,14 @@ def gate_view(request_text: str, *, customer_text: str, family: str | None = Non
     asks = [t[_slot_key(k)].format(slot=slots[k], fact=t['fact'][k], omit=t['omit'][k]) if k in slots else
             t['needed'].format(what=t['what'][k], fact=t['fact'][k], omit=t['omit'][k]) for k in open_]
     handles = handle_slots(customer_text)
+    he = lang == 'he'
+    names = _NETWORK_NAMES['he' if he else 'en']
+    nets = list(dict.fromkeys(net for _, _, net in pending_handle_samples(customer_text)))
+    examples = ' | '.join(f"{names.get(net) or ('שם הרשת' if he else 'network name')}: @{'השם_שלכם' if he else 'yours'}" for net in nets)
     view['lines'] = (list(view['lines']) + asks
                      + [t['waived'].format(fact=t['fact'][k], omit=t['omit'][k]) for k in missing if k in waived]
-                     + ([t['handles'].format(slots=', '.join(handles))] if handles else [])
-                     + [t['handle_given'].format(handle=value or '', network=net or '-', sample=sample)
+                     + ([t['handles' if len(handles) == 1 else 'handles_many'].format(slots=', '.join(handles), examples=examples)] if handles else [])
+                     + [t['handle_given'].format(handle=value or '', network=names.get(net, net or '-'), sample=sample)
                         for sample, (kind, value, net) in handle_answers(customer_text).items()])
     view['missing_needed'] = open_
     view['waived'] = [k for k in missing if k in waived]
