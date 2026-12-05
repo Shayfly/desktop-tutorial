@@ -1215,13 +1215,13 @@ function applyLang() {
    name is asked at sign-up and, for an account that has none, once in a small prompt; it is never invented, and it is
    always put on the page as text (textContent), never as HTML. */
 const PROFILE_WORDS = {
-  he: { firstName: 'שם פרטי (ליצירת חשבון חדש)', needName: 'כתבו שם פרטי (עד 80 תווים).', profileTitle: 'הפרופיל שלי', profileName: 'שם',
+  he: { firstName: 'שם פרטי', signupTitle: 'יצירת חשבון חדש', needName: 'כתבו שם פרטי (עד 80 תווים).', profileTitle: 'הפרופיל שלי', profileName: 'שם',
     profileLang: 'שפה מועדפת', profileLangNone: 'לא נבחרה', profileBusiness: 'שם העסק (לא חובה)', profileSave: 'שמירה', profileSaved: 'נשמר.',
     profilePromptTitle: 'איך לקרוא לך?', profilePromptLater: 'אחר כך', profileBusinessLong: 'שם העסק ארוך מדי (עד 120 תווים).' },
-  en: { firstName: 'First name (when creating an account)', needName: 'Enter a first name (up to 80 characters).', profileTitle: 'My profile', profileName: 'Name',
+  en: { firstName: 'First name', signupTitle: 'Create a new account', needName: 'Enter a first name (up to 80 characters).', profileTitle: 'My profile', profileName: 'Name',
     profileLang: 'Preferred language', profileLangNone: 'Not chosen', profileBusiness: 'Business name (optional)', profileSave: 'Save', profileSaved: 'Saved.',
     profilePromptTitle: 'What should we call you?', profilePromptLater: 'Later', profileBusinessLong: 'The business name is too long (up to 120 characters).' },
-  ar: { firstName: 'الاسم الأول (عند إنشاء حساب جديد)', needName: 'أدخلوا الاسم الأول (حتى 80 حرفًا).', profileTitle: 'ملفي', profileName: 'الاسم',
+  ar: { firstName: 'الاسم الأول', signupTitle: 'إنشاء حساب جديد', needName: 'أدخلوا الاسم الأول (حتى 80 حرفًا).', profileTitle: 'ملفي', profileName: 'الاسم',
     profileLang: 'اللغة المفضلة', profileLangNone: 'غير محددة', profileBusiness: 'اسم العمل (اختياري)', profileSave: 'حفظ', profileSaved: 'تم الحفظ.',
     profilePromptTitle: 'كيف نناديك؟', profilePromptLater: 'لاحقًا', profileBusinessLong: 'اسم العمل طويل جدًا (حتى 120 حرفًا).' },
 };
@@ -1294,6 +1294,7 @@ function wireProfile() {
 function signOutLocal() {
   S.signedIn = false; S.me = null; S.projectId = ''; writeProjectLink('');
   $('profilePrompt').hidden = true;
+  $('nameRow').hidden = true; $('authTitle').dataset.i18n = 'signinTitle'; $('authTitle').textContent = t('signinTitle');   // back to sign-in
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
   S.lastShownProject = null;
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
@@ -1325,7 +1326,8 @@ async function authSubmit(kind) {
     const exists = e instanceof ApiError && [400, 409].includes(e.status)
       && /already exists/i.test(String(e.message || ''));
     if (kind === 'register' && exists) {
-      $('authTitle').textContent = t('signinTitle');
+      $('authTitle').dataset.i18n = 'signinTitle'; $('authTitle').textContent = t('signinTitle');
+      $('nameRow').hidden = true;
       $('email').focus();
     }
   }
@@ -3912,7 +3914,7 @@ function wireWorkspace() {
 function wire() {
   $('ctxMinimize').addEventListener('click',()=>openTab(null));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.tab && $('ctx').classList.contains('open')) openTab(null); });
-  $('authForm').addEventListener('submit', e => { e.preventDefault(); authSubmit('login'); });
+  $('authForm').addEventListener('submit', e => { e.preventDefault(); authSubmit($('nameRow').hidden ? 'login' : 'register'); });   // Enter in sign-up creates the account
   $('passwordToggle').addEventListener('click', () => {
     const input = $('password'), toggle = $('passwordToggle');
     const showing = input.type === 'password';
@@ -3922,7 +3924,18 @@ function wire() {
     toggle.setAttribute('aria-label', label); toggle.title = label;
     input.focus({ preventScroll: true });
   });
-  $('registerBtn').addEventListener('click', () => authSubmit('register'));
+  // 2026-12-05 (owner): sign-in asks only for email and password; the first name appears when the customer chooses to
+  // create an account, together with the other sign-up questions, and the second press creates it.
+  $('registerBtn').addEventListener('click', () => {
+    if ($('nameRow').hidden) {
+      $('nameRow').hidden = false;
+      $('authTitle').dataset.i18n = 'signupTitle'; $('authTitle').textContent = t('signupTitle');
+      $('authMsg').textContent = '';
+      $('firstName').focus();
+      return;
+    }
+    authSubmit('register');
+  });
   $('logoutBtn').addEventListener('click', logout);
   $('langBtn').addEventListener('change', e => { if (!(e.target.value in LANGS)) return; S.lang = e.target.value; localStorage.setItem('148ai_lang', S.lang); applyLang(); });
   $('projectSelect').addEventListener('change', e => selectProject(e.target.value));
