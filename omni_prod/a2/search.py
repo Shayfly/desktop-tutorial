@@ -343,9 +343,10 @@ class _Watchdog:
     trailers). urllib's timeout restarts on every byte, and http.client reads chunk-size lines and trailers in readline
     loops of its own, so a server that sends a byte before each timeout is never cut by a per-read timeout. From the
     first socket on, a timer shuts down the socket currently in use at the deadline: every blocked or looping read then
-    ends, and the caller reports TimeoutError. The connect and TLS steps that a shutdown cannot interrupt (a SYN that
-    is dropped) are bounded by their own timeout, recomputed from the time left before each address and each step
-    (_connect_within, _watched). The one phase not bounded: DNS resolution itself (getaddrinfo takes no timeout), and the
+    ends, and the caller reports TimeoutError. On Linux the shutdown also interrupts a connect stuck on a dropped SYN
+    (measured: connect returns ECONNRESET after 0.5 s), so it is the bound. The per-step timeouts, recomputed from the
+    time left before each address and each step (_connect_within, _watched), are a second layer for platforms where a
+    shutdown does not interrupt a connect. The one phase not bounded: DNS resolution itself (getaddrinfo takes no timeout), and the
     proxy CONNECT handshake, which is bounded by the shutdown only."""
 
     def __init__(self, deadline: float):
@@ -392,21 +393,24 @@ def _connect_within(host, port, per_step, source_address, dog: _Watchdog):
     gives every address the full timeout, so N unreachable addresses took N x the timeout."""
     last = None
     for af, kind, proto, _canon, addr in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
-        sock = socket.socket(af, kind, proto)
+        sock = None
         try:
-            dog.watch(sock)
+            sock = socket.socket(af, kind, proto)       # inside the try: a family the host cannot open (no IPv6,
+            dog.watch(sock)                             # errno 97) moves on to the next address, as create_connection
             sock.settimeout(_step_timeout(dog, per_step))
             if source_address:
                 sock.bind(source_address)
             sock.connect(addr)
             return sock
         except TimeoutError as exc:
-            sock.close()
+            if sock:
+                sock.close()
             if dog.remaining() <= 0:
                 raise
             last = exc
         except OSError as exc:
-            sock.close()
+            if sock:
+                sock.close()
             last = exc
     raise last or OSError(f'no address for {host}')
 

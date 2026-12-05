@@ -328,7 +328,7 @@ class SlowDrip(unittest.TestCase):
         threading.Thread(target=run, daemon=True).start()
         return srv.getsockname()[1]
 
-    def transport(self, url, *, timeout=1, deadline=1.5, addrs=None):
+    def transport(self, url, *, timeout=1, deadline=1.5, addrs=None, v6=()):
         patches = [mock.patch.object(S, 'GENERATE_URL', url), mock.patch.object(S, 'TIMEOUT_SECONDS', timeout),
                    mock.patch.object(S, 'TOTAL_DEADLINE_SECONDS', deadline),
                    mock.patch.dict('os.environ', {'NO_PROXY': '*', 'no_proxy': '*', 'SSL_CERT_FILE': self.cert})]
@@ -337,7 +337,8 @@ class SlowDrip(unittest.TestCase):
 
             def resolve(host, port, *a, **k):
                 if host == self.HOST:
-                    return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', addr) for addr in addrs]
+                    first = [(socket.AF_INET6, socket.SOCK_STREAM, 6, '', (a, port, 0, 0)) for a in v6]
+                    return first + [(socket.AF_INET, socket.SOCK_STREAM, 6, '', addr) for addr in addrs]
                 return real(host, port, *a, **k)
             patches.append(mock.patch('socket.getaddrinfo', resolve))
         for p in patches:
@@ -443,6 +444,21 @@ class SlowDrip(unittest.TestCase):
         closed.close()                                   # nothing listens here: connection refused at once
         out, _ = self.transport(f'http://{self.HOST}:{port}/{{model}}', timeout=5, deadline=5,
                                 addrs=[dead, ('127.0.0.1', port)])
+        self.assertEqual(out, {'candidates': []})
+
+    def test_an_address_family_the_host_cannot_open_falls_through_to_the_next_address(self):
+        """No IPv6 on the host (errno 97) and getaddrinfo lists the AAAA first: the A record must still be tried."""
+        port = self.serve([(self.OK + b'Content-Length: 18\r\n\r\n{"candidates": []}', 0)])
+        real = socket.socket
+
+        class NoV6(real):
+            def __init__(self, family=-1, *a, **k):
+                if family == socket.AF_INET6:
+                    raise OSError(97, 'Address family not supported by protocol')
+                super().__init__(family, *a, **k)
+        with mock.patch('socket.socket', NoV6):
+            out, _ = self.transport(f'http://{self.HOST}:{port}/{{model}}', timeout=5, deadline=5,
+                                    addrs=[('127.0.0.1', port)], v6=['::1'])
         self.assertEqual(out, {'candidates': []})
 
     def test_a_ssl_read_on_a_socket_the_watchdog_closed_is_a_timeout_not_a_value_error(self):

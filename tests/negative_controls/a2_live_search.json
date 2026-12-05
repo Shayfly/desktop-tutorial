@@ -906,6 +906,61 @@
    "expect_failed": [
     "test_reserved_and_special_use_names_are_refused"
    ]
+  },
+  {
+   "id": "NC46",
+   "what": "a socket that cannot be opened for one address family aborts the connect instead of trying the next address",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "        sock = None\n        try:\n            sock = socket.socket(af, kind, proto)",
+     "new": "        sock = socket.socket(af, kind, proto)\n        try:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py::SlowDrip::test_an_address_family_the_host_cannot_open_falls_through_to_the_next_address"
+   ],
+   "expect_failed": [
+    "test_an_address_family_the_host_cannot_open_falls_through_to_the_next_address"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "the TLS socket is not handed to the watchdog: the timer only knows the plain socket, so a stalled TLS read is not cut",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "                dog.watch(tls)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py::SlowDrip::test_https_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "tests/test_a2_live_search.py::SlowDrip::test_https_headers_dripped_forever_are_cut_at_the_deadline"
+   ],
+   "expect_failed": [
+    "test_https_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_https_headers_dripped_forever_are_cut_at_the_deadline"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "the watchdog keeps only the first socket it was given, not the one currently in use",
+   "mutations": [
+    {
+     "file": "omni_prod/a2/search.py",
+     "old": "            self.sock = sock\n            if self.timer is None:",
+     "new": "            self.sock = self.sock or sock\n            if self.timer is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_a2_live_search.py::SlowDrip::test_https_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "tests/test_a2_live_search.py::SlowDrip::test_https_headers_dripped_forever_are_cut_at_the_deadline"
+   ],
+   "expect_failed": [
+    "test_https_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
+    "test_https_headers_dripped_forever_are_cut_at_the_deadline"
+   ]
   }
  ]
 }
