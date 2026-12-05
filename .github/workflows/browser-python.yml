@@ -897,3 +897,68 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "1"
         run: python scripts/run_negative_controls.py probe_no_result
+
+  # visual_qa.motion (PR-1 of the visual plan, 2026-12-04): the section library's scroll motion measured in a real Chromium --
+  # sections hidden after the first scroll and shown again, nothing hidden at the end of the page, the hero photo's parallax,
+  # nothing moving with reduced motion, no sideways scroll -- on the content route's production row and on a parallax hero
+  # (tests/test_visual_motion.py), and the six browser-only controls of tests/negative_controls/visual_motion.json. A job of its
+  # own: browser-python's step limits already fill its 34-minute cap (tests/test_ci_browser_python.py). Locally the tests take
+  # about 55 s (two browser runs of about 25 s) and each control about one minute, one at a time (the walks wait on the
+  # page's own clock; two Chromiums on two vCPU would race it). A skip fails here too.
+  visual-motion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 6
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          for attempt in 1 2 3; do
+            if timeout 100 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (100s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the motion tests cannot run"
+          exit 1
+      - name: Motion tests
+        timeout-minutes: 6
+        run: python -m pytest -q -rs --durations=8 --junitxml=motion.xml tests/test_visual_motion.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('motion.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          need = {'test_after_scrolling_to_the_end_no_content_stays_hidden', 'test_the_hero_photo_moves_with_the_scroll',
+                  'test_with_reduced_motion_nothing_animates_and_nothing_is_hidden',
+                  'test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught',
+                  'test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher'}
+          missing = sorted(need - {c.get('name') for c in cases})     # a renamed or deleted browser test fails here too
+          print(f'::notice title=visual-motion::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped, {len(missing)} browser test(s) not run')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for m in missing:
+              print(f'::error title=not run::{m}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or missing or not cases else 0)
+          PY
+      - name: Negative controls (browser)
+        if: always()
+        timeout-minutes: 12
+        env:
+          NC_ENV: browser
+          NC_JOBS: "1"
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion

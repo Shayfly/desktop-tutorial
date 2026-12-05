@@ -6,7 +6,9 @@ from contextlib import redirect_stdout
 import pathlib
 import tempfile
 import textwrap
+import os
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('nc', ROOT / 'scripts' / 'run_negative_controls.py')
@@ -207,6 +209,63 @@ class AControlForOneEnvironment(unittest.TestCase):
         with mock.patch.object(nc, 'SPECS', d), mock.patch.object(nc, 'ENV', ''), redirect_stdout(out):
             nc.main([])
         self.assertIn('::notice title=SPEC x::0/0 FAIL ()', out.getvalue())
+
+
+class AControlRunsWithoutABrowserOnlyWhereNoBrowserIsWanted(unittest.TestCase):
+    """#662 N-d: a control of any environment but `browser` runs with OMNI_TESTS_NO_BROWSER=1, so a test file with a
+    real-browser class skips it where playwright and Chromium are installed, instead of launching Chromium outside the
+    browser lock (CLAUDE.md 8a). The browser environment keeps its browser."""
+
+    def setUp(self):
+        self.repo = pathlib.Path(tempfile.mkdtemp())
+        (self.repo / 'lib.py').write_text('def gate(x):\n    return x > 0\n')
+        (self.repo / 'test_flag.py').write_text(textwrap.dedent('''
+            import os, unittest
+            class T(unittest.TestCase):
+                def test_no_browser_flag_is_not_set(self):
+                    self.assertNotEqual(os.environ.get('OMNI_TESTS_NO_BROWSER'), '1')
+        '''))
+        self.old_root, nc.ROOT = nc.ROOT, self.repo
+
+    def tearDown(self):
+        nc.ROOT = self.old_root
+
+    def run_in(self, env):
+        with mock.patch.dict(os.environ, {'OMNI_TESTS_NO_BROWSER': ''}):
+            return nc.run_control({'mutations': [{'file': 'lib.py', 'old': 'return x > 0', 'new': 'return True'}],
+                                   'targets': ['test_flag.py'],
+                                   'expect_failed': [] if env in ('browser', 'game') else ['test_no_browser_flag_is_not_set']},
+                                  nc_env=env)
+
+    def test_the_default_pg_and_a2_environments_run_without_a_browser(self):
+        for env in ('', 'pg', 'a2'):
+            ok, detail = self.run_in(env)
+            self.assertTrue(ok, (env, detail))
+
+    def test_the_browser_environment_does_not_set_the_flag(self):
+        ok, detail = self.run_in('browser')
+        self.assertTrue(ok, detail)
+
+    def test_the_game_environment_runs_a_real_chromium_and_does_not_set_the_flag(self):
+        ok, detail = self.run_in('game')
+        self.assertTrue(ok, detail)
+
+    def test_an_unknown_environment_raises_a_clear_error_before_any_work(self):
+        with self.assertRaises(ValueError) as caught:
+            self.run_in('browzer')
+        self.assertIn("unknown NC_ENV 'browzer'", str(caught.exception))
+
+    def test_every_environment_the_workflows_and_specs_use_is_in_one_of_the_two_lists(self):
+        import glob, json, re
+        used = {''}
+        for f in glob.glob(str(self.old_root / '.github' / 'workflows' / '*.yml')):
+            used |= set(re.findall(r'^\s*NC_ENV:\s*([A-Za-z0-9_]+)', open(f, encoding='utf-8').read(), re.M))
+        for f in glob.glob(str(self.old_root / 'tests' / 'negative_controls' / '*.json')):
+            for c in json.load(open(f, encoding='utf-8'))['controls']:
+                used |= set(c.get('envs') or ())
+                used |= {k[len('expect_failed_'):] for k in c if k.startswith('expect_failed_')}
+        known = set(nc.ENVS_WITHOUT_A_BROWSER) | set(nc.ENVS_WITH_A_BROWSER)
+        self.assertEqual(used - known, set(), 'an environment no list names would raise at run time')
 
 
 if __name__ == '__main__':
