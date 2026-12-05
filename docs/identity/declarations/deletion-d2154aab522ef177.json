@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "00794adee665604e1dde3e389b85804e28387815ed6438e11f6d40c521d0f7d4",
+ "reason": "replaced in place: the model's stored product family is read instead of the word list (classify_family(brief.prompt) -> brief_family(brief)); the type gate of a new request moved after the model; the old 'no model for a refused type' test is replaced by its new rule; the dead button and the photo wording rewritten",
+ "pr": "claude/model-decides-family",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the owner ordered it on 2026-12-05 ('תתקן את כל הבאגים ואת הבקשה'): the product type of a new request is read by the model instead of a word list, so a site with a video is no longer refused"
+}
