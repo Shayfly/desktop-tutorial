@@ -293,8 +293,27 @@ def verdict(failed, expected, env: str) -> tuple[bool, str]:
                 + (f' INFO extra failures in {env}: {extra}' if extra and ok else ''))
 
 
+# #662 N-d, N-1: which environments run their controls without a browser. Every NC_ENV used in .github/workflows/*.yml
+# (a2, browser, game, pg) and every `envs` / `expect_failed_<env>` of tests/negative_controls/*.json (a2, browser, game, pg),
+# plus '' (v24-ci), is listed; a value in neither list is an error, never a silent default (CLAUDE.md 3).
+ENVS_WITHOUT_A_BROWSER = ('', 'pg', 'a2')        # v24-ci, the Postgres jobs, the a2 job: no Chromium is wanted there
+ENVS_WITH_A_BROWSER = ('browser', 'game')        # a real Chromium runs, under the browser lock in CI / on the shared machine
+
+
+def no_browser(env: str) -> bool:
+    """True when the controls of this environment run with OMNI_TESTS_NO_BROWSER=1: a test file with a real-browser class
+    (tests/test_visual_motion.py) skips it where playwright and Chromium exist, so a control that expects none does not
+    launch one outside the browser lock (CLAUDE.md 8a). `browser` and `game` keep their browser."""
+    if env in ENVS_WITHOUT_A_BROWSER:
+        return True
+    if env in ENVS_WITH_A_BROWSER:
+        return False
+    raise ValueError(f'unknown NC_ENV {env!r}: expected one of {ENVS_WITHOUT_A_BROWSER + ENVS_WITH_A_BROWSER}')
+
+
 def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None, env_extra=None) -> tuple[bool, str]:
     out = out or (lambda line: print(line, flush=True))
+    without_browser = no_browser(ENV if nc_env is None else nc_env)       # an unknown environment raises before any work
     tmp = pathlib.Path(tempfile.mkdtemp(prefix='nc-'))
     try:
         repo = tmp / 'repo'
@@ -332,6 +351,8 @@ def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None
         proc_env = {**os.environ, **(env_extra or {}), 'PYTHONPATH': str(repo), 'OMNI_EVIDENCE_NOTICES': ''}
         for key in RUNNER_SETTINGS:           # the runner's own settings never reach the tests it runs: a test of the
             proc_env.pop(key, None)           # runner itself must see a plain environment
+        if without_browser:
+            proc_env['OMNI_TESTS_NO_BROWSER'] = '1'      # see no_browser()
         try:
             proc = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                                    f'--junitxml={report}', *spec['targets']],

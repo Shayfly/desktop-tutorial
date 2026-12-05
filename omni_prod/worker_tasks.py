@@ -1810,6 +1810,16 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                        message=_version_message(build_id, founder_draft, gate_waste.get('banner')))
         version_id = version.id if version is not None else None
         artifact_key = getattr(version, 'artifact_key', None) if version is not None else None
+        if ready and version is not None:
+            # visual_qa.motion (S-1): only on a version that is saved -- after the quality, security, rights and release
+            # gates passed and the version was committed, before the evidence is written. A build whose gate failed gets none.
+            from .visual_qa import motion_after_saved_version
+            motion_after_saved_version(getattr(engine, 'executor', None), getattr(result, 'repository', None),
+                                       bool(getattr(getattr(result, 'report', None), 'passed', False)))
+        else:
+            from .visual_qa import motion_not_saved
+            motion_not_saved(getattr(engine, 'executor', None),
+                             f"{error_code or 'no error code'}" if not ready else 'no version was committed')
 
         spent, calls = spend_snapshot(gateway)
         from .verification_group import kept_failures
@@ -2409,6 +2419,16 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             spec=spec, repository=repository, followup=request['followup'],
             target_markets=request['target_markets'], rights_evidence=rights_evidence,
         )
+        # visual_qa.motion (S-1): the gates ran inside propose(); the pass runs only on a candidate that is kept as a version
+        # for review (ready_for_review), never after a failed quality, security or rights gate and never on no_change.
+        if outcome.status == 'ready_for_review':
+            from .visual_qa import motion_after_saved_version
+            motion = motion_after_saved_version(executor, getattr(outcome, 'candidate_repository', None) or {},
+                                               bool(getattr(getattr(outcome, 'report', None), 'passed', False)))
+        else:
+            from .visual_qa import motion_not_run
+            motion = motion_not_run(f'the modification is not kept for review (status {outcome.status}): '
+                                    'the motion pass runs only on a saved version')
         status = _MODIFICATION_STATUS_MAP.get(outcome.status)
         if status is None:
             # CandidateModificationEngine.propose() never actually returns
@@ -2454,6 +2474,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['cost_data_missing'] = cost_data_missing(gateway)
     evidence['measurement'] = change_measurement(
         gateway, action_type=_measurement_action(outcome), account_id=request['user_id'], project_id=project_id)
+    evidence['visual_qa'] = {'motion': motion}        # a modification stores no other visual evidence today
 
     error_code = error_message = None
     if status == 'FAILED' and outcome.gates is not None and outcome.gates.passed:

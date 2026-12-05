@@ -141,5 +141,58 @@ class FourCallersThroughTheRealPolicyTests(unittest.TestCase):
         self.assertEqual(self.repo, before)
 
 
+def _motion_walk():
+    return {'complete': True, 'steps': 3, 'samples': 9, 'h_overflow': [], 'animations_max': 0, 'running_max': 0,
+            'parallax_moved': False, 'hidden_max': 0, 'animations_at_load': 0, 'running_at_load': 0, 'scrollable': True,
+            'reveal_elements': 2, 'parallax_elements': 0, 'hidden_before_scroll': 0, 'hidden_after_first_scroll': 1,
+            'still_hidden_at_end': [], 'hidden_then_revealed': 1, 'display_none_at_end': 0,
+            'info': {'images': {'total': 0, 'loaded': 0, 'lazy': 0}, 'menu': 'inline', 'effects': {}}}
+
+
+class MotionStubRunner(StubRunner):
+    """The same runner, with the motion run's canned report (visual_qa.motion, 2026-12-04): its request is checked by
+    the real validate_snapshot and validate_command before it is answered."""
+
+    def __call__(self, req, timeout=None):
+        payload = json.loads(req.data.decode())
+        if payload['build_id'] != 'visual-motion':
+            return super().__call__(req, timeout)
+        validate_snapshot(payload['repository'])
+        validate_command(payload['argv'], build_id=payload['build_id'], profile=payload.get('profile', 'default'),
+                         repository=payload['repository'])
+        self.requests.append(payload)
+        reduced = dict(_motion_walk(), hidden_after_first_scroll=0, hidden_then_revealed=0)
+        out = 'OMNI_VISUAL_MOTION ' + json.dumps({'walks': {'desktop': _motion_walk(), 'mobile': _motion_walk(),
+                                                            'reduced': reduced}, 'error': None})
+
+        class Resp(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        return Resp(json.dumps({'returncode': 0, 'stdout': out + '\n', 'stderr': ''}).encode())
+
+
+class TheMotionCallerThroughTheRealPolicyTests(unittest.TestCase):
+    """Review of 0eb0aacb (S1): the motion run had only a permissive double. A site that carries motion sends it through
+    the real RemoteSandboxRepositoryExecutor._run, validate_snapshot and validate_command, as a single-line script file."""
+
+    def test_visual_qa_motion(self):
+        runner = MotionStubRunner()
+        repo = dict(repository(bug=False))
+        repo['public/index.html'] = '<main><section data-reveal class="section"><h2>x</h2></section></main>'
+        from unittest import mock
+        from omni_prod.build_control import BuildControl, ControlledExecutor
+        from omni_prod.visual_qa import motion_after_verification
+        ex = VisualQAExecutor(Inner(runner))
+        chain = ControlledExecutor(ex, BuildControl(mock.MagicMock(checkpoint=mock.MagicMock(return_value=False)), 'b'))
+        report = chain.execute(repository=repo, spec=SPEC)                 # the seam the build and the modification share
+        motion_after_verification(chain, repo, report.passed)             # the worker's one call after the engine
+        [req] = [r for r in runner.requests if r['build_id'] == 'visual-motion']
+        self.assertEqual(req['profile'], BROWSER_PROFILE)
+        argv = req['argv']
+        self.assertEqual(argv, ['python', '.omni/_sandbox/visual_motion.py'])
+        self.assertIn(argv[1], req['repository'])                        # the script travels in the snapshot
+        self.assertEqual(ex.last_visual['motion']['status'], 'PASS', ex.last_visual['motion'])
+
+
 if __name__ == '__main__':
     unittest.main()

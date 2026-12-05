@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_visual_motion.py",
+ "line_sha256": "659e7f3f685228b8b77ecac225d8b4a5ec14a139f859a136f6d829b5ebe6107f",
+ "count": 1,
+ "reason": "PR-1 of the visual plan (visual_qa.motion, 2026-12-04): the real-browser class of the NEW file tests/test_visual_motion.py skips where there is no Python playwright and Chromium, as tests/test_rtl_verify.py and tests/test_click_flow.py do: the general jobs install none. The file is run by a job that has one, visual-motion in .github/workflows/browser-python.yml, whose step 'No test may be skipped' fails on any skipped, failed or missing browser test, and its six browser-only controls (NC1-NC4, NC25, NC27) run there with NC_ENV=browser. No check that ran before is skipped by this: the file is new. Line: skipUnless(CHROMIUM, NO_BROWSER)",
+ "pr": "662",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: this head fixes a defect where a stop order after a saved version cancelled or failed a gated build and released its billing, and adds a browser test and control for the per-frame gsap watcher, so the new file is covered by more checks, not fewer; the skip still applies only where no browser exists, in a new file whose CI job fails on any skip. The text corrects the earlier count of browser-only controls (four) to the true six; the skipped line and its digest are unchanged."
+}
