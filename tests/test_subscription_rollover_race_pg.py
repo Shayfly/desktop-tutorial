@@ -163,15 +163,29 @@ class SubscriptionRolloverRace(unittest.TestCase):
         self.assertEqual((snap['cycle'], snap['credits_used']), (NEW, 0))
         self.assertEqual(self.row(), (NEW, 0, Decimal('0')))
 
-    def test_reserve_rolls_over_once_and_keeps_the_new_cycles_spend(self):
+    def reserve(self, credits, estimate):
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    return self.subs.reserve(cur, build_id=f'bld_{uuid.uuid4().hex}', user_id=self.user, project_id='k',
+                                             cost_class='light', credits=credits,
+                                             estimated_provider_cost_usd=Decimal(estimate))
+
+    def test_reserve_itself_rolls_an_old_row_and_charges_the_new_cycle(self):
+        """F1 of the review of #672: `reserve` (the production admission path) performs the rollover. The row is at the OLD
+        cycle with old meters and nothing else touches it, so only reserve's own `_roll_cycle` can move it."""
+        self.seed(OLD, credits=7, spend='1.5')
+        with self.clock(NEW):
+            decision = self.reserve(2, '0.25')
+        self.assertEqual(self.row(), (NEW, 2, Decimal('0.25')),
+                         'reserve did not roll the row: the charge went into the old cycle (and the next rollover wipes it)')
+        self.assertTrue(decision.allowed, decision.reason)
+
+    def test_reserve_after_a_rollover_by_another_build_keeps_both_charges(self):
         self.seed(OLD)
         with self.clock(NEW):
-            self.b_charges()
-            with self.pool.connection() as conn:
-                with conn.transaction():
-                    with conn.cursor() as cur:
-                        self.subs.reserve(cur, build_id=f'bld_{uuid.uuid4().hex}', user_id=self.user, project_id='k',
-                                          cost_class='light', credits=2, estimated_provider_cost_usd=Decimal('0.25'))
+            self.b_charges()                               # B rolls the row to NEW and charges 3 / 0.5
+            self.reserve(2, '0.25')                        # reserve finds the row already rolled: no second rollover
         self.assertEqual(self.row(), (NEW, 5, Decimal('0.75')))
 
     def test_a_clock_behind_the_stored_cycle_writes_nothing_and_says_so(self):

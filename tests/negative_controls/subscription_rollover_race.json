@@ -65,6 +65,24 @@
     "test_a_lost_race_rereads_and_returns_the_committed_row",
     "test_a_row_still_behind_after_a_lost_race_raises"
    ]
+  },
+  {
+   "id": "NC4",
+   "what": "reserve (the production admission path) no longer rolls an old row to the current cycle: the build is charged into the old cycle and the next rollover wipes the charge",
+   "envs": ["pg"],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "        row = self._roll_cycle(cur, user_id, row, for_update=True)\n        plan_code = row[0]",
+     "new": "        plan_code = row[0]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_subscription_rollover_race_pg.py"
+   ],
+   "expect_failed": [
+    "test_reserve_itself_rolls_an_old_row_and_charges_the_new_cycle"
+   ]
   }
  ]
 }
