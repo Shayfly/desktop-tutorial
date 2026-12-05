@@ -349,7 +349,7 @@
   },
   {
    "id": "NC20",
-   "what": "CI runs thirteen shards: the slowest plans about 359 s against the 284 s cap (about 26 percent over, so a table refresh a few percent lower still fails it); fourteen plan 333 s, fifteen 311 s and eighteen 259 s (planned with the default units, as the cap test always does)",
+   "what": "CI runs thirteen shards: the slowest plans about 361 s against the 284 s cap (about 27 percent over, so a table refresh a few percent lower still fails it); fourteen plan 335 s, fifteen 313 s and eighteen 261 s (planned with the default units, as the cap test always does)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
