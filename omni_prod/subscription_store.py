@@ -141,21 +141,54 @@ class PostgresSubscriptionService:
                 (user_id, self._cycle_now()),
             )
 
+    def _roll_cycle(self, cur, user_id: str, row, *, for_update: bool):
+        """Bring a subscription row to the current billing cycle and return the row (plan_code, cycle, credits_used,
+        provider_spend_usd) as it is COMMITTED after this call.
+
+        Root cause fixed (review of #645): the rollover was `UPDATE ... WHERE user_id=%s`, unconditional. A reader that had
+        read the old cycle could run it after another transaction had already rolled over AND charged, and zero that
+        charge (a lost charge). The UPDATE now says which cycle it rolls from (`AND cycle=<the one read>`): when it
+        matches nothing, somebody else rolled first, and the row is read again so the caller sees the committed state.
+        The cycle only moves forward: a stored cycle later than the clock's (clock skew, a wrong host date) is never
+        overwritten, and the refusal is logged as an error; billing continues in the stored cycle."""
+        import logging
+        cycle = str(row[1])
+        current = self._cycle_now()
+        if cycle == current:
+            return row
+        log = logging.getLogger(__name__)
+        if cycle > current:                       # 'YYYY-MM' sorts as time does
+            log.error('CYCLE_BACKWARDS_REFUSED user=%s stored=%s clock=%s: the billing cycle never moves backwards; the '
+                      'meters are untouched and billing continues in the stored cycle', user_id, cycle, current)
+            return row
+        cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 '
+                    'WHERE user_id=%s AND cycle=%s', (current, user_id, cycle))
+        if cur.rowcount == 1:
+            return (row[0], current, 0, Decimal('0'))
+        cur.execute('SELECT plan_code,cycle,credits_used,provider_spend_usd FROM creator_subscriptions WHERE user_id=%s'
+                    + (' FOR UPDATE' if for_update else ''), (user_id,))
+        fresh = cur.fetchone()
+        if not fresh:
+            raise RuntimeError('subscription row missing')
+        if str(fresh[1]) < current:
+            # Our UPDATE matched nothing and the row is still before the current cycle: it changed under us in a way
+            # this read cannot see (a snapshot isolation level). Charging on a stale row would lose money; stop.
+            raise RuntimeError(f'subscription cycle rollover for {user_id} lost a race and the row is still at '
+                               f'{fresh[1]} (clock {current})')
+        log.info('CYCLE_ROLLOVER_LOST_RACE user=%s read=%s now=%s: another transaction rolled first; the committed row is used',
+                 user_id, cycle, str(fresh[1]))
+        return fresh
+
     def _load(self, user_id: str, conn, *, for_update: bool = False):
         self._ensure(user_id, conn)
         suffix = ' FOR UPDATE' if for_update else ''
         with conn.cursor() as cur:
             cur.execute('SELECT plan_code,cycle,credits_used,provider_spend_usd FROM creator_subscriptions WHERE user_id=%s'+suffix, (user_id,))
             row = cur.fetchone()
-        if not row:
-            raise RuntimeError('subscription row missing')
-        plan = PlanCode(str(row[0])); cycle = str(row[1]); credits = int(row[2]); spend = Decimal(str(row[3]))
-        current = self._cycle_now()
-        if cycle != current:
-            with conn.cursor() as cur:
-                cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 WHERE user_id=%s', (current, user_id))
-            cycle, credits, spend = current, 0, Decimal('0')
-        return plan, cycle, credits, spend
+            if not row:
+                raise RuntimeError('subscription row missing')
+            row = self._roll_cycle(cur, user_id, row, for_update=for_update)
+        return PlanCode(str(row[0])), str(row[1]), int(row[2]), Decimal(str(row[3]))
 
     def plan_for(self, user_id: str):
         with self._pool.connection() as conn:
@@ -308,15 +341,11 @@ class PostgresSubscriptionService:
         row = cur.fetchone()
         if not row: raise RuntimeError('subscription row missing')
 
+        row = self._roll_cycle(cur, user_id, row, for_update=True)
         plan_code = row[0]
         cycle = str(row[1])
         used = int(row[2])
         spend = Decimal(str(row[3]))
-
-        current_cycle = self._cycle_now()
-        if cycle != current_cycle:
-            cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 WHERE user_id=%s', (current_cycle, user_id))
-            cycle, used, spend = current_cycle, 0, Decimal('0')
 
         plan = PLAN_CATALOG[PlanCode(plan_code) if not isinstance(plan_code, PlanCode) else plan_code]
         estimate = estimated_provider_cost_usd if estimated_provider_cost_usd is not None else Decimal('0.25')
