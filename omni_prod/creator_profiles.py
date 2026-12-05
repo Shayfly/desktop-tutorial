@@ -25,6 +25,18 @@ from datetime import datetime, timezone
 LANGS = ('he', 'en', 'ar')
 DISPLAY_NAME_MAX = 80
 BUSINESS_NAME_MAX = 120
+_JOINERS_MAX = 8
+_MARKS_MAX = 4
+# Characters that are letters or symbols by category but draw nothing. Source: their names in the Unicode character
+# database (unicodedata.name): Braille pattern BLANK, musical symbol NULL notehead, Egyptian hieroglyph FULL/HALF BLANK,
+# ideographic HALF FILL SPACE, and the Hangul fillers.
+_BLANKS = frozenset('\u2800\U0001d159\U00013441\U00013442\u303f\u3164\u115f\u1160\uffa0')
+# Default_Ignorable_Code_Point (Unicode DerivedCoreProperties.txt, including the unassigned ones), as code point ranges.
+_DEFAULT_IGNORABLE = ((0xAD, 0xAD), (0x34F, 0x34F), (0x61C, 0x61C), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F),
+                      (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF),
+                      (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF))
+_VARIATION_SELECTORS_TEXT_EMOJI = ('\ufe0e', '\ufe0f')
+_JOINERS = ('\u200c', '\u200d')          # ZWNJ, ZWJ: the only invisible format characters a name may hold
 
 
 class ProfileError(ValueError):
@@ -61,6 +73,16 @@ class Profile:
         return d
 
 
+def _is_default_ignorable(c: str) -> bool:
+    cp = ord(c)
+    return any(lo <= cp <= hi for lo, hi in _DEFAULT_IGNORABLE)
+
+
+def _draws(c: str) -> bool:
+    """A character that draws something: a letter, number, symbol or punctuation mark that is not blank-looking."""
+    return unicodedata.category(c)[0] in 'LNSP' and c not in _BLANKS and not _is_default_ignorable(c)
+
+
 def _text(field: str, value, *, maximum: int) -> str:
     if not isinstance(value, str):
         raise ProfileError(field, 'must be text')
@@ -73,6 +95,43 @@ def _text(field: str, value, *, maximum: int) -> str:
     bad = next((c for c in text if unicodedata.category(c) in ('Cc', 'Cs', 'Co')), None)
     if bad is not None:
         raise ProfileError(field, 'contains a control character')
+    # Invisible characters, in four rules (each with a test and a control, tests/test_creator_profiles.py).
+    # (1) Format characters (category Cf: zero-width space, bidi overrides and isolates, BOM, word joiner, soft hyphen, ALM,
+    #     LRM/RLM, tag characters...) are refused, except ZWNJ and ZWJ, which real names need (Persian/Arabic-script words,
+    #     emoji sequences). Those two never touch each other, never start or end a word, and are capped at _JOINERS_MAX.
+    # (2) Every other Default_Ignorable_Code_Point (_DEFAULT_IGNORABLE, Unicode DerivedCoreProperties, assigned or not: CGJ,
+    #     Hangul fillers, variation selectors, U+2065, U+FFF0..., U+E0100..) is refused, except ONE variation selector 15/16
+    #     directly after a visible character (the text/emoji presentation of "heart" or "keycap").
+    # (3) A run of combining marks (Mn/Me) is capped at _MARKS_MAX per base (ZWJ/ZWNJ between marks do not reset the count; an unassigned code point counts as a mark), so a name cannot hide a letter under a pile.
+    # (4) EVERY word (the greeting shows the first one alone) holds a character that draws something: a letter, number,
+    #     symbol or punctuation mark (L*, N*, S*, P*) that is not one of the blank-looking ones in _BLANKS.
+    # Known limit (decided with the review of #665): the England/Scotland/Wales flags are tag sequences and are refused.
+    for i, c in enumerate(text):
+        if unicodedata.category(c) == 'Cf' and c not in _JOINERS:
+            raise ProfileError(field, 'contains an invisible formatting character')
+        if c in _VARIATION_SELECTORS_TEXT_EMOJI:
+            if i == 0 or not _draws(text[i - 1]):
+                raise ProfileError(field, 'contains an invisible formatting character')
+        elif _is_default_ignorable(c) and c not in _JOINERS:
+            raise ProfileError(field, 'contains an invisible formatting character')
+    if sum(c in _JOINERS for c in text) > _JOINERS_MAX or any(a in _JOINERS and b in _JOINERS for a, b in zip(text, text[1:])):
+        raise ProfileError(field, 'contains too many joiner characters')
+    run = 0
+    for c in text:
+        if unicodedata.category(c) in ('Mn', 'Me', 'Cn'):
+            # an unassigned code point (Cn) counts as a mark: U+0897 and U+1ACF.. are marks in a newer Unicode (the browser's) than this interpreter's,
+            # so they neither reset the run nor go uncounted (cost: more than _MARKS_MAX unassigned characters in a row, e.g. brand-new emoji, are refused)
+            run += 1
+        elif c not in _JOINERS:      # ZWJ/ZWNJ pass through the count: they do not start a fresh run of marks on the same base
+            run = 0
+        if run > _MARKS_MAX:
+            raise ProfileError(field, f'has more than {_MARKS_MAX} combining marks on one character')
+    for word in text.split(' '):
+        if word[0] in _JOINERS or word[-1] in _JOINERS:
+            raise ProfileError(field, 'has a joiner character at the start or end of a word')
+        if not any(_draws(c) for c in word):
+            raise ProfileError(field, 'contains an invisible formatting character' if all(unicodedata.category(c) == 'Cf' for c in word)
+                               else 'every word must contain a visible letter, number, symbol or punctuation mark')
     return text
 
 
