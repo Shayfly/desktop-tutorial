@@ -105,7 +105,7 @@ class TheBrowserJob(unittest.TestCase):
         self.assertEqual(ran, sorted([
             ('section_library', '1/3', None), ('section_library', '2/3', None), ('section_library', '3/3', None),
             ('library_cookie_banner', None, None),
-            ('site_menu_drawer', None, 'declared'),        # PR-5 (2026-12-04): the menu drawer's 6 controls, all in Chromium
+            ('site_menu_drawer', None, 'declared'),        # PR-5 (2026-12-04): the menu drawer's 12 controls, all in Chromium
             ('typography_126_129', None, 'declared'),      # bundle 2 (warehouse 126): its 4 browser controls
             ('repair_converge_offscreen', None, 'declared'),   # #541: visual_qa's viewport and widening tests need Chromium
             ('hero_overlay_stacking', None, 'declared'),

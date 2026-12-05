@@ -44,7 +44,5 @@ html[dir="rtl"] .menu[data-drawer] nav { transform: translateX(100%); }
   .site-header[data-compact] .wrap { min-height: 3.5rem; }
   .site-header[data-compact] .brand-logo { height: 2rem; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .menu[data-drawer] nav, .menu [data-menu-backdrop], .menu [data-menu-close], .site-header, .site-header .wrap,
-  .site-header .brand-logo, .nav a { transition: none; }
-}
+/* prefers-reduced-motion: library.css switches every transition off under it (`*, *::before, *::after`), the drawer, backdrop and header
+   included; tests/test_library_site_menu.py proves it. No second block here. */
