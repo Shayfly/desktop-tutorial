@@ -13,7 +13,9 @@ back by PostgresBuildRepository.get_request -- the very dict the worker's engine
 conversation's own questions and the approval route that compiles the contract in production (tests/test_game_planner_rollout.py
 runs admission on the same contract objects).
 
-Needs M4D2_DATABASE_URL and a Chromium (OMNI_CHROMIUM or CHROMIUM_PATH, or Playwright's own); otherwise NOT_RUN, said.
+Needs M4D2_DATABASE_URL, playwright and the sandbox runner (OMNI_SANDBOX_RUNNER_URL, OMNI_SANDBOX_SHARED_SECRET): since #646 the
+game is verified by the production chain, every stage of it in the runner (the game is played in its browser image); otherwise
+NOT_RUN, said.
 """
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 import uuid
 from unittest import mock
@@ -47,10 +50,41 @@ def _problem():
         psycopg.connect(DATABASE_URL, connect_timeout=5).close()
     except Exception as exc:
         return f'NOT_RUN: PostgreSQL unreachable ({type(exc).__name__})'
-    return None
+    return _runner_problem()
+
+
+def _runner_problem():
+    """A game build verifies in the sandbox runner, as in production (review of #646, B1): without one these tests say NOT_RUN
+    (a skip, which fails the game-build job) instead of falling back to a docker image the machine may not have."""
+    url = os.getenv('OMNI_SANDBOX_RUNNER_URL', '').strip()
+    if not url:
+        return 'NOT_RUN: needs the sandbox runner (OMNI_SANDBOX_RUNNER_URL; browser-python game-build starts one)'
+    if len(os.getenv('OMNI_SANDBOX_SHARED_SECRET', '')) < 32:
+        return 'NOT_RUN: OMNI_SANDBOX_SHARED_SECRET is not set (the runner refuses a secret under 32 characters)'
+    import time as _time
+    import urllib.request
+    why = ''
+    for attempt in range(3):          # bounded: a runner busy with another run's containers may answer late
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url.rstrip('/') + '/health', timeout=15) as r:
+                if r.status == 200:
+                    return None
+                why = f'answered /health with {r.status}'
+        except Exception as exc:
+            why = f'is unreachable ({type(exc).__name__})'
+        _time.sleep(2 * (attempt + 1))
+    return f'NOT_RUN: the sandbox runner {why} after 3 tries'
 
 
 PROBLEM = _problem()
+
+
+def record_time(what, seconds, rounds):
+    """The browser-python game-build job prints these as notices (GAME_BUILD_TIMES names the file); elsewhere nothing is written."""
+    target = os.getenv('GAME_BUILD_TIMES', '').strip()
+    if target:
+        with open(target, 'a', encoding='utf-8') as f:
+            f.write(json.dumps({'what': what, 'seconds': round(seconds, 1), 'chain_rounds': [round(x, 1) for x in rounds]}) + '\n')
 
 
 def with_real_contract(pool, build_id, message=None):
@@ -75,6 +109,11 @@ def with_real_contract(pool, build_id, message=None):
     with pool.connection() as conn, conn.transaction():
         conn.execute('UPDATE build_requests SET build_contract_id = %s WHERE build_id = %s', (contract.id, build_id))
     return contract
+
+
+def jobs_account(run):
+    from omni_prod.job_repository import PostgresBuildRepository
+    return PostgresBuildRepository(TheGameBuild.pool).get_request(run.build_id)['user_id']
 
 
 def sample(kind='platformer'):
@@ -134,13 +173,24 @@ def answer(defn, theme='bright friendly pixel art'):
 
 
 class Tap:
-    """Passes every verification through and keeps (repository, report) per round."""
+    """Passes every verification through and keeps (repository, report, wall seconds) per round. It is transparent as the
+    worker's own wrapper is (attempt_ledger.RecordingExecutor: `_inner` and attribute pass-through), so the stages the worker
+    installs on top of the chain (FLOW, G8, RTL) find the sandbox's `_run` through it exactly as in production. (It used to
+    hide `_run`: those stages then said NOT_RUN here while in production they run on every game round.)"""
     def __init__(self, inner):
-        self.inner, self.rounds = inner, []
+        self._inner = self.inner = inner
+        self.rounds = []
+
+    def __getattr__(self, item):
+        inner = self.__dict__.get('_inner')
+        if item.startswith('__') or inner is None:
+            raise AttributeError(item)
+        return getattr(inner, item)
 
     def execute(self, *, repository, spec):
+        started = time.monotonic()
         report = self.inner.execute(repository=repository, spec=spec)
-        self.rounds.append((dict(repository), report))
+        self.rounds.append((dict(repository), report, time.monotonic() - started))
         return report
 
 
@@ -188,6 +238,7 @@ class TheGameBuild(unittest.TestCase):
         self.make_owner(account)
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in keep.items()])
         platform = V28Platform(token_secret='game-build-test-' + 'x' * 32, subscription_service=PostgresSubscriptionService(pool=self.pool))
+        started = time.monotonic()
         with tempfile.TemporaryDirectory() as store:
             engine = game_engine_for(jobs, build_id, SimpleNamespace(web=True), gateway)
             if art is not None:
@@ -204,10 +255,11 @@ class TheGameBuild(unittest.TestCase):
             except Exception as exc:        # the worker marks the build failed and re-raises: the job itself fails, loudly
                 outcome, raised = None, exc
             _persist_build_attempts(self.pool, jobs, build_id, gateway)
+        seconds = time.monotonic() - started
         with self.pool.connection() as conn:
             row = conn.execute('SELECT status, evidence_json, error_code FROM build_jobs WHERE id = %s', (build_id,)).fetchone()
         return SimpleNamespace(build_id=build_id, model=model, outcome=outcome, status=row[0], evidence=row[1] or {}, error=row[2],
-                               engine=engine, rounds=tap.rounds, raised=raised)
+                               engine=engine, rounds=tap.rounds, raised=raised, tap=tap, seconds=seconds)
 
     def make_owner(self, account):
         """`OMNI_OUTPUT_GAME=owner` is the hard-coded owner account (pricing.OWNER_ACCOUNT_ID, #613): the fixture account stands in
@@ -269,7 +321,8 @@ class TheGameBuild(unittest.TestCase):
                     game_engine_for(jobs, build_id, object(), gateway=None)
 
     def test_a_game_is_written_validated_played_and_released(self):
-        run = self.build([answer(sample())])
+        # the strictest settings production can have: the design review for every account and the whole-page review on
+        run = self.build([answer(sample())], env={'OMNI_DESIGN_REVIEW': 'all', 'OMNI_REVIEW_FULL_PAGE': 'on'})
         self.assertEqual(run.status, 'ready', (run.status, run.error, run.evidence.get('build_log_tail')))
         self.assertEqual(len(run.model.requests), 1, 'one model call writes the whole game')
         self.assertTrue(run.evidence['skill_gates']['G5']['status'] == 'pass', run.evidence['skill_gates']['G5'])
@@ -283,9 +336,36 @@ class TheGameBuild(unittest.TestCase):
             self.assertIn(path, self.repo_file(run, 'index.html'))
         self.assertEqual(len(run.rounds), 1)
         self.assertTrue(run.rounds[0][1].passed)
-        probe = json.loads(run.rounds[0][1].build_log)['game_probe']
+        # in the production chain the round's report is the threshold's (the game's own unittest ran: "Ran N tests"); the play's
+        # measures are the game_probe stage's, read from the stage itself
+        self.assertIn('Ran 3 tests', run.rounds[0][1].build_log)
+        from omni_prod.behavior_acceptance import find_in_chain
+        from omni_prod.game_kit.builder import GameProbeExecutor
+        stage = find_in_chain(run.tap.inner, GameProbeExecutor)        # the chain the engine verified with (Tap keeps it as .inner)
+        self.assertEqual(stage.last_probe['status'], 'passed', stage.last_probe)
+        probe = stage.last_probe['measures']
         self.assertGreaterEqual(probe['computer']['fps'], 30)
         self.assertGreater(probe['phone']['score'], 0)
+        # The stages the worker installs on top of the chain run on a passing game round, as in production (review of #646, S1):
+        # G8 loads the served game and RTL measures its Hebrew page in a real browser. FLOW is not applicable to a game (review of
+        # #646, S-C): it clicks the links and forms of a site, and a game's touch buttons are a canvas's, so it would call them
+        # dead; game_probe plays the game instead.
+        ev = run.evidence
+        self.assertEqual((ev['runtime_load']['mode'], ev['runtime_load']['last']['status']), ('warn', 'pass'), ev['runtime_load'])
+        self.assertEqual((ev['rtl_verify']['mode'], ev['rtl_verify']['last']['status']), ('warn', 'pass'), ev['rtl_verify'])
+        self.assertTrue(ev['rtl_verify']['last']['browser_started'], ev['rtl_verify'])
+        self.assertEqual((ev['click_flow']['mode'], ev['click_flow']['last']), ('not_applicable', None), ev['click_flow'])
+        # The design critic (paid, vision) is not installed on a game, though this owner is a founder account as production
+        # resolves one and the review is on for every account (review of #646, B-NEW); the whole-page review does not run either.
+        from omni_prod.pricing import m5_founder_account
+        self.assertTrue(m5_founder_account(jobs_account(run)), 'the build is the owner\'s: a founder account')
+        self.assertEqual(ev['design_review']['enabled'], False, ev['design_review'])
+        self.assertEqual(ev['design_review']['reviews'], [])
+        self.assertNotIn('full_page', ev['visual_qa'], 'OMNI_REVIEW_FULL_PAGE=on took a whole-page browser run on a game')
+        # A full game round against the build's hard stop (queueing.BUILD_STOP_AT_SECONDS): the whole build, measured here
+        from omni_prod.queueing import BUILD_STOP_AT_SECONDS
+        self.assertLess(run.seconds, BUILD_STOP_AT_SECONDS)
+        record_time('one passing game build (every stage, one round)', run.seconds, [r[2] for r in run.rounds])
 
     def test_an_invalid_definition_gets_one_corrective_call_that_names_every_problem(self):
         bad = sample()
@@ -327,13 +407,20 @@ class TheGameBuild(unittest.TestCase):
         self.assertNotEqual(run.status, 'ready')
         self.assertTrue(all(not r[1].passed for r in run.rounds))
 
-    def test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_still_refused(self):
-        """Pinned, not endorsed: release_policy.build_report knows only the web profile's mandatory set (preview_starts,
-        behavioural_acceptance, browser_flow). Until the architect decides what a game's mandatory set is, a played and
-        passing game ends `release_policy_failed` in production, where the policy always enforces. See STATUS.md."""
+    def test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_released(self):
+        """The release policy (release_policy.build_report) judges a game by the web profile's mandatory rows, and since #646 each
+        row comes from a stage that really ran on the game: preview_starts from the preview start in the sandbox runner,
+        behavioural_acceptance from game_probe's play (builder._behavior_row), browser_flow from game_probe's last play in the
+        browser image. (Until #646 this test pinned the opposite, `release_policy_failed`: its Tap hid the chain's attributes,
+        which the worker's own wrapper does not, so the rows read NOT_RUN here only. STATUS 2026-11-27 open item 2.)"""
         run = self.build([answer(sample())], env={'OMNI_RELEASE_POLICY': 'enforce'})
-        self.assertEqual((run.status, run.error), ('failed', 'release_policy_failed'))
+        self.assertEqual((run.status, run.error), ('ready', None))
         self.assertTrue(run.rounds[-1][1].passed)
+        rows = {c['check']: c for c in run.evidence['quality_report']['checks']}
+        self.assertEqual(run.evidence['quality_report']['blocking'], [])
+        for check in ('preview_starts', 'behavioural_acceptance', 'browser_flow', 'sandbox_build_and_tests'):
+            self.assertEqual(rows[check]['status'], 'PASS', rows[check])
+        self.assertIn('game_probe played the game', rows['behavioural_acceptance']['detail'])
 
     def repo_file(self, run, path):
         return run.rounds[-1][0][path]
