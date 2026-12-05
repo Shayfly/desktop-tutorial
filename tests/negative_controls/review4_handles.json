@@ -407,6 +407,7 @@
         "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url",
         "test_a_label_form_without_an_at_is_the_customers_own",
         "test_a_network_word_between_the_phrase_and_the_handle",
+        "test_a_sentence_that_starts_with_the_network_word_is_no_label",
         "test_an_inspiration_is_not_the_customers_own",
         "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link",
         "test_every_form_of_the_sample_on_the_page_is_blocked",
@@ -825,6 +826,7 @@
         "test_an_email_whose_local_part_ends_in_a_closing_tag_is_still_no_handle",
         "test_an_email_with_a_tag_inside_is_no_handle",
         "test_an_email_with_a_tag_inside_is_still_no_handle",
+        "test_an_empty_icon_element_before_the_at_hides_no_handle",
         "test_any_tag_that_is_not_a_block_tag_is_inline",
         "test_inline_tags_and_comments_inside_a_handle"
       ]
@@ -1133,6 +1135,7 @@
         "test_an_email_whose_local_part_ends_in_a_closing_tag_is_still_no_handle",
         "test_an_email_with_a_tag_inside_is_no_handle",
         "test_an_email_with_a_tag_inside_is_still_no_handle",
+        "test_an_empty_icon_element_before_the_at_hides_no_handle",
         "test_any_tag_that_is_not_a_block_tag_is_inline",
         "test_inline_tags_and_comments_inside_a_handle"
       ]
@@ -1174,7 +1177,8 @@
       "expect_failed": [
         "test_an_email_whose_local_part_ends_in_a_closing_tag_is_still_no_handle",
         "test_an_email_with_a_tag_inside_is_no_handle",
-        "test_an_email_with_a_tag_inside_is_still_no_handle"
+        "test_an_email_with_a_tag_inside_is_still_no_handle",
+        "test_an_empty_icon_element_before_the_at_hides_no_handle"
       ]
     },
     {
@@ -1183,8 +1187,8 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "_SOCIAL_WORD.fullmatch(local) or marked",
-          "new": "False or marked"
+          "old": "_SOCIAL_WORD.fullmatch(local) or _MARK_OPEN",
+          "new": "False or _MARK_OPEN"
         }
       ],
       "targets": [
@@ -1353,8 +1357,8 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "if net and re.search(r'[A-Za-z]', h) and not",
-          "new": "if net and not"
+          "old": "and re.search(r'[A-Za-z]', h) and not {h.lower()}",
+          "new": "and not {h.lower()}"
         }
       ],
       "targets": [
@@ -1422,7 +1426,7 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "or marked[at - 1] == _MARK_OPEN:",
+          "old": "or _MARK_OPEN in marked[run:at]:",
           "new": "or False:"
         }
       ],
@@ -1430,7 +1434,8 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_a_dotted_handle_after_an_english_word_or_a_number"
+        "test_a_dotted_handle_after_an_english_word_or_a_number",
+        "test_an_empty_icon_element_before_the_at_hides_no_handle"
       ]
     },
     {
