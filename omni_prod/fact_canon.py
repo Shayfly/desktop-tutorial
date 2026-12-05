@@ -540,52 +540,39 @@ _URL_FORM = re.compile(r'^(?:' + _LABEL + r'\s*[:：\-–—]\s*)?' + _HOST_PREF
                        + r')/(?P<seg>@?[A-Za-z0-9._]+)/?(?P<q>\?[^\s]*)?[.!]?$', re.I)
 _NOT_YET = {'later', 'soon', 'yet', 'tbd', 'unknown', 'not', 'sure', 'maybe', 'nope', 'na', 'nil', 'null', 'idk', 'dont_have',
             'your_handle', 'yourname'}
-# a reference, not the customer's own ("בסגנון של @starbucks"): the words just before a handle that make it an inspiration
-_INSPIRED = re.compile(
-    r"(?<![\w])ו?(?:בסגנון|בהשראת|כמו(?!\s+כן))(?!\w)"                       # whole words: not הסכמו, not "כמו כן"
-    r"|(?<![\w'’])(?:inspired\s+by|style\s+of|similar\s+to|looks?\s+(?:like|at)|just\s+like|something\s+like"
-    r"|(?:design|site|page|website|profile|account|look|feel)\s+like|(?<!would\s)(?<!love\s)(?<!want\s)(?<!prefer\s)(?<!'d\s)(?<!’d\s)"
-    r"like(?:\s+(?:the|this|that|their|his|her|its|an?)(?!\w)|\s*$))", re.I)
-_CLAUSE_END = re.compile(r'[.,;!?\n]')
-
-
-def _inspired_before(head: str, at: int) -> bool:
-    """SF-2 (round 8): an inspiration word anywhere in the same clause before the handle ("כמו בפרופיל אינסטגרם @x", "like the
-    instagram of @x"): back to the last . , ; ! ? or newline, at most 60 characters."""
-    clause = head[max(0, at - 60):at]
-    cut = list(_CLAUSE_END.finditer(clause))
-    return bool(_INSPIRED.search(clause[cut[-1].end():] if cut else clause))
-_OWN_AT = re.compile(r'(?<![\w.@/])[@＠](?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)')
-_OWN_URL = re.compile(r'(?<![\w.@/-])' + _HOST_PREFIX + r'(?P<host>' + _SOCIAL_HOST + r')/@?(?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)', re.I)
-_OWN_LABEL = re.compile(r'(?<![\w.])' + _LABEL + _SEP + r'(?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)', re.I)
+# Round 10 of #647 (lead decision, 2026-12-05): free text is never interpreted, in the request either. For a network that holds a
+# sample, a handle or a profile URL in the request is the customer's own ONLY after an explicit own label: a possessive ("האינסטגרם
+# שלנו: @x", "our instagram @x", "my tiktok: x") anywhere, or the network word as a field label at the start of a line or of a
+# sentence ("instagram: @x", "אינסטגרם - x"). "האינסטגרם @starbucks", "כמו instagram.com/starbucks", "בדומה לטיקטוק: x" are no label:
+# an inspiration is no longer told from an own handle by its words, so none of those words are read (the safe direction: a handle
+# written in a sentence stays blocked until the customer writes it as a label).
+_OWN_LEAD = (r'(?:(?<![\w.])(?:ו)?(?:ה|ב)?(?P<p1>' + _LABEL_ALT + r')\s+(?:שלנו|שלי)'
+             r'|(?<![\w.])(?:our|my)\s+(?P<p2>' + _LABEL_ALT + r')'
+             r'|(?:^|(?<=[.!?;])\s+|(?<=\n)[ \t]*)(?:ו)?(?:ה|ב|ל)?(?P<f1>' + _LABEL_ALT + r')(?:\s+(?:שלנו|שלי))?)')
+_OWN_LABEL = re.compile(_OWN_LEAD + _SEP + r'(?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w|://)', re.I | re.M)
+_OWN_LABEL_URL = re.compile(_OWN_LEAD + r'(?:\s*[:：\-–—]\s*|\s+)' + _HOST_PREFIX + r'(?P<host>' + _SOCIAL_HOST + r')/@?(?P<h>'
+                            + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)', re.I | re.M)
 
 
 def own_request_handles(text: str) -> list[tuple[str | None, str]]:
-    """[(network, handle)] the customer wrote in their own request outside every bracket: "@x" after the network word just
-    before it (or with no network), a profile URL (the network of its host, on a real host boundary), or a label form ("טיקטוק:
-    kala_tt", read like an answer: _LABEL). An inspiration ("בסגנון של @x", "like @x") is not the customer's. What the page may
-    show or link for a network that also holds a template sample (SF-A and SF-B of round 7 review)."""
+    """[(network, handle)] the customer wrote in their own request outside every bracket, after an explicit own label (see above):
+    a possessive or a field label, then a handle or a profile URL of that network's host. Nothing else in the request text is
+    read. What the page may show or link for a network that also holds a template sample."""
     head = decode_entities(_request_head(text or ''))
     ranges = [m.span() for m in _HANDLE_BRACKET.finditer(head)] + slot_ranges(head)
     found: list[tuple[str | None, str]] = []
 
     def add(m, net, handle):
         handle = handle.rstrip('.')
-        if (handle and not in_slot(ranges, *m.span()) and handle.lower() not in _RESERVED_PATH
-                and not _inspired_before(head, m.start())):
+        if handle and net and not in_slot(ranges, *m.span()) and handle.lower() not in _RESERVED_PATH:
             found.append((net, handle))
-    for m in _OWN_URL.finditer(head):
+    for m in _OWN_LABEL_URL.finditer(head):
         add(m, _HOST_NETWORK.get(m.group('host').lower()), m.group('h'))
-    for m in _OWN_AT.finditer(head):
-        if len(m.group('h')) >= 2:
-            add(m, _network_of(head[:m.start()]), m.group('h'))
     for m in _OWN_LABEL.finditer(head):
-        net, h = _network_word(m.group('l1') or m.group('l2')), m.group('h').rstrip('.')
+        net, h = _network_word(m.group('p1') or m.group('p2') or m.group('f1')), m.group('h').rstrip('.')
         if net and re.search(r'[A-Za-z]', h) and not {h.lower()} & (_NOT_A_HANDLE | _ANSWER_STOPWORDS | _NOT_YET):
             add(m, net, h)
     return list(dict.fromkeys(found))
-
-
 
 
 def normalise_text(text: str, unquote: bool = True) -> str:
@@ -674,7 +661,43 @@ _BLOCK_TAGS = ('address|article|aside|blockquote|body|br|caption|dd|details|dial
                'table|tbody|td|textarea|tfoot|th|thead|title|tr|ul|video|audio|canvas|svg|picture|source|track|embed|object|meta|link|noscript')
 
 
-_FLAT_EMAIL = re.compile(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}')
+# SF-2 (round 10): the local part is anchored and bounded, so a long run of word characters is scanned once, not once per position
+_FLAT_EMAIL = re.compile(r'(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}')
+_INLINE_TAG = re.compile(r'<!--.*?-->|<(/?)(?!(?:' + _BLOCK_TAGS + r')\b)[A-Za-z][\w:-]*\b[^>]*>', re.S | re.I)
+_MARK_CLOSE, _MARK_OPEN = '\x00', '\x01'
+
+
+def _page_readings(html_: str) -> tuple[str, str]:
+    """(flat, spaced) readings of the visible text. FLAT: only a block tag separates words, so "@<b>kala</b>.jaffa" and
+    "<b>info</b>@cafe.co.il" read whole, as a visitor sees them. SPACED: every tag is a space, so "<a>Follow</a><a>@x</a>" are two
+    words. A flat e-mail is dropped from the spaced reading (SF-1 of round 8), but only when no OPENING inline tag sits right
+    before its @ (SF-1 of round 9: "<span>Follow</span><span>@kala.jaffa</span>" is a handle after a word, not the e-mail
+    Follow@kala.jaffa). One pass over the text (SF-2 of round 9): the inline tags leave a marker, the e-mails are found once
+    and blanked in one rebuild, however many there are."""
+    import html as _html
+    marked = _INLINE_TAG.sub(lambda m: _MARK_CLOSE if (m.group(0).startswith('<!--') or m.group(1)) else _MARK_OPEN,
+                             html_.replace(_MARK_CLOSE, '').replace(_MARK_OPEN, ''))
+    marked = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', marked)), unquote=False))
+    flat = marked.replace(_MARK_CLOSE, '').replace(_MARK_OPEN, '')
+    spaced = marked.replace(_MARK_CLOSE, ' ').replace(_MARK_OPEN, ' ')
+    compact_chars: list[str] = []
+    where: list[int] = []
+    for i, c in enumerate(marked):
+        if c != _MARK_CLOSE and c != _MARK_OPEN:
+            compact_chars.append(c)
+            where.append(i)
+    pieces: list[str] = []
+    last = 0
+    for m in _FLAT_EMAIL.finditer(''.join(compact_chars)):
+        local, _, _d = m.group(0).partition('@')
+        at = where[m.start() + len(local)]
+        if _SOCIAL_WORD.fullmatch(local) or marked[at - 1] == _MARK_OPEN:
+            continue
+        pieces.append(spaced[last:where[m.start()]])
+        pieces.append(' ')
+        last = where[m.end() - 1] + 1
+    pieces.append(spaced[last:])
+    return flat, ''.join(pieces)
 
 
 def _page_text_and_links(page_html: str) -> tuple[str, str]:
@@ -687,16 +710,7 @@ def _page_text_and_links(page_html: str) -> tuple[str, str]:
     links = ' '.join(a or b or c for a, b, c in re.findall(attr + r'\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))', html_, re.I))
     # "https://instagram.com/%40realcafe" is the handle @realcafe (N-1); NFKC and no zero-width or bidi marks (S-3, round 6)
     import html as _html
-    # SF-5 (round 7): a handle split by an inline tag ("@<b>kala</b>.jaffa", a comment, <kbd>, a custom <x-handle>) reads whole
-    # to a visitor, and so does an e-mail with a tag inside ("<b>info</b>@cafe.co.il"): the FLAT reading, where only a block
-    # tag separates words. SF-1 (round 8): two adjacent elements ("<a>Follow</a><a>@x</a>") read as two words to a visitor: the
-    # SPACED reading, where every tag is a space. Both readings are searched; a match of the spaced one is dropped where the flat
-    # reading shows a real e-mail at that spot (local@domain.tld), so "<b>info</b>@cafe.co.il" is still no handle
-    flat_html = re.sub(r'<!--.*?-->|</?(?!(?:' + _BLOCK_TAGS + r')\b)[A-Za-z][\w:-]*\b[^>]*>', '', html_, flags=re.S | re.I)
-    flat = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', flat_html)), unquote=False))
-    spaced = decode_entities(normalise_text(_html.unescape(re.sub(r'<!--.*?-->|<[^>]+>', ' ', html_, flags=re.S)), unquote=False))
-    for email in {m.group(0) for m in _FLAT_EMAIL.finditer(flat) if not _SOCIAL_WORD.fullmatch(m.group(0).split('@')[0])}:
-        spaced = re.sub(r'\s*'.join(re.escape(c) for c in email), ' ', spaced, flags=re.I)
+    flat, spaced = _page_readings(html_)
     seen = flat + '\n \n' + spaced
     return seen, decode_entities(normalise_text(_html.unescape(links + ' ' + ld)))
 

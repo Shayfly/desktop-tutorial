@@ -379,7 +379,9 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_dotted_handle_after_an_english_word_or_a_number",
         "test_a_handle_right_after_an_inline_element_is_caught",
+        "test_a_handle_with_no_network_is_never_the_customers_own",
         "test_every_form_of_the_sample_on_the_page_is_blocked",
         "test_inline_tags_and_comments_inside_a_handle",
         "test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample",
@@ -401,13 +403,14 @@
       ],
       "expect_failed": [
         "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
-        "test_a_handle_with_no_network_lets_plain_text_pass_and_no_link",
+        "test_a_handle_with_no_network_is_never_the_customers_own",
         "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url",
         "test_a_label_form_without_an_at_is_the_customers_own",
         "test_a_network_word_between_the_phrase_and_the_handle",
         "test_an_inspiration_is_not_the_customers_own",
         "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link",
         "test_every_form_of_the_sample_on_the_page_is_blocked",
+        "test_free_text_is_never_read_as_an_own_handle",
         "test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample"
       ]
     },
@@ -547,10 +550,8 @@
       ],
       "expect_failed": [
         "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
-        "test_a_handle_with_no_network_lets_plain_text_pass_and_no_link",
         "test_a_label_form_with_a_vav_or_lamed",
         "test_a_label_form_without_an_at_is_the_customers_own",
-        "test_a_phrase_that_only_contains_the_word_is_no_inspiration",
         "test_the_customers_own_handle_of_another_network_may_be_shown_and_linked"
       ]
     },
@@ -568,6 +569,7 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_an_explicit_own_label_unlocks_the_link_of_its_network",
         "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link",
         "test_the_customers_own_handle_after_a_network_word_is_still_own"
       ]
@@ -806,19 +808,21 @@
     },
     {
       "id": "H51",
-      "what": "round 7 SF-5: the page is read with tags as spaces only (a handle split by an inline tag passes)",
+      "what": "round 7 SF-5: the flat reading puts a space for an inline tag (a handle split by an inline tag passes)",
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "re.sub(r'<[^>]+>', ' ', flat_html)",
-          "new": "re.sub(r'<[^>]+>', ' ', html_)"
+          "old": "flat = marked.replace(_MARK_CLOSE, '').replace(_MARK_OPEN, '')",
+          "new": "flat = marked.replace(_MARK_CLOSE, ' ').replace(_MARK_OPEN, ' ')"
         }
       ],
       "targets": [
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_block_tag_is_a_break_inside_a_handle",
         "test_a_comment_inside_a_handle_with_a_sample_of_no_network",
+        "test_an_email_whose_local_part_ends_in_a_closing_tag_is_still_no_handle",
         "test_an_email_with_a_tag_inside_is_no_handle",
         "test_an_email_with_a_tag_inside_is_still_no_handle",
         "test_any_tag_that_is_not_a_block_tag_is_inline",
@@ -969,45 +973,47 @@
       ],
       "expect_failed": [
         "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
-        "test_a_handle_with_no_network_lets_plain_text_pass_and_no_link",
         "test_a_label_form_without_an_at_is_the_customers_own"
       ]
     },
     {
       "id": "H60",
-      "what": "round 7 SF-A X2: an inspiration is the customer own",
+      "what": "round 10: free text is read as an own label (the field label has no start-of-line or sentence boundary)",
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "and not _inspired_before(head, m.start())):",
-          "new": "):"
+          "old": "r'|(?:^|(?<=[.!?;])\\s+|(?<=\\n)[ \\t]*)(?:ו)?",
+          "new": "r'|(?:^|\\s+)(?:ו)?"
         }
       ],
       "targets": [
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_label_inside_a_longer_word_is_no_label",
         "test_a_network_word_between_the_phrase_and_the_handle",
-        "test_an_inspiration_clause_ends_at_its_punctuation",
-        "test_an_inspiration_is_not_the_customers_own",
-        "test_the_phrases_of_round_7_still_work"
+        "test_free_text_is_never_read_as_an_own_handle"
       ]
     },
     {
       "id": "H61",
-      "what": "round 7 SF-A X3: a host that ends in a social host is a profile URL",
+      "what": "round 10: a profile URL needs no label to be the own handle (the label is skipped)",
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "_OWN_URL = re.compile(r'(?<![\\w.@/-])'",
-          "new": "_OWN_URL = re.compile(r''"
+          "old": "_OWN_LABEL_URL = re.compile(_OWN_LEAD + r'(?:\\s*[:：\\-–—]\\s*|\\s+)' + _HOST_PREFIX",
+          "new": "_OWN_LABEL_URL = re.compile(r'(?<![\\w.@/-])' + _HOST_PREFIX"
         }
       ],
       "targets": [
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url"
+        "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url",
+        "test_a_network_word_between_the_phrase_and_the_handle",
+        "test_an_inspiration_is_not_the_customers_own",
+        "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link",
+        "test_free_text_is_never_read_as_an_own_handle"
       ]
     },
     {
@@ -1024,8 +1030,13 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
         "test_a_label_form_with_a_vav_or_lamed",
-        "test_a_label_form_without_an_at_is_the_customers_own"
+        "test_a_label_form_without_an_at_is_the_customers_own",
+        "test_an_explicit_own_label_unlocks_the_link_of_its_network",
+        "test_an_inspiration_clause_ends_at_its_punctuation",
+        "test_the_customers_own_handle_after_a_network_word_is_still_own",
+        "test_the_customers_own_handle_of_another_network_may_be_shown_and_linked"
       ]
     },
     {
@@ -1068,8 +1079,8 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "'<!--.*?-->|</?(?!(?:'",
-          "new": "'</?(?!(?:'"
+          "old": "'<!--.*?-->|<(/?)(?!(?:'",
+          "new": "'<(/?)(?!(?:'"
         }
       ],
       "targets": [
@@ -1085,8 +1096,8 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "[A-Za-z][\\w:-]*\\b[^>]*>', '', html_",
-          "new": "(?:b|i|u|span|em|strong)\\b[^>]*>', '', html_"
+          "old": "[A-Za-z][\\w:-]*\\b[^>]*>', re.S | re.I)",
+          "new": "(?:b|i|u|span|em|strong)\\b[^>]*>', re.S | re.I)"
         }
       ],
       "targets": [
@@ -1099,19 +1110,21 @@
     },
     {
       "id": "H67",
-      "what": "round 7 nit: an inline tag is a space (an e-mail with a tag inside is a handle)",
+      "what": "round 7 nit: a closing inline tag is a space of the flat reading (an e-mail with a tag inside is a handle)",
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "[^>]*>', '', html_, flags=re.S | re.I)\n    flat = ",
-          "new": "[^>]*>', ' ', html_, flags=re.S | re.I)\n    flat = "
+          "old": "flat = marked.replace(_MARK_CLOSE, '').replace(_MARK_OPEN, '')",
+          "new": "flat = marked.replace(_MARK_CLOSE, ' ').replace(_MARK_OPEN, '')"
         }
       ],
       "targets": [
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_block_tag_is_a_break_inside_a_handle",
         "test_a_comment_inside_a_handle_with_a_sample_of_no_network",
+        "test_an_email_whose_local_part_ends_in_a_closing_tag_is_still_no_handle",
         "test_an_email_with_a_tag_inside_is_no_handle",
         "test_an_email_with_a_tag_inside_is_still_no_handle",
         "test_any_tag_that_is_not_a_block_tag_is_inline",
@@ -1132,8 +1145,10 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_bare_sample_right_after_an_inline_element_is_caught",
+        "test_a_dotted_handle_after_an_english_word_or_a_number",
         "test_a_handle_right_after_an_inline_element_is_caught",
-        "test_a_bare_sample_right_after_an_inline_element_is_caught"
+        "test_a_network_word_before_the_at_is_a_label_not_an_email_local_part"
       ]
     },
     {
@@ -1142,7 +1157,7 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "_FLAT_EMAIL.finditer(flat)",
+          "old": "_FLAT_EMAIL.finditer(''.join(compact_chars))",
           "new": "_FLAT_EMAIL.finditer('')"
         }
       ],
@@ -1150,8 +1165,9 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_an_email_with_a_tag_inside_is_still_no_handle",
-        "test_an_email_with_a_tag_inside_is_no_handle"
+        "test_an_email_whose_local_part_ends_in_a_closing_tag_is_still_no_handle",
+        "test_an_email_with_a_tag_inside_is_no_handle",
+        "test_an_email_with_a_tag_inside_is_still_no_handle"
       ]
     },
     {
@@ -1160,134 +1176,15 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "if not _SOCIAL_WORD.fullmatch(m.group(0).split('@')[0])",
-          "new": "if True"
+          "old": "_SOCIAL_WORD.fullmatch(local) or marked",
+          "new": "False or marked"
         }
       ],
       "targets": [
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_a_bare_sample_right_after_an_inline_element_is_caught"
-      ]
-    },
-    {
-      "id": "H71",
-      "what": "round 8 SF-2: the inspiration search reads only the last 12 characters before the handle",
-      "mutations": [
-        {
-          "file": "omni_prod/fact_canon.py",
-          "old": "return bool(_INSPIRED.search(clause[cut[-1].end():] if cut else clause))",
-          "new": "return bool(_INSPIRED.search(clause[-12:]))"
-        }
-      ],
-      "targets": [
-        "tests/test_review4_handles.py"
-      ],
-      "expect_failed": [
-        "test_a_network_word_between_the_phrase_and_the_handle"
-      ]
-    },
-    {
-      "id": "H72",
-      "what": "round 8 SF-2: the inspiration clause does not end at its punctuation",
-      "mutations": [
-        {
-          "file": "omni_prod/fact_canon.py",
-          "old": "clause[cut[-1].end():] if cut else clause",
-          "new": "clause"
-        }
-      ],
-      "targets": [
-        "tests/test_review4_handles.py"
-      ],
-      "expect_failed": [
-        "test_an_inspiration_clause_ends_at_its_punctuation"
-      ]
-    },
-    {
-      "id": "H73",
-      "what": "round 8 N-1: כמו has no left word boundary",
-      "mutations": [
-        {
-          "file": "omni_prod/fact_canon.py",
-          "old": "r\"(?<![\\w])ו?(?:בסגנון",
-          "new": "r\"ו?(?:בסגנון"
-        }
-      ],
-      "targets": [
-        "tests/test_review4_handles.py"
-      ],
-      "expect_failed": [
-        "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
-      ]
-    },
-    {
-      "id": "H74",
-      "what": "round 8 N-1: \"כמו כן\" is an inspiration",
-      "mutations": [
-        {
-          "file": "omni_prod/fact_canon.py",
-          "old": "כמו(?!\\s+כן))",
-          "new": "כמו)"
-        }
-      ],
-      "targets": [
-        "tests/test_review4_handles.py"
-      ],
-      "expect_failed": [
-        "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
-      ]
-    },
-    {
-      "id": "H75",
-      "what": "round 8 N-1: the English phrases have no left word boundary (unlike, dislike)",
-      "mutations": [
-        {
-          "file": "omni_prod/fact_canon.py",
-          "old": "r\"|(?<![\\w'’])(?:inspired",
-          "new": "r\"|(?:inspired"
-        }
-      ],
-      "targets": [
-        "tests/test_review4_handles.py"
-      ],
-      "expect_failed": [
-        "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
-      ]
-    },
-    {
-      "id": "H76",
-      "what": "round 8 N-1: \"we'd like @x\" is an inspiration",
-      "mutations": [
-        {
-          "file": "omni_prod/fact_canon.py",
-          "old": "(?<!'d\\s)(?<!’d\\s)",
-          "new": ""
-        }
-      ],
-      "targets": [
-        "tests/test_review4_handles.py"
-      ],
-      "expect_failed": [
-        "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
-      ]
-    },
-    {
-      "id": "H77",
-      "what": "round 8 N-1: \"would like @x\" is an inspiration",
-      "mutations": [
-        {
-          "file": "omni_prod/fact_canon.py",
-          "old": "(?<!would\\s)",
-          "new": ""
-        }
-      ],
-      "targets": [
-        "tests/test_review4_handles.py"
-      ],
-      "expect_failed": [
-        "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
+        "test_a_network_word_before_the_at_is_a_label_not_an_email_local_part"
       ]
     },
     {
@@ -1338,7 +1235,7 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_a_block_tag_separates_the_words_of_an_email"
+        "test_a_block_tag_is_a_break_inside_a_handle"
       ]
     },
     {
@@ -1355,7 +1252,7 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_a_block_tag_separates_the_words_of_an_email"
+        "test_a_block_tag_is_a_break_inside_a_handle"
       ]
     },
     {
@@ -1372,7 +1269,7 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_a_block_tag_separates_the_words_of_an_email"
+        "test_a_block_tag_is_a_break_inside_a_handle"
       ]
     },
     {
@@ -1389,7 +1286,7 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_a_block_tag_separates_the_words_of_an_email"
+        "test_a_block_tag_is_a_break_inside_a_handle"
       ]
     },
     {
@@ -1406,7 +1303,7 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_a_block_tag_separates_the_words_of_an_email"
+        "test_a_block_tag_is_a_break_inside_a_handle"
       ]
     },
     {
@@ -1462,37 +1359,19 @@
     },
     {
       "id": "H88",
-      "what": "round 8 N-2: the label of the own reader has no left boundary",
+      "what": "round 8 N-2: the our/my label of the own reader has no left boundary",
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "_OWN_LABEL = re.compile(r'(?<![\\w.])' + _LABEL",
-          "new": "_OWN_LABEL = re.compile(r'' + _LABEL"
+          "old": "r'|(?<![\\w.])(?:our|my)\\s+(?P<p2>'",
+          "new": "r'|(?:our|my)\\s+(?P<p2>'"
         }
       ],
       "targets": [
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_a_label_inside_a_longer_word_is_no_label",
-        "test_the_label_is_still_a_whole_word"
-      ]
-    },
-    {
-      "id": "H89",
-      "what": "round 8 N-2: a one-letter @x is a handle",
-      "mutations": [
-        {
-          "file": "omni_prod/fact_canon.py",
-          "old": "if len(m.group('h')) >= 2:",
-          "new": "if True:"
-        }
-      ],
-      "targets": [
-        "tests/test_review4_handles.py"
-      ],
-      "expect_failed": [
-        "test_a_one_letter_handle_is_no_handle"
+        "test_a_label_inside_a_longer_word_is_no_label"
       ]
     },
     {
@@ -1501,8 +1380,8 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "and handle.lower() not in _RESERVED_PATH\n                and not _inspired_before",
-          "new": "\n                and not _inspired_before"
+          "old": "if handle and net and not in_slot(ranges, *m.span()) and handle.lower() not in _RESERVED_PATH:",
+          "new": "if handle and net and not in_slot(ranges, *m.span()):"
         }
       ],
       "targets": [
@@ -1510,6 +1389,94 @@
       ],
       "expect_failed": [
         "test_a_reserved_path_is_no_handle"
+      ]
+    },
+    {
+      "id": "H91",
+      "what": "round 10: a possessive label no longer unlocks (own label forms are not read)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "r'|(?<![\\w.])(?:our|my)\\s+(?P<p2>'",
+          "new": "r'|(?<![\\w.])(?:our|my)ZZ\\s+(?P<p2>'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_explicit_own_label_unlocks_the_link_of_its_network",
+        "test_the_customers_own_handle_after_a_network_word_is_still_own"
+      ]
+    },
+    {
+      "id": "H92",
+      "what": "round 9 SF-1: an e-mail reads through an opening tag before its @ (Follow@kala.jaffa)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "or marked[at - 1] == _MARK_OPEN:",
+          "new": "or False:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_dotted_handle_after_an_english_word_or_a_number"
+      ]
+    },
+    {
+      "id": "H93",
+      "what": "round 9 SF-2: the e-mail local part is unanchored and unbounded (quadratic)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "r'(?<![A-Za-z0-9._%+\\-])[A-Za-z0-9._%+\\-]{1,64}@",
+          "new": "r'[A-Za-z0-9._%+\\-]+@"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_long_pages_finish_fast"
+      ]
+    },
+    {
+      "id": "H94",
+      "what": "round 10: a label followed by a URL reads \"https\" as the handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?![\\w\\-@]|\\.\\w|://)', re.I | re.M)",
+          "new": "(?![\\w\\-@]|\\.\\w)', re.I | re.M)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url",
+        "test_a_reserved_path_is_no_handle",
+        "test_an_explicit_own_label_unlocks_the_link_of_its_network"
+      ]
+    },
+    {
+      "id": "H95",
+      "what": "round 8 N-2: the Hebrew possessive label of the own reader has no left boundary",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "r'(?:(?<![\\w.])(?:ו)?(?:ה|ב)?(?P<p1>",
+          "new": "r'(?:(?:ו)?(?:ה|ב)?(?P<p1>"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_inside_a_longer_word_is_no_label"
       ]
     }
   ]

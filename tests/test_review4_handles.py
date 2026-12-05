@@ -453,9 +453,12 @@ class OwnHandlesOfTheRequestAreAllowed(unittest.TestCase):
         self.assertTrue(self._problems('<p>@kala_tt</p><p>@cafe_best</p>'))
 
     def test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link(self):
-        req = 'אתר תדמית. טלפון 03-5551234. https://instagram.com/mine_cafe וגם אינסטגרם [@kala.jaffa]'
+        req = 'אתר תדמית. טלפון 03-5551234. האינסטגרם שלנו: https://instagram.com/mine_cafe וגם אינסטגרם [@kala.jaffa]'
         self.assertEqual(self._problems('<a href="https://instagram.com/mine_cafe">i</a>', req), [])
         self.assertTrue(self._problems('<a href="https://instagram.com/someone_else">i</a>', req))
+        # round 10: a bare profile URL in a sentence is no own label, so it unlocks nothing
+        bare = 'אתר תדמית. טלפון 03-5551234. https://instagram.com/mine_cafe וגם אינסטגרם [@kala.jaffa]'
+        self.assertTrue(self._problems('<a href="https://instagram.com/mine_cafe">i</a>', bare))
 
 
 class TheGateNamesEachSamplesOwnNetwork(unittest.TestCase):
@@ -762,14 +765,16 @@ class OwnHandlesAreBoundToTheirNetwork(unittest.TestCase):
 
     def test_a_host_that_only_ends_in_a_social_host_is_no_profile_url(self):     # X3
         req = IG_REQ + ' התפריט ב-dropbox.com/menu וגם https://notinstagram.com/cafe'
+        self.assertEqual(own_request_handles(IG_REQ + ' our instagram: https://notinstagram.com/cafe'), [])
         self.assertEqual(own_request_handles(req), [])
         self.assertTrue(_page_problems(req, '<a href="https://instagram.com/menu">Instagram</a>'))
-        self.assertEqual(own_request_handles(IG_REQ + ' https://www.facebook.com/realfb'), [('facebook', 'realfb')])
+        self.assertEqual(own_request_handles(IG_REQ + ' הפייסבוק שלנו: https://www.facebook.com/realfb'), [('facebook', 'realfb')])
+        self.assertEqual(own_request_handles(IG_REQ + ' https://www.facebook.com/realfb'), [])
 
-    def test_a_handle_with_no_network_lets_plain_text_pass_and_no_link(self):
+    def test_a_handle_with_no_network_is_never_the_customers_own(self):            # round 10: no label, no unlock
         req = IG_REQ + ' הכינוי שלנו @mine_cafe'
-        self.assertEqual(own_request_handles(req), [(None, 'mine_cafe')])
-        self.assertEqual(_page_problems(req, '<p>@mine_cafe</p>'), [])
+        self.assertEqual(own_request_handles(req), [])
+        self.assertTrue(_page_problems(req, '<p>@mine_cafe</p>'))
         self.assertTrue(_page_problems(req, '<a href="https://instagram.com/mine_cafe">i</a>'))
 
     def test_a_label_form_without_an_at_is_the_customers_own(self):              # SF-B (main_cmp.py)
@@ -858,11 +863,23 @@ class AnInspirationWordAnywhereInTheClauseIsNoOwnHandle(unittest.TestCase):
         req = IG_REQ + ' בסגנון של @starbucks. האינסטגרם שלנו @mine_ig'
         self.assertEqual(own_request_handles(req), [('instagram', 'mine_ig')])
 
-    def test_a_phrase_that_only_contains_the_word_is_no_inspiration(self):            # N-1, mutation H70
+    def test_free_text_is_never_read_as_an_own_handle(self):                           # round 10, mutation H60
         for tail in (" we'd like @realcafe on the page", ' we would like @realcafe on the page', ' I dislike @realcafe', ' unlike @realcafe',
-                     ' הסכמו @realcafe', ' כמו כן @realcafe', ' ובנוסף @realcafe'):
-            self.assertEqual(own_request_handles(IG_REQ + tail), [(None, 'realcafe')], tail)
-            self.assertEqual(_page_problems(IG_REQ + tail, '<p>@realcafe</p>'), [], tail)
+                     ' הסכמו @realcafe', ' כמו כן @realcafe', ' ובנוסף @realcafe', ' האינסטגרם @starbucks', " I'd like the instagram @mycafe in the footer",
+                     ' make it like starbucks.com and their instagram @starbucks', ' inspired by e.g. the instagram @starbucks',
+                     ' בסגנון של רשת קפה גדולה, למשל האינסטגרם @starbucks', ' כמו starbucks.com instagram.com/starbucks',
+                     ' בדומה לטיקטוק: starbucks_tt', ' שלחו לטיקטוק: starbucks_tt', ' similar to tiktok: starbucks_tt'):
+            req = IG_REQ + ' ועוד' + tail          # inside a sentence: not at the start of a line or of a sentence
+            self.assertEqual(own_request_handles(req), [], tail)
+            self.assertTrue(_page_problems(req, '<a href="https://instagram.com/starbucks">Instagram</a>'), tail)
+
+    def test_an_explicit_own_label_unlocks_the_link_of_its_network(self):               # round 10, mutations H91, H94
+        for tail, own in ((' האינסטגרם שלנו: @mine_ig', ('instagram', 'mine_ig')), (' האינסטגרם שלי @mine_ig', ('instagram', 'mine_ig')),
+                          (' my instagram @mine_ig', ('instagram', 'mine_ig')), ('\ninstagram: @mine_ig', ('instagram', 'mine_ig')),
+                          (' our instagram: https://instagram.com/mine_ig', ('instagram', 'mine_ig')),
+                          ('\nאינסטגרם - https://www.instagram.com/mine_ig/', ('instagram', 'mine_ig'))):
+            self.assertEqual(own_request_handles(IG_REQ + tail), [own], tail)
+            self.assertEqual(_page_problems(IG_REQ + tail, '<a href="https://instagram.com/mine_ig">Instagram</a>'), [], tail)
 
     def test_the_phrases_of_round_7_still_work(self):
         for lead in ('a site like the', 'a site like', 'looks like', 'just like', 'something like', 'ו' + 'כמו', 'like'):
@@ -872,7 +889,7 @@ class AnInspirationWordAnywhereInTheClauseIsNoOwnHandle(unittest.TestCase):
 class TheHebrewPrefixesVavAndLamedAreTheLabelsOwn(unittest.TestCase):
     """Round 8 review SF-3: ו and ל before the network word, in the request reader and in the answers reader."""
 
-    def test_a_label_form_with_a_vav_or_lamed(self):                                  # mutation H71
+    def test_a_label_form_with_a_vav_or_lamed(self):                                  
         for label in ('ובטיקטוק: kala_tt', 'והטיקטוק שלנו: kala_tt', 'ולטיקטוק: kala_tt', 'לטיקטוק: kala_tt'):
             req = IG_REQ + ' ' + label
             self.assertEqual(own_request_handles(req), [('tiktok', 'kala_tt')], label)
@@ -898,15 +915,17 @@ class TheLabelHandleAndTheBoundariesOfTheOwnReader(unittest.TestCase):
             self.assertEqual(own_request_handles(IG_REQ + ' ' + label), [], label)
 
     def test_a_label_inside_a_longer_word_is_no_label(self):
-        for label in ('xtiktok: kala_tt', 'a.tiktok: kala_tt', 'מtiktok: kala_tt'):
+        for label in ('xtiktok: kala_tt', 'a.tiktok: kala_tt', 'מtiktok: kala_tt', 'xmy tiktok: kala_tt', 'a.our tiktok: kala_tt',
+                      'מהטיקטוק שלנו: kala_tt', 'xהטיקטוק שלי: kala_tt'):
             self.assertEqual(own_request_handles(IG_REQ + ' ' + label), [], label)
 
     def test_a_one_letter_handle_is_no_handle(self):
         self.assertEqual(own_request_handles(IG_REQ + ' הכינוי @a'), [])
-        self.assertEqual(own_request_handles(IG_REQ + ' הכינוי @ab'), [(None, 'ab')])
+        self.assertEqual(own_request_handles(IG_REQ + ' הכינוי @ab'), [])
 
     def test_a_reserved_path_is_no_handle(self):
-        for tail in (' https://instagram.com/explore', ' הכינוי @explore', ' https://www.instagram.com/p/', ' https://tiktok.com/@reels'):
+        for tail in (' our instagram: https://instagram.com/explore', ' my instagram: explore', ' our instagram: https://www.instagram.com/p/',
+                     ' our tiktok: https://tiktok.com/@reels'):
             self.assertEqual(own_request_handles(IG_REQ + tail), [], tail)
 
     def test_a_sample_with_no_network_is_written_as_social_when_bare(self):          # (net or bare)
@@ -924,3 +943,48 @@ class TheLabelHandleAndTheBoundariesOfTheOwnReader(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ADottedHandleAfterAnyWordIsCaught(unittest.TestCase):
+    """Round 9 review SF-1: "<span>Follow</span><span>@kala.jaffa</span>" is no e-mail Follow@kala.jaffa."""
+
+    def test_a_dotted_handle_after_an_english_word_or_a_number(self):                 # mutation H92
+        for body in ('<span>Follow</span><span>@kala.jaffa</span>', '<a>Follow us</a><a>@stranger.cafe</a>',
+                     '<p>3<b>x</b><span>@kala.jaffa</span></p>', '<p>2024<span>@cafe.tlv</span></p>', '<p>DM us<i>@stranger.cafe</i></p>'):
+            self.assertTrue(page_shows_any_handle(body), body)
+        self.assertTrue(_page_problems(IG_REQ, '<span>Follow</span><span>@kala.jaffa</span>'))
+        self.assertTrue(_page_problems(BARE_REQ, '<span>Follow</span><span>@kala.jaffa</span>'))
+        self.assertTrue(_page_problems(IG_REQ, '<a>Follow us</a><a>@stranger.cafe</a>'))
+
+    def test_a_block_tag_is_a_break_inside_a_handle(self):                              # mutations H80-H84
+        for body in ('<ul><li>@kala</li><li>.jaffa</li></ul>', '<p>@kala<br>.jaffa</p>', '<div>@kala</div><div>.jaffa</div>',
+                     '<table><tr><td>@kala</td><td>.jaffa</td></tr></table>', '<tr>@kala</tr><tr>.jaffa</tr>'):
+            self.assertEqual(page_shows_any_handle(body), ['kala'], body)
+        self.assertEqual(page_shows_any_handle('<p>@<b>kala</b>.jaffa</p>'), ['kala.jaffa'])
+
+    def test_a_network_word_before_the_at_is_a_label_not_an_email_local_part(self):     # mutation H70
+        for body in ('<p><b>Instagram</b>@kala.jaffa</p>', '<p><i>IG</i>@kala.jaffa</p>'):
+            self.assertEqual(page_shows_any_handle(body), ['kala.jaffa'], body)
+
+    def test_an_email_whose_local_part_ends_in_a_closing_tag_is_still_no_handle(self):
+        for body in ('<b>info</b>@cafe.co.il', '<p>Mail <b>info</b>@cafe.co.il</p>', 'info@cafe.co.il', '<i>x</i><b>info</b>@cafe.co.il'):
+            self.assertEqual(page_shows_any_handle(body), [], body)
+
+
+class AnEmailScanIsLinear(unittest.TestCase):
+    """Round 9 review SF-2: 200 KB of a long word, of dots and of e-mails each finish in well under 2 s."""
+
+    def test_long_pages_finish_fast(self):                                            # mutation H93
+        import time
+        from omni_prod.fact_canon import _page_text_and_links
+        pages = {'word': 'a' * 200000, 'dots': 'a.' * 100000 + '@x', 'at': 'a@' + 'a.' * 100000,
+                 'many': ' '.join(f'u{i}@d{i}.com' for i in range(14000)),
+                 'many_tags': ''.join(f'<b>u{i}</b>@d{i}.com ' for i in range(8000))}
+        for name, page in pages.items():
+            t0 = time.monotonic()
+            _page_text_and_links(page)
+            self.assertLess(time.monotonic() - t0, 2.0, name)
+
+    def test_a_cap_never_hides_a_handle(self):
+        self.assertEqual(page_shows_any_handle('<p>' + 'x' * 100 + ' <b>@real_one</b></p>'), ['real_one'])
+        self.assertEqual(page_shows_any_handle(' '.join(f'u{i}@d{i}.com' for i in range(3000)) + ' <p>@real_one</p>'), ['real_one'])
