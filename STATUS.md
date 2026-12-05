@@ -1,3 +1,10 @@
+# 2026-12-05 — #647 round 11: a field label also ends the field; icon element before the @ (Claude Code; branch `claude/build-failures`, merged main `d29d7855`)
+
+- **Order:** inbox/012; the lead's decision on the round-10 review of `f4d68832`.
+- **Root cause (Claude's, said before the fix):** the round-10 field-label rule checked where the network word starts, not where the handle ends, so "באינסטגרם @starbucks יש עיצוב יפה" unlocked a link. SF-B looked only at the last marker before the `@`, so an empty icon element (`<i class="fab fa-instagram"></i>`) hid the handle as an "e-mail".
+- **Change:** a non-possessive field label counts as own only with a `:`/`-` separator (the `://` of a URL ignored) or when the handle or URL ends its line or sentence (`[.!?;,]?[ \t]*(?:$|\n|[.!?;,])`); possessives are unchanged. The whole run of markers before the `@` is walked: any OPEN marker means no e-mail. `<wbr>` leaves no marker (N-2). A scheme-less `www.instagram.com/x` after a label yields no host handle (N-3). `if __name__ == '__main__'` is last in the test file (N-1: the direct run shows every test).
+- **Open (judged by the reviewer, left as is):** N-4 the possessive is read anywhere, also inside a quote ("our instagram: @x" typed in a quote unlocks); N-5 `ש`/`מ` before a possessive and U+2060 stay blocked (safe direction); `instagram: @x` after a sentence end stays own (accepted); `<span>info</span><span>@cafe.co.il</span> ` is flagged (cost of the opening-tag rule); a 65-character local part is flagged (the `{1,64}` bound); carried: `<b>social</b>@cafe.co.il`.
+
 # 2026-12-05 — #647 round 10: free text unlocks no competitor link; SF-1 dotted handle after a word; SF-2 linear e-mail scan (Claude Code; branch `claude/build-failures`)
 
 - **Order:** inbox/012 (standing conditions); the main session's decision on the round-9 review of `edcf0143` (free text is never interpreted).
