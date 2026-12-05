@@ -85,6 +85,23 @@
    "expect_failed": [
     "test_the_tests_of_a_control_do_not_see_the_runners_settings"
    ]
+  },
+  {
+   "id": "NC6",
+   "what": "the fallback seconds per control goes back to a stale mean (2.73 s) while the table was measured at 1.41 s",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "SECONDS_PER_CONTROL = 1.41 ",
+     "new": "SECONDS_PER_CONTROL = 2.73 "
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_the_fallback_weight_is_the_mean_of_the_table"
+   ]
   }
  ]
 }
