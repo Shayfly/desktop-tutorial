@@ -88,9 +88,22 @@ class TheReservationReconciler(unittest.TestCase):
                                     (build_id,))
         return build_id
 
-    def reconcile(self):
-        from omni_prod.reservation_reconciler import reconcile
-        return {r['build_id']: r for r in reconcile(self.subs, self.pool, apply=True)}
+    def _floor_minutes(self):
+        """Review of #645 (N-b): the age floor the reconcile helper passes. The backdate in reserved_build is clamped to the start
+        of this UTC month (a reservation of the previous month would be a lapsed one, whose meters are gone), so in the first
+        minutes of a month the reservation is younger than the reconciler's 10-minute floor and the tests would fail. There the
+        floor is 0 (the seam: `older_than_minutes`); the floor itself is tested by test_a_fresh_reservation_is_left_alone with
+        the real default, which does not depend on the wall time."""
+        from omni_prod.reservation_reconciler import MIN_AGE_MINUTES
+        with self.pool.connection() as conn:
+            since_start = conn.execute("SELECT extract(epoch FROM now() - (date_trunc('month', now() AT TIME ZONE 'UTC') "
+                                       "AT TIME ZONE 'UTC'))/60").fetchone()[0]
+        return 0 if float(since_start) < MIN_AGE_MINUTES + 1 else MIN_AGE_MINUTES
+
+    def reconcile(self, *, real_floor=False):
+        from omni_prod.reservation_reconciler import reconcile, MIN_AGE_MINUTES
+        floor = MIN_AGE_MINUTES if real_floor else self._floor_minutes()
+        return {r['build_id']: r for r in reconcile(self.subs, self.pool, apply=True, older_than_minutes=floor)}
 
     def test_a_cancelled_build_with_an_authorized_unmetered_attempt_ends_released_and_counters_return(self):
         before = self.counters()
@@ -161,7 +174,7 @@ class TheReservationReconciler(unittest.TestCase):
         with self.pool.connection() as conn:
             conn.execute("UPDATE credit_reservations SET created_at = now() WHERE build_id = %s", (bid,))
             conn.commit()
-        self.assertNotIn(bid, self.reconcile())
+        self.assertNotIn(bid, self.reconcile(real_floor=True))
         self.assertEqual(self.status(bid), 'RESERVED')
 
     def age(self, build_id, *, reservation_hours, attempt_hours):
@@ -372,6 +385,41 @@ class TheReservationReconciler(unittest.TestCase):
             out = self.subs.release_failed(build_id=a, computed_provider_cost_usd=Decimal('0.1'))
         self.assertEqual(out['credits_refunded'], 90)
         self.assertEqual(self.counters()[0], 0)
+
+    def test_a_normal_reservation_is_stamped_with_the_transactions_now(self):
+        """Review of #645 (N-a, mutation M2): in the normal case (stored cycle == the database's cycle) created_at is the
+        transaction's now(), neither the month's first instant nor anything else; checked against the database, not the SQL text."""
+        bid = f'bld_{uuid.uuid4().hex}'
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    decision = self.subs.reserve(cur, build_id=bid, user_id=self.user, project_id='k', cost_class='standard',
+                                                 credits=90, estimated_provider_cost_usd=Decimal('0.70'))
+                    self.assertTrue(decision.allowed, decision.reason)
+                    equal = cur.execute('SELECT created_at = now() FROM credit_reservations WHERE build_id=%s', (bid,)).fetchone()[0]
+        self.assertTrue(equal)
+
+    def test_a_stored_cycle_ahead_of_the_database_clock_never_stamps_a_future_created_at(self):
+        """Review of #645 (S-1, mutation M3), no patches: the stored cycle is next month's while the database clock is this
+        month's (a row rolled ahead by a host clock that was ahead). The stamp falls back to the wall clock: created_at is
+        never later than clock_timestamp() and is in the database's month, so the reconciler's age test cannot be blocked for
+        weeks by a future time. KNOWN LIMIT (the owner's decision: a per-reservation charged-cycle column): 90 credits are
+        charged to the stored cycle and release_failed refunds 0 because the stamp names this month."""
+        with self.pool.connection() as conn:
+            nxt = conn.execute("SELECT to_char(now() AT TIME ZONE 'UTC' + interval '1 month', 'YYYY-MM')").fetchone()[0]
+            conn.execute('UPDATE creator_subscriptions SET cycle=%s, credits_used=0, provider_spend_usd=0 WHERE user_id=%s',
+                         (nxt, self.user))
+            conn.commit()
+        with self.assertLogs('omni_prod.subscription_store', level='ERROR'):
+            bid = self.reserved_build(build_status='failed', attempts=[], backdate=False)
+        with self.pool.connection() as conn:
+            not_future, same_month = conn.execute(
+                "SELECT created_at <= clock_timestamp(), to_char(created_at AT TIME ZONE 'UTC','YYYY-MM') = "
+                "to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM') FROM credit_reservations WHERE build_id=%s", (bid,)).fetchone()
+        self.assertTrue(not_future)
+        self.assertTrue(same_month)
+        self.assertEqual(self.counters()[0], 90)
+        self.assertEqual(self.subs.release_failed(build_id=bid, computed_provider_cost_usd=Decimal('0.1'))['credits_refunded'], 0)
 
     def test_the_release_of_an_earlier_cycle_is_not_recorded_as_a_refund(self):
         """Review of #645 (S-b): nothing was given back, so the ledger says delta 0 under its own reason and the result says

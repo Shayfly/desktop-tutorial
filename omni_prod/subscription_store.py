@@ -436,8 +436,10 @@ class PostgresSubscriptionService:
                 # row already rolled forward by another transaction, and it charges that NEW cycle's meters; created_at (DEFAULT
                 # now()) would then name the OLD month and release_failed would refund nothing (a lost refund). The reservation is
                 # stamped with the cycle it was actually charged to: never earlier than now(), never later than the wall clock
-                # (_DB_WALL_CLOCK_SQL), so it is not a future time for the reconciler's age tests. No schema change; the
-                # alternative is a per-reservation charged-cycle column (owner's decision).
+                # (_DB_WALL_CLOCK_SQL), so it is not a future time for the reconciler's age tests. EXCEPT when the stored cycle
+                # is AHEAD of the database's clock (CYCLE_BACKWARDS_REFUSED): the stamp then falls back to the wall clock, names
+                # the database's month, and release_failed refunds 0 for credits charged to the stored cycle (0 production rows
+                # today, read-only query of 2026-12-05). A full fix needs a per-reservation charged-cycle column (owner's decision).
                 "INSERT INTO credit_reservations(build_id, account_id, project_id, credits_reserved, estimated_provider_cost_usd, status, created_at) "
                 "VALUES (%s, %s, %s, %s, %s, 'RESERVED', GREATEST(now(), LEAST(((%s || '-01')::date::timestamp AT TIME ZONE 'UTC'), "
                 + _DB_WALL_CLOCK_SQL + "))) ON CONFLICT (build_id) DO NOTHING",

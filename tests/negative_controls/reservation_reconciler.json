@@ -383,6 +383,46 @@
    "expect_failed": [
     "test_a_reserve_that_straddles_the_month_boundary_is_stamped_with_the_cycle_it_was_charged_to"
    ]
+  },
+  {
+   "id": "NC20",
+   "what": "M3 of the review of #645 (S-1): the wall-clock clamp of the reservation stamp is replaced by infinity, so a stored cycle ahead of the database clock stamps a FUTURE created_at (the reconciler's age test would block the release for weeks)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                + _DB_WALL_CLOCK_SQL + \"))) ON CONFLICT",
+     "new": "                + \"'infinity'::timestamptz\" + \"))) ON CONFLICT"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_stored_cycle_ahead_of_the_database_clock_never_stamps_a_future_created_at"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "M2 of the review of #645 (N-a): the stamp's lower bound is -infinity instead of now(), so every normal reservation is stamped at the first instant of its month",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "GREATEST(now(), LEAST(((%s || '-01')",
+     "new": "GREATEST('-infinity'::timestamptz, LEAST(((%s || '-01')"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_normal_reservation_is_stamped_with_the_transactions_now"
+   ]
   }
  ]
 }
