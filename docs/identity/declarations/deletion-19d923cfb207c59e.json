@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/g_apple/__init__.py",
+ "deleted_sha256": "859e7697c1e10c0d3683141a13f5641da3a8d7f21050b154e913b83a3a2e56a1",
+ "reason": "install() signature and the mode line gain the applicable switch (a game build installs no web design contract)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: G-APPLE adds a web design-contract criterion (a page's colours, typography, markup) to every build; on a canvas game that criterion cannot be traced to any file, so a game failed on a criterion it can never meet (bld_9f402362). The deleted lines are the install() signature and the mode line; they are replaced by the same lines plus the applicable switch, and on a game the criterion is reported not_applicable, never passed. A site's G-APPLE behaviour is unchanged (tests/test_game_verification_chain.py)."
+}

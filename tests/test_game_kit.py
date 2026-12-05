@@ -440,5 +440,58 @@ class TheGameIsPlayedInTheBrowserSandbox(unittest.TestCase):
 
 
 
+@unittest.skipUnless(HAVE_BROWSER, 'playwright is required to judge the game page')
+class TheGamePageIsJudgedByTheVisualCheck(unittest.TestCase):
+    """Review of #646 (S2): a game now goes through the production chain, whose visual check (omni_prod.visual_qa) runs after
+    game_probe. Here the REAL visual_qa script judges the REAL builder output (game.json, index.html from build_html, the images,
+    app.py, .omni/project.json) at a computer's width and at a phone's, in a real Chromium: the request travels through the
+    real RemoteSandboxRepositoryExecutor._run and its policy to a stand-in for the runner's endpoint that runs the staged
+    script with this machine's Python (tests/test_game_probe_sandbox.runner)."""
+
+    def setUp(self):
+        if not os.environ.get('OMNI_CHROMIUM'):          # the script launches OMNI_CHROMIUM (the browser image sets it)
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as p:
+                exe = p.chromium.executable_path
+            os.environ['OMNI_CHROMIUM'] = exe
+            self.addCleanup(os.environ.pop, 'OMNI_CHROMIUM', None)
+
+    def test_the_game_passes_on_a_computer_and_on_a_phone(self):
+        from omni_prod.autonomous_core import ExecutionReport
+        from omni_prod.visual_qa import VisualQAExecutor
+        from tests.test_game_probe_sandbox import game_repository, remote, runner, spec
+        import socket
+        repo, defn = game_repository()
+        self.assertIn('.omni/project.json', repo)
+        with socket.socket() as probe:                       # the manifest says port 8000, where another server may be listening:
+            probe.bind(('127.0.0.1', 0))                     # the measured page must be the game's own, never a foreign server's
+            port = probe.getsockname()[1]
+        manifest = json.loads(repo['.omni/project.json'])
+        manifest['port'] = port
+        repo['.omni/project.json'] = json.dumps(manifest)
+        self.assertIn('id="game-def"', repo['index.html'])
+        self.assertIn(f"<title>{defn['title']}</title>", repo['index.html'])
+        requests, plain = [], runner([])
+
+        def own_port_only(req, timeout=None):
+            with socket.socket() as s:
+                s.settimeout(2)
+                if s.connect_ex(('127.0.0.1', port)) == 0:
+                    raise AssertionError(f'a server is already listening on {port}: the measured page could be a foreign one')
+            requests.append(json.loads(req.data.decode()))
+            return plain(req, timeout)
+        stage = VisualQAExecutor(remote(own_port_only))
+        before = ExecutionReport(True, (), 'threshold passed', 1)
+        after = stage.check(repository=repo, spec=spec(), report=before)
+        visual = stage.last_visual
+        self.assertIs(after, before, visual)                     # passed: the report it was given goes on unchanged
+        self.assertEqual(sorted(visual['viewports']), ['desktop', 'mobile'])
+        for name, entry in visual['viewports'].items():
+            self.assertEqual(entry['status'], 'PASS', (name, entry))
+            self.assertGreater(entry['screenshot_bytes'], 0, name)          # the page was really drawn
+            self.assertGreater(int(entry['controls'] or 0) + int(entry['text_elements'] or 0), 0, name)
+        self.assertEqual([r['profile'] for r in requests], ['browser', 'browser'])
+
+
 if __name__ == '__main__':
     unittest.main()
