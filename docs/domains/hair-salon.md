@@ -412,7 +412,7 @@ Risk seen in references 6 and 7: when the shop leads, the route to booking gets 
 
 ## 12. Site profile
 
-Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from: `snippet-no-url` is a search snippet of 2026-12-04 whose URL was not kept, `author` is the author's own knowledge.
 
 ### Typical sections
 
@@ -463,9 +463,9 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | What treatments do you offer, with price and duration? | service.price | research-2026-12-04 |
-| 2 | Do you use a booking system, or WhatsApp? | section:Online booking | research-2026-12-04 |
-| 3 | Who is on the team, and what does each do? | stylist.specialty | research-2026-12-04 |
-| 4 | Do you have before-and-after photos you can publish? | section:Before and after | research-2026-12-04 |
-| 5 | Do you sell products? | section:Products sold | research-2026-12-04 |
-| 6 | What are the hours, including Friday? | branch.hours | research-2026-12-04 |
+| 1 | What treatments do you offer, with price and duration? | service.price | snippet-no-url |
+| 2 | Do you use a booking system, or WhatsApp? | section:Online booking | snippet-no-url |
+| 3 | Who is on the team, and what does each do? | stylist.specialty | snippet-no-url |
+| 4 | Do you have before-and-after photos you can publish? | section:Before and after | snippet-no-url |
+| 5 | Do you sell products? | section:Products sold | snippet-no-url |
+| 6 | What are the hours, including Friday? | branch.hours | snippet-no-url |

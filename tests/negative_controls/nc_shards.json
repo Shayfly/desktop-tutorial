@@ -131,7 +131,7 @@
   },
   {
    "id": "NC8",
-   "what": "review 2026-11-26, finding 5: a matrix exclude drops shard 14",
+   "what": "review 2026-11-26, finding 5: a matrix exclude drops the last shard",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
@@ -148,7 +148,7 @@
   },
   {
    "id": "NC9",
-   "what": "review 2026-11-26, finding 5: a condition on the controls step skips shard 14",
+   "what": "review 2026-11-26, finding 5: a condition on the controls step skips the last shard",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",

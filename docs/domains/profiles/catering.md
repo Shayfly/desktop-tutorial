@@ -8,16 +8,16 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 ### Typical sections
 
-| # | Section | Level | Why |
-|---|---|---|---|
-| 1 | Hero with the main action | must | A visitor wants a quote for a date. |
-| 2 | Menus and packages | must | People compare packages by price per guest and by style. |
-| 3 | Quote request form | must | The date, the number of guests and the place decide the price. |
-| 4 | Kashrut | must | The certification decides whether the venue may use the caterer. |
-| 5 | Event types | must | Weddings, corporate, family; each reads differently. |
-| 6 | Photo gallery of past events | premium | Proof of the work. |
-| 7 | Testimonials | premium | A caterer is hired on trust. |
-| 8 | Tasting booking | premium | A tasting turns a lead into a booking. |
+| # | Section | Level | Why | When |
+|---|---|---|---|---|
+| 1 | Hero with the main action | must | A visitor wants a quote for a date. | |
+| 2 | Menus and packages | must | People compare packages by price per guest and by style. | |
+| 3 | Quote request form | must | The date, the number of guests and the place decide the price. | |
+| 4 | Kashrut | must | The certification decides whether the venue may use the caterer. | kosher |
+| 5 | Event types | must | Weddings, corporate, family; each reads differently. | |
+| 6 | Photo gallery of past events | premium | Proof of the work. | |
+| 7 | Testimonials | premium | A caterer is hired on trust. | |
+| 8 | Tasting booking | premium | A tasting turns a lead into a booking. | |
 
 ### Objects
 
