@@ -758,14 +758,14 @@
   },
   {
    "id": "NC40",
-   "what": "review 3 N2: the page does not listen for the video's error (the button stays for a file that fails to load)",
+   "what": "review 3 N2 (kept as one listener in review 4): the page does not listen for the video's error (the capture-phase listener on the video also hears its source; the button stays for a file that fails to load)",
    "envs": [
     "browser"
    ],
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
-     "old": "v.addEventListener(\"error\",h,true);s.addEventListener(\"error\",h);",
+     "old": "v.addEventListener(\"error\",h,true);",
      "new": ""
     }
    ],

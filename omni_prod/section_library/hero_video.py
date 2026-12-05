@@ -557,14 +557,14 @@ def scrim(tokens: dict) -> int:
 # ---- the page's script --------------------------------------------------------------------------------------------
 # The file is named in data-src only. It is set (and so fetched) only on a wide screen, without Save-Data and without
 # reduced motion; the button shows only when the video is there to control, and is hidden again when the video or its source reports an
-# error (a file the browser cannot play leaves the poster and no button). A play() the browser refuses leaves the
+# error (one capture-phase listener on the video hears both; a file the browser cannot play leaves the poster and no button). A play() the browser refuses leaves the
 # button on "play". A later switch to reduced motion pauses it.
 SCRIPT = ('<script>(function(){var v=document.querySelector("video[data-hero-video]"),b=document.querySelector('
           '".hero-video-toggle");if(!v||!b)return;var m=function(q){return window.matchMedia(q).matches;},'
           'c=navigator.connection;if(!m("(min-width: ' + str(MIN_WIDTH_PX) + 'px)")||m("(prefers-reduced-motion: reduce)")'
           '||(c&&c.saveData))return;var s=v.querySelector("source[data-src]");s.src=s.getAttribute("data-src");'
           'v.muted=true;v.load();var set=function(p){b.classList.toggle("is-paused",p);b.setAttribute("aria-label",'
-          'p?b.getAttribute("data-play"):b.getAttribute("data-pause"));};b.hidden=false;var h=function(){b.hidden=true;};v.addEventListener("error",h,true);s.addEventListener("error",h);'
+          'p?b.getAttribute("data-play"):b.getAttribute("data-pause"));};b.hidden=false;var h=function(){b.hidden=true;};v.addEventListener("error",h,true);'
           'b.addEventListener("click",function(){if(v.paused){set(false);var r=v.play();if(r&&r.catch)r.catch('
           'function(){set(true);});}else{v.pause();set(true);}});var r=v.play();if(r&&r.catch)r.catch(function(){'
           'set(true);});var q=window.matchMedia("(prefers-reduced-motion: reduce)"),f=function(e){'
