@@ -1,0 +1,63 @@
+{
+ "pr": "build-failures-2026-12-picture-decline",
+ "sha256": [
+  "tests/test_picture_decline_build_without.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "\"build without\" is not a decline at all",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "r\"לא\\s+העל(?:יתי|ינו)\\s+(?:תמונ\\S*|דבר)|\" + _BUILD_WITHOUT + r\"(?:\\s+\" + _PICTURE_WORD + r\")?(?=\\s*(?:$|[.,!;:]))|\"",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_picture_decline_build_without.py"
+   ],
+   "expect_failed": [
+    "test_and_the_items_question",
+    "test_other_phrasings_of_build_without",
+    "test_table",
+    "test_the_production_reply_declines_the_subject_question"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "\"build without\" anywhere is a decline again (the first fix): a subject is dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "(?=\\s*(?:$|[.,!;:]))|\"",
+     "new": "|\""
+    }
+   ],
+   "targets": [
+    "tests/test_picture_decline_build_without.py"
+   ],
+   "expect_failed": [
+    "test_table",
+    "test_the_subject_is_recorded_whole"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "\"כן, תבנו בלי מפה\" is read as the picture subject",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "    if _WITHOUT_OTHER.search(text) and not _FILLER.sub('', _WITHOUT_OTHER.sub(' ', text)):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_decline_build_without.py"
+   ],
+   "expect_failed": [
+    "test_table"
+   ]
+  }
+ ]
+}

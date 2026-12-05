@@ -1,0 +1,1707 @@
+{
+  "pr": "build-failures-2026-12-review4",
+  "sha256": [
+    "tests/test_review4_handles.py"
+  ],
+  "controls": [
+    {
+      "id": "H6",
+      "what": "a bare sample matches a plain word on the page (S-3)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    if bare:\n        return bool(",
+          "new": "    if False:\n        return bool("
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_bare_sample_matches_as_at_text_or_a_profile_path_only",
+        "test_through_the_gate"
+      ]
+    },
+    {
+      "id": "H7",
+      "what": "a platform name or placeholder in brackets is a sample (S-3)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "            and inner.lower() not in _NOT_A_HANDLE:",
+          "new": "            :"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_platform_name_or_a_placeholder_is_no_sample",
+        "test_the_page_of_such_a_request_is_not_blocked"
+      ]
+    },
+    {
+      "id": "H8",
+      "what": "a bracket gives only its first handle (S-4)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    for m in _AT_IN_BRACKET.finditer(rest):",
+          "new": "    for m in list(_AT_IN_BRACKET.finditer(rest))[:1]:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_two_handles_are_two_samples"
+      ]
+    },
+    {
+      "id": "H9",
+      "what": "JSON-LD sameAs and url are not read (N-2)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    ld = _structured_urls(raw)",
+          "new": "    ld = ''"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_json_ld_same_as_and_url"
+      ]
+    },
+    {
+      "id": "H10",
+      "what": "an onclick target is not read (N-2)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "attr = r'(?:href|src|action|on\\w+|data-(?:href|url|link))'",
+          "new": "attr = r'(?:href|src|action|data-(?:href|url|link))'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_onclick_target"
+      ]
+    },
+    {
+      "id": "H15",
+      "what": "the gate does not show the recorded answers and removals (round 5 item 5)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "for sample, (kind, value, net) in handle_answers(customer_text).items()])",
+          "new": "for sample, (kind, value, net) in {}.items()])"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_answer_is_recorded_and_shown",
+        "test_the_gate_lines_in_english",
+        "test_the_recorded_answer_names_the_network_in_hebrew"
+      ]
+    },
+    {
+      "id": "H16",
+      "what": "a percent-encoded link target is not decoded (N-1)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "decode_entities(normalise_text(_html.unescape(links + ' ' + ld)))",
+          "new": "decode_entities(normalise_text(_html.unescape(links + ' ' + ld), unquote=False))"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_percent_encoded_at_sign_is_the_handle"
+      ]
+    },
+    {
+      "id": "H17",
+      "what": "src and action are not link targets (N-1)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?:href|src|action|on\\w+|",
+          "new": "(?:href|on\\w+|"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_every_form_of_the_sample_on_the_page_is_blocked",
+        "test_src_and_action_are_link_targets"
+      ]
+    },
+    {
+      "id": "H18",
+      "what": "only the first host of a network is a link to it (N-1: instagr.am)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    hosts = [h for h, n in _HOST_NETWORK.items() if n == network]",
+          "new": "    hosts = [_NETWORK_HOST.get(network, '')]"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_every_form_of_the_sample_on_the_page_is_blocked",
+        "test_every_host_of_a_network_counts"
+      ]
+    },
+    {
+      "id": "H19",
+      "what": "a bracket with two handles lists its slot twice (N-2)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    return list(dict.fromkeys(s for s, _, _ in pending_handle_samples(text)))",
+          "new": "    return [s for s, _, _ in pending_handle_samples(text)]"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_same_sample_written_twice_is_listed_once"
+      ]
+    },
+    {
+      "id": "H20",
+      "what": "every sample is open for an answer from the start: the record of gate 1 is ignored (round 6 B-1, B-2)",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "    opened: set[str] = set()\n",
+          "new": "    opened: set[str] = set(samples)\n"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_change_request_that_adds_a_sample_opens_a_new_record",
+        "test_a_gate_message_without_samples_opens_nothing",
+        "test_messages_before_the_gate_message_are_never_read_on_replay",
+        "test_no_gate_message_means_nothing_is_read",
+        "test_the_intake_answers_before_gate_1_are_not_handles"
+      ]
+    },
+    {
+      "id": "H21",
+      "what": "a gate-1 message opens every sample, not only the ones it showed (a change request adds a sample: new record)",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "            opened |= {str(x).lower() for x in (m.get('interpretation') or {}).get(GATE1_SAMPLES) or ()}",
+          "new": "            opened |= set(samples) if (m.get('interpretation') or {}).get(GATE1_SAMPLES) else set()"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_change_request_that_adds_a_sample_opens_a_new_record"
+      ]
+    },
+    {
+      "id": "H22",
+      "what": "the first explicit form wins instead of the latest (round 6 S-1)",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "                        given[key] = (value, net)",
+          "new": "                        given.setdefault(key, (value, net))"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_chat_message_after_gate_1_changes_nothing_and_an_explicit_form_sets_the_handle",
+        "test_a_correction_in_a_later_message_replaces_the_first",
+        "test_a_label_form_then_a_url_in_one_message_the_last_in_writing_order_wins",
+        "test_a_url_after_a_label_form_wins_and_inside_one_message_the_last_wins",
+        "test_the_last_explicit_form_is_the_handle"
+      ]
+    },
+    {
+      "id": "H23",
+      "what": "a bare @handle with no network label is read (round 6: only the explicit form)",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "            for net, _, value in read_explicit_handles(str(m.get('content') or '')):",
+          "new": "            for net, _, value in (read_explicit_handles(str(m.get('content') or '')) or [('instagram', h, '@' + h) for h in re.findall(r'@(\\w+)', str(m.get('content') or ''))]):"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_nothing_without_a_label_is_read",
+        "test_sentences_are_not_forms",
+        "test_the_gates_placeholder_is_not_a_handle"
+      ]
+    },
+    {
+      "id": "H24",
+      "what": "a network label with a handle is not read (the explicit form no longer confirms)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    m = _LABEL_FORM.match(seg)\n",
+          "new": "    m = None\n"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_cancel_of_another_network_leaves_the_handle",
+        "test_a_change_request_that_adds_a_sample_opens_a_new_record",
+        "test_a_chat_message_after_gate_1_changes_nothing_and_an_explicit_form_sets_the_handle",
+        "test_a_confirmed_handle_is_cancelled_and_the_page_shows_nothing",
+        "test_a_correction_in_a_later_message_replaces_the_first",
+        "test_a_handle_needs_a_letter_and_a_known_shape",
+        "test_a_label_form_then_a_url_in_one_message_the_last_in_writing_order_wins",
+        "test_a_label_form_with_a_vav_or_lamed",
+        "test_a_labelled_customer_message_is_never_read",
+        "test_a_sample_with_no_network_takes_any_network_label",
+        "test_a_url_after_a_label_form_wins_and_inside_one_message_the_last_wins",
+        "test_an_answer_changes_it_once_and_a_replay_never",
+        "test_an_approval_with_an_open_sample_stays_valid",
+        "test_collected_reads_the_answer_from_the_stored_messages",
+        "test_label_and_handle_or_a_profile_url_confirm_it_in_every_reader",
+        "test_labelled_answers_are_paired_by_network",
+        "test_messages_before_the_gate_message_are_never_read_on_replay",
+        "test_one_label_confirms_one_sample_and_the_other_stays_off",
+        "test_read_explicit_handles_unit",
+        "test_several_forms_on_one_line_are_each_a_form_and_one_bad_part_rejects_the_line",
+        "test_the_accepted_phrasings",
+        "test_the_added_sample_is_recorded_and_answerable",
+        "test_the_answer_is_recorded_and_shown",
+        "test_the_last_explicit_form_is_the_handle",
+        "test_the_recorded_answer_names_the_network_in_hebrew"
+      ]
+    },
+    {
+      "id": "H25",
+      "what": "the network is ignored: a facebook handle confirms an instagram sample",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "                    if key in samples and samples[key][1] in (None, net):      # a sample with no network takes any label",
+          "new": "                    if key in samples:      # a sample with no network takes any label"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_cancel_of_another_network_leaves_the_handle",
+        "test_a_change_request_that_adds_a_sample_opens_a_new_record",
+        "test_a_facebook_handle_does_not_confirm_an_instagram_only_sample",
+        "test_labelled_answers_are_paired_by_network",
+        "test_one_label_confirms_one_sample_and_the_other_stays_off"
+      ]
+    },
+    {
+      "id": "H26",
+      "what": "a non-answer touches the stored state (the fingerprint moves, the approval goes stale: round 6 B-3)",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "    if facts['handles'] == entries:\n        return False",
+          "new": "    if facts['handles'] == entries:\n        facts['n'] = len(messages or ())\n        _store_facts(brief, facts)\n        return True"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_change_request_that_adds_a_sample_opens_a_new_record",
+        "test_a_chat_message_after_gate_1_changes_nothing_and_an_explicit_form_sets_the_handle",
+        "test_a_gate_message_without_samples_opens_nothing",
+        "test_a_labelled_customer_message_is_never_read",
+        "test_a_non_answer_changes_nothing",
+        "test_a_replay_of_the_stored_messages_changes_nothing",
+        "test_an_answer_changes_it_once_and_a_replay_never",
+        "test_an_approval_with_an_open_sample_stays_valid",
+        "test_messages_before_the_gate_message_are_never_read_on_replay",
+        "test_no_gate_message_means_nothing_is_read",
+        "test_the_name_answer_is_not_the_handle_and_the_approval_is_not_stale"
+      ]
+    },
+    {
+      "id": "H27",
+      "what": "a word of later or never after a label is a handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "and h.lower() not in _NOT_YET:",
+          "new": "and True:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_word_of_later_is_not_a_handle",
+        "test_the_label_reader_is_the_one_of_the_answers"
+      ]
+    },
+    {
+      "id": "H28",
+      "what": "the page check no longer blocks an @handle text for an unconfirmed network (round 6 S-3)",
+      "mutations": [
+        {
+          "file": "omni_prod/skills_runtime.py",
+          "old": "        if unconfirmed:     # round 6 of #647 (S-3)",
+          "new": "        if False:     # round 6 of #647 (S-3)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_dotted_handle_after_an_english_word_or_a_number",
+        "test_a_handle_right_after_an_inline_element_is_caught",
+        "test_a_handle_with_no_network_is_never_the_customers_own",
+        "test_every_form_of_the_sample_on_the_page_is_blocked",
+        "test_inline_tags_and_comments_inside_a_handle",
+        "test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample",
+        "test_the_sample_and_any_other_handle_stay_blocked"
+      ]
+    },
+    {
+      "id": "H29",
+      "what": "the page check no longer blocks a link to an unconfirmed network",
+      "mutations": [
+        {
+          "file": "omni_prod/skills_runtime.py",
+          "old": "if page_links_network(text, n, allowed=[h for net, h in mine if net == n])]",
+          "new": "if False]"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_comma_ends_no_field",
+        "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
+        "test_a_handle_with_no_network_is_never_the_customers_own",
+        "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url",
+        "test_a_label_form_without_an_at_is_the_customers_own",
+        "test_a_network_word_between_the_phrase_and_the_handle",
+        "test_a_pasted_share_link_in_a_sentence_is_no_label",
+        "test_a_sentence_that_starts_with_the_network_word_is_no_label",
+        "test_a_url_with_a_query_that_ends_a_sentence_is_blocked",
+        "test_an_inspiration_is_not_the_customers_own",
+        "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link",
+        "test_every_form_of_the_sample_on_the_page_is_blocked",
+        "test_free_text_is_never_read_as_an_own_handle",
+        "test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample"
+      ]
+    },
+    {
+      "id": "H30",
+      "what": "the page text is not NFKC-normalised (a fullwidth @ passes)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    return unicodedata.normalize('NFKC', _ZERO_WIDTH.sub(",
+          "new": "    return unicodedata.normalize('NFC', _ZERO_WIDTH.sub("
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_page_reader_normalises"
+      ]
+    },
+    {
+      "id": "H31",
+      "what": "zero-width marks are not removed from the page text",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_ZERO_WIDTH.sub('', _unquote(text or '') if unquote else text or '')",
+          "new": "(_unquote(text or '') if unquote else text or '')"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_read_explicit_handles_unit",
+        "test_the_page_reader_normalises"
+      ]
+    },
+    {
+      "id": "H32",
+      "what": "gate 1 does not record the samples it showed (the stored message is the record)",
+      "mutations": [
+        {
+          "file": "omni_prod/conversation/supervisor.py",
+          "old": "        if samples:      # round 6 of #647",
+          "new": "        if False:      # round 6 of #647"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_chat_message_after_gate_1_changes_nothing_and_an_explicit_form_sets_the_handle",
+        "test_collected_reads_the_answer_from_the_stored_messages",
+        "test_the_added_sample_is_recorded_and_answerable",
+        "test_the_name_answer_is_not_the_handle_and_the_approval_is_not_stale"
+      ]
+    },
+    {
+      "id": "H33",
+      "what": "the live turn does not read the handles from the stored messages",
+      "mutations": [
+        {
+          "file": "omni_prod/conversation/supervisor.py",
+          "old": "            d.note_handle_answers(new_brief, self._messages(project_id))",
+          "new": "            pass"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_chat_message_after_gate_1_changes_nothing_and_an_explicit_form_sets_the_handle",
+        "test_collected_reads_the_answer_from_the_stored_messages",
+        "test_the_added_sample_is_recorded_and_answerable"
+      ]
+    },
+    {
+      "id": "H34",
+      "what": "the gate no longer says the sample will not be shown",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "+ ([t['handles' if len(handles) == 1 else 'handles_many'].format(slots=', '.join(handles), examples=examples)] if handles else [])",
+          "new": "+ ([] if handles else [])"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_confirmed_handle_is_cancelled_and_the_page_shows_nothing",
+        "test_a_facebook_handle_does_not_confirm_an_instagram_only_sample",
+        "test_a_form_answer_is_not_a_message",
+        "test_a_sample_with_no_network_is_asked_for_a_network_name",
+        "test_a_sentence_about_later_or_never_is_not_a_removal_or_a_handle",
+        "test_a_tiktok_sample_is_asked_with_the_tiktok_form",
+        "test_an_unconfirmed_sample_is_open_in_the_brief_the_gate_and_the_page",
+        "test_nothing_without_a_label_is_read",
+        "test_one_sample_is_singular",
+        "test_the_added_sample_is_recorded_and_answerable",
+        "test_the_gate_says_what_will_happen_in_both_languages",
+        "test_the_intake_answers_before_gate_1_are_not_handles",
+        "test_the_same_handle_in_the_request_outside_the_brackets_is_theirs",
+        "test_two_samples_are_plural_and_each_has_its_network"
+      ]
+    },
+    {
+      "id": "H35",
+      "what": "the approval check no longer reads the handles (an answer after approval keeps the old approval valid)",
+      "mutations": [
+        {
+          "file": "omni_prod/intake/approval_flow.py",
+          "old": "    if d.note_handle_answers(probe, messages):          # round 6 of #647: a handle set after approval is a new spec\n        return 'facts_not_collected'",
+          "new": "    if False:\n        return 'facts_not_collected'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_approval_with_an_open_sample_stays_valid"
+      ]
+    },
+    {
+      "id": "H36",
+      "what": "round 7 B-1: the customer's own handles of the request are not allowed on the page",
+      "mutations": [
+        {
+          "file": "omni_prod/skills_runtime.py",
+          "old": "+ [h for _, h in mine]\n",
+          "new": "+ []\n"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
+        "test_a_label_form_with_a_vav_or_lamed",
+        "test_a_label_form_without_an_at_is_the_customers_own",
+        "test_the_customers_own_handle_of_another_network_may_be_shown_and_linked"
+      ]
+    },
+    {
+      "id": "H37",
+      "what": "round 7 B-1: an own profile link of an unconfirmed network is a blocked link",
+      "mutations": [
+        {
+          "file": "omni_prod/skills_runtime.py",
+          "old": "if page_links_network(text, n, allowed=[h for net, h in mine if net == n])]",
+          "new": "if page_links_network(text, n)]"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_explicit_own_label_unlocks_the_link_of_its_network",
+        "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link",
+        "test_the_customers_own_handle_after_a_network_word_is_still_own"
+      ]
+    },
+    {
+      "id": "H38",
+      "what": "round 7 SF-1: the gate always shows the instagram form",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    nets = list(dict.fromkeys(net for _, _, net in pending_handle_samples(customer_text)))",
+          "new": "    nets = ['instagram']"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_sample_with_no_network_is_asked_for_a_network_name",
+        "test_a_tiktok_sample_is_asked_with_the_tiktok_form",
+        "test_two_samples_are_plural_and_each_has_its_network"
+      ]
+    },
+    {
+      "id": "H39",
+      "what": "round 7 SF-1: the gate says singular for several samples",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "'handles' if len(handles) == 1 else 'handles_many'",
+          "new": "'handles'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_two_samples_are_plural_and_each_has_its_network"
+      ]
+    },
+    {
+      "id": "H40",
+      "what": "round 7 SF-1: the recorded answer names the network in English in the Hebrew gate",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "network=names.get(net, net or '-')",
+          "new": "network=net or '-'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_answer_is_recorded_and_shown",
+        "test_the_recorded_answer_names_the_network_in_hebrew"
+      ]
+    },
+    {
+      "id": "H41",
+      "what": "round 7 SF-1: a sample with no network takes no label",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "samples[key][1] in (None, net)",
+          "new": "samples[key][1] == net"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_sample_with_no_network_takes_any_network_label"
+      ]
+    },
+    {
+      "id": "H42",
+      "what": "round 7 SF-2: a sample a later message adds is not a sample of the record",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "    base = '\\n'.join([brief.prompt or ''] + later)",
+          "new": "    base = brief.prompt or ''"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_added_sample_is_recorded_and_answerable"
+      ]
+    },
+    {
+      "id": "H43",
+      "what": "round 7 SF-2: the brief does not store the sample lines of later messages (the gate never sees them)",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "facts['samples'] += [x for x in sample_lines(text or '') if",
+          "new": "facts['samples'] += [x for x in [] if"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_added_sample_is_recorded_and_answerable"
+      ]
+    },
+    {
+      "id": "H44",
+      "what": "round 7 SF-2: customer_text (the gate) leaves out the stored sample lines",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "[brief.prompt or ''] + list(f.get('samples') or ()) + list(f.get('spans') or ())",
+          "new": "[brief.prompt or ''] + list(f.get('spans') or ())"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_added_sample_is_recorded_and_answerable"
+      ]
+    },
+    {
+      "id": "H45",
+      "what": "round 7 SF-3: a handle may hold any word character (Hebrew too)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_HANDLE_CHARS = r'[A-Za-z0-9._]{1,30}'",
+          "new": "_HANDLE_CHARS = r'[\\w.]{1,30}'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_gates_placeholder_is_not_a_handle"
+      ]
+    },
+    {
+      "id": "H46",
+      "what": "round 7 SF-3 (M13): a handle needs no letter",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "if net and re.search(r'[A-Za-z]', h) and h.lower()",
+          "new": "if net and h.lower()"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_handle_needs_a_letter_and_a_known_shape"
+      ]
+    },
+    {
+      "id": "H47",
+      "what": "round 7 SF-4: a line is read when ANY part of it is a form",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "if forms and all(forms):\n            out.extend(forms)",
+          "new": "if forms and any(forms):\n            out.extend(f for f in forms if f)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_sentences_are_not_forms",
+        "test_several_forms_on_one_line_are_each_a_form_and_one_bad_part_rejects_the_line"
+      ]
+    },
+    {
+      "id": "H48",
+      "what": "round 7 SF-4 (M12): a form is searched inside a sentence and the label is not a whole word",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    m = _LABEL_FORM.match(seg)\n    if m:\n        net, h",
+          "new": "    m = re.search(r'(?:ה|ב)?(?P<l1>' + _LABEL_ALT + r')(?:\\s+(?:שלנו|שלי))?' + _SEP + r'(?P<h>' + _HANDLE_CHARS + r')', seg, re.I)\n    if m:\n        net, h"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_handle_needs_a_letter_and_a_known_shape",
+        "test_read_explicit_handles_unit",
+        "test_sentences_are_not_forms",
+        "test_the_gates_placeholder_is_not_a_handle",
+        "test_the_label_is_a_whole_word",
+        "test_the_label_is_still_a_whole_word"
+      ]
+    },
+    {
+      "id": "H49",
+      "what": "round 7 nit: a cancel form does not take the handle back",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "given.pop(key, None)",
+          "new": "pass"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_confirmed_handle_is_cancelled_and_the_page_shows_nothing"
+      ]
+    },
+    {
+      "id": "H50",
+      "what": "round 7 nit: the cancel form is not read",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    m = _CANCEL_FORM.match(seg)\n",
+          "new": "    m = None\n"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_cancel_with_no_handle_set_changes_nothing",
+        "test_a_confirmed_handle_is_cancelled_and_the_page_shows_nothing",
+        "test_the_cancel_form_is_read"
+      ]
+    },
+    {
+      "id": "H51",
+      "what": "round 7 SF-5: the flat reading puts a space for an inline tag (a handle split by an inline tag passes)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "flat = marked.replace(_MARK_CLOSE, '').replace(_MARK_OPEN, '')",
+          "new": "flat = marked.replace(_MARK_CLOSE, ' ').replace(_MARK_OPEN, ' ')"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_is_a_break_inside_a_handle",
+        "test_a_comment_inside_a_handle_with_a_sample_of_no_network",
+        "test_an_email_whose_local_part_ends_in_a_closing_tag_is_still_no_handle",
+        "test_an_email_with_a_tag_inside_is_no_handle",
+        "test_an_email_with_a_tag_inside_is_still_no_handle",
+        "test_an_empty_icon_element_before_the_at_hides_no_handle",
+        "test_any_tag_that_is_not_a_block_tag_is_inline",
+        "test_inline_tags_and_comments_inside_a_handle"
+      ]
+    },
+    {
+      "id": "H52",
+      "what": "round 7 M3: a customer message with a form label is read as a message",
+      "mutations": [
+        {
+          "file": "omni_prod/discovery.py",
+          "old": "elif m.get('role') == 'customer' and opened and not (m.get('interpretation') or {}).get('label'):",
+          "new": "elif m.get('role') == 'customer' and opened:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_labelled_customer_message_is_never_read"
+      ]
+    },
+    {
+      "id": "H53",
+      "what": "round 7 M5: _collected does not read the handles of the stored messages",
+      "mutations": [
+        {
+          "file": "omni_prod/conversation/supervisor.py",
+          "old": "        if d.note_handle_answers(brief, self._messages(project_id)):      # round 6 of #647: the handles of the stored messages",
+          "new": "        if False:      # round 6 of #647: the handles of the stored messages"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_collected_reads_the_answer_from_the_stored_messages"
+      ]
+    },
+    {
+      "id": "H54",
+      "what": "round 7 M11: the lines of a message are read in reverse order (the first form wins)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    for line in re.split(r'[\\r\\n]+', text):\n        if not line.strip():",
+          "new": "    for line in reversed(re.split(r'[\\r\\n]+', text)):\n        if not line.strip():"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_form_then_a_url_in_one_message_the_last_in_writing_order_wins",
+        "test_a_url_after_a_label_form_wins_and_inside_one_message_the_last_wins"
+      ]
+    },
+    {
+      "id": "H55",
+      "what": "round 7 M12: the label before a URL is cut from it",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?<![:：\\-–—])\\s+(?=https?://",
+          "new": "\\s+(?=https?://"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_is_not_a_url_form_and_a_url_alone_on_a_line_is"
+      ]
+    },
+    {
+      "id": "H56",
+      "what": "round 7 B-1: first-wins again and no network in the slot line (the build request loses the network of a sample added by a change request)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "elif out[i][2] is None and network:",
+          "new": "elif False:"
+        },
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "out.append(f\"{net or 'social'} {slot}\")",
+          "new": "out.append(slot)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_network_from_a_later_occurrence_wins_over_none",
+        "test_a_sample_with_no_network_is_written_as_social_when_bare",
+        "test_the_line_carries_the_network_of_each_sample",
+        "test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample"
+      ]
+    },
+    {
+      "id": "H57",
+      "what": "round 7 B-1: one handle in two places keeps only the first occurrence network",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "elif out[i][2] is None and network:",
+          "new": "elif False:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_network_from_a_later_occurrence_wins_over_none"
+      ]
+    },
+    {
+      "id": "H58",
+      "what": "round 7 B-1: the brief line writes the slot with no network word",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "out.append(f\"{net or 'social'} {slot}\")",
+          "new": "out.append(slot)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_sample_with_no_network_is_written_as_social_when_bare",
+        "test_the_line_carries_the_network_of_each_sample"
+      ]
+    },
+    {
+      "id": "H59",
+      "what": "round 7 SF-A X1: an own handle unlocks a link to any network",
+      "mutations": [
+        {
+          "file": "omni_prod/skills_runtime.py",
+          "old": "allowed=[h for net, h in mine if net == n]",
+          "new": "allowed=[h for net, h in mine]"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
+        "test_a_label_form_without_an_at_is_the_customers_own"
+      ]
+    },
+    {
+      "id": "H60",
+      "what": "round 10: free text is read as an own label (the field label has no start-of-line or sentence boundary)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "r'|(?:^|(?<=[.!?;])\\s+|(?<=\\n)[ \\t]*)(?:ו)?",
+          "new": "r'|(?:^|\\s+)(?:ו)?"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_inside_a_longer_word_is_no_label",
+        "test_a_network_word_between_the_phrase_and_the_handle",
+        "test_free_text_is_never_read_as_an_own_handle"
+      ]
+    },
+    {
+      "id": "H61",
+      "what": "round 10: a profile URL needs no label to be the own handle (the label is skipped); the mutant keeps the groups p1, p2, f1 (empty) so it fails on the outcome, not on an IndexError",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_OWN_LABEL_URL = re.compile(_OWN_LEAD + r'(?:\\s*[:：\\-–—]\\s*|\\s+)' + _HOST_PREFIX",
+          "new": "_OWN_LABEL_URL = re.compile(r'(?<![\\w.@/-])(?P<p1>)(?P<p2>)(?P<f1>)' + _HOST_PREFIX"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_field_label_with_a_separator_or_at_the_end_is_own",
+        "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url",
+        "test_a_network_word_between_the_phrase_and_the_handle",
+        "test_an_inspiration_is_not_the_customers_own",
+        "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link",
+        "test_free_text_is_never_read_as_an_own_handle"
+      ]
+    },
+    {
+      "id": "H62",
+      "what": "round 7 SF-B: the label form without an @ in the request is not read",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "for m in _OWN_LABEL.finditer(head):",
+          "new": "for m in []:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_field_label_with_a_separator_or_at_the_end_is_own",
+        "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
+        "test_a_handle_that_ends_the_sentence_or_line_is_own",
+        "test_a_label_form_with_a_vav_or_lamed",
+        "test_a_label_form_without_an_at_is_the_customers_own",
+        "test_an_english_possessive_with_a_bare_space_is_own",
+        "test_an_explicit_own_label_unlocks_the_link_of_its_network",
+        "test_an_inspiration_clause_ends_at_its_punctuation",
+        "test_the_customers_own_handle_after_a_network_word_is_still_own",
+        "test_the_customers_own_handle_of_another_network_may_be_shown_and_linked"
+      ]
+    },
+    {
+      "id": "H63",
+      "what": "round 7 SF-B: the label reader takes a not-yet word or a placeholder as a handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "not {h.lower()} & (_NOT_A_HANDLE | _ANSWER_STOPWORDS | _NOT_YET):",
+          "new": "True:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_label_reader_is_the_one_of_the_answers"
+      ]
+    },
+    {
+      "id": "H64",
+      "what": "round 7 nit: nope, idk and the like are not a handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "'nope', 'na', 'nil', 'null', 'idk', 'dont_have',\n            'your_handle', 'yourname'}",
+          "new": "}"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_label_reader_is_the_one_of_the_answers"
+      ]
+    },
+    {
+      "id": "H65",
+      "what": "round 7 SF-C (mutation Me): an HTML comment splits a handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "'<!--.*?-->|<(/?)(?!(?:'",
+          "new": "'<(/?)(?!(?:'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_comment_inside_a_handle_with_a_sample_of_no_network"
+      ]
+    },
+    {
+      "id": "H66",
+      "what": "round 7 nit: only a short list of tags is inline",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "[A-Za-z][\\w:-]*\\b[^>]*>', re.S | re.I)",
+          "new": "(?:b|i|u|span|em|strong)\\b[^>]*>', re.S | re.I)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_email_with_a_tag_inside_is_no_handle",
+        "test_any_tag_that_is_not_a_block_tag_is_inline"
+      ]
+    },
+    {
+      "id": "H67",
+      "what": "round 7 nit: a closing inline tag is a space of the flat reading (an e-mail with a tag inside is a handle)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "flat = marked.replace(_MARK_CLOSE, '').replace(_MARK_OPEN, '')",
+          "new": "flat = marked.replace(_MARK_CLOSE, ' ').replace(_MARK_OPEN, '')"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_is_a_break_inside_a_handle",
+        "test_a_comment_inside_a_handle_with_a_sample_of_no_network",
+        "test_an_email_whose_local_part_ends_in_a_closing_tag_is_still_no_handle",
+        "test_an_email_with_a_tag_inside_is_no_handle",
+        "test_an_email_with_a_tag_inside_is_still_no_handle",
+        "test_an_empty_icon_element_before_the_at_hides_no_handle",
+        "test_any_tag_that_is_not_a_block_tag_is_inline",
+        "test_inline_tags_and_comments_inside_a_handle"
+      ]
+    },
+    {
+      "id": "H68",
+      "what": "round 8 SF-1: the spaced reading (every tag is a space) is gone",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    seen = flat + '\\n \\n' + spaced\n",
+          "new": "    seen = flat\n"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_bare_sample_right_after_an_inline_element_is_caught",
+        "test_a_dotted_handle_after_an_english_word_or_a_number",
+        "test_a_handle_right_after_an_inline_element_is_caught",
+        "test_a_network_word_before_the_at_is_a_label_not_an_email_local_part",
+        "test_an_empty_icon_element_before_the_at_hides_no_handle"
+      ]
+    },
+    {
+      "id": "H69",
+      "what": "round 8 SF-1: an e-mail of the flat reading is no longer erased from the spaced one",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_FLAT_EMAIL.finditer(''.join(compact_chars))",
+          "new": "_FLAT_EMAIL.finditer('')"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_email_whose_local_part_ends_in_a_closing_tag_is_still_no_handle",
+        "test_an_email_with_a_tag_inside_is_no_handle",
+        "test_an_email_with_a_tag_inside_is_still_no_handle",
+        "test_an_empty_icon_element_before_the_at_hides_no_handle"
+      ]
+    },
+    {
+      "id": "H70",
+      "what": "round 8 SF-1: a network word before the @ is no e-mail local part",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_SOCIAL_WORD.fullmatch(local) or _MARK_OPEN",
+          "new": "False or _MARK_OPEN"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_network_word_before_the_at_is_a_label_not_an_email_local_part"
+      ]
+    },
+    {
+      "id": "H78",
+      "what": "round 8 SF-3: the label takes no ו or ל prefix",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_LABEL = r'(?:(?:ו)?(?:ה|ב|ל)?(?P<l1>'",
+          "new": "_LABEL = r'(?:(?:ה|ב)?(?P<l1>'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_form_with_a_vav_or_lamed"
+      ]
+    },
+    {
+      "id": "H79",
+      "what": "round 8 SF-3: the network word keeps its ו and ל prefix",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "re.sub(r'^(?:ו)?(?:ה|ב|ל)?', '', word.strip())",
+          "new": "re.sub(r'^(?:ה|ב)', '', word.strip())"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_network_word_of_a_prefixed_label"
+      ]
+    },
+    {
+      "id": "H80",
+      "what": "round 8 N-2: <li> is no block tag",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "input|li|main",
+          "new": "input|main"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_is_a_break_inside_a_handle"
+      ]
+    },
+    {
+      "id": "H81",
+      "what": "round 8 N-2: <br> is no block tag",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "body|br|caption",
+          "new": "body|caption"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_is_a_break_inside_a_handle"
+      ]
+    },
+    {
+      "id": "H82",
+      "what": "round 8 N-2: <div> is no block tag",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "dialog|div|dl",
+          "new": "dialog|dl"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_is_a_break_inside_a_handle"
+      ]
+    },
+    {
+      "id": "H83",
+      "what": "round 8 N-2: <td> is no block tag",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "table|tbody|td|textarea",
+          "new": "table|tbody|textarea"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_is_a_break_inside_a_handle"
+      ]
+    },
+    {
+      "id": "H84",
+      "what": "round 8 N-2: <tr> is no block tag",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "thead|title|tr|ul",
+          "new": "thead|title|ul"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_block_tag_is_a_break_inside_a_handle"
+      ]
+    },
+    {
+      "id": "H85",
+      "what": "round 8 N-2: the e-mail / foreign host lookbehind of _handle_is_given is gone",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?:(?<![\\w.@/])[@＠]|(?<![\\w.@/-])' + _HOST_PREFIX + _SOCIAL_HOST",
+          "new": "(?:[@＠]|' + _HOST_PREFIX + _SOCIAL_HOST"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_email_or_a_foreign_host_is_not_the_given_handle"
+      ]
+    },
+    {
+      "id": "H86",
+      "what": "round 8 N-2: a bare sample of no network is written without its word",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "if slot in open_ and (net or bare):",
+          "new": "if slot in open_ and net:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_sample_with_no_network_is_written_as_social_when_bare"
+      ]
+    },
+    {
+      "id": "H87",
+      "what": "round 8 N-2: a label handle needs no letter",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "and re.search(r'[A-Za-z]', h) and not {h.lower()}",
+          "new": "and not {h.lower()}"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_handle_needs_a_letter"
+      ]
+    },
+    {
+      "id": "H88",
+      "what": "round 8 N-2: the our/my label of the own reader has no left boundary",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "r'|(?<![\\w.])(?:our|my)\\s+(?P<p2>'",
+          "new": "r'|(?:our|my)\\s+(?P<p2>'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_inside_a_longer_word_is_no_label"
+      ]
+    },
+    {
+      "id": "H90",
+      "what": "round 8 N-2: a reserved path is a handle of the own reader",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "if handle and net and not in_slot(ranges, *m.span()) and handle.lower() not in _RESERVED_PATH:",
+          "new": "if handle and net and not in_slot(ranges, *m.span()):"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_reserved_path_is_no_handle"
+      ]
+    },
+    {
+      "id": "H91",
+      "what": "round 10: a possessive label no longer unlocks (own label forms are not read)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "r'|(?<![\\w.])(?:our|my)\\s+(?P<p2>'",
+          "new": "r'|(?<![\\w.])(?:our|my)ZZ\\s+(?P<p2>'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_english_possessive_with_a_bare_space_is_own",
+        "test_an_explicit_own_label_unlocks_the_link_of_its_network",
+        "test_the_customers_own_handle_after_a_network_word_is_still_own"
+      ]
+    },
+    {
+      "id": "H92",
+      "what": "round 9 SF-1: an e-mail reads through an opening tag before its @ (Follow@kala.jaffa)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "or _MARK_OPEN in marked[run:at]:",
+          "new": "or False:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_dotted_handle_after_an_english_word_or_a_number",
+        "test_an_empty_icon_element_before_the_at_hides_no_handle"
+      ]
+    },
+    {
+      "id": "H93",
+      "what": "round 9 SF-2: the e-mail local part is unanchored and unbounded (quadratic)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "r'(?<![A-Za-z0-9._%+\\-])[A-Za-z0-9._%+\\-]{1,64}@",
+          "new": "r'[A-Za-z0-9._%+\\-]+@"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_long_pages_finish_fast"
+      ]
+    },
+    {
+      "id": "H94",
+      "what": "round 10: a label followed by a URL reads \"https\" as the handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?![\\w\\-@]|\\.\\w|://)', re.I | re.M)",
+          "new": "(?![\\w\\-@]|\\.\\w)', re.I | re.M)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_field_label_with_a_separator_or_at_the_end_is_own",
+        "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url",
+        "test_a_reserved_path_is_no_handle",
+        "test_an_explicit_own_label_unlocks_the_link_of_its_network"
+      ]
+    },
+    {
+      "id": "H95",
+      "what": "round 8 N-2: the Hebrew possessive label of the own reader has no left boundary",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "r'(?:(?<![\\w.])(?:ו)?(?:ה|ב)?(?P<p1>",
+          "new": "r'(?:(?:ו)?(?:ה|ב)?(?P<p1>"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_inside_a_longer_word_is_no_label"
+      ]
+    },
+    {
+      "id": "H96",
+      "what": "round 11 SF-A: a field label need not end the field (the end-of-field requirement is dropped)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "return bool(_FIELD_END.match(head, m.end()))",
+          "new": "return True"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_comma_ends_no_field",
+        "test_a_pasted_share_link_in_a_sentence_is_no_label",
+        "test_a_sentence_that_starts_with_the_network_word_is_no_label",
+        "test_a_url_with_a_query_that_ends_a_sentence_is_blocked"
+      ]
+    },
+    {
+      "id": "H97",
+      "what": "round 11 SF-B: only the last marker before the @ is looked at (an empty icon element hides the handle)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_MARK_OPEN in marked[run:at]",
+          "new": "_MARK_OPEN in marked[at - 1:at]"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_empty_icon_element_before_the_at_hides_no_handle"
+      ]
+    },
+    {
+      "id": "H98",
+      "what": "round 11 N-2: <wbr> leaves a marker",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "    html_ = re.sub(r'<wbr\\b[^<>]*>', '', html_, flags=re.I)",
+          "new": "    html_ = html_"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_word_break_opportunity_is_no_marker"
+      ]
+    },
+    {
+      "id": "H99",
+      "what": "round 11 N-3: a scheme-less URL after a label also yields its host as a handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "not re.fullmatch(_HOST_PREFIX + _SOCIAL_HOST, h, re.I) and ",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_scheme_less_url_gives_no_host_handle"
+      ]
+    },
+    {
+      "id": "H100",
+      "what": "round 12 SF-1: a comma counts as the end of a field again",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?:$|\\n|[.!?;](?=\\s|$))",
+          "new": "(?:$|\\n|[.!?;,](?=\\s|$)|,)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_comma_ends_no_field"
+      ]
+    },
+    {
+      "id": "H101",
+      "what": "round 12 SF-2: the URL query string is not skipped before the field-end check",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?:/?\\?\\S*+|/)?[ \\t\\r]*",
+          "new": "[ \\t\\r]*"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_handle_that_ends_the_sentence_or_line_is_own",
+        "test_a_trailing_slash_or_slash_query_leaves_the_handle_own"
+      ]
+    },
+    {
+      "id": "H102",
+      "what": "round 12 N-1: the possessive early return is off",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "if m.group('p1') or m.group('p2'):\n            return True",
+          "new": "if False:\n            return True"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_english_possessive_with_a_bare_space_is_own"
+      ]
+    },
+    {
+      "id": "H103",
+      "what": "round 12 N-3: \\r is not a line end",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "[ \\t\\r]*(?:$|\\n|",
+          "new": "[ \\t]*(?:$|\\n|"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_handle_that_ends_the_sentence_or_line_is_own"
+      ]
+    },
+    {
+      "id": "H104",
+      "what": "round 13 S-1: the sentence-end punctuation no longer needs whitespace or the end after it (a share link's ? ends the field again)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "[.!?;](?=\\s|$))",
+          "new": "[.!?;])"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_pasted_share_link_in_a_sentence_is_no_label",
+        "test_a_url_with_a_query_that_ends_a_sentence_is_blocked"
+      ]
+    },
+    {
+      "id": "H105",
+      "what": "round 13 N-1: the query string is skipped without the possessive (a query that ends a sentence is the URL's sentence end)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?:/?\\?\\S*+|/)?[ \\t\\r]*",
+          "new": "(?:/?\\?\\S*|/)?[ \\t\\r]*"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_url_with_a_query_that_ends_a_sentence_is_blocked"
+      ]
+    },
+    {
+      "id": "H106",
+      "what": "round 13 N-1: a trailing slash alone is no longer skipped before the field-end check",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?:/?\\?\\S*+|/)?[ \\t\\r]*",
+          "new": "(?:/?\\?\\S*+)?[ \\t\\r]*"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_trailing_slash_or_slash_query_leaves_the_handle_own"
+      ]
+    },
+    {
+      "id": "H107",
+      "what": "round 13 N-1: the slash before a query string is no longer skipped (/?hl=en)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?:/?\\?\\S*+|/)?[ \\t\\r]*",
+          "new": "(?:\\?\\S*+|/)?[ \\t\\r]*"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_trailing_slash_or_slash_query_leaves_the_handle_own"
+      ]
+    }
+  ]
+}

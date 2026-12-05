@@ -119,7 +119,10 @@ def parse_phone(raw: str, cc: str = 'IL') -> PhoneResult:
         return PhoneResult(False, reason='AMBIGUOUS')
     if s.startswith('0'):
         s = s[1:]
-    if re.fullmatch(r'0+', s) or re.fullmatch(r'(\d)\1+', s) or s in ('12345678', '123456789'):
+    if re.fullmatch(r'0+', s) or re.fullmatch(r'(\d)\1+', s) or s in ('12345678', '123456789') or s.endswith('0' * 7):
+        # "050-0000000": a prefix and seven zeros is a template's sample number, never a subscriber (production
+        # 2026-12-01/02, bld_314cc774, bld_d3f15032, bld_898aa3a7: it was recorded as the customer's phone, the approved
+        # brief ordered "a tel: link to +972500000000", and G10 then blocked the page for the placeholder it was told to show)
         return PhoneResult(False, reason='DUMMY')
     if len(s) == 9 and re.match(r'5\d', s):
         kind = 'mobile'
@@ -264,16 +267,516 @@ class Canon:
         return c
 
 
+# ---- an unfilled template slot is not a fact (production 2026-12-01/02) ------------------------------------------------
+# Three customers pasted a prompt template and left its slots as written: "טלפון: [050-0000000]", "כתובת: [רחוב יפת 20,
+# יפו]", "אינסטגרם [@kala.jaffa]" (bld_314cc774, bld_d3f15032, bld_898aa3a7). The slot was recorded as the customer's
+# phone and address, the approved brief ordered a tel: link to it, and G10 failed the page it had ordered. A value in
+# square brackets is the template's sample, not the customer's: it is never a fact, and the fact it stands for is NEEDED
+# (missing_needed): the customer is asked for the real value, and only a recorded waiver builds without it (OMIT).
+_SLOT = re.compile(r'\[([^\[\]\n]{1,80})\]')
+
+
+def slot_ranges(text: str) -> list[tuple[int, int]]:
+    """(start, end) of every square-bracketed span of a text."""
+    return [m.span() for m in _SLOT.finditer(text or '')]
+
+
+def in_slot(ranges, start: int, end: int) -> bool:
+    return any(a <= start and end <= b for a, b in ranges)
+
+
+def _outside_slots(text: str, rx) -> list:
+    ranges = slot_ranges(text)
+    return [m for m in rx.finditer(text) if not in_slot(ranges, *m.span())]
+
+
+def _span_in_slot(text: str, span: str) -> bool:
+    """True when every place the span is written is inside a template slot (one place outside it is the customer's)."""
+    ranges = slot_ranges(text)
+    found = [m.start() for m in re.finditer(re.escape(span), text)] if span else []
+    return bool(found) and all(in_slot(ranges, at, at + len(span)) for at in found)
+
+
+def sample_phone_shape(raw: str) -> bool:
+    """True for a template's sample NUMBER: a local Israeli number (0 + 8 or 9 digits) or a +972 / 972 form whose
+    subscriber part is seven zeros ("050-0000000", "03-0000000", "tel:+972500000000"). Review 3 of #647: zeros that are
+    not phone-shaped (0.00, "0 0 0 0", "00 00 00 00", "00.00 - 00.00", ח.פ. 000000000, 0.0.0.0) and real repeated-digit
+    numbers (055-5555555) are not samples; main lets them through on a page."""
+    s = unicodedata.normalize('NFC', raw or '')
+    s = fold_digits(_DASHES.sub('-', _INVISIBLE.sub(' ', s)))
+    s = _SPLIT_SECOND.split(_EXT_MARK.split(s)[0])[0]
+    if _SERVICE.match(s.strip()):
+        return False
+    first = re.match(r'[\s(]*\+?(\d+)', s)
+    if first and first.group(1) == '0' and re.search(r'\d', s[first.end():]):
+        return False                    # a lone 0 split from the rest ("0 50000000", a table cell, "0 - 20000000") is no trunk prefix
+    s = re.sub(r'[^\d+]', '', s)
+    if s.count('+') > 1:
+        return False
+    s = re.sub(r'^00', '+', s)
+    if s.startswith('+'):
+        s = re.sub(r'^\+9720', '+972', s)
+        if not s.startswith('+972'):
+            return False
+        local = s[4:]
+    elif s.startswith('972') and len(s) >= 11:
+        local = s[3:]
+    elif s.startswith('0'):
+        local = s[1:]
+    else:
+        return False
+    return len(local) in (8, 9) and local[0] != '0' and local.endswith('0' * 7)
+
+
+def sample_phone_in(span: str) -> str | None:
+    """The sample number written in a phone-like span, or None. The text after each gap inside the span is tried too, as
+    page_phones does since #335: "13:00 054-0000000" is one span to _PHONE, and the time must not hide the number."""
+    for cand in [span] + [span[g.end():] for g in re.finditer(r'\s+', span)]:
+        if sample_phone_shape(cand):
+            return cand.strip(' \t\r\n-')
+    return None
+
+
+def slot_needs(text: str) -> dict[str, str]:
+    """{fact: the slot as written} for every fact the customer left as a template slot: a phone (a phone-like value in
+    brackets, or a sample number such as 050-0000000 anywhere), opening hours (hours in brackets) and an address (a
+    street address in brackets)."""
+    from .opening_hours import spans as hour_spans
+    clean = decode_entities(text or '')
+    out: dict[str, str] = {}
+    for m in _SLOT.finditer(clean):
+        inner = m.group(1)
+        if 'phone' not in out and any(parse_phone(c.group(0)).ok or sample_phone_in(c.group(0))
+                                      for c in _PHONE.finditer(inner)):
+            out['phone'] = m.group(0)
+        if 'address' not in out and _STREET.search(inner):
+            out['address'] = m.group(0)
+        if 'hours' not in out and (hour_spans(inner) or _HOURS.search(inner)):
+            out['hours'] = m.group(0)
+    if 'phone' not in out:
+        dummy = next((hit for hit in (sample_phone_in(m.group(0)) for m in _PHONE.finditer(clean)) if hit), None)
+        if dummy:
+            out['phone'] = dummy
+    return {k: out[k] for k in ('phone', 'hours', 'address') if k in out}
+
+
+_SOCIAL_HOST = r'(?:instagram\.com|instagr\.am|facebook\.com|fb\.com|tiktok\.com|twitter\.com|x\.com)'
+_HOST_PREFIX = r'(?:https?://)?(?:(?:www|m|mobile|web)\.)?'
+# the first path segment of these is not a profile (round 4 of #647): a post, a reel, a share, a hashtag ...
+_RESERVED_PATH = {'p', 'reel', 'reels', 'stories', 'explore', 'profile.php', 'home', 'share', 'watch', 'groups', 'events',
+                  'hashtag', 'i', 'intent'}
+_URL_HANDLE = re.compile(_HOST_PREFIX + r'(' + _SOCIAL_HOST + r')/@?([\w.]+?)/?(?:\?[^\s\]]*)?(?![\w.])', re.I)
+_OWN_URL_HANDLE = re.compile(r'(?<![\w.@/-])' + _HOST_PREFIX + r'(' + _SOCIAL_HOST + r')/@?([\w.]*\w)', re.I)
+_AT_HANDLE = re.compile(r'(?<![\w.@/])[@＠]([\w.\-]*\w)')
+_AT_IN_BRACKET = re.compile(r'(?<![\w.@/])[@＠]\s*([\w.\-]*\w)')
+_SOCIAL_WORDS = {
+    'instagram': r'אינסטגרם|אינסטה|instagram|insta\b|\big\b',
+    'facebook': r'פייסבוק|פייס\b|facebook|\bfb\b',
+    'tiktok': r'טיקטוק|tiktok',
+    'twitter': r'טוויטר|twitter',
+}
+_SOCIAL_WORD = re.compile('|'.join(_SOCIAL_WORDS.values()) + r'|סושיאל|social', re.I)
+_HOST_NETWORK = {'instagram.com': 'instagram', 'instagr.am': 'instagram', 'facebook.com': 'facebook', 'fb.com': 'facebook',
+                 'tiktok.com': 'tiktok', 'twitter.com': 'twitter', 'x.com': 'twitter'}
+_NETWORK_HOST = {'instagram': 'instagram.com', 'facebook': 'facebook.com', 'tiktok': 'tiktok.com', 'twitter': 'twitter.com'}
+# words that are never a handle: the platforms and a template's placeholder words (S-3, round 4)
+_NOT_A_HANDLE = {'instagram', 'insta', 'ig', 'facebook', 'fb', 'tiktok', 'twitter', 'x', 'social', 'here', 'link', 'url',
+                 'profile', 'username', 'user', 'handle', 'page', 'account', 'name', 'yours', 'your', 'ours', 'tbd', 'todo',
+                 'אינסטגרם', 'פייסבוק', 'טיקטוק', 'כאן', 'קישור', 'פרופיל', 'שם', 'משתמש', 'דף', 'חשבון'}
+_ANSWER_STOPWORDS = _NOT_A_HANDLE | {
+    'yes', 'no', 'ok', 'okay', 'thanks', 'thank', 'you', 'please', 'sure', 'the', 'and', 'our', 'is', 'it', 'of', 'my', 'we',
+    'to', 'at', 'on', 'in', 'a', 'an', 'for', 'its', 'are', 'was', 'be', 'or', 'with', 'this', 'that', 'by', 'me', 'us',
+    'im', 'i', 'am', 'hi', 'hello', 'bye', 'now', 'just', 'also', 'as', 'so', 'if', 'do', 'not', 'have', 'has', 'id'}
+_HANDLE_BRACKET = re.compile(r'\[([^\[\]\n]{1,160})\]')
+_BARE_HANDLE = re.compile(r'[A-Za-z][\w.]{1,29}')
+_ANSWER_LINE = re.compile(r'^Social handle answer: (\S+) => (given)(?: (\S+))?(?: \((\w+)\))?', re.M)
+HANDLE_ANSWER_PREFIX = 'Social handle answer: '
+
+
+def _network_of(context: str, url_host: str | None = None) -> str | None:
+    """The social network a slot belongs to: the host of its URL, else the social word just before it."""
+    if url_host:
+        return _HOST_NETWORK.get(url_host.lower())
+    near = context[-30:].rsplit(']', 1)[-1]          # the word just before THIS slot, not one before the previous slot
+    best, at = None, -1
+    for network, rx in _SOCIAL_WORDS.items():
+        for m in re.finditer(rx, near, re.I):
+            if m.start() > at:
+                best, at = network, m.start()
+    return best
+
+
+def _slot_handles(inner: str, before: str) -> list[tuple[str, str | None, bool]]:
+    """[(handle, network, written bare)] a bracketed value holds, in any of its forms: "@x" (also after a label, or with a
+    space after the @), an instagram.com/x URL (trailing slash, ?igsh= and all), each one of them when there are several, or
+    a bare "x" after a social word ("אינסטגרם [kala.jaffa]"). A platform name or a placeholder word is never a handle."""
+    out: list[tuple[str, str | None, bool]] = []
+    inner = inner.strip()
+    for m in _URL_HANDLE.finditer(inner):
+        if m.group(2).lower() not in _RESERVED_PATH and m.group(2).lower() not in _NOT_A_HANDLE:
+            out.append((m.group(2).rstrip('.'), _HOST_NETWORK.get(m.group(1).lower()), False))
+    rest = _URL_HANDLE.sub(' ', inner)
+    for m in _AT_IN_BRACKET.finditer(rest):
+        if m.group(1).lower() not in _NOT_A_HANDLE:
+            out.append((m.group(1).rstrip('.'), _network_of(before), False))
+    if not out and _BARE_HANDLE.fullmatch(inner) and _SOCIAL_WORD.search(before[-30:]) \
+            and inner.lower() not in _NOT_A_HANDLE:
+        out.append((inner.rstrip('.'), _network_of(before), True))
+    return out
+
+
+def _handle_slot_list(text: str) -> list[tuple[str, str, str | None, bool]]:
+    """[(slot as written, handle, network, bare)] of every bracketed handle, in order, each handle once (any letter case). A
+    handle written in several places is one entry that keeps the first slot and the first network any occurrence names (B-1 of
+    round 7 review: the line the brief writes for a sample added by a change request must not lose the network of the request)."""
+    clean = decode_entities(text or '')
+    out: list[tuple[str, str, str | None, bool]] = []
+    at: dict[str, int] = {}
+    for m in _HANDLE_BRACKET.finditer(clean):
+        for name, network, bare in _slot_handles(m.group(1), clean[:m.start()]):
+            if not name:
+                continue
+            i = at.get(name.lower())
+            if i is None:
+                at[name.lower()] = len(out)
+                out.append((' '.join(m.group(0).split()), name, network, bare))
+            elif out[i][2] is None and network:
+                out[i] = (out[i][0], out[i][1], network, out[i][3])
+    return out
+
+
+def handle_slot_phrases(text: str) -> list[str]:
+    """The open template samples as the brief's line writes them: each slot after its own network word ("instagram [@kala.jaffa]",
+    "social [kala.jaffa]" for a bare sample of no network), so the page check reads the same network from the build request."""
+    open_ = {s for s in handle_slots(text)}
+    out = []
+    for slot, _, net, bare in _handle_slot_list(decode_entities(text or '')):
+        if slot in open_ and (net or bare):
+            out.append(f"{net or 'social'} {slot}")
+        elif slot in open_:
+            out.append(slot)
+    return list(dict.fromkeys(out))
+
+
+def handle_answers(text: str) -> dict[str, tuple[str, str | None, str | None]]:
+    """{sample handle (lower case): (given | removed, the customer's value, network)} from the "Social handle answer:" lines
+    the brief writes for the customer's reply to the handle question (the one place a handle of theirs is recorded)."""
+    return {m.group(1).lower(): (m.group(2), m.group(3), m.group(4)) for m in _ANSWER_LINE.finditer(text or '')}
+
+
+def _request_head(text: str) -> str:
+    """The customer's own request: what comes before the approved brief block, where the brief writes its own lines (a form
+    answer, the questions it asked). One reader: the brief and the page check read the customer's words only."""
+    return re.split(r'\n?(?:--- Approved project brief|' + re.escape(HANDLE_ANSWER_PREFIX) + r')', text or '', maxsplit=1)[0]
+
+
+def _handle_is_given(clean: str, name: str) -> bool:
+    """The customer wrote the handle outside every bracket of their own request (@x or a profile URL), any
+    letter case, or answered the handle question with exactly it. Only "@x" or a profile URL counts, not the same word."""
+    answered = handle_answers(clean).get(name.lower())
+    if answered and answered[0] == 'given' and (answered[1] or '').lstrip('@').lower() == name.lower():
+        return True
+    head = _request_head(clean)
+    ranges = [m.span() for m in _HANDLE_BRACKET.finditer(head)] + slot_ranges(head)
+    # as "@x" or as the path of a profile URL: the same word in a sentence ("kala.jaffa" as the business name) is not a handle
+    own = re.compile(r'(?:(?<![\w.@/])[@＠]|(?<![\w.@/-])' + _HOST_PREFIX + _SOCIAL_HOST + r'/@?)' + re.escape(name) + r'(?![\w\-@]|\.\w)', re.I)
+    return any(not in_slot(ranges, *m.span()) for m in own.finditer(head))
+
+
+def pending_handle_samples(text: str) -> list[tuple[str, str, str | None]]:
+    """[(slot, handle, network)] the handle question is still open for: a bracketed sample the customer neither wrote outside
+    the brackets of their request nor answered (a given handle, or a removal)."""
+    clean = decode_entities(text or '')
+    answers = handle_answers(clean)
+    return [(s, n, net) for s, n, net, _ in _handle_slot_list(clean)
+            if n.lower() not in answers and not _handle_is_given(clean, n)]
+
+
+def handle_slots(text: str) -> list[str]:
+    """The template-sample handles still open, as written ("[@kala.jaffa]"): the ONE rule of the approved brief's "remaining
+    samples" line, of the gate's question and (with sample_handles) of the page check."""
+    return list(dict.fromkeys(s for s, _, _ in pending_handle_samples(text)))
+
+
+def sample_handles(text: str) -> list[str]:
+    """The sample handles the page must not show, as bare handles: every bracketed sample that is not the customer's own
+    (still open, answered with another handle, or removed). A sample written as the customer's answer is theirs."""
+    clean = decode_entities(text or '')
+    return [n for _, n, _, _ in _handle_slot_list(clean) if not _handle_is_given(clean, n)]
+
+
+def bare_sample_handles(text: str) -> list[str]:
+    """The samples that were written without an @ or a URL ("אינסטגרם [kala.jaffa]"): on a page they count only as "@x" or as
+    the path of a profile URL, never as a plain word."""
+    clean = decode_entities(text or '')
+    return [n for _, n, _, bare in _handle_slot_list(clean) if bare and not _handle_is_given(clean, n)]
+
+
+def unconfirmed_networks(text: str) -> list[str]:
+    """The networks with a template sample the customer did not confirm: the build shows no handle and no link for them."""
+    return sorted({net for _, _, net in pending_handle_samples(text) if net})
+
+
+def handle_answer_line(entry: dict) -> str:
+    """The line the approved brief carries for the handle the customer confirmed (facts.handles entry)."""
+    return (f"{HANDLE_ANSWER_PREFIX}{entry['sample']} => given {entry['value']}"
+            + (f" ({entry['network']})" if entry.get('network') else '')
+            + ". This is the customer's own handle, set with an explicit form after the approval screen showed the sample.")
+
+
+# Round 6 of #647 (lead decision, 2026-12-04): free text is never interpreted. A sample handle the customer did not confirm
+# is NEVER shipped (the build removes the handle and the link of its network); one explicit form confirms it. The form is a
+# network label followed by a handle ("instagram: @x", "אינסטגרם: @x", "tiktok @x") or a profile URL on a known host. A bare
+# token, a bare @x with no network, or a token in a sentence is never read, and nothing in the request text is read.
+_ZERO_WIDTH = re.compile('[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad]')
+_HANDLE_CHARS = r'[A-Za-z0-9._]{1,30}'              # what an instagram, tiktok, facebook or x handle may hold (never Hebrew)
+_LABEL_ALT = '|'.join(_SOCIAL_WORDS.values())
+_LABEL = r'(?:(?:ו)?(?:ה|ב|ל)?(?P<l1>' + _LABEL_ALT + r')(?:\s+(?:שלנו|שלי))?|(?:our|my)\s+(?P<l2>' + _LABEL_ALT + r'))'
+_SEP = r'(?:\s*[:：]\s*[@＠]?|\s*[-–—]\s*[@＠]?|\s+[@＠])'
+_LABEL_FORM = re.compile(r'^' + _LABEL + _SEP + r'(?P<h>' + _HANDLE_CHARS + r')[.!]?$', re.I)
+_CANCEL_FORM = re.compile(r'^' + _LABEL + r'(?:\s*[:：]\s*|\s*[-–—]\s*)(?:none|no|nothing|אין|בלי|ללא)[.!]?$', re.I)
+_URL_PROFILE = re.compile(_HOST_PREFIX + r'(' + _SOCIAL_HOST + r')/(@?[A-Za-z0-9._]+)/?(\?[^\s]*)?', re.I)
+_URL_FORM = re.compile(r'^(?:' + _LABEL + r'\s*[:：\-–—]\s*)?' + _HOST_PREFIX + r'(?P<host>' + _SOCIAL_HOST
+                       + r')/(?P<seg>@?[A-Za-z0-9._]+)/?(?P<q>\?[^\s]*)?[.!]?$', re.I)
+_NOT_YET = {'later', 'soon', 'yet', 'tbd', 'unknown', 'not', 'sure', 'maybe', 'nope', 'na', 'nil', 'null', 'idk', 'dont_have',
+            'your_handle', 'yourname'}
+# Round 10 of #647 (lead decision, 2026-12-05): free text is never interpreted, in the request either. For a network that holds a
+# sample, a handle or a profile URL in the request is the customer's own ONLY after an explicit own label: a possessive ("האינסטגרם
+# שלנו: @x", "our instagram @x", "my tiktok: x") anywhere, or the network word as a field label at the start of a line or of a
+# sentence ("instagram: @x", "אינסטגרם - x"). "האינסטגרם @starbucks", "כמו instagram.com/starbucks", "בדומה לטיקטוק: x" are no label:
+# an inspiration is no longer told from an own handle by its words, so none of those words are read (the safe direction: a handle
+# written in a sentence stays blocked until the customer writes it as a label).
+_OWN_LEAD = (r'(?:(?<![\w.])(?:ו)?(?:ה|ב)?(?P<p1>' + _LABEL_ALT + r')\s+(?:שלנו|שלי)'
+             r'|(?<![\w.])(?:our|my)\s+(?P<p2>' + _LABEL_ALT + r')'
+             r'|(?:^|(?<=[.!?;])\s+|(?<=\n)[ \t]*)(?:ו)?(?:ה|ב|ל)?(?P<f1>' + _LABEL_ALT + r')(?:\s+(?:שלנו|שלי))?)')
+_OWN_LABEL = re.compile(_OWN_LEAD + _SEP + r'(?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w|://)', re.I | re.M)
+_OWN_LABEL_URL = re.compile(_OWN_LEAD + r'(?:\s*[:：\-–—]\s*|\s+)' + _HOST_PREFIX + r'(?P<host>' + _SOCIAL_HOST + r')/@?(?P<h>'
+                            + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)', re.I | re.M)
+
+
+# Round 12: the handle or URL ends its line or sentence. A URL query string (?igsh=...) and a trailing slash belong to the URL; a
+# comma ends neither a line nor a sentence ("Instagram @a, Facebook @b" stays blocked, the safe direction); \r is a line end like \n.
+_FIELD_END = re.compile(r'(?:/?\?\S*+|/)?[ \t\r]*(?:$|\n|[.!?;](?=\s|$))')
+
+
+def own_request_handles(text: str) -> list[tuple[str | None, str]]:
+    """[(network, handle)] the customer wrote in their own request outside every bracket, after an explicit own label (see above):
+    a possessive or a field label, then a handle or a profile URL of that network's host. Nothing else in the request text is
+    read. What the page may show or link for a network that also holds a template sample."""
+    head = decode_entities(_request_head(text or ''))
+    ranges = [m.span() for m in _HANDLE_BRACKET.finditer(head)] + slot_ranges(head)
+    found: list[tuple[str | None, str]] = []
+
+    def add(m, net, handle):
+        handle = handle.rstrip('.')
+        if handle and net and not in_slot(ranges, *m.span()) and handle.lower() not in _RESERVED_PATH:
+            found.append((net, handle))
+    def ends_the_field(m, upto):
+        """Round 11: a possessive is explicit by itself; a plain field label (the network word at a field start) counts only when
+        its separator is a colon or a dash, or when the handle ends its line or sentence, like the answers reader (_LABEL_FORM)."""
+        if m.group('p1') or m.group('p2'):
+            return True
+        lead = re.sub(r'https?://', '', head[m.start():upto])
+        if re.search(r'שלנו|שלי|[:：\-–—]', lead):
+            return True
+        return bool(_FIELD_END.match(head, m.end()))
+    for m in _OWN_LABEL_URL.finditer(head):
+        if ends_the_field(m, m.start('host')):
+            add(m, _HOST_NETWORK.get(m.group('host').lower()), m.group('h'))
+    for m in _OWN_LABEL.finditer(head):
+        net, h = _network_word(m.group('p1') or m.group('p2') or m.group('f1')), m.group('h').rstrip('.')
+        if net and not re.fullmatch(_HOST_PREFIX + _SOCIAL_HOST, h, re.I) and ends_the_field(m, m.start('h')) and re.search(r'[A-Za-z]', h) and not {h.lower()} & (_NOT_A_HANDLE | _ANSWER_STOPWORDS | _NOT_YET):
+            add(m, net, h)
+    return list(dict.fromkeys(found))
+
+
+def normalise_text(text: str, unquote: bool = True) -> str:
+    """NFKC, no zero-width or bidi marks, no percent-encoding (an @ written %40 is an @): what every reader of a handle sees."""
+    from urllib.parse import unquote as _unquote
+    return unicodedata.normalize('NFKC', _ZERO_WIDTH.sub('', _unquote(text or '') if unquote else text or ''))
+
+
+def _network_word(word: str) -> str | None:
+    word = re.sub(r'^(?:ו)?(?:ה|ב|ל)?', '', word.strip()) if not re.fullmatch('|'.join(_SOCIAL_WORDS.values()), word.strip(), re.I) else word.strip()
+    for net, rx in _SOCIAL_WORDS.items():
+        if re.fullmatch(rx, word, re.I):
+            return net
+    return None
+
+
+def _form_of(segment: str):
+    """(network, handle, value) when the segment is, as a whole, one explicit form: "instagram: @x", "אינסטגרם: @x", "tiktok @x",
+    "האינסטגרם שלנו: @x", "באינסטגרם: @x", "אינסטגרם - @x", a profile URL (alone, or after its label), or a cancel
+    ("instagram: none", "אינסטגרם: אין" -> handle ''). A sentence that holds a form is not one (SF-4)."""
+    seg = segment.strip()
+    m = _CANCEL_FORM.match(seg)
+    if m:
+        net = _network_word(m.group('l1') or m.group('l2'))
+        return (net, '', '') if net else None
+    m = _URL_FORM.match(seg)
+    if m:
+        net, h = _HOST_NETWORK.get(m.group('host').lower()), m.group('seg').lstrip('@')
+        if not net or h.lower() in _RESERVED_PATH or h.lower() in _NOT_A_HANDLE:
+            return None
+        if h.lower() == 'profile.php':
+            return None
+        return (net, h.rstrip('.'), '@' + h.rstrip('.'))
+    m = _LABEL_FORM.match(seg)
+    if m:
+        net, h = _network_word(m.group('l1') or m.group('l2')), m.group('h').rstrip('.')
+        if net and re.search(r'[A-Za-z]', h) and h.lower() not in _NOT_A_HANDLE and h.lower() not in _ANSWER_STOPWORDS \
+                and h.lower() not in _NOT_YET:
+            return (net, h, '@' + h)
+    return None
+
+
+def read_explicit_handles(message: str) -> list[tuple[str, str, str]]:
+    """[(network, handle, value as the fact)] the message sets, in the order written; the last one for a network wins; a handle
+    of '' cancels the network. A form counts only when it stands as its own answer: the whole message, or a whole line of it
+    (comma-separated forms on one line are each a form), is just the form. A sentence that holds one, a bare token and a bare
+    @x are never read (SF-4); a handle holds only [A-Za-z0-9._] (SF-3, so the gate's own placeholder is never one)."""
+    text = normalise_text(message)
+    out: list[tuple[str, str, str]] = []
+    for line in re.split(r'[\r\n]+', text):
+        if not line.strip():
+            continue
+        forms = [_form_of(seg) for seg in re.split(r'\s*[,;،|]\s*|(?<![:：\-–—])\s+(?=https?://|(?:www\.)?' + _SOCIAL_HOST + '/)', line.strip())]
+        if forms and all(forms):
+            out.extend(forms)
+    fb = re.fullmatch(r'\s*(?:(?:' + _LABEL + r')\s*[:：\-–—]\s*)?' + _HOST_PREFIX + r'facebook\.com/profile\.php\?id=(?P<fid>\d+)[.!]?\s*', text, re.I)
+    if fb:
+        out.append(('facebook', f'profile.php?id={fb.group("fid")}', f'https://www.facebook.com/profile.php?id={fb.group("fid")}'))
+    return out
+
+
+def _structured_urls(html_: str) -> str:
+    """The profile URLs a page names outside its visible text: JSON-LD sameAs / url values."""
+    import json as _json
+    urls: list[str] = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k in ('sameAs', 'url'):
+                    urls.extend(x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str))
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    for m in re.finditer(r'<script\b[^>]*type\s*=\s*["\']?application/ld\+json["\']?[^>]*>(.*?)</script>', html_, re.S | re.I):
+        try:
+            walk(_json.loads(m.group(1)))
+        except ValueError:
+            urls.extend(re.findall(r'"(?:sameAs|url)"\s*:\s*"([^"]+)"', m.group(1)))
+    return ' '.join(urls)
+
+
+_BLOCK_TAGS = ('address|article|aside|blockquote|body|br|caption|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|'
+               'h[1-6]|head|header|hgroup|hr|html|iframe|img|input|li|main|menu|nav|ol|optgroup|option|p|pre|section|select|summary|'
+               'table|tbody|td|textarea|tfoot|th|thead|title|tr|ul|video|audio|canvas|svg|picture|source|track|embed|object|meta|link|noscript')
+
+
+# SF-2 (round 10): the local part is anchored and bounded, so a long run of word characters is scanned once, not once per position
+_FLAT_EMAIL = re.compile(r'(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}')
+_INLINE_TAG = re.compile(r'<!--.*?-->|<(/?)(?!(?:' + _BLOCK_TAGS + r')\b)[A-Za-z][\w:-]*\b[^>]*>', re.S | re.I)
+_MARK_CLOSE, _MARK_OPEN = '\x00', '\x01'
+
+
+def _page_readings(html_: str) -> tuple[str, str]:
+    """(flat, spaced) readings of the visible text. FLAT: only a block tag separates words, so "@<b>kala</b>.jaffa" and
+    "<b>info</b>@cafe.co.il" read whole, as a visitor sees them. SPACED: every tag is a space, so "<a>Follow</a><a>@x</a>" are two
+    words. A flat e-mail is dropped from the spaced reading (SF-1 of round 8), but only when no OPENING inline tag sits right
+    before its @ (SF-1 of round 9: "<span>Follow</span><span>@kala.jaffa</span>" is a handle after a word, not the e-mail
+    Follow@kala.jaffa). One pass over the text (SF-2 of round 9): the inline tags leave a marker, the e-mails are found once
+    and blanked in one rebuild, however many there are."""
+    import html as _html
+    html_ = re.sub(r'<wbr\b[^<>]*>', '', html_, flags=re.I)             # N-2 of round 10: invisible, no word break, no marker
+    marked = _INLINE_TAG.sub(lambda m: _MARK_CLOSE if (m.group(0).startswith('<!--') or m.group(1)) else _MARK_OPEN,
+                             html_.replace(_MARK_CLOSE, '').replace(_MARK_OPEN, ''))
+    marked = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', marked)), unquote=False))
+    flat = marked.replace(_MARK_CLOSE, '').replace(_MARK_OPEN, '')
+    spaced = marked.replace(_MARK_CLOSE, ' ').replace(_MARK_OPEN, ' ')
+    compact_chars: list[str] = []
+    where: list[int] = []
+    for i, c in enumerate(marked):
+        if c != _MARK_CLOSE and c != _MARK_OPEN:
+            compact_chars.append(c)
+            where.append(i)
+    pieces: list[str] = []
+    last = 0
+    for m in _FLAT_EMAIL.finditer(''.join(compact_chars)):
+        local, _, _d = m.group(0).partition('@')
+        at = where[m.start() + len(local)]
+        run = at
+        while run > 0 and marked[run - 1] in (_MARK_OPEN, _MARK_CLOSE):      # SF-B: an empty icon element is a run of markers
+            run -= 1
+        if _SOCIAL_WORD.fullmatch(local) or _MARK_OPEN in marked[run:at]:
+            continue
+        pieces.append(spaced[last:where[m.start()]])
+        pieces.append(' ')
+        last = where[m.end() - 1] + 1
+    pieces.append(spaced[last:])
+    return flat, ''.join(pieces)
+
+
+def _page_text_and_links(page_html: str) -> tuple[str, str]:
+    """(visible text, link targets): href, an on* handler, data-href/url/link, JSON-LD sameAs and url. class=, alt= and
+    other attributes are not read."""
+    raw = page_html or ''
+    ld = _structured_urls(raw)
+    html_ = re.sub(r'<(script|style)\b.*?</\1>', ' ', raw, flags=re.S | re.I)
+    attr = r'(?:href|src|action|on\w+|data-(?:href|url|link))'
+    links = ' '.join(a or b or c for a, b, c in re.findall(attr + r'\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))', html_, re.I))
+    # "https://instagram.com/%40realcafe" is the handle @realcafe (N-1); NFKC and no zero-width or bidi marks (S-3, round 6)
+    import html as _html
+    flat, spaced = _page_readings(html_)
+    seen = flat + '\n \n' + spaced
+    return seen, decode_entities(normalise_text(_html.unescape(links + ' ' + ld)))
+
+
+def page_shows_handle(page_html: str, name: str, bare: bool = False) -> bool:
+    """True when the page shows or links the handle: its visible text ("@name", or a bare name) or a link target (a profile
+    URL in a href, an on* handler or JSON-LD sameAs / url). class=, alt=, data- attributes and an e-mail's local part are
+    not the handle. bare=True (a sample written without an @): only "@name" text or the path of a social URL counts, never
+    a plain word."""
+    seen, links = _page_text_and_links(page_html)
+    n = re.escape(name)
+    if bare:
+        return bool(re.search(r'(?<![\w.@])[@＠]' + n + r'(?![\w\-@]|\.\w)', seen, re.I)
+                    or re.search(_HOST_PREFIX + _SOCIAL_HOST + r'/@?' + n + r'(?![\w\-@]|\.\w)', links + ' ' + seen, re.I))
+    return bool(re.search(r'(?<![\w.\-])' + n + r'(?![\w\-@]|\.\w)', seen + ' ' + links, re.I))
+
+
+def page_shows_any_handle(page_html: str, allowed=()) -> list[str]:
+    """The "@handle" texts a page shows (visible text, NFKC, no zero-width marks; an e-mail's @ is no handle) other than the
+    allowed ones: what a page must not show for a network the customer did not confirm."""
+    seen, _ = _page_text_and_links(page_html)
+    ok = {a.lstrip('@').lower() for a in allowed}
+    return [h for h in dict.fromkeys(m.group(1) for m in _AT_HANDLE.finditer(seen)) if h.lower() not in ok]
+
+
+def page_links_network(page_html: str, network: str, allowed=()) -> bool:
+    """True when the page links to the network (its host in a link target): what a removed handle must not leave behind. A link
+    to a handle in `allowed` (the customer's own, B-1 of round 7) is not one."""
+    hosts = [h for h, n in _HOST_NETWORK.items() if n == network]          # every host of the network (instagr.am too)
+    _, links = _page_text_and_links(page_html)
+    for a in allowed:
+        links = re.sub(_HOST_PREFIX + _SOCIAL_HOST + r'/@?' + re.escape(a.lstrip('@')) + r'(?![\w\-@]|\.\w)/?', ' ', links, flags=re.I)
+    return bool(hosts) and any(re.search(r'(?<![\w-])(?:[\w-]+\.)*' + re.escape(h) + r'(?:[/?#"\' ]|$)', links, re.I)
+                               for h in hosts)
+
+
 def fact_spans(text: str) -> list[str]:
     """#335 (Michael 2026-11-13): the customer's own spans for facts a page may show -- phone, e-mail, address,
     opening hours (a closed day included) -- verbatim, in order, without duplicates. Read from EVERY customer
-    message, so a fact the brief's fields lose in the conversation still reaches the approved request and the canon."""
+    message, so a fact the brief's fields lose in the conversation still reaches the approved request and the canon.
+    A value inside a template slot ("[050-0000000]") is not the customer's and is not a span (slot_needs)."""
     from .opening_hours import spans as hour_spans
     clean = decode_entities(text or '')
-    found = [m.group(0) for m in _PHONE.finditer(clean) if parse_phone(m.group(0)).ok]
-    found += [m.group(0) for m in _EMAIL.finditer(clean)]
-    found += [m.group(0) for m in _STREET.finditer(clean)]
-    found += hour_spans(clean)
+    found = [m.group(0) for m in _outside_slots(clean, _PHONE) if parse_phone(m.group(0)).ok]
+    found += [m.group(0) for m in _outside_slots(clean, _EMAIL)]
+    found += [m.group(0) for m in _outside_slots(clean, _STREET)]
+    found += [s for s in hour_spans(clean) if not _span_in_slot(clean, s)]
     out = []
     for span in (' '.join(f.split()).strip() for f in found):
         if span and span not in out:
@@ -302,22 +805,24 @@ def build_canon(request_text: str, *, source: str = 'brief') -> Canon:
             seen.add((key, value))
             canon.facts.append(Fact(key, value, source, ref.strip()))
 
-    for m in _PHONE.finditer(text):
+    for m in _outside_slots(text, _PHONE):           # a template slot is not a fact (slot_needs)
         parsed = parse_phone(m.group(0))
         if parsed.ok:
             add('phone', parsed.e164, m.group(0))
-    for m in _EMAIL.finditer(text):
+    for m in _outside_slots(text, _EMAIL):
         add('email', m.group(0).lower(), m.group(0))
-    for m in _STREET.finditer(text):
+    for m in _outside_slots(text, _STREET):
         if any(f.key == 'address' and same_place(f.source_ref, m.group(0)) for f in canon.facts):
             continue                     # the same place spelled again (see same_place): the first spelling stands
         add('address', norm_address(m.group(0)), m.group(0))
-    for m in _HOURS.finditer(text):
+    for m in _outside_slots(text, _HOURS):           # hours in square brackets are the template's sample (slot_needs)
         add('hours', re.sub(r'\s+', ' ', m.group(0)).strip(), m.group(0))
     # #335 (Michael 2026-11-13): hours per DAY, including a day the customer said is closed ("שבת סגור"), so the
     # truth gate can compare a page's hours with the customer's -- the raw 'hours' spans above never could.
     from .opening_hours import encode, parse, spans
     for span in spans(text):
+        if _span_in_slot(text, span):
+            continue
         for value in sorted(encode(parse(span))):
             add('hours_day', value, span)
     for m in _NAME.finditer(text):
@@ -409,6 +914,15 @@ def page_phones(page_text: str) -> tuple[set[str], list[str]]:
     return ok, odd
 
 
+def page_dummy_phones(page_text: str) -> list[str]:
+    """Spans of the page that are a template's sample number ("054-0000000", "tel:+972500000000"): parse_phone calls
+    them DUMMY, so page_phones skips them, and a page that shows one must still be blocked as an invented contact (the
+    customer's canon never holds a DUMMY number: build_canon records only parsed ones, and slot_needs asks for the real
+    value)."""
+    return list(dict.fromkeys(hit for hit in (sample_phone_in(m.group(0)) for m in _PHONE.finditer(page_text or ''))
+                              if hit))
+
+
 def validate_canon(canon: Canon, request_text: str) -> list[dict]:
     """Michael's validator, first version: every brief fact must still be in the request; phones must parse."""
     issues = []
@@ -486,36 +1000,66 @@ _NEEDS = {
                         r'click[- ]to[- ]call', re.I),
     'hours': re.compile(r'שעות\s+(?:ה)?(?:פתיחה|פעילות)|opening\s+hours|business\s+hours', re.I),
 }
-_PROVIDES = {'phone': ('phone',), 'hours': ('hours', 'hours_day')}
+NEED_KEYS = ('phone', 'hours', 'address')            # the order needs are asked and listed in
+_PROVIDES = {'phone': ('phone',), 'hours': ('hours', 'hours_day'), 'address': ('address',)}
 OMIT = {'phone': 'phone -- show no call or WhatsApp button and no phone number anywhere',
-        'hours': 'opening hours -- leave out the opening-hours section and any day or time'}
+        'hours': 'opening hours -- leave out the opening-hours section and any day or time',
+        'address': 'address -- show no street address and no map or navigation link to one'}
+_NETWORK_NAMES = {'he': {'instagram': 'אינסטגרם', 'facebook': 'פייסבוק', 'tiktok': 'טיקטוק', 'twitter': 'טוויטר'},
+                  'en': {'instagram': 'instagram', 'facebook': 'facebook', 'tiktok': 'tiktok', 'twitter': 'twitter'}}
 _NEEDED_TEXT = {
     'he': {'needed': 'ביקשתם {what}, אבל לא כתבתם {fact}. מה {fact}? אפשר לכתוב בהודעה, או לאשר בנייה בלעדיו — '
                      'ואז {omit} (לא נמציא).',
+           'slot': 'במקום {fact} כתבתם {slot}, וזו דוגמה מתבנית ולא הערך שלכם. מה {fact}? אפשר לכתוב בהודעה, או לאשר '
+                   'בנייה בלעדיו — ואז {omit} (לא נמציא).',
+           'slot_real': 'את {fact} כתבתם בסוגריים מרובעים: {slot}. ערך בסוגריים לא נרשם אצלנו כעובדה. אם זה {fact} שלכם, '
+                        'כתבו אותו שוב בלי סוגריים; אפשר גם לאשר בנייה בלעדיו — ואז {omit} (לא נמציא).',
+           'handles': 'לא נציג באתר את הדוגמה {slots} (היא מתבנית, לא שלכם). כדי להציג את הפרופיל שלכם כתבו: '
+                      '{examples} (או הדביקו את הקישור לפרופיל).',
+           'handles_many': 'לא נציג באתר את הדוגמאות {slots} (הן מתבנית, לא שלכם). כדי להציג את הפרופילים שלכם כתבו, '
+                           'בשורה לכל רשת: {examples} (או הדביקו את הקישור לפרופיל).',
+           'handle_given': 'רשמנו את התשובה שלכם: {handle} ({network}) במקום הדוגמה {sample}.',
            'waived': 'אישרתם לבנות בלי {fact}: {omit}.',
-           'what': {'phone': 'כפתור חיוג או וואטסאפ', 'hours': 'אזור שעות פתיחה'},
-           'fact': {'phone': 'מספר הטלפון', 'hours': 'שעות הפתיחה'},
-           'omit': {'phone': 'הכפתור והמספר לא יופיעו', 'hours': 'אזור השעות יושמט'}},
+           'what': {'phone': 'כפתור חיוג או וואטסאפ', 'hours': 'אזור שעות פתיחה', 'address': 'כתובת באתר'},
+           'fact': {'phone': 'מספר הטלפון', 'hours': 'שעות הפתיחה', 'address': 'הכתובת'},
+           'omit': {'phone': 'הכפתור והמספר לא יופיעו', 'hours': 'אזור השעות יושמט', 'address': 'הכתובת לא תופיע'}},
     'en': {'needed': 'You asked for {what}, but did not give {fact}. What is it? Send it in a message, or approve '
                      'building without it -- then {omit} (we never invent it).',
+           'slot': 'For {fact} you wrote {slot}, a template\'s sample and not your own value. What is it? Send it in a '
+                   'message, or approve building without it -- then {omit} (we never invent it).',
+           'slot_real': 'You wrote {fact} in square brackets: {slot}. A value in brackets is not recorded as a fact. If it is '
+                        'yours, send it again without the brackets; or approve building without it -- then {omit} (we '
+                        'never invent it).',
+           'handles': "We won't show the sample {slots} (it is a template's, not yours). To show your handle, write: "
+                      "{examples} (or paste the profile link).",
+           'handles_many': "We won't show the samples {slots} (they are a template's, not yours). To show your handles, write "
+                           "one line per network: {examples} (or paste the profile link).",
+           'handle_given': 'We recorded your answer: {handle} ({network}) in place of the sample {sample}.',
            'waived': 'You approved building without {fact}: {omit}.',
-           'what': {'phone': 'a call or WhatsApp button', 'hours': 'an opening-hours section'},
-           'fact': {'phone': 'the phone number', 'hours': 'the opening hours'},
-           'omit': {'phone': 'the button and the number are left out', 'hours': 'the hours section is left out'}},
+           'what': {'phone': 'a call or WhatsApp button', 'hours': 'an opening-hours section', 'address': 'an address'},
+           'fact': {'phone': 'the phone number', 'hours': 'the opening hours', 'address': 'the address'},
+           'omit': {'phone': 'the button and the number are left out', 'hours': 'the hours section is left out',
+                    'address': 'the address is left out'}},
 }
+# The approved brief's line for template handles (handle_slots): the generator never shows a template's sample as a link.
+HANDLE_SLOTS_LINE = ('Template samples the customer left unfilled (not their values; show no link or handle for them, '
+                     'never these as written): ')
 
 
 def needs_in(text: str) -> list[str]:
-    """Which facts a customer text makes the page need (a call button -> phone, an hours section -> hours)."""
-    return [k for k, rx in _NEEDS.items() if rx.search(text or '')]
+    """Which facts a customer text makes the page need (a call button -> phone, an hours section -> hours, a template
+    slot left for a phone or an address -> that fact)."""
+    slots = slot_needs(text)
+    return [k for k in NEED_KEYS if (k in _NEEDS and _NEEDS[k].search(text or '')) or k in slots]
 
 
 def missing_needed(customer_text: str, canon: 'Canon', needs=()) -> list[str]:
-    """The facts the customer's own words need on the page but never gave (order: phone, hours). `needs`: needs
+    """The facts the customer's own words need on the page but never gave (order: NEED_KEYS). `needs`: needs
     read from EVERY customer message (brief.assets.facts.needs) -- production 2026-11-13, the cafe: the request said
     'כפתור הזמנת שולחן' and only a later message said it dials a number."""
-    return [k for k, rx in _NEEDS.items()
-            if (k in needs or rx.search(customer_text or '')) and not any(canon.values(f) for f in _PROVIDES[k])]
+    own = needs_in(customer_text)
+    return [k for k in NEED_KEYS
+            if (k in needs or k in own) and not any(canon.values(f) for f in _PROVIDES[k])]
 
 
 def gate_view(request_text: str, *, customer_text: str, family: str | None = None, lang: str = 'he',
@@ -527,9 +1071,22 @@ def gate_view(request_text: str, *, customer_text: str, family: str | None = Non
     missing = missing_needed(customer_text, build_canon(request_text), needs)
     open_ = [k for k in missing if k not in waived]
     t = _NEEDED_TEXT['he' if lang == 'he' else 'en']
-    view['lines'] = (list(view['lines'])
-                     + [t['needed'].format(what=t['what'][k], fact=t['fact'][k], omit=t['omit'][k]) for k in open_]
-                     + [t['waived'].format(fact=t['fact'][k], omit=t['omit'][k]) for k in missing if k in waived])
+    slots = slot_needs(customer_text)
+    def _slot_key(k):                # a real-looking phone in brackets is not called a template sample (review 2, N-a)
+        real = k == 'phone' and k in slots and any(parse_phone(m.group(0)).ok for m in _PHONE.finditer(slots[k]))
+        return 'slot_real' if real else 'slot'
+    asks = [t[_slot_key(k)].format(slot=slots[k], fact=t['fact'][k], omit=t['omit'][k]) if k in slots else
+            t['needed'].format(what=t['what'][k], fact=t['fact'][k], omit=t['omit'][k]) for k in open_]
+    handles = handle_slots(customer_text)
+    he = lang == 'he'
+    names = _NETWORK_NAMES['he' if he else 'en']
+    nets = list(dict.fromkeys(net for _, _, net in pending_handle_samples(customer_text)))
+    examples = ' | '.join(f"{names.get(net) or ('שם הרשת' if he else 'network name')}: @{'השם_שלכם' if he else 'yours'}" for net in nets)
+    view['lines'] = (list(view['lines']) + asks
+                     + [t['waived'].format(fact=t['fact'][k], omit=t['omit'][k]) for k in missing if k in waived]
+                     + ([t['handles' if len(handles) == 1 else 'handles_many'].format(slots=', '.join(handles), examples=examples)] if handles else [])
+                     + [t['handle_given'].format(handle=value or '', network=names.get(net, net or '-'), sample=sample)
+                        for sample, (kind, value, net) in handle_answers(customer_text).items()])
     view['missing_needed'] = open_
     view['waived'] = [k for k in missing if k in waived]
     if open_:
@@ -543,6 +1100,7 @@ def gate_view(request_text: str, *, customer_text: str, family: str | None = Non
 # QA blocks the page for inventing it. A repair can only invent again or drop what was asked: stop and ask.
 _INVENTED = {'phone': 'contact details not in the approved request (invented): +',
              'hours': 'opening hours the customer never gave (invented)'}
+_INVENTED_PHONE = re.compile(r'contact details not in the approved request \(invented\): [+\d]')
 MISSING_PREFIX = 'Missing from the customer (NOT approved without it; ask the customer, never invent it): '
 
 
@@ -558,8 +1116,10 @@ def needs_customer_input(messages, prompt: str) -> list[str]:
     prompt = prompt or ''
     at = prompt.rfind(MISSING_PREFIX)
     line = prompt[at + len(MISSING_PREFIX):].split('.', 1)[0] if at >= 0 else ''
-    listed = [k for k in _NEEDS if re.search(rf'(?<![a-z]){k}(?![a-z])', line)]
-    return [k for k in listed if _INVENTED[k] in text]
+    listed = [k for k in _INVENTED if re.search(rf'(?<![a-z]){k}(?![a-z])', line)]
+    # a phone finding lists the numbers first: "...(invented): +972..." for a number the page shows as a link, or
+    # "...(invented): 054-0000000" for a sample number a visitor reads (review 3 of #647); an address finding starts with a street word
+    return [k for k in listed if (_INVENTED_PHONE.search(text) if k == 'phone' else _INVENTED[k] in text)]
 
 
 # ---- the facts the page must show, told to the generator BEFORE it writes (2026-11-17) ----------------------------

@@ -1097,15 +1097,21 @@ CUSTOMER_FACTS_PREFIX = ('Customer facts (the customer\'s own words from the con
 
 
 def customer_text(brief: Brief) -> str:
-    """The customer's own words: the request and the fact spans from every later message (#335)."""
-    return '\n'.join([brief.prompt or ''] + list((brief.assets.get('facts') or {}).get('spans') or ()))
+    """The customer's own words: the request and the fact spans from every later message (#335), and the lines of their
+    answers to the handle question (round 4 of #647: the same lines requirements_text writes, so the gate, the brief and the
+    page check read one text)."""
+    from .fact_canon import handle_answer_line
+    f = brief.assets.get('facts') or {}
+    return '\n'.join([brief.prompt or ''] + list(f.get('samples') or ()) + list(f.get('spans') or ())
+                     + [handle_answer_line(e) for e in f.get('handles') or ()])
 
 
 def _facts(brief: Brief) -> dict:
     f = brief.assets.get('facts') or {}
     return {'spans': list(f.get('spans') or ()), 'needs': list(f.get('needs') or ()),
             'waived': list(f.get('waived') or ()), 'page': dict(f.get('page') or {}),
-            'page_asked': list(f.get('page_asked') or ())}
+            'page_asked': list(f.get('page_asked') or ()), 'handles': [dict(e) for e in f.get('handles') or ()],
+            'samples': list(f.get('samples') or ())}
 
 
 def _store_facts(brief: Brief, facts: dict) -> None:
@@ -1153,6 +1159,52 @@ def _labelled_spans(text: str, spans: list[str]) -> list[str]:
     return out
 
 
+GATE1_SAMPLES = 'gate1_samples'      # the key of the assistant message that showed gate 1 with template samples still open
+
+
+def sample_lines(text: str) -> list[str]:
+    """The lines of a customer message that hold a bracketed template handle ("תוסיפו קישור לאינסטגרם [@kala.jaffa]"): a change
+    request that adds a sample reaches gate 1 through these lines (SF-2 of round 7), with the network word beside it."""
+    from .fact_canon import _handle_slot_list, normalise_text
+    return [' '.join(line.split()) for line in re.split(r'[\r\n]+', text or '')
+            if line.strip() and _handle_slot_list(normalise_text(line, unquote=False))]
+
+
+def note_handle_answers(brief: Brief, messages) -> bool:
+    """Round 6 of #647: the handles the customer CONFIRMED, derived from the stored messages (never from free text).
+    A sample is open for an answer from the assistant message that showed it on gate 1 (interpretation.gate1_samples); the
+    customer messages BEFORE that message, the request and brief.prompt are never read. After it, one explicit form sets the
+    handle of that network (a network label and a handle, or a profile URL: fact_canon.read_explicit_handles), and the latest
+    one wins. The result is a pure function of the stored messages, so a replay changes nothing, a non-answer changes
+    nothing (the fingerprint an approval binds to stays), and a change request that adds a sample is a new gate-1 message.
+    Returns whether the brief's handles changed."""
+    from .fact_canon import _handle_slot_list, _handle_is_given, read_explicit_handles
+    later = [x for m in messages or () if m.get('role') == 'customer' and not (m.get('interpretation') or {}).get('label')
+             for x in sample_lines(str(m.get('content') or ''))]
+    base = '\n'.join([brief.prompt or ''] + later)         # the request and the samples a later message added (SF-2)
+    samples = {n.lower(): (n, net) for _, n, net, _ in _handle_slot_list(base) if not _handle_is_given(base, n)}
+    opened: set[str] = set()
+    given: dict[str, tuple[str, str]] = {}
+    for m in messages or ():
+        if m.get('role') == 'assistant':
+            opened |= {str(x).lower() for x in (m.get('interpretation') or {}).get(GATE1_SAMPLES) or ()}
+        elif m.get('role') == 'customer' and opened and not (m.get('interpretation') or {}).get('label'):
+            for net, _, value in read_explicit_handles(str(m.get('content') or '')):
+                for key in opened:
+                    if key in samples and samples[key][1] in (None, net):      # a sample with no network takes any label
+                        if value:
+                            given[key] = (value, net)
+                        else:
+                            given.pop(key, None)                                # "instagram: none" cancels what was set
+    entries = [{'sample': samples[k][0], 'kind': 'given', 'value': v, 'network': n} for k, (v, n) in sorted(given.items())]
+    facts = _facts(brief)
+    if facts['handles'] == entries:
+        return False
+    facts['handles'] = entries
+    _store_facts(brief, facts)
+    return True
+
+
 def note_customer_texts(brief: Brief, texts) -> bool:
     """Merge what the customer's own messages state into the brief (Michael 2026-11-13): the fact spans (phone,
     e-mail, address, hours) and what the page needs (a call button -> phone, an hours section -> hours), from EVERY
@@ -1169,6 +1221,8 @@ def note_customer_texts(brief: Brief, texts) -> bool:
         # warehouse 122: the customer's own words for a required field of the page's category (kosher status, delivery
         # area, projects), from any message; the first words stay (a later message does not replace them)
         facts['page'].update(capture(text or '', customer_text(brief), facts['page']))
+    for text in texts:                                      # SF-2: a sample a later message adds is a fact of the request
+        facts['samples'] += [x for x in sample_lines(text or '') if x not in facts['samples'] and x not in (brief.prompt or '')]
     if json.dumps(facts, sort_keys=True, ensure_ascii=False) == before:
         return False
     _store_facts(brief, facts)
@@ -1382,6 +1436,12 @@ def requirements_text(brief: Brief) -> str:
     if missing:
         lines.append('Not given by the customer (approved without it; never invent it): '
                      + '; '.join(OMIT[k] for k in missing) + '.')
+    from .fact_canon import HANDLE_SLOTS_LINE, handle_slot_phrases
+    handles = handle_slot_phrases(customer_text(brief))
+    if handles:       # production 2026-12-02 (bld_d3f15032 "[@kala.jaffa]"): a template's sample handle is no link of theirs
+        lines.append(HANDLE_SLOTS_LINE + ', '.join(handles) + '.')
+    from .fact_canon import handle_answer_line as _answer_line
+    lines.extend(_answer_line(e) for e in _facts(brief)['handles'])     # the customer's answers to that question
     login = v.get('login', 'none')
     scope = v.get('access_scope')
     if scope == 'add_login':

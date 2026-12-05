@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "5e262a18da1378c3c1ce01b4e4db47132f68101978eadac58352db2b1dd2ae92",
+ "reason": "Round 14 (N-2): law 5 said 'fifteen checks negative-controls (1) to (15)'; it now says eighteen and (18), the number of the matrix. Replaces the declaration of d8f32183, whose digest no longer matches",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the written law matches the matrix of eighteen shards that a rule requiring the checks would name; the old count would have left three shards unrequired."
+}

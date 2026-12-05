@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/discovery.py",
+ "deleted_sha256": "af7db8effffe950de39dac7eace74b6d81ec807a177ecb5e8809c35a120e7b76",
+ "reason": "#647 round 5 (B-1, B-2, B-3, S-1): customer_text (its docstring and return line) and the _facts return line (page_asked) are rewritten: customer_text appends the recorded handle-answer lines, _facts also carries handle_seen and handle_question; every line is replaced, none removed without a replacement",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a handle is now only the first customer reply after the recorded handle question, read once (sha256 per message), matched to the sample by network, with a negation honoured only when bound to the question; the brief, the gate and the page read the recorded answers and removals from one place."
+}

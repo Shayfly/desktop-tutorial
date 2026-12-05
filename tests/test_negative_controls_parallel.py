@@ -155,8 +155,8 @@ class Shards(unittest.TestCase):
         so 550 s is 550 * 283.8 / 549.3 = 284.2 s of the new table, rounded DOWN to 284 (a cap rounded up would pass work the old
         one refused). Real slowest-shard time ran up to 1.645 times its plan (run 47470439640: 412 s against a plan of 250.5 s; and runs 47416081373, 47441923139, 47434563518,
         47399292122); the step's 1,080 s therefore holds a plan of 656 s at the runner's speed and 338 s at 1.94 times slower, the
-        ratio of the two tables' mean seconds per control (2.73 / 1.41 = 1.94, the 2-vCPU fallback of 2026-11-30). 17 shards plan
-        259.0 s (8.8 percent under the cap); 16 plan 275.4 s; 15 plan 293.7 s and fail; 14 plan 314.7 s; 13 plan 338.8 s and fail (control NC20). 2026-12-05 (review of
+        ratio of the two tables' mean seconds per control (2.73 / 1.41 = 1.94, the 2-vCPU fallback of 2026-11-30). 18 shards plan
+        260.6 s (8.2 percent under the cap); 17 plan 275.9 s; 16 plan 293.2 s and fail; 15 plan 312.9 s; 14 plan 335.0 s; 13 plan 360.9 s and fail (control NC20); all measured with `nc.plan` and the default units on main 1c5ced34 (#665) merged into the round-14 branch, one shard's plan moves with every merged spec. 2026-12-05 (#647, about 90 more controls in review4_handles): 17 shards had planned 260.0 s on main (7eac9677) and 270.7 s on the branch (2cba059e), so NC6 (one shard dropped) and NC10 (work counts every control: 272.4 s at 18 shards, 288.8 s at 17, at 2cba059e) crossed the cap and failed this test as an extra; the 18th shard restores the headroom. Round 14 of the review (S-1): the shard controls no longer depend on that headroom. NC6 lists shards 18 and 19 for 17 and 18 (the plan does not change), NC28 changes only the NC_SHARD divisor, NC10 counts one unit for a spec with any pg control (plans 262.1 s at 18 shards, 21.9 s under the cap), and nc_parallel NC6 sets the fallback to 0.70 s, below the table's mean (plans 249.6 s). 2026-12-05 (review of
         #669, S1): the table's seconds are scaled to the controls each spec has NOW (spec_counts), so a spec that grew is not planned at its old size.
         This test always plans with the default units (load_with forces NC_ENV=''). When it does not fit: refresh the table
         (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the cap or the timeout."""
@@ -334,7 +334,7 @@ class Shards(unittest.TestCase):
         self.assertEqual(step['run'], 'python scripts/run_negative_controls.py')
         self.assertEqual(step['env']['NC_SHARD'], '${{ matrix.shard }}/' + str(len(shards)))
         self.assertEqual(shards, list(range(1, len(shards) + 1)))       # 1..n: no shard is missing
-        self.assertEqual(shards, list(range(1, 18)))                    # 2026-12-05: seventeen (was fifteen, #639); dropping the last shard is caught
+        self.assertEqual(shards, list(range(1, 19)))                    # 2026-12-05: eighteen (#647; seventeen before, fifteen at #639); dropping the last shard is caught
         for where in (step, job):
             self.assertNotIn('if', where)                               # no shard's controls are skipped
             self.assertNotIn('continue-on-error', where)

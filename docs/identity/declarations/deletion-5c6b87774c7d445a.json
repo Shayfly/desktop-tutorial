@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "bc5c210266551c967ebb909cd7e88feb95e1ff33d9d2bf232a00ab1eb364ca20",
+ "reason": "Round 14 (S-1): the shard count 17 -> 18 in the mutation texts of nc-shards (NC6 now lists shards 18 and 19 for 17 and 18; NC8 excludes 18; NC17 and NC20 follow the list and the /18 divisor; NC20 and NC10 texts carry the numbers and the narrower mutant). Same tests are expected; replaces the declaration of d8f32183, whose digest no longer matches",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the controls NC6, NC10 and NC28 fail their own test whatever the headroom of the shard plan (NC6 4.1 percent before, now the plan does not change; NC10 plans 260.5 s against 276.7 s), so a merged PR that adds controls cannot turn them red; the matrix keeps its 18 shards and no cap or timeout is raised."
+}
