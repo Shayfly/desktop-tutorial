@@ -158,9 +158,16 @@ def _approved_lines(full_prompt: str) -> list[str]:
 # what the picture shows. A reply is the answer only when it reads as one (read_picture_answer); when in doubt it is not
 # recorded and the question is asked once more, within ASK_PICTURE_AT_MOST.
 # "I don't know / skip / you decide" (he, en, ar): the stated default, at once -- never an answer.
+_BUILD_WITHOUT = r"(?:תבנ[וה]|בנו|תמשיכ[וי]|תעשו|תעשה)\s+בלי"
+_PICTURE_WORD = r"(?:תמונ\S*|צילומ\S*|צילום|איור\S*|אותה|אותן|אותם)"
 _DECLINE = re.compile(
     r"(?<![\wא-ת])(?:לא\s+(?:יודע|יודעת|יודעים|בטוח|בטוחה|משנה|צריך|חשוב)|אין\s+לי\s+(?:מושג|רעיון)|אין\s+מושג|"
     r"תחליטו|תחליט|תבחרו|תבחר|דלגו|תדלגו|דלג|מה\s+ש(?:נראה|תרצו|בא|מתאים)|בלי\s+תמונ\S*|"
+    # production 2026-12-01 (bld_0637acc5, bld_40a6bd0c): "לא העלתי תמונה , תבנה בלי" was recorded as the picture's subject
+    # and a picture of a valley was generated for a customer who had said to build without one
+    # "build without" declines only when "בלי" ends the clause or names the picture: "חוף ים בשקיעה, תעשה בלי אנשים" is
+    # a subject (review of 81476d27, S1), "תבנה בלי" and "תבנו בלי תמונה" are declines
+    r"לא\s+העל(?:יתי|ינו)\s+(?:תמונ\S*|דבר)|" + _BUILD_WITHOUT + r"(?:\s+" + _PICTURE_WORD + r")?(?=\s*(?:$|[.,!;:]))|"
     r"תעשו\s+מה)(?![\wא-ת])"
     r"|\b(?:no\s+idea|not\s+sure|i\s+don'?t\s+know|don'?t\s+know|dunno|idk|skip(?:\s+it)?|whatever|you\s+decide|"
     r"up\s+to\s+you|your\s+call|you\s+choose|no\s+pictures?)\b"
@@ -173,6 +180,42 @@ _CHANGE = re.compile(
     r"העבירו|אפשר\s+(?:להוסיף|לשנות|להוריד|להחליף)|גם\s+(?:כתובת|טלפון|שעות|מייל))(?![\wא-ת])"
     r"|\b(?:change|add|remove|delete|replace|move|can\s+you|could\s+you|please|also)\b"
     r"|(?<![\wء-ي])(?:غيروا|غيّروا|أضيفوا|اضيفوا|احذفوا|انقلوا|استبدلوا)(?![\wء-ي])", re.I)
+# "ח״כל הפריטים תזים תמונות" (production 2026-12-02, bld_d3f15032): "all the items ..." says no item, and was recorded as one
+_ALL_OF_THEM = re.compile(r"כל\s+ה?(?:פריט|פריטים|דבר|דברים|מוצר|מוצרים|מנה|מנות|שירות|שירותים)(?![\wא-ת])"
+                          r"|\b(?:all|every)\s+(?:the\s+|of\s+the\s+)?(?:items?|products?|dishes|services)\b", re.I)
+# "כן, תבנו בלי מפה" while the picture question waits: a "build without" something that is not the picture, with nothing else
+# said, answers another question -- not the picture's subject and not a decline (review of 81476d27, S1)
+_WITHOUT_OTHER = re.compile(_BUILD_WITHOUT + r"\s+[^,.;!:]+")
+_FILLER = re.compile(r"(?<![\wא-ת])(?:כן|לא|אוקיי|אוקי|טוב|בסדר|סבבה|ok|okay|yes|no)(?![\wא-ת])|[\W_]+", re.I)
+ALL_THE_ITEMS = 'a phrase for all the items, not a list of them'
+_BULLET = re.compile(r'^\s*[•·*\-–]\s*(\S.*)$')
+_ITEM_NAME_END = re.compile(r'\s*(?::|\(|\s[–—-]\s|\d|₪)')
+
+
+def request_items(full_prompt: str) -> tuple[str, ...]:
+    """The items the customer listed in their own request under the line that asks for a picture of each of them (review
+    of 81476d27, N4): "הטעמים שלנו, עם תמונה, שם, תיאור קצר ומחיר לכל טעם:" and the bullets after it ("• פיסטוק
+    סיציליאני: 18 ₪" -> "פיסטוק סיציליאני"). The first such list of at least two items; () when there is none. Read only
+    from the request (the text before the approved brief), the customer's own words."""
+    from .site_content.facts import request_text
+    from .site_content.one_page import _picture_per_item as asks_each
+    lines = request_text(full_prompt).splitlines()
+    for at, line in enumerate(lines):
+        if _BULLET.match(line) or not asks_each(' '.join(line.split())):
+            continue
+        items = []
+        for following in lines[at + 1:]:
+            bullet = _BULLET.match(following)
+            if not bullet:
+                break
+            name = _ITEM_NAME_END.split(bullet.group(1), 1)[0].strip(' .,"\'')
+            if name and len(name.split()) <= MAX_ANSWER_ITEM_WORDS and name not in items:
+                items.append(name)
+        if len(items) >= 2:
+            return tuple(items)
+    return ()
+
+
 _LONG_NUMBER = re.compile(r"\d[\d\s\-]{4,}\d")             # a phone or another number, never an item or a picture
 
 
@@ -204,10 +247,14 @@ def read_picture_answer(text: str, qid: str) -> tuple[str, object]:
         return 'decline', None
     if _CHANGE.search(text):
         return 'unread', 'a change to the request'
+    if _WITHOUT_OTHER.search(text) and not _FILLER.sub('', _WITHOUT_OTHER.sub(' ', text)):
+        return 'unread', 'building without something other than the picture'
     from .fact_canon import fact_spans
     if _LONG_NUMBER.search(text) or fact_spans(text):
         return 'unread', 'a phone, an address or another fact'
     label, colon, listed = text.partition(":")
+    if qid == 'image_items' and _ALL_OF_THEM.search(listed if colon else text):     # not the label ("תמונה לכל אחד מאלה:")
+        return 'unread', ALL_THE_ITEMS            # the supervisor reads the items from the request (request_items)
     if qid == 'image_subject':
         if colon and not re.search(r"תמונה|picture|image|photo|صورة", label, re.I):
             return 'unread', 'a labelled field'

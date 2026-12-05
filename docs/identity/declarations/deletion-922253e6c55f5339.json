@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/workspace_sidebar_local.cjs",
+ "deleted_sha256": "c7f57f829182a42b2bef10af8a5aab3a8f3f4b546a3f4c5413d710162ce5a100",
+ "reason": "a comment named migration 053; the profile migration is 054 (comment only)",
+ "pr": "665",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a wrong migration number in a test comment misleads whoever debugs the sidebar test; one comment line is corrected"
+}

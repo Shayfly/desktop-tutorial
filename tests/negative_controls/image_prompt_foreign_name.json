@@ -1,0 +1,96 @@
+{
+ "pr": "build-failures-2026-12-image-prompt",
+ "sha256": [
+  "tests/test_image_prompt_foreign_name.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the quoted name is not taken out: the production build stops again",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "    english, spans = without_foreign_text(translated)\n",
+     "new": "    english, spans = translated, []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_prompt_foreign_name.py"
+   ],
+   "expect_failed": [
+    "test_an_apostrophe_is_english_not_a_quotation",
+    "test_the_production_translation_no_longer_stops_the_build",
+    "test_what_was_taken_out_is_in_the_evidence_and_the_log"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "every Hebrew word is taken out (the first fix): a stub becomes the prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "    kept = _QUOTED_NON_LATIN.sub(' ', text or '')\n",
+     "new": "    kept = re.sub(r'\\S*[֐-׿؀-ۿ]\\S*', ' ', _QUOTED_NON_LATIN.sub(' ', text or ''))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_prompt_foreign_name.py"
+   ],
+   "expect_failed": [
+    "test_an_apostrophe_is_english_not_a_quotation",
+    "test_review_cases_still_stop_the_image"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a quotation that was the whole description passes as a prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "    if spans and len(_LATIN_WORD.findall(english)) < MIN_ENGLISH_WORDS:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_prompt_foreign_name.py"
+   ],
+   "expect_failed": [
+    "test_review_cases_still_stop_the_image"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the first fix's quotation pattern: an apostrophe (English's possessive) delimits a quotation again",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "_QUOTED_NON_LATIN = re.compile('(?:[\"“”„«»״][^\"“”„«»״\\n]*[֐-׿؀-ۿ][^\"“”„«»״\\n]*[\"“”„«»״]'\n                               r'|\\([^()\\n]*[֐-׿؀-ۿ][^()\\n]*\\)|\\[[^\\[\\]\\n]*[֐-׿؀-ۿ][^\\[\\]\\n]*\\])')",
+     "new": "_QUOTED_NON_LATIN = re.compile(r'''[\"'“”‘’«»(][^\"'“”‘’«»()]*[֐-׿؀-ۿ][^\"'“”‘’«»()]*[\"'“”‘’«»)]''')"
+    }
+   ],
+   "targets": [
+    "tests/test_image_prompt_foreign_name.py"
+   ],
+   "expect_failed": [
+    "test_an_apostrophe_is_english_not_a_quotation"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "what was taken out is not in the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "            constraints['prompt_stripped'] = stripped",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_image_prompt_foreign_name.py"
+   ],
+   "expect_failed": [
+    "test_what_was_taken_out_is_in_the_evidence_and_the_log"
+   ]
+  }
+ ]
+}

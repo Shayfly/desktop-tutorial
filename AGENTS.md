@@ -149,13 +149,13 @@ GitHub rule. "Not required" means a red result does not block a merge.
    - *Enforced today:* **PARTIAL.**
      - Every deleted line needs a declaration bound to the sha256 of exactly those lines (`scripts/deletions_declared.py`,
        job `light`, `v24-ci.yml:53-63`). `light` is not required, and the reviewer field is a string (law 7).
-     - The negative controls run in job `negative-controls` (`v24-ci.yml:162-187`), as seventeen parallel shards (three from the
+     - The negative controls run in job `negative-controls` (`v24-ci.yml:162-187`), as eighteen parallel shards (three from the
        change of 2026-11-26, four after #537's shard 2 took 14 min 45 s of its 18, five on 2026-11-30 after shards 1 and 2
        timed out at 18 min on #615, ten the same day after the repository went private, `ubuntu-latest` went from 4 to 2
        vCPU and shards 1, 2 and 5 of #617 timed out again; a spec over 120 measured seconds is also cut into parts of
        consecutive controls; fourteen after the ten of #621 planned 653 s each and left no room for growth; fifteen on
-       2026-12-04 after the bundle #639 planned 556 s in its slowest shard of fourteen; seventeen on 2026-12-05 when the cap became 284 s, the old 550 s in the new table's units): the checks
-       `negative-controls (1)` to `negative-controls (17)`.
+       2026-12-04 after the bundle #639 planned 556 s in its slowest shard of fourteen; seventeen on 2026-12-05 when the cap became 284 s, the old 550 s in the new table's units; eighteen the same day after #647's 90 controls took the 16-shard mutant of NC6 over the cap): the checks
+       `negative-controls (1)` to `negative-controls (18)`.
        None of them is required. The required `test` job only checks that the specs still apply
        (`tests/test_negative_controls_apply.py`).
      - The regression guardian keeps a minimum test count per area, but reads the minimum from the branch itself
@@ -163,7 +163,7 @@ GitHub rule. "Not required" means a red result does not block a merge.
      - A weakening that only adds lines passes every check: a new `skip`, `xfail`, `continue-on-error` or `|| true`.
    - *Missing:* a required check that diffs the PR against main and fails on new skip or xfail markers,
      `continue-on-error` or `|| true`, unless declared and signed. The regression floor should be read from main
-     (CLAUDE.md §4). `light` and the fifteen checks `negative-controls (1)` to `(15)` should be required. A rule
+     (CLAUDE.md §4). `light` and the eighteen checks `negative-controls (1)` to `(18)` should be required. A rule
      that required the old single check `negative-controls` would block every pull request: no job reports a check by
      that name any more.
 

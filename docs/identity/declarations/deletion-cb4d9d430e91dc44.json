@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "8c07aafd606eacb0500110af470e22ceaf20c60f9ad1cb579e12c02638c19f99",
+ "reason": "The negative-controls matrix goes from 17 to 18 shards (shard list and NC_SHARD /17 -> /18, one more Actions job, nothing skipped); a history comment is added above it. The two rewritten lines are the shard list and the NC_SHARD value",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: #647 adds about 90 controls, so the slowest planned shard of 17 is 270.7 s (cap 284 s) and the 16-shard mutants of the shard controls cross the cap; an 18th shard restores 10 percent headroom (255.6 s) and keeps every control biting, with no cap or timeout raised."
+}

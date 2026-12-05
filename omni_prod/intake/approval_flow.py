@@ -60,6 +60,8 @@ def spec_invalid_reason(brief, messages, fingerprint: str) -> str | None:
     if MR.pending_drafts(messages):
         return 'reading_draft_pending'
     probe = d.Brief.from_dict(json.loads(json.dumps(brief.to_dict())))
+    if d.note_handle_answers(probe, messages):          # round 6 of #647: a handle set after approval is a new spec
+        return 'facts_not_collected'
     if d.note_customer_texts(probe, d.customer_messages(messages)) or MR.collect_skeleton(probe, messages):
         return 'facts_not_collected'
     if d.missing_facts(brief)[0]:
