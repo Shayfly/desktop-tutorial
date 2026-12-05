@@ -1,0 +1,130 @@
+{
+ "_about": "Game plan G0 (2026-12-04): the state hash of each sample game (the four kinds and the rider) after its replay script (tests/test_game_kit.py replay_script), from omni_prod/game_kit/runtime.js with its layers in Chromium (playwright 1.63.0). A change to the rules of a game changes it; a change to an effect, a sound or the HUD must not. Recorded by a real run of each game through fastForward at 1280x720 (LANDSCAPE: the match board is laid out upright on a portrait phone, and its hash would be another one; this fixture says nothing about it). The rider's hash covers its closure state (game.S) through its state() hook. The four older hashes are unchanged by the canonical encoder (it writes what JSON.stringify wrote for every ordinary value); their counts gained the rider's event types, all zero. The rider's G.world holds a camera its draw() writes, so the hash leaves G.world out for a kind that hands over its own state (found by the frame-loop-versus-fastForward test: the page that drew hashed apart from the one that did not). The rider's hash was re-recorded after #653 (its state() now carries the solver's fields).",
+ "trajectories": {
+  "platformer": {
+   "hash": "85a3ed0d:4504",
+   "step": 480,
+   "status": "playing",
+   "counts": {
+    "start": 1,
+    "jump": 9,
+    "land": 11,
+    "score": 3,
+    "hit": 1,
+    "fire": 0,
+    "miss": 0,
+    "clear": 0,
+    "level": 0,
+    "win": 0,
+    "lose": 0,
+    "item": 0,
+    "trick": 0,
+    "crash": 0,
+    "respawn": 0,
+    "checkpoint": 0,
+    "finish": 0,
+    "lost": 0
+   }
+  },
+  "shooter": {
+   "hash": "ff4dc6cb:642",
+   "step": 600,
+   "status": "playing",
+   "counts": {
+    "start": 1,
+    "jump": 0,
+    "land": 0,
+    "score": 5,
+    "hit": 0,
+    "fire": 43,
+    "miss": 0,
+    "clear": 0,
+    "level": 0,
+    "win": 0,
+    "lose": 0,
+    "item": 0,
+    "trick": 0,
+    "crash": 0,
+    "respawn": 0,
+    "checkpoint": 0,
+    "finish": 0,
+    "lost": 0
+   }
+  },
+  "match": {
+   "hash": "1eb422b3:445",
+   "step": 507,
+   "status": "playing",
+   "counts": {
+    "start": 1,
+    "jump": 0,
+    "land": 0,
+    "score": 7,
+    "hit": 0,
+    "fire": 0,
+    "miss": 38,
+    "clear": 28,
+    "level": 0,
+    "win": 0,
+    "lose": 0,
+    "item": 0,
+    "trick": 0,
+    "crash": 0,
+    "respawn": 0,
+    "checkpoint": 0,
+    "finish": 0,
+    "lost": 0
+   }
+  },
+  "runner": {
+   "hash": "a7e26779:683",
+   "step": 600,
+   "status": "playing",
+   "counts": {
+    "start": 1,
+    "jump": 12,
+    "land": 11,
+    "score": 34,
+    "hit": 2,
+    "fire": 0,
+    "miss": 0,
+    "clear": 0,
+    "level": 0,
+    "win": 0,
+    "lose": 0,
+    "item": 0,
+    "trick": 0,
+    "crash": 0,
+    "respawn": 0,
+    "checkpoint": 0,
+    "finish": 0,
+    "lost": 0
+   }
+  },
+  "rider": {
+   "hash": "35b39eec:43970",
+   "step": 600,
+   "status": "playing",
+   "counts": {
+    "start": 1,
+    "jump": 9,
+    "land": 5,
+    "score": 0,
+    "hit": 0,
+    "fire": 0,
+    "miss": 0,
+    "clear": 0,
+    "level": 0,
+    "win": 0,
+    "lose": 0,
+    "item": 5,
+    "trick": 2,
+    "crash": 2,
+    "respawn": 2,
+    "checkpoint": 0,
+    "finish": 0,
+    "lost": 0
+   }
+  }
+ }
+}
