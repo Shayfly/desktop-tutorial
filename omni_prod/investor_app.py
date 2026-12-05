@@ -137,27 +137,43 @@ async def unhandled_error_line(request:Request,call_next):
         # 2026-12-05: Vercel cut the line before its end, so the cause was lost; the root error and its last frames
         # come FIRST now, the whole traceback after them.
         logging.getLogger('omni_prod.unhandled').error('UNHANDLED_ERROR %s %s :: ROOT %s :: %s', request.method,
-                                                       request.url.path, redact(root_error_line(sys.exc_info()[1])),
+                                                       request.url.path, root_error_line(sys.exc_info()[1]),
                                                        redact(traceback.format_exc()).replace('\n', ' | '))
         raise
 
 
 def root_error_line(exc: BaseException, frames: int = 3) -> str:
-    """The innermost error (inside exception groups and causes) as 'Type: message @ file:line < file:line ...'."""
-    import traceback
-    seen = 0
-    while seen < 20:                                                     # bounded walk
-        seen += 1
-        inner = getattr(exc, 'exceptions', None)
-        if inner:
-            exc = inner[0]; continue
-        nxt = exc.__cause__ or exc.__context__
-        if nxt is None or nxt is exc:
-            break
-        exc = nxt
-    tb = traceback.extract_tb(exc.__traceback__)[-frames:][::-1]
-    where = ' < '.join(f'{f.filename.rsplit("/", 2)[-1]}:{f.lineno}' for f in tb)
-    return f'{type(exc).__name__}: {str(exc)[:300]} @ {where}'
+    """The error that caused this one, as 'Type: message @ file:line < file:line ...', on ONE line, redacted, never raising.
+
+    Walks exception groups (first member) and explicit causes (`raise ... from e`) only. It does not follow `__context__`:
+    an error raised while handling another names the NEW failure, not the one it handled (a missed cache key before a
+    failed database call), and `raise ... from None` stays hidden (review of #681). Each error is visited once."""
+    try:
+        import traceback
+        from .secret_redaction import redact
+        seen = {id(exc)}
+        while len(seen) < 20:                                            # bounded walk; a cycle stops before its first repeat
+            inner = getattr(exc, 'exceptions', None)
+            nxt = inner[0] if isinstance(exc, BaseExceptionGroup) and inner else exc.__cause__
+            if nxt is None:
+                break
+            if id(nxt) in seen:                  # starlette re-raises a group's member "from" the group: name the member
+                if isinstance(exc, BaseExceptionGroup):
+                    exc = nxt
+                break
+            seen.add(id(nxt)); exc = nxt
+        try:
+            msg = str(exc)
+        except Exception:
+            msg = '<message unavailable>'
+        tb = traceback.extract_tb(exc.__traceback__)[-frames:][::-1]
+        where = ' < '.join(f'{"/".join(f.filename.split("/")[-2:])}:{f.lineno}' for f in tb)
+        line = redact(f'{type(exc).__name__}: {msg}').replace('\r', ' ').replace('\n', ' | ')
+        return f'{line[:300]} @ {where}'
+    except Exception as failure:                                          # the error line must never cost the error itself
+        return f'<root not readable: {type(failure).__name__}>'
+
+
 # Audit 2026-10-10: legacy in-process paths (template "builds", an in-memory
 # hosted runtime, canned source templates, a file patch that skips every gate)
 # must not be reachable on staging/production even if the durable backend is
