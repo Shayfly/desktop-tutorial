@@ -122,6 +122,20 @@ async def production_auth(request:Request,call_next):
             from fastapi.responses import JSONResponse
             return JSONResponse({'detail':'invalid authentication'},status_code=401)
     return await call_next(request)
+# The owner's restaurant brief, 2026-12-05 16:49-16:50Z: photos/choice, logo/choice and the conversation answered 500 and
+# Vercel's runtime log kept only "Exception in ASGI application" -- the traceback is printed on many lines and the log
+# showed none of them, so the cause could not be read. Every unhandled error now leaves ONE line with its route and its
+# whole traceback (redacted), and is raised on unchanged.
+@app.middleware('http')
+async def unhandled_error_line(request:Request,call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        import logging, traceback
+        from .secret_redaction import redact
+        logging.getLogger('omni_prod.unhandled').error('UNHANDLED_ERROR %s %s :: %s', request.method, request.url.path,
+                                                       redact(traceback.format_exc()).replace('\n', ' | '))
+        raise
 # Audit 2026-10-10: legacy in-process paths (template "builds", an in-memory
 # hosted runtime, canned source templates, a file patch that skips every gate)
 # must not be reachable on staging/production even if the durable backend is

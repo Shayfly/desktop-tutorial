@@ -1548,7 +1548,7 @@ class ConversationSupervisor:
             logging.getLogger(__name__).warning('REQUEST_CUT project=%s %s', project_id, self.request_cut)
         return whole
 
-    def _route_output(self, row, message, lang, account_id=None) -> Turn | None:
+    def _route_output(self, row, message, lang, account_id=None, model_family=None) -> Turn | None:
         """A0 (warehouse 69, released 2026-11-15): the output type is decided before the interpreter, the model and
         the brief. A type without an output profile is refused in the customer's words -- "not yet; this, yes" --
         with no default chosen, no question asked, no brief saved and no model called. The exit is the keyboard:
@@ -1559,7 +1559,15 @@ class ConversationSupervisor:
             return None
         from ..intake.families import classify_family, requested_family
         from ..output_profile import route
-        family = classify_family(message) if row is None else requested_family(message)
+        if row is None:
+            # the owner, 2026-12-05: a NEW request's type is what the conversation model read in the whole message
+            # ("אתר עם סרטון" is a site with a video in it). The rules decide only when no model read it, and say so.
+            family = model_family or classify_family(message)
+            import logging
+            logging.getLogger(__name__).info('INTAKE_FAMILY source=%s family=%s', 'model' if model_family else 'rules',
+                                             family)
+        else:
+            family = requested_family(message)
         if family is None:
             return None
         routing = route(family, account_id)      # a family the registry does not know raises here, never defaults
@@ -1591,7 +1599,9 @@ class ConversationSupervisor:
                     typed, image_defaulted = {asked.id: asked.recommended}, asked.recommended
                 if typed:
                     answers, message = typed, ''
-        refused = self._route_output(row, message, lang, account_id)    # A0 (warehouse 69): the output type, before any model
+        # A0 (warehouse 69): the output type. On a project that has a brief it reads only an explicit request for another
+        # product, before any model; a NEW request is decided after the model has read it (below).
+        refused = self._route_output(row, message, lang, account_id) if row is not None else None
         if refused is not None:
             return refused
         cls, lane = (self._classify(project_id, row, message) if message else (None, None))
@@ -1607,6 +1617,19 @@ class ConversationSupervisor:
             source.history = [m for m in self.store.messages_for(project_id, limit=6)[:-1]
                               if not (m.get('interpretation') or {}).get('system')][-4:]   # never the flow mark
             interp = source.interpret(message, row.brief if row else None)
+        model_family = None
+        if row is None and message:
+            from ..intake.families import FAMILIES
+            # a model turn is labelled 'model:<name>+deterministic' (worker_route.merge); a family the model did not give
+            # (dropped, replaced by the rules in interpreter._parse) is not the model's reading
+            if (interp is not None and str(interp.interpreter or '').startswith('model')
+                    and interp.product_family in FAMILIES
+                    and not any(str(x).startswith('product_family') for x in interp.dropped)):
+                model_family = interp.product_family
+            refused = self._route_output(row, message, lang, account_id, model_family=model_family)
+            if refused is not None:
+                return refused
+        if message:
             self._note_required_asked(row, message, interp)
         from ..intake import conversation_agent as agent
         _PROPOSAL.set(None)
@@ -1660,6 +1683,9 @@ class ConversationSupervisor:
             if skip and interp is not None:
                 interp.proposals = [p for p in interp.proposals if p.field not in skip]
         brief = row.brief if row else d.start(self._whole_request(project_id, message or ''), d.GUIDED)
+        if row is None and model_family is not None:
+            from ..intake.families import FAMILY_HINT
+            brief.hints[FAMILY_HINT] = model_family      # decided once; every reader takes it from the brief
         request_cut = None if row else self.request_cut      # a new brief: what its request left out, said below
         for qid, value in answers.items():
             brief = intake_agent.answer_question(brief, qid, value)

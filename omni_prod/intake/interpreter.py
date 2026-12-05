@@ -311,7 +311,9 @@ def contextual_user(message: str, brief=None, history=()) -> str:
     current = message[:MAX_MESSAGE_CHARS]
     # CEO 2026-11-08: station 1 skill -- what an expert must know for this kind of product (intake.question_skills)
     from .question_skills import checklist
-    family = getattr(brief, 'family', None) if brief is not None else None
+    # the family stored when the request arrived (the model's reading), so a later turn never re-guesses it from words
+    from .families import FAMILY_HINT
+    family = (brief.hints or {}).get(FAMILY_HINT) if brief is not None else None
     # the product's family comes from the request, not from this message: a reply "כן" is not a web app (found
     # 2026-11-17 building the conversation agent: a doors site got the web-app checklist on every later turn)
     request = brief.prompt if brief is not None and brief.prompt else message
@@ -428,6 +430,10 @@ SYSTEM = ('You extract software-product requirements from a customer message. Mo
           '"reply":"your conversational answer in the customer language (see the reply rules)",'
           '"semantic_decisions":[{"key":"registry capability key", "decision":"required|not_required|uncertain",'
           '"evidence":"exact words from CURRENT customer message", "reason":"short contextual explanation"}]}. '
+          'product_family is what the customer wants DELIVERED, read from the whole message: a site or page that '
+          'CONTAINS a video, music, a song, a game section or a 3D picture is "website" (or "web_app" when it runs '
+          'a system), and the video goes into it; "media" only when the deliverable itself is a song, a video or '
+          'music with no site around it; "game" only when the deliverable is a game to play. '
           'Semantic decisions refer to PRODUCT functionality, never capabilities of this AI builder. '
           'Assistant as a Hebrew font name is typography, not an AI agent or speech. '
           'Location of pots for sunlight is not an interactive map. '

@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass, field
 
 from .. import discovery as d
-from .families import FAMILIES, classify_family
+from .families import FAMILIES, brief_family
 
 SCHEMA = 'intake-requirements/1'
 CONFIDENCE = ('stated', 'confirmed', 'recommended', 'inferred')
@@ -162,7 +162,7 @@ def from_brief(brief: d.Brief, *, cost_max_usd=None) -> RequirementsContract:
         return c if c in CONFIDENCE else 'inferred'
 
     text_all = brief.prompt + ' ' + ' '.join(str(x) for x in v.values())
-    family = classify_family(brief.prompt)
+    family = brief_family(brief)
     fr: list[Requirement] = [Requirement('F1', (v.get('goal') or brief.prompt)[:2000], 'functional',
                                          origin('goal') if v.get('goal') else 'explicit',
                                          confidence('goal') if v.get('goal') else 'stated')]

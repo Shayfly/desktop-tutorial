@@ -562,13 +562,13 @@ _WEBSITE_DEFAULTS = {
 
 
 def is_website(brief: 'Brief') -> bool:
-    from .intake.families import classify_family
-    return classify_family(brief.prompt) == 'website'
+    from .intake.families import brief_family
+    return brief_family(brief) == 'website'
 
 
 def is_game(brief: 'Brief') -> bool:
-    from .intake.families import classify_family
-    return classify_family(brief.prompt) == 'game'
+    from .intake.families import brief_family
+    return brief_family(brief) == 'game'
 
 
 def _ctx(brief: 'Brief') -> dict:
@@ -1407,8 +1407,8 @@ def requirements_text(brief: Brief) -> str:
     hence the approval, is bound to this exact revision."""
     v = brief.values()
     lines = ['', BRIEF_MARKER + ' (binding; fingerprint ' + brief.fingerprint()[:16] + ') ---']
-    from .intake.families import classify_family, output_type_line
-    family = classify_family(brief.prompt)
+    from .intake.families import brief_family, output_type_line
+    family = brief_family(brief)
     from .feature_flags import output_rollout_mode
     # a game only, and only while OMNI_OUTPUT_GAME is not `off`: with the flag off the approved prompt is byte for byte main's
     family_line = output_type_line(family) if family != 'game' or output_rollout_mode('game') != 'off' else None

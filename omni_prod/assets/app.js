@@ -735,7 +735,7 @@ const S = {
 /* photos and logo chosen in the chat (the owner, 2026-11-30): the words of the two cards */
 Object.assign(T.he, {
   pkPhotosTitle: 'תמונות לאתר',
-  pkPhotosIntro: 'אפשר לבחור תמונה אמיתית מ-Unsplash, או לתת לנו ליצור אחת. שם הצלם יופיע באתר.',
+  pkPhotosIntro: 'לכל מקום באתר: לחצו "הציגו תמונות" ובחרו תמונה אמיתית מספריית Unsplash (חינם), או "דלגו, תייצרו לי תמונה". שם הצלם יופיע באתר.',
   pkSearchLabel: 'חיפוש חופשי (לא חובה)', pkSearchBtn: 'הציגו תמונות', pkSearchAgain: 'חיפוש מחדש',
   pkSearching: 'מחפשים תמונות…', pkNone: 'לא נמצאו תמונות. נסו מילים אחרות.',
   pkPhotoLegend: 'בחרו תמונה', pkPhotoUse: 'בחרתי את התמונה', pkPhotoSkip: 'דלגו, תייצרו לי תמונה',
@@ -759,7 +759,7 @@ Object.assign(T.he, {
 });
 Object.assign(T.en, {
   pkPhotosTitle: 'Photos for the site',
-  pkPhotosIntro: 'Choose a real photo from Unsplash, or let us create one. The photographer is credited on the site.',
+  pkPhotosIntro: 'For each place on the site: press "Show photos" and pick a real photo from the free Unsplash library, or "Skip, create one for me". The photographer is credited on the site.',
   pkSearchLabel: 'Your own search words (optional)', pkSearchBtn: 'Show photos', pkSearchAgain: 'Search again',
   pkSearching: 'Searching for photos…', pkNone: 'No photos found. Try other words.',
   pkPhotoLegend: 'Choose a photo', pkPhotoUse: 'Use this photo', pkPhotoSkip: 'Skip, create one for me',
@@ -806,12 +806,12 @@ Object.assign(T.ar, {
   pkOptionAlt: (dir, font, n, total) => `الاقتراح ${n} من ${total}: ${dir}، اسم النشاط بخط ${font}`,
 });
 
-Object.assign(T.he, { actRetryBuild:'לנסות לבנות שוב', stillMissing:'כדי להמשיך חסר עוד', stillMissingNone:'כדי להמשיך חסרה עוד תשובה אחת בשיחה.', actDescribeInstead:'לתאר אתר או אפליקציה במקום', openRequirements:'לבחירה במסך "דרישות"', updateDraft:'עדכן את התוכנית', editAll:'עריכת הבקשה', minimizeContext:'סגירה',
+Object.assign(T.he, { actRetryBuild:'לנסות לבנות שוב', stillMissing:'כדי להמשיך חסר עוד', stillMissingNone:'כדי להמשיך חסרה עוד תשובה אחת בשיחה.', actDescribeInstead:'לתאר אתר או אפליקציה במקום', describeWebStart:'אני רוצה אתר ש', openRequirements:'לבחירה במסך "דרישות"', updateDraft:'עדכן את התוכנית', editAll:'עריכת הבקשה', minimizeContext:'סגירה',
   colourExample:'למשל: ורוד עדין עם שמנת וזהב', fontSample:'כך ייראה הטקסט באתר שלכם', fontUnavailable:'הדוגמה עדיין לא נטענה',
   guidedMode:'מצב שאלון מובנה — שיחת AI אינה פעילה כרגע', aiMode:'מצב שיחת AI מוגדר — הזמינות תלויה בספק ובתקציב', draftNote:'אפשר לשנות כמה פרטים. רק ״עדכן״ יחיל את השינויים.',
   aiFallback:'התשובה הזו נבנתה מכללים קבועים, בלי מודל בינה מלאכותית.',
   attachmentSchema:'צירוף תמונות עוד לא זמין כאן. התמונה והטקסט נשמרו כאן לניסיון חוזר.' });
-Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still missing before we continue', stillMissingNone:'One more answer is needed in the chat before we continue.', actDescribeInstead:'Describe a site or app instead', openRequirements:'Choose in the "Requirements" tab', updateDraft:'Update the plan', editAll:'Edit requirements', minimizeContext:'Close',
+Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still missing before we continue', stillMissingNone:'One more answer is needed in the chat before we continue.', actDescribeInstead:'Describe a site or app instead', describeWebStart:'I want a site that ', openRequirements:'Choose in the "Requirements" tab', updateDraft:'Update the plan', editAll:'Edit requirements', minimizeContext:'Close',
   colourExample:'For example: soft pink with cream and gold', fontSample:'This is how your website text will look', fontUnavailable:'Preview has not loaded yet',
   guidedMode:'Guided questionnaire — AI conversation is not active right now', aiMode:'AI conversation configured — availability depends on provider and budget', draftNote:'Change as many details as you like. Only Update applies the changes.',
   attachmentSchema:'Image attachments need database migration 038 on this deployment. Your image and text remain here for retry.' });
@@ -893,6 +893,7 @@ Object.assign(T.ar, {
   stillMissing: "للمتابعة، ما زال ينقص",
   stillMissingNone: "للمتابعة، ما زالت تنقص إجابة واحدة في المحادثة.",
   actDescribeInstead: "صِفوا موقعًا أو تطبيقًا بدلًا من ذلك",
+  describeWebStart: "أريد موقعًا ",
   openRequirements: "للاختيار في شاشة \"المتطلبات\"",
   updateDraft: "تحديث الخطة",
   editAll: "تعديل الطلب",
@@ -2968,7 +2969,13 @@ function actionButtons(actions) {
       {}, t('actDiscardReading'), () => readingPath(a.draft_fingerprint, 'discard')) }, t('actDiscardReading')));
     if (a.type === 'show_plan') out.push(h('button', { type: 'button', class: 'secondary', onclick: () => { if (S.plan) openTab('plan'); else requestBriefPlan(true); } }, t('actShowPlan')));
     // warehouse 69 (A0): a type without an output profile was refused; the one action is to describe a site or app instead
-    if (a.type === 'describe_web_instead') out.push(h('button', { type: 'button', class: 'primary', onclick: () => { const i = $('chatInput'); if (i) i.focus(); } }, t('actDescribeInstead')));
+    // the owner, 2026-12-05: "I press it and nothing happens" -- focusing the box changed nothing visible on a phone. The
+    // button now starts the sentence for the customer, in the box, with the cursor after it.
+    if (a.type === 'describe_web_instead') out.push(h('button', { type: 'button', class: 'primary', onclick: () => {
+      const i = $('chatInput'); if (!i) return;
+      i.value = t('describeWebStart'); i.dispatchEvent(new Event('input', { bubbles: true }));
+      i.scrollIntoView({ block: 'center' }); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
+    } }, t('actDescribeInstead')));
     // warehouse 77c: a failed build's one action in the conversation -- back to the approval screen to try again
     if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actRetryBuild')));
     if (a.type === 'approve_build') out.push(h('button', { type: 'button', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actApprove')));

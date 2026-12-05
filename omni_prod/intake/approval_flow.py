@@ -80,11 +80,11 @@ def cost_range(brief, plan_credits: int | None = None) -> tuple[int, int]:
         if isinstance(plan_credits, bool) or not isinstance(plan_credits, int) or plan_credits < 0:
             raise ValueError(f'plan_credits must be a non-negative int, got {plan_credits!r}')
         return plan_credits, plan_credits
-    from .families import classify_family
+    from .families import brief_family
     v = brief.values()
     low, high = M5_CLASS_BUILD_CREDITS[CostClass.LIGHT], CostClass.STANDARD
     heavy = [f for f in _HEAVY if v.get(f) not in (None, 'none', 'no', 'internal_link')]
-    if classify_family(brief.prompt) == 'web_app' and heavy:
+    if brief_family(brief) == 'web_app' and heavy:
         high = CostClass.ADVANCED
     return low, M5_CLASS_BUILD_CREDITS[high]
 
