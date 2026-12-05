@@ -172,10 +172,12 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
+    "test_a_build_that_committed_a_version_the_rights_gate_did_not_release_says_no_releasable_version",
     "test_a_build_that_passes_in_round_two_runs_the_motion_pass_once_on_that_version",
     "test_a_build_whose_release_gate_failed_gets_no_motion_pass",
     "test_a_chain_without_the_build_control_starts_no_motion_pass",
     "test_a_clean_pass_is_recorded_beside_the_viewports",
+    "test_a_model_policy_violation_still_fails_the_build_with_its_own_code",
     "test_a_modification_that_changed_nothing_gets_no_motion_pass",
     "test_a_modification_that_is_kept_for_review_still_gets_its_one_motion_pass",
     "test_a_modification_whose_quality_security_or_rights_gate_failed_gets_no_motion_pass",
@@ -185,6 +187,7 @@
     "test_a_stop_order_after_propose_leaves_the_modification_READY_FOR_REVIEW",
     "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
     "test_a_version_the_visual_check_failed_runs_no_motion_pass_and_says_why",
+    "test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code",
     "test_low_or_unknown_time_left_is_NOT_RUN_with_its_reason_and_no_browser_run",
     "test_rounds_that_fail_only_in_a_later_stage_run_no_motion_at_all",
     "test_the_build_evidence_holds_one_motion_pass_of_the_kept_version",
@@ -192,6 +195,7 @@
     "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
     "test_the_motion_pass_never_runs_on_a_version_that_did_not_pass_here",
     "test_the_pass_checks_for_a_stop_order_before_it_starts_a_browser_run",
+    "test_the_queues_job_timeout_still_fails_the_build_as_a_timeout",
     "test_twenty_seconds_before_the_hard_stop_no_browser_run_starts",
     "test_with_time_left_the_kept_version_gets_one_motion_pass"
    ]
@@ -281,10 +285,13 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
+    "test_a_model_policy_violation_still_fails_the_build_with_its_own_code",
     "test_a_saved_build_gets_its_motion_pass_after_the_commit_and_before_the_evidence",
     "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code",
     "test_the_build_evidence_holds_one_motion_pass_of_the_kept_version",
-    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled"
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_queues_job_timeout_still_fails_the_build_as_a_timeout"
    ]
   },
   {
@@ -428,6 +435,7 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
+    "test_a_build_that_committed_a_version_the_rights_gate_did_not_release_says_no_releasable_version",
     "test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run",
     "test_a_build_whose_release_gate_failed_gets_no_motion_pass"
    ]
@@ -451,10 +459,13 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
+    "test_a_model_policy_violation_still_fails_the_build_with_its_own_code",
     "test_a_saved_build_gets_its_motion_pass_after_the_commit_and_before_the_evidence",
     "test_a_stop_order_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code",
     "test_the_build_evidence_holds_one_motion_pass_of_the_kept_version",
-    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled"
+    "test_the_hard_stop_after_the_commit_leaves_the_build_READY_with_its_version_and_billing_settled",
+    "test_the_queues_job_timeout_still_fails_the_build_as_a_timeout"
    ]
   },
   {
@@ -652,6 +663,7 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
+    "test_a_build_that_committed_a_version_the_rights_gate_did_not_release_says_no_releasable_version",
     "test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run"
    ]
   },
