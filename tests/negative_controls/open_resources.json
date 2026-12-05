@@ -259,6 +259,23 @@
    "expect_failed": [
     "test_the_ledger_claims_the_vendored_files_as_the_platforms_and_says_so_of_an_altered_one"
    ]
+  },
+  {
+   "id": "NC15",
+   "what": "a page without the open-resource keys carries one more mention of assets/ than the menu's two tags (a stray attribute): the broad needle must still catch it",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "{OR.style_tags(OR.MENU_CSS) if has_menu else \"\"}",
+     "new": "{OR.style_tags(OR.MENU_CSS) if has_menu else \"\"}<meta name=\"x-assets\" content=\"assets/stray\">"
+    }
+   ],
+   "targets": [
+    "tests/test_open_resources.py"
+   ],
+   "expect_failed": [
+    "test_a_page_without_the_keys_is_what_it_was"
+   ]
   }
  ]
 }
