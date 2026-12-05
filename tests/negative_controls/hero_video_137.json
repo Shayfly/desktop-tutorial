@@ -838,7 +838,7 @@
   },
   {
    "id": "NC77",
-   "what": "round 7 B1: an SPS with 00 00 03 inside the fields the gate reads is carried (FFmpeg may read it a second way: 320x240 here, 1080p in the decoder)",
+   "what": "round 7 B1: an SPS with 00 00 03 inside the fields the gate reads is carried (FFmpeg may read it a second way); the test's SPS is a 32x32 one whose constraint_set and level_idc bytes are 00 and escaped, which the mutant accepts",
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
@@ -942,7 +942,7 @@
   },
   {
    "id": "NC83",
-   "what": "round 8 B1: the PPS is not scanned for a start code: a PPS followed by a second SPS is accepted (ps_pps.mp4)",
+   "what": "round 8 B1: the PPS is not scanned for a start code: a PPS followed by 00 00 0x, a second SPS and a PPS (built in the test) is accepted",
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
@@ -959,7 +959,7 @@
   },
   {
    "id": "NC84",
-   "what": "round 8 B1: the NAL units of the samples are not scanned for a start code: a slice followed by an SPS, a PPS or a B slice is accepted (hide1080.mp4)",
+   "what": "round 8 B1: the NAL units of the samples are not scanned for a start code: a slice followed by 00 00 0x and an SPS, a PPS or a B slice (built in the test) is accepted",
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",

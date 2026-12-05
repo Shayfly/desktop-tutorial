@@ -879,10 +879,17 @@ class TheOneLayout(unittest.TestCase):
         # Root cause (Claude's): the gate trusted that the decoder reads the SPS the way the gate does; the decoder has two readings.
         good = HV.write(facts())
         wide = crafted_sps(mbs=(1 << 21, 2))              # a 21-zero Exp-Golomb code: the writer must put an 00 00 03 inside the fields
-        # NOT done (round 8, N1): a poc-2 file that the NC77 mutant ACCEPTS and the real gate refuses. A `00 00 0x` before the gate's last
-        # bit needs 16 aligned zero bits inside fields the gate reads; in a poc-2 SPS the only fields that can hold them (the size, the
-        # crop, a 0:0 aspect, the ranges) are refused anyway, so with the escape rule off this SPS is refused as too_big_resolution. The
-        # rule is a second line behind S1 (the polyglot of round 7 needed poc type 1) and NC77 can only bite on the reason text.
+        # N1 (round 9, the reviewer's construction): the gate reads constraint_set flags and level_idc with `r.bits(16)` and ignores them.
+        # With both bytes 00 the SPS holds `00 00` and an escape `03`, all before the gate's last bit, and every field it reads is the
+        # same once the 03 is stripped: 32x32 here. The NC77 mutant ACCEPTS this file; the real gate refuses it. (`wide` below is
+        # refused anyway as too_big_resolution without the rule, so it only shows the reason text.)
+        plain = crafted_sps()
+        level0 = plain[:2] + b'\x00\x00\x03' + plain[4:]
+        self.assertEqual(level0.replace(b'\x00\x00\x03', b'\x00\x00')[1:3], b'\x4d\x00')
+        refused = self.refused(with_sps(good, level0)).reason
+        self.assertIn('00 00 03 at byte', refused)
+        self.assertIn('could read two different SPSs', refused)
+        self.assertEqual(HV._sps_info(plain.replace(b'\x1f', b'\x00', 1))[:2], (32, 32))      # level 0 without the escape byte is fine
         self.assertIn(b'\x00\x00\x03', wide)
         refused = self.refused(with_sps(good, wide)).reason
         self.assertIn('00 00 03', refused)
