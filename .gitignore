@@ -42,3 +42,6 @@ Thumbs.db
 # Claude Code: personal settings and agent worktrees stay local (2026-11-26)
 .claude/settings.local.json
 .claude/worktrees/
+
+# written by the font-range tests (test_no_font_range_notices_file_is_committed)
+font-range-notices.txt

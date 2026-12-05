@@ -93,9 +93,9 @@ class TheGate(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop('OMNI_STAGE_ROUTING', None)
             self.assertEqual(S.stage_routing_mode(), 'off')
-            self.assertIsNone(S.plan_for(OWNER))
+            self.assertIsNone(S.plan_for(OWNER, {}))
             gw = _gw()
-            self.assertIsNone(S.bind(gw, OWNER))
+            self.assertIsNone(S.bind(gw, OWNER, {}))
             self.assertIsNone(gw.stage_plan)
 
     def test_an_unknown_flag_value_fails_loudly_and_there_is_no_all(self):
@@ -103,15 +103,15 @@ class TheGate(unittest.TestCase):
         for bad in ('all', 'yes', '1', 'true', 'Owner2'):
             with mock.patch.dict(os.environ, {'OMNI_STAGE_ROUTING': bad}):
                 with self.assertRaises(ValueError, msg=bad):
-                    S.plan_for(OWNER)
+                    S.plan_for(OWNER, {})
 
     def test_only_the_owner_account_gets_the_plan_and_the_founder_list_does_not_widen_it(self):
         from omni_prod import stage_routing as S
         with _on(), mock.patch.dict(os.environ, {'OMNI_FOUNDER_ACCOUNT_IDS': f'{OWNER},usr_partner'}):
-            self.assertIsNotNone(S.plan_for(OWNER))
-            self.assertIsNone(S.plan_for('usr_partner'))
-            self.assertIsNone(S.plan_for(None))
-            self.assertIsNone(S.plan_for(''))
+            self.assertIsNotNone(S.plan_for(OWNER, {}))
+            self.assertIsNone(S.plan_for('usr_partner', {}))
+            self.assertIsNone(S.plan_for(None, {}))
+            self.assertIsNone(S.plan_for('', {}))
 
     def test_the_real_worker_binding_carries_the_plan_into_the_evidence_for_the_owner_only(self):
         from omni_prod.worker_tasks import bind_model_budget_to_reservation
@@ -131,7 +131,7 @@ class TheGate(unittest.TestCase):
         from omni_prod import stage_routing as S
         gw = _gw(_catalog(with_fable=False))
         with _on(), self.assertRaises(ModelGatewayError) as ctx:
-            S.bind(gw, OWNER)
+            S.bind(gw, OWNER, {})
         self.assertIn(FABLE, str(ctx.exception))
         self.assertIsNone(gw.stage_plan)
 
@@ -149,7 +149,7 @@ class TheRouting(unittest.TestCase):
         from omni_prod import stage_routing as S
         self.gw = _gw()
         with _on():
-            S.bind(self.gw, OWNER)
+            S.bind(self.gw, OWNER, {})
 
     def call(self, task, **kw):
         return self.gw.complete_json(system='s', user='u', max_tokens=kw.pop('max_tokens', 2000), task=task, **kw)
@@ -170,7 +170,7 @@ class TheRouting(unittest.TestCase):
                   _model(FABLE, 'claude-fable-5-2', 1, '8', '40', 64000)))
         from omni_prod import stage_routing as S
         with _on():
-            S.bind(gw, OWNER)
+            S.bind(gw, OWNER, {})
         gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
         self.assertEqual(_Provider.calls, [(OPUS, 16384)])
 
@@ -206,7 +206,7 @@ class TheRouting(unittest.TestCase):
             ModelEndpoint(name='fb', base_url='https://x.invalid', model='claude-sonnet-5-5', api_key='k', external=True),
             Decimal('0.01'), declared_quality=95),))
         with _on():
-            S.bind(gw, OWNER)
+            S.bind(gw, OWNER, {})
         _Provider.fail = {OPUS}
         with self.assertRaises(ModelGatewayError):
             gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
@@ -269,6 +269,8 @@ class TheVisualReview(unittest.TestCase):
             response = {'content': [{'type': 'text', 'text': verdict}], 'stop_reason': 'end_turn'}
         else:
             response = {'choices': [{'message': {'content': verdict}, 'finish_reason': 'stop'}]}
+        if body.get('stream') is True:      # review of #645 (S3): the catalog's Opus and Fable entries stream
+            return io.BytesIO(_stream([verdict], out_tokens=usage['output_tokens']))
         return io.BytesIO(json.dumps({'model': body['model'], 'usage': usage, **response}).encode())
 
     def gateway(self, *, account=OWNER, budget='5', catalog=None, policy=None):
@@ -390,3 +392,244 @@ class TheStage(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TheRealCatalogAndTheNightlyBuild(unittest.TestCase):
+    """Review of #640: the plan's output floors met the real catalog's maximums, and the nightly self-test took the plan."""
+
+    def _real_catalog(self):
+        from omni_prod.model_catalog import parse_model_catalog
+        raw = (Path(__file__).resolve().parent.parent / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
+        env = {m['api_key_env']: 'k' for m in json.loads(raw)}
+        return {m.option.model: m.max_output_tokens for m in parse_model_catalog(raw, env)}
+
+    def test_the_real_catalog_lets_every_staged_model_reach_its_stage_floor(self):
+        from omni_prod.stage_routing import MEASUREMENT_PLAN
+        maxima = self._real_catalog()
+        for task, stage in MEASUREMENT_PLAN.items():
+            for model in stage.first:
+                real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5'}[model]
+                self.assertGreaterEqual(maxima[real], stage.max_tokens_floor, f'{task}/{model}')
+
+    def test_staged_codegen_with_the_real_maximums_gets_at_least_32000_when_the_caller_asks_for_64000(self):
+        from omni_prod import stage_routing as S
+        maxima = self._real_catalog()
+        gw = _gw((_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', maxima['claude-sonnet-5-5']),
+                  _model(OPUS, 'claude-opus-5-5', 1, '4', '20', maxima['claude-opus-5-5']),
+                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', maxima['claude-fable-5-2'])))
+        with _on():
+            S.bind(gw, OWNER, {})
+        gw.complete_json(system='s', user='u', max_tokens=64000, task='codegen')
+        (name, tokens), = _Provider.calls
+        self.assertEqual(name, OPUS)
+        self.assertGreaterEqual(tokens, 32000)
+
+    def test_the_nightly_self_test_build_takes_no_stage_plan_even_on_the_owner_account(self):
+        """Review of #645, B1. The real path: the admission (investor_app._m5_build_economics_quote) inside the self-test's
+        container writes `nightly_selftest: True` into the quote; the WORKER, whose environment never has
+        OMNI_NIGHTLY_SELFTEST, binds the build with the real bind_model_budget_to_reservation. The env var is removed for
+        the worker step, so only the quote can keep the plan off. The owner's ordinary build, admitted the same way without
+        the marker, does take the plan on the same worker: the quote is what decides."""
+        from tests.test_nightly_selftest_review import S2WorkerFollowsTheQuote as Admission
+        from omni_prod.worker_tasks import bind_model_budget_to_reservation
+        nightly, ordinary = Admission.admitted(True), Admission.admitted(False)
+        self.assertIs(nightly['economics_quote']['components']['nightly_selftest'], True)
+        worker_env = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_NIGHTLY')}
+        worker_env['OMNI_STAGE_ROUTING'] = 'owner'
+        with mock.patch.dict(os.environ, worker_env, clear=True):
+            self.assertNotIn('OMNI_NIGHTLY_SELFTEST', os.environ)
+            gw = _gw()
+            out = bind_model_budget_to_reservation(gw, nightly)
+            self.assertNotIn('stage_routing', out)
+            self.assertIsNone(gw.stage_plan)
+            gw2 = _gw()
+            out2 = bind_model_budget_to_reservation(gw2, ordinary)
+            self.assertEqual(out2['stage_routing']['binding'], 'stage_routing')
+            self.assertIsNotNone(gw2.stage_plan)
+
+    def test_a_missing_quote_or_a_bad_marker_raises_and_is_never_read_as_an_ordinary_build(self):
+        from omni_prod import stage_routing as S
+        with _on():
+            with self.assertRaises(TypeError):
+                S.plan_for(OWNER, None)
+            for bad in ('true', 1, 'yes', None):
+                with self.assertRaises(ValueError, msg=repr(bad)):
+                    S.plan_for(OWNER, {'nightly_selftest': bad})
+            self.assertIsNone(S.plan_for(OWNER, {'nightly_selftest': True}))
+            self.assertIsNotNone(S.plan_for(OWNER, {'nightly_selftest': False}))
+
+
+def _sse(events) -> bytes:
+    return ''.join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events).encode()
+
+
+def _stream(text_parts, stop='end_turn', *, out_tokens=900, stop_event=True, extra=()):
+    events = [{'type': 'message_start', 'message': {'id': 'msg_1', 'model': 'claude-opus-5-5', 'content': [],
+                                                    'usage': {'input_tokens': 1200, 'output_tokens': 1,
+                                                              'cache_read_input_tokens': 0}}},
+              {'type': 'ping'},
+              {'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'thinking', 'thinking': ''}},
+              {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'thinking_delta', 'thinking': 'hmm'}},
+              {'type': 'content_block_stop', 'index': 0},
+              {'type': 'content_block_start', 'index': 1, 'content_block': {'type': 'text', 'text': ''}},
+              *({'type': 'content_block_delta', 'index': 1, 'delta': {'type': 'text_delta', 'text': t}} for t in text_parts),
+              {'type': 'content_block_stop', 'index': 1}, *extra,
+              {'type': 'message_delta', 'delta': {'stop_reason': stop}, 'usage': {'output_tokens': out_tokens}}]
+    if stop_event:
+        events.append({'type': 'message_stop'})
+    return _sse(events)
+
+
+class _StreamWire:
+    def __init__(self, *answers):
+        self.answers, self.bodies, self.timeouts = list(answers), [], []
+
+    def urlopen(self, req, timeout=None):
+        self.bodies.append(json.loads(req.data.decode()))
+        self.timeouts.append(timeout)
+        answer = self.answers.pop(0)
+        resp = io.BytesIO(answer)
+        resp.headers = {}
+        resp.__enter__ = lambda *a: resp
+        return _Ctx(resp)
+
+
+class _Ctx:
+    def __init__(self, resp):
+        self.resp = resp
+
+    def __enter__(self):
+        return self.resp
+
+    def __exit__(self, *a):
+        return False
+
+
+class TheLongAnswerStreams(unittest.TestCase):
+    """Review of #645, S3. A non-streaming request is bounded as a whole by the socket timeout (300 s in the catalog), and
+    the stage plan asks Opus for 32000 tokens and Fable for 16000: by Anthropic's own non-streaming estimate (128000 output
+    tokens per hour) that is 900 s and 450 s. The real catalog's Opus and Fable entries stream; the real
+    OpenAICompatibleGateway sends `stream: true` and assembles the answer and its usage from the events. Only the HTTP
+    transport is a double."""
+
+    def endpoint(self, model):
+        from omni_prod.model_catalog import parse_model_catalog
+        raw = (Path(__file__).resolve().parent.parent / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
+        env = {m['api_key_env']: 'k' for m in json.loads(raw)}
+        entry = next(m for m in parse_model_catalog(raw, env) if m.option.model == model)
+        return entry.endpoint or entry.stage_endpoint
+
+    def test_every_staged_model_whose_floor_outlasts_its_timeout_without_streaming_streams(self):
+        from omni_prod.stage_routing import MEASUREMENT_PLAN
+        real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5'}
+        needs = set()
+        for stage in MEASUREMENT_PLAN.values():
+            for name in stage.all_models():
+                ep = self.endpoint(real[name])
+                if stage.max_tokens_floor * 3600 / 128000 > ep.timeout_seconds:
+                    needs.add(real[name])
+                    self.assertTrue(ep.stream, f'{real[name]}: {stage.max_tokens_floor} tokens in {ep.timeout_seconds} s')
+        self.assertEqual(needs, {'claude-opus-5-5', 'claude-fable-5-2'})
+
+    def test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer(self):
+        from omni_prod.model_gateway import OpenAICompatibleGateway
+        wire = _StreamWire(_stream(['{"ok": ', 'true}']))
+        gw = OpenAICompatibleGateway(self.endpoint('claude-opus-5-5'), urlopen=wire.urlopen)
+        text = gw.complete(system='s', user='u', max_tokens=32000)
+        self.assertEqual(text, '{"ok": true}')
+        self.assertIs(wire.bodies[0]['stream'], True)
+        self.assertEqual(wire.bodies[0]['max_tokens'], 32000)
+        self.assertEqual(wire.timeouts, [300.0])
+        self.assertEqual((gw.last_usage.input_tokens, gw.last_usage.output_tokens), (1200, 900))
+        self.assertEqual(gw.last_finish_reason, 'end_turn')
+        self.assertEqual(gw.last_response_model, 'claude-opus-5-5')
+
+    def test_a_streamed_answer_cut_at_max_tokens_is_continued(self):
+        from omni_prod.model_gateway import OpenAICompatibleGateway
+        wire = _StreamWire(_stream(['first half, '], stop='max_tokens'), _stream(['second half.']))
+        gw = OpenAICompatibleGateway(self.endpoint('claude-fable-5-2'), urlopen=wire.urlopen)
+        self.assertEqual(gw.complete(system='s', user='u', max_tokens=16000), 'first half, second half.')
+        self.assertEqual(len(wire.bodies), 2)
+        self.assertTrue(all(b['stream'] is True for b in wire.bodies))
+
+    def test_an_error_event_a_cut_stream_and_an_endless_stream_fail_loudly(self):
+        from omni_prod.model_gateway import ModelGatewayError, ModelHTTPError, OpenAICompatibleGateway, _read_anthropic_stream
+        overloaded = {'type': 'error', 'error': {'type': 'overloaded_error', 'message': 'Overloaded'}}
+        gw = OpenAICompatibleGateway(self.endpoint('claude-opus-5-5'),
+                                     urlopen=_StreamWire(_stream(['par'], extra=(overloaded,))).urlopen)
+        with self.assertRaises(ModelHTTPError) as ctx:
+            gw.complete(system='s', user='u', max_tokens=100)
+        self.assertEqual(ctx.exception.status, 529)       # what the same overload answers without streaming (HTTP 529)
+        gw = OpenAICompatibleGateway(self.endpoint('claude-opus-5-5'),
+                                     urlopen=_StreamWire(_stream(['par'], stop_event=False)).urlopen)
+        with self.assertRaisesRegex(ModelGatewayError, 'before message_stop'):
+            gw.complete(system='s', user='u', max_tokens=100)
+        ticks = iter(range(0, 10_000, 7))
+        with self.assertRaisesRegex(ModelGatewayError, 'passed its 20 s bound'):
+            _read_anthropic_stream(io.BytesIO(_stream(['a'] * 50)), wall_seconds=20, clock=lambda: next(ticks))
+
+    def routed(self, wire):
+        from decimal import Decimal
+        from omni_prod.model_catalog import parse_model_catalog
+        from omni_prod.model_gateway import OpenAICompatibleGateway
+        from omni_prod.model_policy import ModelUsePolicy
+        from omni_prod.model_router import RoutingPolicy
+        from omni_prod.routed_gateway import RoutedModelGateway
+        raw = (Path(__file__).resolve().parent.parent / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
+        entry = next(m for m in parse_model_catalog(raw, {m['api_key_env']: 'k' for m in json.loads(raw)})
+                     if m.option.model == 'claude-opus-5-5')
+        # the stage-only entry routed as an ordinary one: its real streaming endpoint and its real price
+        entry = replace(entry, endpoint=entry.stage_endpoint, option=replace(entry.option, quality=95, enabled=True))
+        gw = RoutedModelGateway(
+            ranked=(entry,), routing_policy=RoutingPolicy(minimum_quality=70, prefer_cost=True),
+            policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True, external_budget_usd=Decimal('50'),
+                                  max_external_calls_per_build=100),
+            gateway_factory=lambda e: OpenAICompatibleGateway(e, urlopen=wire.urlopen), primary=None, fallback=(),
+            transient_retries=2)
+        gw.sleep = lambda s: None
+        return gw
+
+    def test_a_refusal_in_mid_stream_fails_as_a_refusal_and_its_tokens_are_metered(self):
+        """Review of #645, B-1: `stop_reason: refusal` after part of the answer streamed. Before the fix the partial
+        text came back as a successful answer (the non-streaming refusal raised). Through the real router: it fails,
+        and the attempt is metered from the usage the stream reported, never released."""
+        from omni_prod.model_gateway import ModelGatewayError
+        wire = _StreamWire(_stream(['<html><body><h1>Half a page'], stop='refusal', out_tokens=400))
+        gw = self.routed(wire)
+        with self.assertRaisesRegex(ModelGatewayError, 'stop_reason=refusal'):
+            gw.complete(system='s', user='u', max_tokens=32000)
+        self.assertEqual(len(wire.bodies), 1)
+        (record,) = gw.recorder.records
+        self.assertEqual(record.outcome, 'error')
+        self.assertEqual((record.input_tokens, record.output_tokens), (1200, 400))
+        self.assertIsNotNone(record.metered_cost_usd)
+        self.assertGreater(record.metered_cost_usd, 0)
+        self.assertEqual(gw.state.external_spend_usd, record.metered_cost_usd)
+
+    def test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free(self):
+        """Review of #645, S-1: an `error` event inside a streamed answer comes after HTTP 200, so output may have been
+        generated and billed. Before the fix the router took it as an HTTP refusal and recorded $0. The reservation is
+        kept (the authorized maximum), as for a stream cut before message_stop."""
+        from omni_prod.model_gateway import ModelGatewayError
+        overloaded = {'type': 'error', 'error': {'type': 'overloaded_error', 'message': 'Overloaded'}}
+        for answer in (_stream(['x' * 3000], extra=(overloaded,)), _stream(['x' * 3000], stop_event=False)):
+            gw = self.routed(_StreamWire(answer))
+            with self.assertRaisesRegex(ModelGatewayError, 'overloaded_error|before message_stop'):
+                gw.complete(system='s', user='u', max_tokens=32000)
+            (record,) = gw.recorder.records
+            self.assertIsNone(record.metered_cost_usd)
+            self.assertGreater(record.authorized_cost_usd, 0)
+            self.assertEqual(gw.state.external_spend_usd, record.authorized_cost_usd)
+
+    def test_a_model_without_stream_sends_no_stream_field_and_a_bad_value_is_refused(self):
+        from omni_prod.model_catalog import ModelCatalogError, parse_model_catalog
+        from omni_prod.model_gateway import ModelEndpoint
+        self.assertFalse(self.endpoint('claude-sonnet-5-5').stream)
+        base = {'name': 'x-one', 'model': 'm', 'api_key_env': 'PROV_API_KEY', 'quality': 80,
+                'base_url': 'https://api.example.com/v1', 'input_per_million': '1', 'output_per_million': '1'}
+        parse_model_catalog(json.dumps([{**base, 'api': 'anthropic', 'stream': True}]), {'PROV_API_KEY': 'k'})   # valid
+        for bad in ({'stream': 'yes', 'api': 'anthropic'}, {'stream': True}):
+            with self.assertRaisesRegex(ModelCatalogError, 'stream must be true or false', msg=repr(bad)):
+                parse_model_catalog(json.dumps([{**base, **bad}]), {'PROV_API_KEY': 'k'})
+        with self.assertRaises(ValueError):
+            ModelEndpoint(name='n', base_url='https://x.invalid', model='m', stream=True)

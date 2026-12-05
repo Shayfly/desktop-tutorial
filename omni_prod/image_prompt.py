@@ -27,7 +27,8 @@ _NON_LATIN = re.compile(r'[֐-׿؀-ۿ]')
 
 SYSTEM = ('You write prompts for an image generation model. Translate the description below into ONE line of plain '
           'English that describes the image to draw: its subject, then its style and colours. Keep every concrete '
-          'detail; add nothing the description does not say. Output only that line: no quotes, no labels, no '
+          'detail; add nothing the description does not say. Never write a Hebrew or Arabic letter: the picture has no '
+          'text, so a name or a title that is not English is left out. Output only that line: no quotes, no labels, no '
           'explanations.')
 
 
@@ -45,6 +46,27 @@ def source_text(constraints) -> str:
     if colours:
         parts.append(f'Colours: {colours}')
     return '. '.join(p for p in parts if p)
+
+
+# A quoted or bracketed span that holds a Hebrew or Arabic letter: a name or a title the translation kept as written.
+# Only double quotes, guillemets, gershayim and brackets delimit it -- never an apostrophe, which is English's own
+# possessive ("The shop's ... the owner's" is no quotation; review of 81476d27, S2).
+_QUOTED_NON_LATIN = re.compile('(?:["“”„«»״][^"“”„«»״\n]*[֐-׿؀-ۿ][^"“”„«»״\n]*["“”„«»״]'
+                               r'|\([^()\n]*[֐-׿؀-ۿ][^()\n]*\)|\[[^\[\]\n]*[֐-׿؀-ۿ][^\[\]\n]*\])')
+_LATIN_WORD = re.compile(r'[A-Za-z]{2,}')
+MIN_ENGLISH_WORDS = 4         # what is left after a name is taken out must still describe a picture
+
+
+def without_foreign_text(text: str) -> tuple[str, list[str]]:
+    """(the translation with every quoted or bracketed span that holds a Hebrew or Arabic letter taken out, the spans
+    taken out). Production 2026-12-02/03 (bld_c4c42fae, bld_528a4096): the subject said 'with the name "מגיני הכוכבים"
+    at the top', the translation kept the name, and the whole build died with 'the translation is not English'. The
+    picture carries no text (NEGATIVE), so a quoted name has no place in the prompt. Nothing else is taken out: a bare
+    Hebrew word is an untranslated description, and validate_english still refuses it (review of 81476d27, S2: 'A חלל
+    כהה ...' had become 'A')."""
+    spans = [m.group(0) for m in _QUOTED_NON_LATIN.finditer(text or '')]
+    kept = _QUOTED_NON_LATIN.sub(' ', text or '')
+    return ' '.join(kept.split()), spans
 
 
 def validate_english(text: str) -> str:
@@ -72,13 +94,26 @@ def _cached(store, key):
         return None
 
 
-def english_for(constraints, *, translate, store, key) -> str:
-    """The saved translation when there is one; otherwise translate once and save it."""
+def english_for(constraints, *, translate, store, key, stripped: list | None = None) -> str:
+    """The saved translation when there is one; otherwise translate once and save it. A quoted name the translation kept
+    in Hebrew or Arabic is taken out (without_foreign_text), logged, and appended to `stripped` (the build's evidence).
+    The result is validated BEFORE it is saved, so a stub is never cached."""
     saved = _cached(store, key)
     if saved is not None:
         return validate_english(saved)
     source = source_text(constraints)
-    english = validate_english(source if not _NON_LATIN.search(source) else translate(source))
+    translated = source if not _NON_LATIN.search(source) else translate(source)
+    english, spans = without_foreign_text(translated)
+    english = validate_english(english)
+    if spans and len(_LATIN_WORD.findall(english)) < MIN_ENGLISH_WORDS:
+        # 'Translation: "כוס קפה"' less its quotation is 'Translation:': no picture is described (review of 81476d27, S2)
+        raise ImagePromptError(f'with the quoted non-English text taken out, fewer than {MIN_ENGLISH_WORDS} English '
+                               'words describe the picture')
+    if spans:
+        import logging
+        logging.getLogger(__name__).warning('IMAGE_PROMPT_STRIPPED key=%s spans=%d: %s', key, len(spans), ' | '.join(spans))
+        if stripped is not None:
+            stripped.extend(spans)
     if store is not None:
         try:
             store.put_bytes(key, english.encode('utf-8'))
@@ -104,8 +139,11 @@ def prepare_image_prompts(plan: CapabilityPlan, *, translate, store, build_id: s
             continue
         key = build_capability_artifact_key(project_id=project_id, build_id=build_id, requirement_id=req.id,
                                             filename=FILENAME)
-        english = english_for(constraints, translate=translate, store=store, key=key)
+        stripped: list[str] = []
+        english = english_for(constraints, translate=translate, store=store, key=key, stripped=stripped)
         constraints['prompt_en'] = english
+        if stripped:                                    # evidence: what the translation kept and the prompt left out
+            constraints['prompt_stripped'] = stripped
         constraints['prompt'] = final_prompt(english, req.purpose)
         changed.append(replace(req, constraints=constraints))
     return replace(plan, requirements=tuple(changed))

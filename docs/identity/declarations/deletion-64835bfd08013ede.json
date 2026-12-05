@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/fact_canon.py",
+ "deleted_sha256": "e3deb5b2b36eb2e44922ae6f5284f335bb9c7104dd5e53823380b28e85b1fd00",
+ "reason": "in-place rewrite in #647 (B1 review 2, review 3): the phone DUMMY rule, template-slot reading in fact_spans/build_canon/needs_in/missing_needed/gate_view, the sample-number shape and per-gap retry (page_dummy_phones, slot_needs), one sample-handle rule, and the needs_customer_input phone marker; every replaced line is rewritten, none removed without a replacement",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the sample-number block is now phone-shaped only (no false block on 0.00 or 055-5555555, no false question to the customer), a time before a sample number no longer hides it, and one handle rule serves the brief, the gate and the page. It tightens the gate and removes false blocks."
+}

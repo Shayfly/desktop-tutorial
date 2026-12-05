@@ -2,6 +2,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import json
+import logging
 import re
 import time
 from typing import Any, Callable
@@ -9,6 +10,8 @@ from urllib import request, error
 
 from . import output_continuation as _OC
 from .provider_usage import parse_openai_compatible_usage
+
+_LOG = logging.getLogger(__name__)
 
 class ModelGatewayError(RuntimeError):
     pass
@@ -31,12 +34,17 @@ TRANSIENT_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 
 class ModelHTTPError(ModelGatewayError):
-    """HTTP error from the provider, with the status and Retry-After hint."""
+    """HTTP error from the provider, with the status and Retry-After hint.
 
-    def __init__(self, message: str, *, status: int, retry_after_seconds: float | None = None):
+    `served` is True when the error came inside a response the provider had already accepted (an `error` event of a
+    streaming answer after HTTP 200): output may have been generated and billed, so the router must not release the
+    attempt's reservation as "refused, not charged" (review of #645, S-1)."""
+
+    def __init__(self, message: str, *, status: int, retry_after_seconds: float | None = None, served: bool = False):
         super().__init__(message)
         self.status = status
         self.retry_after_seconds = retry_after_seconds
+        self.served = served
 
     @property
     def transient(self) -> bool:
@@ -91,6 +99,86 @@ def _image_mime(data: bytes) -> str:
 
 API_STYLES = frozenset({'openai', 'openai_reasoning', 'anthropic'})
 ANTHROPIC_VERSION = '2023-06-01'
+# Review of #645 (S3). A non-streaming Messages request sends nothing until the whole answer is written, so the socket
+# timeout (the catalog's timeout_seconds, 300 s) bounds the whole generation: Opus and Fable at a 128000-token maximum
+# (and the stage plan's 32000-token codegen floor) need longer than that. Anthropic's SDKs refuse such a request without
+# streaming (their estimate: 128000 output tokens per hour, so over ~21333 tokens passes 10 minutes). A catalog entry with
+# "stream": true is called with `stream: true`; the socket timeout then bounds only the silence between two events (the
+# API sends pings), and the whole call is bounded here, explicitly: 3600 s, the SDKs' own estimate for 128000 tokens.
+ANTHROPIC_STREAM_WALL_SECONDS = 3600.0
+_STREAM_ERROR_STATUS = {'overloaded_error': 529, 'rate_limit_error': 429, 'api_error': 500, 'timeout_error': 504}
+
+
+def stream_wall_seconds(time_left: Callable[[], float] | None) -> float:
+    """The bound of one streaming call: ANTHROPIC_STREAM_WALL_SECONDS, or the time left until the build's stop time when
+    that is shorter (never below 1 s: a build already out of time was stopped by before_call, this only keeps the bound
+    positive)."""
+    if time_left is None:
+        return ANTHROPIC_STREAM_WALL_SECONDS
+    return min(ANTHROPIC_STREAM_WALL_SECONDS, max(1.0, float(time_left())))
+
+
+def _socket_of(resp):
+    """The socket under an http.client response (urlopen's), or None for anything else (a test's BytesIO)."""
+    return getattr(getattr(getattr(resp, 'fp', None), 'raw', None), '_sock', None)
+
+
+def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monotonic, idle_seconds: float | None = None,
+                           on_read_budget: Callable[[float], None] | None = None) -> dict:
+    """The response document a non-streaming request would have returned (model, id, content text blocks, stop_reason,
+    usage), assembled from the server-sent events of a streaming Messages request. An `error` event raises (HTTP-like
+    status where the API names one), a stream that ends before `message_stop` or passes the wall-clock bound raises:
+    a partial answer is never returned as a whole one."""
+    wall = ANTHROPIC_STREAM_WALL_SECONDS if wall_seconds is None else wall_seconds
+    started = clock()
+    doc: dict = {'content': [], 'usage': {}}
+    blocks: dict = {}
+    stopped = False
+    while True:
+        if clock() - started > wall:
+            raise ModelGatewayError(f'model stream passed its {wall:.0f} s bound')
+        if on_read_budget is not None:
+            # Review of #645 (S2): one read may block for the whole socket timeout; it never outlives the stream bound.
+            left = max(wall - (clock() - started), 0.001)
+            on_read_budget(left if idle_seconds is None else min(idle_seconds, left))
+        raw = resp.readline()
+        if not raw:
+            break
+        line = raw.decode('utf-8').rstrip('\r\n')
+        if not line.startswith('data:'):
+            continue                       # `event:` names repeat the data's own type; blank lines end an event
+        event = json.loads(line[5:].strip())
+        kind = event.get('type') if isinstance(event, dict) else None
+        if kind == 'message_start':
+            message = event.get('message') or {}
+            doc.update({k: message[k] for k in ('id', 'model') if message.get(k)})
+            doc['usage'].update(message.get('usage') or {})
+        elif kind == 'content_block_start':
+            block = dict(event.get('content_block') or {})
+            blocks[event.get('index')] = block
+            doc['content'].append(block)
+        elif kind == 'content_block_delta':
+            delta = event.get('delta') or {}
+            block = blocks.get(event.get('index'))
+            if block is None:
+                raise ModelGatewayError('model stream sent a delta for a block it never opened')
+            if delta.get('type') == 'text_delta':
+                block['text'] = block.get('text', '') + str(delta.get('text', ''))
+        elif kind == 'message_delta':
+            doc['stop_reason'] = (event.get('delta') or {}).get('stop_reason', doc.get('stop_reason'))
+            doc['usage'].update(event.get('usage') or {})
+        elif kind == 'message_stop':
+            stopped = True
+            break
+        elif kind == 'error':
+            err = event.get('error') or {}
+            message = f"model stream error: {err.get('type')}: {str(err.get('message', ''))[:300]}"
+            status = _STREAM_ERROR_STATUS.get(err.get('type'))
+            # after HTTP 200: the request was served, so the error says so (the reservation is kept, never released)
+            raise ModelHTTPError(message, status=status, served=True) if status else ModelGatewayError(message)
+    if not stopped:
+        raise ModelGatewayError('model stream ended before message_stop (the answer is incomplete)')
+    return doc
 # Models whose default is adaptive thinking and whose documented "thinking off" is between_tools ("disabled" is a 400).
 ANTHROPIC_NO_UPFRONT_THINKING = frozenset({'claude-sonnet-5-5'})
 ANTHROPIC_JSON_ONLY_RULE = ('\n\nOUTPUT FORMAT (mandatory): your whole reply is ONE JSON object in the requested schema. '
@@ -208,10 +296,14 @@ class ModelEndpoint:
     # Extra top-level request fields from the catalog (e.g. reasoning effort),
     # as a tuple of (key, json-text) pairs so the endpoint stays hashable.
     extra_body: tuple = ()
+    # Review of #645 (S3): call with `stream: true` (Anthropic Messages only; ANTHROPIC_STREAM_WALL_SECONDS).
+    stream: bool = False
 
     def __post_init__(self):
         if not self.name or not self.base_url or not self.model:
             raise ValueError('name, base_url and model are required')
+        if not isinstance(self.stream, bool) or (self.stream and self.api_style != 'anthropic'):
+            raise ValueError('stream must be true or false, and true only for the anthropic api style')
         if self.api_style not in API_STYLES:
             raise ValueError(f'api_style must be one of {sorted(API_STYLES)}')
         if self.timeout_seconds <= 0:
@@ -241,6 +333,9 @@ class OpenAICompatibleGateway:
     def __init__(self, endpoint: ModelEndpoint, *, urlopen: Callable[..., Any] | None = None):
         self.endpoint = endpoint
         self._urlopen = urlopen or request.urlopen
+        # Review of #645 (S2): seconds before the build's hard stop (BuildControl.time_left), set by the router; a streaming
+        # call never outlives it (the queue's job timeout must never be what ends a build).
+        self.build_time_left: Callable[[], float] | None = None
         # M5 Task 8: provider-reported usage of the most recent call (None until a
         # response body is received). Captured before content validation, because
         # a call that returns an unusable body is still a billed call.
@@ -285,6 +380,10 @@ class OpenAICompatibleGateway:
             if self.endpoint.api_key:
                 headers['x-api-key'] = self.endpoint.api_key
             headers['anthropic-version'] = ANTHROPIC_VERSION
+            if self.endpoint.stream:
+                body['stream'] = True
+                _LOG.info('MODEL_STREAM model=%s max_tokens=%s idle_timeout_s=%s wall_s=%s', self.endpoint.model,
+                          max_tokens, self.endpoint.timeout_seconds, stream_wall_seconds(self.build_time_left))
             if output_schema is not None and not so_far:
                 # Repair JSON (production, 14 days to 2026-11-22): 99 of 310 Sonnet repair answers were rejected, every
                 # one for prose before the JSON ("I need to see the project config..."), although the system prompt
@@ -326,7 +425,22 @@ class OpenAICompatibleGateway:
         try:
             with self._urlopen(req, timeout=self.endpoint.timeout_seconds) as resp:
                 response_headers = getattr(resp, 'headers', None)
-                payload = json.loads(resp.read().decode('utf-8'))
+                if body.get('stream') is True:
+                    try:
+                        sock = _socket_of(resp)
+                        payload = _read_anthropic_stream(
+                            resp, wall_seconds=stream_wall_seconds(self.build_time_left),
+                            idle_seconds=self.endpoint.timeout_seconds,
+                            on_read_budget=None if sock is None else sock.settimeout)
+                    except Exception as stream_exc:
+                        # Review of #645 (S1): HTTP 200 was answered, so whatever fails from here (an error event, a cut
+                        # stream, the wall bound, a dropped socket) failed AFTER the provider accepted the request: output
+                        # may be billed. The router reads this and records the attempt as possibly spent.
+                        if getattr(stream_exc, 'served', None) is None:     # an explicit served=False is kept
+                            stream_exc.served = True
+                        raise
+                else:
+                    payload = json.loads(resp.read().decode('utf-8'))
         except error.HTTPError as exc:
             raise ModelHTTPError(f'model request failed: HTTP {exc.code}: {_http_error_detail(exc)}',
                                  status=exc.code, retry_after_seconds=_retry_after(exc)) from exc
@@ -345,6 +459,11 @@ class OpenAICompatibleGateway:
             # Adaptive thinking may put thinking blocks first; only text is the answer.
             content = ''.join(b.get('text', '') for b in blocks
                               if isinstance(b, dict) and b.get('type') == 'text')
+            if payload.get('stop_reason') == 'refusal':
+                # Review of #645 (B-1): a refusal can come after part of the answer was streamed. The partial text is
+                # not an answer; it fails as the non-streaming refusal does. last_usage is already set: it is metered.
+                raise ModelGatewayError(f"model refused (stop_reason=refusal) after {len(content)} characters; "
+                                        "the partial answer is not used")
             if not content.strip():
                 raise ModelGatewayError(f"empty model response (stop_reason={payload.get('stop_reason')})")
             self.last_finish_reason = payload.get('stop_reason')

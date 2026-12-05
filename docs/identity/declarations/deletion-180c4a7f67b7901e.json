@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/subscription_store.py",
+ "deleted_sha256": "5d1e3e87c4f060d1b1097c6889c22f2afd3ae1fae45ee828d37684d56620b900",
+ "reason": "Modified lines of the review fixes of #645 (rounds 1-4: the database clock, the retry comment, the reservation stamped with the charged cycle); each removed line is replaced by its changed form; nothing is dropped. #645 S-a/S1: the cycle comes from the database clock",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a reserve that straddles a month boundary was refunded 0 on failure and the control that guards the database clock did not bite; the stamp and the corrected test close both"
+}

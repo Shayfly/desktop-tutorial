@@ -1,0 +1,135 @@
+{
+ "pr": "build-failures-2026-12-review2",
+ "sha256": [
+  "tests/test_review2_template_samples_on_the_page.py"
+ ],
+ "controls": [
+  {
+   "id": "R1",
+   "what": "the truth gate skips a sample phone number again (B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "bad_phones = sorted(shown - phones) + page_dummy_phones(page)",
+     "new": "bad_phones = sorted(shown - phones)"
+    }
+   ],
+   "targets": [
+    "tests/test_review2_template_samples_on_the_page.py"
+   ],
+   "expect_failed": [
+    "test_all_four_rows_block"
+   ]
+  },
+  {
+   "id": "R3",
+   "what": "bracketed hours are recorded as the customer's hours (S-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "for m in _outside_slots(text, _HOURS):",
+     "new": "for m in _HOURS.finditer(text):"
+    }
+   ],
+   "targets": [
+    "tests/test_review2_template_samples_on_the_page.py"
+   ],
+   "expect_failed": [
+    "test_it_is_a_slot_need",
+    "test_no_canon_hours_and_no_span",
+    "test_the_customer_is_asked_for_the_real_hours"
+   ]
+  },
+  {
+   "id": "R4",
+   "what": "bracketed hours are recorded per day (S-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "        if _span_in_slot(text, span):\n            continue\n        for value in sorted(encode",
+     "new": "        for value in sorted(encode"
+    }
+   ],
+   "targets": [
+    "tests/test_review2_template_samples_on_the_page.py"
+   ],
+   "expect_failed": [
+    "test_a_page_is_not_required_to_show_them",
+    "test_it_is_a_slot_need",
+    "test_no_canon_hours_and_no_span",
+    "test_the_customer_is_asked_for_the_real_hours"
+   ]
+  },
+  {
+   "id": "R5",
+   "what": "a bracketed hours value is not a slot need (S-3)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "        if 'hours' not in out and (hour_spans(inner) or _HOURS.search(inner)):\n            out['hours'] = m.group(0)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_review2_template_samples_on_the_page.py"
+   ],
+   "expect_failed": [
+    "test_it_is_a_slot_need",
+    "test_the_customer_is_asked_for_the_real_hours"
+   ]
+  },
+  {
+   "id": "R6",
+   "what": "the page check for a template handle is off (S-4)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        if samples:\n            out.append(StaticFinding('skill.copy_quality', 'blocking', path,\n                                     'a social handle",
+     "new": "        if False:\n            out.append(StaticFinding('skill.copy_quality', 'blocking', path,\n                                     'a social handle"
+    }
+   ],
+   "targets": [
+    "tests/test_review2_template_samples_on_the_page.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_links_or_shows_it_is_blocked",
+    "test_the_production_row"
+   ]
+  },
+  {
+   "id": "R7",
+   "what": "a handle the customer also wrote outside brackets is still called a sample (S-4)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    return any(not in_slot(ranges, *m.span()) for m in own.finditer(head))",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_review2_template_samples_on_the_page.py"
+   ],
+   "expect_failed": [
+    "test_a_handle_the_customer_also_wrote_outside_brackets_is_theirs",
+    "test_the_handles_only_in_brackets"
+   ]
+  },
+  {
+   "id": "R8",
+   "what": "a real-looking phone in brackets is called a template sample (N-a)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "return 'slot_real' if real else 'slot'",
+     "new": "return 'slot'"
+    }
+   ],
+   "targets": [
+    "tests/test_review2_template_samples_on_the_page.py"
+   ],
+   "expect_failed": [
+    "test_wording"
+   ]
+  }
+ ]
+}

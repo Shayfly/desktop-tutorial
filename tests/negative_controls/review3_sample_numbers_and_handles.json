@@ -1,0 +1,81 @@
+{
+ "pr": "build-failures-2026-12-review3",
+ "sha256": [
+  "tests/test_review3_sample_numbers_and_handles.py"
+ ],
+ "controls": [
+  {
+   "id": "S1",
+   "what": "the retry after each gap inside a phone span is removed (B-1')",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "for cand in [span] + [span[g.end():] for g in re.finditer(r'\\s+', span)]:",
+     "new": "for cand in [span]:"
+    }
+   ],
+   "targets": [
+    "tests/test_review3_sample_numbers_and_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_sample_number_is_still_the_slot_need",
+    "test_every_number_every_wording_blocks_through_the_truth_gate",
+    "test_the_span_is_reported_without_the_time"
+   ]
+  },
+  {
+   "id": "S2",
+   "what": "the sample block drops the phone-shape requirement (SF-1/SF-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    return len(local) in (8, 9) and local[0] != '0' and local.endswith('0' * 7)",
+     "new": "    return parse_phone(raw).reason == 'DUMMY'"
+    }
+   ],
+   "targets": [
+    "tests/test_review3_sample_numbers_and_handles.py"
+   ],
+   "expect_failed": [
+    "test_none_is_blocked_as_an_invented_contact",
+    "test_the_customer_is_never_told_zeros_are_a_phone",
+    "test_the_shape"
+   ]
+  },
+  {
+   "id": "S3",
+   "what": "slot_needs asks for a phone for any DUMMY span again (SF-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "dummy = next((hit for hit in (sample_phone_in(m.group(0)) for m in _PHONE.finditer(clean)) if hit), None)",
+     "new": "dummy = next((m.group(0) for m in _PHONE.finditer(clean) if parse_phone(m.group(0)).reason == 'DUMMY'), None)"
+    }
+   ],
+   "targets": [
+    "tests/test_review3_sample_numbers_and_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_sample_number_is_still_the_slot_need",
+    "test_the_customer_is_never_told_zeros_are_a_phone"
+   ]
+  },
+  {
+   "id": "S9",
+   "what": "needs_customer_input needs a tel link again (nit)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "(_INVENTED_PHONE.search(text) if k == 'phone' else _INVENTED[k] in text)",
+     "new": "_INVENTED[k] in text"
+    }
+   ],
+   "targets": [
+    "tests/test_review3_sample_numbers_and_handles.py"
+   ],
+   "expect_failed": [
+    "test_a_number_without_tel_link"
+   ]
+  }
+ ]
+}

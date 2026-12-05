@@ -245,6 +245,24 @@
    "expect_failed": [
     "test_a_gateway_with_no_records_is_said_unmeasured_never_zero"
    ]
+  },
+  {
+   "id": "NC14",
+   "what": "a stage_only model (Opus, Fable: 128000 in the repository catalogue) sets the room an ordinary content call asks for",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "    items = [i for i in items if not i.get('stage_only')]",
+     "new": "    items = list(items)"
+    }
+   ],
+   "targets": [
+    "tests/test_content_corrections.py"
+   ],
+   "expect_failed": [
+    "test_each_call_asks_for_its_models_own_maximum",
+    "test_the_room_is_in_the_payload_and_the_largest_document_needs_it"
+   ]
   }
  ]
 }

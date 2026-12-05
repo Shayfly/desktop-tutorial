@@ -1,0 +1,111 @@
+{
+ "pr": "build-failures-2026-12-intake-ideas",
+ "sha256": [
+  "tests/test_intake_ideas_in_sentences.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "The system prompt no longer says to give ideas in running sentences.",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "when the customer asks for ideas or '\n          'options, give them in running sentences",
+     "new": "when the customer asks for ideas or '\n          'options, give them in a numbered list"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_the_system_prompt_tells_the_model_to_write_ideas_in_running_sentences"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the worker asks the model a second time (a retry the one-call quote cannot pay for)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "task=task, call_id=r.id)   # the reservation IS the call\n",
+     "new": "task=task, call_id=r.id)   # the reservation IS the call\n        raw = gateway.complete_json(system=payload['system'], user=payload['user'], max_tokens=int(payload['max_tokens']), task=task, call_id=r.id)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_one_provider_call_and_the_numbered_reply_fails_loudly"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a retry path comes back in the interpreter module",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "def validate_model_output(",
+     "new": "def retry_once_for_list(*a, **k):\n    return None\n\n\ndef validate_model_output("
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_the_interpreter_module_has_no_retry_path"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a numbered list is accepted as a reply (the loud failure is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if _LIST_OR_MARKUP.search(judged) or _REASONING.search(judged) or len(_INLINE_NUMBERED.findall(judged)) >= 2:\n        return 'list_or_reasoning_marker'",
+     "new": "    if False:\n        return 'list_or_reasoning_marker'"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_one_provider_call_and_the_numbered_reply_fails_loudly",
+    "test_the_numbered_production_reply_is_still_refused"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the system prompt asks for a numbered message itself again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "'writes it as one message with its own numbering and adds the other '",
+     "new": "'writes ONE numbered message (1. 2. 3.) and adds the other '"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_the_system_prompt_no_longer_asks_for_a_numbered_message_itself"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the intake agent may propose text inside a picture",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "When you describe or propose a picture, never put words, a name, a title or a logo inside it: a '",
+     "new": "When you describe or propose a picture, you may put a name inside it: a '"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_ideas_in_sentences.py"
+   ],
+   "expect_failed": [
+    "test_the_system_prompt_puts_no_text_inside_a_picture"
+   ]
+  }
+ ]
+}

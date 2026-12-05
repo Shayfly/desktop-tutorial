@@ -88,12 +88,12 @@
   },
   {
    "id": "NC6",
-   "what": "the fallback seconds per control goes back to a stale mean (2.73 s) while the table was measured at 1.41 s",
+   "what": "the fallback seconds per control goes back to a stale low mean (0.35 s, a quarter of the table's 1.41 s mean) while the table was measured at 1.41 s (a fallback below the table plans less, so the control cannot cross the shard cap; 0.35 s sits far outside the test's tolerance of 50 percent of the mean, so a table refresh that lowers the mean by a few percent cannot make it pass: round-15 review of #647, S-1)",
    "mutations": [
     {
      "file": "scripts/run_negative_controls.py",
      "old": "SECONDS_PER_CONTROL = 1.41 ",
-     "new": "SECONDS_PER_CONTROL = 2.73 "
+     "new": "SECONDS_PER_CONTROL = 0.35 "
     }
    ],
    "targets": [

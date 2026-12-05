@@ -126,9 +126,11 @@ class _ContinuationLedger:
         if exc is None:
             record.outcome = 'ok'
         else:
-            if usage is None and isinstance(exc, ModelHTTPError):
+            if usage is None and isinstance(exc, ModelHTTPError) and not exc.served:   # served: kept (S-1)
                 router._release_rejected(paid, record)
             record.outcome = 'error' if usage is not None else router._outcome_of(exc)
+            if usage is None and router._served(exc):
+                record.outcome = 'unknown'      # review of #645 (S-d): the same rule as a first request's failure
             record.failure_reason = f'{type(exc).__name__}: {exc}'[:500]
         router._record(RouteEvent(paid.endpoint.name, paid.endpoint.external, exc is None, elapsed,
                                   '' if exc is None else str(exc)[:300], request_id=getattr(usage, 'request_id', None),
@@ -406,6 +408,18 @@ class RoutedModelGateway:
             self.on_event(event)
 
     @staticmethod
+    def _served(exc: BaseException) -> bool:
+        """The failure came inside a response the provider had accepted (model_gateway marks `served`)."""
+        seen = exc
+        for _ in range(5):
+            if seen is None:
+                return False
+            if getattr(seen, 'served', False) is True:
+                return True
+            seen = seen.__cause__ or seen.__context__
+        return False
+
+    @staticmethod
     def _outcome_of(exc: BaseException) -> str:
         """'unknown' when the request may have reached the provider without an answer."""
         seen = exc
@@ -467,6 +481,8 @@ class RoutedModelGateway:
                 raise AttemptLedgerUnavailable(record.failure_reason) from exc
         try:
             gateway = self.gateway_factory(route.endpoint)
+            if self.time_left is not None and hasattr(gateway, 'build_time_left'):
+                gateway.build_time_left = self.time_left
             if 'cache_breaks' in kwargs and not getattr(gateway, 'accepts_cache_breaks', False):
                 # a provider gateway without prompt-cache breakpoints sees no new keyword; the prompt is the same text
                 kwargs = {k: v for k, v in kwargs.items() if k != 'cache_breaks'}
@@ -483,9 +499,15 @@ class RoutedModelGateway:
             self._fill(record, gateway, usage, option, elapsed)
             self._settle(route, record)
             self._note_output(record, route, gateway, kwargs)
-            if usage is None and isinstance(exc, ModelHTTPError):
+            if usage is None and isinstance(exc, ModelHTTPError) and not exc.served:   # served: kept (S-1)
                 self._release_rejected(route, record)
             record.outcome = 'error' if usage is not None else self._outcome_of(exc)
+            if usage is None and self._served(exc):
+                # Review of #645 (S1): a stream that fails after HTTP 200 may have been billed, and no usage reached us.
+                # 'error' + metered NULL read as "nothing spent" to the reconciler's verdict and to
+                # prior_worker_metered_cost; 'unknown' is what every reader holds, and charges at the authorized worst
+                # case once stale.
+                record.outcome = 'unknown'
             record.failure_reason = f'{type(exc).__name__}: {exc}'[:500]
             if hasattr(exc, 'raw') and hasattr(exc, 'diagnostic'):          # ModelJSONRejected: keep what was said
                 import hashlib
@@ -760,6 +782,8 @@ class RoutedModelGateway:
     # Directive 2026-10-09 §10: a build's stop/live-log hook (BuildControl).
     # Runs before any provider is contacted; raising here costs nothing.
     before_call: Callable[[str], None] | None = None
+    # Seconds before the build's hard stop (BuildControl.time_left). A streaming call is bounded by it (review of #645, S2).
+    time_left: Callable[[], float] | None = None
     # The exception before_call raised inside a continuation (_ContinuationLedger.begin): re-raised as is, no escalation.
     _stop_signal: BaseException | None = None
     # Called after a provider attempt is written ahead (worker: flush the ledger).

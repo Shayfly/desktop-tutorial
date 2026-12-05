@@ -48,7 +48,7 @@ class _Cursor:
 
 def _reserve(plan_value, cost_class, credits, estimate):
     svc = PostgresSubscriptionService(pool=None)
-    cur = _Cursor([(plan_value, svc._cycle_now(), 0, Decimal('0')), None])
+    cur = _Cursor([(plan_value, svc._cycle_now(), 0, Decimal('0'), svc._cycle_now()), None])
     return svc.reserve(cur, build_id='b1', user_id='u1', project_id='p1', cost_class=cost_class,
                        credits=credits, estimated_provider_cost_usd=estimate)
 
@@ -169,7 +169,7 @@ class OtherPlanTests(unittest.TestCase):
         plan = PLAN_CATALOG[PlanCode.FREE]
         self.assertEqual(plan.paid_provider_budget_usd, Decimal('1.80'))                  # 3 x $0.60 per month
         svc = PostgresSubscriptionService(pool=None)
-        cur = _Cursor([('free', svc._cycle_now(), 135, Decimal('1.80')), None])          # after 3 builds
+        cur = _Cursor([('free', svc._cycle_now(), 135, Decimal('1.80'), svc._cycle_now()), None])          # after 3 builds
         d = svc.reserve(cur, build_id='b4', user_id='u1', project_id='p1', cost_class='light', credits=45,
                         estimated_provider_cost_usd=Decimal('0.60'))
         self.assertFalse(d.allowed)

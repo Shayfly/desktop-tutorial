@@ -328,6 +328,14 @@ def install(prompt: str, *, source: str | None = None) -> tuple[str, list[dict],
 # ---------------------------------------------------------------------------------------------------------------------
 ACCEPTANCE_ID = 'badge-table'
 _LABEL_HEAD = re.compile(r'^(?:(?:ללא|בלי|without|free of)\s+[^\s,]+|[^\s,]+)', re.I)
+_BRACKETED_LABEL = re.compile(r'^\s*[(\[{]([^()\[\]{}]*)[)\]}](.*)$', re.S)     # "(טבעוני) ללימון..." -> label, the rest
+_ICONS_LIST = re.compile(r'(?:אייקונים|איקונים|סמלים|icons)\s*:\s*', re.I)    # "עם אייקונים: A, B, C"
+
+
+def _depicted_list(text: str, label_text: str) -> bool:
+    """The label is the list after a plural icon word and a colon in the customer's words ("אייקונים: A, B, C")."""
+    head = label_text[:30]
+    return any(customer_text(text)[m.end():m.end() + len(head)] == head for m in _ICONS_LIST.finditer(customer_text(text)))
 _EXCEPT = re.compile(r'\s+(?:חוץ\s+מ|מלבד\s*|פרט\s+ל|except(?:\s+for)?\s+|but\s+not\s+)(.+)$', re.I)
 _FOR_ALL = re.compile(r'^(?:ל?כל(?:\s|$)|לכולם|לכולן|(?:for\s+)?(?:all|every)\b)', re.I)
 _ITEM_PREFIX = '[הובלמכש]{0,3}'
@@ -375,13 +383,24 @@ def badge_table(text: str, items: tuple[str, ...] | None = None) -> dict:
     is forbidden on every other item (a dietary claim the customer did not make). The loops are bounded by the
     request's sentences and by the brief's items."""
     universe = tuple(items) if items is not None else brief_items(text)
+    source_text = text
     rules = []
     for badge in badges(text):
         label_text = badge['label']
-        head = _LABEL_HEAD.match(label_text)
-        if not head:
+        bracketed = _BRACKETED_LABEL.match(label_text)
+        if bracketed:
+            # "אייקון (טבעוני) ללימון-נענע ולתות": the brackets hold the badge's label and the items follow; the brackets
+            # go, the rule stays (review of 81476d27, N1: skipping it lost the vegan binding). Brackets with nothing after
+            # them -- "שלושה שלבים עם אייקונים (שיחת היכרות, תוכנית אישית, ליווי שבועי)", production 2026-12-02 bld_898aa3a7,
+            # where "(שיחת" became a badge and "יווי שבועי)" an item for six repair rounds -- name no item: nothing binds.
+            label, rest = bracketed.group(1).strip(), bracketed.group(2).strip()
+        else:
+            head = _LABEL_HEAD.match(label_text)
+            if not head:
+                continue
+            label, rest = head.group(0), label_text[head.end():].strip()
+        if not label:
             continue
-        label, rest = head.group(0), label_text[head.end():].strip()
         excepted: list[str] = []
         found = _EXCEPT.search(' ' + rest)
         if found:
@@ -389,6 +408,11 @@ def badge_table(text: str, items: tuple[str, ...] | None = None) -> dict:
             rest = (' ' + rest)[:found.start()].strip()
         if _FOR_ALL.match(rest):
             scope, named = 'all', []
+        elif rest and _depicted_list(source_text, label_text):
+            # "שלוש נקודות עם אייקונים: פולי קפה מגידול אחראי, אפייה יומית, אינטרנט ופינות עבודה" (production 2026-12-02,
+            # bld_d3f15032): the plural icon word, a colon and a list -- what each icon depicts, like the bracketed list
+            # above, not "a badge, and the items that carry it" (the first fix still read "פולי" as a badge on four items)
+            continue
         elif rest:
             scope, named = 'items', [_strip_prefix(n) for n in _names(rest)]
         else:
@@ -413,9 +437,16 @@ def badge_table(text: str, items: tuple[str, ...] | None = None) -> dict:
     return {'rules': rules, 'items': list(universe), 'rows': rows, 'complete': bool(universe)}
 
 
+def binds(table: dict) -> bool:
+    """The table binds a badge to an item: it has rows (the page's items) AND a rule. The generator is told about badges
+    (table_block) only then; the item-presence check does not need a rule and is installed from the rows alone
+    (install_acceptance)."""
+    return bool(table.get('rows')) and bool(table.get('rules'))
+
+
 def table_block(table: dict) -> str:
     """The table as a fact for the code generator ('' when the customer bound no badge to an item)."""
-    if not table.get('rows'):
+    if not binds(table):
         return ''
     lines = ['Badge table (binding, read by 148AI from the customer\'s own words; the finished page is compared to it and '
              'a wrong badge fails the build). A badge on the wrong item is a wrong dietary claim:']
@@ -581,7 +612,9 @@ class BadgeTableExecutor:
 
 
 def install_acceptance(engine, table: dict) -> bool:
-    """Put the badge-table check on the engine's executor. False (nothing installed) when the table binds no badge."""
+    """Put the badge-table check on the engine's executor. False (nothing installed) only when the table has no rows, i.e.
+    no items of the request. A table with items and NO badge rule still installs: "every item of the request is on the
+    page" is checked with or without a badge (as on main; review 2 of #647, S-2, restored after the first fix dropped it)."""
     if not table.get('rows'):
         return False
     core = getattr(engine, 'core', engine)

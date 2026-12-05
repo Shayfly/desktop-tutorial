@@ -114,7 +114,7 @@ _NO_SECRETS = 'secret references only; customer screenshots never sent to third-
 def _llm(provider, key, model_id, family, *, quality_tasks, key_env, cred, conn, ver, ev, limits, fallback, ctx,
          max_out, reasoning=True, vision=True, in_catalog=True, health_note='', commercial=_GEM_COMMERCIAL,
          id_source='', adapter='routed_gateway (OpenAI-compatible chat)', adapter_path='omni_prod/routed_gateway.py, omni_prod/model_gateway.py',
-         scope='worker'):
+         scope='worker', streaming=False):
     return ModelEntry(
         provider_key=provider, model_key=key, provider_model_id=model_id,
         id_source=id_source or ('model-probe 42527017456 served_model' if conn == S.CONNECTION_TESTED else 'provider docs'),
@@ -122,7 +122,7 @@ def _llm(provider, key, model_id, family, *, quality_tasks, key_env, cred, conn,
         intended_task_types=quality_tasks, execution_adapter=adapter, adapter_implementation_path=adapter_path,
         supported_modalities=('text', 'image') if vision else ('text',), supported_languages=LANG_HE_EN,
         context_window=ctx, maximum_output_tokens=max_out, supports_tool_calls=False,
-        supports_structured_output=True, supports_streaming=False, supports_reasoning=reasoning,
+        supports_structured_output=True, supports_streaming=streaming, supports_reasoning=reasoning,
         supports_vision=vision, supports_function_calling=False, credential_reference_names=(key_env,) if key_env else (),
         credential_scope=scope, credential_state=cred, connection_state=conn, verification_state=ver, evidence=ev,
         commercial_usage_constraints=commercial, security_constraints=_NO_SECRETS, known_limitations=limits,
@@ -282,7 +282,7 @@ def _pending_direct_routes():
             limits='Disabled; account access, generation, billing and task quality unverified',
             commercial='Existing direct-provider paid API policy; account access unverified',
             id_source=row['_price_source'],
-            adapter='routed_gateway (' + row['api'] + ')')
+            adapter='routed_gateway (' + row['api'] + ')', streaming=row.get('stream') is True)
     return tuple(entries.values())
 
 

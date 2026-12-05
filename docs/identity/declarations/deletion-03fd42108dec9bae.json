@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intelligence/inventory.py",
+ "deleted_sha256": "9571d0bcbc73c64305154f3a824327d7034caacdd29430812f9001d5f952f206",
+ "reason": "Modified lines: _llm takes a streaming argument and the catalog's stream flag feeds it; nothing is dropped",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it stops a late release of an earlier month's reservation from erasing the current month's usage, stops a worst-case charge being recorded as the provider's actual, records a stream that failed after HTTP 200 as possibly spent, bounds a stream by the build's stop time, and reads refused or elsewhere-hosted pages correctly"
+}
