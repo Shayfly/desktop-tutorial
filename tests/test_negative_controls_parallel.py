@@ -149,19 +149,21 @@ class Shards(unittest.TestCase):
         self.assertEqual(set(costs) - listed, set(), 'a cost for a spec that does not exist or runs nothing here')
 
     def test_the_slowest_shard_fits_the_step_with_room(self):
-        """The slowest shard must plan within 350 s of the step's 1,080 (cap recalibrated 2026-12-05; was 550 in the units of the
-        old table). scripts/nc_spec_costs.json is wall seconds per spec at NC_JOBS=4 on the runner of main run 47434563518
-        (15 shards, the core count of that runner was not printed). Real slowest-shard time ran up to 1.63 times its plan
-        (runs 47416081373, 47441923139, 47434563518, 47399292122), and a fall back to a 2-vCPU runner (2026-11-30) took the same
-        specs 1.9 times as long: 1080 / (1.63 * 1.9) = 349, so 350. On 15 shards the plan is 284 s, room for about
-        23 percent more work (this test always plans with the default units: load_with forces NC_ENV=''); 11 shards plan 387 s and fail
-        (control NC20), 12 plan 355 s. The old 550 s tolerated 8 shards
-        (532 s). When it does not fit: refresh the table (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the cap or the timeout."""
+        """The slowest shard must plan within 284 s of the step's 1,080: the same strictness as before, in the units of the
+        refreshed table. The old cap was 550 s; main planned 549.3 s on the old table and plans 283.8 s on the new one
+        (scripts/nc_spec_costs.json, wall seconds per spec at NC_JOBS=4 from main run 47434563518, runner core count not printed),
+        so 550 s is 550 * 283.8 / 549.3 = 284.2 s of the new table, rounded DOWN to 284 (a cap rounded up would pass work the old
+        one refused). Real slowest-shard time ran up to 1.63 times its plan (runs 47416081373, 47441923139, 47434563518,
+        47399292122); the step's 1,080 s therefore holds a plan of 663 s at the runner's speed and 349 s at 1.9 times slower, the
+        ratio of the two tables' mean seconds per control (2.73 / 1.41 = 1.94, the 2-vCPU fallback of 2026-11-30). 17 shards plan
+        250.5 s (11.7 percent under the cap); 16 plan 266.0 s; 15 plan 283.8 s, no room; 13 plan 327.5 s and fail (control NC20).
+        This test always plans with the default units (load_with forces NC_ENV=''). When it does not fit: refresh the table
+        (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the cap or the timeout."""
         nc = self.load_with('')
         loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
                   for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
         slowest = max(sum(u[4] for u in part) for part in nc.plan(loaded, self.ci_shards()))
-        self.assertLessEqual(slowest, 350, f'{slowest:.0f} s of measured work in the slowest shard')
+        self.assertLessEqual(slowest, 284, f'{slowest:.0f} s of measured work in the slowest shard')
         pieces = [u for part in nc.plan(loaded, self.ci_shards()) for u in part]
         self.assertLessEqual(max(u[4] for u in pieces), nc.MAX_UNIT_SECONDS + 1)    # no spec is too big for one shard
 
@@ -302,7 +304,7 @@ class Shards(unittest.TestCase):
         self.assertEqual(step['run'], 'python scripts/run_negative_controls.py')
         self.assertEqual(step['env']['NC_SHARD'], '${{ matrix.shard }}/' + str(len(shards)))
         self.assertEqual(shards, list(range(1, len(shards) + 1)))       # 1..n: no shard is missing
-        self.assertEqual(shards, list(range(1, 16)))                    # 2026-12-04: fifteen (#639); dropping the last shard is caught
+        self.assertEqual(shards, list(range(1, 18)))                    # 2026-12-05: seventeen (was fifteen, #639); dropping the last shard is caught
         for where in (step, job):
             self.assertNotIn('if', where)                               # no shard's controls are skipped
             self.assertNotIn('continue-on-error', where)

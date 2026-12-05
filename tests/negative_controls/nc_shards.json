@@ -97,12 +97,12 @@
   },
   {
    "id": "NC6",
-   "what": "CI runs fourteen of the fifteen shards (shard 15 dropped)",
+   "what": "CI runs sixteen of the seventeen shards (shard 17 dropped)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -118,8 +118,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
-     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n"
+     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
+     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n"
     }
    ],
    "targets": [
@@ -135,8 +135,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n        exclude:\n          - shard: 15  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n        exclude:\n          - shard: 17  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -296,12 +296,12 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
      "new": "        shard: [1, 2, 3, 4, 5]  # NEGATIVE CONTROL\n"
     },
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "NC_SHARD: \"${{ matrix.shard }}/15\"",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/17\"",
      "new": "NC_SHARD: \"${{ matrix.shard }}/5\""
     }
    ],
@@ -349,17 +349,17 @@
   },
   {
    "id": "NC20",
-   "what": "CI runs eleven shards: the slowest plans about 387 s against the 350 s cap (about 10 percent over, so a table refresh 1.5 percent lower still fails it); twelve plan 355 s and thirteen 327 s (planned with the default units, as the cap test always does)",
+   "what": "CI runs thirteen shards: the slowest plans about 328 s against the 284 s cap (about 15 percent over, so a table refresh a few percent lower still fails it); fourteen plan 304 s, fifteen 284 s and seventeen 251 s (planned with the default units, as the cap test always does)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]  # NEGATIVE CONTROL\n"
     },
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "NC_SHARD: \"${{ matrix.shard }}/15\"",
-     "new": "NC_SHARD: \"${{ matrix.shard }}/11\""
+     "old": "NC_SHARD: \"${{ matrix.shard }}/17\"",
+     "new": "NC_SHARD: \"${{ matrix.shard }}/13\""
     }
    ],
    "targets": [

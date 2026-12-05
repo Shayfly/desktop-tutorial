@@ -209,7 +209,8 @@ jobs:
   # the follow-up the comment on `test` asked for: the controls run in their own job, beside the tests. Every spec
   # still runs on every push; nothing is skipped.
   negative-controls:
-    # 2026-12-05: FIFTEEN shards; scripts/nc_spec_costs.json is wall seconds per spec at NC_JOBS=4 from main run 47434563518 (a push
+    # 2026-12-05 (later): SEVENTEEN shards, the cap of the slowest-shard test is 284 s (the old 550 s in the new table's units): 17 plan 250.5 s,
+    # 15 planned 283.8 s with no room. The next lines are from the FIFTEEN-shard refresh; scripts/nc_spec_costs.json is wall seconds per spec at NC_JOBS=4 from main run 47434563518 (a push
     # with 15 shards; the runner's core count was not printed: not recorded, a later refresh should print it). The comments below are history:
     # they speak of 2 vCPU as the owner and the logs of 2026-11-30 knew it.
     # 2026-11-30 (headroom): FOURTEEN shards, and scripts/nc_spec_costs.json was the seconds measured ON THE 2-vCPU RUNNERS (run
@@ -243,7 +244,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -256,7 +257,7 @@ jobs:
         timeout-minutes: 18
         env:
           NC_JOBS: "4"    # 2026-11-17: the 4 cores of the runner; output is the same as a serial run, in the same order
-          NC_SHARD: "${{ matrix.shard }}/15"
+          NC_SHARD: "${{ matrix.shard }}/17"
         run: python scripts/run_negative_controls.py
   publish-report:
     # smoke/ci-last-run.md (the latest main CI result, readable without job logs) is published where it cannot rot
