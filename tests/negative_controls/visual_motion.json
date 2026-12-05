@@ -544,7 +544,7 @@
   },
   {
    "id": "NC27",
-   "what": "the per-frame gsap watcher is not installed (page.add_init_script of WATCH removed): a 0.25 s gsap tween that starts after the load sample and ends before the first scroll sample is read by no sample and the reduced-motion walk reads PASS (S-A, review of 78b9244d)",
+   "what": "the per-frame gsap watcher is not installed (page.add_init_script of WATCH removed): a 0.2 s gsap tween that lies between the first and the second scroll sample is read by no sample and the reduced-motion walk reads PASS (S-A, review of 78b9244d)",
    "envs": [
     "browser"
    ],
@@ -652,6 +652,43 @@
     "tests/test_visual_motion.py"
    ],
    "expect_failed": [
+    "test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the motion call sites catch every exception, not only a stop order and the hard stop: an unavailable attempt ledger, the queue's job timeout or a model-policy violation raised by the motion run is swallowed and mislabelled as 'build time ran out', and the build finishes READY (S-B, review of 31df110a)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    except (BuildCancelled, BuildDeadline) as exc:",
+     "new": "    except Exception as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_model_policy_violation_still_fails_the_build_with_its_own_code",
+    "test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code",
+    "test_the_queues_job_timeout_still_fails_the_build_as_a_timeout"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a build that committed a version the rights gate did not release says it saved none (N-e, review of 31df110a)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "the build has no releasable version (",
+     "new": "the build did not save a version for the customer ("
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_committed_a_version_the_rights_gate_did_not_release_says_no_releasable_version",
     "test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run"
    ]
   }

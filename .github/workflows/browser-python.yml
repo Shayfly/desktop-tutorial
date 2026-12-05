@@ -846,7 +846,7 @@ jobs:
   # visual_qa.motion (PR-1 of the visual plan, 2026-12-04): the section library's scroll motion measured in a real Chromium --
   # sections hidden after the first scroll and shown again, nothing hidden at the end of the page, the hero photo's parallax,
   # nothing moving with reduced motion, no sideways scroll -- on the content route's production row and on a parallax hero
-  # (tests/test_visual_motion.py), and the four browser-only controls of tests/negative_controls/visual_motion.json. A job of its
+  # (tests/test_visual_motion.py), and the six browser-only controls of tests/negative_controls/visual_motion.json. A job of its
   # own: browser-python's step limits already fill its 34-minute cap (tests/test_ci_browser_python.py). Locally the tests take
   # about 55 s (two browser runs of about 25 s) and each control about one minute, one at a time (the walks wait on the
   # page's own clock; two Chromiums on two vCPU would race it). A skip fails here too.

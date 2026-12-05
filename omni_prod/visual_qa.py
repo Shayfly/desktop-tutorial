@@ -742,11 +742,12 @@ def motion_after_verification(executor, repository, passed: bool) -> dict:
 
 
 def motion_not_saved(executor, why: str) -> dict:
-    """N-a: a build whose gate failed (or that saved no version) runs no motion pass; say why in the evidence in place of
+    """N-a, N-e: a build whose gate failed (or that kept no releasable version: a rights-gate build commits one, a founder
+    draft too, and neither is released) runs no motion pass; say why in the evidence in place of
     the round's "has not run for this round" text, as the modification path does."""
     from .behavior_acceptance import find_in_chain
-    evidence = motion_not_run(f'the build did not save a version for the customer ({why}): the motion pass runs only on a '
-                              'saved version')
+    evidence = motion_not_run(f'the build has no releasable version ({why}): the motion pass runs only on a version that '
+                              'is saved and released')
     visual = find_in_chain(executor, VisualQAExecutor)
     if visual is not None and isinstance(visual.last_visual, dict):
         visual.last_visual['motion'] = evidence

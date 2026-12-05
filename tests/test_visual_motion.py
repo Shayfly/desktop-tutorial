@@ -116,16 +116,18 @@ def parallax_repository() -> dict:
 GSAP_ENTRANCE = '<script>addEventListener("DOMContentLoaded",function(){gsap.from("h1",{y:40,duration:0.5});});</script>'
 
 
-# S-A: starts 900 ms after DOMContentLoaded and lasts 0.25 s, so it runs entirely between the walk's load-time sample
-# (about 600 ms after load) and its first scroll sample (about 750 ms), i.e. between samples; only the per-frame watcher
-# (page.add_init_script of WATCH) reads gsap's timeline while it exists. Created late (a delay would put it in the timeline at once).
+# S-A (N-f): starts 930 ms after DOMContentLoaded and lasts 0.2 s (930-1130 ms). walk() samples gsap's timeline at load, at
+# about 600 ms after it, at the first scroll (about 750-800 ms: the 600 ms wait, two evaluates, the scroll and a 120 ms wait)
+# and at the second (480 ms later, about 1250-1300 ms). The tween lies between the third and the fourth sample, about 130 ms
+# clear of each, so no sample sees it and only the per-frame watcher (page.add_init_script of WATCH) reads gsap's timeline while
+# it exists. Created late (a delay would put it in the timeline at once).
 GSAP_LATE = ('<script>addEventListener("DOMContentLoaded",function(){setTimeout(function(){'
-             'gsap.from("h1",{y:40,duration:0.25,ease:"none"});},900);});</script>')
+             'gsap.from("h1",{y:40,duration:0.2,ease:"none"});},930);});</script>')
 
 
 def gsap_late_repository() -> dict:
-    """S-A (the reviewer's note on S-4): the parallax site plus a 0.25 s gsap tween that starts after the load sample and is
-    gone before the next one. Of the four samples of a walk none sees it; the per-frame watcher does."""
+    """S-A (the reviewer's note on S-4): the parallax site plus a 0.2 s gsap tween that lies between two samples of the walk.
+    Of the four samples of a walk none sees it; the per-frame watcher does."""
     repo = parallax_repository()
     repo['public/index.html'] = repo['public/index.html'].replace('</body>', GSAP_LATE + '</body>')
     return repo
@@ -204,7 +206,7 @@ class TheMotionOfARealSite(unittest.TestCase):
         self.assertIsNotNone(self.raw['gsap_late'], self.tail['gsap_late'])
         self.assertIsNone(self.raw['gsap_late']['error'], self.raw['gsap_late'])
         reduced = self.raw['gsap_late']['walks']['reduced']
-        # the control that removes only the watcher reads 0 here: no sample of the walk falls inside the 0.25 s
+        # the control that removes only the watcher reads 0 here: no sample of the walk falls inside the 0.2 s
         self.assertGreaterEqual(reduced['gsap_tweens_max'], 1, reduced)
 
     def test_nothing_scrolls_sideways_while_the_page_moves(self):
@@ -772,9 +774,6 @@ class TheMotionEvidenceIsHonest(unittest.TestCase):
         self.assertIn('gsap_tweens', motion['checks']['reduced_motion']['detail'])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 
 class AStopOrderAfterTheVersionIsSavedNeverChangesTheOutcome(unittest.TestCase):
     """B-1 (review of 78b9244d): the motion pass is warn-mode evidence. A stop order or the hard stop that arrives while it
@@ -908,4 +907,59 @@ class AStopOrderAfterTheVersionIsSavedNeverChangesTheOutcome(unittest.TestCase):
             motion = harness.final['evidence_json']['visual_qa']['motion']
             self.assertEqual(motion['status'], 'NOT_RUN', kw)
             self.assertIn(code, motion['reason'], kw)
-            self.assertIn('did not save a version', motion['reason'], kw)
+            self.assertIn('no releasable version', motion['reason'], kw)
+
+    def test_a_build_that_committed_a_version_the_rights_gate_did_not_release_says_no_releasable_version(self):
+        """N-e (the reviewer's probe_rights): the rights-gate build commits a version, so "did not save a version" was false."""
+        harness, calls, _ = TheMotionPassRunsOnlyOnAVersionThatIsSaved().build(rights_clear=False)
+        self.assertTrue(harness.workspace.commit.called)
+        self.assertEqual(harness.final['error_code'], 'rights_gate_not_clear')
+        motion = harness.final['evidence_json']['visual_qa']['motion']
+        self.assertEqual(motion['status'], 'NOT_RUN')
+        self.assertIn('no releasable version (rights_gate_not_clear)', motion['reason'])
+        self.assertNotIn('visual-motion', calls)
+
+    def other_control_exception(self, exc):
+        """S-B (the reviewer's probe_other_control): `exc` is raised by the sandbox run of the motion pass, after the commit."""
+        from tests.test_m3_preview_logic import BuildHarness
+        harness = BuildHarness()
+        inner = _ModInner(_report())
+        inner.motion = exc
+        harness.engine.executor = VQ.VisualQAExecutor(inner)
+        kept = {'app.py': 'WORKING', **SITE}
+        harness.result.repository = kept
+
+        def build(prompt, **kw):
+            harness.engine.executor.execute(repository=kept, spec=None)
+            return harness.result
+        harness.engine.build.side_effect = build
+        harness.jobs.checkpoint = lambda _id: False
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': '', 'OMNI_RELEASE_POLICY': 'shadow',
+                                          'OMNI_VISUAL_MOTION': 'warn'}):
+            with self.assertRaises(type(exc)):
+                harness.run()
+        self.assertTrue(harness.workspace.commit.called)
+        self.assertEqual(inner.calls.count('visual-motion'), 1)         # the pass did start and raised from the browser run
+        return harness.final
+
+    def test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code(self):
+        from omni_prod.attempt_ledger import AttemptLedgerUnavailable
+        final = self.other_control_exception(AttemptLedgerUnavailable('ledger down'))
+        self.assertEqual((str(final['target']), final['error_code']), ('BuildStatus.FAILED', 'attempt_ledger_unavailable'))
+
+    def test_the_queues_job_timeout_still_fails_the_build_as_a_timeout(self):
+        try:
+            from rq.timeouts import JobTimeoutException
+        except ImportError:
+            self.skipTest('rq is not installed here')
+        final = self.other_control_exception(JobTimeoutException('rq timeout'))
+        self.assertEqual((str(final['target']), final['error_code']), ('BuildStatus.FAILED', 'build_timeout'))
+
+    def test_a_model_policy_violation_still_fails_the_build_with_its_own_code(self):
+        from omni_prod.model_policy import ModelPolicyViolation
+        final = self.other_control_exception(ModelPolicyViolation('x'))
+        self.assertEqual((str(final['target']), final['error_code']), ('BuildStatus.FAILED', 'model_policy_blocked'))
+
+
+if __name__ == '__main__':
+    unittest.main()
