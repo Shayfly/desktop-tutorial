@@ -175,6 +175,8 @@ class ThePageAndItsGates(unittest.TestCase):
             self.assertNotIn(needle, html)
         self.assertEqual(re.findall(r'<script\b[^>]*\bsrc="[^"]*"[^>]*>', html), ['<script src="assets/menu.js" defer>'])   # the menu's drawer only
         self.assertEqual(re.findall(r'<link rel="stylesheet" href="assets/[^"]*">', html), ['<link rel="stylesheet" href="assets/menu.css">'])
+        rest = html.replace('<script src="assets/menu.js" defer>', '').replace('<link rel="stylesheet" href="assets/menu.css">', '')
+        self.assertNotIn('assets/', rest)                          # nothing else of assets/ in any tag or attribute (an img, a data-assets)
 
     def test_a_placement_that_needs_a_picture_says_so_when_the_page_has_none(self):
         c = copy.deepcopy(D.CONTENT)

@@ -95,11 +95,13 @@ jobs:
       # page, so the spec runs on the step's 2 workers.
       # 2026-11-27 (#558): NC1 of hero_overlay_stacking reads a rendered pixel (envs browser).
       # 2026-11-29 (warehouse 141): F1 of font_load_deterministic reads the page's fonts in Chromium (envs browser).
-      # 2026-12-04 (PR-5, the site menu): site_menu_drawer's 6 controls all drive Chromium (envs browser), each one test of
+      # 2026-12-04 (PR-5, the site menu): site_menu_drawer's 13 controls all drive Chromium (envs browser), each one test of
       # tests/test_library_site_menu.py; shard 1, which also runs that file.
+      # 2026-12-05 (review of #676, S2): 9 minutes (was 7). Measured in CI on #676 with 12 controls: this step took 297 s
+      # (run 47507437574, job 145634829326), a margin of 1.41 against 7 minutes; with the 13th control about 322 s, 1.68 against 9.
       - name: Negative controls (browser, shard 1)
         if: always() && matrix.shard == 1
-        timeout-minutes: 7
+        timeout-minutes: 9
         env:
           NC_ENV: browser
           NC_JOBS: "2"

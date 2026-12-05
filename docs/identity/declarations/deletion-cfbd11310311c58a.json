@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/open_resources.json",
+ "deleted_sha256": "d10b36aa74a59bcf4a88185837f658afaf3646eff2bb16c3928d0e9335e945d2",
+ "reason": "closing-bracket/trailing-newline lines of the JSON rewritten when NC15 was appended (review N4 of #671)",
+ "pr": "671-followup",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; upgrade: control NC15 added for the restored broad assets/ check"
+}

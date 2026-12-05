@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_menu_drawer.json",
+ "deleted_sha256": "5d5b4c5973031140265cb53dfbb3fa84e299dc1701747e0cb9a557a8702be6d2",
+ "reason": "NC1 and NC5 manifest sha256 pairs re-derived after menu.css changed (review S2); NC8-NC12 added",
+ "pr": "671-followup",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; upgrade: five controls added, the two old ones keep their mutations and still PASS"
+}

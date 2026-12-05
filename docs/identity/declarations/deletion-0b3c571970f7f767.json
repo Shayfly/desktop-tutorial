@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/nc_browser_costs.json",
+ "deleted_sha256": "42d8f2e5b24f81a81446b2869e83909813d0e30ac6c9c76a5427b644a1d72b66",
+ "reason": "site_menu_drawer.json cost 90 -> 138 s (CI measurement 262.6 s on 2 vCPU / 1.9 = 4-vCPU units, run 47507437574; replaces the 154 s estimate) and the table header line gains the source (review S2 of #676)",
+ "pr": "676",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; upgrade: the cost row now comes from a CI measurement, not an estimate"
+}
