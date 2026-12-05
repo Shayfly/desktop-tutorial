@@ -941,8 +941,40 @@ class TheLabelHandleAndTheBoundariesOfTheOwnReader(unittest.TestCase):
             self.assertTrue(_handle_is_given(req, 'kala.jaffa'), req)
 
 
-if __name__ == '__main__':
-    unittest.main()
+class AFieldLabelAlsoEndsTheField(unittest.TestCase):
+    """Round 10 review SF-A and SF-B, N-2, N-3."""
+    LINK = '<a href="https://instagram.com/starbucks">Instagram</a>'
+
+    def test_a_sentence_that_starts_with_the_network_word_is_no_label(self):          # S4-S9, S11, S16; mutation H96
+        for tail in (' תעשו כמו סטארבקס. באינסטגרם @starbucks יש עיצוב יפה', ' השראה:\nבאינסטגרם @starbucks יש עיצוב יפה',
+                     ' ראיתם את סטארבקס? באינסטגרם @starbucks הכל מעוצב', ' לאינסטגרם @starbucks יש עיצוב שאני אוהב',
+                     ' Like starbucks. Instagram @starbucks is great', ' תעשו כמו סטארבקס. באינסטגרם https://instagram.com/starbucks יש עיצוב יפה'):
+            req = IG_REQ + tail
+            self.assertEqual(own_request_handles(req), [], tail)
+            self.assertTrue(_page_problems(req, self.LINK), tail)
+
+    def test_a_field_label_with_a_separator_or_at_the_end_is_own(self):
+        for tail in ('\ninstagram: @mine_ig is the one', '\nאינסטגרם - mine_ig יש לנו', '\nInstagram @mine_ig', '\nInstagram @mine_ig.',
+                     ' Instagram @mine_ig, thanks', '\ninstagram: https://instagram.com/mine_ig עוד'):
+            self.assertEqual(own_request_handles(IG_REQ + tail), [('instagram', 'mine_ig')], tail)
+
+    def test_a_scheme_less_url_gives_no_host_handle(self):                               # N-3
+        self.assertEqual(own_request_handles(IG_REQ + '\ninstagram: www.instagram.com/mine_ig'), [('instagram', 'mine_ig')])
+
+    def test_an_empty_icon_element_before_the_at_hides_no_handle(self):              # SF-B, mutation H97
+        for body in ('<a>Follow us</a><a><i class="fab fa-instagram"></i>@stranger.cafe</a>',
+                     '<span>DM us</span><span><span class="ico"></span>@stranger.cafe</span>',
+                     '<span>Follow</span><a href="#"><i class="bi bi-instagram"></i>@kala.jaffa</a>'):
+            self.assertTrue(page_shows_any_handle(body), body)
+        self.assertTrue(_page_problems(BARE_REQ, '<span>Follow</span><a href="#"><i class="bi bi-instagram"></i>@kala.jaffa</a>'))
+        for body in ('<b>info</b>@cafe.co.il', '<i>x</i><b>info</b>@cafe.co.il'):
+            self.assertEqual(page_shows_any_handle(body), [], body)
+
+    def test_a_word_break_opportunity_is_no_marker(self):                              # N-2, mutation H98
+        for body in ('info<wbr>@cafe.co.il', 'info<wbr/>@cafe.co.il'):
+            self.assertEqual(page_shows_any_handle(body), [], body)
+
+
 
 
 class ADottedHandleAfterAnyWordIsCaught(unittest.TestCase):
@@ -988,3 +1020,6 @@ class AnEmailScanIsLinear(unittest.TestCase):
     def test_a_cap_never_hides_a_handle(self):
         self.assertEqual(page_shows_any_handle('<p>' + 'x' * 100 + ' <b>@real_one</b></p>'), ['real_one'])
         self.assertEqual(page_shows_any_handle(' '.join(f'u{i}@d{i}.com' for i in range(3000)) + ' <p>@real_one</p>'), ['real_one'])
+
+if __name__ == '__main__':
+    unittest.main()

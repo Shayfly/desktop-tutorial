@@ -554,6 +554,9 @@ _OWN_LABEL_URL = re.compile(_OWN_LEAD + r'(?:\s*[:：\-–—]\s*|\s+)' + _HOST_
                             + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)', re.I | re.M)
 
 
+_FIELD_END = re.compile(r'[.!?;,]?[ \t]*(?:$|\n|[.!?;,])')
+
+
 def own_request_handles(text: str) -> list[tuple[str | None, str]]:
     """[(network, handle)] the customer wrote in their own request outside every bracket, after an explicit own label (see above):
     a possessive or a field label, then a handle or a profile URL of that network's host. Nothing else in the request text is
@@ -566,11 +569,21 @@ def own_request_handles(text: str) -> list[tuple[str | None, str]]:
         handle = handle.rstrip('.')
         if handle and net and not in_slot(ranges, *m.span()) and handle.lower() not in _RESERVED_PATH:
             found.append((net, handle))
+    def ends_the_field(m, upto):
+        """Round 11: a possessive is explicit by itself; a plain field label (the network word at a field start) counts only when
+        its separator is a colon or a dash, or when the handle ends its line or sentence, like the answers reader (_LABEL_FORM)."""
+        if m.group('p1') or m.group('p2'):
+            return True
+        lead = re.sub(r'https?://', '', head[m.start():upto])
+        if re.search(r'שלנו|שלי|[:：\-–—]', lead):
+            return True
+        return bool(_FIELD_END.match(head, m.end()))
     for m in _OWN_LABEL_URL.finditer(head):
-        add(m, _HOST_NETWORK.get(m.group('host').lower()), m.group('h'))
+        if ends_the_field(m, m.start('host')):
+            add(m, _HOST_NETWORK.get(m.group('host').lower()), m.group('h'))
     for m in _OWN_LABEL.finditer(head):
         net, h = _network_word(m.group('p1') or m.group('p2') or m.group('f1')), m.group('h').rstrip('.')
-        if net and re.search(r'[A-Za-z]', h) and not {h.lower()} & (_NOT_A_HANDLE | _ANSWER_STOPWORDS | _NOT_YET):
+        if net and not re.fullmatch(_HOST_PREFIX + _SOCIAL_HOST, h, re.I) and ends_the_field(m, m.start('h')) and re.search(r'[A-Za-z]', h) and not {h.lower()} & (_NOT_A_HANDLE | _ANSWER_STOPWORDS | _NOT_YET):
             add(m, net, h)
     return list(dict.fromkeys(found))
 
@@ -675,6 +688,7 @@ def _page_readings(html_: str) -> tuple[str, str]:
     Follow@kala.jaffa). One pass over the text (SF-2 of round 9): the inline tags leave a marker, the e-mails are found once
     and blanked in one rebuild, however many there are."""
     import html as _html
+    html_ = re.sub(r'<wbr\b[^>]*>', '', html_, flags=re.I)             # N-2 of round 10: invisible, no word break, no marker
     marked = _INLINE_TAG.sub(lambda m: _MARK_CLOSE if (m.group(0).startswith('<!--') or m.group(1)) else _MARK_OPEN,
                              html_.replace(_MARK_CLOSE, '').replace(_MARK_OPEN, ''))
     marked = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', marked)), unquote=False))
@@ -691,7 +705,10 @@ def _page_readings(html_: str) -> tuple[str, str]:
     for m in _FLAT_EMAIL.finditer(''.join(compact_chars)):
         local, _, _d = m.group(0).partition('@')
         at = where[m.start() + len(local)]
-        if _SOCIAL_WORD.fullmatch(local) or marked[at - 1] == _MARK_OPEN:
+        run = at
+        while run > 0 and marked[run - 1] in (_MARK_OPEN, _MARK_CLOSE):      # SF-B: an empty icon element is a run of markers
+            run -= 1
+        if _SOCIAL_WORD.fullmatch(local) or _MARK_OPEN in marked[run:at]:
             continue
         pieces.append(spaced[last:where[m.start()]])
         pieces.append(' ')
