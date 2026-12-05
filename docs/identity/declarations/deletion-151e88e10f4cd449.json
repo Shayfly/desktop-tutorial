@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/neon-preview-branches.yml",
+ "deleted_sha256": "ccbb54adf3e19664f5a397b023735b0cc948d4a8a9c8795633c496c14702b2c8",
+ "reason": "two step conditions rewritten: the prune/report step and the schema-only check step get !cancelled() so they run after a red earlier step (run 47264551593); the event condition is kept inside",
+ "pr": "neon-schema-check-always",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the schema-only check (warehouse 110) run when the prune is red, the case it exists for"
+}
