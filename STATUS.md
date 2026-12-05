@@ -1,3 +1,11 @@
+# 2026-12-05 — #647 round 10: free text unlocks no competitor link; SF-1 dotted handle after a word; SF-2 linear e-mail scan (Claude Code; branch `claude/build-failures`)
+
+- **Order:** inbox/012 (standing conditions); the main session's decision on the round-9 review of `edcf0143` (free text is never interpreted).
+- **Root cause (Claude's, said before the fix):** `own_request_handles` read free text ("@x" near a network word, unless an inspiration word was near) to unlock a link, so each round found a phrasing that got through. SF-1: `_FLAT_EMAIL` read `Follow@kala.jaffa` (two inline elements) as an e-mail and erased the handle from both readings. SF-2: its local part had no anchor or bound (quadratic), and one `re.sub` ran per e-mail.
+- **Change:** a link or handle of the request is the customer's own only after an explicit own label: a possessive anywhere ("האינסטגרם שלנו: @x", "my instagram @x", "our instagram: https://instagram.com/x") or the network word as a field label at the start of a line or sentence. A profile URL counts only in a label form too. `_INSPIRED`, `_CLAUSE_END`, `_inspired_before`, the bare `@x` reader and the bare URL reader are removed. The `ל` prefix is a label only at a field start, so "בדומה לטיקטוק: x" and "שלחו לטיקטוק: x" unlock nothing. The page readings are built once (`_page_readings`): an e-mail is erased from the spaced reading only when no opening inline tag sits right before its `@`, with an anchored 64-character local part and one rebuild for all e-mails.
+- **Accepted (safe direction):** "I'd like the instagram @mycafe in the footer" and a bare "@mycafe" stay blocked until written as a label. Open: N-4 (`<b>social</b>@cafe.co.il` still flags `cafe.co.il`: a network word as the local part is kept as a handle on purpose, `Instagram@kala.jaffa`).
+- **Evidence:** see the PR body of #647 (tests, controls, rule 8).
+
 # 2026-12-04 — #647 review 3: sample numbers are phone-shaped only, one sample-handle rule (Claude Code; branch `claude/build-failures`, on main `4cfd300`)
 
 - **Order:** inbox/012 (keep working under the standing conditions); the findings of the separate reviewer on `1ccb6234`.
