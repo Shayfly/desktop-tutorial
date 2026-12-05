@@ -105,6 +105,55 @@ class PolicyTests(unittest.TestCase):
         r = _report(_evidence(), passed=False, failures=(AcceptanceFailure('UNSUPPORTED_DEPENDENCY', 'x'),))
         self.assertEqual(_status(r, 'dependency_allowlist'), FAIL)
 
+    def test_a_failed_chain_is_never_ready(self):
+        """Review of #646, B1: a stage's own "could not run" id leaves the tests row honest (PASS: 3 tests ran), and its row can be
+        advisory (visual, review). The decision must still be FAILED, by a required row that names the failing id."""
+        from omni_prod.game_kit.builder import GAME_PROBE_FAILURE_ID, GAME_PROBE_UNVERIFIED_ID
+        ids = ('VISUAL_UNVERIFIED', 'VISUAL_EXCEPTION', 'VISUAL_NO_CHECKS', 'VISUAL_unspecified', 'REVIEW_EXCEPTION',
+               'REVIEW_UNVERIFIED', 'BEHAVIOR_UNVERIFIED', 'BEHAVIOR_EXCEPTION', 'PREVIEW_UNVERIFIED', 'PREVIEW_EXCEPTION',
+               GAME_PROBE_UNVERIFIED_ID)
+        r = _report(_evidence(), passed=False, failures=(AcceptanceFailure(GAME_PROBE_FAILURE_ID, 'x'),))
+        self.assertEqual(r.decision, 'FAILED')      # a game's own probe id blocks by the behaviour row
+        for fid in ids:
+            with self.subTest(failing_id=fid):
+                ev = _evidence(visual_qa=None) if fid.startswith('VISUAL') else _evidence()
+                r = _report(ev, passed=False, failures=(AcceptanceFailure(fid, 'x'),))
+                self.assertEqual(r.decision, 'FAILED', r.to_dict()['blocking'])
+                row = next(c for c in r.checks if c.check == 'verification_chain_passed')
+                self.assertEqual((row.stage, row.status, row.required), ('release', FAIL, True))
+                self.assertIn(fid, row.detail)
+
+    def test_the_chain_row_is_there_only_when_nothing_else_blocks_and_a_passed_chain_has_none(self):
+        r = _report(_evidence())
+        self.assertEqual(r.decision, 'READY')
+        self.assertNotIn('verification_chain_passed', [c.check for c in r.checks])
+        r = _report(_evidence(), passed=False, failures=(AcceptanceFailure('PREVIEW', 'x'),))
+        self.assertNotIn('verification_chain_passed', [c.check for c in r.checks])      # preview_starts already blocks
+        r = _report(_evidence(), passed=False,
+                    failures=tuple(AcceptanceFailure(i, 'y') for i in ('VISUAL_EXCEPTION', 'REVIEW_UNVERIFIED')))
+        row = next(c for c in r.checks if c.check == 'verification_chain_passed')
+        self.assertIn('REVIEW_UNVERIFIED, VISUAL_EXCEPTION', row.detail)      # every failing id is named
+        self.assertLessEqual(len(row.detail), 300)
+
+    def test_a_game_probe_stage_that_crashes_is_a_behaviour_failure_not_a_test_failure(self):
+        """Review of #646, N2: GameProbeExecutor is not in verification_group's layer table by accident of its name."""
+        from omni_prod.autonomous_core import ExecutionReport as ER
+        from omni_prod.game_kit.builder import GameProbeExecutor
+        from omni_prod.verification_group import _run_stage, layer_id
+        stage = GameProbeExecutor()
+        self.assertEqual(layer_id(stage), 'BEHAVIOR')
+        stage.check = lambda **k: (_ for _ in ()).throw(RuntimeError('the probe crashed'))
+        out = _run_stage(stage, repository={}, spec=ACCEPTED_SPEC, base=ER(True, (), '', 3), others_failed=False)
+        self.assertEqual([f.acceptance_id for f in out.failures], ['BEHAVIOR_EXCEPTION'])
+        r = _report(_evidence(), passed=False, failures=out.failures)
+        self.assertEqual(_status(r, 'sandbox_build_and_tests'), PASS)
+        self.assertEqual(r.decision, 'FAILED')
+
+    def test_a_game_report_is_of_the_game_family_and_a_site_of_the_web_one(self):
+        game = _evidence(behavior_acceptance={'last': {'status': 'PASS', 'summary': 'ok', 'source': 'game_probe'}})
+        self.assertEqual(_report(game).product_family, 'game')
+        self.assertEqual(_report(_evidence()).product_family, 'web_saas')
+
     def test_shadow_mode_is_refused_on_staging_and_production(self):
         with patch.dict(os.environ, {'OMNI_RELEASE_POLICY': 'shadow', 'OMNI_ENV': 'staging'}):
             self.assertEqual(enforcement_mode(), 'enforce')

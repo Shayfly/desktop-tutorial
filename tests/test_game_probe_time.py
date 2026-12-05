@@ -75,7 +75,8 @@ class AProbeNeverStartsWithoutTheTimeItNeeds(unittest.TestCase):
         from omni_prod.build_control import BuildControl, install
         from omni_prod.game_kit.builder import game_engine
         requests = []
-        engine = game_engine(mock.Mock(), build_id='bld_x', sandbox=remote(runner(requests, answer=lambda p: {'returncode': 1, 'stdout': '', 'stderr': ''})))
+        engine = game_engine(mock.Mock(), build_id='bld_x', sandbox=remote(runner(requests, answer=lambda p: {'returncode': 1, 'stdout': '', 'stderr': ''})),
+                             verification=lambda stage: stage(object()))     # the probe alone: this test is about its clock
         inner = engine.executor
         now = [0.0]
         install(engine, mock.Mock(), BuildControl(mock.Mock(), 'bld_x', repair_until_seconds=950, stop_at_seconds=1000, clock=lambda: now[0]))

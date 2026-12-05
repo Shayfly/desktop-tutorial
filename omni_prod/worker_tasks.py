@@ -129,11 +129,20 @@ def approved_criteria_evidence(engine) -> dict | None:
     return {'ids': list(arch.approved_ids), 'criteria': list(arch.criteria)}
 
 
+def game_behavior(chain) -> dict | None:
+    """A game's behavioural verdict: the last play of its game_probe stage (game_kit.builder), or None when there is no such stage."""
+    from .behavior_acceptance import find_in_chain
+    from .game_kit.builder import GameProbeExecutor
+    stage = find_in_chain(chain, GameProbeExecutor)
+    return None if stage is None else stage.last_behavior
+
+
 def behavior_evidence(engine) -> dict | None:
     from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
     target = find_in_chain(getattr(engine, 'executor', None), BehaviorAcceptanceExecutor)
     if target is None:
-        return None
+        played = game_behavior(getattr(engine, 'executor', None))      # a game has no HTTP plan: game_probe is its behaviour
+        return {'last': played, 'rounds': []} if played is not None else None
     return {'last': target.last_report, 'rounds': list(target.history)}
 
 
@@ -163,7 +172,8 @@ class RoundEvidence:
         find = lambda cls: find_in_chain(chain, cls)
         return {'consistency_gate': getattr(find(ConsistencyGateExecutor), 'last_consistency', None),
                 'preview_smoke': getattr(find(PreviewReadyExecutor), 'last_smoke', None),
-                'behavior_acceptance': getattr(find(BehaviorAcceptanceExecutor), 'last_report', None),
+                'behavior_acceptance': (getattr(find(BehaviorAcceptanceExecutor), 'last_report', None)
+                                        or game_behavior(chain)),
                 'browser_check': getattr(chain, 'last_probe', None),
                 'visual_qa': getattr(find(VisualQAExecutor), 'last_visual', None)}
 
@@ -1646,13 +1656,16 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # e-mail addresses) are clicked in Chromium and must do something; warns until calibrated. Installed after every
         # gate that can fail a build (G-APPLE warns and its own rule keeps it last) on purpose: it costs two sandbox browser runs, so it runs only on a round that all of them passed
         # (in warn mode: once per build). The cost is said in omni_prod/click_flow.py.
+        from .game_kit.builder import is_game_build as _is_game
+        getattr(engine, 'core', engine).flow_applicable = not _is_game(request)    # a game is played by game_probe, not clicked
         from .click_flow import install as install_click_flow
         install_click_flow(engine, prompt=prompt)
         # G-APPLE (the owner 2026-11-17): the design contract is locked and the gate installed LAST, right before the
         # build; it warns until it is calibrated. Its two reviewers use the build's own routed, budgeted gateway.
         from .g_apple import install as install_apple_gate
         from .attempt_ledger import TaskTaggedGateway as _ReviewGateway
-        build_prompt = install_apple_gate(engine, prompt=build_prompt,
+        from .game_kit.builder import is_game_build
+        build_prompt = install_apple_gate(engine, prompt=build_prompt, applicable=not is_game_build(request),   # a game has no web design contract
                                           gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))
         _report_phase(jobs, build_id, 'GENERATING', 'generating code, building, testing and repairing')
         from .fact_canon import needs_customer_input
@@ -2049,8 +2062,12 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)
     from .remote_sandbox import remote_executor_from_env
+    from .investor_app import _verification_executor
     return game_engine(gateway, build_id=build_id, art_source=source,
                        sandbox=remote_executor_from_env(),      # the worker has no browser: the game is played in the sandbox's
+                       # the game goes through the production verification chain (gateway=None: no model review of a page the
+                       # model never wrote as code), game_probe in the place of the site's behaviour plan and click-through
+                       verification=lambda game_stage: _verification_executor(None, game_stage=game_stage),
                        executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                        max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
 
