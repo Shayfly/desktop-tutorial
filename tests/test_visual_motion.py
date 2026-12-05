@@ -113,14 +113,27 @@ def parallax_repository() -> dict:
             **OR.site_files(html)}
 
 
+GSAP_ENTRANCE = '<script>addEventListener("DOMContentLoaded",function(){gsap.from("h1",{y:40,duration:0.5});});</script>'
+
+
+def gsap_entrance_repository() -> dict:
+    """S-4 (the reviewer's probe_gsap): the parallax site plus a 0.5 s gsap entrance of the <h1> that ignores the visitor's
+    reduced-motion setting. It is gone from gsap's global timeline before the first sample after load; only the load-time
+    watcher of MOTION_SCRIPT sees it."""
+    repo = parallax_repository()
+    repo['public/index.html'] = repo['public/index.html'].replace('</body>', GSAP_ENTRANCE + '</body>')
+    return repo
+
+
 @unittest.skipUnless(CHROMIUM, NO_BROWSER)
 class TheMotionOfARealSite(unittest.TestCase):
-    """One browser run per site (about 25 s each), shared by the tests of the class."""
+    """One browser run per site (about 25 s each, three sites), shared by the tests of the class."""
 
     @classmethod
     def setUpClass(cls):
         cls.raw, cls.tail = {}, {}
-        for name, build in (('production', production_repository), ('parallax', parallax_repository)):
+        for name, build in (('production', production_repository), ('parallax', parallax_repository),
+                            ('gsap_entrance', gsap_entrance_repository)):
             cls.raw[name], cls.tail[name] = run_motion(build())
         cls.ev = {k: VQ.motion_evidence(v) if v is not None else None for k, v in cls.raw.items()}
 
@@ -161,6 +174,15 @@ class TheMotionOfARealSite(unittest.TestCase):
                 # read from what the browser measured, not from the evidence key: a control that removes the key must
                 # fail its own test (test_reduced_motion_names_...), not error here (N-3: KeyError 'gsap_tweens')
                 self.assertEqual(self.raw[name]['walks']['reduced']['gsap_tweens_max'], 0, name)
+
+    def test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught(self):
+        self.assertIsNotNone(self.raw['gsap_entrance'], self.tail['gsap_entrance'])
+        self.assertIsNone(self.raw['gsap_entrance']['error'], self.raw['gsap_entrance'])
+        # what the browser measured, not the evidence key: the evidence's own reading of gsap_tweens_max is the subject of
+        # test_reduced_motion_names_what_it_cannot_see_and_reads_gsaps_timeline (NC18), so a control that removes it
+        # fails that test alone (N-3). A reduced walk that saw no tween (before S-4: 0) is the false PASS.
+        reduced = self.raw['gsap_entrance']['walks']['reduced']
+        self.assertGreaterEqual(reduced['gsap_tweens_max'], 1, reduced)
 
     def test_nothing_scrolls_sideways_while_the_page_moves(self):
         for name in ('production', 'parallax'):
@@ -505,30 +527,6 @@ class TheMotionPassOnTheBuildPath(unittest.TestCase):
         self.assertEqual(inner.calls, ['round:BROKEN', 'round:WORKING', 'visual-desktop', 'visual-mobile', 'visual-motion'])
         motion = harness.final['evidence_json']['visual_qa']['motion']
         self.assertEqual(motion['status'], 'PASS')
-
-
-GSAP_ENTRANCE = '<script>addEventListener("DOMContentLoaded",function(){gsap.from("h1",{y:40,duration:0.5});});</script>'
-
-
-@unittest.skipUnless(CHROMIUM, NO_BROWSER)
-class AShortGsapTweenThatIgnoresReducedMotion(unittest.TestCase):
-    """S-4 (the reviewer's probe_gsap): a 0.5 s gsap entrance of the <h1> that ignores the visitor's reduced-motion setting
-    is gone from gsap's global timeline before the first sample after load. The load-time watcher reads the timeline once
-    per frame, so the evidence says FAIL (before: PASS with gsap_tweens 0)."""
-
-    @classmethod
-    def setUpClass(cls):
-        repo = parallax_repository()
-        repo['public/index.html'] = repo['public/index.html'].replace('</body>', GSAP_ENTRANCE + '</body>')
-        cls.raw, cls.tail = run_motion(repo)
-
-    def test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught(self):
-        self.assertIsNotNone(self.raw, self.tail)
-        self.assertIsNone(self.raw['error'], self.raw)
-        # what the browser measured, not the evidence key: the evidence's own reading of gsap_tweens_max is the subject of
-        # test_reduced_motion_names_what_it_cannot_see_and_reads_gsaps_timeline (NC18), so a control that removes it
-        # fails that test alone (N-3). A reduced walk that saw no tween (before S-4: 0) is the false PASS.
-        self.assertGreaterEqual(self.raw['walks']['reduced']['gsap_tweens_max'], 1, self.raw['walks']['reduced'])
 
 
 class TheMotionPassRunsOnlyOnAVersionThatIsSaved(unittest.TestCase):
