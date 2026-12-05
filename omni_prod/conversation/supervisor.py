@@ -824,6 +824,10 @@ class ConversationSupervisor:
             return row
         row = self._collected_skeleton(project_id, account_id, row)
         brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        if d.note_handle_answers(brief, self._messages(project_id)):      # round 6 of #647: the handles of the stored messages
+            d.note_customer_texts(brief, d.customer_messages(self._messages(project_id)))
+            return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
+                                    expected_revision=row.revision, request_key=None)
         if not d.note_customer_texts(brief, d.customer_messages(self._messages(project_id))):
             return row
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
@@ -938,6 +942,10 @@ class ConversationSupervisor:
         # business site is a visible warning (CANON_INCOMPLETE), never a silent pass.
         from .. import discovery as d
         canon = d.gate_canon(row.brief, lang)                                            # #335 (c)
+        from ..fact_canon import pending_handle_samples
+        samples = [n for _, n, _ in pending_handle_samples(d.customer_text(row.brief))]
+        if samples:      # round 6 of #647: the reply opens only after this message; the stored message is the record
+            turn.interpretation = {**(turn.interpretation or {}), d.GATE1_SAMPLES: samples}
         offer = d.window_offer(row.brief, lang)     # owner 2026-11-16: each window with its benefit, approve or reject
         turn.actions.append({'type': 'approve_spec', 'brief_revision': row.revision, 'brief_fingerprint': row.fingerprint,
                              'canon': {k: canon[k] for k in ('status', 'hash', 'facts')},
@@ -1716,6 +1724,7 @@ class ConversationSupervisor:
             asked = next((str(m.get('content') or '') for m in reversed(self._messages(project_id))
                           if m.get('role') == 'assistant'), None)
             d.note_customer_texts(new_brief, [d.answer_in_context(message, asked)])
+            d.note_handle_answers(new_brief, self._messages(project_id))      # round 6 of #647: from the stored messages
         if len(attachments) == 1 and re.search(r'לוגו|\blogo\b', message, re.I):
             a = attachments[0]
             if re.fullmatch(r'att_[a-f0-9]{32}', a.get('id','')) and re.fullmatch(r'[a-f0-9]{64}',a.get('sha256','')):
@@ -2248,7 +2257,7 @@ class ConversationSupervisor:
         not one the interpreter also took as a change (`edited`: the fields it set). "I don't know / skip / you decide"
         records the stated default at once. Anything else is not recorded: the question is asked once more, at most
         ASK_PICTURE_AT_MOST times in all, and then the stated default is recorded (in the summary and the contract)."""
-        from ..capability_planner import ASK_PICTURE_AT_MOST, read_picture_answer
+        from ..capability_planner import ALL_THE_ITEMS, ASK_PICTURE_AT_MOST, read_picture_answer, request_items
         log = logging.getLogger(__name__)
         qid = self._contract_asked(project_id)
         if qid not in d.PICTURE_QUESTIONS:
@@ -2274,6 +2283,13 @@ class ConversationSupervisor:
             return       # one line of a list, and this reply is not a labelled list of pictures ("תמונה לכל אחד מאלה: ..."):
             #              a "no", a "כן", "I don't know" or an answer about another line is not this line's answer
         kind, value = read_picture_answer(message, qid)
+        if kind == 'unread' and value == ALL_THE_ITEMS:
+            # "כל הפריטים" (review of 81476d27, N4): all of them -- the items the customer listed in the request are the
+            # answer, never "no list" (which after the second question became "items as text, no pictures")
+            listed = request_items(brief.prompt)
+            if listed:
+                kind, value, message = 'answer', listed, ', '.join(listed)
+                log.info('PICTURE_ANSWER_ALL_ITEMS project=%s items=%d', project_id, len(listed))
         if kind == 'answer' and edited:
             kind, value = 'unread', 'also read as a change of ' + ', '.join(sorted(set(edited)))
         if kind == 'answer':

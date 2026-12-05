@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_interpreter_one_list_no_summary_question.py",
+ "deleted_sha256": "033037fe98473f5e3cec0f3525271002352fb6d68213ec41b01f44e0865b6f85",
+ "reason": "#647: the assertion of the old SYSTEM wording 'ONE numbered message (1. 2. 3.)' is replaced by the new wording 'one message with its own numbering' (same strength: the rule is still asserted)",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the test keeps asserting the one-list rule against the corrected prompt, which no longer asks the model for a numbered list that reply_problem refuses."
+}

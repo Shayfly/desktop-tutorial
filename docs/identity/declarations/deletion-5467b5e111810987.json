@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/badge_icons.py",
+ "deleted_sha256": "2513def4a39a9af5bf9021dcc158b48bd3e1b9ee15400bc6ae95f9e9b354aa6d",
+ "reason": "#647 (N1, review 2 S-2): the label head is read through the bracket reader first; the install_acceptance docstring is rewritten. The line 'if not table.get(rows)' is replaced by the same text (the check still installs whenever the request has items)",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a bracketed badge label keeps its rule (the vegan binding was lost), and a table with items and no rule still checks that every item of the request is on the page, as on main; nothing is weakened against main."
+}

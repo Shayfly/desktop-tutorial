@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/profile_name_local.cjs",
+ "deleted_sha256": "67d774d95ce11a8d25ba98c1281c3ca270926bfeb5547e6e1690aa649972414c",
+ "reason": "the PROFILE_LIST_MUTATIONS line, the `if (mutation) {` line and the `for` mutation loop are replaced so that the loop also runs the page (index.html) mutations (the list of names printed for PROFILE_LIST_MUTATIONS includes them); no assertion is removed",
+ "pr": "665",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the browser test's mutation list now also covers the page's input limits, which a UTF-16 maxlength had broken for real typing; the edited lines are the mutation dispatch and the loop that drives it"
+}
