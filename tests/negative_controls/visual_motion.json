@@ -542,6 +542,26 @@
    ]
   },
   {
+   "id": "NC27",
+   "what": "the per-frame gsap watcher is not installed (page.add_init_script of WATCH removed): a 0.25 s gsap tween that starts after the load sample and ends before the first scroll sample is read by no sample and the reduced-motion walk reads PASS (S-A, review of 78b9244d)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    page.add_init_script(\"(\" + WATCH + \")(%(watch)d)\")",
+     "new": "    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher"
+   ]
+  },
+  {
    "id": "NC28",
    "what": "the motion call sites no longer catch a stop order or the hard stop that arrives after the version is saved: the build ends CANCELLED or FAILED with its version committed and billing released, the modification FAILED (B-1)",
    "mutations": [

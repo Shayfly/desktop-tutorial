@@ -116,6 +116,21 @@ def parallax_repository() -> dict:
 GSAP_ENTRANCE = '<script>addEventListener("DOMContentLoaded",function(){gsap.from("h1",{y:40,duration:0.5});});</script>'
 
 
+# S-A: starts 900 ms after DOMContentLoaded and lasts 0.25 s, so it runs entirely between the walk's load-time sample
+# (about 600 ms after load) and its first scroll sample (about 750 ms), i.e. between samples; only the per-frame watcher
+# (page.add_init_script of WATCH) reads gsap's timeline while it exists. Created late (a delay would put it in the timeline at once).
+GSAP_LATE = ('<script>addEventListener("DOMContentLoaded",function(){setTimeout(function(){'
+             'gsap.from("h1",{y:40,duration:0.25,ease:"none"});},900);});</script>')
+
+
+def gsap_late_repository() -> dict:
+    """S-A (the reviewer's note on S-4): the parallax site plus a 0.25 s gsap tween that starts after the load sample and is
+    gone before the next one. Of the four samples of a walk none sees it; the per-frame watcher does."""
+    repo = parallax_repository()
+    repo['public/index.html'] = repo['public/index.html'].replace('</body>', GSAP_LATE + '</body>')
+    return repo
+
+
 def gsap_entrance_repository() -> dict:
     """S-4 (the reviewer's probe_gsap): the parallax site plus a 0.5 s gsap entrance of the <h1> that ignores the visitor's
     reduced-motion setting. It is gone from gsap's global timeline before the first sample after load; only the load-time
@@ -133,7 +148,8 @@ class TheMotionOfARealSite(unittest.TestCase):
     def setUpClass(cls):
         cls.raw, cls.tail = {}, {}
         for name, build in (('production', production_repository), ('parallax', parallax_repository),
-                            ('gsap_entrance', gsap_entrance_repository)):
+                            ('gsap_entrance', gsap_entrance_repository),
+                            ('gsap_late', gsap_late_repository)):
             cls.raw[name], cls.tail[name] = run_motion(build())
         cls.ev = {k: VQ.motion_evidence(v) if v is not None else None for k, v in cls.raw.items()}
 
@@ -182,6 +198,13 @@ class TheMotionOfARealSite(unittest.TestCase):
         # test_reduced_motion_names_what_it_cannot_see_and_reads_gsaps_timeline (NC18), so a control that removes it
         # fails that test alone (N-3). A reduced walk that saw no tween (before S-4: 0) is the false PASS.
         reduced = self.raw['gsap_entrance']['walks']['reduced']
+        self.assertGreaterEqual(reduced['gsap_tweens_max'], 1, reduced)
+
+    def test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher(self):
+        self.assertIsNotNone(self.raw['gsap_late'], self.tail['gsap_late'])
+        self.assertIsNone(self.raw['gsap_late']['error'], self.raw['gsap_late'])
+        reduced = self.raw['gsap_late']['walks']['reduced']
+        # the control that removes only the watcher reads 0 here: no sample of the walk falls inside the 0.25 s
         self.assertGreaterEqual(reduced['gsap_tweens_max'], 1, reduced)
 
     def test_nothing_scrolls_sideways_while_the_page_moves(self):
