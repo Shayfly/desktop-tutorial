@@ -1,3 +1,11 @@
+# 2026-12-05 — #647: an 18th negative-control shard, so the shard controls keep their headroom (Claude Code; branch `claude/build-failures`)
+
+- **Root cause (CI, run 47504663498, job 145626121805, `negative-controls (8)`):** NC6 (matrix drops a shard) and NC10 (`work()` counts every control) of `nc_shards.json` failed the cap test `test_the_slowest_shard_fits_the_step_with_room` as an extra, and the runner counts an extra failure as FAIL. #647 adds about 90 controls and `spec_counts()` scales each spec to its controls now, so the slowest planned shard went up: the 16 shards of NC6's mutant plan 287.6 s and NC10's 17 shards 288.8 s, over the 284 s cap. Not a defect of fact_canon; capacity.
+- **Measured (the test's own `nc.plan`, default units, slowest shard in s):** main 7eac967: 15 = 294.7, 16 = 276.2, 17 = 260.0, 18 = 245.8; NC10 mutation 17 = 277.9, 18 = 262.6. Branch 2cba059: 15 = 306.6, 16 = 287.6, 17 = 270.7, 18 = 255.6; NC10 mutation 16 = 306.4, 17 = 288.8, 18 = 272.4.
+- **Change:** `v24-ci.yml` matrix 17 -> 18 shards (`NC_SHARD` /18); `test_ci_runs_every_shard` `range(1, 19)`; NC6 now drops shard 18 (17 plan 270.7 s, under the cap, so it fails only `test_ci_runs_every_shard`); NC8 excludes shard 18; NC17, NC20 follow the list; docstring and AGENTS.md law 5 carry the numbers. Cap 284 s and timeouts unchanged. Headroom: 28.4 s (10 percent) plain, 11.6 s (4.1 percent) under NC10's inflated work.
+- **Evidence:** `NC_JOBS=1 python3 scripts/run_negative_controls.py nc_shards` = 27/27 PASS; `pytest tests/test_negative_controls_parallel.py tests/test_negative_controls_apply.py tests/test_pg_shards.py` = 49 passed; deletions, weakening and ci_test_coverage exit 0. SHA: see the PR body Status line.
+- **Open:** NC6 still depends on the headroom (a 17-entry list passes the cap only while 17 shards plan under 284 s); not changed here.
+
 # 2026-12-05 — #647 round 13: controls for the field-end lookahead and the query skip; H61 bites on the outcome (Claude Code; branch `claude/build-failures`, merged main `1c6eb6ba`)
 
 - **Order:** inbox/012; the lead's decisions on the round-13 review of `02601cf6` (PR comment 7435340979).
