@@ -1,0 +1,129 @@
+{
+ "pr": "reasoning-floor-followup",
+ "sha256": [
+  "tests/test_reasoning_floor_followup.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "fit_to_budget fits luna below its own floor again (S1): a paid call with an allowance the model spends on hidden reasoning",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if allowance < floor:\n            return None",
+     "new": "        if False:  # NEGATIVE CONTROL\n            return None"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_floor_followup.py"
+   ],
+   "expect_failed": [
+    "test_a_budget_that_fits_luna_only_below_its_floor_sends_nothing_to_luna",
+    "test_the_router_moves_on_to_the_next_model_instead_of_paying_for_an_empty_answer",
+    "test_a_refusal_for_the_floor_names_the_floor"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the intake quote ignores the model's floor (S2): a luna-only reservation with max_tokens<2048 is quoted below what the router will authorize",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/budget.py",
+     "old": "floored_output_tokens(max_tokens, min_out, max_out)",
+     "new": "min(max_tokens, max_out)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_floor_followup.py"
+   ],
+   "expect_failed": [
+    "test_a_luna_only_reservation_with_a_small_max_tokens_is_quoted_at_the_floor_and_answered"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "routes are ordered by the floored allowance again (S-1): luna's floor makes it lose to a model 7x dearer per token, an undisclosed paid-route change",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "output_tokens=min(requested, out_tokens))\n            order",
+     "new": "output_tokens=floored_output_tokens(requested, getattr(model, 'min_output_tokens', 0), out_tokens))  # NEGATIVE CONTROL\n            order"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_floor_followup.py"
+   ],
+   "expect_failed": [
+    "test_the_real_catalog_is_ordered_as_main_orders_it"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the stage router ignores the planned model's floor (N1)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "out_tokens = floored_output_tokens(requested, getattr(model, 'min_output_tokens', 0), model.max_output_tokens)",
+     "new": "out_tokens = min(requested, model.max_output_tokens)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_floor_followup.py"
+   ],
+   "expect_failed": [
+    "test_a_staged_task_is_asked_for_at_least_the_planned_models_own_floor"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "luna's catalog entry loses reasoning_effort=low (N4)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/model-catalog.json",
+     "old": "\"reasoning_effort\": \"low\"\n    },\n    \"_thinking_basis\": \"same setting",
+     "new": "\"reasoning_effort_off\": \"low\"\n    },\n    \"_thinking_basis\": \"same setting"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_floor_followup.py"
+   ],
+   "expect_failed": [
+    "test_the_request_body_to_luna_carries_reasoning_effort_low_and_the_floor"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the refusal no longer names the model's output floor (N-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "+ (f' (below {route.endpoint.model}\\'s output floor of {floor_refused} tokens)'\n                                               if floor_refused else ''))",
+     "new": ")  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_floor_followup.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_for_the_floor_names_the_floor"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "_model_floor looks only at the ranked models, not at the stage-only ones (N-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "for m in (*self.ranked, *getattr(self, 'stage_models', {}).values()):",
+     "new": "for m in self.ranked:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reasoning_floor_followup.py"
+   ],
+   "expect_failed": [
+    "test_a_stage_only_endpoint_has_its_catalog_floor"
+   ]
+  }
+ ]
+}

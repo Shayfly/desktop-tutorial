@@ -436,24 +436,24 @@ Risk seen in references 6 and 8: when the school or the shipping shop leads, the
 
 ## 12. Site profile
 
-Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from: `snippet-no-url` is a search snippet of 2026-12-04 whose URL was not kept, `author` is the author's own knowledge.
 
 ### Typical sections
 
-| # | Section | Level | Why |
-|---|---|---|---|
-| 1 | Hero with the main action | must | Order, reserve a table or find the branch. |
-| 2 | Menu with prices | must | A full menu with prices; a PDF alone is not enough. |
-| 3 | Opening hours incl. mornings and Friday | must | Morning hours and Friday decide the visit. |
-| 4 | Branches or location | must | Address, phone, kashrut and accessibility per branch. |
-| 5 | Kashrut | must | Dairy or meat, and the certifying body. |
-| 6 | Order and delivery links | must | Wolt, 10bis, the site, WhatsApp. |
-| 7 | Table reservation | must | For a cafe with seats. |
-| 8 | Accessibility statement | must | Public service in Israel; the threshold for exemption is not verified. |
-| 9 | Nutritional values | premium | One large chain publishes them per item. |
-| 10 | Hosting trays and events | premium | Platters for offices and events. |
-| 11 | Coffee beans shop and subscription | premium | Specialty roasters sell beans and subscriptions. |
-| 12 | Gallery of the space | premium | The room is part of the product. |
+| # | Section | Level | Why | When |
+|---|---|---|---|---|
+| 1 | Hero with the main action | must | Order, reserve a table or find the branch. | |
+| 2 | Menu with prices | must | A full menu with prices; a PDF alone is not enough. | |
+| 3 | Opening hours incl. mornings and Friday | must | Morning hours and Friday decide the visit. | |
+| 4 | Branches or location | must | Address, phone, kashrut and accessibility per branch. | |
+| 5 | Kashrut | must | Dairy or meat, and the certifying body. | kosher |
+| 6 | Order and delivery links | must | Wolt, 10bis, the site, WhatsApp. | |
+| 7 | Table reservation | must | For a cafe with seats. | seated_service |
+| 8 | Accessibility statement | must | Public service in Israel; the threshold for exemption is not verified. | |
+| 9 | Nutritional values | premium | Useful where the café can state them per item (unconfirmed: no source kept for any chain doing this). | |
+| 10 | Hosting trays and events | premium | Platters for offices and events. | |
+| 11 | Coffee beans shop and subscription | premium | Specialty roasters sell beans and subscriptions. | |
+| 12 | Gallery of the space | premium | The room is part of the product. | |
 
 ### Objects
 
@@ -502,14 +502,14 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | Do you want the full menu on the site, or only flagship dishes to photograph? | section:Menu with prices | research-2026-12-04 |
-| 2 | What are the morning and business-lunch hours? | branch.hours | research-2026-12-04 |
-| 3 | Do you serve vegan and gluten-free items? | menu_item.tags | research-2026-12-04 |
-| 4 | What is the kashrut, and is it dairy, meat or parve? | branch.kashrut | research-2026-12-04 |
-| 5 | Where do customers order: Wolt, 10bis, the site, WhatsApp? | order_link.provider | research-2026-12-04 |
-| 6 | Can customers reserve a table? | section:Table reservation | research-2026-12-04 |
-| 7 | Seating: outside, Wi-Fi, dogs, children? | branch.accessibility | research-2026-12-04 |
-| 8 | Do you roast, and do you sell beans or a subscription? | section:Coffee beans shop and subscription | research-2026-12-04 |
-| 9 | How far ahead must a designed cake be ordered, and what is the minimum? | custom_cake.lead_time_days | research-2026-12-04 |
-| 10 | Until when can customers order for Friday? | custom_cake.lead_time_days | research-2026-12-04 |
-| 11 | Do you offer platters for offices and events? | section:Hosting trays and events | research-2026-12-04 |
+| 1 | Do you want the full menu on the site, or only flagship dishes to photograph? | section:Menu with prices | snippet-no-url |
+| 2 | What are the morning and business-lunch hours? | branch.hours | snippet-no-url |
+| 3 | Do you serve vegan and gluten-free items? | menu_item.tags | snippet-no-url |
+| 4 | What is the kashrut, and is it dairy, meat or parve? | branch.kashrut | snippet-no-url |
+| 5 | Where do customers order: Wolt, 10bis, the site, WhatsApp? | order_link.provider | snippet-no-url |
+| 6 | Can customers reserve a table? | section:Table reservation | snippet-no-url |
+| 7 | Seating: outside, Wi-Fi, dogs, children? | branch.accessibility | snippet-no-url |
+| 8 | Do you roast, and do you sell beans or a subscription? | section:Coffee beans shop and subscription | snippet-no-url |
+| 9 | How far ahead must a designed cake be ordered, and what is the minimum? | custom_cake.lead_time_days | snippet-no-url |
+| 10 | Until when can customers order for Friday? | custom_cake.lead_time_days | snippet-no-url |
+| 11 | Do you offer platters for offices and events? | section:Hosting trays and events | snippet-no-url |
