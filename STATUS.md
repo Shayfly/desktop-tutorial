@@ -342,7 +342,7 @@
   - **Round 2 (review of 1b10eb96, S-A, N-A, N-B):**
     - **S-A:** `browser_shards` NC8 lowers the shard 1 step "Negative controls (browser, shard 1)" from `timeout-minutes: 9` to 7 and expects `test_the_browser_only_controls_run_here` (the floor `{1: 9, ...}`) to fail: `NC_JOBS=1 run_negative_controls.py browser_shards` -> `8/8 PASS`, NC8 failed equals expected, ran=4.
     - **N-B:** the `site_menu_drawer.json` row of `scripts/nc_browser_costs.json` is 142, DERIVED not measured: the 13-control spec took 270.2 s on 2 vCPU in CI (run 47520710194, job 145676221350), 270.2 / 1.9 = 142 (the 1.9 is section_library's 525 -> 1,012 s). The earlier 138 came from the 12-control run (262.6 / 1.9). The row is read by neither `units()` nor `plan()` while the spec runs whole in shard 1. The declaration of that file still says "90 -> 138" (a signed record, not edited; the digest covers the deleted lines, which are unchanged).
-    - **N-A:** 13/13 in this entry and in the TASKS.md row. Declarations: 578 files on main `1671be07` (this merge), 585 on the head of round 2, +7 = the same seven of round 1; round 2 added none (it deletes no line that main has).
+    - **N-A:** 13/13 in this entry and in the TASKS.md row. Declarations: 579 files on main `43b60d29` (the last merge), 586 on the head of round 2, +7 = the same seven of round 1; round 2 added none (it deletes no line that main has).
 
 # 2026-12-05 - Billing-cycle rollover race in subscription_store (Claude Code; branch `claude/subscription-load-rollover-race`, built on main `95f9ae95`)
 
