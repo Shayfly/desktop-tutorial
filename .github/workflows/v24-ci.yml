@@ -209,8 +209,8 @@ jobs:
   # the follow-up the comment on `test` asked for: the controls run in their own job, beside the tests. Every spec
   # still runs on every push; nothing is skipped.
   negative-controls:
-    # 2026-12-05 (later): SEVENTEEN shards, the cap of the slowest-shard test is 284 s (the old 550 s in the new table's units): 17 plan 250.5 s,
-    # 15 planned 283.8 s with no room. The next lines are from the FIFTEEN-shard refresh; scripts/nc_spec_costs.json is wall seconds per spec at NC_JOBS=4 from main run 47434563518 (a push
+    # 2026-12-05 (later): SEVENTEEN shards, the cap of the slowest-shard test is 284 s (the old 550 s in the new table's units): 17 plan 254.5 s,
+    # 15 plan 288.5 s and fail (table scaled to each spec's controls now, S1 of the review of #669; 283.8 s before). The next lines are from the FIFTEEN-shard refresh; scripts/nc_spec_costs.json is wall seconds per spec at NC_JOBS=4 from main run 47434563518 (a push
     # with 15 shards; the runner's core count was not printed: not recorded, a later refresh should print it). The comments below are history:
     # they speak of 2 vCPU as the owner and the logs of 2026-11-30 knew it.
     # 2026-11-30 (headroom): FOURTEEN shards, and scripts/nc_spec_costs.json was the seconds measured ON THE 2-vCPU RUNNERS (run

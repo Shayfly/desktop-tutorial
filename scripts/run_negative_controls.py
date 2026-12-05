@@ -113,8 +113,25 @@ def measured_work(spec: dict) -> int:
     return sum(1 for c in spec['controls'] if not c.get('envs') or '' in c['envs'])
 
 
+def spec_counts() -> dict:
+    """The controls each spec had when its seconds in the table were measured (2026-12-05, review of #669, S1). Without it
+    a spec that GREW since the run (domain_profiles 10 -> 29 controls, crash_drill_safety 3 -> 20) was planned at the seconds of
+    its old size. A table of the job's own seconds (NC_COSTS) has none: it is used as measured. Raises when the table lists a
+    spec's seconds without its count: a shard is never balanced on a guess."""
+    if CUSTOM_COSTS:
+        return {}
+    table = json.loads(COSTS_FILE.read_text(encoding='utf-8'))
+    counts, costs = table['controls'], table['costs']
+    bad = [k for k, v in counts.items() if isinstance(v, bool) or not isinstance(v, int) or v <= 0]
+    if bad or set(counts) != set(costs):
+        raise ValueError(f"{COSTS_FILE.name}: 'controls' must give a positive whole number for exactly the specs of 'costs': "
+                         f"{bad[:3] or sorted(set(counts) ^ set(costs))[:3]}")
+    return counts
+
+
 def cost(path, spec: dict, costs: dict) -> float:
-    """Seconds a spec adds to its shard. The table is v24-ci's, where every control without `envs` runs. In another
+    """Seconds a spec adds to its shard. The table is v24-ci's, where every control without `envs` runs, measured over the
+    controls the spec had then (spec_counts): the seconds are scaled to the controls it has now. In another
     environment or scope (the pg job: NC_SCOPE=declared) only some of a spec's controls run, so its measured seconds are
     scaled by the share that does (2026-11-29: unscaled, the 94 controls of the pg job were spread by the seconds of
     specs that run nothing there, and one shard of four held most of them)."""
@@ -122,9 +139,11 @@ def cost(path, spec: dict, costs: dict) -> float:
         return float(costs[path.name])
     if path.name not in costs or measured_work(spec) == 0:
         return float(work(spec) * SECONDS_PER_CONTROL)
+    measured = spec_counts().get(path.name) or measured_work(spec)       # a name the counts lack (a test's own table): as it is
+    seconds = float(costs[path.name]) * measured_work(spec) / measured
     if (ENV, SCOPE) == ('', 'all'):
-        return float(costs[path.name])
-    return max(0.01, float(costs[path.name]) * min(1.0, work(spec) / measured_work(spec)))
+        return seconds
+    return max(0.01, seconds * min(1.0, work(spec) / measured_work(spec)))
 
 
 MAX_UNIT_SECONDS = 120.0   # measured seconds above which one spec is cut into parts; see units()

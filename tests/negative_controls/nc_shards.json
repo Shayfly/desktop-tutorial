@@ -349,7 +349,7 @@
   },
   {
    "id": "NC20",
-   "what": "CI runs thirteen shards: the slowest plans about 328 s against the 284 s cap (about 15 percent over, so a table refresh a few percent lower still fails it); fourteen plan 304 s, fifteen 284 s and seventeen 251 s (planned with the default units, as the cap test always does)",
+   "what": "CI runs thirteen shards: the slowest plans about 333 s against the 284 s cap (about 17 percent over, so a table refresh a few percent lower still fails it); fourteen plan 309 s, fifteen 289 s and seventeen 255 s (planned with the default units, as the cap test always does)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
@@ -368,6 +368,57 @@
    "expect_failed": [
     "test_ci_runs_every_shard",
     "test_the_slowest_shard_fits_the_step_with_room"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "review of #669, S1: the table's seconds are not scaled to the controls a spec has now (domain_profiles 10 -> 29 controls is planned at its old 9 s)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    seconds = float(costs[path.name]) * measured_work(spec) / measured\n",
+     "new": "    seconds = float(costs[path.name])  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_spec_that_grew_since_the_measurement_is_planned_at_its_size_now"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "review of #669, S1: a table whose counts do not cover exactly its specs, or hold a zero, is accepted (a shard balanced on a guess)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    if bad or set(counts) != set(costs):\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_table_without_counts_for_exactly_its_specs_raises"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "review of #669, S1: the refresh counts a spec that has seconds in the logs but no control that runs in v24-ci in the commit of the run",
+   "mutations": [
+    {
+     "file": "scripts/nc_spec_costs_refresh.py",
+     "old": "        if out[name] <= 0:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_the_counts_are_those_of_the_commit_of_the_run_not_of_the_checkout"
    ]
   }
  ]

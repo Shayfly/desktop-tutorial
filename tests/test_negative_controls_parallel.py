@@ -150,13 +150,14 @@ class Shards(unittest.TestCase):
 
     def test_the_slowest_shard_fits_the_step_with_room(self):
         """The slowest shard must plan within 284 s of the step's 1,080: the same strictness as before, in the units of the
-        refreshed table. The old cap was 550 s; main planned 549.3 s on the old table and plans 283.8 s on the new one
+        refreshed table. The old cap was 550 s; main planned 549.3 s on the old table and planned 283.8 s on the new one
         (scripts/nc_spec_costs.json, wall seconds per spec at NC_JOBS=4 from main run 47434563518, runner core count not printed),
         so 550 s is 550 * 283.8 / 549.3 = 284.2 s of the new table, rounded DOWN to 284 (a cap rounded up would pass work the old
-        one refused). Real slowest-shard time ran up to 1.63 times its plan (runs 47416081373, 47441923139, 47434563518,
-        47399292122); the step's 1,080 s therefore holds a plan of 663 s at the runner's speed and 349 s at 1.9 times slower, the
+        one refused). Real slowest-shard time ran up to 1.645 times its plan (run 47470439640: 412 s against a plan of 250.5 s; and runs 47416081373, 47441923139, 47434563518,
+        47399292122); the step's 1,080 s therefore holds a plan of 656 s at the runner's speed and 338 s at 1.94 times slower, the
         ratio of the two tables' mean seconds per control (2.73 / 1.41 = 1.94, the 2-vCPU fallback of 2026-11-30). 17 shards plan
-        250.5 s (11.7 percent under the cap); 16 plan 266.0 s; 15 plan 283.8 s, no room; 13 plan 327.5 s and fail (control NC20).
+        254.5 s (10.4 percent under the cap); 16 plan 270.5 s; 15 plan 288.5 s and fail; 13 plan 332.7 s and fail (control NC20). 2026-12-05 (review of
+        #669, S1): the table's seconds are scaled to the controls each spec has NOW (spec_counts), so a spec that grew is not planned at its old size.
         This test always plans with the default units (load_with forces NC_ENV=''). When it does not fit: refresh the table
         (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the cap or the timeout."""
         nc = self.load_with('')
@@ -240,11 +241,35 @@ class Shards(unittest.TestCase):
         loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
                   for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
         costs = nc.spec_costs()
-        listed = [(p, s) for p, s in loaded if p.name in costs]
-        mean = sum(costs[p.name] for p, _s in listed) / sum(nc.work(s) for _p, s in listed)
+        counts = nc.spec_counts()                      # the controls the seconds were measured over, not the specs' size today
+        mean = sum(costs.values()) / sum(counts.values())
         self.assertAlmostEqual(nc.SECONDS_PER_CONTROL, mean, delta=0.5 * mean)    # a drift over 50 percent: refresh the table
         header = json.loads(nc.COSTS_FILE.read_text(encoding='utf-8'))['_']
         self.assertIn('nc_spec_costs_refresh.py', header)
+
+    def test_a_spec_that_grew_since_the_measurement_is_planned_at_its_size_now(self):
+        """Review of #669, S1: the table holds seconds per spec but not how many controls they covered, so a spec that grew
+        (domain_profiles 10 -> 29 controls, 9 s) kept its old seconds. By construction: 10 controls measured at 9 s, now 29."""
+        nc = self.load_with('')
+        control = {'id': 'NC1', 'targets': ['tests/test_x.py'], 'mutations': [], 'expect_failed': []}
+        spec = {'controls': [dict(control, id=f'NC{i}') for i in range(29)]}
+        with mock.patch.object(nc, 'spec_counts', lambda: {'grew.json': 10}):
+            self.assertAlmostEqual(nc.cost(pathlib.Path('grew.json'), spec, {'grew.json': 9}), 26.1)
+            shrunk = {'controls': spec['controls'][:5]}
+            self.assertAlmostEqual(nc.cost(pathlib.Path('grew.json'), shrunk, {'grew.json': 9}), 4.5)
+        with mock.patch.object(nc, 'spec_counts', lambda: {}):
+            self.assertAlmostEqual(nc.cost(pathlib.Path('grew.json'), spec, {'grew.json': 9}), 9)     # no count: as measured
+        real = nc.spec_counts()
+        self.assertEqual(set(real), set(nc.spec_costs()))                                              # every listed spec has one
+
+    def test_a_table_without_counts_for_exactly_its_specs_raises(self):
+        nc = self.load_with('')
+        for counts in ({}, {'a.json': 0}, {'a.json': True}, {'a.json': 1.5}, {'a.json': 1, 'b.json': 1}):
+            with self.subTest(controls=counts):
+                with mock.patch.object(nc, 'COSTS_FILE', pathlib.Path(tempfile.mkdtemp()) / 'c.json'):
+                    nc.COSTS_FILE.write_text(json.dumps({'costs': {'a.json': 5}, 'controls': counts}))
+                    with self.assertRaises(ValueError):
+                        nc.spec_counts()
 
     def test_a_shard_runs_only_its_specs_and_together_they_run_all(self):
         repo = pathlib.Path(tempfile.mkdtemp())
@@ -343,10 +368,19 @@ class Refresh(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.measure([self.line(1, 'ghost', 'NC1')], {'p': ['p.json']})
 
+    def test_the_counts_are_those_of_the_commit_of_the_run_not_of_the_checkout(self):
+        m, nc = self.mod(), load()
+        control = {'id': 'NC1', 'targets': [], 'mutations': [], 'expect_failed': []}
+        at_run = {'a.json': {'controls': [control] * 3}, 'pg.json': {'controls': [dict(control, envs=['pg'])]}}
+        self.assertEqual(m.count_controls(at_run, ['a.json'], nc), {'a.json': 3})
+        for names in (['gone.json'], ['pg.json']):                    # not in that commit / nothing runs in v24-ci
+            with self.assertRaises(ValueError):
+                m.count_controls(at_run, names, nc)
+
     def test_the_written_table_is_read_back_by_the_runner(self):
         m, nc = self.mod(), load()
-        text = m.table('1', {'a.json': 5}, 1.5)
-        self.assertEqual(text['costs'], {'a.json': 5})
+        text = m.table('1', {'a.json': 5}, {'a.json': 2}, 1.5)
+        self.assertEqual((text['costs'], text['controls']), ({'a.json': 5}, {'a.json': 2}))
         self.assertIn('nc_spec_costs_refresh.py RUN_ID --write', text['_'])
         for name in json.loads(nc.COSTS_FILE.read_text(encoding='utf-8'))['costs']:
             self.assertTrue((ROOT / 'tests' / 'negative_controls' / name).is_file(), name)

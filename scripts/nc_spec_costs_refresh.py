@@ -27,6 +27,7 @@ LINE = re.compile(r'^\ufeff?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)Z NC-EVIDE
 HEADER = ("Measured wall seconds per spec file on one 4-worker shard of v24-ci, from run {run} (jobs negative-controls (1)-(n)): per spec, "
           "the time between the NC-EVIDENCE RESULT lines of consecutive specs. Read by scripts/run_negative_controls.py shards(). "
           "Rebuild it with `python3 scripts/nc_spec_costs_refresh.py RUN_ID --write` when a shard's step passes 14 of its 18 minutes. "
+          "'controls' is how many controls each spec had in the commit of that run (its seconds are scaled to the spec's controls now). "
           "A spec not listed is weighted {per} s per control that runs here: specs with no control that runs in v24-ci "
           "(pg-only or env-only) are not listed, and a spec added after the run is estimated until the next refresh.")
 
@@ -70,8 +71,34 @@ def measure(logs: list[str], files: dict[str, list[str]]) -> dict[str, float]:
     return {f: max(1, round(c)) for f, c in sorted(cost.items())}
 
 
-def table(run: str, costs: dict[str, int], per: float) -> dict:
-    return {'_': HEADER.format(run=run, per=per), 'costs': costs}
+def table(run: str, costs: dict[str, int], counts: dict[str, int], per: float) -> dict:
+    return {'_': HEADER.format(run=run, per=per), 'controls': counts, 'costs': costs}
+
+
+def count_controls(specs: dict[str, dict], names, nc) -> dict[str, int]:
+    """Controls each spec in `names` had where the seconds were measured: `specs` is name -> spec of THAT commit (never the
+    checkout: a spec that grew since would be counted at its new size and the table would believe the old seconds cover it)."""
+    out = {}
+    for name in sorted(names):
+        if name not in specs:
+            raise ValueError(f'{name} is in the measured logs but not in the commit of the run')
+        out[name] = nc.measured_work(specs[name])
+        if out[name] <= 0:
+            raise ValueError(f'{name} has seconds in the logs but no control that runs in v24-ci in the commit of the run')
+    return out
+
+
+def specs_at(sha: str) -> dict[str, dict]:
+    names = subprocess.run(['git', '-C', str(ROOT), 'ls-tree', '--name-only', sha, 'tests/negative_controls/'],
+                           capture_output=True, text=True)
+    if names.returncode:
+        raise RuntimeError(f'commit {sha} is not in this clone (git fetch it): {names.stderr.strip()[:200]}')
+    out = {}
+    for path in names.stdout.split():
+        if path.endswith('.json'):
+            blob = subprocess.run(['git', '-C', str(ROOT), 'show', f'{sha}:{path}'], capture_output=True, text=True, check=True)
+            out[pathlib.PurePosixPath(path).name] = json.loads(blob.stdout)
+    return out
 
 
 def _gh(*args: str) -> str:
@@ -99,6 +126,8 @@ def main(argv: list[str]) -> int:
     import run_negative_controls as nc
     try:
         costs = measure(run_logs(args.run), spec_files())
+        sha = json.loads(_gh(f'repos/{{owner}}/{{repo}}/actions/runs/{args.run}'))['head_sha']
+        counts = count_controls(specs_at(sha), costs, nc)
         loaded = [(p, json.loads(p.read_text(encoding='utf-8'))) for p in sorted(SPECS.glob('*.json'))]
         absent = sorted(p.name for p, s in loaded if nc.work(s) and p.name not in costs)
         if absent:
@@ -106,9 +135,9 @@ def main(argv: list[str]) -> int:
     except (RuntimeError, ValueError) as e:
         print(f'::error title=nc spec costs::{e}')
         return 1
-    total, controls = sum(costs.values()), sum(nc.work(s) for p, s in loaded if p.name in costs)
+    total, controls = sum(costs.values()), sum(counts.values())
     per = round(total / controls, 2)
-    out = json.dumps(table(args.run, costs, per), indent=1) + '\n'
+    out = json.dumps(table(args.run, costs, counts, per), indent=1) + '\n'
     print(f'::notice title=nc spec costs::{len(costs)} specs, {total} s over {controls} controls = {per} s per control')
     if args.write:
         if not math.isfinite(per) or per <= 0:
