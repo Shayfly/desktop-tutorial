@@ -180,8 +180,9 @@ def _sps_size(nal: bytes) -> tuple:
         left, right, top, bottom = r.ue(), r.ue(), r.ue(), r.ue()
     if r.bit() and r.bit():                     # vui_parameters_present, aspect_ratio_info_present
         idc = r.bits(8)
-        if not (idc in (0, 1) or (idc == 255 and r.bits(16) == r.bits(16))):
-            _refuse('non_square_pixels', f'the SPS has the pixel aspect ratio code {idc}, not 1:1',
+        extended = (r.bits(16), r.bits(16)) if idc == 255 else (1, 1)
+        if idc not in (0, 1, 255) or extended[0] != extended[1] or not extended[0]:
+            _refuse('non_square_pixels', f'the SPS has the pixel aspect ratio code {idc} {extended[0]}:{extended[1]}, not 1:1',
                     'הסרטון בנוי מפיקסלים שאינם ריבועיים (יחס 1:1 בלבד).')
     if mbs_w * 16 > MAX_LONG_SIDE + 15 or mbs_h * 16 > MAX_LONG_SIDE + 15:
         _refuse('too_big_resolution', f'{mbs_w * 16}x{mbs_h * 16} as coded (before cropping) is over 720p ({MAX_LONG_SIDE}x{MAX_SHORT_SIDE})',
