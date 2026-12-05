@@ -9,6 +9,7 @@ Exit 1 when any control FAILs.
 
   python scripts/run_negative_controls.py            # every spec
   python scripts/run_negative_controls.py pr154      # specs whose file name starts with pr154
+  python scripts/run_negative_controls.py a b        # the union of both, each spec once; a name that matches nothing is FAIL
 
 Parallel (2026-11-17): NC_JOBS=N runs N controls at once; each control's lines are buffered and printed in the same
 order and format as a serial run. The pg job's step had been raised 5 -> 10 -> 14 minutes in two days and still ran
@@ -394,11 +395,30 @@ def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def select_specs(argv: list[str]):
+    """The spec files named by the command line (2026-12-05): every argument is a file-name prefix and the specs run are
+    the union of what they match, each once, in file-name order (one argument, or none, selects exactly what it did when
+    only argv[0] was read). Before this main() read argv[0] and dropped the rest without a word: two reviewers named four
+    specs and got one. A prefix that matches no spec is a FAIL that names it, and so is an empty prefix beside others
+    (it would silently widen the run to every spec). Returns None after printing the FAIL."""
+    if len(argv) > 1 and '' in argv:
+        notice('negative-controls', 'FAIL an empty spec prefix among several arguments would match every spec')
+        return None
+    chosen, unmatched = {}, []
+    for prefix in (argv or ['']):
+        found = [p for p in SPECS.glob('*.json') if p.name.startswith(prefix)]
+        if not found:
+            unmatched.append(prefix)
+        chosen.update({p.name: p for p in found})
+    if unmatched:
+        notice('negative-controls', f'FAIL no spec matched {", ".join(repr(u) for u in unmatched)} in {SPECS.relative_to(ROOT)}')
+        return None
+    return [chosen[name] for name in sorted(chosen)]
+
+
 def main(argv: list[str]) -> int:
-    prefix = argv[0] if argv else ''
-    specs = sorted(p for p in SPECS.glob('*.json') if p.name.startswith(prefix))
-    if not specs:
-        notice('negative-controls', f'FAIL no spec matched {prefix!r} in {SPECS.relative_to(ROOT)}')
+    specs = select_specs(argv)
+    if specs is None:
         return 1
     # GitHub shows at most 10 notices per step and keeps the FIRST ones (2026-10-28: the controls of pr162/pr170 were
     # cut). So each control's result is a plain log line, and every spec gets ONE ::notice summary after all its
