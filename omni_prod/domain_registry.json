@@ -1143,7 +1143,7 @@
       "n": 8,
       "name": "Prepayment and cancellation policy",
       "level": "premium",
-      "why": "One reference takes payment at booking.",
+      "why": "Taking payment at booking is an option for some businesses (unconfirmed: no source kept).",
       "when": null
      }
     ],
@@ -1247,31 +1247,31 @@
       "n": 1,
       "question": "Which treatments do you offer, with price and duration?",
       "fills": "treatment.price",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Do you take bookings online and payment in advance?",
       "fills": "section:Prepayment and cancellation policy",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Who treats, and what are their licences?",
       "fills": "practitioner.licence",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "Do you have before-and-after photos with the client's consent?",
       "fills": "section:Before and after",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "What are the hours, including Friday?",
       "fills": "branch.hours",
-      "source": "author"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -2405,7 +2405,7 @@
       "n": 9,
       "name": "Nutritional values",
       "level": "premium",
-      "why": "One large chain publishes them per item.",
+      "why": "Useful where the café can state them per item (unconfirmed: no source kept for any chain doing this).",
       "when": null
      },
      {
@@ -2583,67 +2583,67 @@
       "n": 1,
       "question": "Do you want the full menu on the site, or only flagship dishes to photograph?",
       "fills": "section:Menu with prices",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "What are the morning and business-lunch hours?",
       "fills": "branch.hours",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Do you serve vegan and gluten-free items?",
       "fills": "menu_item.tags",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "What is the kashrut, and is it dairy, meat or parve?",
       "fills": "branch.kashrut",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Where do customers order: Wolt, 10bis, the site, WhatsApp?",
       "fills": "order_link.provider",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 6,
       "question": "Can customers reserve a table?",
       "fills": "section:Table reservation",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 7,
       "question": "Seating: outside, Wi-Fi, dogs, children?",
       "fills": "branch.accessibility",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 8,
       "question": "Do you roast, and do you sell beans or a subscription?",
       "fills": "section:Coffee beans shop and subscription",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 9,
       "question": "How far ahead must a designed cake be ordered, and what is the minimum?",
       "fills": "custom_cake.lead_time_days",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 10,
       "question": "Until when can customers order for Friday?",
       "fills": "custom_cake.lead_time_days",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 11,
       "question": "Do you offer platters for offices and events?",
       "fills": "section:Hosting trays and events",
-      "source": "author"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -3597,7 +3597,7 @@
       "n": 5,
       "name": "Open now and hours",
       "level": "must",
-      "why": "\"Open Now\" is a pattern on one reference; incl. Friday.",
+      "why": "An \"Open now\" marker helps a patient (unconfirmed: no source kept for it as a pattern); incl. Friday.",
       "when": null
      },
      {
@@ -3729,31 +3729,31 @@
       "n": 1,
       "question": "Which treatments are booked online, and which only by phone?",
       "fills": "section:Online booking or phone",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Which health funds and insurers do you work with?",
       "fills": "section:Insurance and health funds",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "What are the doctors' licences?",
       "fills": "doctor.licence",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "Who approves the medical content?",
       "fills": "section:Licences and who approves content",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "What are the hours, including Friday?",
       "fills": "branch.hours",
-      "source": "author"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -7012,31 +7012,31 @@
       "n": 1,
       "question": "What classes do you run, and when?",
       "fills": "class.start_time",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "What plans do you offer: membership, punch card, trial?",
       "fills": "plan.price",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Who are the trainers?",
       "fills": "section:Trainers",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "Is the first class free or discounted?",
       "fills": "section:Trial lesson",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Where do you train?",
       "fills": "branch.address",
-      "source": "author"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -8694,37 +8694,37 @@
       "n": 1,
       "question": "What treatments do you offer, with price and duration?",
       "fills": "service.price",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Do you use a booking system, or WhatsApp?",
       "fills": "section:Online booking",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Who is on the team, and what does each do?",
       "fills": "stylist.specialty",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "Do you have before-and-after photos you can publish?",
       "fills": "section:Before and after",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Do you sell products?",
       "fills": "section:Products sold",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 6,
       "question": "What are the hours, including Friday?",
       "fills": "branch.hours",
-      "source": "author"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -11011,31 +11011,31 @@
       "n": 1,
       "question": "Which areas do you practise?",
       "fills": "practice_area.name",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Who are the lawyers, and what are their licences?",
       "fills": "lawyer.licence",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Is the first meeting free, and how long?",
       "fills": "section:First meeting and fees",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "What tone: formal or approachable?",
       "fills": "section:Hero with the consultation action",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Which articles do you want to publish?",
       "fills": "section:Articles",
-      "source": "author"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -14603,31 +14603,31 @@
       "n": 1,
       "question": "Do you sell, rent, or both?",
       "fills": "listing.deal",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Which areas do you cover?",
       "fills": "section:Areas served",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Where do your listings come from?",
       "fills": "section:Listings",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "What is your licence?",
       "fills": "agent.licence",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Do you offer a free valuation?",
       "fills": "section:Valuation request",
-      "source": "author"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -15303,49 +15303,49 @@
       "n": 1,
       "question": "What are the prices in the dinner, lunch, kids and drinks menus?",
       "fills": "dish.price",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Do you take table reservations, and through what?",
       "fills": "reservation_rule.provider",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Do you have a private room?",
       "fills": "section:Private room and events",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "Who is the chef, and what is the story?",
       "fills": "section:The chef and the story",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Do you do take-away, and through which service?",
       "fills": "order_link.provider",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 6,
       "question": "What is the kashrut?",
       "fills": "branch.kashrut",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 7,
       "question": "What are the hours, including Friday and after Shabbat?",
       "fills": "branch.hours",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 8,
       "question": "Which dishes are vegan or gluten-free?",
       "fills": "dish.tags",
-      "source": "author"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -17633,7 +17633,7 @@
       "n": 3,
       "name": "Allergens table",
       "level": "must",
-      "why": "Allergens are a safety fact, not a feature; one chain publishes a dated, versioned PDF.",
+      "why": "Allergens are a safety fact, not a feature; a dated, versioned list is the pattern to aim for (unconfirmed: no source kept).",
       "when": null
      },
      {
@@ -17675,35 +17675,35 @@
       "n": 9,
       "name": "Flavour of the month",
       "level": "premium",
-      "why": "A reason to return; one chain publishes \"Pints of the Month\".",
+      "why": "A reason to return (unconfirmed: whether any chain does this was not checked).",
       "when": null
      },
      {
       "n": 10,
       "name": "A page per flavour",
       "level": "premium",
-      "why": "A chain with 150+ flavours gives each its own page.",
+      "why": "Useful when there are many flavours (unconfirmed: no source kept for any chain doing this).",
       "when": null
      },
      {
       "n": 11,
       "name": "Events cart",
       "level": "premium",
-      "why": "A cart for weddings and parties, with a capacity (one reference: up to 1,500 servings).",
+      "why": "A cart for weddings and parties, with a capacity, which the shop states itself (unconfirmed: no source kept for a figure).",
       "when": null
      },
      {
       "n": 12,
       "name": "Gift boxes and subscription",
       "level": "premium",
-      "why": "Boxes shipped on dry ice and gift cards are an upsell.",
+      "why": "Gift cards and shipped boxes are an upsell (unconfirmed).",
       "when": null
      },
      {
       "n": 13,
       "name": "Franchise",
       "level": "premium",
-      "why": "Several chains recruit franchisees from the site.",
+      "why": "Only for a business that sells franchises (unconfirmed: no source kept).",
       "when": null
      }
     ],
@@ -17837,91 +17837,91 @@
       "n": 1,
       "question": "How many fixed flavours do you have, and how many rotate?",
       "fills": "section:Flavours with tags and prices",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Which flavour is the flavour of the month?",
       "fills": "section:Flavour of the month",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "For each flavour: a short description and tags (vegan, no added sugar, sorbet)?",
       "fills": "flavour.tags",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "What are your prices: scoop, cup, kilo, boxes?",
       "fills": "flavour.price_by_size",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Which allergens does each flavour contain?",
       "fills": "flavour.allergens",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 6,
       "question": "What else do you sell: waffle, crepe, shake?",
       "fills": "section:Flavours with tags and prices",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 7,
       "question": "Where are your branches, and what are the opening hours of each, including Friday and after Shabbat?",
       "fills": "branch.hours",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 8,
       "question": "What is the kashrut of each branch, and who certifies it?",
       "fills": "branch.kashrut",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 9,
       "question": "Is each branch accessible, and what is the accessibility coordinator's contact?",
       "fills": "branch.accessibility",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 10,
       "question": "Where do customers order: Wolt, 10bis, your own page, WhatsApp, or pickup only?",
       "fills": "order_link.provider",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 11,
       "question": "Do you deliver boxes, and what is the minimum order?",
       "fills": "order_link.minimum",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 12,
       "question": "Do you have an events cart, and how many servings can it serve?",
       "fills": "section:Events cart",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 13,
       "question": "Do you offer franchises?",
       "fills": "section:Franchise",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 14,
       "question": "Where do your milk, fruit and chocolate come from?",
       "fills": "section:Our story and raw materials",
-      "source": "author"
+      "source": "snippet-no-url"
      },
      {
       "n": 15,
       "question": "Are you open late at night?",
       "fills": "branch.hours",
-      "source": "author"
+      "source": "snippet-no-url"
      }
     ]
    }

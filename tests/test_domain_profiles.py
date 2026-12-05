@@ -79,7 +79,7 @@ class TheRegistryCarriesProfiles(unittest.TestCase):
                     self.assertIn(q['fills'], fields | names)
                     self.assertIn(q['source'], D.SOURCES)
 
-    def test_the_ice_cream_profile_holds_what_the_research_found(self):
+    def test_the_ice_cream_profile_holds_what_the_snippets_said(self):
         p = D.profile_by_slug('gelato-shop')['profile']
         objects = {o['name']: {f['name']: f for f in o['fields']} for o in p['objects']}
         self.assertEqual({'flavour', 'branch', 'order_link'}, set(objects))
@@ -93,7 +93,7 @@ class TheRegistryCarriesProfiles(unittest.TestCase):
         musts = {s['name'] for s in p['typical_sections'] if s['level'] == 'must'}
         self.assertTrue({'Allergens table', 'Order links', 'Accessibility statement'} <= musts)
         self.assertIn('Events cart', {s['name'] for s in p['typical_sections'] if s['level'] == 'premium'})
-        self.assertTrue(all(q['source'] == D.SOURCES[0] for q in p['questions']))
+        self.assertTrue(all(q['source'] == 'snippet-no-url' for q in p['questions']))
 
     def test_the_cafe_profile_carries_the_research_questions(self):
         p = D.profile_by_slug('cafe-bakery')['profile']
@@ -159,7 +159,7 @@ class AMalformedProfileFailsLoudly(unittest.TestCase):
         self.only(_swap(GELATO, '| flavour.tags |', '| flavour.colour |'), 'fills', 'flavour.colour')
 
     def test_a_question_with_an_unknown_source(self):
-        self.only(_swap(GELATO, '| author |', '| somewhere |'), 'source', 'somewhere')
+        self.only(_swap(GELATO, '| snippet-no-url |', '| somewhere |'), 'source', 'somewhere')
 
     def test_prose_inside_a_part(self):
         self.only(_swap(GELATO, '### Typical sections\n', '### Typical sections\n\nSome free text here.\n'), 'not a table row')
@@ -362,6 +362,32 @@ class ANoCustomerReaderTakesAProfile(unittest.TestCase):
                 found.append(node.value)                 # getattr(module, 'profile_for')
         return found
 
+    @staticmethod
+    def key_reads(source: str) -> list[str]:
+        """`x['profile']` and `x.get('profile')` in a module that reads the domain registry (review of #668, SF3: a
+        profile read through a domain record, not through profile_for)."""
+        if 'domain_registry' not in source:
+            return []
+        found = []
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and node.slice.value == 'profile':
+                found.append("['profile']")
+            elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'get'
+                  and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value == 'profile'):
+                found.append(".get('profile')")
+        return found
+
+    def test_the_scanner_sees_a_profile_key_read(self):
+        self.assertTrue(self.key_reads("from .domain_registry import domain_for\nx = domain_for(c)['profile']"))
+        self.assertTrue(self.key_reads("import domain_registry\nx = d.get('profile')"))
+        self.assertEqual(self.key_reads("x = d['profile']"), [])                 # a module that never reads the registry
+
+    def test_no_module_reads_a_profile_key_of_a_domain_record(self):
+        root = Path(D.__file__).parent
+        offenders = {str(p.relative_to(root)): self.key_reads(p.read_text(encoding='utf-8'))
+                     for p in sorted(root.rglob('*.py')) if p.name != 'domain_registry.py'}
+        self.assertEqual({k: v for k, v in offenders.items() if v}, {})
+
     def test_the_scanner_sees_every_way_of_naming_them(self):
         for src in ('profile_for(c)', 'DR.profile_by_slug(s)', 'from .domain_registry import profile_for',
                     'getattr(DR, "profile_for")', 'import x\nf = x.profile_for'):
@@ -378,23 +404,52 @@ class ANoCustomerReaderTakesAProfile(unittest.TestCase):
 
 
 class TheProvenanceIsHonest(unittest.TestCase):
-    """Review of #668, S4: the 2026-12-04 research kept no URL, so no line may claim it as a source."""
+    """Review of #668, S4 and SF1: the 2026-12-04 research kept no URL. A question that came from its search snippets
+    says `snippet-no-url`; one from the author's knowledge says `author`; neither cites a source."""
+    SNIPPET_QUESTIONS = {'beauty-cosmetics': 5, 'cafe-bakery': 11, 'clinic': 5, 'fitness-trainer': 5, 'gelato-shop': 15,
+                         'hair-salon': 6, 'lawyer': 5, 'real-estate-agent': 5, 'restaurant': 8}
 
-    def test_every_question_of_every_profile_is_the_authors(self):
+    def profiles(self):
         reg = D.load()
-        every = [d['profile'] for d in reg['domains'].values()] + [d['profile'] for d in reg['profile_only'].values()]
-        sources = {q['source'] for p in every for q in p['questions']}
-        self.assertEqual(sources, {'author'})
-        self.assertEqual(D.SOURCES, ('author',))
+        every = {s: d['profile'] for s, d in reg['domains'].items()}
+        every.update({s: d['profile'] for s, d in reg['profile_only'].items()})
+        return every
+
+    def test_the_snippet_questions_keep_their_label_and_the_rest_are_the_authors(self):
+        counts = {slug: sum(q['source'] == 'snippet-no-url' for q in p['questions']) for slug, p in self.profiles().items()}
+        self.assertEqual({k: v for k, v in counts.items() if v}, self.SNIPPET_QUESTIONS)      # 65, as main recorded
+        self.assertEqual(D.SOURCES, ('snippet-no-url', 'author'))
+        for slug, p in self.profiles().items():
+            for q in p['questions']:
+                self.assertIn(q['source'], D.SOURCES, slug)
+
+    def test_a_file_with_snippet_questions_says_what_the_label_means(self):
+        for slug in self.SNIPPET_QUESTIONS:
+            path = D.DOCS / f'{slug}.md' if (D.DOCS / f'{slug}.md').exists() else D.DOCS / 'profiles' / f'{slug}.md'
+            text = path.read_text(encoding='utf-8')
+            with self.subTest(slug):
+                self.assertIn('snippet-no-url', text.split('### Typical sections')[0])
+                self.assertRegex(text.split('### Typical sections')[0], r'URL was not kept|no URL was kept')
 
     def test_the_old_research_label_is_refused(self):
         with self.assertRaises(D.DomainError) as ctx:
-            D.parse_profile_only(_swap(GELATO, '| author |', '| research-2026-12-04 |'), 'gelato-shop')
+            D.parse_profile_only(_swap(GELATO, '| snippet-no-url |', '| research-2026-12-04 |'), 'gelato-shop')
         self.assertIn('research-2026-12-04', str(ctx.exception))
 
     def test_no_profile_text_in_the_docs_still_carries_the_old_label(self):
         for p in D.DOCS.rglob('*.md'):
             self.assertNotIn('research-2026-12-04', p.read_text(encoding='utf-8'), str(p))
+
+    def test_no_typical_section_cites_a_chain_or_a_figure_that_has_no_source(self):
+        """Review of #668, SF2: claims taken from search snippets that the repository cannot show."""
+        for path in D.DOCS.rglob('*.md'):
+            text = path.read_text(encoding='utf-8')
+            if '### Typical sections' not in text:
+                continue
+            table = text.split('### Typical sections')[1].split('### Objects')[0]
+            for claim in ('150+', '1,500', 'Pints of the Month', 'dated, versioned PDF', 'One large chain', 'Several chains',
+                          'One reference', 'one reference', 'one chain', 'on dry ice'):
+                self.assertNotIn(claim, table, f'{path.name}: {claim}')
 
 
 class TheRegistryIsParsedOncePerFileVersion(unittest.TestCase):
@@ -420,17 +475,72 @@ class TheRegistryIsParsedOncePerFileVersion(unittest.TestCase):
                 self.assertEqual(D.load()['_about'], 'second version')
         self.assertNotIn(D.load()['_about'], ('first', 'second version'))
 
-    def test_a_record_a_caller_changes_does_not_change_the_registry(self):
+    def test_a_domain_for_record_a_caller_changes_does_not_change_the_registry(self):
         record = D.domain_for('hair_salons')
         record['mandatory_facts'].clear()
         record['name'] = 'mutated'
         again = D.domain_for('hair_salons')
         self.assertTrue(again['mandatory_facts'])
         self.assertNotEqual(again['name'], 'mutated')
+
+    def test_a_domain_by_slug_record_a_caller_changes_does_not_change_the_registry(self):
+        record = D.domain_by_slug('hair-salon')
+        record['terms'].clear()
+        record['legal']['groups'].clear()
+        again = D.domain_by_slug('hair-salon')
+        self.assertTrue(again['terms'] and again['legal']['groups'])
+
+    def test_a_profile_for_record_a_caller_changes_does_not_change_the_registry(self):
         prof = D.profile_for('hair_salons')
         prof['profile']['questions'].clear()
         self.assertTrue(D.profile_for('hair_salons')['profile']['questions'])
-        self.assertTrue(D.domain_by_slug('hair-salon')['terms'])
+
+    def test_a_profile_by_slug_record_of_a_domain_a_caller_changes_does_not_change_the_registry(self):
+        D.profile_by_slug('hair-salon')['profile']['questions'].clear()
+        self.assertTrue(D.profile_by_slug('hair-salon')['profile']['questions'])
+
+    def test_a_profile_by_slug_record_of_a_profile_only_file_is_a_copy_too(self):
+        got = D.profile_by_slug('vet-clinic')
+        got['profile']['questions'].clear()
+        got['name'] = 'mutated'
+        again = D.profile_by_slug('vet-clinic')
+        self.assertTrue(again['profile']['questions'])
+        self.assertNotEqual(again['name'], 'mutated')
+
+
+class ADomainLookupNeverCarriesTheProfile(unittest.TestCase):
+    """Review of #668, SF3: production calls domain_for and domain_by_slug. The profiles are unverified drafts and only
+    profile_for and profile_by_slug return them, so reading a domain gives no way to a profile."""
+
+    def test_domain_for_has_no_profile_for_any_category(self):
+        for category in D.CATEGORY_DOMAIN:
+            if D.CATEGORY_DOMAIN[category] is None:
+                continue
+            with self.subTest(category):
+                record = D.domain_for(category)
+                self.assertNotIn('profile', record)
+                self.assertTrue(record['mandatory_facts'] and record['legal'])        # the rest of the record is intact
+
+    def test_domain_by_slug_has_no_profile_for_any_domain(self):
+        for slug in D.load()['domains']:
+            with self.subTest(slug):
+                record = D.domain_by_slug(slug)
+                self.assertNotIn('profile', record)
+                self.assertEqual(set(record), set(D.load()['domains'][slug]) - {'profile'})
+
+    def test_the_profile_lookups_still_return_it(self):
+        self.assertTrue(D.profile_by_slug('hair-salon')['profile']['questions'])
+        self.assertTrue(D.profile_for('hair_salons')['profile']['questions'])
+
+
+class TheCliNamesTheProfileOnlyFiles(unittest.TestCase):
+    def test_check_says_how_many_profile_only_files_it_found(self):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(D.main(['--check']), 0)
+        self.assertIn('30 domains and 8 profile-only files', out.getvalue())
 
 
 if __name__ == '__main__':

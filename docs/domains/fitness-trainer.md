@@ -453,7 +453,7 @@ Image-to-text ratio: **estimate**. Reference 2 returned only 4 image references 
 
 ## 12. Site profile
 
-Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from: `snippet-no-url` is a search snippet of 2026-12-04 whose URL was not kept, `author` is the author's own knowledge.
 
 ### Typical sections
 
@@ -504,8 +504,8 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | What classes do you run, and when? | class.start_time | author |
-| 2 | What plans do you offer: membership, punch card, trial? | plan.price | author |
-| 3 | Who are the trainers? | section:Trainers | author |
-| 4 | Is the first class free or discounted? | section:Trial lesson | author |
-| 5 | Where do you train? | branch.address | author |
+| 1 | What classes do you run, and when? | class.start_time | snippet-no-url |
+| 2 | What plans do you offer: membership, punch card, trial? | plan.price | snippet-no-url |
+| 3 | Who are the trainers? | section:Trainers | snippet-no-url |
+| 4 | Is the first class free or discounted? | section:Trial lesson | snippet-no-url |
+| 5 | Where do you train? | branch.address | snippet-no-url |

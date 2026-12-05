@@ -443,7 +443,7 @@ Risk: this skeleton is only honest if someone updates the menu. If the customer 
 
 ## 12. Site profile
 
-Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from: `snippet-no-url` is a search snippet of 2026-12-04 whose URL was not kept, `author` is the author's own knowledge.
 
 ### Typical sections
 
@@ -507,11 +507,11 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | What are the prices in the dinner, lunch, kids and drinks menus? | dish.price | author |
-| 2 | Do you take table reservations, and through what? | reservation_rule.provider | author |
-| 3 | Do you have a private room? | section:Private room and events | author |
-| 4 | Who is the chef, and what is the story? | section:The chef and the story | author |
-| 5 | Do you do take-away, and through which service? | order_link.provider | author |
-| 6 | What is the kashrut? | branch.kashrut | author |
-| 7 | What are the hours, including Friday and after Shabbat? | branch.hours | author |
-| 8 | Which dishes are vegan or gluten-free? | dish.tags | author |
+| 1 | What are the prices in the dinner, lunch, kids and drinks menus? | dish.price | snippet-no-url |
+| 2 | Do you take table reservations, and through what? | reservation_rule.provider | snippet-no-url |
+| 3 | Do you have a private room? | section:Private room and events | snippet-no-url |
+| 4 | Who is the chef, and what is the story? | section:The chef and the story | snippet-no-url |
+| 5 | Do you do take-away, and through which service? | order_link.provider | snippet-no-url |
+| 6 | What is the kashrut? | branch.kashrut | snippet-no-url |
+| 7 | What are the hours, including Friday and after Shabbat? | branch.hours | snippet-no-url |
+| 8 | Which dishes are vegan or gluten-free? | dish.tags | snippet-no-url |

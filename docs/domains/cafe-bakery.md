@@ -436,7 +436,7 @@ Risk seen in references 6 and 8: when the school or the shipping shop leads, the
 
 ## 12. Site profile
 
-Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from: `snippet-no-url` is a search snippet of 2026-12-04 whose URL was not kept, `author` is the author's own knowledge.
 
 ### Typical sections
 
@@ -450,7 +450,7 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 | 6 | Order and delivery links | must | Wolt, 10bis, the site, WhatsApp. | |
 | 7 | Table reservation | must | For a cafe with seats. | seated_service |
 | 8 | Accessibility statement | must | Public service in Israel; the threshold for exemption is not verified. | |
-| 9 | Nutritional values | premium | One large chain publishes them per item. | |
+| 9 | Nutritional values | premium | Useful where the café can state them per item (unconfirmed: no source kept for any chain doing this). | |
 | 10 | Hosting trays and events | premium | Platters for offices and events. | |
 | 11 | Coffee beans shop and subscription | premium | Specialty roasters sell beans and subscriptions. | |
 | 12 | Gallery of the space | premium | The room is part of the product. | |
@@ -502,14 +502,14 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | Do you want the full menu on the site, or only flagship dishes to photograph? | section:Menu with prices | author |
-| 2 | What are the morning and business-lunch hours? | branch.hours | author |
-| 3 | Do you serve vegan and gluten-free items? | menu_item.tags | author |
-| 4 | What is the kashrut, and is it dairy, meat or parve? | branch.kashrut | author |
-| 5 | Where do customers order: Wolt, 10bis, the site, WhatsApp? | order_link.provider | author |
-| 6 | Can customers reserve a table? | section:Table reservation | author |
-| 7 | Seating: outside, Wi-Fi, dogs, children? | branch.accessibility | author |
-| 8 | Do you roast, and do you sell beans or a subscription? | section:Coffee beans shop and subscription | author |
-| 9 | How far ahead must a designed cake be ordered, and what is the minimum? | custom_cake.lead_time_days | author |
-| 10 | Until when can customers order for Friday? | custom_cake.lead_time_days | author |
-| 11 | Do you offer platters for offices and events? | section:Hosting trays and events | author |
+| 1 | Do you want the full menu on the site, or only flagship dishes to photograph? | section:Menu with prices | snippet-no-url |
+| 2 | What are the morning and business-lunch hours? | branch.hours | snippet-no-url |
+| 3 | Do you serve vegan and gluten-free items? | menu_item.tags | snippet-no-url |
+| 4 | What is the kashrut, and is it dairy, meat or parve? | branch.kashrut | snippet-no-url |
+| 5 | Where do customers order: Wolt, 10bis, the site, WhatsApp? | order_link.provider | snippet-no-url |
+| 6 | Can customers reserve a table? | section:Table reservation | snippet-no-url |
+| 7 | Seating: outside, Wi-Fi, dogs, children? | branch.accessibility | snippet-no-url |
+| 8 | Do you roast, and do you sell beans or a subscription? | section:Coffee beans shop and subscription | snippet-no-url |
+| 9 | How far ahead must a designed cake be ordered, and what is the minimum? | custom_cake.lead_time_days | snippet-no-url |
+| 10 | Until when can customers order for Friday? | custom_cake.lead_time_days | snippet-no-url |
+| 11 | Do you offer platters for offices and events? | section:Hosting trays and events | snippet-no-url |

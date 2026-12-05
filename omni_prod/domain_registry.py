@@ -15,8 +15,8 @@ the 8 sectors that have no domain file yet (the 7 engine categories with no doma
 that section, in `docs/domains/profiles/<slug>.md`. A profile says what an excellent site in the sector contains:
 `typical_sections` (ordered; level must or premium), `objects` (the records the site lists, with typed fields) and
 `questions` (what intake may ask, each naming the field or section it fills). A profile is the author's draft: the
-registry marks it `verified: false`, and a source column names where a line came from (today every line is the
-author's: the 2026-12-04 research kept no URL). An unknown key, level, type, heading or a malformed row fails loudly.
+registry marks it `verified: false`, and a source column names where a question came from (a search snippet of
+2026-12-04 whose URL was not kept, or the author's knowledge; neither cites a source). An unknown key, level, type, heading or a malformed row fails loudly.
 """
 from __future__ import annotations
 
@@ -173,12 +173,13 @@ def _legal(body: str, slug: str) -> dict:
 
 # ---- site profile (section 12) -------------------------------------------------------------------------------------
 LEVELS = ('must', 'premium')
-# Where a profile line came from. The 2026-12-04 research kept no URL (search snippets, no site opened), so no line can
-# name a source and every line is the author's; a line gets a cited source only when its URL and date are committed.
-SOURCES = ('author',)
+# Where a profile question came from. `snippet-no-url`: a search snippet of 2026-12-04 (no site opened) whose URL was not
+# kept, so it cannot be checked. `author`: the author's own knowledge. Neither cites a source; a question gets a cited
+# source only when its URL and date are committed. The old label `research-2026-12-04` is refused.
+SOURCES = ('snippet-no-url', 'author')
 # The business facts a typical section may depend on (the optional `when` column of `### Typical sections`). A section
 # with a `when` applies only when the business answers yes to it; one without applies to every business of the sector.
-CONDITIONS = ('kosher', 'seated_service', 'sells_alcohol')
+CONDITIONS = ('kosher', 'seated_service')
 SCALAR_TYPES = ('text', 'longtext', 'number', 'money', 'price_map', 'bool', 'list', 'hours_week', 'url', 'phone',
                 'email', 'image', 'date')
 _NAME = re.compile(r'[a-z][a-z0-9_]*')
@@ -410,6 +411,13 @@ def build(docs: Path | None = None, profiles: Path | None = None) -> dict:
 _CACHE: dict = {}
 
 
+def _public(record: dict) -> dict:
+    """A copy of a domain record without its site profile. The profiles are unverified drafts: the domain lookups that
+    production code calls (domain_for, domain_by_slug) never carry one, so no reader gets a profile by reading a
+    domain. Only profile_for and profile_by_slug return it."""
+    return {k: copy.deepcopy(v) for k, v in record.items() if k != 'profile'}
+
+
 def load() -> dict:
     """The committed registry, parsed once per file version (path, mtime, size): the JSON is 580 KB and every intake and
     build lookup read it again. The result is shared: treat it as read-only. The record lookups below return copies."""
@@ -429,7 +437,7 @@ def domain_for(category: str | None) -> dict | None:
     if category not in data['categories']:
         raise DomainError(f'unknown category {category!r}')
     slug = data['categories'][category]
-    return None if slug is None else copy.deepcopy(data['domains'][slug])
+    return None if slug is None else _public(data['domains'][slug])
 
 
 def domain_by_slug(slug: str | None) -> dict | None:
@@ -439,7 +447,7 @@ def domain_by_slug(slug: str | None) -> dict | None:
     domains = load()['domains']
     if slug not in domains:
         raise DomainError(f'unknown domain {slug!r}')
-    return copy.deepcopy(domains[slug])
+    return _public(domains[slug])
 
 
 def profile_for(category: str | None) -> dict | None:
@@ -493,13 +501,17 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if a.write:
         DATA.write_text(text, encoding='utf-8')
-        print(f'::notice title=domain registry::{len(json.loads(text)["domains"])} domains written')
+        built = json.loads(text)
+        print(f'::notice title=domain registry::{len(built["domains"])} domains and {len(built["profile_only"])} '
+              f'profile-only files written')
         return 0
     if not DATA.exists() or DATA.read_text(encoding='utf-8') != text:
         print('::error title=domain registry::omni_prod/domain_registry.json differs from docs/domains; '
               'run python -m omni_prod.domain_registry --write')
         return 1
-    print(f'::notice title=domain registry::{len(json.loads(text)["domains"])} domains, in step with docs/domains')
+    built = json.loads(text)
+    print(f'::notice title=domain registry::{len(built["domains"])} domains and {len(built["profile_only"])} profile-only '
+          f'files, in step with docs/domains')
     return 0
 
 
