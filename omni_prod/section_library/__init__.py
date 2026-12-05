@@ -31,6 +31,7 @@ from .. import channels as CH
 from .. import photo_picker as PP
 from .. import logo_picker as LP
 from .. import typography as T
+from . import hero_video as HV
 from . import open_resources as OR
 
 HERE = Path(__file__).resolve().parent
@@ -51,6 +52,7 @@ def _minify(css: str) -> str:
 CSS = _minify((HERE / 'library.css').read_text(encoding='utf-8'))
 # classes the page's own script adds at run time (they are in no markup the library writes)
 _SCRIPT_CLASSES = frozenset({'is-away'})
+_SCRIPT_CLASSES |= {'is-paused'}       # warehouse 137: the video button's paused state (hero_video.SCRIPT)
 PURGE = True        # the screenshot test turns it off to compare
 
 
@@ -133,6 +135,7 @@ def _val(v) -> str:
 # The library writes its own words (the menu, the form, the footer, the skip link) in Hebrew only: a contract for a
 # page of another script is refused here, never rendered with Hebrew around it (warehouse 129).
 LIBRARY_SCRIPT = 'hebrew'
+LANG_OF_SCRIPT = {LIBRARY_SCRIPT: 'he'}   # the language code of a page by its alphabet (the library writes Hebrew only)
 
 
 def page_fonts(contract: dict) -> tuple[str, dict | None]:
@@ -427,6 +430,8 @@ def hero(c: dict, tone: str, direction: str, merge_stats: bool = False) -> str:
         # elegant (round 2): the panel figure and the numbers strip are one row in the first screen, not two bands
         row = ([(h['panel_figure'], h.get('panel_caption', ''))] if h.get('panel_figure') else []) + stats_shown(c)
         figure = '<dl class="panel-stats">' + ''.join(f'<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>' for v, k in row) + '</dl>'
+    if h.get('video'):          # warehouse 137: page() checked the video and computed the card's opacity (_scrim)
+        return _hero_video(c, h, copy, facts, figure)
     if c.get('placement') in ('full', 'fixed') and h.get('image'):
         return _hero_full(c, h, copy, facts, figure, fixed=c['placement'] == 'fixed')
     banner = ' hero--banner' if _layout(c, 'hero') == 'banner' else ''
@@ -448,6 +453,24 @@ def _hero_full(c: dict, h: dict, copy: str, facts: str, figure: str, *, fixed: b
     solo = '' if panel else ' hero--solo'
     return (f'<section class="hero hero--full{" hero--fixed" if fixed else ""}{solo}" id="top" aria-labelledby="hero-title">'
             f'{bg}<div class="wrap">{copy}{panel}</div></section>')
+
+
+def _hero_video(c: dict, h: dict, copy: str, facts: str, figure: str) -> str:
+    """The hero with the site's own short video behind the headline (warehouse 137, hero_video.py): the hero picture is
+    the poster (all a phone, Save-Data or reduced motion ever gets), the words sit on a card of the page colour at the
+    opacity `scrim` computed for this contract, and a pause/play button sits at the hero's inline end."""
+    bg, button = HV.markup(h['video'], h['image'], c['_lang'], ea)
+    scrim = f'<span class="hero-scrim" style="opacity:{int(c["_scrim"]) / 100:.2f}" aria-hidden="true"></span>'
+    card = copy.replace('<div class="hero-copy">', '<div class="hero-copy">' + scrim, 1)
+    if card == copy:
+        raise ValueError('the hero copy no longer opens with <div class="hero-copy">: the scrim has nowhere to go')
+    pic = img(h['image'], eager=True, cls='hero-img')
+    panel = (f'<div class="panel panel--facts" role="group" aria-label="{ea(h.get("panel_label") or c["name"])}">{figure}'
+             f'{f"<dl>{facts}</dl>" if facts else ""}</div>') if (figure or facts) else ''
+    solo = '' if panel else ' hero--solo'
+    return (f'<section class="hero hero--full hero--video{solo}" id="top" aria-labelledby="hero-title">'
+            f'<div class="hero-bg">{pic}{bg}</div>'
+            f'<div class="wrap">{card}{panel}</div>{button}</section>')
 
 
 def stats_shown(c: dict) -> list:
@@ -981,6 +1004,12 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
         skipped.append('placement:grid has no gallery on this page')
     if placement == 'split' and not (c.get('about', {}).get('image') or 'gallery' in rendered):
         skipped.append('placement:split has no about picture and no gallery to alternate')
+    video = None if inner else c['hero'].get('video')
+    if video is not None:               # warehouse 137: a video outside the limits or not the site's own file raises here
+        HV.page_video(video)
+        if not c['hero'].get('image'):
+            raise ValueError('a hero video needs the hero picture: it is the poster a phone and reduced motion show')
+        c = dict(c, _scrim=HV.scrim(contract['tokens']), _lang=LANG_OF_SCRIPT[page_fonts(contract)[0]])
     c = dict(c, _merged=('stats',) if merge else (), _layout=layout_for(c))
     kept, dropped = about_facts(c, rendered) if c.get('about') and 'about' not in outlined else ([], [])
     if inner:                           # no hero panel on this page: nothing was said before the about facts
@@ -1029,6 +1058,7 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     has_menu = 'class="menu' in header_html and draft is None
     markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header_html}'
               f'<main id="main">{body}</main>{footer(c, rendered, site)}{mobile_bar(c)}{script_tag}'
+              f'{HV.SCRIPT if "data-hero-video" in body else ""}'
               f'{OR.script_tags(OR.MENU) if has_menu else ""}'
               f'{OR.script_tags(OR.MOTION) if motion == "scroll" else ""}'
               f'{OR.script_tags(OR.MAP) if c.get("map") and "contact" in rendered else ""}')

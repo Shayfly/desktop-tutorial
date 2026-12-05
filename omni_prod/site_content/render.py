@@ -372,6 +372,7 @@ ASSETS = {"gsap.min.js": "application/javascript", "ScrollTrigger.min.js": "appl
           "motion.js": "application/javascript", "map.js": "application/javascript", "menu.js": "application/javascript", "menu.css": "text/css",
           "leaflet.js": "application/javascript", "leaflet.css": "text/css"}
 TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+TYPES[".mp4"] = "video/mp4"      # warehouse 137: the hero's background video, a file the build carries
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -528,6 +529,7 @@ class Site(unittest.TestCase):
     def test_the_files_the_build_carries_are_served_as_files_and_nothing_else_is(self):
         folder = os.path.join(ROOT, "assets")
         kinds = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
+        kinds[".mp4"] = "video/mp4"
         for base, _dirs, names in os.walk(folder):
             for name in names:
                 rel = os.path.relpath(os.path.join(base, name), ROOT).replace(os.sep, "/")

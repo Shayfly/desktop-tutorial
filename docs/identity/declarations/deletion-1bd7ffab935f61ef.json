@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/run_negative_controls.py",
+ "deleted_sha256": "1bba12f8a58c26807ad36c3cc6809193b3fe3b51865a10e3e1dfebfa9a95a3bd",
+ "reason": "cost() scales the table's seconds by controls now / controls measured (spec_counts); docstring and two return lines replaced",
+ "pr": "claude/669-followup",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades the system: the negative-control cost table plans a spec at the size it has now, not the size it had when measured, so the CI shard cap (unchanged at 284 s) is checked against honest plans"
+}
