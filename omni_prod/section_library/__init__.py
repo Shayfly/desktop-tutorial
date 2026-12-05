@@ -386,7 +386,7 @@ def header(c: dict, rendered: list[str], site: dict | None = None) -> str:
         tagline += f'<img class="brand-logo" src="{LP.marker("logo")}" alt="" aria-hidden="true" height="48" decoding="async">'
     nav = f'<nav class="nav" aria-label="ניווט ראשי">{links}</nav>' if items else ''
     menu = (f'<details class="menu{" menu--sheet" if site is not None else ""}"><summary aria-label="ניווט באתר">{_icon("menu")}</summary>'
-            f'<nav aria-label="ניווט ראשי בטלפון">{links}</nav></details>'
+            f'<nav id="site-menu" aria-label="ניווט ראשי בטלפון">{links}</nav></details>'
             if items else '')
     logo = c.get('brand_image')      # the brand slot: an uploaded logo or a generated icon, before the name
     if logo:
@@ -776,18 +776,13 @@ def mobile_bar(c: dict) -> str:
     return (f'<nav class="mobile-bar is-away" aria-label="פעולות מהירות">{_call(c, "התקשרו")}{_whatsapp(c)}</nav>')
 
 
-# the form opens WhatsApp with the message ready; the menu closes on a link, a tap outside it or Escape; the phone action
-# bar steps aside while the page's own call-to-action band or the form is on screen, and until the visitor has scrolled
-# past the first screen (read from the scroll position, so a full-page screenshot never flips it)
+# the form opens WhatsApp with the message ready; the phone action bar steps aside while the page's own call-to-action band
+# or the form is on screen, and until the visitor has scrolled past the first screen (read from the scroll position, so a
+# full-page screenshot never flips it). The menu's drawer is vendor/menu.js (2026-12-04: it was inline here)
 SCRIPT = ('<script>document.querySelectorAll("form[data-wa]").forEach(function(f){f.addEventListener("submit",function(ev){'
           'ev.preventDefault();var d=new FormData(f),t="שלום, שמי "+d.get("name")+". טלפון: "+d.get("phone")'
           '+(d.get("topic")?". נושא: "+d.get("topic"):"")+(d.get("message")?". "+d.get("message"):"");'
           'window.location.href=f.dataset.wa+"?text="+encodeURIComponent(t);});});'
-          'var m=document.querySelector(".menu");if(m){m.querySelectorAll("nav a").forEach(function(a){'
-          'a.addEventListener("click",function(){m.removeAttribute("open");});});'
-          'document.addEventListener("click",function(ev){if(m.open&&!m.contains(ev.target))m.removeAttribute("open");});'
-          'document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&m.open){m.removeAttribute("open");'
-          'm.querySelector("summary").focus();}});}'
           'var bar=document.querySelector(".mobile-bar"),hero=document.getElementById("top");'
           'if(bar&&"IntersectionObserver" in window){var on=new Set();'
           'var show=function(){bar.classList.toggle("is-away",on.size>0||!!hero&&window.scrollY<hero.offsetHeight);};'
@@ -1028,8 +1023,13 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     script_tag = SCRIPT.replace('document.getElementById("top")', 'document.querySelector("main>section")') if inner else SCRIPT
     if inner and script_tag == SCRIPT:
         raise ValueError('the page script no longer names the hero: an inner page cannot point it at its opening section')
-    markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header(c, rendered, site)}'
+    header_html = header(c, rendered, site)
+    # a draft (the sketch preview) is served with `sandbox` and a CSP that admits no file of the site: it runs no script and
+    # may not load menu.css, so it keeps the plain <details> menu and links neither file
+    has_menu = 'class="menu' in header_html and draft is None
+    markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header_html}'
               f'<main id="main">{body}</main>{footer(c, rendered, site)}{mobile_bar(c)}{script_tag}'
+              f'{OR.script_tags(OR.MENU) if has_menu else ""}'
               f'{OR.script_tags(OR.MOTION) if motion == "scroll" else ""}'
               f'{OR.script_tags(OR.MAP) if c.get("map") and "contact" in rendered else ""}')
     T.check_headings(markup, script)            # a heading longer than its script's limit raises (warehouse 129)
@@ -1043,6 +1043,7 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             f'{"<meta name=robots content=noindex>" if draft is not None else ""}'
             f'{LP.head_links() if c.get("brand_kit") else ""}'
             f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}{channel_css}</style>'
+            f'{OR.style_tags(OR.MENU_CSS) if has_menu else ""}'
             f'{"" if inner else _schema(c)}')            # the business's structured data is said once, on the home page
     doc = (f'<!doctype html><html {T.html_attrs(script)}><head>{head}</head>'
            f'<body data-direction="{direction}" data-148-kit="section-library/{LIBRARY_VERSION}" '
