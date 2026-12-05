@@ -158,9 +158,21 @@ def test_joiners_between_mark_runs_do_not_reset_the_mark_cap():
     _refused('a' + (m * 4 + '\u200d') * 8 + m * 4)           # 36 marks on one base, bridged by 8 ZWJ
     _refused('a' + (m * 3 + '\u200c') * 2 + m * 3)           # 9 marks bridged by ZWNJ
     _refused('a' + m * 4 + '\u200d' + m * 2, field='business_name')
+    # base q has no composed form, so NFC keeps all four marks: the cap really is exercised at its boundary (on 'a' NFC folds one mark away)
     for ok in ('\U0001f469\u200d\U0001f4bb', '\u2764\ufe0f\u200d\U0001f525', '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645',
-               'a' + m * 4 + '\u200d' + 'b' + m * 4):
+               'q' + m * 4 + '\u200d' + 'b' + m * 4, 'q' + m * 4 + '\u200d' + 'x'):
         assert cp.validate(display_name=ok, preferred_lang=None, business_name=None)[0] == unicodedata.normalize('NFC', ok)
+
+
+def test_an_unassigned_code_point_does_not_reset_the_mark_cap():
+    # Cn is a mark in a newer Unicode than this interpreter's (U+0897, U+1ACF..U+1AEB are Mn in the browser). U+0378 is unassigned in every version.
+    m = '\u0301'
+    assert unicodedata.category('\u0378') == 'Cn'
+    _refused('q' + (m * 4 + '\u1acf') * 8 + m * 4)          # 36 marks on one base, bridged by 8 newer marks
+    _refused('q' + m * 4 + '\u0897' + m * 4)
+    _refused('q' + m * 4 + '\u0378' + m, field='business_name')
+    _refused('q' + (m * 2 + '\u0378') * 3 + m * 2)
+    assert cp.validate(display_name='q' + m * 4 + ' Noa', preferred_lang=None, business_name=None)[0] == 'q' + m * 4 + ' Noa'
 
 
 def test_the_blank_looking_symbols_do_not_make_a_name():
