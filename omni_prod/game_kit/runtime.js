@@ -710,7 +710,8 @@
     return G.status; };
   window.__game.pick = function (a, b) {
     var sound = DEF.sound; DEF.sound = false;
-    try { if (DEF.kind !== 'match' || G.status !== 'playing') return G.status; G.world.sel = null; match.pick(a); match.pick(b); }
+    try { if (DEF.kind !== 'match' || G.status !== 'playing') return G.status; G.world.sel = null; match.pick(a); match.pick(b);
+          flush(); }    // the clear, score and win it queued are delivered NOW, while DEF.sound is off: not by the next frame, with sound on
     finally { DEF.sound = sound; }
     return G.status; };
 })();

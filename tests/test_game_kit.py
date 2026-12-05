@@ -544,6 +544,9 @@ LAYERS = sorted(assemble.LAYERS_DIR.glob('*.js'))
 # definition (DEF), the engine's own window (__game) and any random or clock of the page. The runtime hands a layer a frozen api;
 # the layers are defined outside the runtime's closure, so these names do not even resolve (the page test below proves it).
 FORBIDDEN = [r'\brnd\s*\(', r'\bseed\b', r'\bG\b', r'\binput\b', r'\bjumpBuffer\b', r'\bDEF\b', r'__game', r'Math\.random', r'Date\.now']
+# Searched in the RAW source, strings and comments included: a name written in a string ("window['__game']") is still a name,
+# and so are the two other ways to the page's global object that a layer has no use for.
+RAW_FORBIDDEN = [r'__game', r'defaultView', r'\bconstructor\s*\(', r"""\[\s*['"`]constructor['"`]\s*\]""", r'\bFunction\b']
 
 
 def code_of(text):
@@ -554,27 +557,42 @@ def code_of(text):
     return re.sub(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"", "''", text)
 
 
+def layer_hits(text):
+    """Every forbidden name a layer's source holds: the names in its code, and the raw-source words anywhere in it."""
+    import re
+    return [m.group(0) for p in FORBIDDEN for m in [re.search(p, code_of(text))] if m] + \
+           [m.group(0) for p in RAW_FORBIDDEN for m in [re.search(p, text)] if m]
+
+
 class TheLayersAreSealed(unittest.TestCase):
-    """Game plan G0, binding architecture (the owner 2026-12-04): a layer cannot change the simulation because it cannot reach it."""
+    """Game plan G0 (the owner 2026-12-04): OUR layers are checked not to name the simulation or the solver seam (__game, the
+    global object's other doors). This is a check on our own code, not a sandbox: a hostile layer can still reach the page's
+    global object (window['__game'] built from parts, or a Function constructor), and building a sandbox against one is out of
+    scope here and tracked (STATUS.md)."""
 
     def test_there_are_layer_files_to_scan(self):
         self.assertGreaterEqual(len(LAYERS), 2)
 
     def test_no_layer_names_the_simulation(self):
-        import re
         for f in LAYERS:
-            code = code_of(f.read_text(encoding='utf-8'))
-            for pattern in FORBIDDEN:
-                m = re.search(pattern, code)
-                if m:
-                    self.fail(f'{f.name}: a layer names {m.group(0)!r} ({pattern}): it must not reach the simulation')
+            hits = layer_hits(f.read_text(encoding='utf-8'))
+            self.assertEqual(hits, [], f'{f.name}: a layer names {hits}: it must not reach the simulation')
 
     def test_the_scan_sees_the_reviewers_mutation(self):
-        import re
-        bad = code_of('api.addLayer({ drawWorld: function () { G.world.p.x += 0.5; } });')
-        self.assertTrue(any(re.search(p, bad) for p in FORBIDDEN))
-        ok = code_of('// the game input and G.world are not touched\nvar s = "seed";')
-        self.assertFalse(any(re.search(p, ok) for p in FORBIDDEN))
+        self.assertIn('G', layer_hits('api.addLayer({ drawWorld: function () { G.world.p.x += 0.5; } });'))
+        self.assertEqual(layer_hits('// the game input and G.world are not touched\nvar s = "seed";'), [])
+
+    def test_the_scan_sees_the_ways_to_the_solver_seam_that_a_string_hides(self):
+        # review of #663 S-2: window['__game'] was invisible because strings were stripped before the search
+        self.assertIn('__game', layer_hits("var g = window['__game'], k = 'G'; g.restore(g.save());"))
+        self.assertIn('__game', layer_hits('var k = "__" + "g"; // __game is named here'))
+        self.assertIn('defaultView', layer_hits('var w = api.ctx.canvas.ownerDocument.defaultView;'))
+        self.assertIn('constructor(', layer_hits("api.addLayer.constructor('return this')();"))
+        self.assertIn("['constructor']", layer_hits("api.addLayer['constructor']('return this')();"))
+        self.assertIn('Function', layer_hits("new Function('return this')();"))
+
+    def test_the_scan_does_not_blame_an_innocent_layer(self):
+        self.assertEqual(layer_hits('var ctx = api.ctx; // sparks\nvar s = "spark"; ctx.fillRect(0, 0, 1, 1);'), [])
 
 
 _PROBE_LAYER = r"""
@@ -876,6 +894,44 @@ class TheSeamIsStrict(unittest.TestCase):
             self.assertGreater(page.evaluate('() => window.__game.events().log.length'), 0)
             self.assertEqual(self.errors, [])
 
+    def test_a_solver_pick_is_silent_now_and_on_the_frames_after(self):
+        # review of #663 S-1: pick() queued clear/score/win with the sound off and the next frame played them with it on
+        defn = copy.deepcopy(SAMPLES['match'])
+        defn['sound'] = True
+        page = self.page(defn)
+        page.keyboard.press('Enter')
+        page.wait_for_timeout(300)
+        before = page.evaluate('() => window.__game.layers().sound.played')
+        counts0 = page.evaluate('() => window.__game.events().counts.clear')
+        right_after = page.evaluate(
+            '() => { var g = window.__game, h = g.hint(); g.pick(h[0], h[1]);'
+            ' return { played: g.layers().sound.played, clear: g.events().counts.clear, queued: g.events().counts.score }; }')
+        self.assertGreater(right_after['clear'], counts0, 'the pick cleared nothing: the test proves nothing')
+        self.assertGreater(right_after['queued'], 0, 'the events are delivered inside pick(), while the sound is off')
+        self.assertEqual(right_after['played'], before, 'pick() played a tone')
+        page.wait_for_timeout(600)                       # a dozen frames
+        self.assertEqual(page.evaluate('() => window.__game.layers().sound.played'), before, 'a frame after pick() played its tones')
+        self.assertEqual(self.errors, [])
+
+    def test_a_tap_that_ends_a_match_game_delivers_its_last_events(self):
+        # review of #663 S-3a: step() returns early once the game is over, so only the between-frames flush delivers them
+        defn = copy.deepcopy(SAMPLES['match'])
+        defn['levels'][0]['target'] = 30                # the first move that clears three wins
+        page = self.page(defn)
+        page.keyboard.press('Enter')
+        page.wait_for_timeout(300)
+        h = page.evaluate('() => window.__game.hint()')
+        for cell in h:
+            c = page.evaluate('(a) => window.__game.cellCenter(a.c, a.r)', cell)
+            page.mouse.click(c['x'], c['y'])
+        page.wait_for_timeout(600)
+        self.assertEqual(page.evaluate('() => window.__game.state().status'), 'won')
+        counts = page.evaluate('() => window.__game.events().counts')
+        self.assertGreaterEqual(counts['clear'], 3, counts)
+        self.assertGreater(counts['score'], 0, counts)
+        self.assertEqual(counts['win'], 1, counts)
+        self.assertEqual(self.errors, [])
+
     def test_the_hash_tells_apart_what_json_blurs(self):
         page = self.page(SAMPLES['platformer'])
         h = page.evaluate("""() => { var f = window.__game.hashOf;
@@ -886,6 +942,25 @@ class TheSeamIsStrict(unittest.TestCase):
         self.assertEqual(h['same'][0], h['same'][1])
         r = self.attempt(page, "function () { return window.__game.hashOf({ f: function () {} }); }")
         self.assertIn('cannot be hashed', r.get('error', ''))
+
+
+_RIDER_TAPE = r"""
+const core = require(process.argv[1]), def = JSON.parse(process.argv[2]);
+const g = core.create(def); let tape = '', n = 0;
+while (g.S.status === 'playing' && n < def.time_limit_s * 60) {
+  const inp = process.argv[3] === 'gas' ? { gas: true } : core.bot(g, process.argv[3]); tape += core.encode(inp); g.step(inp); n++; }
+console.log(JSON.stringify({ tape: tape, status: g.S.status }));
+"""
+
+
+def rider_tape(style):
+    """The input tape of a whole rider run by rider.js's own pilot, played in node: 'tricks' reaches the finish, 'gas' (gas held,
+    never a hop) crashes out of its lives. The page plays the same tape step for step (tests/test_game_rider.py proves that)."""
+    out = subprocess.run(['node', '-e', _RIDER_TAPE, str(ROOT / 'omni_prod/game_kit/rider.js'), json.dumps(RIDER), style],
+                         capture_output=True, text=True, timeout=120)
+    if out.returncode:
+        raise AssertionError(out.stderr[-2000:])
+    return json.loads(out.stdout)
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'playwright is required to play the games')
@@ -915,6 +990,21 @@ class TheRiderJoinsTheSeam(unittest.TestCase):
                           window.dispatchEvent(new KeyboardEvent("keydown", {code: "Enter"})); g.fastForward(a[1] / 60 + 1);
                           return { replayed: g.replayed(), counts: g.events().counts, layers: g.layers() }; }
                           catch (e) { return { error: e.message }; } }""", [script, until])
+                # the three events the replay never reaches (review of #663, S-3b): a whole run to the finish, and one that crashes out
+                for name, style, status in (('finish', 'tricks', 'won'), ('lost', 'gas', 'lost')):
+                    run = rider_tape(style)
+                    assert run['status'] == status, (style, run['status'])
+                    f = Path(tmp) / f'{name}.html'
+                    f.write_text(build_html(copy.deepcopy(RIDER)), encoding='utf-8')
+                    page = browser.new_page(viewport={'width': 1280, 'height': 720})
+                    page.goto(f.as_uri())
+                    page.wait_for_function('() => window.__game && window.__game.state().frames > 3', timeout=20000)
+                    page.evaluate('(t) => window.__game.layer.tape(t)', run['tape'])
+                    cls.runs[name] = page.evaluate(
+                        """() => { try { var g = window.__game;
+                          window.dispatchEvent(new KeyboardEvent("keydown", {code: "Enter"})); g.fastForward(200);
+                          return { counts: g.events().counts, status: g.state().status, layers: g.layers() }; }
+                          catch (e) { return { error: e.message }; } }""")
             finally:
                 browser.close()
 
@@ -926,6 +1016,12 @@ class TheRiderJoinsTheSeam(unittest.TestCase):
         c = self.runs['sound']['counts']
         for t in ('item', 'trick', 'crash', 'respawn', 'jump', 'land'):
             self.assertGreater(c[t], 0, t)
+        # review of #663 S-3b: the rider's other three kinds reach the queue too, each in a real run that ends the way it says
+        fin, lost = self.runs['finish'], self.runs['lost']
+        self.assertEqual((fin['status'], lost['status']), ('won', 'lost'))
+        self.assertEqual((fin['counts']['finish'], fin['counts']['win'], fin['counts']['lost']), (1, 1, 0), fin['counts'])
+        self.assertEqual((lost['counts']['lost'], lost['counts']['lose'], lost['counts']['finish']), (1, 1, 0), lost['counts'])
+        self.assertGreater(fin['counts']['checkpoint'] + lost['counts']['checkpoint'], 0, 'no run passed a checkpoint')
 
     def test_the_riders_sound_goes_through_the_sound_layer(self):
         r = self.runs['sound']

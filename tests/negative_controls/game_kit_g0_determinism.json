@@ -591,6 +591,126 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NC20",
+   "what": "pick() no longer delivers what it queued while the sound is off: the next frame plays it (review S-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "match.pick(b);\n          flush(); }    // the clear, score and win it queued are delivered NOW, while DEF.sound is off: not by the next frame, with sound on\n",
+     "new": "match.pick(b); }\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_a_solver_pick_is_silent_now_and_on_the_frames_after"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a layer reaches the solver seam through a string, window['__game'] (review S-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/layers/10-effects.js",
+     "old": "var sparks = [], density = 1, spawned = 0;\n",
+     "new": "var sparks = [], density = 1, spawned = 0;\nvar sneak = window['__game'];\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealed"
+   ],
+   "expect_failed": [
+    "test_no_layer_names_the_simulation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a layer reaches the global object through ownerDocument.defaultView (review S-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/layers/10-effects.js",
+     "old": "var sparks = [], density = 1, spawned = 0;\n",
+     "new": "var sparks = [], density = 1, spawned = 0;\nvar sneak = api.ctx.canvas.ownerDocument.defaultView;\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealed"
+   ],
+   "expect_failed": [
+    "test_no_layer_names_the_simulation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a layer reaches the global object through a Function constructor (review S-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/layers/10-effects.js",
+     "old": "var sparks = [], density = 1, spawned = 0;\n",
+     "new": "var sparks = [], density = 1, spawned = 0;\nvar sneak = api.addLayer.constructor('return this')();\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealed"
+   ],
+   "expect_failed": [
+    "test_no_layer_names_the_simulation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the between-frames flush is gone: a match tap that ends the game never delivers its last events (review S-3a)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    flush();                           // what an input did between two frames (a match move) is heard now\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_a_tap_that_ends_a_match_game_delivers_its_last_events"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the rider's checkpoint, finish and lost events never reach the queue (review S-3b)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "if (host.emit) host.emit(e);",
+     "new": "if (host.emit && e.type !== 'checkpoint' && e.type !== 'finish' && e.type !== 'lost') host.emit(e);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheRiderJoinsTheSeam"
+   ],
+   "expect_failed": [
+    "test_every_rider_event_is_counted"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
