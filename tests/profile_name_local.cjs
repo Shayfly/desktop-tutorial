@@ -46,6 +46,8 @@ const scriptMutations = {
   // the settings form accepts it too
   save_word_rule_gone: ["|| !everyWordDraws(name)) { msg", ") { msg"],
   // the name is put into the page as markup
+  // Enter in sign-up sends a sign-in again
+  enter_is_login: ["authSubmit($('nameRow').hidden ? 'login' : 'register')", "authSubmit('login')"],
   name_as_html: ["$('profileName').value = S.me.display_name || '';", "$('profileName').value = S.me.display_name || ''; document.body.insertAdjacentHTML('beforeend', `<i id=\"nameEcho\">${S.me.display_name || ''}</i>`);"],
 };
 // mutations of the page (index.html), applied to the document the same way
@@ -241,8 +243,9 @@ function runMutations() {
       await page.locator('#password').fill(PASSWORD);
       await page.locator('#registerBtn').click();                       // sign-up shows the name field
       await page.locator('#firstName').fill('Maya');
-      await page.locator('#registerBtn').click();
-      await page.locator('#workspaceView').waitFor();
+      await page.locator('#firstName').press('Enter');                  // Enter in sign-up creates the account
+      await page.locator('#workspaceView').waitFor({ timeout: 10000 }).catch(() => {});
+      assert.equal(await page.locator('#workspaceView').isVisible(), true, 'Enter in the sign-up form creates the account');
       await openSettings(page);
       await page.locator('#profileName').fill('Maya Cohen');
       await page.locator('#profileLang').selectOption('en');

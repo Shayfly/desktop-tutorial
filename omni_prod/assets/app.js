@@ -1294,6 +1294,7 @@ function wireProfile() {
 function signOutLocal() {
   S.signedIn = false; S.me = null; S.projectId = ''; writeProjectLink('');
   $('profilePrompt').hidden = true;
+  $('nameRow').hidden = true; $('authTitle').dataset.i18n = 'signinTitle'; $('authTitle').textContent = t('signinTitle');   // back to sign-in
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
   S.lastShownProject = null;
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
@@ -3913,7 +3914,7 @@ function wireWorkspace() {
 function wire() {
   $('ctxMinimize').addEventListener('click',()=>openTab(null));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.tab && $('ctx').classList.contains('open')) openTab(null); });
-  $('authForm').addEventListener('submit', e => { e.preventDefault(); authSubmit('login'); });
+  $('authForm').addEventListener('submit', e => { e.preventDefault(); authSubmit($('nameRow').hidden ? 'login' : 'register'); });   // Enter in sign-up creates the account
   $('passwordToggle').addEventListener('click', () => {
     const input = $('password'), toggle = $('passwordToggle');
     const showing = input.type === 'password';
