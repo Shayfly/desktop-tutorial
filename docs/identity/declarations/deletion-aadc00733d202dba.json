@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "046158e2caa6d1418bc74b473f063618f85543312f4ed158d39ca1541918e477",
+ "reason": "Round-2 review of #674 (N-c): one docstring line of the owner alerts endpoint is rewritten into three so the docstring also names the billing-cycle alert; no code line changes.",
+ "pr": "674",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the endpoint docstring now says what the banner really shows, so the owner is not told a smaller story than the code tells; docstring only."
+}

@@ -211,7 +211,7 @@
   "GET /api/v28/owner/alerts": {
    "kind": "owner",
    "gate": "_founder",
-   "note": "the owner's credit banner: providers out of credit and the early warning from recorded Anthropic spend; no account id, prompt or project id"
+   "note": "the owner's banner: providers out of credit, the early warning from recorded Anthropic spend, and a count of subscription rows whose billing cycle is ahead of the clock; no account id, prompt or project id"
   },
   "GET /api/v28/owner/costs": {"kind": "owner", "gate": "_founder", "note": "#547: the build cost report; aggregates only, no account id, e-mail, prompt or project id"},
   "GET /api/v28/owner/usage": {"kind": "owner", "gate": "_founder", "note": "2026-11-29: what each account's actions cost us per action type; the owner's per-account view, never served to a customer"},
