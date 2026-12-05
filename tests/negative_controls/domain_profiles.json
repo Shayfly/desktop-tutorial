@@ -463,7 +463,7 @@
     "tests/test_domain_profiles.py"
    ],
    "expect_failed": [
-    "test_no_typical_section_cites_a_chain_or_a_figure_that_has_no_source",
+    "test_no_typical_section_repeats_a_known_unsourced_claim",
     "test_check_says_how_many_profile_only_files_it_found",
     "test_the_committed_registry_is_the_generators_output"
    ]
@@ -483,6 +483,42 @@
    ],
    "expect_failed": [
     "test_check_says_how_many_profile_only_files_it_found"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a production module reads the whole registry, profiles included (N1)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/question_skills.py",
+     "old": "    from ..domain_registry import domain_for\n",
+     "new": "    from ..domain_registry import domain_for, load  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_only_the_registry_and_page_requirements_read_the_whole_registry"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "profile_by_slug hands out the shared profile of a domain file (N3)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        return copy.deepcopy({'slug': slug, 'name': d['name'], 'profile': d['profile']})",
+     "new": "        return {'slug': slug, 'name': d['name'], 'profile': d['profile']}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_profile_by_slug_record_of_a_domain_a_caller_changes_does_not_change_the_registry",
+    "test_a_profile_for_record_a_caller_changes_does_not_change_the_registry",
+    "test_the_profile_lookups_still_return_it"
    ]
   }
  ]

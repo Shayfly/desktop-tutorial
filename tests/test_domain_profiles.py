@@ -95,7 +95,7 @@ class TheRegistryCarriesProfiles(unittest.TestCase):
         self.assertIn('Events cart', {s['name'] for s in p['typical_sections'] if s['level'] == 'premium'})
         self.assertTrue(all(q['source'] == 'snippet-no-url' for q in p['questions']))
 
-    def test_the_cafe_profile_carries_the_research_questions(self):
+    def test_the_cafe_profile_carries_the_snippet_questions(self):
         p = D.profile_by_slug('cafe-bakery')['profile']
         text = ' '.join(q['question'] for q in p['questions']).lower()
         for word in ('vegan', 'kashrut', 'wolt', 'platters'):
@@ -382,6 +382,39 @@ class ANoCustomerReaderTakesAProfile(unittest.TestCase):
         self.assertTrue(self.key_reads("import domain_registry\nx = d.get('profile')"))
         self.assertEqual(self.key_reads("x = d['profile']"), [])                 # a module that never reads the registry
 
+    @staticmethod
+    def whole_registry_reads(source: str) -> list[str]:
+        """`domain_registry.load()` (a whole record, profile included, can then reach a prompt): through an alias of the
+        module or `from ... import load`. Review of #670, N1."""
+        if 'domain_registry' not in source:
+            return []
+        tree, aliases, found = ast.parse(source), {'domain_registry'}, []
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for a in node.names:
+                    if a.name == 'domain_registry' or a.name.endswith('.domain_registry'):
+                        aliases.add(a.asname or a.name.split('.')[-1])
+                    if isinstance(node, ast.ImportFrom) and (node.module or '').endswith('domain_registry') and a.name == 'load':
+                        found.append('from domain_registry import load')
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Attribute) and node.attr == 'load' and isinstance(node.value, ast.Name)
+                    and node.value.id in aliases):
+                found.append(f'{node.value.id}.load')
+        return found
+
+    def test_the_scanner_sees_a_whole_registry_read(self):
+        self.assertTrue(self.whole_registry_reads('from ..domain_registry import domain_for, load\nx = load()'))
+        self.assertTrue(self.whole_registry_reads('from . import domain_registry as DR\nx = DR.load()'))
+        self.assertTrue(self.whole_registry_reads('import omni_prod.domain_registry as R\nx = R.load()'))
+        self.assertEqual(self.whole_registry_reads('from . import domain_registry as DR\nx = DR.domain_for(c)'), [])
+
+    def test_only_the_registry_and_page_requirements_read_the_whole_registry(self):
+        """page_requirements reads mandatory-fact rows only (checked against required_fields.json at import)."""
+        root = Path(D.__file__).parent
+        offenders = {str(p.relative_to(root)): self.whole_registry_reads(p.read_text(encoding='utf-8'))
+                     for p in sorted(root.rglob('*.py')) if p.name not in ('domain_registry.py', 'page_requirements.py')}
+        self.assertEqual({k: v for k, v in offenders.items() if v}, {})
+
     def test_no_module_reads_a_profile_key_of_a_domain_record(self):
         root = Path(D.__file__).parent
         offenders = {str(p.relative_to(root)): self.key_reads(p.read_text(encoding='utf-8'))
@@ -440,7 +473,7 @@ class TheProvenanceIsHonest(unittest.TestCase):
         for p in D.DOCS.rglob('*.md'):
             self.assertNotIn('research-2026-12-04', p.read_text(encoding='utf-8'), str(p))
 
-    def test_no_typical_section_cites_a_chain_or_a_figure_that_has_no_source(self):
+    def test_no_typical_section_repeats_a_known_unsourced_claim(self):
         """Review of #668, SF2: claims taken from search snippets that the repository cannot show."""
         for path in D.DOCS.rglob('*.md'):
             text = path.read_text(encoding='utf-8')
