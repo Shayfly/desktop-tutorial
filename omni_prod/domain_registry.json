@@ -495,55 +495,64 @@
       "n": 1,
       "name": "Hero with the first-step action",
       "level": "must",
-      "why": "A free first call or a form."
+      "why": "A free first call or a form.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Services through the year",
       "level": "must",
-      "why": "People recognise what they need when they read it."
+      "why": "People recognise what they need when they read it.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Who we serve",
       "level": "must",
-      "why": "A visitor must see themselves in the first line."
+      "why": "A visitor must see themselves in the first line.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Credentials",
       "level": "must",
-      "why": "Licence and professional body; a wrong title can be an offence."
+      "why": "Licence and professional body; a wrong title can be an offence.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Fees or the decision not to show them",
       "level": "must",
-      "why": "Hiding is allowed; inventing is not."
+      "why": "Hiding is allowed; inventing is not.",
+      "when": null
      },
      {
       "n": 6,
       "name": "How we work",
       "level": "must",
-      "why": "The first conversation and what follows."
+      "why": "The first conversation and what follows.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Contact and office",
       "level": "must",
-      "why": "Where, and how to reach."
+      "why": "Where, and how to reach.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Resources and deadlines",
       "level": "premium",
-      "why": "Tax calendar and guides bring return visits."
+      "why": "Tax calendar and guides bring return visits.",
+      "when": null
      },
      {
       "n": 9,
       "name": "Client portal link",
       "level": "premium",
-      "why": "Only if the firm already has one."
+      "why": "Only if the firm already has one.",
+      "when": null
      }
     ],
     "objects": [
@@ -1085,49 +1094,57 @@
       "n": 1,
       "name": "Hero with the booking action",
       "level": "must",
-      "why": "Book a treatment."
+      "why": "Book a treatment.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Treatment menu with price and duration",
       "level": "must",
-      "why": "Each treatment with its own book button."
+      "why": "Each treatment with its own book button.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Online booking",
       "level": "must",
-      "why": "The main action."
+      "why": "The main action.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Practitioners and licences",
       "level": "must",
-      "why": "Trust and the legal fact of a licence."
+      "why": "Trust and the legal fact of a licence.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Hours and location",
       "level": "must",
-      "why": "Incl. Friday."
+      "why": "Incl. Friday.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Before and after",
       "level": "premium",
-      "why": "Proof; consent of the person photographed is needed."
+      "why": "Proof; consent of the person photographed is needed.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Products",
       "level": "premium",
-      "why": "Retail."
+      "why": "Retail.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Prepayment and cancellation policy",
       "level": "premium",
-      "why": "One reference takes payment at booking."
+      "why": "Taking payment at booking is an option for some businesses (unconfirmed: no source kept).",
+      "when": null
      }
     ],
     "objects": [
@@ -1230,31 +1247,31 @@
       "n": 1,
       "question": "Which treatments do you offer, with price and duration?",
       "fills": "treatment.price",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Do you take bookings online and payment in advance?",
       "fills": "section:Prepayment and cancellation policy",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Who treats, and what are their licences?",
       "fills": "practitioner.licence",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "Do you have before-and-after photos with the client's consent?",
       "fills": "section:Before and after",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "What are the hours, including Friday?",
       "fills": "branch.hours",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -1727,49 +1744,57 @@
       "n": 1,
       "name": "Hero with the main action",
       "level": "must",
-      "why": "Order or find the shop."
+      "why": "Order or find the shop.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Products and cuts",
       "level": "must",
-      "why": "Shown by category with price per kilo."
+      "why": "Shown by category with price per kilo.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Kashrut",
       "level": "must",
-      "why": "The certifying body decides the customer."
+      "why": "The certifying body decides the customer.",
+      "when": "kosher"
      },
      {
       "n": 4,
       "name": "Hours incl. Friday morning",
       "level": "must",
-      "why": "Friday before Shabbat is the peak."
+      "why": "Friday before Shabbat is the peak.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Orders for Shabbat and holidays",
       "level": "must",
-      "why": "Cut-off time and pick-up window."
+      "why": "Cut-off time and pick-up window.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Platters and catering",
       "level": "premium",
-      "why": "Events and holiday trays."
+      "why": "Events and holiday trays.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Delivery",
       "level": "premium",
-      "why": "Area and minimum."
+      "why": "Area and minimum.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Our story",
       "level": "premium",
-      "why": "Sourcing is the trust."
+      "why": "Sourcing is the trust.",
+      "when": null
      }
     ],
     "objects": [
@@ -2324,73 +2349,85 @@
       "n": 1,
       "name": "Hero with the main action",
       "level": "must",
-      "why": "Order, reserve a table or find the branch."
+      "why": "Order, reserve a table or find the branch.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Menu with prices",
       "level": "must",
-      "why": "A full menu with prices; a PDF alone is not enough."
+      "why": "A full menu with prices; a PDF alone is not enough.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Opening hours incl. mornings and Friday",
       "level": "must",
-      "why": "Morning hours and Friday decide the visit."
+      "why": "Morning hours and Friday decide the visit.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Branches or location",
       "level": "must",
-      "why": "Address, phone, kashrut and accessibility per branch."
+      "why": "Address, phone, kashrut and accessibility per branch.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Kashrut",
       "level": "must",
-      "why": "Dairy or meat, and the certifying body."
+      "why": "Dairy or meat, and the certifying body.",
+      "when": "kosher"
      },
      {
       "n": 6,
       "name": "Order and delivery links",
       "level": "must",
-      "why": "Wolt, 10bis, the site, WhatsApp."
+      "why": "Wolt, 10bis, the site, WhatsApp.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Table reservation",
       "level": "must",
-      "why": "For a cafe with seats."
+      "why": "For a cafe with seats.",
+      "when": "seated_service"
      },
      {
       "n": 8,
       "name": "Accessibility statement",
       "level": "must",
-      "why": "Public service in Israel; the threshold for exemption is not verified."
+      "why": "Public service in Israel; the threshold for exemption is not verified.",
+      "when": null
      },
      {
       "n": 9,
       "name": "Nutritional values",
       "level": "premium",
-      "why": "One large chain publishes them per item."
+      "why": "Useful where the café can state them per item (unconfirmed: no source kept for any chain doing this).",
+      "when": null
      },
      {
       "n": 10,
       "name": "Hosting trays and events",
       "level": "premium",
-      "why": "Platters for offices and events."
+      "why": "Platters for offices and events.",
+      "when": null
      },
      {
       "n": 11,
       "name": "Coffee beans shop and subscription",
       "level": "premium",
-      "why": "Specialty roasters sell beans and subscriptions."
+      "why": "Specialty roasters sell beans and subscriptions.",
+      "when": null
      },
      {
       "n": 12,
       "name": "Gallery of the space",
       "level": "premium",
-      "why": "The room is part of the product."
+      "why": "The room is part of the product.",
+      "when": null
      }
     ],
     "objects": [
@@ -2546,67 +2583,67 @@
       "n": 1,
       "question": "Do you want the full menu on the site, or only flagship dishes to photograph?",
       "fills": "section:Menu with prices",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "What are the morning and business-lunch hours?",
       "fills": "branch.hours",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Do you serve vegan and gluten-free items?",
       "fills": "menu_item.tags",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "What is the kashrut, and is it dairy, meat or parve?",
       "fills": "branch.kashrut",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Where do customers order: Wolt, 10bis, the site, WhatsApp?",
       "fills": "order_link.provider",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 6,
       "question": "Can customers reserve a table?",
       "fills": "section:Table reservation",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 7,
       "question": "Seating: outside, Wi-Fi, dogs, children?",
       "fills": "branch.accessibility",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 8,
       "question": "Do you roast, and do you sell beans or a subscription?",
       "fills": "section:Coffee beans shop and subscription",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 9,
       "question": "How far ahead must a designed cake be ordered, and what is the minimum?",
       "fills": "custom_cake.lead_time_days",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 10,
       "question": "Until when can customers order for Friday?",
       "fills": "custom_cake.lead_time_days",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 11,
       "question": "Do you offer platters for offices and events?",
       "fills": "section:Hosting trays and events",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -3006,43 +3043,50 @@
       "n": 1,
       "name": "Hero",
       "level": "must",
-      "why": "What the collection is."
+      "why": "What the collection is.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Browse by category",
       "level": "must",
-      "why": "A visitor looks for a kind of item."
+      "why": "A visitor looks for a kind of item.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Item page",
       "level": "must",
-      "why": "Images, facts, source."
+      "why": "Images, facts, source.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Search and filters",
       "level": "must",
-      "why": "Large collections need them."
+      "why": "Large collections need them.",
+      "when": null
      },
      {
       "n": 5,
       "name": "About the collection",
       "level": "must",
-      "why": "Who keeps it and why."
+      "why": "Who keeps it and why.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Provenance and rights",
       "level": "must",
-      "why": "Where each item comes from and who may reuse it."
+      "why": "Where each item comes from and who may reuse it.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Contact or request access",
       "level": "premium",
-      "why": "Researchers ask."
+      "why": "Researchers ask.",
+      "when": null
      }
     ],
     "objects": [
@@ -3525,55 +3569,64 @@
       "n": 1,
       "name": "Hero with Book Now",
       "level": "must",
-      "why": "Booking sits at the top."
+      "why": "Booking sits at the top.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Treatments and specialties",
       "level": "must",
-      "why": "Each with who it is for."
+      "why": "Each with who it is for.",
+      "when": null
      },
      {
       "n": 3,
       "name": "The doctors",
       "level": "must",
-      "why": "Name, field and licence."
+      "why": "Name, field and licence.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Online booking or phone",
       "level": "must",
-      "why": "Which one the clinic really supports."
+      "why": "Which one the clinic really supports.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Open now and hours",
       "level": "must",
-      "why": "\"Open Now\" is a pattern on one reference; incl. Friday."
+      "why": "An \"Open now\" marker helps a patient (unconfirmed: no source kept for it as a pattern); incl. Friday.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Insurance and health funds",
       "level": "must",
-      "why": "Visitors ask who pays."
+      "why": "Visitors ask who pays.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Licences and who approves content",
       "level": "must",
-      "why": "Medical content needs the doctor's approval."
+      "why": "Medical content needs the doctor's approval.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Why us",
       "level": "premium",
-      "why": "Differentiation."
+      "why": "Differentiation.",
+      "when": null
      },
      {
       "n": 9,
       "name": "SMS reminders",
       "level": "premium",
-      "why": "Cuts missed appointments."
+      "why": "Cuts missed appointments.",
+      "when": null
      }
     ],
     "objects": [
@@ -3676,31 +3729,31 @@
       "n": 1,
       "question": "Which treatments are booked online, and which only by phone?",
       "fills": "section:Online booking or phone",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Which health funds and insurers do you work with?",
       "fills": "section:Insurance and health funds",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "What are the doctors' licences?",
       "fills": "doctor.licence",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "Who approves the medical content?",
       "fills": "section:Licences and who approves content",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "What are the hours, including Friday?",
       "fills": "branch.hours",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -4113,55 +4166,64 @@
       "n": 1,
       "name": "Hero with a collection",
       "level": "must",
-      "why": "The first image sells the style."
+      "why": "The first image sells the style.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Collections and categories",
       "level": "must",
-      "why": "Browse by type."
+      "why": "Browse by type.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Product pages with sizes and prices",
       "level": "must",
-      "why": "Size and price decide."
+      "why": "Size and price decide.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Size guide",
       "level": "must",
-      "why": "Reduces returns."
+      "why": "Reduces returns.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Shipping and returns",
       "level": "must",
-      "why": "The main objection."
+      "why": "The main objection.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Branches and hours",
       "level": "must",
-      "why": "A physical shop needs them; Friday."
+      "why": "A physical shop needs them; Friday.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Online checkout or order by WhatsApp",
       "level": "must",
-      "why": "Which one the shop really supports."
+      "why": "Which one the shop really supports.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Gift card",
       "level": "premium",
-      "why": "Upsell."
+      "why": "Upsell.",
+      "when": null
      },
      {
       "n": 9,
       "name": "Lookbook",
       "level": "premium",
-      "why": "Inspiration."
+      "why": "Inspiration.",
+      "when": null
      }
     ],
     "objects": [
@@ -4575,49 +4637,57 @@
       "n": 1,
       "name": "Hero with the purpose",
       "level": "must",
-      "why": "Why this community exists and who it is for."
+      "why": "Why this community exists and who it is for.",
+      "when": null
      },
      {
       "n": 2,
       "name": "How to join",
       "level": "must",
-      "why": "The main action."
+      "why": "The main action.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Upcoming events",
       "level": "must",
-      "why": "Shows life."
+      "why": "Shows life.",
+      "when": null
      },
      {
       "n": 4,
       "name": "About and leaders",
       "level": "must",
-      "why": "Who runs it."
+      "why": "Who runs it.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Rules and conduct",
       "level": "must",
-      "why": "Safety and tone."
+      "why": "Safety and tone.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Contact",
       "level": "must",
-      "why": "How to reach."
+      "why": "How to reach.",
+      "when": null
      },
      {
       "n": 7,
       "name": "News or newsletter",
       "level": "premium",
-      "why": "Keeps members in touch."
+      "why": "Keeps members in touch.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Support or donate",
       "level": "premium",
-      "why": "If it needs funds."
+      "why": "If it needs funds.",
+      "when": null
      }
     ],
     "objects": [
@@ -5135,55 +5205,64 @@
       "n": 1,
       "name": "Hero with the quote action",
       "level": "must",
-      "why": "A visitor wants a price or a call."
+      "why": "A visitor wants a price or a call.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Services",
       "level": "must",
-      "why": "Each trade and what it covers."
+      "why": "Each trade and what it covers.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Projects gallery",
       "level": "must",
-      "why": "Before and after is the proof."
+      "why": "Before and after is the proof.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Areas served",
       "level": "must",
-      "why": "Local trade; the area decides."
+      "why": "Local trade; the area decides.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Licences and insurance",
       "level": "must",
-      "why": "Licensed trade is a trust fact; own numbers only."
+      "why": "Licensed trade is a trust fact; own numbers only.",
+      "when": null
      },
      {
       "n": 6,
       "name": "How a job goes",
       "level": "must",
-      "why": "Quote, start, finish."
+      "why": "Quote, start, finish.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Emergency availability",
       "level": "premium",
-      "why": "For plumbers, electricians, locksmiths."
+      "why": "For plumbers, electricians, locksmiths.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Reviews",
       "level": "premium",
-      "why": "Referral is the main source."
+      "why": "Referral is the main source.",
+      "when": null
      },
      {
       "n": 9,
       "name": "Price guide",
       "level": "premium",
-      "why": "Own numbers only."
+      "why": "Own numbers only.",
+      "when": null
      }
     ],
     "objects": [
@@ -5718,49 +5797,57 @@
       "n": 1,
       "name": "Hero with Book Now",
       "level": "must",
-      "why": "The main action."
+      "why": "The main action.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Treatments",
       "level": "must",
-      "why": "Check-up, whitening, implants, orthodontics."
+      "why": "Check-up, whitening, implants, orthodontics.",
+      "when": null
      },
      {
       "n": 3,
       "name": "The dentists",
       "level": "must",
-      "why": "Name and licence."
+      "why": "Name and licence.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Hours and location",
       "level": "must",
-      "why": "Friday."
+      "why": "Friday.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Insurance and funds",
       "level": "must",
-      "why": "Who pays."
+      "why": "Who pays.",
+      "when": null
      },
      {
       "n": 6,
       "name": "First visit",
       "level": "must",
-      "why": "Reduces fear."
+      "why": "Reduces fear.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Emergency",
       "level": "premium",
-      "why": "Pain brings new patients."
+      "why": "Pain brings new patients.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Before and after",
       "level": "premium",
-      "why": "Needs patient consent."
+      "why": "Needs patient consent.",
+      "when": null
      }
     ],
     "objects": [
@@ -6193,49 +6280,57 @@
       "n": 1,
       "name": "Hero with date, place and registration",
       "level": "must",
-      "why": "The three facts a visitor needs."
+      "why": "The three facts a visitor needs.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Programme",
       "level": "must",
-      "why": "What happens, when."
+      "why": "What happens, when.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Speakers or performers",
       "level": "must",
-      "why": "The draw."
+      "why": "The draw.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Tickets and registration",
       "level": "must",
-      "why": "The main action."
+      "why": "The main action.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Venue and directions",
       "level": "must",
-      "why": "How to arrive, incl. accessibility."
+      "why": "How to arrive, incl. accessibility.",
+      "when": null
      },
      {
       "n": 6,
       "name": "FAQ",
       "level": "must",
-      "why": "Cuts calls."
+      "why": "Cuts calls.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Sponsors",
       "level": "premium",
-      "why": "Funding and credibility."
+      "why": "Funding and credibility.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Gallery of the last event",
       "level": "premium",
-      "why": "Proof."
+      "why": "Proof.",
+      "when": null
      }
     ],
     "objects": [
@@ -6752,49 +6847,57 @@
       "n": 1,
       "name": "Hero with the first-class action",
       "level": "must",
-      "why": "\"Book your first class\" is the standard call."
+      "why": "\"Book your first class\" is the standard call.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Class schedule",
       "level": "must",
-      "why": "Day, hour, level and trainer."
+      "why": "Day, hour, level and trainer.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Plans and prices",
       "level": "must",
-      "why": "Membership, punch card, trial."
+      "why": "Membership, punch card, trial.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Trainers",
       "level": "must",
-      "why": "People follow a person."
+      "why": "People follow a person.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Location and hours",
       "level": "must",
-      "why": "Incl. Friday."
+      "why": "Incl. Friday.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Trial lesson",
       "level": "must",
-      "why": "A low-risk first step."
+      "why": "A low-risk first step.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Health declaration",
       "level": "premium",
-      "why": "A trainer needs it before a first session."
+      "why": "A trainer needs it before a first session.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Results and testimonials",
       "level": "premium",
-      "why": "Only with the person's consent."
+      "why": "Only with the person's consent.",
+      "when": null
      }
     ],
     "objects": [
@@ -6909,31 +7012,31 @@
       "n": 1,
       "question": "What classes do you run, and when?",
       "fills": "class.start_time",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "What plans do you offer: membership, punch card, trial?",
       "fills": "plan.price",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Who are the trainers?",
       "fills": "section:Trainers",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "Is the first class free or discounted?",
       "fills": "section:Trial lesson",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Where do you train?",
       "fills": "branch.address",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -7307,43 +7410,50 @@
       "n": 1,
       "name": "Hero with what and where",
       "level": "must",
-      "why": "A stall is found by place."
+      "why": "A stall is found by place.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Menu with prices",
       "level": "must",
-      "why": "Short and clear."
+      "why": "Short and clear.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Where and when",
       "level": "must",
-      "why": "A truck changes place; hours incl. Friday."
+      "why": "A truck changes place; hours incl. Friday.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Order by phone or WhatsApp",
       "level": "must",
-      "why": "Fast ordering."
+      "why": "Fast ordering.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Kashrut",
       "level": "must",
-      "why": "Decides the customer."
+      "why": "Decides the customer.",
+      "when": "kosher"
      },
      {
       "n": 6,
       "name": "Events and catering",
       "level": "premium",
-      "why": "Extra income."
+      "why": "Extra income.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Gallery",
       "level": "premium",
-      "why": "Appetite."
+      "why": "Appetite.",
+      "when": null
      }
     ],
     "objects": [
@@ -7857,49 +7967,57 @@
       "n": 1,
       "name": "Hero with the booking action",
       "level": "must",
-      "why": "Book a service or call."
+      "why": "Book a service or call.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Services and prices",
       "level": "must",
-      "why": "Service, tests, tyres, brakes, with from-prices."
+      "why": "Service, tests, tyres, brakes, with from-prices.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Brands served",
       "level": "must",
-      "why": "Visitors ask if their car is covered."
+      "why": "Visitors ask if their car is covered.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Booking",
       "level": "must",
-      "why": "The main action."
+      "why": "The main action.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Hours and location",
       "level": "must",
-      "why": "Incl. Friday."
+      "why": "Incl. Friday.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Licence and warranty",
       "level": "must",
-      "why": "Own facts only."
+      "why": "Own facts only.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Reviews",
       "level": "premium",
-      "why": "Referral is the main source."
+      "why": "Referral is the main source.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Pick-up service",
       "level": "premium",
-      "why": "Convenience."
+      "why": "Convenience.",
+      "when": null
      }
     ],
     "objects": [
@@ -8410,55 +8528,64 @@
       "n": 1,
       "name": "Hero with the booking action",
       "level": "must",
-      "why": "Book online or by WhatsApp."
+      "why": "Book online or by WhatsApp.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Services and price list with duration",
       "level": "must",
-      "why": "A visitor wants to know the price and how long it takes."
+      "why": "A visitor wants to know the price and how long it takes.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Online booking",
       "level": "must",
-      "why": "A booking system or WhatsApp."
+      "why": "A booking system or WhatsApp.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Team",
       "level": "must",
-      "why": "People choose a stylist."
+      "why": "People choose a stylist.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Hours and location",
       "level": "must",
-      "why": "Incl. Friday; some salons close Saturday."
+      "why": "Incl. Friday; some salons close Saturday.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Gallery of work",
       "level": "must",
-      "why": "The product is the result."
+      "why": "The product is the result.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Before and after",
       "level": "premium",
-      "why": "Proof for colour and treatments."
+      "why": "Proof for colour and treatments.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Products sold",
       "level": "premium",
-      "why": "Retail adds income."
+      "why": "Retail adds income.",
+      "when": null
      },
      {
       "n": 9,
       "name": "Gift card",
       "level": "premium",
-      "why": "An easy upsell."
+      "why": "An easy upsell.",
+      "when": null
      }
     ],
     "objects": [
@@ -8567,37 +8694,37 @@
       "n": 1,
       "question": "What treatments do you offer, with price and duration?",
       "fills": "service.price",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Do you use a booking system, or WhatsApp?",
       "fills": "section:Online booking",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Who is on the team, and what does each do?",
       "fills": "stylist.specialty",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "Do you have before-and-after photos you can publish?",
       "fills": "section:Before and after",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Do you sell products?",
       "fills": "section:Products sold",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 6,
       "question": "What are the hours, including Friday?",
       "fills": "branch.hours",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -9095,55 +9222,64 @@
       "n": 1,
       "name": "Hero with the booking action",
       "level": "must",
-      "why": "Check availability."
+      "why": "Check availability.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Rooms and prices",
       "level": "must",
-      "why": "Each room with photos and rates."
+      "why": "Each room with photos and rates.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Location and getting there",
       "level": "must",
-      "why": "Distance to the sights."
+      "why": "Distance to the sights.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Amenities",
       "level": "must",
-      "why": "Pool, breakfast, parking."
+      "why": "Pool, breakfast, parking.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Booking or enquiry",
       "level": "must",
-      "why": "Which the host supports."
+      "why": "Which the host supports.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Policies",
       "level": "must",
-      "why": "Check-in, cancellation, kashrut, pets."
+      "why": "Check-in, cancellation, kashrut, pets.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Accessibility",
       "level": "must",
-      "why": "Rooms and paths."
+      "why": "Rooms and paths.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Reviews",
       "level": "premium",
-      "why": "Trust."
+      "why": "Trust.",
+      "when": null
      },
      {
       "n": 9,
       "name": "Nearby attractions",
       "level": "premium",
-      "why": "Reasons to stay."
+      "why": "Reasons to stay.",
+      "when": null
      }
     ],
     "objects": [
@@ -9629,49 +9765,57 @@
       "n": 1,
       "name": "Hero with the registration action",
       "level": "must",
-      "why": "Parents look for a place and a call."
+      "why": "Parents look for a place and a call.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Age groups and daily schedule",
       "level": "must",
-      "why": "Parents compare by age and hours."
+      "why": "Parents compare by age and hours.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Staff and qualifications",
       "level": "must",
-      "why": "Trust; licences are the customer's own."
+      "why": "Trust; licences are the customer's own.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Fees and registration",
       "level": "must",
-      "why": "Cost and process."
+      "why": "Cost and process.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Location and hours",
       "level": "must",
-      "why": "Incl. Friday closing time."
+      "why": "Incl. Friday closing time.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Safety and licence",
       "level": "must",
-      "why": "Supervision licence number is a legal fact."
+      "why": "Supervision licence number is a legal fact.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Photo gallery",
       "level": "premium",
-      "why": "Only with parents' consent for any child."
+      "why": "Only with parents' consent for any child.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Menu and kashrut",
       "level": "premium",
-      "why": "Meals matter."
+      "why": "Meals matter.",
+      "when": null
      }
     ],
     "objects": [
@@ -10162,49 +10306,57 @@
       "n": 1,
       "name": "Hero with one promise and one action",
       "level": "must",
-      "why": "A landing page has one job."
+      "why": "A landing page has one job.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Proof",
       "level": "must",
-      "why": "Numbers, logos, quotes."
+      "why": "Numbers, logos, quotes.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Benefits",
       "level": "must",
-      "why": "What the visitor gets."
+      "why": "What the visitor gets.",
+      "when": null
      },
      {
       "n": 4,
       "name": "How it works",
       "level": "premium",
-      "why": "Reduces doubt."
+      "why": "Reduces doubt.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Pricing",
       "level": "premium",
-      "why": "If the offer has a price."
+      "why": "If the offer has a price.",
+      "when": null
      },
      {
       "n": 6,
       "name": "FAQ",
       "level": "premium",
-      "why": "Answers objections."
+      "why": "Answers objections.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Final call to action",
       "level": "must",
-      "why": "Repeats the one action."
+      "why": "Repeats the one action.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Contact and legal links",
       "level": "must",
-      "why": "Privacy and terms."
+      "why": "Privacy and terms.",
+      "when": null
      }
     ],
     "objects": [
@@ -10712,49 +10864,57 @@
       "n": 1,
       "name": "Hero with the consultation action",
       "level": "must",
-      "why": "A first meeting."
+      "why": "A first meeting.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Areas of practice",
       "level": "must",
-      "why": "People search by problem."
+      "why": "People search by problem.",
+      "when": null
      },
      {
       "n": 3,
       "name": "The lawyers",
       "level": "must",
-      "why": "Name, licence and experience."
+      "why": "Name, licence and experience.",
+      "when": null
      },
      {
       "n": 4,
       "name": "First meeting and fees",
       "level": "must",
-      "why": "Free or paid; hiding is allowed, inventing is not."
+      "why": "Free or paid; hiding is allowed, inventing is not.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Results or experience",
       "level": "premium",
-      "why": "Only what the bar rules allow; not verified."
+      "why": "Only what the bar rules allow; not verified.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Articles",
       "level": "premium",
-      "why": "Know-how and search traffic."
+      "why": "Know-how and search traffic.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Contact and office",
       "level": "must",
-      "why": "Where."
+      "why": "Where.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Professional notice",
       "level": "must",
-      "why": "Bar rules on advertising are not verified."
+      "why": "Bar rules on advertising are not verified.",
+      "when": null
      }
     ],
     "objects": [
@@ -10851,31 +11011,31 @@
       "n": 1,
       "question": "Which areas do you practise?",
       "fills": "practice_area.name",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Who are the lawyers, and what are their licences?",
       "fills": "lawyer.licence",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Is the first meeting free, and how long?",
       "fills": "section:First meeting and fees",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "What tone: formal or approachable?",
       "fills": "section:Hero with the consultation action",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Which articles do you want to publish?",
       "fills": "section:Articles",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -11256,49 +11416,57 @@
       "n": 1,
       "name": "Hero with the latest release or show",
       "level": "must",
-      "why": "The newest thing first."
+      "why": "The newest thing first.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Music player",
       "level": "must",
-      "why": "The visitor wants to listen."
+      "why": "The visitor wants to listen.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Shows and tickets",
       "level": "must",
-      "why": "Dates, place, link."
+      "why": "Dates, place, link.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Bio",
       "level": "must",
-      "why": "Story."
+      "why": "Story.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Booking",
       "level": "must",
-      "why": "Who to contact for events."
+      "why": "Who to contact for events.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Gallery and video",
       "level": "premium",
-      "why": "Live proof."
+      "why": "Live proof.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Press kit",
       "level": "premium",
-      "why": "For bookers."
+      "why": "For bookers.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Merch",
       "level": "premium",
-      "why": "Income."
+      "why": "Income.",
+      "when": null
      }
     ],
     "objects": [
@@ -11713,49 +11881,57 @@
       "n": 1,
       "name": "Hero with the mission and the donate action",
       "level": "must",
-      "why": "Why and how to help."
+      "why": "Why and how to help.",
+      "when": null
      },
      {
       "n": 2,
       "name": "What we do",
       "level": "must",
-      "why": "Programmes."
+      "why": "Programmes.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Impact with sources",
       "level": "must",
-      "why": "Numbers need their source and period."
+      "why": "Numbers need their source and period.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Donate",
       "level": "must",
-      "why": "Payment method, receipt (section 46) is not verified."
+      "why": "Payment method, receipt (section 46) is not verified.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Volunteer",
       "level": "premium",
-      "why": "Another way to help."
+      "why": "Another way to help.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Governance and reports",
       "level": "must",
-      "why": "Registration number and financial reports build trust."
+      "why": "Registration number and financial reports build trust.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Stories",
       "level": "premium",
-      "why": "Human proof; consent needed."
+      "why": "Human proof; consent needed.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Contact",
       "level": "must",
-      "why": "How to reach."
+      "why": "How to reach.",
+      "when": null
      }
     ],
     "objects": [
@@ -12193,43 +12369,50 @@
       "n": 1,
       "name": "Hero with name and one line",
       "level": "must",
-      "why": "Who this is."
+      "why": "Who this is.",
+      "when": null
      },
      {
       "n": 2,
       "name": "About",
       "level": "must",
-      "why": "The story."
+      "why": "The story.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Work or interests",
       "level": "must",
-      "why": "What the person does."
+      "why": "What the person does.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Contact",
       "level": "must",
-      "why": "How to reach."
+      "why": "How to reach.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Links to profiles",
       "level": "premium",
-      "why": "Elsewhere."
+      "why": "Elsewhere.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Writing or posts",
       "level": "premium",
-      "why": "Shows thinking."
+      "why": "Shows thinking.",
+      "when": null
      },
      {
       "n": 7,
       "name": "CV",
       "level": "premium",
-      "why": "If seeking work."
+      "why": "If seeking work.",
+      "when": null
      }
     ],
     "objects": [
@@ -12704,49 +12887,57 @@
       "n": 1,
       "name": "Hero with a signature photo",
       "level": "must",
-      "why": "The work is the pitch."
+      "why": "The work is the pitch.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Portfolio by genre",
       "level": "must",
-      "why": "Weddings, portraits, products."
+      "why": "Weddings, portraits, products.",
+      "when": null
      },
      {
       "n": 3,
       "name": "About",
       "level": "must",
-      "why": "Style and person."
+      "why": "Style and person.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Packages and prices",
       "level": "must",
-      "why": "Or the decision not to show."
+      "why": "Or the decision not to show.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Booking and availability",
       "level": "must",
-      "why": "Date enquiry."
+      "why": "Date enquiry.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Testimonials",
       "level": "premium",
-      "why": "Trust."
+      "why": "Trust.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Blog or full galleries",
       "level": "premium",
-      "why": "Search traffic."
+      "why": "Search traffic.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Client gallery login",
       "level": "premium",
-      "why": "Delivery; needs accounts."
+      "why": "Delivery; needs accounts.",
+      "when": null
      }
     ],
     "objects": [
@@ -13216,43 +13407,50 @@
       "n": 1,
       "name": "Hero with a statement",
       "level": "must",
-      "why": "Who and what."
+      "why": "Who and what.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Selected projects",
       "level": "must",
-      "why": "The work."
+      "why": "The work.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Project case pages",
       "level": "must",
-      "why": "Brief, role, result."
+      "why": "Brief, role, result.",
+      "when": null
      },
      {
       "n": 4,
       "name": "About",
       "level": "must",
-      "why": "Person."
+      "why": "Person.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Services",
       "level": "premium",
-      "why": "What can be hired."
+      "why": "What can be hired.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Clients",
       "level": "premium",
-      "why": "Credibility."
+      "why": "Credibility.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Contact",
       "level": "must",
-      "why": "Hire me."
+      "why": "Hire me.",
+      "when": null
      }
     ],
     "objects": [
@@ -13715,43 +13913,50 @@
       "n": 1,
       "name": "Home with search",
       "level": "must",
-      "why": "Readers come to find an answer."
+      "why": "Readers come to find an answer.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Getting started",
       "level": "must",
-      "why": "First success."
+      "why": "First success.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Guides by task",
       "level": "must",
-      "why": "Task-based."
+      "why": "Task-based.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Reference",
       "level": "must",
-      "why": "Complete, exact."
+      "why": "Complete, exact.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Changelog",
       "level": "premium",
-      "why": "Trust."
+      "why": "Trust.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Support and community",
       "level": "premium",
-      "why": "Where help is."
+      "why": "Where help is.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Versions",
       "level": "premium",
-      "why": "Docs differ by version."
+      "why": "Docs differ by version.",
+      "when": null
      }
     ],
     "objects": [
@@ -14262,49 +14467,57 @@
       "n": 1,
       "name": "Hero with search by area",
       "level": "must",
-      "why": "Buyers start with an area."
+      "why": "Buyers start with an area.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Listings",
       "level": "must",
-      "why": "Pulled from the source the agent uses."
+      "why": "Pulled from the source the agent uses.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Listing page",
       "level": "must",
-      "why": "Photos, price, size, rooms, floor."
+      "why": "Photos, price, size, rooms, floor.",
+      "when": null
      },
      {
       "n": 4,
       "name": "About the agent and licence",
       "level": "must",
-      "why": "The licence is a legal fact."
+      "why": "The licence is a legal fact.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Selling or renting with me",
       "level": "must",
-      "why": "Seller leads."
+      "why": "Seller leads.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Areas served",
       "level": "must",
-      "why": "Local."
+      "why": "Local.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Valuation request",
       "level": "premium",
-      "why": "A seller lead."
+      "why": "A seller lead.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Testimonials",
       "level": "premium",
-      "why": "Trust."
+      "why": "Trust.",
+      "when": null
      }
     ],
     "objects": [
@@ -14390,31 +14603,31 @@
       "n": 1,
       "question": "Do you sell, rent, or both?",
       "fills": "listing.deal",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Which areas do you cover?",
       "fills": "section:Areas served",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Where do your listings come from?",
       "fills": "section:Listings",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "What is your licence?",
       "fills": "agent.licence",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Do you offer a free valuation?",
       "fills": "section:Valuation request",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -14869,67 +15082,78 @@
       "n": 1,
       "name": "Hero with the main action",
       "level": "must",
-      "why": "Reserve a table or order."
+      "why": "Reserve a table or order.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Menu in HTML with prices",
       "level": "must",
-      "why": "Not only a PDF: search engines and phones need text."
+      "why": "Not only a PDF: search engines and phones need text.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Table reservation",
       "level": "must",
-      "why": "The main action for a sit-down restaurant."
+      "why": "The main action for a sit-down restaurant.",
+      "when": "seated_service"
      },
      {
       "n": 4,
       "name": "Location, map and hours",
       "level": "must",
-      "why": "Incl. Friday and Saturday night."
+      "why": "Incl. Friday and Saturday night.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Kashrut",
       "level": "must",
-      "why": "The certifying body decides who comes."
+      "why": "The certifying body decides who comes.",
+      "when": "kosher"
      },
      {
       "n": 6,
       "name": "Take-away and delivery links",
       "level": "must",
-      "why": "Wolt, 10bis, the site."
+      "why": "Wolt, 10bis, the site.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Accessibility statement",
       "level": "must",
-      "why": "Public service in Israel."
+      "why": "Public service in Israel; the exemption threshold and the current standard are not verified.",
+      "when": null
      },
      {
       "n": 8,
       "name": "The chef and the story",
       "level": "premium",
-      "why": "Gives the place a face."
+      "why": "Gives the place a face.",
+      "when": null
      },
      {
       "n": 9,
       "name": "Private room and events",
       "level": "premium",
-      "why": "A high-value booking."
+      "why": "A high-value booking.",
+      "when": null
      },
      {
       "n": 10,
       "name": "Business lunch and kids menu",
       "level": "premium",
-      "why": "Different menus for different hours."
+      "why": "Different menus for different hours.",
+      "when": null
      },
      {
       "n": 11,
       "name": "Wine list",
       "level": "premium",
-      "why": "For a restaurant with a list."
+      "why": "For a restaurant with a list.",
+      "when": null
      }
     ],
     "objects": [
@@ -15079,49 +15303,49 @@
       "n": 1,
       "question": "What are the prices in the dinner, lunch, kids and drinks menus?",
       "fills": "dish.price",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Do you take table reservations, and through what?",
       "fills": "reservation_rule.provider",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "Do you have a private room?",
       "fills": "section:Private room and events",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "Who is the chef, and what is the story?",
       "fills": "section:The chef and the story",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Do you do take-away, and through which service?",
       "fills": "order_link.provider",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 6,
       "question": "What is the kashrut?",
       "fills": "branch.kashrut",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 7,
       "question": "What are the hours, including Friday and after Shabbat?",
       "fills": "branch.hours",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 8,
       "question": "Which dishes are vegan or gluten-free?",
       "fills": "dish.tags",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -15426,49 +15650,57 @@
       "n": 1,
       "name": "Hero with the tour offer",
       "level": "must",
-      "why": "What and where."
+      "why": "What and where.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Tours",
       "level": "must",
-      "why": "Each with length, price, group size."
+      "why": "Each with length, price, group size.",
+      "when": null
      },
      {
       "n": 3,
       "name": "The guide",
       "level": "must",
-      "why": "Person and licence."
+      "why": "Person and licence.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Booking",
       "level": "must",
-      "why": "Date and group."
+      "why": "Date and group.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Languages",
       "level": "must",
-      "why": "Visitors filter by it."
+      "why": "Visitors filter by it.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Reviews",
       "level": "premium",
-      "why": "Trust."
+      "why": "Trust.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Private and group options",
       "level": "premium",
-      "why": "Different prices."
+      "why": "Different prices.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Practical info",
       "level": "must",
-      "why": "Meeting point, accessibility."
+      "why": "Meeting point, accessibility.",
+      "when": null
      }
     ],
     "objects": [
@@ -15908,49 +16140,57 @@
       "n": 1,
       "name": "Hero with the enrol action",
       "level": "must",
-      "why": "Enrol or a trial."
+      "why": "Enrol or a trial.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Subjects and levels",
       "level": "must",
-      "why": "What is taught."
+      "why": "What is taught.",
+      "when": null
      },
      {
       "n": 3,
       "name": "The tutor",
       "level": "must",
-      "why": "Qualifications."
+      "why": "Qualifications.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Prices and packages",
       "level": "must",
-      "why": "Or the decision not to show."
+      "why": "Or the decision not to show.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Schedule and format",
       "level": "must",
-      "why": "Online or in person."
+      "why": "Online or in person.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Trial lesson",
       "level": "premium",
-      "why": "Low risk."
+      "why": "Low risk.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Results and testimonials",
       "level": "premium",
-      "why": "Consent needed."
+      "why": "Consent needed.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Resources",
       "level": "premium",
-      "why": "Search traffic."
+      "why": "Search traffic.",
+      "when": null
      }
     ],
     "objects": [
@@ -16351,49 +16591,57 @@
       "n": 1,
       "name": "Hero with date and names",
       "level": "must",
-      "why": "The couple's own page."
+      "why": "The couple's own page.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Our story",
       "level": "premium",
-      "why": "Warmth."
+      "why": "Warmth.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Programme and date",
       "level": "must",
-      "why": "What, when."
+      "why": "What, when.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Venue and directions",
       "level": "must",
-      "why": "Maps, parking, accessibility."
+      "why": "Maps, parking, accessibility.",
+      "when": null
      },
      {
       "n": 5,
       "name": "RSVP",
       "level": "must",
-      "why": "Guests answer; needs data handling."
+      "why": "Guests answer; needs data handling.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Registry or gifts",
       "level": "premium",
-      "why": "Where guests give."
+      "why": "Where guests give.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Accommodation",
       "level": "premium",
-      "why": "For out-of-town guests."
+      "why": "For out-of-town guests.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Gallery",
       "level": "premium",
-      "why": "After the event."
+      "why": "After the event.",
+      "when": null
      }
     ],
     "objects": [
@@ -16513,49 +16761,57 @@
       "n": 1,
       "name": "Hero with the main action",
       "level": "must",
-      "why": "A visitor wants to browse the range or find the shop."
+      "why": "A visitor wants to browse the range or find the shop.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Product range by category",
       "level": "must",
-      "why": "Wine, spirits and beer are chosen by type, origin and price."
+      "why": "Wine, spirits and beer are chosen by type, origin and price.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Age notice and age check",
       "level": "must",
-      "why": "Selling alcohol to minors is restricted; the visitor must see the rule before ordering. Exact Israeli rule: not verified."
+      "why": "Selling alcohol to minors is restricted; the visitor must see the rule before ordering. Exact Israeli rule: not verified.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Opening hours and branches",
       "level": "must",
-      "why": "A shop is visited in person; Friday and Saturday night hours matter."
+      "why": "A shop is visited in person; Friday and Saturday night hours matter.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Delivery and order links",
       "level": "must",
-      "why": "Many buyers order for an event or a gift."
+      "why": "Many buyers order for an event or a gift.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Tastings and events",
       "level": "premium",
-      "why": "A tasting night brings visitors in."
+      "why": "A tasting night brings visitors in.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Gift boxes",
       "level": "premium",
-      "why": "Gifts are a large share of sales in the sector (estimate)."
+      "why": "Gifts are a large share of sales in the sector (estimate).",
+      "when": null
      },
      {
       "n": 8,
       "name": "Our story",
       "level": "premium",
-      "why": "Why this shop selects what it sells."
+      "why": "Why this shop selects what it sells.",
+      "when": null
      }
     ],
     "objects": [
@@ -16733,49 +16989,57 @@
       "n": 1,
       "name": "Hero with the main action",
       "level": "must",
-      "why": "A visitor wants a quote for a date."
+      "why": "A visitor wants a quote for a date.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Menus and packages",
       "level": "must",
-      "why": "People compare packages by price per guest and by style."
+      "why": "People compare packages by price per guest and by style.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Quote request form",
       "level": "must",
-      "why": "The date, the number of guests and the place decide the price."
+      "why": "The date, the number of guests and the place decide the price.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Kashrut",
       "level": "must",
-      "why": "The certification decides whether the venue may use the caterer."
+      "why": "The certification decides whether the venue may use the caterer.",
+      "when": "kosher"
      },
      {
       "n": 5,
       "name": "Event types",
       "level": "must",
-      "why": "Weddings, corporate, family; each reads differently."
+      "why": "Weddings, corporate, family; each reads differently.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Photo gallery of past events",
       "level": "premium",
-      "why": "Proof of the work."
+      "why": "Proof of the work.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Testimonials",
       "level": "premium",
-      "why": "A caterer is hired on trust."
+      "why": "A caterer is hired on trust.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Tasting booking",
       "level": "premium",
-      "why": "A tasting turns a lead into a booking."
+      "why": "A tasting turns a lead into a booking.",
+      "when": null
      }
     ],
     "objects": [
@@ -16935,49 +17199,57 @@
       "n": 1,
       "name": "Hero with the offer and the main action",
       "level": "must",
-      "why": "A visitor decides in seconds whether this is for their business."
+      "why": "A visitor decides in seconds whether this is for their business.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Services",
       "level": "must",
-      "why": "Social media, ads, SEO, content: people look for the one they need."
+      "why": "Social media, ads, SEO, content: people look for the one they need.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Case studies with numbers",
       "level": "must",
-      "why": "Results are the proof; a number needs its source and period."
+      "why": "Results are the proof; a number needs its source and period.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Process",
       "level": "must",
-      "why": "Fear of a long, opaque contract is the main objection."
+      "why": "Fear of a long, opaque contract is the main objection.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Pricing or the decision not to show it",
       "level": "must",
-      "why": "Hiding is allowed; inventing is not."
+      "why": "Hiding is allowed; inventing is not.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Client logos and testimonials",
       "level": "premium",
-      "why": "Only with the client's permission."
+      "why": "Only with the client's permission.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Free audit",
       "level": "premium",
-      "why": "A low-risk first step."
+      "why": "A low-risk first step.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Blog",
       "level": "premium",
-      "why": "Shows know-how and brings search traffic."
+      "why": "Shows know-how and brings search traffic.",
+      "when": null
      }
     ],
     "objects": [
@@ -17119,49 +17391,57 @@
       "n": 1,
       "name": "Hero with a flagship project",
       "level": "must",
-      "why": "Visual work is judged by one strong image."
+      "why": "Visual work is judged by one strong image.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Projects gallery",
       "level": "must",
-      "why": "Before and after, with room type and size."
+      "why": "Before and after, with room type and size.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Services and process",
       "level": "must",
-      "why": "Design, supply, installation: the steps and their order."
+      "why": "Design, supply, installation: the steps and their order.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Showroom and hours",
       "level": "must",
-      "why": "Furniture is bought after seeing it; Friday and Saturday night hours matter."
+      "why": "Furniture is bought after seeing it; Friday and Saturday night hours matter.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Catalogue",
       "level": "premium",
-      "why": "Items with dimensions and materials."
+      "why": "Items with dimensions and materials.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Custom-made request",
       "level": "premium",
-      "why": "A brief with measurements starts a custom job."
+      "why": "A brief with measurements starts a custom job.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Quote or consultation booking",
       "level": "must",
-      "why": "The main action."
+      "why": "The main action.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Delivery and assembly terms",
       "level": "premium",
-      "why": "Cost and lead time decide the purchase."
+      "why": "Cost and lead time decide the purchase.",
+      "when": null
      }
     ],
     "objects": [
@@ -17339,79 +17619,92 @@
       "n": 1,
       "name": "Hero with the main order action",
       "level": "must",
-      "why": "The visitor wants to order or find the nearest branch at once."
+      "why": "The visitor wants to order or find the nearest branch at once.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Flavours with tags and prices",
       "level": "must",
-      "why": "The flavours are the product; a visitor checks for a favourite and for what is vegan or sugar-free."
+      "why": "The flavours are the product; a visitor checks for a favourite and for what is vegan or sugar-free.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Allergens table",
       "level": "must",
-      "why": "Allergens are a safety fact, not a feature; one chain publishes a dated, versioned PDF."
+      "why": "Allergens are a safety fact, not a feature; a dated, versioned list is the pattern to aim for (unconfirmed: no source kept).",
+      "when": null
      },
      {
       "n": 4,
       "name": "Branches with hours incl. Friday and Saturday night",
       "level": "must",
-      "why": "One card per branch: address, phone, hours for Friday and after Shabbat, kashrut, accessibility."
+      "why": "One card per branch: address, phone, hours for Friday and after Shabbat, kashrut, accessibility.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Order links",
       "level": "must",
-      "why": "Delivery and pickup go to Wolt, 10bis, the site's own order page or WhatsApp."
+      "why": "Delivery and pickup go to Wolt, 10bis, the site's own order page or WhatsApp.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Kashrut",
       "level": "must",
-      "why": "A Jewish Israeli customer decides on it; it differs per branch."
+      "why": "A Jewish Israeli customer decides on it; it differs per branch.",
+      "when": "kosher"
      },
      {
       "n": 7,
       "name": "Accessibility statement",
       "level": "must",
-      "why": "Required for a public service in Israel; the exemption threshold is not verified."
+      "why": "Required for a public service in Israel; the exemption threshold is not verified.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Our story and raw materials",
       "level": "must",
-      "why": "Origin of the milk, fruit and chocolate is what separates a gelateria from a chain."
+      "why": "Origin of the milk, fruit and chocolate is what separates a gelateria from a chain.",
+      "when": null
      },
      {
       "n": 9,
       "name": "Flavour of the month",
       "level": "premium",
-      "why": "A reason to return; one chain publishes \"Pints of the Month\"."
+      "why": "A reason to return (unconfirmed: whether any chain does this was not checked).",
+      "when": null
      },
      {
       "n": 10,
       "name": "A page per flavour",
       "level": "premium",
-      "why": "A chain with 150+ flavours gives each its own page."
+      "why": "Useful when there are many flavours (unconfirmed: no source kept for any chain doing this).",
+      "when": null
      },
      {
       "n": 11,
       "name": "Events cart",
       "level": "premium",
-      "why": "A cart for weddings and parties, with a capacity (one reference: up to 1,500 servings)."
+      "why": "A cart for weddings and parties, with a capacity, which the shop states itself (unconfirmed: no source kept for a figure).",
+      "when": null
      },
      {
       "n": 12,
       "name": "Gift boxes and subscription",
       "level": "premium",
-      "why": "Boxes shipped on dry ice and gift cards are an upsell."
+      "why": "Gift cards and shipped boxes are an upsell (unconfirmed).",
+      "when": null
      },
      {
       "n": 13,
       "name": "Franchise",
       "level": "premium",
-      "why": "Several chains recruit franchisees from the site."
+      "why": "Only for a business that sells franchises (unconfirmed: no source kept).",
+      "when": null
      }
     ],
     "objects": [
@@ -17544,91 +17837,91 @@
       "n": 1,
       "question": "How many fixed flavours do you have, and how many rotate?",
       "fills": "section:Flavours with tags and prices",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 2,
       "question": "Which flavour is the flavour of the month?",
       "fills": "section:Flavour of the month",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 3,
       "question": "For each flavour: a short description and tags (vegan, no added sugar, sorbet)?",
       "fills": "flavour.tags",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 4,
       "question": "What are your prices: scoop, cup, kilo, boxes?",
       "fills": "flavour.price_by_size",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 5,
       "question": "Which allergens does each flavour contain?",
       "fills": "flavour.allergens",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 6,
       "question": "What else do you sell: waffle, crepe, shake?",
       "fills": "section:Flavours with tags and prices",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 7,
       "question": "Where are your branches, and what are the opening hours of each, including Friday and after Shabbat?",
       "fills": "branch.hours",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 8,
       "question": "What is the kashrut of each branch, and who certifies it?",
       "fills": "branch.kashrut",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 9,
       "question": "Is each branch accessible, and what is the accessibility coordinator's contact?",
       "fills": "branch.accessibility",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 10,
       "question": "Where do customers order: Wolt, 10bis, your own page, WhatsApp, or pickup only?",
       "fills": "order_link.provider",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 11,
       "question": "Do you deliver boxes, and what is the minimum order?",
       "fills": "order_link.minimum",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 12,
       "question": "Do you have an events cart, and how many servings can it serve?",
       "fills": "section:Events cart",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 13,
       "question": "Do you offer franchises?",
       "fills": "section:Franchise",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 14,
       "question": "Where do your milk, fruit and chocolate come from?",
       "fills": "section:Our story and raw materials",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      },
      {
       "n": 15,
       "question": "Are you open late at night?",
       "fills": "branch.hours",
-      "source": "research-2026-12-04"
+      "source": "snippet-no-url"
      }
     ]
    }
@@ -17643,49 +17936,57 @@
       "n": 1,
       "name": "Hero with a signature piece",
       "level": "must",
-      "why": "Jewelry is bought with the eyes."
+      "why": "Jewelry is bought with the eyes.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Collections",
       "level": "must",
-      "why": "Visitors browse by line, not by item number."
+      "why": "Visitors browse by line, not by item number.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Product pages with materials and sizes",
       "level": "must",
-      "why": "Gold carat, stone, size and care instructions decide a purchase."
+      "why": "Gold carat, stone, size and care instructions decide a purchase.",
+      "when": null
      },
      {
       "n": 4,
       "name": "Price display or by-request",
       "level": "must",
-      "why": "Many makers hide prices; hiding is allowed, inventing is not."
+      "why": "Many makers hide prices; hiding is allowed, inventing is not.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Custom order and engagement rings",
       "level": "premium",
-      "why": "A high-value, consultative sale."
+      "why": "A high-value, consultative sale.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Care, warranty and returns",
       "level": "must",
-      "why": "Trust for an expensive purchase."
+      "why": "Trust for an expensive purchase.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Showroom or appointment",
       "level": "premium",
-      "why": "Many buy after trying on."
+      "why": "Many buy after trying on.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Our story and workshop",
       "level": "premium",
-      "why": "Handmade is the selling point."
+      "why": "Handmade is the selling point.",
+      "when": null
      }
     ],
     "objects": [
@@ -17857,49 +18158,57 @@
       "n": 1,
       "name": "Hero with the quote action",
       "level": "must",
-      "why": "The visitor wants a price for a date."
+      "why": "The visitor wants a price for a date.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Services",
       "level": "must",
-      "why": "Apartment, office, piano, storage, packing."
+      "why": "Apartment, office, piano, storage, packing.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Quote request form",
       "level": "must",
-      "why": "Origin, destination, floor, lift, date and volume set the price."
+      "why": "Origin, destination, floor, lift, date and volume set the price.",
+      "when": null
      },
      {
       "n": 4,
       "name": "How it works and what is included",
       "level": "must",
-      "why": "Packing, insurance and dismantling are the usual disputes."
+      "why": "Packing, insurance and dismantling are the usual disputes.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Insurance and licence",
       "level": "must",
-      "why": "A mover is trusted for the goods; the licence number and the cover must be the customer's own."
+      "why": "A mover is trusted for the goods; the licence number and the cover must be the customer's own.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Areas served",
       "level": "must",
-      "why": "Local, national, international."
+      "why": "Local, national, international.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Reviews",
       "level": "premium",
-      "why": "Trust is the sale."
+      "why": "Trust is the sale.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Price guide",
       "level": "premium",
-      "why": "An example price removes the fear of a hidden bill; only with the mover's own numbers."
+      "why": "An example price removes the fear of a hidden bill; only with the mover's own numbers.",
+      "when": null
      }
     ],
     "objects": [
@@ -18053,49 +18362,57 @@
       "n": 1,
       "name": "Hero with the main action",
       "level": "must",
-      "why": "Book a visit, or call in an emergency."
+      "why": "Book a visit, or call in an emergency.",
+      "when": null
      },
      {
       "n": 2,
       "name": "Emergency information",
       "level": "must",
-      "why": "An owner with a sick animal looks for the night number first."
+      "why": "An owner with a sick animal looks for the night number first.",
+      "when": null
      },
      {
       "n": 3,
       "name": "Services",
       "level": "must",
-      "why": "Vaccines, surgery, dental, grooming, home visits."
+      "why": "Vaccines, surgery, dental, grooming, home visits.",
+      "when": null
      },
      {
       "n": 4,
       "name": "The vets",
       "level": "must",
-      "why": "People trust a named, licensed vet."
+      "why": "People trust a named, licensed vet.",
+      "when": null
      },
      {
       "n": 5,
       "name": "Hours and location",
       "level": "must",
-      "why": "Friday and Saturday night hours decide where an owner goes."
+      "why": "Friday and Saturday night hours decide where an owner goes.",
+      "when": null
      },
      {
       "n": 6,
       "name": "Online booking or call",
       "level": "must",
-      "why": "The main action."
+      "why": "The main action.",
+      "when": null
      },
      {
       "n": 7,
       "name": "Prices guide",
       "level": "premium",
-      "why": "A vaccine or neutering price removes a barrier; only the clinic's own numbers."
+      "why": "A vaccine or neutering price removes a barrier; only the clinic's own numbers.",
+      "when": null
      },
      {
       "n": 8,
       "name": "Pet care articles",
       "level": "premium",
-      "why": "Brings search traffic."
+      "why": "Brings search traffic.",
+      "when": null
      }
     ],
     "objects": [

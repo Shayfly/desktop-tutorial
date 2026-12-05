@@ -15,12 +15,13 @@ the 8 sectors that have no domain file yet (the 7 engine categories with no doma
 that section, in `docs/domains/profiles/<slug>.md`. A profile says what an excellent site in the sector contains:
 `typical_sections` (ordered; level must or premium), `objects` (the records the site lists, with typed fields) and
 `questions` (what intake may ask, each naming the field or section it fills). A profile is the author's draft: the
-registry marks it `verified: false`, and a source column says whether a line came from the 2026-12-04 research
-(search snippets) or from the author. An unknown key, level, type, heading or a malformed row fails loudly.
+registry marks it `verified: false`, and a source column names where a question came from (a search snippet of
+2026-12-04 whose URL was not kept, or the author's knowledge; neither cites a source). An unknown key, level, type, heading or a malformed row fails loudly.
 """
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import re
 import sys
@@ -68,10 +69,16 @@ _ROW = re.compile(r'^\|(.+)\|\s*$')
 _URL = re.compile(r'https?://[^\s|)]+')
 
 
-def _sections(text: str) -> dict[str, str]:
+def _sections(text: str, where: str = 'the text') -> dict[str, str]:
+    """Heading -> body. A heading that appears twice fails naming the section and the file (`where`): the dict used to
+    keep the last body and drop the first without a word."""
     marks = list(_SECTION.finditer(text))
-    return {m.group(1): text[m.end():(marks[i + 1].start() if i + 1 < len(marks) else len(text))]
-            for i, m in enumerate(marks)}
+    out: dict[str, str] = {}
+    for i, m in enumerate(marks):
+        if m.group(1) in out:
+            raise DomainError(f'{where}: section "{m.group(1)}" appears twice')
+        out[m.group(1)] = text[m.end():(marks[i + 1].start() if i + 1 < len(marks) else len(text))]
+    return out
 
 
 def _cells(line: str) -> list[str]:
@@ -166,14 +173,21 @@ def _legal(body: str, slug: str) -> dict:
 
 # ---- site profile (section 12) -------------------------------------------------------------------------------------
 LEVELS = ('must', 'premium')
-SOURCES = ('research-2026-12-04', 'author')
+# Where a profile question came from. `snippet-no-url`: a search snippet of 2026-12-04 (no site opened) whose URL was not
+# kept, so it cannot be checked. `author`: the author's own knowledge. Neither cites a source; a question gets a cited
+# source only when its URL and date are committed. The old label `research-2026-12-04` is refused.
+SOURCES = ('snippet-no-url', 'author')
+# The business facts a typical section may depend on (the optional `when` column of `### Typical sections`). A section
+# with a `when` applies only when the business answers yes to it; one without applies to every business of the sector.
+CONDITIONS = ('kosher', 'seated_service')
 SCALAR_TYPES = ('text', 'longtext', 'number', 'money', 'price_map', 'bool', 'list', 'hours_week', 'url', 'phone',
                 'email', 'image', 'date')
 _NAME = re.compile(r'[a-z][a-z0-9_]*')
 _SUBHEAD = re.compile(r'^(#{3,4}) (.+?)\s*$')
 PROFILE_PARTS = ('Typical sections', 'Objects', 'Questions')
-_HEADERS = {'Typical sections': ['#', 'section', 'level', 'why'], 'Objects': ['field', 'type', 'required', 'note'],
-            'Questions': ['#', 'question', 'fills', 'source']}
+_HEADERS = {'Typical sections': (['#', 'section', 'level', 'why'], ['#', 'section', 'level', 'why', 'when']),
+            'Objects': (['field', 'type', 'required', 'note'],), 'Questions': (['#', 'question', 'fills', 'source'],)}
+_SEPARATOR_CELL = re.compile(r':?-{3,}:?')
 
 
 def _check_type(t: str, where: str) -> None:
@@ -207,8 +221,9 @@ def _profile(body: str, slug: str) -> dict:
         raise DomainError(f'{where}: parts must be exactly {list(PROFILE_PARTS)} in order; found {list(parts)}')
 
     def rows(part: str, lines: list[str]) -> list[list[str]]:
-        """The data rows of one table; the header must match; anything else but blank lines fails."""
-        out, header = [], None
+        """The data rows of one table; the header must match; anything else but blank lines fails. Exactly one separator
+        row (cells like `---`, `:--`) follows the header; an empty row or a row of dashes elsewhere fails."""
+        out, header, separated = [], None, False
         for line in lines:
             if not line.strip():
                 continue
@@ -217,13 +232,20 @@ def _profile(body: str, slug: str) -> dict:
             cells = _cells(line)
             if header is None:
                 header = [c.lower() for c in cells]
-                if header != _HEADERS[part]:
-                    raise DomainError(f'{where}: part {part!r} table header must be {_HEADERS[part]}; found {header}')
+                if header not in _HEADERS[part]:
+                    raise DomainError(f'{where}: part {part!r} table header must be one of {list(_HEADERS[part])}; '
+                                      f'found {header}')
+                continue
+            if not separated:
+                if len(cells) != len(header) or not all(_SEPARATOR_CELL.fullmatch(c) for c in cells):
+                    raise DomainError(f'{where}: part {part!r} needs a separator row (---) right after the header; '
+                                      f'found {cells[:2]}')
+                separated = True
                 continue
             if set(''.join(cells)) <= set('-: '):
-                continue
-            if len(cells) != len(_HEADERS[part]):
-                raise DomainError(f'{where}: part {part!r} row has {len(cells)} cells, needs {len(_HEADERS[part])}: '
+                raise DomainError(f'{where}: part {part!r} has an empty or dash-only row')
+            if len(cells) != len(header):
+                raise DomainError(f'{where}: part {part!r} row has {len(cells)} cells, needs {len(header)}: '
                                   f'{cells[:2]}')
             out.append(cells)
         if header is None:
@@ -231,7 +253,7 @@ def _profile(body: str, slug: str) -> dict:
         return out
 
     sections, seen = [], set()
-    for i, (n, name, level, why) in enumerate(rows('Typical sections', parts['Typical sections']), 1):
+    for i, (n, name, level, why, *rest) in enumerate(rows('Typical sections', parts['Typical sections']), 1):
         if n != str(i):
             raise DomainError(f'{where}: typical section numbers must be 1, 2, 3 ... in order; row {i} says {n!r}')
         if not name or not why:
@@ -241,7 +263,10 @@ def _profile(body: str, slug: str) -> dict:
         if name.lower() in seen:
             raise DomainError(f'{where}: typical section {name!r} appears twice')
         seen.add(name.lower())
-        sections.append({'n': i, 'name': name, 'level': level, 'why': why})
+        when = rest[0] if rest and rest[0] else None
+        if when is not None and when not in CONDITIONS:
+            raise DomainError(f'{where}: typical section {name!r} has condition {when!r}; allowed {list(CONDITIONS)}')
+        sections.append({'n': i, 'name': name, 'level': level, 'why': why, 'when': when})
     if not any(x['level'] == 'must' for x in sections):
         raise DomainError(f'{where}: no typical section is a must')
 
@@ -305,7 +330,7 @@ def parse_profile_only(text: str, slug: str) -> dict:
     first = text.splitlines()[0] if text.strip() else ''
     if not first.startswith('# ') or not first[2:].strip():
         raise DomainError(f'{slug}: the first line must be "# <name>"')
-    sections = _sections(text)
+    sections = _sections(text, f'{slug}.md')
     if tuple(sections) != (PROFILE_HEADING,):
         raise DomainError(f'{slug}: a profile-only file has exactly one section, "{PROFILE_HEADING}"; '
                           f'found {list(sections)}')
@@ -317,7 +342,7 @@ def parse(text: str, slug: str) -> dict:
     first = text.splitlines()[0] if text.strip() else ''
     if not first.startswith('# ') or not first[2:].strip():
         raise DomainError(f'{slug}: the first line must be "# <domain name>"')
-    sections = _sections(text)
+    sections = _sections(text, f'{slug}.md')
     heads = tuple(sections)
     profile_body = sections.get(PROFILE_HEADING)
     if heads not in (HEADINGS, HEADINGS + (PROFILE_HEADING,)):
@@ -383,8 +408,24 @@ def build(docs: Path | None = None, profiles: Path | None = None) -> dict:
             'domains': domains, 'profile_only': only}
 
 
+_CACHE: dict = {}
+
+
+def _public(record: dict) -> dict:
+    """A copy of a domain record without its site profile. The profiles are unverified drafts: the domain lookups that
+    production code calls (domain_for, domain_by_slug) never carry one, so no reader gets a profile by reading a
+    domain. Only profile_for and profile_by_slug return it."""
+    return {k: copy.deepcopy(v) for k, v in record.items() if k != 'profile'}
+
+
 def load() -> dict:
-    return json.loads(DATA.read_text(encoding='utf-8'))
+    """The committed registry, parsed once per file version (path, mtime, size): the JSON is 580 KB and every intake and
+    build lookup read it again. The result is shared: treat it as read-only. The record lookups below return copies."""
+    st = DATA.stat()
+    key = (str(DATA), st.st_mtime_ns, st.st_size)
+    if _CACHE.get('key') != key:
+        _CACHE['key'], _CACHE['data'] = key, json.loads(DATA.read_text(encoding='utf-8'))
+    return _CACHE['data']
 
 
 def domain_for(category: str | None) -> dict | None:
@@ -396,7 +437,7 @@ def domain_for(category: str | None) -> dict | None:
     if category not in data['categories']:
         raise DomainError(f'unknown category {category!r}')
     slug = data['categories'][category]
-    return None if slug is None else data['domains'][slug]
+    return None if slug is None else _public(data['domains'][slug])
 
 
 def domain_by_slug(slug: str | None) -> dict | None:
@@ -406,7 +447,7 @@ def domain_by_slug(slug: str | None) -> dict | None:
     domains = load()['domains']
     if slug not in domains:
         raise DomainError(f'unknown domain {slug!r}')
-    return domains[slug]
+    return _public(domains[slug])
 
 
 def profile_for(category: str | None) -> dict | None:
@@ -427,9 +468,9 @@ def profile_by_slug(slug: str | None) -> dict | None:
     data = load()
     if slug in data['domains']:
         d = data['domains'][slug]
-        return {'slug': slug, 'name': d['name'], 'profile': d['profile']}
+        return copy.deepcopy({'slug': slug, 'name': d['name'], 'profile': d['profile']})
     if slug in data['profile_only']:
-        return data['profile_only'][slug]
+        return copy.deepcopy(data['profile_only'][slug])
     raise DomainError(f'unknown profile {slug!r}')
 
 
@@ -460,13 +501,17 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if a.write:
         DATA.write_text(text, encoding='utf-8')
-        print(f'::notice title=domain registry::{len(json.loads(text)["domains"])} domains written')
+        built = json.loads(text)
+        print(f'::notice title=domain registry::{len(built["domains"])} domains and {len(built["profile_only"])} '
+              f'profile-only files written')
         return 0
     if not DATA.exists() or DATA.read_text(encoding='utf-8') != text:
         print('::error title=domain registry::omni_prod/domain_registry.json differs from docs/domains; '
               'run python -m omni_prod.domain_registry --write')
         return 1
-    print(f'::notice title=domain registry::{len(json.loads(text)["domains"])} domains, in step with docs/domains')
+    built = json.loads(text)
+    print(f'::notice title=domain registry::{len(built["domains"])} domains and {len(built["profile_only"])} profile-only '
+          f'files, in step with docs/domains')
     return 0
 
 

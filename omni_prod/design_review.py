@@ -127,6 +127,12 @@ class DesignCritic:
 def install_design_critic(engine, request: dict, prompt: str) -> bool:
     """Founder builds by default (OMNI_DESIGN_REVIEW=founder|all|0)."""
     import os
+    from .game_kit.builder import is_game_build
+    if is_game_build(request):
+        # a game goes through the production verification chain (it has the visual check), but the design critic judges a
+        # web page (its must_fix findings ask for "styles and markup only", which the game repairer cannot satisfy) and is a
+        # paid vision call: it is never installed on a game, whatever OMNI_DESIGN_REVIEW says (review of #646, B-NEW)
+        return False
     mode = os.getenv('OMNI_DESIGN_REVIEW', 'founder').strip().lower()
     if mode in ('0', 'off', 'false', ''):
         return False

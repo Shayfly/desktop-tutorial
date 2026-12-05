@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/reasoning_model_output_floor.json",
+ "deleted_sha256": "4c2b6a10dd28d7bcea39ac94f467ecab9c2cab8fa80a588ca4365f8fb2766532",
+ "reason": "NC1 of #651 mutated the inline floor expression that the shared helper floored_output_tokens now replaces; its old text no longer exists, so the control is re-pointed to the helper call line (same mutation: the floor is ignored). Re-proved: run_negative_controls.py reasoning_model NC1 PASS, the same test fails under it.",
+ "pr": "655",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it keeps a negative control applicable and proving, instead of letting it silently stop applying"
+}

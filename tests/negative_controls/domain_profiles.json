@@ -19,7 +19,8 @@
    ],
    "expect_failed": [
     "test_an_unknown_level",
-    "test_the_cli_reports_a_broken_profile_and_exits_1"
+    "test_the_cli_reports_a_broken_profile_and_exits_1",
+    "test_check_says_how_many_profile_only_files_it_found"
    ]
   },
   {
@@ -157,7 +158,8 @@
    ],
    "expect_failed": [
     "test_the_committed_registry_is_the_generators_output",
-    "test_a_domain_file_with_a_broken_profile_fails_naming_the_domain"
+    "test_a_domain_file_with_a_broken_profile_fails_naming_the_domain",
+    "test_check_says_how_many_profile_only_files_it_found"
    ]
   },
   {
@@ -174,7 +176,349 @@
     "tests/test_domain_profiles.py"
    ],
    "expect_failed": [
+    "test_the_committed_registry_is_the_generators_output",
+    "test_check_says_how_many_profile_only_files_it_found"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a heading that appears twice silently keeps the last body (review of #668, S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        if m.group(1) in out:\n            raise DomainError(f'{where}: section \"{m.group(1)}\" appears twice')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_second_site_profile_in_a_domain_file",
+    "test_a_second_site_profile_in_a_profile_only_file",
+    "test_any_repeated_heading_fails_not_only_section_12"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "an empty row or a row of dashes is skipped like a separator (N1)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "                raise DomainError(f'{where}: part {part!r} has an empty or dash-only row')\n",
+     "new": "                continue  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_row_of_empty_cells",
+    "test_a_row_of_dashes_after_the_separator",
+    "test_a_second_separator_row"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a table needs no separator row right after its header (N1)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "                if len(cells) != len(header) or not all(_SEPARATOR_CELL.fullmatch(c) for c in cells):\n",
+     "new": "                if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_table_without_its_separator_row",
+    "test_a_malformed_separator_cell"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "an unknown condition in the When column is accepted (S3)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        if when is not None and when not in CONDITIONS:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_condition_is_an_error_naming_the_section"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the When column is read and thrown away (S3)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        when = rest[0] if rest and rest[0] else None\n",
+     "new": "        when = None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_condition_is_an_error_naming_the_section",
+    "test_the_parser_reads_the_condition_of_a_row",
+    "test_the_committed_registry_is_the_generators_output",
+    "test_check_says_how_many_profile_only_files_it_found"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a customer-facing module reads a profile before layer B marks it assumed (S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/question_skills.py",
+     "old": "    from ..domain_registry import domain_for\n",
+     "new": "    from ..domain_registry import domain_for, profile_for  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_only_domain_registry_names_them"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a profile question may claim the 2026-12-04 research as a source again, with no URL behind it (S4)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "SOURCES = ('snippet-no-url', 'author')\n",
+     "new": "SOURCES = ('research-2026-12-04', 'snippet-no-url', 'author')  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_the_snippet_questions_keep_their_label_and_the_rest_are_the_authors",
+    "test_the_old_research_label_is_refused"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "load() parses the registry on every call (N5)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "    if _CACHE.get('key') != key:\n",
+     "new": "    if True:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_second_load_does_not_read_the_file_again"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the cache ignores a changed file (N5)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "    key = (str(DATA), st.st_mtime_ns, st.st_size)\n",
+     "new": "    key = (str(DATA),)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_changed_file_is_read_again"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "domain_for hands out the shared cached dict, profile included (N5, SF3, SF4)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "    return None if slug is None else _public(data['domains'][slug])",
+     "new": "    return None if slug is None else data['domains'][slug]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_domain_for_record_a_caller_changes_does_not_change_the_registry",
+    "test_domain_for_has_no_profile_for_any_category"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "domain_by_slug hands out the shared cached dict, profile included (SF3, SF4)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "    return _public(domains[slug])\n",
+     "new": "    return domains[slug]  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_domain_by_slug_record_a_caller_changes_does_not_change_the_registry",
+    "test_domain_by_slug_has_no_profile_for_any_domain"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the domain copy is shallow: a caller changes the registry's nested lists (SF4)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "    return {k: copy.deepcopy(v) for k, v in record.items() if k != 'profile'}",
+     "new": "    return {k: v for k, v in record.items() if k != 'profile'}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_domain_for_record_a_caller_changes_does_not_change_the_registry",
+    "test_a_domain_by_slug_record_a_caller_changes_does_not_change_the_registry",
+    "test_domain_for_has_no_profile_for_any_category"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the domain lookups carry the profile (SF3)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "    return {k: copy.deepcopy(v) for k, v in record.items() if k != 'profile'}",
+     "new": "    return copy.deepcopy(record)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_domain_for_has_no_profile_for_any_category",
+    "test_domain_by_slug_has_no_profile_for_any_domain"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "profile_by_slug hands out the shared dict of a profile-only file (SF4)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        return copy.deepcopy(data['profile_only'][slug])",
+     "new": "        return data['profile_only'][slug]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_profile_by_slug_record_of_a_profile_only_file_is_a_copy_too"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a production module reads the profile through a domain record (SF3)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/question_skills.py",
+     "old": "    from ..domain_registry import domain_for\n",
+     "new": "    from ..domain_registry import domain_for\n    _assumed = lambda d: d['profile']['questions']  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_no_module_reads_a_profile_key_of_a_domain_record"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a typical section cites a figure the repository cannot show again (SF2)",
+   "mutations": [
+    {
+     "file": "docs/domains/profiles/gelato-shop.md",
+     "old": "Useful when there are many flavours (unconfirmed: no source kept for any chain doing this).",
+     "new": "A chain with 150+ flavours gives each its own page."
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_no_typical_section_repeats_a_known_unsourced_claim",
+    "test_check_says_how_many_profile_only_files_it_found",
     "test_the_committed_registry_is_the_generators_output"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "--check says nothing of the profile-only files (N-c)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "f'files, in step with docs/domains')",
+     "new": "f'in step with docs/domains')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_check_says_how_many_profile_only_files_it_found"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a production module reads the whole registry, profiles included (N1)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/question_skills.py",
+     "old": "    from ..domain_registry import domain_for\n",
+     "new": "    from ..domain_registry import domain_for, load  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_only_the_registry_and_page_requirements_read_the_whole_registry"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "profile_by_slug hands out the shared profile of a domain file (N3)",
+   "mutations": [
+    {
+     "file": "omni_prod/domain_registry.py",
+     "old": "        return copy.deepcopy({'slug': slug, 'name': d['name'], 'profile': d['profile']})",
+     "new": "        return {'slug': slug, 'name': d['name'], 'profile': d['profile']}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_domain_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_profile_by_slug_record_of_a_domain_a_caller_changes_does_not_change_the_registry",
+    "test_a_profile_for_record_a_caller_changes_does_not_change_the_registry",
+    "test_the_profile_lookups_still_return_it"
    ]
   }
  ]
