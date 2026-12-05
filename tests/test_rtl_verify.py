@@ -166,7 +166,9 @@ class CleanPagesHaveNoFindings(unittest.TestCase):
     def test_every_page_of_the_section_library_in_hebrew_has_none(self):
         pages = library_pages()
         self.assertEqual(len(pages), 40)
-        verdict = verdict_of(pages)
+        from omni_prod.section_library import open_resources as OR
+        files = {path[len('public/'):]: text for _, html in pages for path, text in OR.site_files(html).items()}   # the menu script, as a built site holds it
+        verdict = verdict_of(pages, files)
         self.assertEqual(verdict['findings'], [])
         self.assertEqual((verdict['status'], verdict['applicable_pages'], verdict['pages'], verdict['skipped']), ('pass', 41, 41, []))
 

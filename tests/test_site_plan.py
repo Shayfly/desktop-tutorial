@@ -19,6 +19,7 @@ from omni_prod import skill_units as U
 from omni_prod.g_apple import contract as C
 from omni_prod.g_apple import static
 from omni_prod.section_library import demo_law_firm as D
+from omni_prod.section_library import open_resources as OR
 from omni_prod.section_library import site_plan as SP
 
 SITE_MARKS = ('is-current', 'menu--sheet', 'data-site=', 'data-page=', 'page-name', 'crumbs', 'section--page',
@@ -31,6 +32,7 @@ def site(content=None, kind='office'):
     plan = SP.resolve(kind, content)
     pages, left = SP.site_pages(content, contract, plan)
     files = {SP.PUBLIC + f: html for f, html in pages.items()}
+    files.update(OR.site_files(''.join(pages.values())))          # the vendored files the pages name, as a built site holds them
     absent = {f: sorted({s.split(':', 1)[0] for s in notes}) for f, notes in left.items()}
     return content, contract, plan, pages, files, absent
 

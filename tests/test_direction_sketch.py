@@ -34,7 +34,7 @@ FIXTURES = {'salon': SALON, 'pizza': PIZZA, 'accountant': ACCOUNTANT}
 # visual plan S0 (2026-11-27): LIBRARY_VERSION 2 -> 3 (the hero overlay stacking). The only byte that differs on this
 # page is the body marker data-148-kit="section-library/2" -> "section-library/3" (a difflib of the two pages, run on
 # origin/main bc7077e and on this branch); the demo has no hero photo, so none of the hero CSS reaches it.
-DEMO_SHA = '6223e0720dc363d7061e82f81f320e64f2699f1d6236f9fd440df0de6821df9f'   # re-pinned 2026-11-30: Lucide icons (header, contact rows) replaced the drawn ones; unchanged by draft/page_type
+DEMO_SHA = 'd6e3c011a4f40342c2459e1da3eaf079994e0386022892b594582e7fb7b581b3'   # re-pinned 2026-12-04: the menu drawer (menu.js, menu.css link, nav id); re-pinned 2026-11-30: Lucide icons (header, contact rows) replaced the drawn ones; unchanged by draft/page_type
 
 
 def on(**extra):
