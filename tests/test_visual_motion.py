@@ -940,6 +940,8 @@ class AStopOrderAfterTheVersionIsSavedNeverChangesTheOutcome(unittest.TestCase):
                 harness.run()
         self.assertTrue(harness.workspace.commit.called)
         self.assertEqual(inner.calls.count('visual-motion'), 1)         # the pass did start and raised from the browser run
+        harness.subs.release.assert_called_once()                       # N-2: the failed build's credits are released,
+        harness.subs.settle.assert_not_called()                         # never settled
         return harness.final
 
     def test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code(self):
@@ -956,6 +958,30 @@ class AStopOrderAfterTheVersionIsSavedNeverChangesTheOutcome(unittest.TestCase):
         from omni_prod.model_policy import ModelPolicyViolation
         final = self.other_control_exception(ModelPolicyViolation('x'))
         self.assertEqual((str(final['target']), final['error_code']), ('BuildStatus.FAILED', 'model_policy_blocked'))
+
+    def test_an_unavailable_attempt_ledger_in_the_motion_run_fails_the_modification_and_releases_its_billing(self):
+        """N-2: the modification path (the reviewer's probe_mod): the exception propagates out of the real
+        _run_modification_job after propose() kept the candidate, and the row is FAILED with its own code."""
+        import test_m4_worker as M
+        from omni_prod import worker_tasks
+        from omni_prod.attempt_ledger import AttemptLedgerUnavailable
+        inner = _ModInner(_report())
+        inner.motion = AttemptLedgerUnavailable('ledger down')
+        harness = M.ModHarness(category='missing_requirement', repo={'app.py': 'BROKEN', **SITE},
+                               executor=VQ.VisualQAExecutor(inner))
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': '', 'OMNI_VISUAL_MOTION': 'warn'}):
+            with self.assertRaises(AttemptLedgerUnavailable):
+                worker_tasks._run_modification_job(
+                    'mod_1', jobs=harness.jobs, spec_repo=harness.spec_repo, workspace=harness.workspace,
+                    subscriptions=harness.subs, components_factory=harness.factory,
+                    quality_fn=lambda **kw: harness.quality, security_fn=lambda repo: harness.security,
+                    rights_engine=harness.rights,
+                    control_jobs=mock.MagicMock(checkpoint=mock.MagicMock(return_value=False)))
+        self.assertEqual(inner.calls.count('visual-motion'), 1)
+        final = harness.jobs.final
+        self.assertEqual((final['status'], final['error_code']), ('FAILED', 'attempt_ledger_unavailable'))
+        harness.subs.release.assert_called_once()
+        harness.subs.settle.assert_not_called()
 
 
 if __name__ == '__main__':

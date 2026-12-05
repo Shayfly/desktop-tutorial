@@ -682,6 +682,7 @@
    ],
    "expect_failed": [
     "test_a_model_policy_violation_still_fails_the_build_with_its_own_code",
+    "test_an_unavailable_attempt_ledger_in_the_motion_run_fails_the_modification_and_releases_its_billing",
     "test_an_unavailable_attempt_ledger_still_fails_the_build_with_its_own_code",
     "test_the_queues_job_timeout_still_fails_the_build_as_a_timeout"
    ]
