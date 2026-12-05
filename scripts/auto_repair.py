@@ -1,16 +1,20 @@
-"""The automatic repair agent (owner, 2026-12-05): a build that failed because of a bug in OUR code is handed to Claude
-(the owner's Anthropic API key, a separate budget from Claude Code's own) which fixes the code on a branch and opens a
-pull request. Nothing merges by itself: Claude Code reviews and merges under CLAUDE.md §2 (CI green on the exact SHA).
+"""The Claude agents on the owner's Anthropic API key (owner, 2026-12-05). Documented in docs/ops/claude-agents.md.
 
-Money (owner, 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים"):
-  * TOTAL_CAP_USD is the ceiling for every repair together. The spend is read from a global source, the ledger issue
+  * The repair agent: a build that failed because of a bug in OUR code is handed to Claude, which fixes the code on a
+    branch and opens a draft pull request.
+  * The builder agent: when nothing needs a repair, an open issue labelled `agent-task` that the owner's account wrote
+    is handed to Claude, which builds it the same way.
+Nothing merges by itself: Claude Code reviews and merges under CLAUDE.md §2 (CI green on the exact SHA).
+
+Money (owner, 2026-12-05: "תעשה תקציב של $100 לשניהם"):
+  * TOTAL_CAP_USD is the ceiling for both agents together. The spend is read from a global source, the ledger issue
     (CLAUDE.md §4), never from the branch. A run starts only while the ledger leaves at least RUN_RESERVE_USD.
   * The cost of each run is the one Claude Code reports in its execution file; it is appended to the ledger after the
     run, even when the run failed. A run whose cost cannot be read records RUN_RESERVE_USD (fail closed).
   * One run is bounded by turns (MAX_TURNS), not by dollars, so a single run can exceed RUN_RESERVE_USD (estimate).
 
 Sub-commands (each prints ::notice / ::error lines and fails loudly):
-  pick    choose one failed build to repair -> GITHUB_OUTPUT build_id, error_code, error_message, spent, remaining
+  pick    choose one failed build to repair, or else one owner task -> GITHUB_OUTPUT build_id, kind, ...
   record  append the run's cost to the ledger
 """
 from __future__ import annotations
@@ -23,9 +27,10 @@ import re
 import sys
 import urllib.request
 
-TOTAL_CAP_USD = 70.0
+TOTAL_CAP_USD = 100.0
 RUN_RESERVE_USD = 3.0
-MAX_TURNS = 40
+MAX_TURNS = 30
+TASK_LABEL = 'agent-task'
 LOOKBACK_HOURS = 72
 LEDGER_TITLE = 'auto-repair ledger'
 LEDGER_LABEL = 'auto-repair-ledger'
@@ -41,7 +46,7 @@ NOT_REPAIRABLE = frozenset({
     'rights_gate_not_clear', 'model_unavailable', 'model_budget_exhausted', 'provider_liability_unknown',
     'infrastructure_not_configured', 'cancelled', 'customer_cancelled',
 })
-_BUILD_LINE = re.compile(r'\bbuild=(bld_[0-9a-f]{32})\b')
+_BUILD_LINE = re.compile(r'\bbuild=(bld_[0-9a-f]{32}|task-\d+)\b')
 _BUILD_ID = re.compile(r'bld_[0-9a-f]{32}')
 _COST_LINE = re.compile(r'^cost_usd=(\d+(?:\.\d+)?) ', re.M)
 
@@ -193,12 +198,37 @@ def cmd_pick(args) -> int:
         if bid in done:
             continue
         print(f'::notice title=repair::{bid} {code}')
-        _out(build_id=bid, error_code=code, error_message=msg, spent=f'{used:.2f}',
+        _out(build_id=bid, kind='repair', error_code=code, error_message=msg, spent=f'{used:.2f}',
              remaining=f'{TOTAL_CAP_USD - used:.2f}')
         return 0
     print('::notice title=repair::no failed build needs a code repair')
+    tasks = owner_tasks(_open_tasks(), done)
+    if tasks:
+        t = tasks[0]
+        print(f"::notice title=build task::#{t['number']} {t.get('title', '')[:120]}")
+        _out(build_id=f"task-{t['number']}", kind='build', task_number=t['number'], spent=f'{used:.2f}',
+             remaining=f'{TOTAL_CAP_USD - used:.2f}')
+        return 0
+    print('::notice title=build task::no open agent-task issue from the owner')
     _out(build_id='')
     return 0
+
+
+def owner_tasks(issues, done) -> list[dict]:
+    """Open `agent-task` issues the owner's account wrote, oldest first, never one already charged. An issue anyone
+    else wrote is not a task: its text would steer a paid agent (review of #680)."""
+    out = []
+    for i in issues or []:
+        if 'pull_request' in i or (i.get('user') or {}).get('login') != OWNER_LOGIN:
+            continue
+        if f"task-{i['number']}" in done:
+            continue
+        out.append(i)
+    return sorted(out, key=lambda i: i['number'])
+
+
+def _open_tasks() -> list[dict]:
+    return _gh('GET', f'/issues?labels={TASK_LABEL}&state=open&per_page=100') or []
 
 
 def cmd_paths(_args) -> int:
@@ -233,7 +263,7 @@ def main(argv=None) -> int:
     if args.cmd == 'paths':
         return cmd_paths(args)
     if args.cmd == 'pick':
-        if args.build_id and not re.fullmatch(r'bld_[0-9a-f]{32}', args.build_id):
+        if args.build_id and not re.fullmatch(r'bld_[0-9a-f]{32}', args.build_id):   # a task is never named by hand
             print('::error title=repair::build id must look like bld_<32 hex>'); return 1
         return cmd_pick(args)
     return cmd_record(args)

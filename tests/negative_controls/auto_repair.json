@@ -6,19 +6,19 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the cap is raised past the owner's $70",
+   "what": "the cap is raised past the owner's $100",
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "TOTAL_CAP_USD = 70.0\n",
-     "new": "TOTAL_CAP_USD = 700.0\n"
+     "old": "TOTAL_CAP_USD = 100.0\n",
+     "new": "TOTAL_CAP_USD = 1000.0\n"
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_the_cap_is_the_owners_seventy_dollars"
+    "test_the_cap_is_the_owners_hundred_dollars_for_both_agents"
    ]
   },
   {
@@ -121,7 +121,8 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_a_charged_build_is_not_taken_again"
+    "test_a_charged_build_is_not_taken_again",
+    "test_a_task_comes_only_from_the_owner_and_only_once"
    ]
   },
   {
@@ -156,6 +157,40 @@
    ],
    "expect_failed": [
     "test_only_code_and_tests_may_change"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "an issue someone else wrote steers the paid builder",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if 'pull_request' in i or (i.get('user') or {}).get('login') != OWNER_LOGIN:",
+     "new": "        if 'pull_request' in i:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_task_comes_only_from_the_owner_and_only_once"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a charged task is built again",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if f\"task-{i['number']}\" in done:\n            continue\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_task_comes_only_from_the_owner_and_only_once"
    ]
   }
  ]

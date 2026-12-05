@@ -23,8 +23,8 @@ class WhatIsRepaired(unittest.TestCase):
 
 
 class Money(unittest.TestCase):
-    def test_the_cap_is_the_owners_seventy_dollars(self):
-        self.assertEqual(a.TOTAL_CAP_USD, 70.0)
+    def test_the_cap_is_the_owners_hundred_dollars_for_both_agents(self):
+        self.assertEqual(a.TOTAL_CAP_USD, 100.0)
 
     def test_spent_sums_every_ledger_line(self):
         self.assertEqual(a.spent(['cost_usd=1.5000 build=bld_x run=1', 'cost_usd=2.25 build=bld_y run=2\n', 'chat']), 3.75)
@@ -42,13 +42,21 @@ class Money(unittest.TestCase):
         text = a.cap_notice(69.5)
         self.assertTrue(text.startswith('@Shayfly '))
         self.assertIn(a.CAP_NOTICE, text)
-        self.assertIn('$69.50 of $70', text)
+        self.assertIn('$69.50 of $100', text)
         self.assertNotIn(a.CAP_NOTICE, a.cap_notice(1).replace(a.CAP_NOTICE, ''))
 
     def test_only_code_and_tests_may_change(self):
         self.assertEqual(a.outside_allowed(['omni_prod/x.py', 'tests/test_x.py']), [])
         self.assertEqual(a.outside_allowed(['.github/é.yml', 'tests/negative_controls/x.json', 'CLAUDE.md']),
                          ['.github/é.yml', 'tests/negative_controls/x.json', 'CLAUDE.md'])
+
+    def test_a_task_comes_only_from_the_owner_and_only_once(self):
+        issues = [{'number': 7, 'title': 'b', 'user': {'login': 'Shayfly'}},
+                  {'number': 5, 'title': 'a', 'user': {'login': 'Shayfly'}},
+                  {'number': 6, 'title': 'evil', 'user': {'login': 'someone'}},
+                  {'number': 8, 'title': 'pr', 'user': {'login': 'Shayfly'}, 'pull_request': {}}]
+        self.assertEqual([i['number'] for i in a.owner_tasks(issues, set())], [5, 7])
+        self.assertEqual([i['number'] for i in a.owner_tasks(issues, a.ledger_builds(['cost_usd=1 build=task-5 run=1']))], [7])
 
     def test_a_charged_build_is_not_taken_again(self):
         bid = 'bld_' + 'a' * 32
