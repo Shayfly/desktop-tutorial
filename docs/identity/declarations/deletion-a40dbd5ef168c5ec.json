@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_customer_only_question_is_shown.py",
+ "deleted_sha256": "60a8a840a1b318fbe393ff25383f16611092e4042c1f5eecba49daa161ace387",
+ "reason": "The fake model now names the family the deterministic words also give (website); under #678 the model's family drives the gaps, and web_app opened a login question the test never meant",
+ "pr": "678",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the test keeps its assertions; only its fake matches the product it describes"
+}

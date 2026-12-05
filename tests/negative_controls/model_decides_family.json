@@ -1,0 +1,252 @@
+{
+ "pr": "model-decides-family",
+ "sha256": [
+  "tests/test_model_decides_family.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the type gate ignores the model's reading and decides from the words again (the 2026-12-05 bug)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            family = model_family or classify_family(message)\n",
+     "new": "            family = classify_family(message)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_a_question_is_not_carried_into_the_next_brief",
+    "test_a_request_still_starts_a_brief",
+    "test_a_site_with_a_video_in_it_is_a_site",
+    "test_the_gaps_follow_the_models_family",
+    "test_the_model_wins_over_the_words_in_both_directions"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the model's family is not stored on the brief, so later readers guess from words again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            brief.hints[FAMILY_HINT] = model_family      # decided once; every reader takes it from the brief\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_a_site_with_a_video_in_it_is_a_site",
+    "test_the_gaps_follow_the_models_family"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a family the model did not give (dropped) is taken as the model's reading",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    and not any(str(x).startswith('product_family') for x in interp.dropped)):\n",
+     "new": "                    ):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_a_family_the_model_did_not_give_is_decided_by_the_rules_and_logged"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown stored family is used silently instead of raising",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    if stored is not None and stored not in FAMILIES:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_stored_family_raises"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the model prompt loses the rule that a site containing a video is a website",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "          'CONTAINS a video, music, a song, a game section or a 3D picture is \"website\" (or \"web_app\" when it runs '\n",
+     "new": "          'is \"website\" (or \"web_app\" when it runs '\n"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_the_prompt_says_a_site_with_a_video_is_a_website"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "an unhandled error no longer leaves its one log line",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        logging.getLogger('omni_prod.unhandled').error('UNHANDLED_ERROR %s %s :: %s', request.method, request.url.path,\n",
+     "new": "        logging.getLogger('omni_prod.unhandled').debug('UNHANDLED_ERROR %s %s :: %s', request.method, request.url.path,\n"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_the_route_and_the_traceback_are_one_log_line"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the one log line keeps the traceback's line breaks, so the log shows only its first line",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "redact(traceback.format_exc()).replace('\\n', ' | '))\n",
+     "new": "redact(traceback.format_exc()))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_the_route_and_the_traceback_are_one_log_line"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a question is turned into a product again: a brief and a list of questions nobody asked for",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            return self._paid(turn, interp)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_a_question_gets_the_models_answer_and_no_brief",
+    "test_a_question_is_not_carried_into_the_next_brief"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the model is not told what the platform builds, so it can list mobile apps, agents and 3D",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            source.platform = _platform_truth(account_id)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_the_model_is_given_what_the_platform_builds"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "after the first message the platform truth no longer reaches the model",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    context.update(truth)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_the_platform_truth_reaches_the_model_on_every_turn"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "an is_request that is not a boolean is taken as given",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if is_request is not None and not isinstance(is_request, bool):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_is_request_is_unknown_not_a_guess"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a paid question or refusal is stored as free, with no reservation",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if interp is not None:\n            turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))\n            turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id\n            turn.interpretation",
+     "new": "        if False:\n            turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))\n            turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id\n            turn.interpretation"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_a_paid_question_or_refusal_keeps_its_cost"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the gap detector guesses the family from the words again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if stored is not None:\n            return spec if spec",
+     "new": "        if False:\n            return spec if spec"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_the_gaps_follow_the_models_family"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a question the model answered becomes part of the next brief's request",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                   if m.get('role') == 'customer' and i not in asked and",
+     "new": "                   if m.get('role') == 'customer' and"
+    }
+   ],
+   "targets": [
+    "tests/test_model_decides_family.py"
+   ],
+   "expect_failed": [
+    "test_a_question_is_not_carried_into_the_next_brief"
+   ]
+  }
+ ]
+}

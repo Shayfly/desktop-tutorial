@@ -75,7 +75,9 @@ class Said(Venice):
         if method == 'GET':
             return 200, self.listed
         self.calls.append((method, body))
-        env = {'language': 'he', 'product_family': 'website', 'proposals': [], 'requirements': [],
+        # a studio site WITH a booking app: the model's family is now stored and read (2026-12-05), so it is the one a
+        # model gives this request (the rules say web_app too); 'website' added the website-only name line to the brief
+        env = {'language': 'he', 'product_family': 'web_app', 'proposals': [], 'requirements': [],
                'reply': 'הבנתי את כל המפרט. נעבור עליו יחד.'}
         return 200, {'choices': [{'message': {'content': json.dumps(env, ensure_ascii=False)}, 'finish_reason': 'stop'}],
                      'usage': {'prompt_tokens': 9000, 'completion_tokens': 100}, 'cost': {'usd': '0.0300'}}

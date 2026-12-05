@@ -60,7 +60,7 @@ class ReservedWorkerInterpreter:
 
     def interpret(self, message: str, brief=None) -> Interpretation:
         base = self.fallback.interpret(message, brief)
-        user = contextual_user(message, brief, getattr(self, 'history', ()))
+        user = contextual_user(message, brief, getattr(self, 'history', ()), getattr(self, 'platform', None))
         try:
             quote = B.quote(system=SYSTEM, user=user, max_tokens=MAX_OUTPUT_TOKENS, task=self.task,
                             venice_profile=self.venice_profile)

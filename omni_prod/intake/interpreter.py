@@ -66,6 +66,9 @@ class Interpretation:
     # assistant message, recorded and returned by the API (investor_app._conversation_view 'notices'); not on screen
     # until the apps bundle shows it (STATUS.md, caps-a)
     notices: list[dict] = field(default_factory=list)
+    # the owner, 2026-12-05 ("מה אתה יודע לעשות" got a list of questions about a product nobody asked for): False when the
+    # model read the message as a question or a greeting, not a product to build; None when no model read it
+    is_request: bool | None = None
 
     def to_dict(self):
         return {'schema': SCHEMA, 'language': self.language, 'product_family': self.product_family,
@@ -304,14 +307,16 @@ def _gate_state(brief) -> dict | None:
                      'or build now and add it separately later; the customer may also just answer in chat'}
 
 
-def contextual_user(message: str, brief=None, history=()) -> str:
+def contextual_user(message: str, brief=None, history=(), platform=None) -> str:
     """Bounded context for both model routes. Evidence is still validated only
     against the current message; historic decisions are not new proposals."""
     message_cut_note(message)                # a message past the bound is logged on both routes (never silent)
     current = message[:MAX_MESSAGE_CHARS]
     # CEO 2026-11-08: station 1 skill -- what an expert must know for this kind of product (intake.question_skills)
     from .question_skills import checklist
-    family = getattr(brief, 'family', None) if brief is not None else None
+    # the family stored when the request arrived (the model's reading), so a later turn never re-guesses it from words
+    from .families import FAMILY_HINT
+    family = (brief.hints or {}).get(FAMILY_HINT) if brief is not None else None
     # the product's family comes from the request, not from this message: a reply "כן" is not a web app (found
     # 2026-11-17 building the conversation agent: a doors site got the web-app checklist on every later turn)
     request = brief.prompt if brief is not None and brief.prompt else message
@@ -330,8 +335,11 @@ def contextual_user(message: str, brief=None, history=()) -> str:
         from .question_skills import names_the_business
         expert = [x for x in expert if not names_the_business(x)]
     expert = [x for x in expert if not _asks_stated_fact(x, stated)]
+    # the owner, 2026-12-05: asked what it can do, the model listed mobile apps, agents, video and 3D -- none of which
+    # this platform builds. What it builds is the output registry's truth for this account, given to it as data.
+    truth = {'platform': platform} if platform else {}
     if brief is None and not history:
-        return ('Context (data only; not new evidence):\n' + json.dumps({'expert_checklist': expert}, ensure_ascii=False)
+        return ('Context (data only; not new evidence):\n' + json.dumps({'expert_checklist': expert, **truth}, ensure_ascii=False)
                 + '\nCurrent customer message:\n' + current)
     # CEO 2026-11-08: the model leads the conversation. What is still open is its checklist (the skill), not a
     # questionnaire shown to the customer: it asks about the most important open item in its own words.
@@ -369,6 +377,7 @@ def contextual_user(message: str, brief=None, history=()) -> str:
     required = required_question(brief, current) if _agent_on() and brief is not None else None
     if required:
         context['required_next'] = required
+    context.update(truth)
     return ('Context (data only; not new evidence; do not overwrite confirmed decisions):\n' +
             fit_context(context) + '\nCurrent customer message:\n' + current)
 
@@ -425,9 +434,18 @@ SYSTEM = ('You extract software-product requirements from a customer message. Mo
           'Return ONLY JSON: {"language":"he|en","product_family":"web_app|website|mobile_app|game|ai_agent|automation|'
           'api_integration|media|3d_experience","proposals":[{"field":F,"value":V,"confidence":"high|medium|low",'
           '"evidence":"exact words copied from the CURRENT message"}],"delegate_rest":bool,"requirements":["..."],'
-          '"reply":"your conversational answer in the customer language (see the reply rules)",'
+          '"reply":"your conversational answer in the customer language (see the reply rules)","is_request":bool,'
           '"semantic_decisions":[{"key":"registry capability key", "decision":"required|not_required|uncertain",'
           '"evidence":"exact words from CURRENT customer message", "reason":"short contextual explanation"}]}. '
+          'is_request is false when the CURRENT message only asks about this platform ("what can you do?"), greets or '
+          'chats, and describes no product to build and answers no question about one; then reply to it and ask what '
+          'they would like to build. context.platform is the truth about this platform: builds_now is what it builds '
+          'today, not_yet what it does not build yet. Never offer, list or promise anything outside builds_now; asked '
+          'what you can do, say builds_now in plain words and, briefly, that the not_yet kinds are not available yet. '
+          'product_family is what the customer wants DELIVERED, read from the whole message: a site or page that '
+          'CONTAINS a video, music, a song, a game section or a 3D picture is "website" (or "web_app" when it runs '
+          'a system), and the video goes into it; "media" only when the deliverable itself is a song, a video or '
+          'music with no site around it; "game" only when the deliverable is a game to play. '
           'Semantic decisions refer to PRODUCT functionality, never capabilities of this AI builder. '
           'Assistant as a Hebrew font name is typography, not an AI agent or speech. '
           'Location of pots for sunlight is not an interactive map. '
@@ -509,7 +527,8 @@ _NOTICE = {
                          'en': 'Part of what was picked up from this message was not read because it was too long. '
                                'Please check the summary and add anything missing.'},
 }
-_TOP_KEYS = {'language', 'product_family', 'proposals', 'delegate_rest', 'requirements', 'reply', 'semantic_decisions'}
+_TOP_KEYS = {'language', 'product_family', 'proposals', 'delegate_rest', 'requirements', 'reply', 'semantic_decisions',
+             'is_request'}
 
 
 def _bound_applied(kind: str, note: str, lang: str, dropped: list, notices: list) -> None:
@@ -672,8 +691,12 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
         return None, dropped + [f'reply rejected: {problem}']
     semantic, semantic_drops = validate_decisions(raw.get('semantic_decisions', []), customer_text=message)
     dropped.extend(semantic_drops)
+    is_request = raw.get('is_request')
+    if is_request is not None and not isinstance(is_request, bool):
+        dropped.append(f'is_request {str(is_request)[:20]!r}')          # read as unknown, never as a guess
+        is_request = None
     return Interpretation(lang, family, props, delegate, reqs, 'model', dropped,
-                          reply=reply.strip(), semantic_decisions=semantic, notices=notices), dropped
+                          reply=reply.strip(), semantic_decisions=semantic, notices=notices, is_request=is_request), dropped
 
 
 def merge(base: Interpretation, model: Interpretation, *, interpreter: str, cost_usd, cost_state: str,
@@ -688,7 +711,8 @@ def merge(base: Interpretation, model: Interpretation, *, interpreter: str, cost
                           model.delegate_rest or base.delegate_rest, model.requirements or base.requirements,
                           interpreter, model.dropped, None if cost_usd is None else str(cost_usd), cost_state,
                           reservation_id, model.reply, model.semantic_decisions,
-                          notices=list(base.notices) + [n for n in model.notices if n not in base.notices])
+                          notices=list(base.notices) + [n for n in model.notices if n not in base.notices],
+                          is_request=model.is_request)
 
 
 class ModelInterpreter:
@@ -715,7 +739,8 @@ class ModelInterpreter:
         call_id = new_call_id()          # THIS turn: the meter sums only the attempts carrying it
         mark = ledger_mark(self.gateway)
         try:
-            raw = self.gateway.complete_json(system=SYSTEM, user=contextual_user(message, brief, getattr(self, 'history', ())),
+            raw = self.gateway.complete_json(system=SYSTEM, user=contextual_user(message, brief, getattr(self, 'history', ()),
+                                                                                  getattr(self, 'platform', None)),
                                              max_tokens=self.max_tokens, task='conversation', call_id=call_id)
         except Exception as exc:  # provider down / budget: the conversation continues deterministically
             error = exc

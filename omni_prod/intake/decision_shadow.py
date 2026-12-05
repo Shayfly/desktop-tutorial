@@ -54,8 +54,8 @@ def _field(brief, name: str, mapping: dict | None = None) -> D.Field:
 
 
 def decision_from_brief(brief, *, artifact_id: str) -> D.IntakeDecision:
-    from .families import classify_family
-    fam = classify_family(brief.prompt)
+    from .families import brief_family
+    fam = brief_family(brief)
     kind = {'website': 'site', 'web_app': 'app', 'game': 'game'}.get(fam)
     v = brief.values()
     art = D.ArtifactIntent(

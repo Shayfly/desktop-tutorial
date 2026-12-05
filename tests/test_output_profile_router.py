@@ -119,10 +119,12 @@ class Router(unittest.TestCase):
         self.refuse(IOS, 'mobile_app')
         self.refuse('I want a platformer game for my phone', 'game', 'en')
 
-    def test_no_interpreter_and_no_model_run_for_a_refused_type(self):
-        with mock.patch.object(ConversationSupervisor, '_classify', side_effect=AssertionError('A0 runs first')), \
-                mock.patch.object(ConversationSupervisor, '_interpreter', side_effect=AssertionError('no model')):
-            self.refuse(GAME, 'game')
+    def test_a_new_request_is_read_by_the_model_before_its_type_is_decided(self):
+        # the owner, 2026-12-05: the type of a NEW request is the model's reading, not a word list, so the model reads it
+        # first (this replaces "no model runs for a refused type"; tests/test_model_decides_family.py has the cases)
+        from tests.test_model_decides_family import _Model, _turn
+        sup, t = _turn(_Model('game'), SITE)
+        self.assertEqual(t.unsupported, 'game')
 
     def test_the_exit_is_the_keyboard(self):
         sup = self.refuse(GAME, 'game')
