@@ -541,7 +541,20 @@ _URL_FORM = re.compile(r'^(?:' + _LABEL + r'\s*[:：\-–—]\s*)?' + _HOST_PREF
 _NOT_YET = {'later', 'soon', 'yet', 'tbd', 'unknown', 'not', 'sure', 'maybe', 'nope', 'na', 'nil', 'null', 'idk', 'dont_have',
             'your_handle', 'yourname'}
 # a reference, not the customer's own ("בסגנון של @starbucks"): the words just before a handle that make it an inspiration
-_INSPIRED = re.compile(r'(?:בסגנון|בהשראת|כמו|like|inspired\s+by|style\s+of|similar\s+to)(?:\s+(?:של|of|by|from))?\s*$', re.I)
+_INSPIRED = re.compile(
+    r"(?<![\w])ו?(?:בסגנון|בהשראת|כמו(?!\s+כן))(?!\w)"                       # whole words: not הסכמו, not "כמו כן"
+    r"|(?<![\w'’])(?:inspired\s+by|style\s+of|similar\s+to|looks?\s+(?:like|at)|just\s+like|something\s+like"
+    r"|(?:design|site|page|website|profile|account|look|feel)\s+like|(?<!would\s)(?<!love\s)(?<!want\s)(?<!prefer\s)(?<!'d\s)(?<!’d\s)"
+    r"like(?:\s+(?:the|this|that|their|his|her|its|an?)(?!\w)|\s*$))", re.I)
+_CLAUSE_END = re.compile(r'[.,;!?\n]')
+
+
+def _inspired_before(head: str, at: int) -> bool:
+    """SF-2 (round 8): an inspiration word anywhere in the same clause before the handle ("כמו בפרופיל אינסטגרם @x", "like the
+    instagram of @x"): back to the last . , ; ! ? or newline, at most 60 characters."""
+    clause = head[max(0, at - 60):at]
+    cut = list(_CLAUSE_END.finditer(clause))
+    return bool(_INSPIRED.search(clause[cut[-1].end():] if cut else clause))
 _OWN_AT = re.compile(r'(?<![\w.@/])[@＠](?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)')
 _OWN_URL = re.compile(r'(?<![\w.@/-])' + _HOST_PREFIX + r'(?P<host>' + _SOCIAL_HOST + r')/@?(?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)', re.I)
 _OWN_LABEL = re.compile(r'(?<![\w.])' + _LABEL + _SEP + r'(?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)', re.I)
@@ -559,7 +572,7 @@ def own_request_handles(text: str) -> list[tuple[str | None, str]]:
     def add(m, net, handle):
         handle = handle.rstrip('.')
         if (handle and not in_slot(ranges, *m.span()) and handle.lower() not in _RESERVED_PATH
-                and not _INSPIRED.search(head[max(0, m.start() - 30):m.start()])):
+                and not _inspired_before(head, m.start())):
             found.append((net, handle))
     for m in _OWN_URL.finditer(head):
         add(m, _HOST_NETWORK.get(m.group('host').lower()), m.group('h'))

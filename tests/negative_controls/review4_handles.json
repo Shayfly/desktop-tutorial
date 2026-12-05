@@ -1170,6 +1170,125 @@
       "expect_failed": [
         "test_a_bare_sample_right_after_an_inline_element_is_caught"
       ]
+    },
+    {
+      "id": "H71",
+      "what": "round 8 SF-2: the inspiration search reads only the last 12 characters before the handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "return bool(_INSPIRED.search(clause[cut[-1].end():] if cut else clause))",
+          "new": "return bool(_INSPIRED.search(clause[-12:]))"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_network_word_between_the_phrase_and_the_handle"
+      ]
+    },
+    {
+      "id": "H72",
+      "what": "round 8 SF-2: the inspiration clause does not end at its punctuation",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "clause[cut[-1].end():] if cut else clause",
+          "new": "clause"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_inspiration_clause_ends_at_its_punctuation"
+      ]
+    },
+    {
+      "id": "H73",
+      "what": "round 8 N-1: כמו has no left word boundary",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "r\"(?<![\\w])ו?(?:בסגנון",
+          "new": "r\"ו?(?:בסגנון"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
+      ]
+    },
+    {
+      "id": "H74",
+      "what": "round 8 N-1: \"כמו כן\" is an inspiration",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "כמו(?!\\s+כן))",
+          "new": "כמו)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
+      ]
+    },
+    {
+      "id": "H75",
+      "what": "round 8 N-1: the English phrases have no left word boundary (unlike, dislike)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "r\"|(?<![\\w'’])(?:inspired",
+          "new": "r\"|(?:inspired"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
+      ]
+    },
+    {
+      "id": "H76",
+      "what": "round 8 N-1: \"we'd like @x\" is an inspiration",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?<!'d\\s)(?<!’d\\s)",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
+      ]
+    },
+    {
+      "id": "H77",
+      "what": "round 8 N-1: \"would like @x\" is an inspiration",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "(?<!would\\s)",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
+      ]
     }
   ]
 }

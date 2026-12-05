@@ -836,5 +836,38 @@ class AnAdjacentElementIsAWordOfItsOwn(unittest.TestCase):
             self.assertEqual(page_shows_any_handle(body), ['realone.co.il'], body)
 
 
+class AnInspirationWordAnywhereInTheClauseIsNoOwnHandle(unittest.TestCase):
+    """Round 8 review SF-2 and N-1."""
+    LINK = '<a href="https://instagram.com/starbucks">Instagram</a>'
+
+    def test_a_network_word_between_the_phrase_and_the_handle(self):                  # mutation H69
+        for tail in ('תעשו עיצוב כמו בפרופיל אינסטגרם @starbucks', 'כמו האינסטגרם של @starbucks', 'בסגנון האינסטגרם של @starbucks',
+                     'look at the instagram of @starbucks for ideas', 'like the instagram of @starbucks', 'similar to the instagram @starbucks',
+                     'inspired by their instagram @starbucks', 'כמו בפרופיל instagram.com/starbucks',
+                     'בסגנון הדף https://www.instagram.com/starbucks'):
+            req = IG_REQ + ' ' + tail
+            self.assertEqual(own_request_handles(req), [], tail)
+            self.assertTrue(_page_problems(req, self.LINK), tail)
+
+    def test_the_customers_own_handle_after_a_network_word_is_still_own(self):
+        for tail, own in ((' האינסטגרם שלנו @mine_ig', ('instagram', 'mine_ig')), (' our instagram @mine_ig', ('instagram', 'mine_ig'))):
+            self.assertEqual(own_request_handles(IG_REQ + tail), [own], tail)
+            self.assertEqual(_page_problems(IG_REQ + tail, '<a href="https://instagram.com/mine_ig">Instagram</a>'), [], tail)
+
+    def test_an_inspiration_clause_ends_at_its_punctuation(self):
+        req = IG_REQ + ' בסגנון של @starbucks. האינסטגרם שלנו @mine_ig'
+        self.assertEqual(own_request_handles(req), [('instagram', 'mine_ig')])
+
+    def test_a_phrase_that_only_contains_the_word_is_no_inspiration(self):            # N-1, mutation H70
+        for tail in (" we'd like @realcafe on the page", ' we would like @realcafe on the page', ' I dislike @realcafe', ' unlike @realcafe',
+                     ' הסכמו @realcafe', ' כמו כן @realcafe', ' ובנוסף @realcafe'):
+            self.assertEqual(own_request_handles(IG_REQ + tail), [(None, 'realcafe')], tail)
+            self.assertEqual(_page_problems(IG_REQ + tail, '<p>@realcafe</p>'), [], tail)
+
+    def test_the_phrases_of_round_7_still_work(self):
+        for lead in ('a site like the', 'a site like', 'looks like', 'just like', 'something like', 'ו' + 'כמו', 'like'):
+            self.assertEqual(own_request_handles(f'{lead} @starbucks. טלפון 03-5551234. אינסטגרם [@kala.jaffa].'), [], lead)
+
+
 if __name__ == '__main__':
     unittest.main()
