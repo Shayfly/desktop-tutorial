@@ -19,7 +19,10 @@ Two signals, one place the owner sees them:
   3. A billing cycle ahead of the clock (F4 of the #672 review): any `creator_subscriptions` row whose `cycle` is later than the
      database's own current month (`to_char(now() AT TIME ZONE 'UTC','YYYY-MM')`). The subscription store never moves a cycle
      backwards (`CYCLE_BACKWARDS_REFUSED`), so a host with a wrong date leaves such rows until someone repairs them. The banner
-     says how many rows; if the check itself cannot run, the banner says that (`cycle_check_failed`), never silence.
+     says how many rows; if the cycle query itself fails (a missing table, a permission error, a statement timeout), the banner
+     says that (`cycle_check_failed`), never silence. Fail closed covers only that: when the database is down, the
+     provider_health read (the first read of `active_alerts`) fails before the cycle check runs, the endpoint answers 500, and
+     the banner hides itself (a known gap, STATUS.md).
 
 `active_alerts` is what the owner's banner shows: the routes that are CREDIT_EXHAUSTED right now plus the early warning plus the
 cycle check. It reads three tables that exist (provider_health, task_attempts, creator_subscriptions) and writes nothing: no schema change. Only the owner's account sees it

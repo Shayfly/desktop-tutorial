@@ -8,7 +8,6 @@ import json
 import logging
 import unittest
 from decimal import Decimal
-from unittest import mock
 
 from omni_prod.subscription_store import PostgresSubscriptionService
 
@@ -24,8 +23,7 @@ class _Cur:
 def _roll(stored, clock, user='usr_alert'):
     svc = PostgresSubscriptionService(pool=None)
     cur = _Cur()
-    with mock.patch.object(PostgresSubscriptionService, '_cycle_now', staticmethod(lambda: clock)):
-        return svc._roll_cycle(cur, user, ('pro', stored, 7, Decimal('2.5')), for_update=True), cur
+    return svc._roll_cycle(cur, user, ('pro', stored, 7, Decimal('2.5')), for_update=True, current=clock), cur
 
 
 class CycleBackwardsAlert(unittest.TestCase):

@@ -4597,7 +4597,8 @@ def v28_provider_status(request: Request) -> dict:
 @app.get('/api/v28/owner/alerts')
 def v28_owner_alerts(request: Request) -> dict:
     """The owner's banner (omni_prod/credit_alert.py): providers that are out of credit now, and the early warning from the
-    recorded Anthropic spend against the balance the owner entered. The founder account only, as the cost report: any other
+    recorded Anthropic spend against the balance the owner entered, and the count of subscription rows whose billing cycle is
+    ahead of the database's month (or that the check could not run). The founder account only, as the cost report: any other
     signed-in account gets 403 before anything is read, no session gets 401."""
     try:
         account = _v28.account(_v28_bearer(request))

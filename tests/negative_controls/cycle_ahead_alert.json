@@ -60,6 +60,23 @@
    "expect_failed": [
     "test_only_rows_later_than_the_database_month_are_counted_and_nothing_is_written"
    ]
+  },
+  {
+   "id": "NC4",
+   "what": "the threshold moves from one row to two: a single row ahead of the clock never reaches the banner",
+   "mutations": [
+    {
+     "file": "omni_prod/credit_alert.py",
+     "old": "            if ahead > 0:\n",
+     "new": "            if ahead > 1:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_cycle_ahead_alert.py"
+   ],
+   "expect_failed": [
+    "test_a_single_row_ahead_is_enough_for_the_banner"
+   ]
   }
  ]
 }

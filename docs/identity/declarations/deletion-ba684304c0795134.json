@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/credit_alert.py",
  "deleted_sha256": "0758292ae496b24d59070472b576ebbcaf1a5f986fba0fd6119af5e3d6fb0095",
- "reason": "S2 of the review of #674: two lines of credit_alert.py are replaced by longer ones, the module docstring paragraph that says what active_alerts reads (now three tables) and the active_alerts signature (new keyword cycles); nothing is removed.",
+ "reason": "S2 of the review of #674: four lines of credit_alert.py are replaced by longer ones: two lines of the module docstring paragraph that says what active_alerts reads (now three tables), the active_alerts signature (new keyword cycles) and the first line of its docstring; nothing is removed.",
  "pr": "follow-up of 674",
  "author": "claude",
  "reviewer": "shai",

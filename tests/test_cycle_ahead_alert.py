@@ -39,6 +39,14 @@ class CycleAheadBanner(unittest.TestCase):
         self.assertIn("to_char(now() AT TIME ZONE 'UTC'", seen[0])          # the database's clock, not a host's
         self.assertTrue(seen[0].lstrip().upper().startswith('SELECT'), 'the check must be read only')
 
+    def test_a_single_row_ahead_is_enough_for_the_banner(self):
+        # S-A of the round-2 review: the first affected subscriber is the early warning the check exists for. The count is
+        # given through `cycles=` (the keyword is used here, so a replaced branch fails a test).
+        from omni_prod.credit_alert import active_alerts
+        out = active_alerts(None, {}, rows=[], cycles=(1, '2026-12'))
+        self.assertEqual([(a['kind'], a['rows'], a['latest_cycle']) for a in out], [('cycle_ahead', 1, '2026-12')])
+        self.assertEqual(active_alerts(None, {}, rows=[], cycles=(0, None)), [])
+
     def test_no_row_ahead_means_no_entry(self):
         from omni_prod.credit_alert import active_alerts
         pool, _ = _pool((0, None))
