@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/click_flow.py",
+ "deleted_sha256": "271ff21944b349592d018cf965a83db49b85e901fe3b6da27f0267b7b175fa5c",
+ "reason": "Replaced lines of the fix: the `import json, os, re, subprocess, sys, tempfile, time, urllib.request` line (re-issued with signal, atexit and the other imports the cleanup needs), the probe's server start, the readiness-loop head, the end-of-run terminate block (now _stop_server with exit, signal and parent-death cleanup) and the not-answered message; no behaviour is dropped",
+ "pr": "664",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the probe no longer judges a foreign server's page and no longer leaves orphan servers"
+}

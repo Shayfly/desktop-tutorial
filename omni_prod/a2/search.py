@@ -26,6 +26,8 @@ import json
 import os
 import re
 import socket
+import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_CEILING, Decimal
@@ -102,7 +104,7 @@ LEASE_SECONDS = 180                                   # > TIMEOUT_SECONDS: an ex
 MAX_BODY_BYTES = 2_000_000
 GENERATE_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 _REDIRECT_HOST = 'vertexaisearch.cloud.google.com'    # grounding sources point here; never a candidate
-_URL = re.compile(r'https://[^\s"\'<>()\[\]{},|`]+')
+_URL = re.compile(r'https://[^\s"\'<>()\[\]{},|`\\]+')
 _CITY = re.compile(r'^[^\W\d_](?:[^\W\d_]|[ \'\-])*$')
 _AUDIENCES, _STYLES = ('public', 'business', 'internal'), ('conservative', 'warm', 'bold')
 
@@ -180,27 +182,91 @@ def quote_call(prompt: str, *, model: str, cache_key: str, tier: int, when):
         'allowed_models': [model]})
 
 
+def _count_ok(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def actual_cost(usage: dict, search_queries: int, quote: dict) -> Decimal | None:
-    """Reported tokens x the quoted prices + queries x the fee. None when the provider reported no usage: never $0."""
-    prompt, out = usage.get('promptTokenCount'), usage.get('candidatesTokenCount')
-    if not isinstance(prompt, int) or not isinstance(out, int):
+    """Reported tokens x the quoted prices + queries x the fee. None when the provider reported no usage: never $0.
+    ValueError on a present but malformed count."""
+    counts = [usage.get(k) for k in ('promptTokenCount', 'candidatesTokenCount', 'toolUsePromptTokenCount',
+                                     'thoughtsTokenCount')]
+    # a count that is present must be a non-negative int (not a bool, float, string or negative number): anything else
+    # is a malformed report. It raises, the caller records a failed call (UNKNOWN, quote held, LiveSearchFailed); it
+    # never lowers the recorded cost and never reaches the ledger's settle as a negative amount
+    if any(v is not None and not _count_ok(v) for v in counts):
+        raise ValueError('malformed usage: a token count is not a non-negative integer')
+    prompt, out, tool, thoughts = counts
+    if prompt is None or out is None or search_queries is None:
         return None
-    tool, thoughts = usage.get('toolUsePromptTokenCount') or 0, usage.get('thoughtsTokenCount') or 0
-    tokens_in, tokens_out = prompt + int(tool), out + int(thoughts)
+    tokens_in, tokens_out = prompt + (tool or 0), out + (thoughts or 0)
     return (Decimal(tokens_in) * Decimal(quote['input_per_million'])
             + Decimal(tokens_out) * Decimal(quote['output_per_million'])) / Decimal(1_000_000) \
         + Decimal(search_queries) * Decimal(quote['per_search_query'])
 
 
+# Public wildcard-DNS services: any name under them resolves to the address written in the name (127.0.0.1.nip.io).
+# A suffix list can never be complete, so it only closes the well-known ones.
+_WILDCARD_DNS = ('nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me', 'traefik.me', 'localhost.direct', 'vcap.me',
+                 'lacolhost.com', 'local.gd', 'localho.st', 'fuf.me', 'rbndr.us')
+# Reserved or special-use names (RFC 6761, 6762, 7686, 8375): never a public site.
+_SPECIAL_USE = ('internal', 'local', 'lan', 'home.arpa', 'localhost', 'test', 'invalid', 'example', 'onion',
+                'corp', 'home', 'intranet', 'private', 'alt', 'localdomain')       # the last six: de facto internal names
+_V6_EMBEDDING = tuple(ipaddress.ip_network(n) for n in ('::/96', '::ffff:0:0/96', '::ffff:0:0:0/96'))
+_NAT64 = ipaddress.ip_network('64:ff9b::/96')
+_NUMERIC_LABEL = re.compile(r'0x[0-9a-f]*|[0-9]+')
+
+
+def _inet_aton_value(host: str) -> ipaddress.IPv4Address | None:
+    """The address inet_aton would read from `host` (1 to 4 numeric parts; decimal, 0octal, 0xhex; the last part fills
+    the rest of the 32 bits), or None when it is not made only of numeric parts. A numeric-looking host that is not a
+    valid number (08, 0xzz, too large) is not parsed here and is refused by the caller."""
+    parts = host.split('.')
+    if not 1 <= len(parts) <= 4 or not all(_NUMERIC_LABEL.fullmatch(p) for p in parts):
+        return None
+    values = []
+    for p in parts:
+        try:
+            values.append(int(p, 16) if p.startswith('0x') else int(p, 8) if len(p) > 1 and p[0] == '0' else int(p))
+        except ValueError:
+            return None                                 # '0x' alone, '08'
+    if any(v > 255 for v in values[:-1]) or values[-1] >= 256 ** (5 - len(values)):
+        return None
+    number = 0
+    for v in values[:-1]:
+        number = (number << 8) | v
+    number = (number << (8 * (5 - len(values)))) | values[-1]
+    return ipaddress.IPv4Address(number)
+
+
 def _public_host(host: str) -> bool:
-    """False for 'localhost' and for an IP literal that is private, loopback, link-local, reserved, multicast or
-    unspecified (a candidate is a public site; an internal address is never one)."""
+    """False for 'localhost', for a known wildcard-DNS name, and for an IP that is private, loopback, link-local,
+    reserved, multicast or unspecified, in ANY spelling inet_aton accepts (127.1, 0177.0.0.1, 2130706433, 0x7f000001)
+    or IPv6 (also IPv4-mapped). A candidate is a public site; an internal address is never one.
+
+    This is a check on the NAME only. A name can still resolve to an internal address (DNS rebinding, a private zone):
+    any future code that FETCHES a candidate must check the address it resolved and connect to that address."""
     host = (host or '').strip().lower().rstrip('.')
-    if host == 'localhost' or host.endswith('.localhost'):
+    if not host or host == 'localhost' or host.endswith('.localhost'):
         return False
-    try:
-        ip = ipaddress.ip_address(host.strip('[]'))
-    except ValueError:
+    if any(host == d or host.endswith('.' + d) for d in _WILDCARD_DNS + _SPECIAL_USE):
+        return False
+    bare = host.strip('[]')
+    if ':' in bare:
+        try:
+            ip = ipaddress.ip_address(bare.split('%', 1)[0])
+        except ValueError:
+            return False                                # not parseable as IPv6: refused, not guessed
+        if isinstance(ip, ipaddress.IPv6Address):
+            if any(ip in net for net in _V6_EMBEDDING):  # IPv4-compatible, IPv4-mapped, SIIT: an IPv4 address in disguise
+                return False
+            if ip in _NAT64:                            # 64:ff9b::/96: the embedded IPv4 address decides
+                ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    elif _NUMERIC_LABEL.fullmatch(bare.rsplit('.', 1)[-1]):   # the last label of a real name is never a number
+        ip = _inet_aton_value(bare)
+        if ip is None:
+            return False
+    else:
         return True
     return ip.is_global and not ip.is_multicast
 
@@ -210,6 +276,15 @@ def _domain(value: str) -> str | None:
     if value.startswith('www.'):
         value = value[4:]
     return value if re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', value) else None
+
+
+def _search_ran(meta: dict, usage: dict) -> bool:
+    """True when the answer shows that a Google search ran although it names no query: sources, supports, a search
+    entry point, a groundingChunks value that is not a list, or tool-use tokens (the search results fed to the model).
+    Only an answer with none of these is a call that searched nothing and owes no search fee."""
+    chunks = meta.get('groundingChunks')
+    return bool(meta.get('searchEntryPoint') or meta.get('groundingSupports') or chunks
+                or (chunks is not None and not isinstance(chunks, list)) or usage.get('toolUsePromptTokenCount'))
 
 
 def parse_grounded(payload: dict) -> dict:
@@ -232,6 +307,13 @@ def parse_grounded(payload: dict) -> dict:
         except ValueError:
             raw_host = ''
         host = _domain(raw_host)
+        try:
+            netloc = urlsplit(u).netloc
+        except ValueError:
+            netloc = '\\'
+        if any(c in netloc for c in '\\@%'):             # userinfo or a backslash: a browser reads another host than urlsplit
+            dropped += 1
+            continue
         if not _public_host(raw_host) or len(u) > 2000:    # localhost, private, link-local, metadata addresses
             dropped += 1
             continue
@@ -244,31 +326,160 @@ def parse_grounded(payload: dict) -> dict:
         if u not in seen:
             seen.add(u)
             urls.append(u)
-    queries = meta.get('webSearchQueries') or []
+    queries = meta.get('webSearchQueries')
+    if queries is not None and not isinstance(queries, list):
+        raise ValueError('malformed webSearchQueries: the search fee cannot be counted')
+    if not queries and _search_ran(meta, payload.get('usageMetadata') or {}):
+        count = None                # evidence of a search without the queries that ran it: the fee is unknown, never $0
+    else:
+        count = len(queries or [])
     return {'urls': urls[:URLS_PER_TIER], 'cut': max(0, len(urls) - URLS_PER_TIER), 'dropped_ungrounded': dropped,
-            'search_queries': len(queries) if isinstance(queries, list) else 0,
+            'search_queries': count,
             'usage': payload.get('usageMetadata') or {}}
 
 
+class _Watchdog:
+    """One bound over every phase of a request (DNS-ordered connects, TLS, status line, headers, body, chunk sizes,
+    trailers). urllib's timeout restarts on every byte, and http.client reads chunk-size lines and trailers in readline
+    loops of its own, so a server that sends a byte before each timeout is never cut by a per-read timeout. From the
+    first socket on, a timer shuts down the socket currently in use at the deadline: every blocked or looping read then
+    ends, and the caller reports TimeoutError. On Linux the shutdown also interrupts a connect stuck on a dropped SYN
+    (measured: connect returns ECONNRESET after 0.5 s), so it is the bound. The per-step timeouts, recomputed from the
+    time left before each address and each step (_connect_within, _watched), are a second layer for platforms where a
+    shutdown does not interrupt a connect. The one phase not bounded: DNS resolution itself (getaddrinfo takes no timeout), and the
+    proxy CONNECT handshake, which is bounded by the shutdown only."""
+
+    def __init__(self, deadline: float):
+        self.deadline = deadline
+        self.fired = threading.Event()
+        self.timer = None
+        self.sock = None
+        self.lock = threading.Lock()
+
+    def remaining(self) -> float:
+        return self.deadline - time.monotonic()
+
+    def watch(self, sock) -> None:
+        """The socket the timer will shut down: the latest one handed over. The timer starts with the first."""
+        with self.lock:
+            self.sock = sock
+            if self.timer is None:
+                def fire():
+                    self.fired.set()
+                    with self.lock:
+                        current = self.sock
+                    try:
+                        current.shutdown(socket.SHUT_RDWR)
+                    except (OSError, ValueError):
+                        pass                            # already closed: the read it was blocking has ended anyway
+                self.timer = threading.Timer(max(0.0, self.remaining()), fire)
+                self.timer.daemon = True
+                self.timer.start()
+
+    def cancel(self) -> None:
+        if self.timer is not None:
+            self.timer.cancel()
+
+
+def _step_timeout(dog: _Watchdog, per_step: float) -> float:
+    left = dog.remaining()
+    if left <= 0:
+        raise TimeoutError('Gemini call exceeded the total deadline')
+    return min(per_step, left)
+
+
+def _connect_within(host, port, per_step, source_address, dog: _Watchdog):
+    """socket.create_connection, but the timeout of each address is recomputed from the time left: create_connection
+    gives every address the full timeout, so N unreachable addresses took N x the timeout."""
+    last = None
+    for af, kind, proto, _canon, addr in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
+        sock = None
+        try:
+            sock = socket.socket(af, kind, proto)       # inside the try: a family the host cannot open (no IPv6,
+            dog.watch(sock)                             # errno 97) moves on to the next address, as create_connection
+            sock.settimeout(_step_timeout(dog, per_step))
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(addr)
+            return sock
+        except TimeoutError as exc:
+            if sock:
+                sock.close()
+            if dog.remaining() <= 0:
+                raise
+            last = exc
+        except OSError as exc:
+            if sock:
+                sock.close()
+            last = exc
+    raise last or OSError(f'no address for {host}')
+
+
+def _watched(base, dog: _Watchdog):
+    import http.client
+    https = issubclass(base, http.client.HTTPSConnection)
+
+    class Watched(base):
+        def connect(self):
+            per_step = self.timeout or TIMEOUT_SECONDS
+            self.sock = _connect_within(self.host, self.port, per_step, self.source_address, dog)
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            if self._tunnel_host:
+                self._tunnel()
+            if https:
+                plain = self.sock
+                tls = self._context.wrap_socket(plain, server_hostname=self._tunnel_host or self.host,
+                                                do_handshake_on_connect=False)
+                self.sock = tls
+                dog.watch(tls)
+                tls.settimeout(_step_timeout(dog, per_step))
+                tls.do_handshake()
+            self.sock.settimeout(per_step)               # the reads that follow; the watchdog bounds their sum
+    return Watched
+
+
 def http_transport(model: str, body: dict, api_key: str) -> dict:
-    """One POST to Gemini's generateContent, no redirect followed, bounded body -- as providers/google_image.py does."""
+    """One POST to Gemini's generateContent, no redirect followed, bounded body -- as providers/google_image.py does.
+    The whole call, from connect to the last byte, is bounded by TOTAL_DEADLINE_SECONDS (_Watchdog); past it, TimeoutError."""
+    import http.client
     from urllib import request
+    from urllib.error import URLError
     from ..model_discovery import NoRedirect
     req = request.Request(GENERATE_URL.format(model=model), data=json.dumps(body).encode('utf-8'), method='POST',
                           headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key,
                                    'User-Agent': '148AI-a2-search/1'})
-    import time
-    deadline = time.monotonic() + TOTAL_DEADLINE_SECONDS
+    dog = _Watchdog(time.monotonic() + TOTAL_DEADLINE_SECONDS)
+
+    class Http(request.HTTPHandler):
+        def http_open(self, r):
+            return self.do_open(_watched(http.client.HTTPConnection, dog), r)
+
+    class Https(request.HTTPSHandler):
+        def https_open(self, r):
+            return self.do_open(_watched(http.client.HTTPSConnection, dog), r, context=self._context)
+
     chunks, size = [], 0
-    with request.build_opener(NoRedirect()).open(req, timeout=TIMEOUT_SECONDS) as response:
-        while size <= MAX_BODY_BYTES:
-            if time.monotonic() > deadline:
-                raise TimeoutError('Gemini response exceeded the total deadline')
-            chunk = response.read(min(65536, MAX_BODY_BYTES + 1 - size))
-            if not chunk:
-                break
-            chunks.append(chunk)
-            size += len(chunk)
+    try:
+        with request.build_opener(NoRedirect(), Http(), Https()).open(req, timeout=TIMEOUT_SECONDS) as response:
+            while size <= MAX_BODY_BYTES:
+                chunk = response.read(min(65536, MAX_BODY_BYTES + 1 - size))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        # a socket shut down mid-read ends as OSError, IncompleteRead or (SSL) ValueError; urllib wraps a timeout of
+        # the connect or the handshake in URLError
+        reason = exc.reason if isinstance(exc, URLError) else exc
+        if isinstance(reason, TimeoutError) and not isinstance(exc, TimeoutError):
+            raise TimeoutError(f'Gemini call timed out: {reason}') from exc
+        if dog.fired.is_set() and not isinstance(exc, TimeoutError):
+            raise TimeoutError('Gemini response exceeded the total deadline') from exc
+        raise
+    finally:
+        dog.cancel()
+    if dog.fired.is_set():                              # a truncated body that ended without an error is not an answer
+        raise TimeoutError('Gemini response exceeded the total deadline')
     raw = b''.join(chunks)
     if len(raw) > MAX_BODY_BYTES:
         raise RuntimeError('Gemini response exceeds the byte limit')
