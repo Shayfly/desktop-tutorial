@@ -561,7 +561,7 @@ jobs:
   # Warehouse 137 (the owner, 2026-12-04, inbox/011 order 3): the hero's background video in real Chromium -- it plays at
   # 1440 px and the button pauses it; a 390 px phone, reduced motion and Save-Data fetch no .mp4 at all (requests are
   # counted). A job of its own, shaped like `channels`: browser-python's steps already fill its cap. Locally the tests
-  # take about 30 s and the seven browser controls about 3 minutes. A skip fails here too.
+  # take about 30 s and the eight browser controls about 3 minutes. A skip fails here too.
   site-video:
     runs-on: ubuntu-latest
     timeout-minutes: 20
