@@ -398,8 +398,14 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
+        "test_a_handle_with_no_network_lets_plain_text_pass_and_no_link",
+        "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url",
+        "test_a_label_form_without_an_at_is_the_customers_own",
+        "test_an_inspiration_is_not_the_customers_own",
         "test_an_own_profile_url_of_the_same_network_is_not_a_blocked_link",
-        "test_every_form_of_the_sample_on_the_page_is_blocked"
+        "test_every_form_of_the_sample_on_the_page_is_blocked",
+        "test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample"
       ]
     },
     {
@@ -537,6 +543,9 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
+        "test_a_handle_with_no_network_lets_plain_text_pass_and_no_link",
+        "test_a_label_form_without_an_at_is_the_customers_own",
         "test_the_customers_own_handle_of_another_network_may_be_shown_and_linked"
       ]
     },
