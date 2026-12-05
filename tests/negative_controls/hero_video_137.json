@@ -202,7 +202,9 @@
     "test_the_size_is_read_from_the_sps_when_the_headers_say_less",
     "test_a_parameter_set_in_the_samples_is_read_and_held_to_the_limits",
     "test_a_track_is_video_by_its_sample_entry_not_by_its_handler",
-    "test_the_edit_list_is_part_of_the_length"
+    "test_the_edit_list_is_part_of_the_length",
+    "test_x7_the_composition_offsets_are_part_of_the_length",
+    "test_x7_the_presentation_span_is_computed_from_the_offsets_and_a_ctts_must_cover_the_samples"
    ]
   },
   {
@@ -497,7 +499,9 @@
    "expect_failed": [
     "test_the_length_is_read_from_the_sample_table_when_the_headers_say_less",
     "test_every_limit_the_page_has_holds_in_the_envelope_too",
-    "test_the_edit_list_is_part_of_the_length"
+    "test_the_edit_list_is_part_of_the_length",
+    "test_x7_the_composition_offsets_are_part_of_the_length",
+    "test_x7_the_presentation_span_is_computed_from_the_offsets_and_a_ctts_must_cover_the_samples"
    ]
   },
   {
@@ -563,15 +567,21 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
-     "old": "    if _child(data, *moov, b'mvex') or any(k == b'moof' for k, _, _ in _boxes(data, 0, len(data))):",
+     "old": "    if any(k == b'moof' for k, _, _ in _boxes(data, 0, len(data))):",
      "new": "    if False:"
+    },
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            if kind in _FRAGMENT:\n",
+     "new": "            if False:\n"
     }
    ],
    "targets": [
     "tests/test_hero_video.py"
    ],
    "expect_failed": [
-    "test_a_fragmented_mp4_is_refused_with_its_own_reason_not_as_0_seconds"
+    "test_a_fragmented_mp4_is_refused_with_its_own_reason_not_as_0_seconds",
+    "test_x9_a_fragment_box_at_any_depth_of_the_movie_is_refused"
    ]
   },
   {
@@ -675,7 +685,7 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
-     "old": "            found = config + _sample_sps(data, stbl, length_size)",
+     "old": "            found = config + _sample_sps(data, stbl, length_size, sps)",
      "new": "            found = config"
     }
    ],
@@ -685,7 +695,12 @@
    "expect_failed": [
     "test_a_parameter_set_in_the_samples_is_read_and_held_to_the_limits",
     "test_an_in_band_parameter_set_that_differs_from_the_avcc_one_is_refused_within_the_limits_too",
-    "test_a_sample_table_that_does_not_match_the_file_is_unreadable_never_a_stray_exception"
+    "test_a_sample_table_that_does_not_match_the_file_is_unreadable_never_a_stray_exception",
+    "test_a_file_of_many_different_heavy_sps_is_refused_quickly",
+    "test_the_nal_units_walked_are_bounded",
+    "test_the_sps_of_a_file_are_parsed_once_each_and_at_most_16_of_them",
+    "test_x1_a_pixel_aspect_ratio_other_than_1_to_1_is_refused_wherever_it_is_stated",
+    "test_x6_an_stsc_whose_first_chunk_does_not_increase_is_refused"
    ]
   },
   {
@@ -774,6 +789,234 @@
    ],
    "expect_failed": [
     "test_a_file_the_browser_cannot_play_hides_the_button_and_leaves_the_poster"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "review 4 X5: a stz2 (compact sample sizes) box is not refused (it hides the samples, and an in-band 1080p SPS, from the gate)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            if kind == b'stz2':\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_x5_compact_sample_sizes_hide_samples_from_the_gate_and_are_refused",
+    "test_every_new_refusal_is_a_sentence_for_the_customer"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "review 4 X7: the composition offsets (ctts) are not part of the length (a ctts that spreads 9.99 s of samples over 30 s is accepted)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    return max(sum(c * d for c, d in runs), _presentation_ticks(data, stbl, runs)) / timescale\n",
+     "new": "    return sum(c * d for c, d in runs) / timescale\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_x7_the_composition_offsets_are_part_of_the_length",
+    "test_x7_the_presentation_span_is_computed_from_the_offsets_and_a_ctts_must_cover_the_samples"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "review 4 X9: the walk for fragment boxes stops at the children of moov (an mvex and a moof inside udta are accepted)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            if kind not in _LEAVES:\n                stack.append(",
+     "new": "            if False:\n                stack.append("
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_x9_a_fragment_box_at_any_depth_of_the_movie_is_refused",
+    "test_x5_compact_sample_sizes_hide_samples_from_the_gate_and_are_refused",
+    "test_every_new_refusal_is_a_sentence_for_the_customer"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "review 4 X6: an stsc whose first_chunk does not increase is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if any(b[0] <= a[0] for a, b in zip(runs, runs[1:])):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_x6_an_stsc_whose_first_chunk_does_not_increase_is_refused"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "review 4 X2: an audio track is skipped, not refused (it sets how long the player runs and the gate measures nothing of it)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "entries[0] in NON_VIDEO:\n            _refuse('non_video_track',",
+     "new": "entries[0] in NON_VIDEO:\n            continue\n            _refuse('non_video_track',"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_real_audio_track_is_refused_the_background_video_is_silent",
+    "test_x2_a_file_with_an_audio_track_is_refused",
+    "test_every_new_refusal_is_a_sentence_for_the_customer"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "review 4 X1: the sample entry's pasp (pixel aspect ratio) is not read (a 4:1 file passes as 640x360 and plays at 2560x360)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if h_spacing != v_spacing or not h_spacing:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_x1_a_pixel_aspect_ratio_other_than_1_to_1_is_refused_wherever_it_is_stated"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "review 4 X1: the SPS's own aspect ratio (VUI) is not held to 1:1",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if not square:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_x1_a_pixel_aspect_ratio_other_than_1_to_1_is_refused_wherever_it_is_stated"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "review 4 DoS: every copy of an SPS is parsed again (27,000 identical heavy sets cost 4 s of CPU, at every decode point)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if nal not in self.seen:\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_sps_of_a_file_are_parsed_once_each_and_at_most_16_of_them"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "review 4 DoS: the number of distinct SPS is not capped (a file of 30 different heavy sets is read in full)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            if len(self.seen) >= MAX_SPS:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_sps_of_a_file_are_parsed_once_each_and_at_most_16_of_them",
+    "test_a_file_of_many_different_heavy_sps_is_refused_quickly"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "review 4 DoS: the NAL units walked are not capped",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if self.nals > MAX_NALS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_nal_units_walked_are_bounded"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "review 4 X9: a trak box that is not a child of moov (inside udta) is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            if kind == b'moov' or (kind == b'trak' and parent != b'moov'):",
+     "new": "            if kind == b'moov':"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_x9_a_fragment_box_at_any_depth_of_the_movie_is_refused"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "review 4 X5: a table box outside its place (a stsz inside udta, which FFmpeg reads as the last track's) is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            if kind in _PARENT and parent != _PARENT[kind]:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_x5_compact_sample_sizes_hide_samples_from_the_gate_and_are_refused"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "review 4 X7: a ctts that does not cover the samples of the stts is read as far as it goes",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if i >= len(runs) or j >= len(offsets):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_x7_the_presentation_span_is_computed_from_the_offsets_and_a_ctts_must_cover_the_samples"
    ]
   }
  ]
