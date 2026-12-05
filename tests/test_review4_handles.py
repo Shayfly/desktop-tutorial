@@ -975,6 +975,19 @@ class AFieldLabelAlsoEndsTheField(unittest.TestCase):
             self.assertEqual(own_request_handles(req), [], tail)
             self.assertTrue(_page_problems(req, self.LINK), tail)
 
+    def test_a_url_with_a_query_that_ends_a_sentence_is_blocked(self):                    # N-1 of round 13, Q01, Q12; mutation H105
+        # the query string is skipped possessively: "?x=1." ends the URL, not the sentence, so a pasted link stays blocked (safe direction;
+        # an own link written "...?igsh=abc. thanks" is blocked with it, and the customer writes it as a line of its own to unlock it)
+        for tail in (' Like starbucks. Instagram https://instagram.com/starbucks?x=1. more text',
+                     '\nInstagram https://instagram.com/mine_ig?igsh=abc. thanks'):
+            req = IG_REQ + tail
+            self.assertEqual(own_request_handles(req), [], tail)
+            self.assertTrue(_page_problems(req, self.LINK), tail)
+
+    def test_a_trailing_slash_or_slash_query_leaves_the_handle_own(self):                # N-1 of round 13, U7, Q19; mutations H106, H107
+        for tail in ('\nInstagram https://instagram.com/mine_ig/', '\nInstagram https://instagram.com/mine_ig/?hl=en'):
+            self.assertEqual(own_request_handles(IG_REQ + tail), [('instagram', 'mine_ig')], tail)
+
     def test_a_handle_that_ends_the_sentence_or_line_is_own(self):                        # C6-C8, U6, N-3 of round 12
         for tail, handle in (('\nInstagram @mine_ig!', 'mine_ig'), ('\nInstagram @mine_ig?', 'mine_ig'), ('\nInstagram @mine_ig; thanks', 'mine_ig'),
                              ('\nInstagram https://instagram.com/mine_ig?igsh=abc', 'mine_ig'),
