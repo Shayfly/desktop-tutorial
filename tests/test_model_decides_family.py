@@ -33,14 +33,17 @@ SONG = 'אני רוצה שיר לחתונה של אחותי, משהו שמח ב�
 class _Model:
     """What the model returns for one message: the deterministic reading with the model's product_family, labelled as
     worker_route.merge labels a real model turn."""
-    def __init__(self, family, dropped=()):
+    def __init__(self, family, dropped=(), is_request=True, reply=''):
         self.family, self.dropped, self.history = family, list(dropped), []
+        self.is_request, self.reply, self.seen_platform = is_request, reply, None
 
     def interpret(self, message, brief=None):
+        self.seen_platform = getattr(self, 'platform', None)
         out = DeterministicInterpreter().interpret(message, brief)
         out.product_family = self.family
         out.interpreter = 'model:claude-sonnet+deterministic'
         out.dropped = list(self.dropped)
+        out.is_request, out.reply = self.is_request, self.reply
         return out
 
 
@@ -102,6 +105,47 @@ class TheModelDecidesTheType(unittest.TestCase):
         from omni_prod import discovery as d
         brief = d.start('אתר לעסק שלי, אטליז הגבעה, עם שעות פתיחה וטלפון', d.GUIDED)
         self.assertEqual(brief_family(brief), classify_family(brief.prompt))
+
+
+class AQuestionIsAnsweredNotTurnedIntoAProduct(unittest.TestCase):
+    ASK = 'מה אתה יודע לעשות?'
+    ANSWER = 'אני בונה אתרים ואפליקציות רשת שנפתחות בטלפון ובמחשב. מה תרצו לבנות?'
+
+    def test_a_question_gets_the_models_answer_and_no_brief(self):
+        sup, t = _turn(_Model('web_app', is_request=False, reply=self.ANSWER), self.ASK)
+        self.assertEqual(t.reply, self.ANSWER)
+        self.assertIsNone(t.brief_row)
+        self.assertEqual(t.questions, [])
+        from omni_prod.conversation.supervisor import _TXT
+        self.assertNotIn(_TXT['he']['list_intro'], t.reply)
+
+    def test_a_request_still_starts_a_brief(self):
+        sup, t = _turn(_Model('website', is_request=True, reply='הבנתי.'), BRIEF)
+        self.assertIsNotNone(t.brief_row)
+
+    def test_the_model_is_given_what_the_platform_builds(self):
+        model = _Model('web_app', is_request=False, reply=self.ANSWER)
+        _turn(model, self.ASK)
+        from omni_prod.output_profile import route
+        from omni_prod.intake.families import FAMILIES
+        self.assertEqual(model.seen_platform['builds_now'], [f for f in FAMILIES if route(f, 'a').supported])
+        self.assertIn('mobile_app', model.seen_platform['not_yet'])
+        self.assertNotIn('mobile_app', model.seen_platform['builds_now'])
+
+    def test_the_platform_truth_reaches_the_model_on_every_turn(self):
+        from omni_prod import discovery as d
+        from omni_prod.intake.interpreter import contextual_user
+        truth = {'builds_now': ['website'], 'not_yet': ['media']}
+        self.assertIn('"builds_now"', contextual_user(self.ASK, None, (), truth))
+        self.assertIn('"builds_now"', contextual_user('כן', d.start(BRIEF, d.GUIDED), (), truth))
+
+    def test_an_unreadable_is_request_is_unknown_not_a_guess(self):
+        from omni_prod.intake.interpreter import validate_model_output
+        raw = ({'language': 'he', 'product_family': 'website', 'proposals': [], 'delegate_rest': False,
+                          'requirements': [], 'reply': 'שלום', 'is_request': 'no'})
+        interp, dropped = validate_model_output(raw, self.ASK)
+        self.assertIsNone(interp.is_request)
+        self.assertTrue(any(x.startswith('is_request') for x in dropped))
 
 
 class TheModelIsToldWhatADeliverableIs(unittest.TestCase):

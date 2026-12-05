@@ -67,6 +67,15 @@ _TURN_ACCOUNT: contextvars.ContextVar = contextvars.ContextVar('conversation_tur
 _PROPOSAL: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_proposal', default=None)
 
 
+def _platform_truth(account_id) -> dict:
+    """What this platform builds for this account today and what it does not yet: the output registry's own answer
+    (output_profile.route), given to the model as data so it never offers what cannot be built."""
+    from ..intake.families import FAMILIES
+    from ..output_profile import route
+    now = [f for f in FAMILIES if route(f, account_id).supported]
+    return {'builds_now': now, 'not_yet': [f for f in FAMILIES if f not in now]}
+
+
 def _for_account(fn):
     @functools.wraps(fn)
     def run(self, *args, **kw):
@@ -1616,8 +1625,14 @@ class ConversationSupervisor:
                       if lane['lane'] in lanes.MODEL_LANES else DeterministicInterpreter())
             source.history = [m for m in self.store.messages_for(project_id, limit=6)[:-1]
                               if not (m.get('interpretation') or {}).get('system')][-4:]   # never the flow mark
+            source.platform = _platform_truth(account_id)
             interp = source.interpret(message, row.brief if row else None)
         model_family = None
+        if (row is None and message and interp is not None and interp.is_request is False
+                and str(interp.interpreter or '').startswith('model') and (interp.reply or '').strip()):
+            # the owner, 2026-12-05: "מה אתה יודע לעשות" is a question, not a product. The model answers it; no brief is
+            # started and no list of questions about a product nobody asked for is sent.
+            return Turn('requirements', lang, interp.reply.strip(), None, [])
         if row is None and message:
             from ..intake.families import FAMILIES
             # a model turn is labelled 'model:<name>+deterministic' (worker_route.merge); a family the model did not give
