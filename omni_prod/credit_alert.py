@@ -16,8 +16,13 @@ Two signals, one place the owner sees them:
      The remainder is an estimate (the balance minus what the platform metered; a call with no known price is not counted,
      and spend made outside the platform is not seen), and the message says so.
 
-`active_alerts` is what the owner's banner shows: the routes that are CREDIT_EXHAUSTED right now plus the early warning. It reads
-two tables that exist (provider_health, task_attempts) and writes nothing: no schema change. Only the owner's account sees it
+  3. A billing cycle ahead of the clock (F4 of the #672 review): any `creator_subscriptions` row whose `cycle` is later than the
+     database's own current month (`to_char(now() AT TIME ZONE 'UTC','YYYY-MM')`). The subscription store never moves a cycle
+     backwards (`CYCLE_BACKWARDS_REFUSED`), so a host with a wrong date leaves such rows until someone repairs them. The banner
+     says how many rows; if the check itself cannot run, the banner says that (`cycle_check_failed`), never silence.
+
+`active_alerts` is what the owner's banner shows: the routes that are CREDIT_EXHAUSTED right now plus the early warning plus the
+cycle check. It reads three tables that exist (provider_health, task_attempts, creator_subscriptions) and writes nothing: no schema change. Only the owner's account sees it
 (omni_prod.investor_app, GET /api/v28/owner/alerts).
 """
 from __future__ import annotations
@@ -98,12 +103,24 @@ def anthropic_spend_since(pool, as_of: datetime) -> Decimal:
     return Decimal(str(row[0] if row else 0))
 
 
+_CYCLE_AHEAD_SQL = ("SELECT COUNT(*), MAX(cycle) FROM creator_subscriptions "
+                    "WHERE cycle > to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM')")
+
+
+def cycles_ahead_of_clock(pool) -> tuple[int, str | None]:
+    """(rows whose billing cycle is later than the database's current month, the latest such cycle). Read only."""
+    with pool.connection() as conn:
+        row = conn.execute(_CYCLE_AHEAD_SQL).fetchone()
+    return int(row[0]), (str(row[1]) if row[1] is not None else None)
+
+
 def _usd(value: Decimal) -> str:
     return f'{value.quantize(Decimal("0.01"))}'
 
 
-def active_alerts(pool, env=None, *, rows=None, spend=None) -> list[dict]:
-    """What the owner's banner shows now. `rows` (provider_health rows) and `spend` can be given; otherwise they are read."""
+def active_alerts(pool, env=None, *, rows=None, spend=None, cycles=None) -> list[dict]:
+    """What the owner's banner shows now. `rows` (provider_health rows), `spend` and `cycles` ((count, latest cycle) of rows ahead
+    of the clock) can be given; otherwise they are read. With no pool and no `cycles` the cycle check is not run (a test double)."""
     env = os.environ if env is None else env
     out: list[dict] = []
     if rows is None:
@@ -117,6 +134,19 @@ def active_alerts(pool, env=None, *, rows=None, spend=None) -> list[dict]:
                     'since': row.since.isoformat() if row.since else None,
                     'message': {'he': f'נגמר הקרדיט אצל הספק {provider} (המסלול {row.route}). בנייות שזקוקות לו ייכשלו עד שתטענו אותו.',
                                 'en': f'Provider {provider} is out of credit (route {row.route}). Builds that need it will fail until it is topped up.'}})
+    if cycles is not None or pool is not None:
+        try:
+            ahead, latest = cycles if cycles is not None else cycles_ahead_of_clock(pool)
+        except Exception as exc:                  # fail closed: a check that cannot run is said, not silent
+            LOG.error('credit_alert cycle check failed: %s', type(exc).__name__)
+            out.append({'kind': 'cycle_check_failed', 'provider': None, 'route': None, 'since': None,
+                        'message': {'he': f'בדיקת מחזורי החיוב לא רצה ({type(exc).__name__}), לכן לא ידוע אם יש מחזור שמקדים את השעון.',
+                                    'en': f'The billing-cycle check could not run ({type(exc).__name__}), so it is not known whether a cycle is ahead of the clock.'}})
+        else:
+            if ahead > 0:
+                out.append({'kind': 'cycle_ahead', 'provider': None, 'route': None, 'since': None, 'rows': ahead, 'latest_cycle': latest,
+                            'message': {'he': f'{ahead} מנויים נמצאים במחזור חיוב מאוחר מהחודש הנוכחי (עד {latest}): ייתכן ששרת עם שעון שגוי קידם אותם. המונים שלהם לא יתאפסו עד שיתוקנו.',
+                                        'en': f'{ahead} subscription row(s) are in a billing cycle later than the current month (up to {latest}): a host with a wrong clock may have rolled them forward. Their meters will not reset until repaired.'}})
     try:
         config = balance_config(env)
     except ValueError as exc:

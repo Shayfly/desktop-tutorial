@@ -1,0 +1,65 @@
+{
+ "pr": "cycle-ahead-alert",
+ "sha256": [
+  "tests/test_cycle_ahead_alert.py",
+  "tests/test_cycle_ahead_alert_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the cycle check is removed from the banner: the owner is told nothing about rows ahead of the clock",
+   "mutations": [
+    {
+     "file": "omni_prod/credit_alert.py",
+     "old": "    if cycles is not None or pool is not None:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_cycle_ahead_alert.py"
+   ],
+   "expect_failed": [
+    "test_rows_ahead_of_the_database_month_reach_the_banner_with_their_count",
+    "test_a_check_that_fails_is_said_in_the_banner_not_silent",
+    "test_the_owner_route_carries_the_entry_through_the_real_active_alerts"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a failing check is swallowed: the banner stays silent when the check itself errors (fail open)",
+   "mutations": [
+    {
+     "file": "omni_prod/credit_alert.py",
+     "old": "            out.append({'kind': 'cycle_check_failed',",
+     "new": "            ahead, latest = 0, None\n            _unused = ({'kind': 'cycle_check_failed',"
+    }
+   ],
+   "targets": [
+    "tests/test_cycle_ahead_alert.py"
+   ],
+   "expect_failed": [
+    "test_a_check_that_fails_is_said_in_the_banner_not_silent"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the comparison is inverted (< instead of >): rows ahead of the clock are not counted and past months are",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/credit_alert.py",
+     "old": "WHERE cycle > to_char",
+     "new": "WHERE cycle < to_char"
+    }
+   ],
+   "targets": [
+    "tests/test_cycle_ahead_alert_pg.py"
+   ],
+   "expect_failed": [
+    "test_only_rows_later_than_the_database_month_are_counted_and_nothing_is_written"
+   ]
+  }
+ ]
+}
