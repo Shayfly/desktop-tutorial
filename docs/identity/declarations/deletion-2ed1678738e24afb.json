@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/runtime.js",
+ "deleted_sha256": "cef1bfdea661e57ad408d3a54be201e3a829fd9c63bc4f9ef4d01c25a65c63e0",
+ "reason": "G0: the sound function, the particle list and the burst()/tone() calls leave the simulation (events and layers replace them); the layer marker moves outside the closure; tone: tone in the rider host becomes a call into the sound layer; the layers are given a frozen api; replay/hash/events edges tightened; review fix S-1: the one line of __game.pick() is rewritten to end with flush() inside its try, so what pick queued is delivered while the sound is off. No behaviour of any game's rules is removed; the trajectories are the recorded ones (tests/fixtures/game_g0_trajectories.json).",
+ "pr": "claude/game-g0-event-seam",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: game plan G0 (inbox/010 item 2), owner's binding architecture of 2026-12-04: layers are defined outside the runtime's closure and given a frozen api, so a layer cannot change the simulation; the review of #663 (S-1) found that the solver's pick() played its clear and score tones after the sound was restored, so the line gains a flush inside the muted try; this record replaces the one of 2026-12-04 for the same file, whose digest no longer matches the lines this branch deletes, and it is proved by the pick test and control NC20."
+}
