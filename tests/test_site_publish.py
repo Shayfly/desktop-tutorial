@@ -61,8 +61,8 @@ class TheSnapshot(unittest.TestCase):
     def test_nothing_but_the_public_folder_is_served(self):
         # no app.py, no tests, no .omni, no content/; the page's own scripts (the route's motion: GSAP, ScrollTrigger and
         # motion.js, under public/assets/) are in the public folder and are served as the approved bytes
-        self.assertEqual(sorted(self.snap.files), ['/assets/ScrollTrigger.min.js', '/assets/gsap.min.js', '/assets/motion.js',
-                                                   '/index.html'])
+        self.assertEqual(sorted(self.snap.files), ['/assets/ScrollTrigger.min.js', '/assets/gsap.min.js', '/assets/menu.css', '/assets/menu.js',
+                                                   '/assets/motion.js', '/index.html'])
 
     def test_the_same_files_give_the_same_manifest(self):
         again = snapshot.build(dict(reversed(list(self.repo.items()))), version_id='v1', repository_sha256='a' * 64)

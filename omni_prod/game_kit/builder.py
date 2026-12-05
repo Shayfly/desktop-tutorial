@@ -58,6 +58,42 @@ def art_mode(env=None) -> str:
     return raw
 
 
+# The game's own unit test, shipped in its repository: the sandbox runs it as the manifest's verify command. It is a real test
+# (unittest, which the sandbox counts: sandbox_build_and_tests reads "Ran N tests"), where a `python -c` json.load read as
+# "no tests executed" the moment the game went through the production chain.
+_TEST = '''import json
+import re
+import unittest
+
+
+class TheGameFiles(unittest.TestCase):
+    def setUp(self):
+        with open('game.json', encoding='utf-8') as f:
+            self.defn = json.load(f)
+        with open('index.html', encoding='utf-8') as f:
+            self.page = f.read()
+
+    def test_the_definition_has_its_schema_kind_title_and_levels(self):
+        for key in ('schema', 'kind', 'title', 'levels'):
+            self.assertIn(key, self.defn)
+        self.assertTrue(self.defn['levels'])
+
+    def test_the_page_carries_the_definition_it_plays(self):
+        m = re.search(r'<script id="game-def" type="application/json">(.*?)</script>', self.page, re.S)
+        self.assertIsNotNone(m, 'the page has no game definition')
+        embedded = json.loads(m.group(1))
+        for key in ('kind', 'title', 'levels'):
+            self.assertEqual(embedded[key], self.defn[key])
+
+    def test_the_page_has_its_canvas(self):
+        self.assertIn('<canvas id="game"', self.page)
+
+
+if __name__ == '__main__':
+    unittest.main()
+'''
+
+
 def _files(definition: dict, images: dict, report: ART.ArtReport) -> dict[str, str]:
     from ..repository_assets import envelope
     html = build_html(definition)
@@ -67,10 +103,10 @@ def _files(definition: dict, images: dict, report: ART.ArtReport) -> dict[str, s
               "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000,
                 'health_path': '/', 'build': [],
-                'verify': [{'name': 'the game page is served', 'argv': ['python', '-c', 'import json; json.load(open("game.json"))'],
+                'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'],
                             'acceptance_ids': ['A1', 'A2']}]}
     carried = {path: envelope(data, mime) for path, (data, mime) in images.items()}     # an image is a file, as every image is
-    return {**carried, PAGE_FILE: html, DEFINITION_FILE: json.dumps(definition, ensure_ascii=False, indent=1) + '\n', 'app.py': server,
+    return {**carried, PAGE_FILE: html, DEFINITION_FILE: json.dumps(definition, ensure_ascii=False, indent=1) + '\n', 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             ART_FILE: json.dumps(report.to_dict(), indent=1) + '\n'}
 
@@ -204,7 +240,17 @@ class GameRepairer:
         return _patch(self.state, defn, theme or self.state.theme)
 
 
-_A2_KINDS = {'no_touch_controls'}
+# What game_probe's failures are called. It is the BEHAVIOR check of a game (it plays the page where a site's plan calls it), so the
+# release policy reads it as the behaviour stage and the repair loop ranks it as one. It used to say A1 / A2 (the spec's own
+# criteria): the policy then read every id outside the post-test stages as a failed unit-test run, and a game whose tests passed
+# was reported FAIL on the tests row (review of #646, S-A).
+from ..behavior_acceptance import BEHAVIOR_FAILURE_ID as GAME_PROBE_FAILURE_ID
+from ..verification_verdict import UNVERIFIED as _UNVERIFIED
+GAME_PROBE_UNVERIFIED_ID = f'{GAME_PROBE_FAILURE_ID}_{_UNVERIFIED}'     # a play that did not happen (NOT_RUN): the site's own id for it
+
+
+def _probe_id(message: str) -> str:
+    return GAME_PROBE_UNVERIFIED_ID if message.startswith('NOT_RUN') else GAME_PROBE_FAILURE_ID
 # The platform's own transforms add to the page (a share meta, the brand part); what must be exactly the engine's is the
 # definition the page plays and the tested runtime that plays it.
 _CORE = re.compile(r'<script id="game-def" type="application/json">.*?</script>\n<script>.*?</script>', re.S)
@@ -250,6 +296,18 @@ def _evidence(key: str | None, payload) -> str:
 BROWSER_PROBE_SECONDS = 150    # one sandbox attempt's limit: the browser profile in sandbox_service (a test pins the two together)
 
 
+def _behavior_row(played: ExecutionReport, last_probe: dict | None) -> dict:
+    """The game's behavioural verdict, said in the words of the release policy (behavior_acceptance.last): game_probe
+    starts the game, answers input, scores and ends it, which is what a game's acceptance is. A play that could not run
+    is NOT_RUN, never PASS."""
+    if played.passed:
+        return {'status': 'PASS', 'summary': 'game_probe played the game: it starts, answers input, scores and ends', 'source': 'game_probe'}
+    not_run = bool(last_probe and last_probe.get('status') == 'unavailable') or any(
+        f.message.startswith('NOT_RUN') for f in played.failures)
+    first = played.failures[0].message if played.failures else ''
+    return {'status': 'NOT_RUN' if not_run else 'FAIL', 'summary': first[:300], 'source': 'game_probe'}
+
+
 class GameProbeExecutor:
     """game_probe as the engine's verification step. Where it plays the page, in this order:
       `probe`    probe.probe_html, injectable only for a test that must not start a browser; production never passes one;
@@ -261,8 +319,30 @@ class GameProbeExecutor:
     def __init__(self, probe=None, sandbox=None):
         self._probe = probe
         self._sandbox = sandbox
+        self._inner = None             # the stage before this one, once attach() put it in a chain
         self.last_probe: dict | None = None
+        self.last_behavior: dict | None = None     # one NEW dict per play: the release policy's behavioural row (RoundEvidence compares identity)
         self.core = None      # the engine, set by game_engine: build_control installs out_of_time / time_left on it (as click_flow)
+
+    def __getattr__(self, item):
+        inner = self.__dict__.get('_inner')
+        if item.startswith('__') or inner is None:
+            raise AttributeError(item)
+        return getattr(inner, item)                 # `_run`, the threshold's attributes: as every stage of the chain
+
+    def attach(self, inner):
+        """Make this the game's stage of the production verification chain (investor_app._verification_executor): `inner` is
+        the stage before it, so the chain walkers (find_in_chain) and attribute lookups pass through as for every stage."""
+        self._inner = inner
+        return self
+
+    def check(self, *, repository, spec, report):
+        """This stage's own check on a report in which the threshold passed (VerificationGroup runs it directly)."""
+        played = self.execute(repository=repository, spec=spec)
+        self.last_behavior = _behavior_row(played, self.last_probe)
+        if not played.passed:
+            return ExecutionReport(False, played.failures, played.build_log, tests_executed=getattr(report, 'tests_executed', None))
+        return report
 
     def _no_time_for_a_probe(self) -> str:
         """Why a sandbox probe attempt must not start now, or '' when it may. One attempt runs up to the browser profile's
@@ -278,22 +358,22 @@ class GameProbeExecutor:
 
     def execute(self, *, repository: dict, spec: ProductSpec) -> ExecutionReport:
         def failed(aid, message, evidence=''):
-            return ExecutionReport(False, (AcceptanceFailure(aid, message, evidence[:2000]),), message, 0)
+            return ExecutionReport(False, (AcceptanceFailure(_probe_id(message), message, evidence[:2000]),), message, 0)
         try:
             defn = json.loads(repository[DEFINITION_FILE])
             builder_validate(defn)
             page = build_html(defn)
         except (KeyError, ValueError) as exc:        # json errors and InvalidGame are ValueErrors
-            return failed('A1', f'the game definition is missing or invalid: {exc}'[:900])
+            return failed(GAME_PROBE_FAILURE_ID, f'the game definition is missing or invalid: {exc}'[:900])
         if _core(repository.get(PAGE_FILE) or '') != _core(page):
-            return failed('A1', 'index.html does not carry the definition and the runtime that game.json assembles: the page was edited by hand')
+            return failed(GAME_PROBE_FAILURE_ID, 'index.html does not carry the definition and the runtime that game.json assembles: the page was edited by hand')
         from ..repository_assets import AssetCarryError, decode
         try:
             images = {path: decode(path, repository[path]) for path in (defn.get('art') or {}).values()}
         except KeyError as exc:
-            return failed('A1', f'the game names an image that is not in the repository: {exc}')
+            return failed(GAME_PROBE_FAILURE_ID, f'the game names an image that is not in the repository: {exc}')
         except AssetCarryError as exc:
-            return failed('A1', f'a game image is not what it says: {exc}')
+            return failed(GAME_PROBE_FAILURE_ID, f'a game image is not what it says: {exc}')
         probe = self._probe
         if probe is None and self._sandbox is not None:
             return self._play_in_sandbox(defn, page, repository)
@@ -302,14 +382,18 @@ class GameProbeExecutor:
                 from .probe import probe_html as probe
                 import playwright  # noqa: F401
             except ImportError:
-                return failed('A1', 'NOT_RUN: this machine has no browser to play the game in; a game that was not played is not ready')
+                self.last_probe = {'status': 'unavailable', 'reason': 'no browser on this machine'}
+                return failed(GAME_PROBE_FAILURE_ID, 'NOT_RUN: this machine has no browser to play the game in; a game that was not played is not ready')
         try:
             result = probe(page, defn, files=images)
         except Exception as exc:       # noqa: BLE001 -- a probe that could not run is a failed probe, never a pass
-            return failed('A1', f'NOT_RUN: the game could not be played ({type(exc).__name__}): {str(exc)[:300]}')
+            self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
+            return failed(GAME_PROBE_FAILURE_ID, f'NOT_RUN: the game could not be played ({type(exc).__name__}): {str(exc)[:300]}')
+        self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings'],
+                           'measures': result.get('measures')}     # in the chain the round's report is the threshold's: the play is read here
         if result['ok']:
             return ExecutionReport(True, (), _evidence('game_probe', result['measures']), 1)
-        failures = tuple(AcceptanceFailure('A2' if f['kind'] in _A2_KINDS else 'A1', f"{f['kind']} ({f['where']}): {f['message']}")
+        failures = tuple(AcceptanceFailure(GAME_PROBE_FAILURE_ID, f"{f['kind']} ({f['where']}): {f['message']}")
                          for f in result['findings'])
         return ExecutionReport(False, failures, _evidence(None, result['findings']), 1)
 
@@ -322,7 +406,7 @@ class GameProbeExecutor:
         from . import probe as P
 
         def failed(message):
-            return ExecutionReport(False, (AcceptanceFailure('A1', message[:900], ''),), message[:900], 0)
+            return ExecutionReport(False, (AcceptanceFailure(_probe_id(message), message[:900], ''),), message[:900], 0)
         staged = {PAGE_FILE: page, DEFINITION_FILE: json.dumps(defn, ensure_ascii=False)}
         staged.update({path: repository[path] for path in (defn.get('art') or {}).values()})
         try:
@@ -351,25 +435,33 @@ class GameProbeExecutor:
         if int(result.get('returncode', 0) or 0) != 0:
             self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}"}
             return failed(f"NOT_RUN: the game probe exited {result.get('returncode')} (a result line does not override a failed process)")
-        self.last_probe = {'status': 'passed' if out['ok'] else 'failed', 'findings': out['findings']}
+        self.last_probe = {'status': 'passed' if out['ok'] else 'failed', 'findings': out['findings'], 'measures': out.get('measures')}
         if out['ok']:
             return ExecutionReport(True, (), _evidence('game_probe', out['measures']), 1)
-        failures = tuple(AcceptanceFailure('A2' if f.get('kind') in _A2_KINDS else 'A1', f"{f.get('kind')} ({f.get('where')}): {f.get('message')}")
+        failures = tuple(AcceptanceFailure(GAME_PROBE_FAILURE_ID, f"{f.get('kind')} ({f.get('where')}): {f.get('message')}")
                          for f in out['findings'])
         return ExecutionReport(False, failures, _evidence(None, out['findings']), 1)
 
 
 def game_engine(gateway, *, build_id: str, executor_wrapper=None, art_source=None, max_repair_rounds: int = 3,
-                probe=None, sandbox=None) -> AutonomousProductEngine:
+                probe=None, sandbox=None, verification=None) -> AutonomousProductEngine:
     """The engine of a game build. `gateway` is the build's own routed gateway (the build's budget and ledger apply).
-    `sandbox` is the worker's sandbox runner; the game is then played in its browser profile (GameProbeExecutor)."""
+    `sandbox` is the worker's sandbox runner; the game is then played in its browser profile (GameProbeExecutor).
+    `verification` is the production verification chain (investor_app._verification_executor) as a function of the game_probe
+    stage: consistency, dependencies, sandbox build and verify, the preview start, game_probe and the visual check run together
+    in one group, so a stage that cannot run is named in the report (NOT_RUN), never left out. A game with a sandbox and no
+    chain RAISES: that is the road on which the stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
     state = GameState(build_id=build_id, art_source=art_source)
-    executor = GameProbeExecutor(probe, sandbox)
+    executor = GameProbeExecutor(probe, sandbox)       # the game_probe stage
+    if verification is None and sandbox is not None:
+        raise ValueError('a game build needs its verification chain (verification=...): game_probe alone leaves the consistency, '
+                         'dependency, sandbox, preview and visual checks unrun')
+    chain = verification(executor.attach) if verification is not None else executor
     engine = AutonomousProductEngine(
         architect=GameArchitect(state), generator=GameGenerator(TaskTaggedGateway(gateway, 'codegen'), state),
         repairer=GameRepairer(TaskTaggedGateway(gateway, 'repair'), state),
-        executor=executor_wrapper(executor) if executor_wrapper else executor,
+        executor=executor_wrapper(chain) if executor_wrapper else chain,
         max_repair_rounds=max_repair_rounds, repair_ceiling=max(3, max_repair_rounds))
     engine.no_progress_retries = 1
     engine.game_state = state

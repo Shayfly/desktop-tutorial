@@ -97,20 +97,19 @@
   },
   {
    "id": "NC6",
-   "what": "CI runs fourteen of the fifteen shards (shard 15 dropped)",
+   "what": "CI runs sixteen of the seventeen shards (shard 17 dropped)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_ci_runs_every_shard",
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_ci_runs_every_shard"
    ]
   },
   {
@@ -119,8 +118,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
-     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n"
+     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
+     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n"
     }
    ],
    "targets": [
@@ -132,12 +131,12 @@
   },
   {
    "id": "NC8",
-   "what": "review 2026-11-26, finding 5: a matrix exclude drops shard 14",
+   "what": "review 2026-11-26, finding 5: a matrix exclude drops the last shard",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n        exclude:\n          - shard: 15  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n        exclude:\n          - shard: 17  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -149,7 +148,7 @@
   },
   {
    "id": "NC9",
-   "what": "review 2026-11-26, finding 5: a condition on the controls step skips shard 14",
+   "what": "review 2026-11-26, finding 5: a condition on the controls step skips the last shard",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
@@ -178,8 +177,7 @@
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_every_spec_of_the_repository_is_in_exactly_one_shard",
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_every_spec_of_the_repository_is_in_exactly_one_shard"
    ]
   },
   {
@@ -268,7 +266,7 @@
     "test_a_big_spec_is_cut_into_parts_and_every_control_runs_once",
     "test_a_shard_runs_its_parts_of_a_cut_spec_and_together_they_run_every_control_once",
     "test_the_shards_of_ci_take_the_same_time_within_ten_percent",
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_the_slowest_shard_fits_the_step_with_room"
    ]
   },
   {
@@ -298,12 +296,12 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
      "new": "        shard: [1, 2, 3, 4, 5]  # NEGATIVE CONTROL\n"
     },
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "NC_SHARD: \"${{ matrix.shard }}/15\"",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/17\"",
      "new": "NC_SHARD: \"${{ matrix.shard }}/5\""
     }
    ],
@@ -312,7 +310,7 @@
    ],
    "expect_failed": [
     "test_ci_runs_every_shard",
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_the_slowest_shard_fits_the_step_with_room"
    ]
   },
   {
@@ -346,7 +344,30 @@
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_the_slowest_shard_fits_the_step_with_room"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "CI runs thirteen shards: the slowest plans about 328 s against the 284 s cap (about 15 percent over, so a table refresh a few percent lower still fails it); fourteen plan 304 s, fifteen 284 s and seventeen 251 s (planned with the default units, as the cap test always does)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]  # NEGATIVE CONTROL\n"
+    },
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/17\"",
+     "new": "NC_SHARD: \"${{ matrix.shard }}/13\""
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_ci_runs_every_shard",
+    "test_the_slowest_shard_fits_the_step_with_room"
    ]
   }
  ]

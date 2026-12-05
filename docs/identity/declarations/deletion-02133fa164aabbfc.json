@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "fa28232c7cabf574c6f3bd23e9b499653158fbb5ab88c41303497e4a7e77036a",
+ "reason": "Shard count 15 -> 17 in the mutation texts of every control that names it; test renamed (expect_failed names follow). NC6 (16 of 17 shards) and NC10 (work counts every control) stop expecting the cap test: with 17 shards they plan 266 s and about 264 s, honestly UNDER the 284 s cap, so they cannot fail it (at 15 shards on main they only did because main sat at the cap); each keeps its own catching test. The cap proof moves to the new NC20 (13 shards plan 327.5 s, 15 percent over the cap, and fail it)",
+ "pr": "669",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: this is NOT a strictness gain by itself: two controls stop expecting the cap test because the expectation was a coincidence of main sitting at the cap. It is kept under the standing approval because the cap test is still proven by a control that bites robustly (NC20, 15 percent over) and no test lost its control. The owner may sign it himself instead."
+}
