@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "cafbece6bcb5283b50a88a838d5a1915591c9160fea45a6bce2caf6b54c06864",
+ "reason": "cap-test docstring numbers restated (review nit N4: 1.645 ratio, new plan numbers), the fallback-mean test reads the stored counts, the refresh test passes the counts; the cap 284 is unchanged",
+ "pr": "claude/669-followup",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades the system: the negative-control cost table plans a spec at the size it has now, not the size it had when measured, so the CI shard cap (unchanged at 284 s) is checked against honest plans"
+}
