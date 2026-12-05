@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/subscription_store.py",
+ "deleted_sha256": "5f320e6f896855e472cd69213516f845dc9ced959dca3f0cbd891f56b583adb2",
+ "reason": "The unconditional rollover UPDATE in _load and reserve is replaced by one conditional, forward-only helper (_roll_cycle): the 14 removed lines are the old inline rollover and the old _load body (money race found in review of #645)",
+ "pr": "subscription-load-rollover-race",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it closes a lost-charge race in the billing cycle rollover (a reader holding the old cycle could zero spend another transaction had recorded) and stops a clock behind the stored cycle from writing an older cycle."
+}
