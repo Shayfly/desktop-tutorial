@@ -1,69 +1,448 @@
 {
-  "pr": "reservation-reconciler",
-  "sha256": [
-    "tests/test_reservation_reconciler.py",
-    "tests/test_reservation_reconciler_pg.py"
-  ],
-  "controls": [
+ "pr": "reservation-reconciler",
+ "sha256": [
+  "tests/test_reservation_reconciler.py",
+  "tests/test_reservation_reconciler_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the old behaviour: a terminal reservation with an authorized-but-unmetered attempt is never released",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
     {
-      "id": "NC1",
-      "what": "the old behaviour: a terminal reservation with an authorized-but-unmetered attempt is never released",
-      "envs": [
-        "pg"
-      ],
-      "mutations": [
-        {
-          "file": "omni_prod/subscription_store.py",
-          "old": "                    if action == 'release':\n                        user_id, credits_reserved, estimated_cost = row[0], row[2], Decimal(str(row[3]))",
-          "new": "                    if False:  # NEGATIVE CONTROL: never release\n                        user_id, credits_reserved, estimated_cost = row[0], row[2], Decimal(str(row[3]))"
-        }
-      ],
-      "targets": [
-        "tests/test_reservation_reconciler_pg.py"
-      ],
-      "expect_failed": [
-        "test_a_cancelled_build_with_an_authorized_unmetered_attempt_ends_released_and_counters_return"
-      ]
-    },
-    {
-      "id": "NC2",
-      "what": "an attempt whose outcome is still unknown is released (a call may still be billed)",
-      "mutations": [
-        {
-          "file": "omni_prod/reservation_reconciler.py",
-          "old": "    if any(outcome == 'unknown' for outcome, *_ in rows):",
-          "new": "    if False:  # NEGATIVE CONTROL"
-        }
-      ],
-      "targets": [
-        "tests/test_reservation_reconciler.py"
-      ],
-      "expect_failed": [
-        "test_unknown_or_unmetered_success_is_held"
-      ],
-      "expect_failed_pg": [
-        "test_unknown_or_unmetered_success_is_held"
-      ]
-    },
-    {
-      "id": "NC3",
-      "what": "the janitor enters the reconciler on any object with the method (a test double included)",
-      "mutations": [
-        {
-          "file": "omni_prod/maintenance.py",
-          "old": "    if isinstance(subscriptions, PostgresSubscriptionService):\n",
-          "new": "    if hasattr(subscriptions, 'reconcile_terminal_reservation'):\n"
-        }
-      ],
-      "targets": [
-        "tests/test_reservation_reconciler.py"
-      ],
-      "expect_failed": [
-        "test_a_test_double_never_enters_the_reconciler"
-      ],
-      "expect_failed_pg": [
-        "test_a_test_double_never_enters_the_reconciler"
-      ]
+     "file": "omni_prod/subscription_store.py",
+     "old": "                    if action == 'release':\n                        user_id, credits_reserved, estimated_cost = row[0], row[2], Decimal(str(row[3]))",
+     "new": "                    if False:  # NEGATIVE CONTROL: never release\n                        user_id, credits_reserved, estimated_cost = row[0], row[2], Decimal(str(row[3]))"
     }
-  ]
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_cancelled_build_with_an_authorized_unmetered_attempt_ends_released_and_counters_return"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an attempt whose outcome is still unknown is released (a call may still be billed)",
+   "mutations": [
+    {
+     "file": "omni_prod/reservation_reconciler.py",
+     "old": "    if any(not stale for o, m, why, a, stale in rows if o == 'unknown'):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler.py"
+   ],
+   "expect_failed": [
+    "test_unknown_or_unmetered_success_is_held",
+    "test_a_recent_unknown_attempt_still_holds_and_the_query_asks_the_database_for_staleness"
+   ],
+   "expect_failed_pg": [
+    "test_unknown_or_unmetered_success_is_held"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the janitor enters the reconciler on any object with the method (a test double included)",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "    if isinstance(subscriptions, PostgresSubscriptionService):\n",
+     "new": "    if hasattr(subscriptions, 'reconcile_terminal_reservation'):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler.py"
+   ],
+   "expect_failed": [
+    "test_a_test_double_never_enters_the_reconciler"
+   ],
+   "expect_failed_pg": [
+    "test_a_test_double_never_enters_the_reconciler"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an attempt left unknown for ever holds the reservation for ever (the 2026-11-16 stuck pair): staleness is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/reservation_reconciler.py",
+     "old": "    if any(not stale for o, m, why, a, stale in rows if o == 'unknown'):",
+     "new": "    if any(True for o, m, why, a, stale in rows if o == 'unknown'):"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler.py"
+   ],
+   "expect_failed": [
+    "test_an_attempt_left_unknown_past_the_bound_is_charged_its_worst_case_not_held_for_ever",
+    "test_a_stale_unknown_with_no_authorized_cost_and_nothing_metered_is_released"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a stale unknown attempt is released for free: its authorized worst case is not charged",
+   "mutations": [
+    {
+     "file": "omni_prod/reservation_reconciler.py",
+     "old": "    total += sum((Decimal(str(a or 0)) for *_, a in unknown_stale), Decimal('0'))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler.py"
+   ],
+   "expect_failed": [
+    "test_an_attempt_left_unknown_past_the_bound_is_charged_its_worst_case_not_held_for_ever"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the staleness bound is never reached on real PostgreSQL: a killed worker's unknown call holds the reservation for ever",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/reservation_reconciler.py",
+     "old": "UNKNOWN_ATTEMPT_STALE_HOURS = 24\n",
+     "new": "UNKNOWN_ATTEMPT_STALE_HOURS = 1000000\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_call_older_than_a_day_on_a_failed_build_is_charged_its_authorized_cost_and_released",
+    "test_the_nightly_money_guard_does_not_call_stuck_what_the_reconciler_still_holds"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the nightly guard counts a day-old reservation the reconciler is still holding as stuck (review of #645, N2)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/nightly_smoke.py",
+     "old": "AND a.outcome = 'unknown' ",
+     "new": "AND false "
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_nightly_money_guard_does_not_call_stuck_what_the_reconciler_still_holds"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the guard waits for ever on an unknown call: a reservation the reconciler should have released is never reported",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/nightly_smoke.py",
+     "old": "    hours = int(UNKNOWN_ATTEMPT_STALE_HOURS) + RECONCILER_GRACE_HOURS\n",
+     "new": "    hours = 1000000\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_nightly_money_guard_does_not_call_stuck_what_the_reconciler_still_holds"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "B1 of the review of #645: every reservation counts as made in the row's cycle again, so a last-month reservation released now subtracts from this month's meters",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "    return bool(row[0])\n",
+     "new": "    return True  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_reservation_of_last_month_released_now_leaves_this_months_meters_alone",
+    "test_release_and_settle_of_last_months_reservation_do_not_touch_this_months_meters_either"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "B1: release_failed (the reconciler's path) subtracts from the current meters whatever the reservation's cycle",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                    if same_cycle:\n                        cur.execute(\"UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), \"",
+     "new": "                    if True:  # NEGATIVE CONTROL\n                        cur.execute(\"UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), \""
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_reservation_of_last_month_released_now_leaves_this_months_meters_alone"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "B1: release() of a last-month reservation subtracts from this month's meters",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                    if not reservation_in_row_cycle(cur, build_id, user_id):\n                        record_lapsed_release(cur, build_id)\n                        return  # an earlier",
+     "new": "                    if False:  # NEGATIVE CONTROL\n                        record_lapsed_release(cur, build_id)\n                        return  # an earlier"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_release_and_settle_of_last_months_reservation_do_not_touch_this_months_meters_either"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "B1: settle() of a last-month reservation refunds this month's meters",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "elif settlement_basis != estimated_cost and not reservation_in_row_cycle(cur, build_id, user_id):",
+     "new": "elif False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_release_and_settle_of_last_months_reservation_do_not_touch_this_months_meters_either"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "B1: the reconciler passes its total as the provider's ACTUAL again (a worst case labelled ACTUAL)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "            released = self.release_failed(\n                build_id=build_id, computed_provider_cost_usd=total,\n                provider_cost_truth='CONSERVATIVE_RESERVATION' if worst_case else 'COMPUTED_FROM_USAGE')",
+     "new": "            released = self.release_failed(build_id=build_id, actual_provider_cost_usd=total)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_reservation_of_last_month_released_now_leaves_this_months_meters_alone",
+    "test_the_reconciler_never_labels_a_cost_it_did_not_receive_as_actual"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "B1 guard raises 'subscription row missing' again when a reservation has no subscription row (the regression of 10568b9c in CI)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "        return True\n    return bool(row[0])",
+     "new": "        raise RuntimeError('subscription row missing')  # NEGATIVE CONTROL\n    return bool(row[0])"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_release_settle_and_release_failed_without_a_subscription_row_still_resolve_the_reservation"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "S-a of the review of #645: reserve() takes the new cycle from the host's Python clock again (a skewed host clock reopens B1)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "        row = self._roll_cycle(cur, user_id, row, for_update=True, current=str(row[4]))\n        plan_code = row[0]",
+     "new": "        row = self._roll_cycle(cur, user_id, row, for_update=True, current=self._cycle_now())  # NEGATIVE CONTROL: the host clock\n        plan_code = row[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_cycle_comes_from_the_databases_clock_so_a_skewed_host_clock_cannot_reopen_b1"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "S-b: release_failed of an earlier cycle records a +credits refund again",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                    if credits_reserved and not same_cycle:\n",
+     "new": "                    if False and credits_reserved and not same_cycle:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_release_of_an_earlier_cycle_is_not_recorded_as_a_refund"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "S-b: release() of an earlier cycle leaves no ledger row",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                        record_lapsed_release(cur, build_id)\n                        return  # an earlier cycle's meters",
+     "new": "                        return  # an earlier cycle's meters"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_release_of_an_earlier_cycle_is_not_recorded_as_a_refund"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "S-c: settle() of an earlier cycle hides a cost above the estimate",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                        if settlement_basis > estimated_cost:\n                            record_overrun(\n                                cur, source='build_reservation', idempotency_key=build_id,\n                                quoted_usd=estimated_cost, actual_usd=settlement_basis,\n                                cause=BUDGET_CAPPED_SHORTFALL, build_id=build_id, account_id=user_id,\n                                evidence={'shortfall_usd': str(settlement_basis - estimated_cost),\n                                          'charged_to_customer_usd': '0'",
+     "new": "                        if False:  # NEGATIVE CONTROL\n                            record_overrun(\n                                cur, source='build_reservation', idempotency_key=build_id,\n                                quoted_usd=estimated_cost, actual_usd=settlement_basis,\n                                cause=BUDGET_CAPPED_SHORTFALL, build_id=build_id, account_id=user_id,\n                                evidence={'shortfall_usd': str(settlement_basis - estimated_cost),\n                                          'charged_to_customer_usd': '0'"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_above_the_estimate_of_an_earlier_cycle_reservation_is_still_a_company_loss"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "S1 of the review of the merge with #672: the reservation is no longer stamped with the cycle it was charged to, so a reserve that straddles the month boundary is refunded 0 by release_failed",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "'RESERVED', GREATEST(now(), LEAST(((%s || '-01')",
+     "new": "'RESERVED', LEAST(now(), LEAST(((%s || '-01')"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_reserve_that_straddles_the_month_boundary_is_stamped_with_the_cycle_it_was_charged_to"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "M3 of the review of #645 (S-1): the wall-clock clamp of the reservation stamp is replaced by infinity, so a stored cycle ahead of the database clock stamps a FUTURE created_at (the reconciler's age test would block the release for weeks)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                + _DB_WALL_CLOCK_SQL + \"))) ON CONFLICT",
+     "new": "                + \"'infinity'::timestamptz\" + \"))) ON CONFLICT"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_stored_cycle_ahead_of_the_database_clock_never_stamps_a_future_created_at"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "M2 of the review of #645 (N-a): the stamp's lower bound is -infinity instead of now(), so every normal reservation is stamped at the first instant of its month",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "GREATEST(now(), LEAST(((%s || '-01')",
+     "new": "GREATEST('-infinity'::timestamptz, LEAST(((%s || '-01')"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_normal_reservation_is_stamped_with_the_transactions_now"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the production default of the reconciler's age floor (the one the janitor relies on) is 0: a reservation is released the moment its build is terminal",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/reservation_reconciler.py",
+     "old": "def reconcile(subscriptions, pool, *, apply: bool, older_than_minutes: int = MIN_AGE_MINUTES,",
+     "new": "def reconcile(subscriptions, pool, *, apply: bool, older_than_minutes: int = 0,"
+    }
+   ],
+   "targets": [
+    "tests/test_reservation_reconciler_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_fresh_reservation_is_left_alone"
+   ]
+  }
+ ]
 }

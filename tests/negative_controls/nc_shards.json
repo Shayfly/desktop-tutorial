@@ -97,12 +97,12 @@
   },
   {
    "id": "NC6",
-   "what": "CI runs sixteen of the seventeen shards (shard 17 dropped)",
+   "what": "CI skips shard 17 (the matrix keeps eighteen entries but lists 18 and 19 for 17 and 18, so the plan does not change and the cap test is not involved: round-14 review of #647, S-1)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -118,8 +118,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
-     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n"
+     "old": "      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]\n",
+     "new": "      fail-fast: true  # NEGATIVE CONTROL\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]\n"
     }
    ],
    "targets": [
@@ -135,8 +135,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n        exclude:\n          - shard: 17  # NEGATIVE CONTROL\n"
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]\n        exclude:\n          - shard: 18  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -165,12 +165,12 @@
   },
   {
    "id": "NC10",
-   "what": "review 2026-11-26, finding 6: a shard's work counts every control, the pg job's own too (two bases again)",
+   "what": "review 2026-11-26, finding 6: a shard's work counts every control, the pg job's own too (two bases again); the mutant counts them as one unit for a spec that has any, so the plan barely moves and the control bites whatever the headroom",
    "mutations": [
     {
      "file": "scripts/run_negative_controls.py",
      "old": "    return sum(1 for c in spec['controls'] if runs_here(c))\n",
-     "new": "    return len(spec['controls'])  # NEGATIVE CONTROL\n"
+     "new": "    return sum(1 for c in spec['controls'] if runs_here(c)) + any(not runs_here(c) for c in spec['controls'])  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -296,12 +296,12 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]\n",
      "new": "        shard: [1, 2, 3, 4, 5]  # NEGATIVE CONTROL\n"
     },
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "NC_SHARD: \"${{ matrix.shard }}/17\"",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/18\"",
      "new": "NC_SHARD: \"${{ matrix.shard }}/5\""
     }
    ],
@@ -349,16 +349,16 @@
   },
   {
    "id": "NC20",
-   "what": "CI runs thirteen shards: the slowest plans about 328 s against the 284 s cap (about 15 percent over, so a table refresh a few percent lower still fails it); fourteen plan 304 s, fifteen 284 s and seventeen 251 s (planned with the default units, as the cap test always does)",
+   "what": "CI runs thirteen shards: the slowest plans about 361 s against the 284 s cap (about 27 percent over, so a table refresh a few percent lower still fails it); fourteen plan 335 s, fifteen 313 s and eighteen 261 s (planned with the default units, as the cap test always does)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]\n",
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]\n",
      "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]  # NEGATIVE CONTROL\n"
     },
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "NC_SHARD: \"${{ matrix.shard }}/17\"",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/18\"",
      "new": "NC_SHARD: \"${{ matrix.shard }}/13\""
     }
    ],
@@ -368,6 +368,143 @@
    "expect_failed": [
     "test_ci_runs_every_shard",
     "test_the_slowest_shard_fits_the_step_with_room"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "review of #669, S1: the table's seconds are not scaled to the controls a spec has now (domain_profiles 10 -> 29 controls is planned at its old 9 s)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    seconds = float(costs[path.name]) * measured_work(spec) / measured\n",
+     "new": "    seconds = float(costs[path.name])  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_spec_that_grew_since_the_measurement_is_planned_at_its_size_now"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "review of #669, S1: a table whose counts do not cover exactly its specs, or hold a zero, is accepted (a shard balanced on a guess)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    if bad or set(counts) != set(costs):\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_table_without_counts_for_exactly_its_specs_raises"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "review of #669, S1: the refresh counts a spec that has seconds in the logs but no control that runs in v24-ci in the commit of the run",
+   "mutations": [
+    {
+     "file": "scripts/nc_spec_costs_refresh.py",
+     "old": "        if out[name] <= 0:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_the_counts_are_those_of_the_commit_of_the_run_not_of_the_checkout"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "review of #673, S1 (a): specs_at reads the spec files of the checkout instead of `git show <sha>`: a grown spec is counted at its size today and the table believes the old seconds cover it",
+   "mutations": [
+    {
+     "file": "scripts/nc_spec_costs_refresh.py",
+     "old": "            blob = subprocess.run(['git', '-C', str(GIT_ROOT), 'show', f'{sha}:{path}'], capture_output=True, text=True, check=True)\n",
+     "new": "            blob = subprocess.CompletedProcess([], 0, (GIT_ROOT / path).read_text(encoding='utf-8'))  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_specs_at_reads_the_commit_not_the_checkout",
+    "test_main_counts_from_the_sha_of_the_run_not_from_the_specs_on_disk"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "review of #673, S1 (b): main() counts from the spec files on disk (SPECS.glob) instead of the commit of the run",
+   "mutations": [
+    {
+     "file": "scripts/nc_spec_costs_refresh.py",
+     "old": "        counts = count_controls(specs_at(sha), costs, nc)\n",
+     "new": "        counts = count_controls({p.name: json.loads(p.read_text(encoding='utf-8')) for p in SPECS.glob('*.json')}, costs, nc)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_main_counts_from_the_sha_of_the_run_not_from_the_specs_on_disk"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "review of #673, N3: the refresh accepts a run that is not a push (its jobs built the merge ref, not head_sha)",
+   "mutations": [
+    {
+     "file": "scripts/nc_spec_costs_refresh.py",
+     "old": "    if info.get('event') != 'push':\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_is_not_a_push_is_refused"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "review of #673, N2: a table with no 'controls' key raises a bare KeyError instead of the ValueError that names the table",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    if 'controls' not in table:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_a_table_without_counts_for_exactly_its_specs_raises"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "round-14 review of #647, S-1: the step's NC_SHARD names seventeen shards while the matrix lists eighteen (only the divisor is wrong; the plan is unchanged)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/18\"",
+     "new": "NC_SHARD: \"${{ matrix.shard }}/17\""
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_ci_runs_every_shard"
    ]
   }
  ]

@@ -23,6 +23,9 @@ that write files, and each of them goes through `file_bytes` here.
 Loud, never silent: an envelope whose bytes do not match its sha256, whose bytes are not the image its mime says, or
 that sits at a path whose extension says another type, raises `AssetCarryError` at the point that writes it. An
 envelope is decoded only under `assets/` with an image extension: it cannot smuggle an arbitrary binary file.
+An .mp4 envelope (warehouse 137, the hero's background video) is held to the same word: its bytes must pass
+section_library.hero_video.check (at most 2 MB, 10 s and 720p, H.264, and the platform's one MP4 layout byte for byte),
+else the same AssetCarryError.
 """
 from __future__ import annotations
 
@@ -36,9 +39,11 @@ from pathlib import Path, PurePosixPath
 
 PREFIX = '148ai-binary:v1;'
 ASSET_DIR = 'assets'
-MIME_EXT = {'image/webp': '.webp', 'image/jpeg': '.jpg', 'image/png': '.png'}
-EXT_MIME = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
-_HEAD = re.compile(r'148ai-binary:v1;mime=(image/(?:webp|jpeg|png));sha256=([0-9a-f]{64});base64,')
+# Warehouse 137 (2026-12-04): the hero's background video is carried the same way, as an MP4 under assets/. It is opened
+# only by hero_video.check (_check_kind below): the one gate, with its limits (2 MB, 10 s, 720p, H.264) and the canonical layout.
+MIME_EXT = {'image/webp': '.webp', 'image/jpeg': '.jpg', 'image/png': '.png', 'video/mp4': '.mp4'}
+EXT_MIME = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4'}
+_HEAD = re.compile(r'148ai-binary:v1;mime=(image/(?:webp|jpeg|png)|video/mp4);sha256=([0-9a-f]{64});base64,')
 # One image. The web rendition keeps a photo under 360,000 bytes (or, when even its last step is heavier, carries
 # that step and says so; at most 640 px on its long side then); a logo is carried as uploaded, so the bound is the
 # upload limit itself (review 2026-11-21: a 2.4 MB logo the upload accepted failed the build under a 2,000,000 bound).
@@ -91,6 +96,13 @@ def asset_path(kind: str, index, mime: str) -> str:
 
 def _check_kind(data: bytes, mime: str, what: str) -> None:
     from .providers.image_provider import sniff_image
+    if mime == 'video/mp4':      # the one gate of the hero video (law 9): its size, length, resolution, codec and layout
+        from .section_library import hero_video
+        try:
+            hero_video.check(data)
+        except hero_video.VideoRefused as exc:
+            raise AssetCarryError(f'{what} says video/mp4 but is not a video the platform carries: {exc.reason}') from exc
+        return
     try:
         found = sniff_image(data[:65536] if mime != 'image/jpeg' else data)[0]
     except ValueError as exc:

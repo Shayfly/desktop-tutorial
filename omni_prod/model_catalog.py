@@ -192,6 +192,9 @@ def parse_model_catalog(raw: str, env: Mapping[str, str], *, when=None) -> tuple
         if not isinstance(extra, dict) or any(not isinstance(k, str) or k in reserved for k in extra):
             raise ModelCatalogError(f'{name}: extra_body must be an object without core request fields')
         extra_body = tuple(sorted((k, json.dumps(v)) for k, v in extra.items()))
+        stream = item.get('stream', False)        # review of #645 (S3): model_gateway.ANTHROPIC_STREAM_WALL_SECONDS
+        if not isinstance(stream, bool) or (stream and api_style != 'anthropic'):
+            raise ModelCatalogError(f'{name}: stream must be true or false, and true only with api anthropic')
         from .intelligence.governance import govern
         gov = govern(model=model, base_url=base_url, input_per_million=input_price,
                      output_per_million=output_price, when=when, catalog_price_known=catalog_priced)
@@ -208,12 +211,12 @@ def parse_model_catalog(raw: str, env: Mapping[str, str], *, when=None) -> tuple
         if key and routable:
             endpoint = ModelEndpoint(name=name, base_url=base_url, model=model, api_key=key,
                                      timeout_seconds=timeout, external=True, api_style=api_style,
-                                     extra_body=extra_body)
+                                     extra_body=extra_body, stream=stream)
         stage_endpoint = None
         if stage_only and key and gov.routable and endpoint is None:   # an entry the owner enabled routes normally already
             stage_endpoint = ModelEndpoint(name=name, base_url=base_url, model=model, api_key=key,
                                            timeout_seconds=timeout, external=True, api_style=api_style,
-                                           extra_body=extra_body)
+                                           extra_body=extra_body, stream=stream)
         out.append(CatalogModel(option=option, endpoint=endpoint, max_output_tokens=max_out, min_output_tokens=min_out,
                                 api_key_env=key_env, lifecycle=gov.lifecycle, price_source=gov.price_source,
                                 governance_notes=gov.notes, stage_endpoint=stage_endpoint,

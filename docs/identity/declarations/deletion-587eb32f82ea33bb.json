@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "a8a3bb7aa4d964a9c39070356ac76d87ab6f8316a52dcb28ce939ddb9171c73d",
+ "reason": "The cap test docstring carries the new plan numbers (18 shards 255.6 s) and the dated reason; the matrix assertion range(1, 18) -> range(1, 19) follows the workflow's 18 shards and still catches a dropped shard. Cap of 284 s unchanged",
+ "pr": "647",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the 18th shard keeps the shard controls biting on their own tests and restores 10 percent headroom under the 284 s cap (255.6 s planned) after #647's 90 controls; no cap or timeout raised."
+}

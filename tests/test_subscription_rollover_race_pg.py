@@ -85,7 +85,10 @@ class SubscriptionRolloverRace(unittest.TestCase):
         self.user = f'usr_{uuid.uuid4().hex[:10]}'
 
     def clock(self, cycle):
-        return mock.patch.object(self.cls, '_cycle_now', staticmethod(lambda: cycle))
+        # #645 S-a: the cycle is the DATABASE's clock (`_DB_CYCLE_SQL`); the test stands a SQL literal in for it. Nothing reads the
+        # host's clock any more, so patching `_cycle_now` would change nothing.
+        from omni_prod import subscription_store
+        return mock.patch.object(subscription_store, '_DB_CYCLE_SQL', f"'{cycle}'")
 
     def seed(self, cycle, credits=5, spend='1.5'):
         with self.pool.connection() as conn:
@@ -194,15 +197,20 @@ class SubscriptionRolloverRace(unittest.TestCase):
         2026-11 and rolls to 2026-12. B's charge belongs to 2026-11 and is not carried into 2026-12 (the new cycle's
         meters start at zero); nothing is refused with a 500."""
         self.seed(OLD)
+        from omni_prod import subscription_store
         now = {'c': '2026-12'}
-        with mock.patch.object(self.cls, '_cycle_now', staticmethod(lambda: now['c'])):
+
+        def set_clock(c):
+            now['c'] = c
+            subscription_store._DB_CYCLE_SQL = f"'{c}'"
+        with self.clock('2026-12'):
             seen = {}
 
             def hook():
-                now['c'] = NEW                             # B runs on a host whose clock is a month behind A's
+                set_clock(NEW)                             # B runs on a host whose clock is a month behind A's
                 self.b_charges()
                 seen['after_b'] = self.row()
-                now['c'] = '2026-12'
+                set_clock('2026-12')
 
             with self.pool.connection() as conn:
                 with conn.transaction():

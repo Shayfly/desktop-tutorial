@@ -1,0 +1,97 @@
+{
+ "pr": "build-failures-2026-12-badge-table",
+ "sha256": [
+  "tests/test_badge_table_false_rules.py"
+ ],
+ "controls": [
+  {
+   "id": "NC2",
+   "what": "the bracket reader is off: \"(טבעוני)\" is the label of a wrong vegan rule, and \"(שיחת\" a badge on \"יווי שבועי)\" again",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "        bracketed = _BRACKETED_LABEL.match(label_text)\n",
+     "new": "        bracketed = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_a_bracketed_badge_label_keeps_its_rule",
+    "test_a_bracketed_list_of_what_the_icons_depict_binds_nothing",
+    "test_so_no_acceptance_check_is_installed",
+    "test_the_production_requests_bind_nothing"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the plural icon word with a colon list binds a badge again (\"פולי\" on four items)",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "        elif rest and _depicted_list(source_text, label_text):",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_the_production_requests_bind_nothing"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the generator is told a comparison exists for a table that binds no badge",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "    if not binds(table):\n        return ''",
+     "new": "    if not table.get('rows'):\n        return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_no_comparison_no_claim_of_one"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "items without a rule install no item-presence check (the first fix of #647, S-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/badge_icons.py",
+     "old": "    if not table.get('rows'):\n        return False",
+     "new": "    if not binds(table):\n        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_items_without_a_badge_rule_install_the_item_check"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "\"all the items\" is not read from the request: after two asks the items become text only",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if listed:\n                kind, value, message",
+     "new": "            if False:\n                kind, value, message"
+    }
+   ],
+   "targets": [
+    "tests/test_badge_table_false_rules.py"
+   ],
+   "expect_failed": [
+    "test_all_the_dishes_is_a_picture_of_each_dish",
+    "test_all_the_items_means_a_picture_for_each_item_the_customer_listed"
+   ]
+  }
+ ]
+}

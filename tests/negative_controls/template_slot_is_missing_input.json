@@ -1,0 +1,103 @@
+{
+ "pr": "build-failures-2026-12-template-slots",
+ "sha256": [
+  "tests/test_template_slot_is_missing_input.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "050-0000000 is a subscriber again: the sample number becomes the customer phone",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "or s.endswith('0' * 7):",
+     "new": "or False:"
+    }
+   ],
+   "targets": [
+    "tests/test_template_slot_is_missing_input.py"
+   ],
+   "expect_failed": [
+    "test_a_sample_number_is_a_dummy",
+    "test_an_unbracketed_sample_number_is_missing_too",
+    "test_gate_1_asks_for_the_real_values_and_will_not_approve_without_them",
+    "test_the_agent_asks_the_customer_and_gate_1_refuses_without_the_box"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a value inside a template slot is read as a fact again",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "return [m for m in rx.finditer(text) if not in_slot(ranges, *m.span())]",
+     "new": "return list(rx.finditer(text))"
+    }
+   ],
+   "targets": [
+    "tests/test_template_slot_is_missing_input.py"
+   ],
+   "expect_failed": [
+    "test_a_bracketed_value_is_no_span_and_no_canon_fact",
+    "test_building_without_them_omits_the_contact_items",
+    "test_gate_1_asks_for_the_real_values_and_will_not_approve_without_them",
+    "test_the_cafe_slots_are_missing_and_never_recorded"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a slot no longer makes its fact needed: nothing is asked, the build starts without it",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "if (k in _NEEDS and _NEEDS[k].search(text or '')) or k in slots]",
+     "new": "if (k in _NEEDS and _NEEDS[k].search(text or ''))]"
+    }
+   ],
+   "targets": [
+    "tests/test_template_slot_is_missing_input.py"
+   ],
+   "expect_failed": [
+    "test_a_bracketed_value_is_no_span_and_no_canon_fact",
+    "test_building_without_them_omits_the_contact_items",
+    "test_gate_1_asks_for_the_real_values_and_will_not_approve_without_them",
+    "test_the_cafe_slots_are_missing_and_never_recorded"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "gate 1 asks the generic question and never names the slot",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "if k in slots else",
+     "new": "if False else"
+    }
+   ],
+   "targets": [
+    "tests/test_template_slot_is_missing_input.py"
+   ],
+   "expect_failed": [
+    "test_gate_1_asks_for_the_real_values_and_will_not_approve_without_them",
+    "test_the_agent_asks_the_customer_and_gate_1_refuses_without_the_box"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the template handles are not in the approved brief",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        lines.append(HANDLE_SLOTS_LINE + ', '.join(handles) + '.')",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_template_slot_is_missing_input.py"
+   ],
+   "expect_failed": [
+    "test_the_cafe_slots_are_missing_and_never_recorded"
+   ]
+  }
+ ]
+}

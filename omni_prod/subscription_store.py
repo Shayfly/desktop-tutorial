@@ -45,6 +45,52 @@ def _class_free(user_id) -> bool:
     return founder_no_build_limit(user_id)
 
 
+# Review of #645 (S-a): the cycle a row rolls to and the month of a reservation's created_at must come from ONE clock. The row's
+# cycle used to come from the host's Python clock, a reservation's month from the database's now(): a skew at the month
+# boundary made a current-month reservation look like an earlier cycle's and a release erased its meters. Both are now the
+# database's, in the same statement.
+# The one expression for 'the current cycle'. A test may replace the module constant with a SQL literal such as "'2026-12'" to
+# stand for the database's clock (two hosts racing a rollover, a clock behind the stored cycle); nothing reads the host's clock.
+_DB_CYCLE_SQL = "to_char(now() AT TIME ZONE 'UTC','YYYY-MM')"
+# The database's wall clock, which a reservation's created_at may not pass (a test replaces it to stand for 'the boundary has
+# been crossed while this transaction was open'; #645 S1).
+_DB_WALL_CLOCK_SQL = "clock_timestamp()"
+
+
+def _select_row_with_db_cycle() -> str:
+    return ("SELECT plan_code,cycle,credits_used,provider_spend_usd," + _DB_CYCLE_SQL + " "
+            "FROM creator_subscriptions WHERE user_id=%s")
+
+
+def record_lapsed_release(cur, build_id: str) -> None:
+    """Review of #645 (S-b): the release of an earlier cycle's reservation gave no credits back (that cycle's meters are gone),
+    so its credit_ledger row says delta 0 under its own reason, never +credits_reserved; same idempotency key as the refund
+    row of the same cycle (`failed-build-release:<id>`), which owner_costs reads as 'released' credits."""
+    cur.execute("INSERT INTO credit_ledger(account_id, project_id, delta, reason, idempotency_key) "
+                "SELECT account_id, project_id, 0, 'failed_build_released_lapsed_cycle', %s FROM credit_reservations "
+                "WHERE build_id=%s ON CONFLICT (idempotency_key) DO NOTHING", (f'failed-build-release:{build_id}', build_id))
+
+
+def reservation_in_row_cycle(cur, build_id: str, user_id: str) -> bool:
+    """True when the reservation was made in the cycle the subscription row is in NOW, so its meters are still on that
+    row. Review of #645 (B1): _load()/reserve() RESET credits_used and provider_spend_usd to 0 when the month changes;
+    nothing carries an open reservation into the new cycle. A reservation of an earlier cycle that is released or
+    settled later (the reconciler released the owner's 2026-11-16 ones in December) must therefore NOT subtract from the
+    new cycle's meters -- that would erase the account's own December usage. The cycle of a reservation is derived the
+    way the cycle key is (UTC calendar month, '%Y-%m') from its created_at; compared with the row's stored cycle, which
+    is the row's cycle whether or not a load has rolled it yet (a not-yet-rolled row still holds the reservation's
+    meters, and the next load zeroes them anyway). Takes the subscription row lock."""
+    cur.execute("SELECT to_char(cr.created_at AT TIME ZONE 'UTC', 'YYYY-MM') = cs.cycle "
+                "FROM credit_reservations cr, creator_subscriptions cs WHERE cr.build_id=%s AND cs.user_id=%s FOR UPDATE OF cs",
+                (build_id, user_id))
+    row = cur.fetchone()
+    if row is None:
+        # No subscription row: there are no meters to protect (the UPDATEs that follow match nothing), which is what the
+        # release and settle paths did before this guard; the cycle question does not arise. Nothing is invented here.
+        return True
+    return bool(row[0])
+
+
 def provider_exposure(cur, build_id: str) -> bool:
     """True when durable attempts contain paid or uncertain provider liability."""
     cur.execute("SELECT EXISTS (SELECT 1 FROM task_attempts WHERE build_id=%s AND kind='provider_call' "
@@ -132,18 +178,19 @@ class PostgresSubscriptionService:
 
     @staticmethod
     def _cycle_now() -> str:
+        # No production reader: the cycle is the database's (`_DB_CYCLE_SQL`, #645 S-a). Kept as the host's month for tests that seed rows.
         return datetime.now(timezone.utc).strftime('%Y-%m')
 
     def _ensure(self, user_id: str, conn) -> None:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO creator_subscriptions(user_id,plan_code,cycle,credits_used,provider_spend_usd) VALUES(%s,'free',%s,0,0) ON CONFLICT(user_id) DO NOTHING",
-                (user_id, self._cycle_now()),
+                "INSERT INTO creator_subscriptions(user_id,plan_code,cycle,credits_used,provider_spend_usd) VALUES(%s,'free'," + _DB_CYCLE_SQL + ",0,0) ON CONFLICT(user_id) DO NOTHING",
+                (user_id,),
             )
 
     _ROLL_ATTEMPTS = 3
 
-    def _roll_cycle(self, cur, user_id: str, row, *, for_update: bool):
+    def _roll_cycle(self, cur, user_id: str, row, *, for_update: bool, current: str):
         """Bring a subscription row to the current billing cycle and return the row (plan_code, cycle, credits_used,
         provider_spend_usd) as it is COMMITTED after this call.
 
@@ -155,7 +202,7 @@ class PostgresSubscriptionService:
         overwritten, and the refusal is logged as an error; billing continues in the stored cycle."""
         import logging
         cycle = str(row[1])
-        current = self._cycle_now()
+        current = str(current)                    # the DATABASE's cycle, read in the same statement as `row` (review of #645, S-a)
         if cycle == current:
             return row
         log = logging.getLogger(__name__)
@@ -177,11 +224,12 @@ class PostgresSubscriptionService:
                 log.info('CYCLE_ROLLOVER_LOST_RACE user=%s read=%s now=%s: another transaction rolled first; the committed '
                          'row is used', user_id, cycle, str(fresh[1]))
                 return fresh
-            # Our UPDATE matched nothing and the committed row is still before our clock's cycle. Under READ COMMITTED
-            # (the pool's default) this is clock skew between hosts across a month boundary: another host, whose clock
-            # is a month behind ours, rolled the row to ITS month and committed. (Under REPEATABLE READ the UPDATE raises
-            # SerializationFailure before reaching here.) Roll again from the cycle that is now committed. Its charge
-            # belongs to that earlier cycle and is legitimately not carried into ours. A bounded retry, then fail loudly.
+            # Our UPDATE matched nothing and the committed row is still before OUR cycle. Under READ COMMITTED (the pool's
+            # default) the clock is the database's now(), the START time of each transaction (#645 S-a), so this happens when two
+            # transactions started on either side of a month boundary: the one that started earlier rolled the row to ITS month
+            # and committed after ours read. (Under REPEATABLE READ the UPDATE raises SerializationFailure before reaching here.)
+            # Roll again from the cycle that is now committed. Its charge belongs to that earlier cycle and is legitimately not
+            # carried into ours. A bounded retry, then fail loudly.
             row, cycle = fresh, str(fresh[1])
         raise RuntimeError(f'subscription cycle rollover for {user_id} lost a race {self._ROLL_ATTEMPTS} times and the row '
                            f'is still at {cycle} (clock {current})')
@@ -190,11 +238,11 @@ class PostgresSubscriptionService:
         self._ensure(user_id, conn)
         suffix = ' FOR UPDATE' if for_update else ''
         with conn.cursor() as cur:
-            cur.execute('SELECT plan_code,cycle,credits_used,provider_spend_usd FROM creator_subscriptions WHERE user_id=%s'+suffix, (user_id,))
+            cur.execute(_select_row_with_db_cycle()+suffix, (user_id,))
             row = cur.fetchone()
             if not row:
                 raise RuntimeError('subscription row missing')
-            row = self._roll_cycle(cur, user_id, row, for_update=for_update)
+            row = self._roll_cycle(cur, user_id, row, for_update=for_update, current=str(row[4]))
         return PlanCode(str(row[0])), str(row[1]), int(row[2]), Decimal(str(row[3]))
 
     def plan_for(self, user_id: str):
@@ -344,11 +392,11 @@ class PostgresSubscriptionService:
                                  'internal QA budget', False)
 
         # Load user sub strictly for update
-        cur.execute('SELECT plan_code,cycle,credits_used,provider_spend_usd FROM creator_subscriptions WHERE user_id=%s FOR UPDATE', (user_id,))
+        cur.execute(_select_row_with_db_cycle() + ' FOR UPDATE', (user_id,))
         row = cur.fetchone()
         if not row: raise RuntimeError('subscription row missing')
 
-        row = self._roll_cycle(cur, user_id, row, for_update=True)
+        row = self._roll_cycle(cur, user_id, row, for_update=True, current=str(row[4]))
         plan_code = row[0]
         cycle = str(row[1])
         used = int(row[2])
@@ -384,8 +432,18 @@ class PostgresSubscriptionService:
 
         if allowed:
             cur.execute(
-                "INSERT INTO credit_reservations(build_id, account_id, project_id, credits_reserved, estimated_provider_cost_usd, status) VALUES (%s, %s, %s, %s, %s, 'RESERVED') ON CONFLICT (build_id) DO NOTHING",
-                (build_id, user_id, project_id, charge, estimate)
+                # Review of #645 (S1): now() is the transaction's START. A reserve that began before a month boundary can find the
+                # row already rolled forward by another transaction, and it charges that NEW cycle's meters; created_at (DEFAULT
+                # now()) would then name the OLD month and release_failed would refund nothing (a lost refund). The reservation is
+                # stamped with the cycle it was actually charged to: never earlier than now(), never later than the wall clock
+                # (_DB_WALL_CLOCK_SQL), so it is not a future time for the reconciler's age tests. EXCEPT when the stored cycle
+                # is AHEAD of the database's clock (CYCLE_BACKWARDS_REFUSED): the stamp then falls back to the wall clock, names
+                # the database's month, and release_failed refunds 0 for credits charged to the stored cycle (STATUS has the production
+                # count). A full fix needs a per-reservation charged-cycle column (owner's decision).
+                "INSERT INTO credit_reservations(build_id, account_id, project_id, credits_reserved, estimated_provider_cost_usd, status, created_at) "
+                "VALUES (%s, %s, %s, %s, %s, 'RESERVED', GREATEST(now(), LEAST(((%s || '-01')::date::timestamp AT TIME ZONE 'UTC'), "
+                + _DB_WALL_CLOCK_SQL + "))) ON CONFLICT (build_id) DO NOTHING",
+                (build_id, user_id, project_id, charge, estimate, cycle)
             )
             if cur.rowcount == 1:
                 cur.execute('UPDATE creator_subscriptions SET credits_used=%s, provider_spend_usd=%s WHERE user_id=%s', (used + charge, spend + estimate, user_id))
@@ -447,6 +505,19 @@ class PostgresSubscriptionService:
                                 cause=BUDGET_CAPPED_SHORTFALL, build_id=build_id, account_id=user_id,
                                 evidence={'funding_source': 'internal_qa',
                                           'shortfall_usd': str(settlement_basis - estimated_cost)})
+                    elif settlement_basis != estimated_cost and not reservation_in_row_cycle(cur, build_id, user_id):
+                        # B1 of the review of #645: made in an earlier cycle, settled in this one. The earlier cycle's
+                        # meters were reset by the rollover, so neither the refund nor the shortfall may touch this
+                        # cycle's. The settled cost stays on the reservation row. Review of #645 (S-c): a cost ABOVE the
+                        # estimate is still a company loss, recorded as the same-cycle path records it (G5): no meter can
+                        # absorb it, so the whole shortfall is the loss.
+                        if settlement_basis > estimated_cost:
+                            record_overrun(
+                                cur, source='build_reservation', idempotency_key=build_id,
+                                quoted_usd=estimated_cost, actual_usd=settlement_basis,
+                                cause=BUDGET_CAPPED_SHORTFALL, build_id=build_id, account_id=user_id,
+                                evidence={'shortfall_usd': str(settlement_basis - estimated_cost),
+                                          'charged_to_customer_usd': '0', 'lapsed_cycle': True})
                     elif settlement_basis < estimated_cost:
                         refund = estimated_cost - settlement_basis
                         cur.execute("UPDATE creator_subscriptions SET provider_spend_usd = GREATEST(0, provider_spend_usd - %s) WHERE user_id=%s", (refund, user_id))
@@ -509,7 +580,7 @@ class PostgresSubscriptionService:
         RELEASE when nothing was metered, RELEASE_METERED (release_failed: credits back, metered total on record)
         otherwise, HOLD while a call is still unknown. Never SETTLE: terminal work did not deliver (B2, BILLING-FAIL-001).
         Everything is re-checked under the reservation lock."""
-        from .reservation_reconciler import is_terminal, verdict
+        from .reservation_reconciler import is_terminal, classify
         with self._pool.connection() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
@@ -520,12 +591,16 @@ class PostgresSubscriptionService:
                         return {'build_id': build_id, 'action': 'none', 'reason': 'not RESERVED', 'applied': False}
                     if not is_terminal(cur, build_id):
                         return {'build_id': build_id, 'action': 'hold', 'reason': 'work not terminal', 'applied': False}
-                    action, total, reason = verdict(cur, build_id)
+                    action, total, reason, worst_case = classify(cur, build_id)
                     if action == 'release':
                         user_id, credits_reserved, estimated_cost = row[0], row[2], Decimal(str(row[3]))
                         cur.execute("UPDATE credit_reservations SET status='RELEASED', resolved_at=now() WHERE build_id=%s",
                                     (build_id,))
-                        if row[4] != 'internal_qa':   # internal QA never touched the customer plan counters
+                        # internal QA never touched the customer plan counters; a reservation of an EARLIER cycle has no
+                        # meters left to give back (B1 of the review of #645: rollover resets them).
+                        if row[4] != 'internal_qa' and not reservation_in_row_cycle(cur, build_id, user_id):
+                            record_lapsed_release(cur, build_id)
+                        elif row[4] != 'internal_qa':
                             cur.execute("UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), "
                                         "provider_spend_usd = GREATEST(0, provider_spend_usd - %s) WHERE user_id=%s",
                                         (credits_reserved, estimated_cost, user_id))
@@ -537,13 +612,18 @@ class PostgresSubscriptionService:
             # between the two transactions makes this a no-op (applied=False), never a double resolution; its
             # credit_ledger row is keyed failed-build-release:<build_id> (ON CONFLICT DO NOTHING). The metered total
             # was read under the first lock; attempts of a terminal build are not written any more.
-            released = self.release_failed(build_id=build_id, actual_provider_cost_usd=total)
+            # B1 of the review of #645: the total is not provider-reported, so it never goes in as ACTUAL: metered from usage
+            # is COMPUTED_FROM_USAGE; any worst-case part (stand-in, stale unknown) makes the whole CONSERVATIVE_RESERVATION.
+            released = self.release_failed(
+                build_id=build_id, computed_provider_cost_usd=total,
+                provider_cost_truth='CONSERVATIVE_RESERVATION' if worst_case else 'COMPUTED_FROM_USAGE')
             return {'build_id': build_id, 'action': 'release_metered', 'metered_usd': str(total), 'reason': reason,
                     'applied': released is not None}
         return {'build_id': build_id, 'action': action, 'metered_usd': str(total), 'reason': reason, 'applied': False}
 
     def release_failed(self, *, build_id: str, actual_provider_cost_usd: Decimal | None = None,
-                       computed_provider_cost_usd: Decimal | None = None, epoch: int | None = None) -> dict | None:
+                       computed_provider_cost_usd: Decimal | None = None, epoch: int | None = None,
+                       provider_cost_truth: str | None = None) -> dict | None:
         """A FAILED build releases its credits in full (founder 2026-11-02 20:32; DECISIONS DELIVERY-001: "a stage that
         failed is not charged"). Before this, a failed build that had made any model call was settle()d and its credits
         stayed spent -- the owner's account lost 135 credits on three failed builds.
@@ -552,7 +632,16 @@ class PostgresSubscriptionService:
         record: on the reservation (actual / settled provider cost) and in the plan's provider-spend meter (the
         estimate is replaced by the cost basis, as settle() does), so a stream of failed builds cannot spend provider
         money outside the plan's budget. The refund is written to credit_ledger (one row per build, idempotent).
-        Returns None when the reservation is missing or no longer RESERVED (nothing changes twice)."""
+        B1 of the review of #645: the meters belong to the cycle the reservation was made in. A reservation of an earlier
+        cycle (the reconciler releasing a November build in December) is RELEASED with its settled cost on the
+        reservation row, and the plan's CURRENT meters are not touched (rollover reset the old ones; subtracting would
+        erase this cycle's own usage). The cost is recorded on the reservation (settled_provider_cost_usd) and in
+        company_loss_events; there is no per-cycle history table.
+        `provider_cost_truth` lets a caller whose number is not provider-reported say so (the reconciler's worst-case
+        charges are CONSERVATIVE_RESERVATION, never ACTUAL). Returns None when the reservation is missing or no longer
+        RESERVED (nothing changes twice)."""
+        if provider_cost_truth is not None and provider_cost_truth not in ('COMPUTED_FROM_USAGE', 'CONSERVATIVE_RESERVATION'):
+            raise ValueError(f'unknown provider_cost_truth {provider_cost_truth!r}')
         with self._pool.connection() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
@@ -567,6 +656,10 @@ class PostgresSubscriptionService:
                     if reported is not None and reported < 0:
                         raise ValueError('actual provider cost must be >= 0')
                     basis, truth = _basis(estimated, reported, computed_provider_cost_usd)
+                    if provider_cost_truth is not None:
+                        if reported is not None:
+                            raise ValueError('provider_cost_truth is only for a cost that is not provider-reported')
+                        truth = provider_cost_truth
                     cur.execute("UPDATE credit_reservations SET status='RELEASED', resolved_at=now(), "
                                 "actual_provider_cost_usd=%s, settled_provider_cost_usd=%s WHERE build_id=%s",
                                 (reported, basis, build_id))
@@ -583,26 +676,35 @@ class PostgresSubscriptionService:
                     # monthly budget -- up to FREE_FAILED_BUILDS_PER_MONTH failures with a cost in the UTC calendar month
                     # (the subscription's cycle). Counted under the subscription row lock, so two failures settling at
                     # once cannot both take the last free place. The cost stays on the reservation either way.
-                    cur.execute("SELECT 1 FROM creator_subscriptions WHERE user_id=%s FOR UPDATE", (user_id,))
+                    # Review of #645 (N1): the month of a failure is the month its reservation was made (created_at), not
+                    # the month it was released: a November build the reconciler releases in December took one of
+                    # December's free places when the window was resolved_at.
+                    same_cycle = reservation_in_row_cycle(cur, build_id, user_id)   # also takes the subscription row lock
                     cur.execute("SELECT COUNT(*) FROM credit_reservations WHERE account_id=%s AND build_id<>%s "
                                 "AND status='RELEASED' AND settled_provider_cost_usd IS NOT NULL "
                                 "AND funding_source IS DISTINCT FROM 'internal_qa' "
-                                "AND resolved_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')",
+                                "AND created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')",
                                 (user_id, build_id))
                     earlier = int(cur.fetchone()[0])
                     counted = earlier >= FREE_FAILED_BUILDS_PER_MONTH
-                    cur.execute("UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), "
-                                "provider_spend_usd = GREATEST(0, provider_spend_usd - %s + %s) WHERE user_id=%s",
-                                (credits_reserved, estimated, basis if counted else Decimal('0'), user_id))
-                    if credits_reserved:
+                    counted = counted and same_cycle   # an earlier cycle's meters are not touched at all
+                    if same_cycle:
+                        cur.execute("UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), "
+                                    "provider_spend_usd = GREATEST(0, provider_spend_usd - %s + %s) WHERE user_id=%s",
+                                    (credits_reserved, estimated, basis if counted else Decimal('0'), user_id))
+                    if credits_reserved and not same_cycle:
+                        record_lapsed_release(cur, build_id)
+                    elif credits_reserved:
                         cur.execute("INSERT INTO credit_ledger(account_id, project_id, delta, reason, idempotency_key) "
                                     "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (idempotency_key) DO NOTHING",
                                     (user_id, row[5], credits_reserved, 'failed_build_released',
                                      f'failed-build-release:{build_id}'))
-                    return {'build_id': build_id, 'action': 'released_failed', 'credits_refunded': credits_reserved,
+                    return {'build_id': build_id, 'action': 'released_failed',
+                            'credits_refunded': credits_reserved if same_cycle else 0,
                             'provider_cost_basis_usd': str(basis),
                             'provider_cost_truth': truth,
                             'counted_against_plan_budget': counted,
+                            'current_cycle_meters_changed': same_cycle,
                             'failed_builds_with_cost_this_month': earlier + 1,
                             'loss_recorded': loss is not None}
 
@@ -626,4 +728,7 @@ class PostgresSubscriptionService:
                     cur.execute("UPDATE credit_reservations SET status='RELEASED', resolved_at=now() WHERE build_id=%s", (build_id,))
                     if row[4] == 'internal_qa':
                         return  # internal QA never touched the customer plan counters
+                    if not reservation_in_row_cycle(cur, build_id, user_id):
+                        record_lapsed_release(cur, build_id)
+                        return  # an earlier cycle's meters are gone (rollover resets them): nothing to give back
                     cur.execute("UPDATE creator_subscriptions SET credits_used = GREATEST(0, credits_used - %s), provider_spend_usd = GREATEST(0, provider_spend_usd - %s) WHERE user_id=%s", (credits_reserved, estimated_cost, user_id))

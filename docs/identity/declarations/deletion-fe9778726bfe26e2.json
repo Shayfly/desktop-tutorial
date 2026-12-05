@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/model-catalog.json",
+ "deleted_sha256": "9a46c80489e9c3b1dcb58245cf9d7ffbb61a3326a40933d723045b09d190c350",
+ "reason": "Modified lines of review fixes of #640 (a changed value or condition replaces the old line; nothing is dropped)",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it fixes a truncating output cap, a self-test that took the owner plan, page requests that returned one page, and a reservation held for ever"
+}

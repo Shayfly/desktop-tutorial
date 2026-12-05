@@ -10,6 +10,7 @@
  * simulation the frame loop steps, with whatever input the probe is holding; save/restore/play/pick (at the end of this
  * file) let the probe's solver search inputs on that simulation (warehouse 151).
  */
+/*@@148AI-LAYERS@@*/
 (function () {
   'use strict';
   var DEF = JSON.parse(document.getElementById('game-def').textContent);
@@ -35,6 +36,11 @@
   var seed = (DEF.seed >>> 0) || 1;
   function rnd() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  // rnd() above belongs to the SIMULATION only (game plan G0). A layer (particles, shake, sound) takes its own source from
+  // makeRng, so how many sparks a hit throws can never change where the next obstacle appears.
+  function makeRng(s) { s = (s >>> 0) || 1;
+    return function () { s |= 0; s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   // ---- canvas, letterboxed to the window ----
   var canvas = document.getElementById('game');
@@ -49,18 +55,6 @@
   }
   window.addEventListener('resize', fit); fit();
   function toLogical(cx, cy) { return { x: (cx - view.ox) / view.s, y: (cy - view.oy) / view.s }; }
-
-  // ---- sound: tiny tones, only after a gesture, never fatal ----
-  var audio = null;
-  function tone(freq, dur) {
-    if (!DEF.sound) return;
-    try {
-      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
-      var o = audio.createOscillator(), g = audio.createGain();
-      o.frequency.value = freq; o.type = 'square'; g.gain.value = 0.04;
-      o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
-    } catch (e) { DEF.sound = false; }
-  }
 
   // ---- input ----
   var input = { left: false, right: false, up: false, down: false, jump: false, fire: false };
@@ -111,7 +105,99 @@
 
   // ---- the game state ----
   var G = { status: 'title', score: 0, lives: DEF.player.lives, time: 0, level: 0, frames: 0, steps: 0,
-            fx: [], world: null };
+            world: null };
+
+  // ---- events (game plan G0): the simulation says what happened; effects, sound and the HUD only listen ----
+  // emit() queues {type, step, data} while a step runs; flush() hands the queue to every layer after the step (and after
+  // an input that moved a match board). An event and its data are frozen copies of numbers and words: a layer reads
+  // them and cannot reach the state. An unknown type or a malformed layer throws: nothing is ignored quietly.
+  // The last seven are the rider's own (rider.js emits them through host.emit); 'lost' is the rider's account of its last
+  // crash, beside the 'lose' that end() says for every kind.
+  var EVENT_TYPES = ['start', 'jump', 'land', 'score', 'hit', 'fire', 'miss', 'clear', 'level', 'win', 'lose',
+                     'item', 'trick', 'crash', 'respawn', 'checkpoint', 'finish', 'lost'];
+  var EV = { queue: [], log: [], counts: {}, layers: [] }, EV_LOG = 256;
+  function resetEvents() {        // a new game (begin) and a restored one (__game.resetEvents) start from no events and no counts
+    EV.queue.length = 0; EV.log.length = 0; EVENT_TYPES.forEach(function (t) { EV.counts[t] = 0; });
+  }
+  resetEvents();
+  function emit(type, data) {
+    if (EVENT_TYPES.indexOf(type) < 0) throw new Error('game: unknown event ' + type);
+    var d = {}; Object.keys(data || {}).forEach(function (k) { var v = data[k];
+      if (typeof v !== 'number' && typeof v !== 'string' && typeof v !== 'boolean') throw new Error('game: event ' + type + '.' + k + ' is not a plain value');
+      d[k] = v; });
+    EV.queue.push(Object.freeze({ type: type, step: G.steps, data: Object.freeze(d) }));
+  }
+  function flush() {
+    while (EV.queue.length) {
+      var ev = EV.queue.shift(); EV.counts[ev.type] += 1; EV.log.push(ev); if (EV.log.length > EV_LOG) EV.log.shift();
+      for (var i = 0; i < EV.layers.length; i++) if (EV.layers[i].event) EV.layers[i].event(ev);
+    }
+  }
+  var LAYER_KEYS = ['name', 'event', 'update', 'drawWorld', 'drawOverlay', 'set', 'info', 'tone'];
+  function addLayer(layer) {
+    Object.keys(layer).forEach(function (k) { if (LAYER_KEYS.indexOf(k) < 0) throw new Error('game: layer key ' + k + ' is unknown'); });
+    if (typeof layer.name !== 'string' || !layer.name) throw new Error('game: a layer needs a name');
+    if (EV.layers.some(function (l) { return l.name === layer.name; })) throw new Error('game: two layers named ' + layer.name);
+    EV.layers.push(Object.freeze(layer));
+  }
+  // What a layer is given: the layer files are defined OUTSIDE this closure (assemble.py puts them at the top of the script),
+  // so they have no name of G, seed, rnd, input, jumpBuffer or DEF. They get this frozen object and nothing else: the canvas
+  // context, a copy of the palette, a read-only snapshot, their own random source, the mute flag, addLayer.
+  function layerApi() {
+    var fxSeed = ((DEF.seed >>> 0) ^ 0x5EED5EED) >>> 0, fx = makeRng(fxSeed), palette = Object.freeze(Object.assign({}, P));
+    return Object.freeze({
+      addLayer: addLayer, ctx: ctx, palette: palette,
+      fxRnd: function () { return fx(); },
+      fxReset: function () { fx = makeRng(fxSeed); },
+      soundOn: function () { return !!DEF.sound; },       // read at every play, never once at load: a solver mutes by clearing it
+      snapshot: function () { var p = G.world && G.world.p;
+        return Object.freeze({ status: G.status, score: G.score, lives: G.lives, level: G.level, steps: G.steps, time: G.time,
+          player: p && p.x !== undefined ? Object.freeze({ x: p.x, y: p.y }) : null }); }
+    });
+  }
+  function eachLayer(hook, arg) { for (var i = 0; i < EV.layers.length; i++) if (EV.layers[i][hook]) EV.layers[i][hook](arg); }
+
+  // ---- a scripted input (game plan G0): keys pressed and released at given steps, for a replay the same on every run ----
+  // replay([[step, key, down], ...], until): the step counts from the start of the game; at step `until`, or at the end
+  // if that comes first, the state's hash is kept (__game.replayed()). Only the keys of the keyboard map are accepted.
+  var REPLAY = null;
+  // the keys a kind takes (the keyboard map and its buttons); a script naming another is refused up front, not played as nothing
+  var REPLAY_KEYS = { platformer: ['left', 'right', 'up', 'jump'], shooter: ['left', 'right', 'up', 'down', 'fire', 'jump'],
+                      runner: ['up', 'jump'], match: ['left', 'right', 'up', 'down', 'jump'],
+                      rider: ['left', 'right', 'up', 'down', 'jump'] };
+  function applyReplay() {
+    if (!REPLAY) return;
+    while (REPLAY.next < REPLAY.script.length && REPLAY.script[REPLAY.next][0] === G.steps) {
+      var e = REPLAY.script[REPLAY.next]; REPLAY.next += 1;
+      if (DEF.kind === 'match') { if (e[2]) matchKey(e[1]); } else press(e[1], e[2]);
+    }
+  }
+  function simState() {     // everything the simulation owns, and nothing a layer owns
+    var inp = {}; for (var k in input) inp[k] = input[k];
+    var st = { status: G.status, score: G.score, lives: G.lives, time: G.time, level: G.level, steps: G.steps,
+               seed: seed, jumpBuffer: jumpBuffer, input: inp, world: G.world };
+    // A kind that keeps its simulation in its own closure (the rider) hands it over here, and its G.world is then only a mirror
+    // (the player's x, y) plus the camera its DRAW writes: a render-written field, so a page that drew and one that did not would hash apart.
+    if (KIND.state) { st.kind = KIND.state(); st.world = undefined; }
+    return st;
+  }
+  // The same text JSON.stringify gives for every ordinary state, and a distinct one where JSON blurs: NaN and Infinity (JSON: null),
+  // -0 (JSON: 0), undefined in a list (JSON: null). A function or a symbol in the state is an error, not a skipped key.
+  function canon(v) {
+    var t = typeof v;
+    if (v === null) return 'null';
+    if (t === 'number') return Object.is(v, -0) ? '-0' : String(v);
+    if (t === 'string') return JSON.stringify(v);
+    if (t === 'boolean') return String(v);
+    if (t === 'undefined') return 'undefined';
+    if (t !== 'object') throw new Error('game: a ' + t + ' in the simulation state cannot be hashed');
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    return '{' + Object.keys(v).filter(function (k) { return v[k] !== undefined; })
+      .map(function (k) { return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+  }
+  function layersInfo() { var out = {}; EV.layers.forEach(function (l) { out[l.name] = l.info ? l.info() : {}; }); return out; }
+  function hashText(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return ('0000000' + (h >>> 0).toString(16)).slice(-8) + ':' + s.length; }
   var screen = document.getElementById('screen'), screenTitle = document.getElementById('screen-title'),
       screenText = document.getElementById('screen-text'), screenBtn = document.getElementById('screen-btn');
   function showScreen(title, text, btn) {
@@ -129,20 +215,24 @@
   }
   function begin() {
     seed = (DEF.seed >>> 0) || 1;
-    G.status = 'playing'; G.score = 0; G.lives = DEF.player.lives; G.time = 0; G.level = 0; G.fx = [];
+    G.status = 'playing'; G.score = 0; G.lives = DEF.player.lives; G.time = 0; G.level = 0; G.steps = 0; jumpBuffer = 0;
     for (var k in input) input[k] = false;
-    KIND.init(); screen.hidden = true; tone(660, 0.08);
+    if (REPLAY) { REPLAY.next = 0; REPLAY.hash = null; }
+    resetEvents();
+    KIND.init(); screen.hidden = true; emit('start', {}); flush();
   }
   function end(won) {
     G.status = won ? 'won' : 'lost';
-    showScreen(won ? T.win : T.lose, T.score + ': ' + G.score, L.again); tone(won ? 880 : 220, 0.25);
+    showScreen(won ? T.win : T.lose, T.score + ': ' + G.score, L.again); emit(won ? 'win' : 'lose', { score: G.score });
   }
   function hurt() {
-    G.lives -= 1; tone(180, 0.12); burst(G.world.p ? G.world.p.x : W / 2, G.world.p ? G.world.p.y : H / 2, P.enemy, 14);
+    G.lives -= 1; emit('hit', { x: G.world.p ? G.world.p.x : W / 2, y: G.world.p ? G.world.p.y : H / 2, lives: G.lives });
     if (G.lives <= 0) end(false); return G.lives > 0;
   }
-  function burst(x, y, color, n) {
-    for (var i = 0; i < n; i++) G.fx.push({ x: x, y: y, vx: (rnd() - 0.5) * 360, vy: (rnd() - 0.8) * 360, t: 0.6, c: color });
+  function scored(points, reason, x, y) {     // x, y: where it happened, when it happened somewhere
+    G.score += points; var d = { points: points, reason: reason };
+    if (x !== undefined) { d.x = x; d.y = y; }
+    emit('score', d);
   }
   function hit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
 
@@ -191,27 +281,29 @@
       var w = G.world, p = w.p, speed = 120 + DEF.player.speed * 30;
       p.vx = (input.right ? speed : 0) - (input.left ? speed : 0);
       if (p.vx) p.face = p.vx > 0 ? 1 : -1;
-      if (jumpBuffer > 0 && p.ground) { p.vy = -(450 + DEF.player.jump * 40); p.ground = false; jumpBuffer = 0; tone(520, 0.05); }
+      if (jumpBuffer > 0 && p.ground) { p.vy = -(450 + DEF.player.jump * 40); p.ground = false; jumpBuffer = 0; emit('jump', { x: p.x, y: p.y }); }
+      var air = !p.ground;
       p.vy = Math.min(p.vy + 1800 * dt, 900);
       this.move(p, p.vx * dt, p.vy * dt);
+      if (air && p.ground) emit('land', { x: p.x + p.w / 2, y: p.y + p.h });
       if (p.inv > 0) p.inv -= dt;
       for (var i = w.coins.length - 1; i >= 0; i--) if (hit(p, w.coins[i])) {
-        burst(w.coins[i].x + 10, w.coins[i].y + 10, P.item, 8); w.coins.splice(i, 1); G.score += 10; tone(990, 0.05); }
+        scored(10, 'coin', w.coins[i].x + 10, w.coins[i].y + 10); w.coins.splice(i, 1); }
       for (i = w.enemies.length - 1; i >= 0; i--) {
         var e = w.enemies[i]; e.blocked = false;
         e.vy = Math.min(e.vy + 1800 * dt, 900); this.move(e, e.vx * dt, e.vy * dt);
         var ahead = e.vx < 0 ? e.x - 2 : e.x + e.w + 2;
         if (e.blocked || (e.ground && !this.solid(ahead, e.y + e.h + 4))) e.vx = -e.vx;
         if (hit(p, e)) {
-          if (p.vy > 0 && p.y + p.h - e.y < 18) { burst(e.x + 16, e.y + 16, P.enemy, 12); w.enemies.splice(i, 1); p.vy = -420; G.score += 50; tone(330, 0.08); }
+          if (p.vy > 0 && p.y + p.h - e.y < 18) { scored(50, 'stomp', e.x + 16, e.y + 16); w.enemies.splice(i, 1); p.vy = -420; }
           else if (p.inv <= 0) { if (!hurt()) return; this.respawn(); return; }
         }
       }
       for (i = 0; i < w.spikes.length; i++) if (hit(p, w.spikes[i]) && p.inv <= 0) { if (!hurt()) return; this.respawn(); return; }
       if (p.y > H + 80) { if (!hurt()) return; this.respawn(); return; }
       if (w.flag && hit(p, w.flag)) {
-        G.score += 100; burst(w.flag.x, w.flag.y + 20, P.item, 20);
-        if (G.level + 1 < DEF.levels.length) { G.level += 1; this.load(G.level); } else end(true);
+        scored(100, 'flag', w.flag.x, w.flag.y + 20);
+        if (G.level + 1 < DEF.levels.length) { G.level += 1; this.load(G.level); emit('level', { level: G.level }); } else end(true);
         return;
       }
       w.cam = Math.max(0, Math.min(p.x - W * 0.4, w.cols * TS - W));
@@ -255,7 +347,7 @@
       p.y = Math.max(H * 0.45, Math.min(H - p.h - 8, p.y + ((input.down ? 1 : 0) - (input.up ? 1 : 0)) * sp * dt));
       if (p.inv > 0) p.inv -= dt;
       w.cool -= dt;
-      if (input.fire && w.cool <= 0) { w.shots.push({ x: p.x + p.w / 2 - 3, y: p.y - 10, w: 6, h: 14 }); w.cool = 0.22; tone(760, 0.03); }
+      if (input.fire && w.cool <= 0) { w.shots.push({ x: p.x + p.w / 2 - 3, y: p.y - 10, w: 6, h: 14 }); w.cool = 0.22; emit('fire', { x: p.x + p.w / 2, y: p.y }); }
       w.shots.forEach(function (s) { s.y -= 620 * dt; });
       w.shots = w.shots.filter(function (s) { return s.y > -20; });
       w.spawn -= dt;
@@ -266,12 +358,12 @@
       for (var i = w.enemies.length - 1; i >= 0; i--) {
         var e = w.enemies[i]; e.ph += dt * 2; e.y += e.vy * dt; e.x += Math.sin(e.ph) * 60 * dt;
         for (var j = w.shots.length - 1; j >= 0; j--) if (hit(w.shots[j], e)) {
-          burst(e.x + 17, e.y + 15, P.enemy, 10); w.enemies.splice(i, 1); w.shots.splice(j, 1); G.score += 10; tone(300, 0.05); e = null; break; }
+          scored(10, 'kill', e.x + 17, e.y + 15); w.enemies.splice(i, 1); w.shots.splice(j, 1); e = null; break; }
         if (!e) continue;
         if (e.y > H || (hit(p, e) && p.inv <= 0)) { w.enemies.splice(i, 1); if (!hurt()) return; p.inv = 1.2; }
       }
       if (w.left === 0 && w.enemies.length === 0) {
-        if (w.wave + 1 < DEF.levels[0].waves.length) { G.level = w.wave + 1; this.wave(w.wave + 1); } else end(true);
+        if (w.wave + 1 < DEF.levels[0].waves.length) { G.level = w.wave + 1; this.wave(w.wave + 1); emit('level', { level: G.level }); } else end(true);
       }
     },
     sense: function () { var w = G.world, p = w.p, best = null;
@@ -295,9 +387,9 @@
         speed: 260 + lv.obstacle_rate * 14, next: 1.2, nextCoin: 0.8, len: lv.length_s, scroll: 0 }; },
     update: function (dt) {
       var w = G.world, p = w.p, lv = DEF.levels[0];
-      if (jumpBuffer > 0 && p.ground) { p.vy = -(520 + DEF.player.jump * 30); p.ground = false; jumpBuffer = 0; tone(520, 0.05); }
+      if (jumpBuffer > 0 && p.ground) { p.vy = -(520 + DEF.player.jump * 30); p.ground = false; jumpBuffer = 0; emit('jump', { x: p.x, y: p.y }); }
       p.vy += 1900 * dt; p.y += p.vy * dt;
-      if (p.y >= GROUND - p.h) { p.y = GROUND - p.h; p.vy = 0; p.ground = true; }
+      if (p.y >= GROUND - p.h) { if (!p.ground) emit('land', { x: p.x + p.w / 2, y: GROUND }); p.y = GROUND - p.h; p.vy = 0; p.ground = true; }
       if (p.inv > 0) p.inv -= dt;
       var dx = w.speed * dt; w.dist += dx; w.scroll += dx;
       w.next -= dt; w.nextCoin -= dt;
@@ -307,9 +399,9 @@
         w.nextCoin = Math.max(0.3, 2.4 - lv.coin_rate * 0.2); }
       w.obs.forEach(function (o) { o.x -= dx; }); w.coins.forEach(function (o) { o.x -= dx; });
       w.obs = w.obs.filter(function (o) { return o.x > -40; }); w.coins = w.coins.filter(function (o) { return o.x > -40; });
-      for (var i = w.coins.length - 1; i >= 0; i--) if (hit(p, w.coins[i])) { burst(w.coins[i].x, w.coins[i].y, P.item, 8); w.coins.splice(i, 1); G.score += 10; tone(990, 0.05); }
+      for (var i = w.coins.length - 1; i >= 0; i--) if (hit(p, w.coins[i])) { scored(10, 'coin', w.coins[i].x, w.coins[i].y); w.coins.splice(i, 1); }
       for (i = w.obs.length - 1; i >= 0; i--) if (hit(p, w.obs[i]) && p.inv <= 0) { w.obs.splice(i, 1); if (!hurt()) return; p.inv = 1.2; }
-      G.score += Math.floor((w.dist - dx) / 100) !== Math.floor(w.dist / 100) ? 1 : 0;
+      if (Math.floor((w.dist - dx) / 100) !== Math.floor(w.dist / 100)) scored(1, 'distance');
       if (G.time >= w.len) end(true);
     },
     sense: function () { var w = G.world, p = w.p;
@@ -362,14 +454,14 @@
       if (Math.abs(a.r - b.r) + Math.abs(a.c - b.c) !== 1) { w.sel = b; return; }
       this.swap(a, b);
       var m = this.findMatches();
-      if (!m.length) { this.swap(a, b); w.sel = null; tone(200, 0.06); return; }
+      if (!m.length) { this.swap(a, b); w.sel = null; emit('miss', {}); return; }
       w.moves -= 1; w.sel = null;
       var chain = 0;
       while (m.length && chain < 50) {
         chain += 1; var seen = {};
         m.forEach(function (x) { if (!seen[x]) { seen[x] = 1; w.g[x[0]][x[1]] = -1;
-          burst(w.x0 + x[1] * w.cell + w.cell / 2, w.y0 + x[0] * w.cell + w.cell / 2, P.item, 3); } });
-        G.score += Object.keys(seen).length * 10 * chain; tone(600 + chain * 120, 0.06);
+          emit('clear', { x: w.x0 + x[1] * w.cell + w.cell / 2, y: w.y0 + x[0] * w.cell + w.cell / 2, chain: chain }); } });
+        G.score += Object.keys(seen).length * 10 * chain; emit('score', { points: Object.keys(seen).length * 10 * chain, reason: 'chain', chain: chain });
         for (var c = 0; c < w.cols; c++) { var col = []; for (var r = w.rows - 1; r >= 0; r--) if (w.g[r][c] >= 0) col.push(w.g[r][c]);
           for (r = w.rows - 1, k = 0; r >= 0; r--, k++) w.g[r][c] = k < col.length ? col[k] : Math.floor(rnd() * w.colors); }
         m = this.findMatches();
@@ -410,7 +502,9 @@
   // a kind in its own layer file gets the host: the canvas, the input, the end screen and the shared helpers
   var LAYERS = window.__148aiKinds || {};
   if (!KIND && Object.prototype.hasOwnProperty.call(LAYERS, DEF.kind)) {
-    KIND = LAYERS[DEF.kind]({ DEF: DEF, W: W, H: H, ctx: ctx, G: G, input: input, P: P, L: L, end: end, tone: tone, rr: rr, shade: shade,
+    KIND = LAYERS[DEF.kind]({ DEF: DEF, W: W, H: H, ctx: ctx, G: G, input: input, P: P, L: L, end: end, rr: rr, shade: shade,
+      emit: function (e) { emit(e.type, e.data); },
+      tone: function (f, d) { for (var i = 0; i < EV.layers.length; i++) if (EV.layers[i].tone) EV.layers[i].tone(f, d); },
       jumpHeld: function () { return jumpBuffer > 0; }, clearJump: function () { jumpBuffer = 0; } });
   }
 
@@ -499,15 +593,29 @@
     ctx.restore();
   }
 
+  // ---- the layers (game plan G0): omni_prod/game_kit/layers/*.js. assemble.py puts them at the top of the script, outside this
+  // closure, each a function of one argument (the frozen api of layerApi). A layer registers itself with
+  // api.addLayer({name, event, update, drawWorld, drawOverlay, set, info, tone}); it hears the events, reads a snapshot and
+  // draws, and it cannot reach the state: it has no name for it. A page whose layers were not put in does not start.
+  var LAYER_SET = window.__148aiLayers;
+  if (!LAYER_SET || !Array.isArray(LAYER_SET.makers) || typeof LAYER_SET.expected !== 'number') throw new Error('game: the layers were not put in');
+  LAYER_SET.makers.forEach(function (m) { m.make(layerApi()); });
+  if (EV.layers.length !== LAYER_SET.expected || LAYER_SET.makers.length !== LAYER_SET.expected)
+    throw new Error('game: ' + EV.layers.length + ' layers registered, ' + LAYER_SET.expected + ' put in');
+
   // ---- the loop: fixed 60 Hz steps, one render per frame ----
   function step(dt) {
     if (G.status !== 'playing') return;
+    applyReplay();
     G.time += dt; G.steps += 1;
     if (jumpBuffer > 0) jumpBuffer -= dt;
     KIND.update(dt);
     if (G.status === 'playing' && G.time >= DEF.time_limit_s) end(DEF.kind === 'runner');
-    G.fx.forEach(function (f) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 900 * dt; f.t -= dt; });
-    G.fx = G.fx.filter(function (f) { return f.t > 0; });
+    flush();
+    if (REPLAY && REPLAY.hash === null && (G.steps >= REPLAY.until || G.status !== 'playing')) {   // kept as of this step
+      REPLAY.hash = hashText(canon(simState())); REPLAY.at = G.steps; REPLAY.status = G.status;
+      REPLAY.counts = JSON.parse(JSON.stringify(EV.counts)); REPLAY.layers = layersInfo(); }
+    eachLayer('update', dt);
   }
   function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = shade(P.bg, -0.45); ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -515,9 +623,10 @@
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
     background();
     if (G.world) KIND.draw();
-    G.fx.forEach(function (f) { ctx.globalAlpha = Math.max(0, f.t / 0.6); ctx.fillStyle = f.c; ctx.fillRect(f.x - 3, f.y - 3, 6, 6); });
+    eachLayer('drawWorld');
     ctx.globalAlpha = 1;
     if (G.world) hud();
+    eachLayer('drawOverlay');
     ctx.restore();
   }
   var last = performance.now(), acc = 0;
@@ -525,6 +634,7 @@
     acc += Math.min(0.1, (now - last) / 1000); last = now;
     var n = 0; while (acc >= STEP && n < 6) { step(STEP); acc -= STEP; n += 1; }
     if (n === 6) acc = 0;
+    flush();                           // what an input did between two frames (a match move) is heard now
     G.frames += 1; render(); requestAnimationFrame(frame);
   }
   showScreen(DEF.title, T.start, L.start);
@@ -546,7 +656,29 @@
     art: function () { return { declared: Object.keys(DEF.art || {}), loaded: Object.keys(ART), drawn: artDrawn }; },
     hint: function () { return DEF.kind === 'match' ? match.hint() : null; },
     cellCenter: function (c, r) { var w = G.world; if (DEF.kind !== 'match') return null;
-      return { x: view.ox + (w.x0 + c * w.cell + w.cell / 2) * view.s, y: view.oy + (w.y0 + r * w.cell + w.cell / 2) * view.s }; }
+      return { x: view.ox + (w.x0 + c * w.cell + w.cell / 2) * view.s, y: view.oy + (w.y0 + r * w.cell + w.cell / 2) * view.s }; },
+    // G0: what happened (the last events and a count per type), what each layer reports, and a scripted replay
+    events: function () { return { log: EV.log.slice(), counts: JSON.parse(JSON.stringify(EV.counts)) }; },
+    setLayer: function (name, settings) { var l = EV.layers.filter(function (x) { return x.name === name; })[0];
+      if (!l || !l.set) throw new Error('game: no layer ' + name + ' takes settings'); l.set(settings); return l.info ? l.info() : {}; },
+    layers: layersInfo,
+    resetEvents: resetEvents,           // a restore() of the game clears the queue, the log and the counts of the game it replaces
+    stateHash: function () { return hashText(canon(simState())); },
+    hashOf: function (v) { return hashText(canon(v)); },     // the same encoder on any plain value: the tests tell NaN from null with it
+    replay: function (script, until) {
+      if (G.status === 'playing' || G.status === 'paused') throw new Error('game: a replay is set before the game starts, not in a game that is playing or paused');
+      if (!Array.isArray(script)) throw new Error('game: a replay script is a list');
+      if (typeof until !== 'number' || until !== Math.floor(until) || until < 1) throw new Error('game: replay until must be a whole number of steps');
+      var at = 0, keys = REPLAY_KEYS[DEF.kind];
+      script.forEach(function (e) {
+        if (!Array.isArray(e) || e.length !== 3 || typeof e[0] !== 'number' || e[0] !== Math.floor(e[0]) || e[0] < at ||
+            keys.indexOf(e[1]) < 0 || typeof e[2] !== 'boolean')
+          throw new Error('game: bad replay entry ' + JSON.stringify(e) + ' (a ' + DEF.kind + ' takes ' + keys.join(', ') + ')');
+        at = e[0]; });
+      REPLAY = { script: script.map(function (e) { return e.slice(); }), until: until, next: 0, hash: null, at: null };
+    },
+    replayed: function () { return REPLAY && REPLAY.hash !== null ?
+      { hash: REPLAY.hash, step: REPLAY.at, status: REPLAY.status, counts: REPLAY.counts, layers: REPLAY.layers } : null; }
   };
 
   // ---- the solver's seam (warehouse 151): the probe proves a win by searching inputs on THIS simulation ----
@@ -567,6 +699,7 @@
     for (k in o.G) if (k !== 'frames') G[k] = o.G[k];
     seed = o.seed; jumpBuffer = o.jumpBuffer; for (k in input) input[k] = !!o.input[k];
     if (KIND.restore) KIND.restore(o.k);
+    resetEvents();          // what fired in the branch just searched belongs to no game: the next branch starts from no events
     if (G.status === 'playing') screen.hidden = true;
     return G.status; };
   window.__game.play = function (keys, n) {
@@ -577,7 +710,8 @@
     return G.status; };
   window.__game.pick = function (a, b) {
     var sound = DEF.sound; DEF.sound = false;
-    try { if (DEF.kind !== 'match' || G.status !== 'playing') return G.status; G.world.sel = null; match.pick(a); match.pick(b); }
+    try { if (DEF.kind !== 'match' || G.status !== 'playing') return G.status; G.world.sel = null; match.pick(a); match.pick(b);
+          flush(); }    // the clear, score and win it queued are delivered NOW, while DEF.sound is off: not by the next frame, with sound on
     finally { DEF.sound = sound; }
     return G.status; };
 })();

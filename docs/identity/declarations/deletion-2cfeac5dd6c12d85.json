@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_plan_reserve_allowance.py",
+ "deleted_sha256": "359a0b16e17a8056e46639798c315f571ab63cab0eabdc5428319bc08b18cd8c",
+ "reason": "Modified lines of the review fixes of #645 (S-a): the faked subscription row gains the database-cycle column that the reservation query now returns; no assertion changed",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the reserve query now also returns the database clock's cycle (one clock for the whole cycle decision), so a fixture row must carry that column; the fixtures stay faithful to the real query."
+}
