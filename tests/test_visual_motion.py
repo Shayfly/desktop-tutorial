@@ -948,10 +948,7 @@ class AStopOrderAfterTheVersionIsSavedNeverChangesTheOutcome(unittest.TestCase):
         self.assertEqual((str(final['target']), final['error_code']), ('BuildStatus.FAILED', 'attempt_ledger_unavailable'))
 
     def test_the_queues_job_timeout_still_fails_the_build_as_a_timeout(self):
-        try:
-            from rq.timeouts import JobTimeoutException
-        except ImportError:
-            self.skipTest('rq is not installed here')
+        from rq.timeouts import JobTimeoutException         # rq is in requirements.txt: a missing one fails, never skips
         final = self.other_control_exception(JobTimeoutException('rq timeout'))
         self.assertEqual((str(final['target']), final['error_code']), ('BuildStatus.FAILED', 'build_timeout'))
 
