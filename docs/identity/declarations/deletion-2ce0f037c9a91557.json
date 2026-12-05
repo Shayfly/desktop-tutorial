@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/profile_name_local.cjs",
+ "deleted_sha256": "0d36f3936476b4786266bbfde26ff064fd6bc4d9c2d08058a16eabc1bf282d69",
+ "reason": "first-name field moved to the sign-up step; Enter submits sign-up; sign-out resets to sign-in (owner 2026-12-05, review of #679)",
+ "pr": "679",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the owner asked (2026-12-05) that the name be asked at sign-up"
+}
