@@ -45,6 +45,19 @@ class Money(unittest.TestCase):
         self.assertIn('$69.50 of $70', text)
         self.assertNotIn(a.CAP_NOTICE, a.cap_notice(1).replace(a.CAP_NOTICE, ''))
 
+    def test_only_code_and_tests_may_change(self):
+        self.assertEqual(a.outside_allowed(['omni_prod/x.py', 'tests/test_x.py']), [])
+        self.assertEqual(a.outside_allowed(['.github/é.yml', 'tests/negative_controls/x.json', 'CLAUDE.md']),
+                         ['.github/é.yml', 'tests/negative_controls/x.json', 'CLAUDE.md'])
+
+    def test_a_charged_build_is_not_taken_again(self):
+        bid = 'bld_' + 'a' * 32
+        self.assertEqual(a.ledger_builds([f'cost_usd=3.0000 build={bid} run=9']), {bid})
+
+    def test_a_nan_or_negative_cost_counts_the_reserve(self):
+        self.assertEqual(a.run_cost([{'type': 'result', 'total_cost_usd': float('nan')}]), a.RUN_RESERVE_USD)
+        self.assertEqual(a.run_cost([{'type': 'result', 'total_cost_usd': -1.0}]), a.RUN_RESERVE_USD)
+
     def test_an_unreadable_cost_counts_the_reserve(self):
         self.assertEqual(a.run_cost([{'type': 'assistant'}]), a.RUN_RESERVE_USD)
         self.assertEqual(a.run_cost({}), a.RUN_RESERVE_USD)

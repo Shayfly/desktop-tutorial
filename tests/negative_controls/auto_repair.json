@@ -52,6 +52,7 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
+    "test_a_nan_or_negative_cost_counts_the_reserve",
     "test_an_unreadable_cost_counts_the_reserve"
    ]
   },
@@ -104,6 +105,57 @@
    ],
    "expect_failed": [
     "test_the_owner_is_told_when_the_cap_stops_the_agent"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a charged build is taken again (one build eats the cap)",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return {m for body in comment_bodies for m in _BUILD_LINE.findall(body or '')}",
+     "new": "    return set()"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_charged_build_is_not_taken_again"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a NaN cost is recorded as is and never counted",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "            if math.isfinite(cost) and cost >= 0:",
+     "new": "            if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_nan_or_negative_cost_counts_the_reserve"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the agent may change workflows",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return [p for p in paths if not p.startswith(('omni_prod/', 'tests/')) or p.startswith('tests/negative_controls/')]",
+     "new": "    return [p for p in paths if p.startswith('tests/negative_controls/')]"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_only_code_and_tests_may_change"
    ]
   }
  ]

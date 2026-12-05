@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -40,6 +41,8 @@ NOT_REPAIRABLE = frozenset({
     'rights_gate_not_clear', 'model_unavailable', 'model_budget_exhausted', 'provider_liability_unknown',
     'infrastructure_not_configured', 'cancelled', 'customer_cancelled',
 })
+_BUILD_LINE = re.compile(r'\bbuild=(bld_[0-9a-f]{32})\b')
+_BUILD_ID = re.compile(r'bld_[0-9a-f]{32}')
 _COST_LINE = re.compile(r'^cost_usd=(\d+(?:\.\d+)?) ', re.M)
 
 
@@ -66,6 +69,17 @@ def cap_notice(spent_usd: float) -> str:
             'No repair starts until the cap is raised in scripts/auto_repair.py.')
 
 
+def ledger_builds(comment_bodies) -> set[str]:
+    """Every build a run was charged for. A run that failed before its pull request still marks its build attempted,
+    so one build cannot take run after run (review of #680)."""
+    return {m for body in comment_bodies for m in _BUILD_LINE.findall(body or '')}
+
+
+def outside_allowed(paths) -> list[str]:
+    """The changed paths the agent may not touch: everything outside omni_prod/ and tests/, and the controls."""
+    return [p for p in paths if not p.startswith(('omni_prod/', 'tests/')) or p.startswith('tests/negative_controls/')]
+
+
 def may_start(spent_usd: float) -> bool:
     return TOTAL_CAP_USD - spent_usd >= RUN_RESERVE_USD
 
@@ -76,7 +90,9 @@ def run_cost(execution: object) -> float:
     items = execution if isinstance(execution, list) else [execution]
     for item in reversed(items):
         if isinstance(item, dict) and item.get('type') == 'result' and isinstance(item.get('total_cost_usd'), (int, float)):
-            return float(item['total_cost_usd'])
+            cost = float(item['total_cost_usd'])
+            if math.isfinite(cost) and cost >= 0:                       # NaN or a negative cost is not read (review of #680)
+                return cost
     return RUN_RESERVE_USD
 
 
@@ -157,13 +173,20 @@ def cmd_pick(args) -> int:
             _gh('POST', f'/issues/{number}/comments', {'body': cap_notice(used)})
         _out(build_id='')
         return 1
-    done = _attempted()
+    done = _attempted() | ledger_builds(bodies)
     rows = _failed_builds(args.build_id)
     if args.build_id and not rows:
         print(f'::error title=repair::{args.build_id} is not a failed build')
         return 1
     for bid, code, msg in rows:
-        kind = classify(code)
+        if not _BUILD_ID.fullmatch(bid or ''):
+            print(f'::error title=repair::a build id of unexpected shape was skipped: {str(bid)[:40]!r}')
+            continue
+        try:
+            kind = classify(code)
+        except ValueError as exc:                                       # one unknown code must not stop every repair
+            print(f'::error title=unknown failure code::{bid}: {exc}')
+            continue
         if kind == 'skip':
             print(f'::notice title=not a code bug::{bid} {code}: needs the owner, the customer or a provider, not a code fix')
             continue
@@ -175,6 +198,15 @@ def cmd_pick(args) -> int:
         return 0
     print('::notice title=repair::no failed build needs a code repair')
     _out(build_id='')
+    return 0
+
+
+def cmd_paths(_args) -> int:
+    paths = [p for p in sys.stdin.buffer.read().decode('utf-8', 'replace').split('\0') if p]
+    bad = outside_allowed(paths)
+    if bad:
+        print('::error title=repair::the agent changed a path outside omni_prod/ and tests/; nothing is pushed: ' + ', '.join(bad))
+        return 1
     return 0
 
 
@@ -196,7 +228,10 @@ def main(argv=None) -> int:
     a = sub.add_parser('pick'); a.add_argument('--build-id', default='')
     b = sub.add_parser('record'); b.add_argument('--execution-file', required=True)
     b.add_argument('--build-id', required=True); b.add_argument('--run-id', required=True)
+    sub.add_parser('paths')
     args = p.parse_args(argv)
+    if args.cmd == 'paths':
+        return cmd_paths(args)
     if args.cmd == 'pick':
         if args.build_id and not re.fullmatch(r'bld_[0-9a-f]{32}', args.build_id):
             print('::error title=repair::build id must look like bld_<32 hex>'); return 1
