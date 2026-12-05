@@ -305,6 +305,28 @@
    "expect_failed": [
     "test_the_drawer_slides_in_from_the_inline_start_side_over_a_dimmed_page"
    ]
+  },
+  {
+   "id": "NC13",
+   "what": "reduced motion no longer stops transitions (the transition:none rule of library.css removed): the drawer, backdrop and header move for a visitor who asked for none",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "transition: none !important; animation: none !important;",
+     "new": "animation: none !important;"
+    }
+   ],
+   "targets": [
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_under_reduced_motion_the_drawer_has_no_transition_and_closes_at_once",
+    "tests/test_library_site_menu.py::TheMenuInChromium::test_under_reduced_motion_the_header_has_no_transition"
+   ],
+   "expect_failed": [
+    "test_under_reduced_motion_the_drawer_has_no_transition_and_closes_at_once",
+    "test_under_reduced_motion_the_header_has_no_transition"
+   ]
   }
  ]
 }
