@@ -1,0 +1,42 @@
+{
+ "pr": "photo-error-root",
+ "sha256": [
+  "tests/test_unhandled_root_line.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the walk stops at the outer error and the root cause is lost again",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        nxt = exc.__cause__ or exc.__context__\n",
+     "new": "        nxt = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unhandled_root_line.py"
+   ],
+   "expect_failed": [
+    "test_the_cause_inside_a_group_and_a_wrapper_is_named"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "exception groups are not opened",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        inner = getattr(exc, 'exceptions', None)\n",
+     "new": "        inner = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unhandled_root_line.py"
+   ],
+   "expect_failed": [
+    "test_the_cause_inside_a_group_and_a_wrapper_is_named"
+   ]
+  }
+ ]
+}

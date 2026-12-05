@@ -1,5 +1,6 @@
 from __future__ import annotations
 from decimal import Decimal
+import sys
 import hashlib
 import re
 import logging
@@ -133,9 +134,30 @@ async def unhandled_error_line(request:Request,call_next):
     except Exception:
         import logging, traceback
         from .secret_redaction import redact
-        logging.getLogger('omni_prod.unhandled').error('UNHANDLED_ERROR %s %s :: %s', request.method, request.url.path,
+        # 2026-12-05: Vercel cut the line before its end, so the cause was lost; the root error and its last frames
+        # come FIRST now, the whole traceback after them.
+        logging.getLogger('omni_prod.unhandled').error('UNHANDLED_ERROR %s %s :: ROOT %s :: %s', request.method,
+                                                       request.url.path, redact(root_error_line(sys.exc_info()[1])),
                                                        redact(traceback.format_exc()).replace('\n', ' | '))
         raise
+
+
+def root_error_line(exc: BaseException, frames: int = 3) -> str:
+    """The innermost error (inside exception groups and causes) as 'Type: message @ file:line < file:line ...'."""
+    import traceback
+    seen = 0
+    while seen < 20:                                                     # bounded walk
+        seen += 1
+        inner = getattr(exc, 'exceptions', None)
+        if inner:
+            exc = inner[0]; continue
+        nxt = exc.__cause__ or exc.__context__
+        if nxt is None or nxt is exc:
+            break
+        exc = nxt
+    tb = traceback.extract_tb(exc.__traceback__)[-frames:][::-1]
+    where = ' < '.join(f'{f.filename.rsplit("/", 2)[-1]}:{f.lineno}' for f in tb)
+    return f'{type(exc).__name__}: {str(exc)[:300]} @ {where}'
 # Audit 2026-10-10: legacy in-process paths (template "builds", an in-memory
 # hosted runtime, canned source templates, a file patch that skips every gate)
 # must not be reachable on staging/production even if the durable backend is
