@@ -585,7 +585,8 @@ class TheLayersAreSealed(unittest.TestCase):
     def test_the_scan_sees_the_ways_to_the_solver_seam_that_a_string_hides(self):
         # review of #663 S-2: window['__game'] was invisible because strings were stripped before the search
         self.assertIn('__game', layer_hits("var g = window['__game'], k = 'G'; g.restore(g.save());"))
-        self.assertIn('__game', layer_hits('var k = "__" + "g"; // __game is named here'))
+        self.assertIn('__game', layer_hits('var k = "__" + "g"; var j = window.__game;'))
+        self.assertEqual(layer_hits('var k = "__" + "g";'), [], 'a name built from parts is NOT seen: the scan checks our own layers, it is not a sandbox')
         self.assertIn('defaultView', layer_hits('var w = api.ctx.canvas.ownerDocument.defaultView;'))
         self.assertIn('constructor(', layer_hits("api.addLayer.constructor('return this')();"))
         self.assertIn("['constructor']", layer_hits("api.addLayer['constructor']('return this')();"))
@@ -901,13 +902,18 @@ class TheSeamIsStrict(unittest.TestCase):
         page = self.page(defn)
         page.keyboard.press('Enter')
         page.wait_for_timeout(300)
+        self.assertTrue(page.evaluate('() => window.__game.layers().sound.on'),
+                        'the page has no working sound (no audio in this browser): the test would prove nothing')
         before = page.evaluate('() => window.__game.layers().sound.played')
-        counts0 = page.evaluate('() => window.__game.events().counts.clear')
+        score0 = page.evaluate('() => window.__game.state().score')
+        scored0 = page.evaluate('() => window.__game.events().counts.score')   # events delivered so far
         right_after = page.evaluate(
             '() => { var g = window.__game, h = g.hint(); g.pick(h[0], h[1]);'
-            ' return { played: g.layers().sound.played, clear: g.events().counts.clear, queued: g.events().counts.score }; }')
-        self.assertGreater(right_after['clear'], counts0, 'the pick cleared nothing: the test proves nothing')
-        self.assertGreater(right_after['queued'], 0, 'the events are delivered inside pick(), while the sound is off')
+            ' return { played: g.layers().sound.played, score: g.state().score, delivered: g.events().counts.score }; }')
+        # the pick worked (read through the game's state, not through the event counter)
+        self.assertGreater(right_after['score'], score0, 'the pick scored nothing: the test proves nothing')
+        # its events were delivered inside pick(), while the sound was off (NC20 removes exactly that flush)
+        self.assertGreater(right_after['delivered'], scored0, 'the pick left its events queued for the next frame')
         self.assertEqual(right_after['played'], before, 'pick() played a tone')
         page.wait_for_timeout(600)                       # a dozen frames
         self.assertEqual(page.evaluate('() => window.__game.layers().sound.played'), before, 'a frame after pick() played its tones')
