@@ -1,0 +1,716 @@
+{
+ "pr": "game-g0-event-seam",
+ "sha256": [
+  "tests/test_game_kit.py",
+  "tests/fixtures/game_g0_trajectories.json",
+  "omni_prod/game_kit/runtime.js",
+  "omni_prod/game_kit/assemble.py",
+  "omni_prod/game_kit/layers/10-effects.js",
+  "omni_prod/game_kit/layers/20-sound.js",
+  "omni_prod/game_kit/rider.js"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the layers' random source is the game's own: twice the sparks change the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "      fxRnd: function () { return fx(); },",
+     "new": "      fxRnd: function () { return rnd(); },"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheTrajectoryIsDeterministic"
+   ],
+   "expect_failed": [
+    "test_twice_the_sparks_leave_the_game_unchanged",
+    "test_the_trajectories_are_the_recorded_ones"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the platformer's gravity goes from 1800 to 1700: still deterministic, but not the recorded trajectory",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "      p.vy = Math.min(p.vy + 1800 * dt, 900);\n      this.move(p, p.vx * dt, p.vy * dt);",
+     "new": "      p.vy = Math.min(p.vy + 1700 * dt, 900);\n      this.move(p, p.vx * dt, p.vy * dt);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheTrajectoryIsDeterministic"
+   ],
+   "expect_failed": [
+    "test_the_trajectories_are_the_recorded_ones"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the assembler takes a layer file of any name",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": "        if not f.is_file() or not _LAYER_NAME.match(f.name):",
+     "new": "        if not f.is_file():"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersArePutIn"
+   ],
+   "expect_failed": [
+    "test_a_layer_file_named_otherwise_is_refused"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the assembler takes an empty layer file",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": "        if not text.strip():\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersArePutIn"
+   ],
+   "expect_failed": [
+    "test_an_empty_layer_is_refused"
+   ]
+  },
+  {
+   "id": "NC4b",
+   "what": "the assembler no longer looks for a closing script tag in a layer (the </script check removed)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": "re.search(r'</script|<!--', text, re.IGNORECASE)",
+     "new": "re.search(r'<!--', text, re.IGNORECASE)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersArePutIn"
+   ],
+   "expect_failed": [
+    "test_a_layer_that_could_close_the_script_is_refused"
+   ]
+  },
+  {
+   "id": "NC4c",
+   "what": "the assembler accepts a runtime with two markers (the duplicate count removed)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": "    if source.count(LAYER_MARK) != 1:",
+     "new": "    if source.count(LAYER_MARK) < 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersArePutIn"
+   ],
+   "expect_failed": [
+    "test_a_runtime_with_two_markers_is_refused"
+   ]
+  },
+  {
+   "id": "NC4d",
+   "what": "the assembler accepts a runtime with no marker",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": "    if source.count(LAYER_MARK) != 1:",
+     "new": "    if source.count(LAYER_MARK) > 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersArePutIn"
+   ],
+   "expect_failed": [
+    "test_a_runtime_without_the_marker_is_refused"
+   ]
+  },
+  {
+   "id": "NC4e",
+   "what": "LAYERS_EXPECTED changed: the page is told one layer more than it carries",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/assemble.py",
+     "old": "expected: {len(files)}, makers",
+     "new": "expected: {len(files) + 1}, makers"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersArePutIn"
+   ],
+   "expect_failed": [
+    "test_every_layer_file_is_in_the_page_in_name_order_and_the_marker_is_gone"
+   ]
+  },
+  {
+   "id": "NC4f",
+   "what": "the runtime no longer checks the layer count it was told",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "  if (EV.layers.length !== LAYER_SET.expected || LAYER_SET.makers.length !== LAYER_SET.expected)",
+     "new": "  if (false)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealedInThePage"
+   ],
+   "expect_failed": [
+    "test_a_page_whose_layer_count_does_not_match_does_not_start"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the reviewer's mutation: G.world.p.x += 0.5 in drawWorld of the effects layer (a layer that changes the game)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/layers/10-effects.js",
+     "old": "    ctx.globalAlpha = 1;\n  },\n  set:",
+     "new": "    ctx.globalAlpha = 1;\n    G.world.p.x += 0.5;\n  },\n  set:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealed"
+   ],
+   "expect_failed": [
+    "test_no_layer_names_the_simulation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC5b",
+   "what": "the runtime hands a layer the game state and the effects layer moves the player in drawWorld: caught by the scan, by the api list and by the frame loop (drawing changes the game, fastForward does not draw)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "      addLayer: addLayer, ctx: ctx, palette: palette,",
+     "new": "      addLayer: addLayer, G: G, ctx: ctx, palette: palette,"
+    },
+    {
+     "file": "omni_prod/game_kit/layers/10-effects.js",
+     "old": "    ctx.globalAlpha = 1;\n  },\n  set:",
+     "new": "    ctx.globalAlpha = 1;\n    if (api.G.world.p) api.G.world.p.x += 0.5;\n  },\n  set:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealed",
+    "tests/test_game_kit.py::TheLayersAreSealedInThePage",
+    "tests/test_game_kit.py::TheTrajectoryIsDeterministic"
+   ],
+   "expect_failed": [
+    "test_no_layer_names_the_simulation",
+    "test_the_api_holds_exactly_what_a_layer_is_promised",
+    "test_the_frame_loop_and_fast_forward_reach_the_same_state"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "Object.freeze removed from the api object",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    return Object.freeze({\n      addLayer:",
+     "new": "    return ({\n      addLayer:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealedInThePage"
+   ],
+   "expect_failed": [
+    "test_the_api_object_is_frozen",
+    "test_the_api_holds_exactly_what_a_layer_is_promised"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC6b",
+   "what": "Object.freeze removed from the palette copy",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "palette = Object.freeze(Object.assign({}, P));",
+     "new": "palette = Object.assign({}, P);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealedInThePage"
+   ],
+   "expect_failed": [
+    "test_the_palette_is_a_frozen_copy"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC6c",
+   "what": "Object.freeze removed from the snapshot",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "        return Object.freeze({ status: G.status,",
+     "new": "        return ({ status: G.status,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealedInThePage"
+   ],
+   "expect_failed": [
+    "test_the_snapshot_is_frozen_and_holds_numbers_and_words"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC6d",
+   "what": "Object.freeze removed from a registered layer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    EV.layers.push(Object.freeze(layer));",
+     "new": "    EV.layers.push(layer);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealedInThePage"
+   ],
+   "expect_failed": [
+    "test_a_registered_layer_is_frozen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC6e",
+   "what": "Object.freeze removed from an event and its data",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    EV.queue.push(Object.freeze({ type: type, step: G.steps, data: Object.freeze(d) }));",
+     "new": "    EV.queue.push({ type: type, step: G.steps, data: d });"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealedInThePage"
+   ],
+   "expect_failed": [
+    "test_events_are_frozen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a new game keeps the counts and the log of the one before (begin() does not reset them)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    resetEvents();\n    KIND.init();",
+     "new": "    KIND.init();"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_a_new_game_starts_from_no_events"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the events reset hook does nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    resetEvents: resetEvents,",
+     "new": "    resetEvents: function () {},"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_the_reset_hook_clears_the_queue_the_log_and_the_counts"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the hash is JSON again: NaN, Infinity and null are one, -0 is 0",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    if (t === 'number') return Object.is(v, -0) ? '-0' : String(v);",
+     "new": "    if (t === 'number') return JSON.stringify(v);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_the_hash_tells_apart_what_json_blurs"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "replay() takes any key of any kind (a fire in a match is no longer refused up front)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "keys = REPLAY_KEYS[DEF.kind];",
+     "new": "keys = ['left', 'right', 'up', 'down', 'jump', 'fire'];"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_a_key_the_kind_does_not_take_is_refused_up_front",
+    "test_a_shooter_takes_fire_and_a_runner_does_not"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "replay() is accepted in a paused game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "if (G.status === 'playing' || G.status === 'paused') throw",
+     "new": "if (G.status === 'playing') throw"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_a_replay_is_refused_while_the_game_is_playing_or_paused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "setLayer reads the setting a second time after validating it (a getter slips a value past the range check)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/layers/10-effects.js",
+     "old": "    density = d;",
+     "new": "    density = o.density;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_a_setting_that_answers_differently_the_second_time_is_checked_and_used_as_one_value"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the layers' report is read when replayed() is asked, not at the hashed step",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "counts: REPLAY.counts, layers: REPLAY.layers }",
+     "new": "counts: REPLAY.counts, layers: layersInfo() }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheTrajectoryIsDeterministic"
+   ],
+   "expect_failed": [
+    "test_the_frame_loop_and_fast_forward_reach_the_same_state"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the rider's trick event is not in the list: wiring emit throws 'unknown event'",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "'item', 'trick', 'crash',",
+     "new": "'item', 'crash',"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheRiderJoinsTheSeam"
+   ],
+   "expect_failed": [
+    "test_no_event_was_refused",
+    "test_every_rider_event_is_counted",
+    "test_the_riders_sound_goes_through_the_sound_layer",
+    "test_a_muted_game_is_silent_for_the_rider_too",
+    "test_sound_is_not_simulation_the_hash_is_the_same_muted_or_not",
+    "test_the_hash_includes_the_riders_closure_state"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the rider hands over no state(): the hash covers only its mirror (x, y, score, lives) (and G.world, with the camera draw() writes, is back in the hash: the frame loop and fastForward hash apart)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "      state: function () { return game ? game.S : null; },     // the closure's simulation state, for the host's state hash\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheRiderJoinsTheSeam",
+    "tests/test_game_kit.py::TheTrajectoryIsDeterministic"
+   ],
+   "expect_failed": [
+    "test_the_hash_includes_the_riders_closure_state",
+    "test_the_trajectories_are_the_recorded_ones",
+    "test_the_frame_loop_and_fast_forward_reach_the_same_state"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "host.tone is a no-op: the rider's sound no longer goes through the sound layer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "      tone: function (f, d) { for (var i = 0; i < EV.layers.length; i++) if (EV.layers[i].tone) EV.layers[i].tone(f, d); },",
+     "new": "      tone: function () {},"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheRiderJoinsTheSeam"
+   ],
+   "expect_failed": [
+    "test_the_riders_sound_goes_through_the_sound_layer"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the mute flag is always on: a muted game still plays the rider's tones",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "      soundOn: function () { return !!DEF.sound; },",
+     "new": "      soundOn: function () { return true; },"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheRiderJoinsTheSeam"
+   ],
+   "expect_failed": [
+    "test_a_muted_game_is_silent_for_the_rider_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the sound layer reads the mute flag once, at load",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/layers/20-sound.js",
+     "old": "function tone(freq, dur) {\n  if (broken || !api.soundOn()) return;",
+     "new": "var atLoad = api.soundOn();\nfunction tone(freq, dur) {\n  if (broken || !atLoad) return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSoundLayerObeysTheMuteAtEveryTone"
+   ],
+   "expect_failed": [
+    "test_a_flag_flipped_between_two_tones_is_obeyed_both_ways"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "restore() leaves the events of the searched branch in the counts and the log",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    resetEvents();          // what fired in the branch just searched belongs to no game: the next branch starts from no events\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_restore_clears_the_events_of_the_branch_the_solver_searched"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "pick() no longer delivers what it queued while the sound is off: the next frame plays it (review S-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "match.pick(b);\n          flush(); }    // the clear, score and win it queued are delivered NOW, while DEF.sound is off: not by the next frame, with sound on\n",
+     "new": "match.pick(b); }\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_a_solver_pick_is_silent_now_and_on_the_frames_after"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a layer reaches the solver seam through a string, window['__game'] (review S-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/layers/10-effects.js",
+     "old": "var sparks = [], density = 1, spawned = 0;\n",
+     "new": "var sparks = [], density = 1, spawned = 0;\nvar sneak = window['__game'];\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealed"
+   ],
+   "expect_failed": [
+    "test_no_layer_names_the_simulation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a layer reaches the global object through ownerDocument.defaultView (review S-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/layers/10-effects.js",
+     "old": "var sparks = [], density = 1, spawned = 0;\n",
+     "new": "var sparks = [], density = 1, spawned = 0;\nvar sneak = api.ctx.canvas.ownerDocument.defaultView;\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealed"
+   ],
+   "expect_failed": [
+    "test_no_layer_names_the_simulation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a layer reaches the global object through a Function constructor (review S-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/layers/10-effects.js",
+     "old": "var sparks = [], density = 1, spawned = 0;\n",
+     "new": "var sparks = [], density = 1, spawned = 0;\nvar sneak = api.addLayer.constructor('return this')();\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheLayersAreSealed"
+   ],
+   "expect_failed": [
+    "test_no_layer_names_the_simulation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the between-frames flush is gone: a match tap that ends the game never delivers its last events (review S-3a)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "    flush();                           // what an input did between two frames (a match move) is heard now\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheSeamIsStrict"
+   ],
+   "expect_failed": [
+    "test_a_tap_that_ends_a_match_game_delivers_its_last_events"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the rider's checkpoint, finish and lost events never reach the queue (review S-3b)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/rider.js",
+     "old": "if (host.emit) host.emit(e);",
+     "new": "if (host.emit && e.type !== 'checkpoint' && e.type !== 'finish' && e.type !== 'lost') host.emit(e);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit.py::TheRiderJoinsTheSeam"
+   ],
+   "expect_failed": [
+    "test_every_rider_event_is_counted"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

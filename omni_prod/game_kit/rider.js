@@ -252,7 +252,6 @@
           host.tone(880, 0.12); }
         else if (e.type === 'land') { shake(3);
           for (i = 0; i < 8; i++) fx.parts.push({ x: game.S.x - 20 + frnd() * 40, y: game.T.at(game.S.x), vx: (frnd() - 0.5) * 160, vy: -frnd() * 120, t: 0.5, c: host.shade(P.ground, 0.4) }); }
-        else if (e.type === 'jump') host.tone(520, 0.05);
         else if (e.type === 'crash') { shake(12); host.tone(180, 0.15);
           for (i = 0; i < 16; i++) fx.parts.push({ x: d.x, y: d.y, vx: (frnd() - 0.5) * 360, vy: (frnd() - 0.8) * 360, t: 0.6, c: P.enemy }); }
       }
@@ -278,6 +277,7 @@
         else if (game.S.status === 'lost') host.end(false);
       },
       sense: function () { return game.sense(); },
+      state: function () { return game ? game.S : null; },     // the closure's simulation state, for the host's state hash
       // the runtime's save()/restore() carry this too: the rider's state lives here, not in G (runtime.js)
       save: function () { return game.save(); },
       restore: function (o) { game.restore(o); seen = 0; sync(); },
