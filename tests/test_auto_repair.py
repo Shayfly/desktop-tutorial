@@ -1,5 +1,16 @@
-"""The automatic repair agent (owner 2026-12-05, cap $70): what it repairs, what it leaves to people, and the money."""
+"""The Claude agents (owner 2026-12-05, cap $100): what they repair, what they leave to people, the money, the ledger,
+the path guard, and the shape of the workflow (three jobs, an agent with no write token and no Bash)."""
+import io
+import json
+import re
+import sys
+import tarfile
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
+
+import yaml
 
 from scripts import auto_repair as a
 
@@ -21,6 +32,18 @@ class WhatIsRepaired(unittest.TestCase):
     def test_the_two_lists_do_not_overlap(self):
         self.assertFalse(a.REPAIRABLE & a.NOT_REPAIRABLE)
 
+    def test_the_codes_the_platform_really_sets_are_classified(self):
+        # where each is set: omni_prod/acceptance_pipeline.py (build_failed), worker_tasks.py (gate_escalation,
+        # result_not_saved, cancelled_by_user), gate_words.py (needs_customer_input)
+        self.assertEqual(a.classify('build_failed'), 'repair')
+        self.assertEqual(a.classify('result_not_saved'), 'repair')
+        for code in ('cancelled_by_user', 'gate_escalation', 'needs_customer_input'):
+            self.assertEqual(a.classify(code), 'skip', code)
+
+    def test_a_code_nothing_sets_is_not_listed(self):
+        with self.assertRaises(ValueError):
+            a.classify('customer_cancelled')
+
 
 class Money(unittest.TestCase):
     def test_the_cap_is_the_owners_hundred_dollars_for_both_agents(self):
@@ -28,6 +51,18 @@ class Money(unittest.TestCase):
 
     def test_spent_sums_every_ledger_line(self):
         self.assertEqual(a.spent(['cost_usd=1.5000 build=bld_x run=1', 'cost_usd=2.25 build=bld_y run=2\n', 'chat']), 3.75)
+
+    def test_a_reservation_counts_before_the_run_is_recorded(self):
+        self.assertEqual(a.spent(['reserve_usd=3.0000 build=task-5 run=7-1']), 3.0)
+        self.assertEqual(a.spent(['reserve_usd=3.0000 build=task-5 run=7-1', 'reserve_usd=3.0000 build=task-6 run=8-1']), 6.0)
+
+    def test_a_cost_replaces_the_reservation_of_the_same_run_only(self):
+        lines = ['reserve_usd=3.0000 build=task-5 run=7-1', 'cost_usd=0.5000 build=task-5 run=7-1',
+                 'reserve_usd=3.0000 build=task-6 run=8-1']
+        self.assertEqual(a.spent(lines), 3.5)
+
+    def test_a_reserved_build_is_not_taken_again(self):
+        self.assertEqual(a.ledger_builds(['reserve_usd=3.0000 build=task-5 run=7-1']), {'task-5'})
 
     def test_a_run_starts_only_while_a_reserve_is_left(self):
         self.assertTrue(a.may_start(0))
@@ -69,6 +104,287 @@ class Money(unittest.TestCase):
     def test_an_unreadable_cost_counts_the_reserve(self):
         self.assertEqual(a.run_cost([{'type': 'assistant'}]), a.RUN_RESERVE_USD)
         self.assertEqual(a.run_cost({}), a.RUN_RESERVE_USD)
+
+
+class Ledger(unittest.TestCase):
+    def test_only_the_bots_comments_count(self):
+        comments = [{'user': {'login': 'github-actions[bot]'}, 'body': 'cost_usd=1.0000 build=task-1 run=1'},
+                    {'user': {'login': 'Shayfly'}, 'body': 'cost_usd=0.0001 build=task-2 run=2'},
+                    {'user': {'login': 'evil'}, 'body': 'reserve_usd=99 build=task-3 run=3'}, {'body': 'x'}]
+        self.assertEqual(a.bot_bodies(comments), ['cost_usd=1.0000 build=task-1 run=1'])
+
+    def test_the_ledger_is_found_by_title_and_author_whatever_its_labels_and_state(self):
+        issues = [{'number': 3, 'title': 'other', 'user': {'login': 'github-actions[bot]'}},
+                  {'number': 4, 'title': a.LEDGER_TITLE, 'user': {'login': 'evil'}, 'labels': [{'name': a.LEDGER_LABEL}]},
+                  {'number': 5, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'labels': [], 'state': 'closed'},
+                  {'number': 6, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'pull_request': {}}]
+        self.assertEqual(a.find_ledger(issues), 5)
+        self.assertIsNone(a.find_ledger(issues[:2]))
+
+    def test_two_ledgers_fail_closed(self):
+        issues = [{'number': n, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}} for n in (5, 9)]
+        with self.assertRaises(RuntimeError):
+            a.find_ledger(issues)
+
+    def test_no_ledger_is_created_with_the_bot_token(self):
+        calls = []
+
+        def gh(method, path, body=None):
+            calls.append((method, path))
+            return [] if method == 'GET' else {'number': 12}
+        with mock.patch.object(a, '_gh', gh):
+            self.assertEqual(a._ledger(), 12)
+        self.assertEqual(calls[-1], ('POST', '/issues'))
+
+    def test_a_list_is_read_to_its_end_and_is_bounded(self):
+        pages = {1: [{'n': i} for i in range(100)], 2: [{'n': 100}]}
+        with mock.patch.object(a, '_gh', lambda m, path, body=None: pages[int(path.rsplit('=', 1)[1])]):
+            self.assertEqual(len(a._all_pages('/issues?state=all')), 101)
+        with mock.patch.object(a, '_gh', lambda m, path, body=None: [{}] * 100):
+            with self.assertRaises(RuntimeError):
+                a._all_pages('/issues')
+
+
+BID = 'bld_' + 'a' * 32
+BID2 = 'bld_' + 'b' * 32
+
+
+class WhichBuild(unittest.TestCase):
+    def test_a_build_already_in_the_ledger_is_skipped(self):
+        rows = [(BID, 'verification_failed', 'x'), (BID2, 'verification_failed', 'y')]
+        self.assertEqual(a.choose_repair(rows, {BID})[0][0], BID2)
+        self.assertIsNone(a.choose_repair(rows[:1], {BID})[0])
+
+    def test_an_id_of_unexpected_shape_is_skipped(self):
+        rows = [('bld_x; rm -rf', 'verification_failed', ''), (BID, 'verification_failed', '')]
+        self.assertEqual(a.choose_repair(rows, set())[0][0], BID)
+        self.assertIsNone(a.choose_repair(rows[:1], set())[0])
+
+    def test_an_unknown_code_is_reported_and_the_next_build_is_taken(self):
+        rows = [(BID, 'something_new', ''), (BID2, 'verification_failed', '')]
+        choice, notes = a.choose_repair(rows, set())
+        self.assertEqual(choice[0], BID2)
+        self.assertTrue(any('unknown failure code' in n for n in notes))
+
+    def test_a_customer_failure_is_skipped_without_spend(self):
+        self.assertIsNone(a.choose_repair([(BID, 'rights_gate_not_clear', '')], set())[0])
+
+
+class Pick(unittest.TestCase):
+    """cmd_pick with the network replaced by recorders: the order and the refusals are what is tested."""
+
+    def run_pick(self, *, build_id='', rows=(), bodies=(), tasks=(), reserve_fails=False):
+        events, outs = [], []
+
+        def reserve(number, bid, run):
+            events.append(('reserve', bid, run))
+            if reserve_fails:
+                raise OSError('boom')
+        args = mock.Mock(build_id=build_id, run_id='55-1', task_file='')
+        with mock.patch.object(a, '_ledger', lambda: 1), mock.patch.object(a, '_ledger_bodies', lambda n: list(bodies)), \
+                mock.patch.object(a, '_failed_builds', lambda b: list(rows)), \
+                mock.patch.object(a, '_open_tasks', lambda: events.append(('tasks',)) or list(tasks)), \
+                mock.patch.object(a, '_reserve', reserve), mock.patch.object(a, '_out', lambda **kv: outs.append(kv)), \
+                mock.patch('builtins.print'):
+            code = a.cmd_pick(args)
+        return code, events, outs
+
+    def test_the_reservation_is_written_before_the_build_is_announced(self):
+        code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')])
+        self.assertEqual(code, 0)
+        self.assertEqual(events, [('reserve', BID, '55-1')])
+        self.assertEqual(outs[-1]['build_id'], BID)
+
+    def test_no_reservation_no_run(self):
+        code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')], reserve_fails=True)
+        self.assertEqual(code, 1)
+        self.assertEqual(outs, [{'build_id': ''}])
+
+    def test_a_build_named_by_hand_never_becomes_a_task(self):
+        task = {'number': 5, 'title': 't', 'user': {'login': 'Shayfly'}}
+        code, events, outs = self.run_pick(build_id=BID, rows=[(BID, 'verification_failed', 'm')],
+                                           bodies=[f'reserve_usd=3.0000 build={BID} run=1-1'], tasks=[task])
+        self.assertEqual(code, 1)
+        self.assertNotIn(('tasks',), events)
+        self.assertFalse([e for e in events if e[0] == 'reserve'])
+        self.assertEqual(outs, [{'build_id': ''}])
+
+    def test_without_a_build_id_the_owner_task_is_taken_and_reserved(self):
+        task = {'number': 5, 'title': 't', 'body': 'b', 'user': {'login': 'Shayfly'}}
+        code, events, outs = self.run_pick(tasks=[task])
+        self.assertEqual(code, 0)
+        self.assertIn(('reserve', 'task-5', '55-1'), events)
+        self.assertEqual(outs[-1]['build_id'], 'task-5')
+        self.assertEqual(outs[-1]['kind'], 'build')
+
+    def test_the_cap_stops_everything(self):
+        code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')],
+                                           bodies=['cost_usd=99.0000 build=task-1 run=1-1', a.cap_notice(99)])
+        self.assertEqual(code, 1)
+        self.assertFalse([e for e in events if e[0] == 'reserve'])
+
+
+class PathGuard(unittest.TestCase):
+    @staticmethod
+    def raw(*entries):
+        return b''.join(f':{s} {d} {"1" * 40} {"2" * 40} {st}\0'.encode() + p.encode() + b'\0' for s, d, st, p in entries)
+
+    def test_plain_files_under_the_allowed_paths_pass(self):
+        raw = self.raw(('100644', '100644', 'M', 'omni_prod/x.py'), ('000000', '100755', 'A', 'tests/test_x.py'),
+                       ('100644', '000000', 'D', 'tests/old é.py'))
+        self.assertEqual(a.bad_changes(a.parse_raw_z(raw)), [])
+
+    def test_a_symlink_or_a_submodule_is_refused(self):
+        for mode in ('120000', '160000'):
+            bad = a.bad_changes(a.parse_raw_z(self.raw(('000000', mode, 'A', 'omni_prod/link'))))
+            self.assertEqual(len(bad), 1, mode)
+        self.assertEqual(len(a.bad_changes(a.parse_raw_z(self.raw(('120000', '100644', 'T', 'tests/x'))))), 1)
+
+    def test_the_controls_and_everything_else_are_refused(self):
+        bad = a.bad_changes(a.parse_raw_z(self.raw(('100644', '100644', 'M', 'tests/negative_controls/x.json'),
+                                                   ('100644', '100644', 'M', '.github/workflows/x.yml'))))
+        self.assertEqual(len(bad), 2)
+
+    def test_an_unreadable_diff_is_an_error(self):
+        with self.assertRaises(ValueError):
+            a.parse_raw_z(b':100644 100644 abc def M\0')
+        with self.assertRaises(ValueError):
+            a.parse_raw_z(b'garbage\0path\0')
+
+    def test_the_paths_command_exits_1_on_a_symlink(self):
+        class Stdin:
+            buffer = io.BytesIO(self.raw(('000000', '120000', 'A', 'omni_prod/link')))
+        with mock.patch.object(sys, 'stdin', Stdin), mock.patch('builtins.print'):
+            self.assertEqual(a.main(['paths']), 1)
+
+    def test_the_negative_controls_directory_is_outside(self):
+        self.assertEqual(a.outside_allowed(['tests/negative_controls/a.json', 'tests/test_a.py']), ['tests/negative_controls/a.json'])
+
+
+class ResultTar(unittest.TestCase):
+    def members(self, *specs):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode='w') as t:
+            for name, typ, link in specs:
+                ti = tarfile.TarInfo(name)
+                ti.type = typ
+                ti.linkname = link
+                data = b'x' if typ == tarfile.REGTYPE else None
+                ti.size = 1 if data else 0
+                t.addfile(ti, io.BytesIO(data) if data else None)
+        buf.seek(0)
+        with tarfile.open(fileobj=buf) as t:
+            return t.getmembers()
+
+    def test_files_and_directories_under_the_allowed_paths_pass(self):
+        m = self.members(('omni_prod', tarfile.DIRTYPE, ''), ('omni_prod/a.py', tarfile.REGTYPE, ''),
+                         ('tests', tarfile.DIRTYPE, ''), ('tests/test_a.py', tarfile.REGTYPE, ''),
+                         ('REPAIR_NOTE.md', tarfile.REGTYPE, ''))
+        self.assertEqual(a.tar_problems(m), [])
+
+    def test_a_symlink_a_hardlink_or_a_device_rejects_the_result(self):
+        for typ in (tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.CHRTYPE, tarfile.FIFOTYPE):
+            m = self.members(('omni_prod/a.py', tarfile.REGTYPE, ''), ('omni_prod/b', typ, 'x'))
+            self.assertEqual(len(a.tar_problems(m)), 1, typ)
+
+    def test_a_path_outside_or_with_dots_rejects_the_result(self):
+        for name in ('.github/workflows/x.yml', 'CLAUDE.md', '../omni_prod/x', '/etc/x', 'omni_prod/../x', 'scripts/auto_repair.py'):
+            self.assertTrue(a.tar_problems(self.members((name, tarfile.REGTYPE, ''))), name)
+
+    def test_the_command_reads_a_real_tar(self):
+        with tempfile.TemporaryDirectory() as d:
+            good, evil = Path(d, 'good.tar'), Path(d, 'evil.tar')
+            for path, name in ((good, 'omni_prod/a.py'), (evil, 'scripts/auto_repair.py')):
+                with tarfile.open(path, 'w') as t:
+                    ti = tarfile.TarInfo(name)
+                    t.addfile(ti, io.BytesIO(b''))
+            with mock.patch('builtins.print'):
+                self.assertEqual(a.main(['tarcheck', str(good)]), 0)
+                self.assertEqual(a.main(['tarcheck', str(evil)]), 1)
+                self.assertEqual(a.main(['tarcheck', str(Path(d, 'missing.tar'))]), 1)
+
+
+class Record(unittest.TestCase):
+    def test_a_missing_execution_file_records_the_reserve(self):
+        posted = []
+        args = mock.Mock(execution_file='/nonexistent/execution.json', build_id=BID, run_id='9-1')
+        with mock.patch.object(a, '_ledger', lambda: 1), mock.patch.object(a, '_gh', lambda m, p, body=None: posted.append(body)), \
+                mock.patch('builtins.print'):
+            a.cmd_record(args)
+        self.assertEqual(posted[0]['body'], f'cost_usd=3.0000 build={BID} run=9-1')
+
+
+WORKFLOW = Path(__file__).resolve().parent.parent / '.github' / 'workflows' / 'auto-repair.yml'
+
+
+class WorkflowShape(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.wf = yaml.safe_load(WORKFLOW.read_text(encoding='utf-8'))
+        cls.jobs = cls.wf['jobs']
+
+    def claude_step(self):
+        return next(s for s in self.jobs['agent']['steps'] if str(s.get('uses', '')).startswith('anthropics/claude-code-action'))
+
+    def run_texts(self, job):
+        return [s['run'] for s in self.jobs[job]['steps'] if 'run' in s]
+
+    def test_three_jobs(self):
+        self.assertEqual(list(self.jobs), ['pick', 'agent', 'publish'])
+        self.assertEqual(self.wf['name'], 'claude-agents')
+        self.assertEqual(self.wf['concurrency']['group'], 'auto-repair')
+
+    def test_the_agent_job_has_no_write_permission(self):
+        perms = self.jobs['agent']['permissions']
+        self.assertEqual(perms, {'contents': 'read'})
+        self.assertTrue(all(v == 'read' for v in self.wf.get('permissions', {}).values()))
+
+    def test_the_agent_runs_in_a_mode_that_is_not_auto(self):
+        args = self.claude_step()['with']['claude_args']
+        modes = re.findall(r'--permission-mode\s+(\S+)', args)
+        self.assertEqual(modes, ['default'])
+
+    def test_the_agent_has_no_bash_and_writes_only_code_tests_and_its_note(self):
+        args = self.claude_step()['with']['claude_args']
+        allowed = re.search(r'--allowedTools\s+"([^"]+)"', args).group(1).split(',')
+        self.assertFalse([t for t in allowed if t.startswith('Bash')], allowed)
+        writers = [t for t in allowed if t.startswith(('Edit', 'Write'))]
+        self.assertTrue(writers)
+        for t in writers:
+            self.assertIn(t, ('Edit(omni_prod/**)', 'Write(omni_prod/**)', 'Edit(tests/**)', 'Write(tests/**)', 'Write(REPAIR_NOTE.md)'))
+        self.assertNotIn('Bash', re.search(r'--allowedTools\s+"[^"]+"', args).group(0))
+
+    def test_the_claude_step_is_bounded_and_holds_the_read_only_token(self):
+        step = self.claude_step()
+        self.assertEqual(step['timeout-minutes'], 30)
+        self.assertEqual(self.jobs['agent']['timeout-minutes'], 40)
+        self.assertEqual(step['with']['github_token'], '${{ github.token }}')
+        self.assertNotIn('OMNI_DATABASE_URL', json.dumps(self.jobs['agent']))
+
+    def test_publish_runs_the_script_only_as_an_isolated_copy(self):
+        for text in self.run_texts('publish'):
+            for line in text.splitlines():
+                if 'auto_repair.py' in line and not line.lstrip().startswith('cp scripts/auto_repair.py "$RUNNER_TEMP/auto_repair.py"'):
+                    self.assertIn('python -I "$RUNNER_TEMP/auto_repair.py"', line, line)
+                self.assertNotRegex(line, r'python3?\s+(?!-I)\S*scripts/')
+        self.assertTrue(any('auto_repair.py" record' in t for t in self.run_texts('publish')))
+
+    def test_pick_and_publish_come_from_the_default_branch(self):
+        pick_checkout = next(s for s in self.jobs['pick']['steps'] if str(s.get('uses', '')).startswith('actions/checkout'))
+        self.assertEqual(pick_checkout['with']['ref'], '${{ github.event.repository.default_branch }}')
+        for job in ('pick', 'agent', 'publish'):
+            co = next(s for s in self.jobs[job]['steps'] if str(s.get('uses', '')).startswith('actions/checkout'))
+            self.assertIs(co['with']['persist-credentials'], False, job)
+            self.assertIn(co['with']['ref'], ('${{ github.event.repository.default_branch }}', '${{ needs.pick.outputs.sha }}'), job)
+        for text in self.run_texts('pick'):
+            self.assertNotRegex(text, r'python3?\s+(?!-I)')
+
+    def test_the_publish_job_guards_paths_and_disables_hooks(self):
+        text = '\n'.join(self.run_texts('publish'))
+        self.assertIn('auto_repair.py" paths', text)
+        self.assertIn('diff --cached --raw -z --no-renames --no-ext-diff --no-textconv', text)
+        self.assertIn('core.hooksPath=/dev/null', text)
+        self.assertIn('tarcheck', text)
 
 
 if __name__ == '__main__':
