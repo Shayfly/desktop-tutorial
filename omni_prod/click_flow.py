@@ -121,7 +121,7 @@ def is_own_origin(u, port):
 
 # Runs inside the sandbox (browser profile). argv[1] = viewport name. Prints one line: "CLICK-FLOW <json>".
 _PROBE = r'''
-import json, os, re, subprocess, sys, tempfile, time, urllib.request
+import atexit, json, os, re, signal, subprocess, sys, tempfile, time, urllib.request
 from urllib.parse import urlsplit, urljoin
 #OWN#
 VIEW = #VIEWPORTS#[sys.argv[1]]
@@ -131,16 +131,65 @@ c = json.load(open(".omni/project.json"))
 port = int(c["port"])
 scratch = (os.environ.get("OMNI_SCRATCH_DIR") or tempfile.gettempdir())
 env = dict(os.environ, PORT=str(port), HOME=scratch, DATA_DIR=scratch, PYTHONDONTWRITEBYTECODE="1")
-srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 base = "http://127.0.0.1:%d" % port
+# Something already answers on the product's port: it is not the product (a server left behind by an earlier run, or another
+# process). Starting ours would fail to bind and the readiness check below would pass against THAT server, and the walk would
+# judge a page that is not the product's. Said, and the viewport is NOT_RUN (2026-12-04: a leftover app.py on 18491 made a page
+# with no action at all read 'partial').
+import socket
+def _answers():
+    _s = socket.socket(); _s.settimeout(1)
+    try: return _s.connect_ex(("127.0.0.1", port)) == 0
+    finally: _s.close()
+busy = _answers()
+for _ in range(4):                       # the previous viewport's server may still be going down: give it a moment
+    if not busy: break
+    time.sleep(0.5); busy = _answers()
+# Its own session: the whole process group can be taken down at the end, grandchildren included. A new session is also out of
+# reach of a signal sent to the probe's group, so the cleanup is wired (review of #664, S1, SF1): the server's whole group is
+# stopped at exit and on a normal end (_stop_server) and on SIGTERM/SIGINT (the handler stops it, then the signal does what it
+# would have done; the test runner's timeout path sends SIGTERM first for that reason). When the probe is killed outright
+# (SIGKILL: no handler) only the server's own process dies, through PR_SET_PDEATHSIG on Linux; a child it forked is NOT reached.
+srv = None
+def _stop_server():
+    global srv
+    if srv is None: return
+    for _sig in (signal.SIGTERM, signal.SIGKILL):
+        try: os.killpg(srv.pid, _sig)
+        except OSError: break
+        try: srv.wait(3); break
+        except Exception: pass
+    srv = None
+def _on_signal(signum, frame):
+    _stop_server()
+    signal.signal(signum, signal.SIG_DFL)
+    os.kill(os.getpid(), signum)
+_probe_stderr = os.dup(2)                # the server's own stderr is /dev/null: a refusal below is said on the probe's
+def _die_with_the_probe():
+    try:
+        import ctypes
+        _rc = ctypes.CDLL(None, use_errno=True).prctl(1, int(signal.SIGKILL))      # PR_SET_PDEATHSIG
+        if _rc != 0:
+            os.write(_probe_stderr, b"click-flow: PR_SET_PDEATHSIG refused (rc=%d): a killed probe leaves its server\n" % _rc)
+    except Exception as _e:              # no libc or no prctl (not Linux): said, and the other two cleanups still apply
+        try: os.write(_probe_stderr, ("click-flow: PR_SET_PDEATHSIG unavailable (%s)\n" % _e).encode())
+        except Exception: pass
+atexit.register(_stop_server)
+for _s in (signal.SIGTERM, signal.SIGINT):
+    signal.signal(_s, _on_signal)
+if not busy:
+    srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           start_new_session=True, preexec_fn=_die_with_the_probe)
 out = {"viewport": sys.argv[1], "started": False, "errors": [], "page_errors": [], "links": [], "text": "", "actions": [],
        "not_run": [], "not_clicked": [], "left_out": [], "pages": [], "blocked_on_load": [], "enumerated": 0,
        "settle_limit_ms": LIM["settle_max_ms"]}
-for _ in range(40):
+if busy:
+    out["errors"].append("port %d already answers before the product was started: another process holds it" % port)
+for _ in range(0 if busy else 40):
     try:
         urllib.request.urlopen(base + c.get("health_path", "/"), timeout=2); out["started"] = True; break
     except Exception:
-        if srv.poll() is not None: break
+        if srv is None or srv.poll() is not None: break
         time.sleep(0.5)
 INIT = """(() => {
   const sig = (m) => { let e = m.target; if (e && e.nodeType !== 1) e = e.parentElement; if (!e) return null;
@@ -543,8 +592,7 @@ if out["started"]:
         out["blocked_scripts"] = blocked_scripts
         try: b.close()
         except Exception: pass
-if srv.poll() is None:
-    srv.terminate()
+_stop_server()                                           # the group, so a server that forked leaves nothing behind
 def emit(o):
     if len(o["not_run"]) > LIM["max_not_run"]:
         o["not_run_total"] = len(o["not_run"]); o["not_run"] = o["not_run"][:LIM["max_not_run"]]
@@ -904,7 +952,8 @@ def judge(measurements: dict[str, dict], facts: Facts) -> dict:
     ran = {v: m for v, m in measurements.items() if m.get('started')}
     for v, m in measurements.items():
         if not m.get('started'):
-            not_run.append({'viewport': v, 'promise': '*', 'why': 'the server did not answer'})
+            said = '; '.join(str(e)[:160] for e in (m.get('errors') or [])[:2])
+            not_run.append({'viewport': v, 'promise': '*', 'why': 'the server did not answer' + (f' ({said})' if said else '')})
     for v, m in ran.items():
         for e in (m.get('errors') or [])[:2]:                          # the PROBE's own failures
             not_run.append({'viewport': v, 'promise': '*', 'why': 'the probe stopped: ' + str(e)[:160]})
