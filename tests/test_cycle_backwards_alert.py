@@ -1,7 +1,7 @@
 """F4 of the review of #672: a stored billing cycle later than the clock (a host with a wrong date rolled rows forward) is
 refused, and the refusal is an ALERT: one structured ERROR line `billing_alert {json}` with the stable code
-CYCLE_BACKWARDS_REFUSED (the same shape as credit_alert), so a log scanner can match the code and read user, stored cycle and
-clock. No database: the real `_roll_cycle` on a recording cursor."""
+CYCLE_BACKWARDS_REFUSED (the shape of credit_alert, parsable as JSON), so the code, user, stored cycle and
+clock can be parsed. No database: the real `_roll_cycle` on a recording cursor."""
 from __future__ import annotations
 
 import json
@@ -39,6 +39,7 @@ class CycleBackwardsAlert(unittest.TestCase):
         message = errors[0].getMessage()
         self.assertTrue(message.startswith('billing_alert '), message)
         payload = json.loads(message[len('billing_alert '):])
+        self.assertRegex(payload['at'], r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$')
         self.assertEqual((payload['code'], payload['alert'], payload['user'], payload['stored'], payload['clock']),
                          ('CYCLE_BACKWARDS_REFUSED', 'cycle_backwards_refused', 'usr_alert', '2026-12', '2026-11'))
 
