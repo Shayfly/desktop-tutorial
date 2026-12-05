@@ -148,17 +148,19 @@ class Shards(unittest.TestCase):
         listed = {p.name for p, s in loaded if nc.work(s)}
         self.assertEqual(set(costs) - listed, set(), 'a cost for a spec that does not exist or runs nothing here')
 
-    def test_the_slowest_shard_fits_the_two_core_runner_with_room(self):
-        """2026-11-30: the repository went private and `ubuntu-latest` has 2 vCPU instead of 4 (jobs 141915227170, 141915227180,
-        141915227609, 141917890344 timed out at the step's 18 minutes). scripts/nc_spec_costs.json is measured on those runners
-        (run 46446997353). The slowest shard must plan within 550 s of the step's 1,080: the measured shards ran up to 13 minutes
-        against 10.9 planned, and ten shards at 653 s left no room for a PR that adds controls (the test failed `validate` on
-        every one). When it does not: refresh the table (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the timeout."""
+    def test_the_slowest_shard_fits_the_step_with_room(self):
+        """The slowest shard must plan within 350 s of the step's 1,080 (cap recalibrated 2026-12-05; was 550 in the units of the
+        old table). scripts/nc_spec_costs.json is wall seconds per spec at NC_JOBS=4 on the runner of main run 47434563518
+        (15 shards, the core count of that runner was not printed). Real slowest-shard time ran up to 1.63 times its plan
+        (runs 47416081373, 47441923139, 47434563518, 47399292122), and a fall back to a 2-vCPU runner (2026-11-30) took the same
+        specs 1.9 times as long: 1080 / (1.63 * 1.9) = 349, so 350. On 15 shards the plan is 284 s (298 s in pg), room for about
+        18 percent more work; 12 shards plan 355 s (372 s in pg) and fail (control NC20). The old 550 s tolerated 8 shards
+        (532 s). When it does not fit: refresh the table (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the cap or the timeout."""
         nc = self.load_with('')
         loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
                   for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
         slowest = max(sum(u[4] for u in part) for part in nc.plan(loaded, self.ci_shards()))
-        self.assertLessEqual(slowest, 550, f'{slowest:.0f} s of measured work in the slowest shard')
+        self.assertLessEqual(slowest, 350, f'{slowest:.0f} s of measured work in the slowest shard')
         pieces = [u for part in nc.plan(loaded, self.ci_shards()) for u in part]
         self.assertLessEqual(max(u[4] for u in pieces), nc.MAX_UNIT_SECONDS + 1)    # no spec is too big for one shard
 

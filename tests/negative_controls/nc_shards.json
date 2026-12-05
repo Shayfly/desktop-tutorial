@@ -109,8 +109,7 @@
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_ci_runs_every_shard",
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_ci_runs_every_shard"
    ]
   },
   {
@@ -178,8 +177,7 @@
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_every_spec_of_the_repository_is_in_exactly_one_shard",
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_every_spec_of_the_repository_is_in_exactly_one_shard"
    ]
   },
   {
@@ -268,7 +266,7 @@
     "test_a_big_spec_is_cut_into_parts_and_every_control_runs_once",
     "test_a_shard_runs_its_parts_of_a_cut_spec_and_together_they_run_every_control_once",
     "test_the_shards_of_ci_take_the_same_time_within_ten_percent",
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_the_slowest_shard_fits_the_step_with_room"
    ]
   },
   {
@@ -312,7 +310,7 @@
    ],
    "expect_failed": [
     "test_ci_runs_every_shard",
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_the_slowest_shard_fits_the_step_with_room"
    ]
   },
   {
@@ -346,7 +344,30 @@
     "tests/test_negative_controls_parallel.py"
    ],
    "expect_failed": [
-    "test_the_slowest_shard_fits_the_two_core_runner_with_room"
+    "test_the_slowest_shard_fits_the_step_with_room"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "CI runs twelve shards: the slowest plans 355 s (default) and 372 s (pg) against the 350 s cap; thirteen plan 327 and 343 s and pass",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]  # NEGATIVE CONTROL\n"
+    },
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "NC_SHARD: \"${{ matrix.shard }}/15\"",
+     "new": "NC_SHARD: \"${{ matrix.shard }}/12\""
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_parallel.py"
+   ],
+   "expect_failed": [
+    "test_ci_runs_every_shard",
+    "test_the_slowest_shard_fits_the_step_with_room"
    ]
   }
  ]
