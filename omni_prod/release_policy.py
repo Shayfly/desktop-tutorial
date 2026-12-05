@@ -102,6 +102,16 @@ def _status_from(value) -> str:
     return UNKNOWN
 
 
+_STAGE_ID_SUFFIXES = ('_UNVERIFIED', '_NO_CHECKS', '_EXCEPTION', '_unspecified')     # verification_verdict, verification_group
+
+
+def _layer_of(check_id: str) -> str:
+    for suffix in _STAGE_ID_SUFFIXES:
+        if check_id.endswith(suffix):
+            return check_id[:-len(suffix)]
+    return check_id
+
+
 def kept_failing_ids(result) -> set[str]:
     """The checks the kept version fails: its full failure list (AutonomousResult.full_failures), else its report's.
     A check named in the post-build group's ALSO_FAILING line fails; the line itself is not a check
@@ -147,7 +157,8 @@ def build_report(*, build_id: str, artifact_sha256: str, result, evidence: dict,
         # of tests that EXECUTED: 0 -> NO_CHECKS (its own status, never PASS), unknown -> UNKNOWN.
         if failing_ids & pre_sandbox:
             return NOT_RUN
-        if failing_ids - after_tests:
+        # a stage's own "could not run" ids (BEHAVIOR_UNVERIFIED, VISUAL_EXCEPTION...) belong to that stage, not to the tests
+        if {_layer_of(i) for i in failing_ids} - after_tests:
             return FAIL
         if not chain_passed and not failing_ids:
             return UNKNOWN
@@ -178,9 +189,14 @@ def build_report(*, build_id: str, artifact_sha256: str, result, evidence: dict,
     else:
         dep = NOT_RUN if 'CONSISTENCY' in failing_ids else UNKNOWN
     add(Check('dependencies', 'dependency_allowlist', dep, True, 'platform:dependency_policy', True, 'high'))
+    # a game's test is written by the platform (game_kit.builder _TEST) and checks the builder's output; the model writes only the
+    # game's definition (review of #646, S-D). The row stays required: whether a game wants its own required set is G7/G8's question.
+    is_game = ((ev.get('behavior_acceptance') or {}).get('last') or {}).get('source') == 'game_probe'
     add(Check('tests', 'sandbox_build_and_tests', tests_status(),
-              True, 'platform:sandbox (model-written tests)', False, 'high',
-              'tests and verify commands were written by the generating model'))
+              True, 'platform:sandbox (platform-written test of the builder\'s output)' if is_game else 'platform:sandbox (model-written tests)',
+              False, 'high',
+              'the platform wrote the test and the verify command; they check the output of the game builder, not model-written code'
+              if is_game else 'tests and verify commands were written by the generating model'))
 
     smoke = (ev.get('preview_smoke') or {}).get('status')
     add(Check('preview', 'preview_starts', FAIL if 'PREVIEW' in failing_ids else _status_from(smoke),
@@ -189,7 +205,8 @@ def build_report(*, build_id: str, artifact_sha256: str, result, evidence: dict,
     beh = (ev.get('behavior_acceptance') or {}).get('last') or {}
     beh_status = FAIL if 'BEHAVIOR' in failing_ids else _status_from(beh.get('status'))
     add(Check('acceptance', 'behavioural_acceptance', beh_status, True,
-              'platform:behavior_acceptance (model-written steps, platform floor)', True, 'critical',
+              'platform:game_probe (the game is played in a real browser)' if is_game
+              else 'platform:behavior_acceptance (model-written steps, platform floor)', True, 'critical',
               str(beh.get('summary') or '')[:300]))
 
     approved = ev.get('approved_acceptance')
@@ -217,10 +234,14 @@ def build_report(*, build_id: str, artifact_sha256: str, result, evidence: dict,
 
     probe = ev.get('browser_check') or {}
     add(Check('visual', 'browser_flow', FAIL if 'BROWSER' in failing_ids else _status_from(probe.get('status')),
-              True, 'platform:browser_probe', True, 'high', str(probe.get('reason') or '')[:300]))
+              True, 'platform:game_probe' if is_game else 'platform:browser_probe', True, 'high', str(probe.get('reason') or '')[:300]))
 
     flow = ev.get('click_flow')
-    if isinstance(flow, dict) and flow.get('mode') not in (None, 'off'):
+    if isinstance(flow, dict) and flow.get('mode') == 'not_applicable':
+        # a game: no link, anchor or form to click; its canvas and touch buttons are played by game_probe (review of #646, S-C)
+        add(Check('visual', 'click_through_actions', NA, False, 'platform:click_flow', True, 'high',
+                  'a game has no page actions to click; game_probe plays it'))
+    elif isinstance(flow, dict) and flow.get('mode') not in (None, 'off'):
         # Warehouse 148 (FLOW): every promised action was clicked in a browser. A gate that warns does not block (its
         # calibration is the point); one that blocks does. A check that clicked only some actions is NOT_RUN, never PASS.
         last = flow.get('last') or {}
@@ -285,6 +306,15 @@ def build_report(*, build_id: str, artifact_sha256: str, result, evidence: dict,
 
     add(Check('rights', 'rights_clear', PASS if rights.publish_allowed else FAIL, True, 'platform:rights_ip', True,
               'medium'))
+    if is_game:
+        r.product_family = 'game'      # the behaviour evidence's source says it (review of #646, N3)
+    # A failed chain is never READY (review of #646, B1). A stage's own "could not run" id (VISUAL_UNVERIFIED, REVIEW_EXCEPTION,
+    # BEHAVIOR_UNVERIFIED, a game's probe id...) belongs to that stage and leaves the tests row honest; but its row may be advisory
+    # (visual, review), so nothing above would block. The chain's own verdict is then a required row of its own.
+    if not chain_passed and not r.blocking:
+        named = ', '.join(sorted(failing_ids)) or f'status {getattr(result, "status", "?")}'
+        add(Check('release', 'verification_chain_passed', FAIL, True, 'platform:release_policy', True, 'critical',
+                  f'the verification chain did not pass: {named}'[:300]))
     return r
 
 

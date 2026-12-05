@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/release_policy.py",
+ "deleted_sha256": "1c3c241f3daf5ff957f1ce5b08fd3e9adde2dafe8ec20d650c03311ba9c8c3a9",
+ "reason": "the sandbox, behavioural and browser rows name game_probe and the platform-written test on a game, the tests row reads a stage's own could-not-run id as that stage, and the FLOW block gains the game branch (second review of #646, S-A, S-C, S-D)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the deleted lines are release rows that said the same thing for every product. They now say, for a game, that the test is platform-written and the behaviour and browser rows are game_probe, and they read a stage's own could-not-run id (VISUAL_UNVERIFIED, REVIEW_EXCEPTION, BEHAVIOR_UNVERIFIED...) as that stage and not as a failed test. SITE ROWS CHANGE TOO: the tests row of every build, site or game, no longer turns FAIL on those ids (it reads PASS when the sandbox executed tests), and the FLOW block gains a game branch. Every required row stays required; a chain that did not pass is FAILED by its own required row release/verification_chain_passed (tests/test_release_policy.py, controls release_policy_chain_row)."
+}

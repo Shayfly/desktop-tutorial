@@ -140,7 +140,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/builder.py",
-     "old": "                return failed('A1', 'NOT_RUN: this machine has no browser to play the game in; a game that was not played is not ready')\n",
+     "old": "                return failed(GAME_PROBE_FAILURE_ID, 'NOT_RUN: this machine has no browser to play the game in; a game that was not played is not ready')\n",
      "new": "                return ExecutionReport(True, (), 'skipped', 0)  # NEGATIVE CONTROL\n"
     }
    ],
@@ -153,12 +153,12 @@
   },
   {
    "id": "NC9",
-   "what": "a touch-control finding is reported as the wrong criterion",
+   "what": "a touch-control finding is reported as a unit-test failure id instead of the behaviour stage's (second review of #646: A1/A2 became BEHAVIOR)",
    "mutations": [
     {
      "file": "omni_prod/game_kit/builder.py",
-     "old": "'A2' if f['kind'] in _A2_KINDS else 'A1'",
-     "new": "'A1'"
+     "old": "from ..behavior_acceptance import BEHAVIOR_FAILURE_ID as GAME_PROBE_FAILURE_ID\n",
+     "new": "GAME_PROBE_FAILURE_ID = 'A1'\n"
     }
    ],
    "targets": [
@@ -319,7 +319,7 @@
   },
   {
    "id": "NC18",
-   "what": "the probe does not write the game's image files",
+   "what": "the probe does not write the game's image files (on this machine's browser; since #646 the worker's game is played in the sandbox runner, which writes the images itself)",
    "mutations": [
     {
      "file": "omni_prod/game_kit/probe.py",
@@ -328,15 +328,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_art.py",
-    "tests/test_game_build_pg.py"
+    "tests/test_game_art.py"
    ],
    "expect_failed": [
-    "test_a_game_is_written_validated_played_and_released",
-    "test_a_game_the_probe_cannot_win_is_repaired_with_the_probes_findings_and_then_played_again",
-    "test_an_invalid_definition_gets_one_corrective_call_that_names_every_problem",
-    "test_the_probe_plays_a_game_with_art_and_passes_it",
-    "test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_still_refused"
+    "test_the_probe_plays_a_game_with_art_and_passes_it"
    ],
    "envs": [
     "game"
@@ -380,7 +375,7 @@
     "test_a_game_the_probe_cannot_win_is_repaired_with_the_probes_findings_and_then_played_again",
     "test_an_invalid_definition_gets_one_corrective_call_that_names_every_problem",
     "test_the_family_the_customer_approved_reaches_the_worker_through_the_real_repository",
-    "test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_still_refused"
+    "test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_released"
    ],
    "envs": [
     "game"
@@ -397,7 +392,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_build_pg.py"
+    "tests/test_game_build_pg.py::TheGameBuild::test_a_game_is_refused_by_the_worker_for_an_account_the_rollout_does_not_allow"
    ],
    "expect_failed": [
     "test_a_game_is_refused_by_the_worker_for_an_account_the_rollout_does_not_allow"
@@ -417,7 +412,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_build_pg.py"
+    "tests/test_game_build_pg.py::TheGameBuild::test_a_game_the_probe_cannot_win_is_repaired_with_the_probes_findings_and_then_played_again"
    ],
    "expect_failed": [
     "test_a_game_the_probe_cannot_win_is_repaired_with_the_probes_findings_and_then_played_again"
@@ -437,7 +432,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_build_pg.py"
+    "tests/test_game_build_pg.py::TheGameBuild::test_a_definition_invalid_twice_fails_the_build_before_anything_is_played"
    ],
    "expect_failed": [
     "test_a_definition_invalid_twice_fails_the_build_before_anything_is_played"
@@ -448,16 +443,17 @@
   },
   {
    "id": "NC24",
-   "what": "a game that failed its probe is reported as passed",
+   "what": "a game that failed its probe is reported as passed (the play in the sandbox runner's browser image, the road production and the game-build job take)",
    "mutations": [
     {
      "file": "omni_prod/game_kit/builder.py",
-     "old": "        if result['ok']:\n",
+     "old": "        if out['ok']:\n",
      "new": "        if True:  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
-    "tests/test_game_build_pg.py"
+    "tests/test_game_build_pg.py::TheGameBuild::test_a_game_that_is_never_playable_never_shows_as_ready",
+    "tests/test_game_build_pg.py::TheGameBuild::test_a_game_the_probe_cannot_win_is_repaired_with_the_probes_findings_and_then_played_again"
    ],
    "expect_failed": [
     "test_a_game_that_is_never_playable_never_shows_as_ready",
@@ -484,7 +480,7 @@
     "test_a_game_is_written_validated_played_and_released",
     "test_a_game_the_probe_cannot_win_is_repaired_with_the_probes_findings_and_then_played_again",
     "test_an_invalid_definition_gets_one_corrective_call_that_names_every_problem",
-    "test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_still_refused"
+    "test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_released"
    ],
    "envs": [
     "game"
@@ -757,7 +753,7 @@
     "test_a_game_the_probe_cannot_win_is_repaired_with_the_probes_findings_and_then_played_again",
     "test_an_invalid_definition_gets_one_corrective_call_that_names_every_problem",
     "test_the_family_the_customer_approved_reaches_the_worker_through_the_real_repository",
-    "test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_still_refused"
+    "test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_released"
    ],
    "envs": [
     "game"
@@ -813,6 +809,63 @@
    ],
    "expect_failed": [
     "test_on_the_two_gate_flow_a_plan_verified_before_the_rollout_opened_asks_for_the_spec_again"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "a played and passing game does not give the release policy its behavioural row: under enforce the game is refused (review of #646)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        return {'status': 'PASS', 'summary': 'game_probe played the game: it starts, answers input, scores and ends', 'source': 'game_probe'}\n",
+     "new": "        return {'status': 'NOT_RUN', 'summary': 'NEGATIVE CONTROL', 'source': 'game_probe'}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_build_pg.py::TheGameBuild::test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_released"
+   ],
+   "expect_failed": [
+    "test_with_the_release_policy_enforcing_a_game_that_passed_its_probe_is_released"
+   ],
+   "envs": [
+    "game"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "the stages the worker installs on top of a game's chain cannot reach the sandbox runner: G8, RTL and FLOW say NOT_RUN on every game (review of #646, S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        return getattr(inner, item)                 # `_run`, the threshold's attributes: as every stage of the chain\n",
+     "new": "        raise AttributeError(item)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_build_pg.py::TheGameBuild::test_a_game_is_written_validated_played_and_released"
+   ],
+   "expect_failed": [
+    "test_a_game_is_written_validated_played_and_released"
+   ],
+   "envs": [
+    "game"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "a game that failed its probe is reported as passed on the local-browser path (the injected or this machine's probe; review of #646, nit 4: NC24 moved to the sandbox path)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if result['ok']:\n",
+     "new": "        if True:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art.py"
+   ],
+   "expect_failed": [
+    "test_the_probes_findings_become_failures_and_a_probe_that_cannot_run_is_a_failure_not_a_pass"
    ]
   }
  ]
