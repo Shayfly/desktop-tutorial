@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/domains/restaurant.md",
+ "deleted_sha256": "f310c793a63d0a0dd856166b61162eec96f025f1019a5a210960e6fc6984f2b6",
+ "reason": "the typical sections table gains the optional When column (its header, separator and every row are rewritten with the extra cell); the intro sentence is rewritten; the 8 question rows change source label from research-2026-12-04 to snippet-no-url; the accessibility row (7) gains the caveat that its threshold and standard are not verified",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the When column lets a must section such as kashrut apply only to a business for which the condition holds (review of #668, S3). It also keeps the question labels honest about snippets whose URL was not kept and states the restaurant accessibility claim with the caveat the cafe and gelato rows already had (review of #668, S4, N4, and of #670, SF1)."
+}
