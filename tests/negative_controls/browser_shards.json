@@ -126,6 +126,23 @@
     "test_it_runs_on_every_pull_request_within_the_ci_cost_limit",
     "test_the_browser_only_controls_run_here"
    ]
+  },
+  {
+   "id": "NC8",
+   "what": "the shard 1 controls step is back at 7 minutes: it ran 297 s with 12 controls and about 322 s with 13, a margin of 1.41 that the floor of 9 exists to keep (review of #676, S-A)",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "        if: always() && matrix.shard == 1\n        timeout-minutes: 9\n",
+     "new": "        if: always() && matrix.shard == 1\n        timeout-minutes: 7  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_browser_python.py"
+   ],
+   "expect_failed": [
+    "test_the_browser_only_controls_run_here"
+   ]
   }
  ]
 }
