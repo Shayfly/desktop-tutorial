@@ -640,7 +640,8 @@
     "tests/test_hero_video_browser.py"
    ],
    "expect_failed": [
-    "test_on_a_desktop_the_video_plays_and_the_button_pauses_and_plays_it_by_mouse_and_keyboard"
+    "test_on_a_desktop_the_video_plays_and_the_button_pauses_and_plays_it_by_mouse_and_keyboard",
+    "test_every_accepted_fixture_is_drawn_at_the_size_the_gate_reports"
    ]
   },
   {
