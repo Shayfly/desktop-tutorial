@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/builder.py",
+ "deleted_sha256": "6eda2c0dfddca6fc5c5ea11c6013599648bbbaf4ad94e735f11c38656847c2c1",
+ "reason": "signature, docstring, manifest verify line, the app.py file line, the executor_wrapper line of the game engine, and the sandbox play's last_probe line (now also keeps the play's measures): the production chain as a parameter, the verify command a counted unittest; and (second review of #646, S-A) game_probe's failures carry the BEHAVIOR id instead of the spec's A1/A2 literals (the _A2_KINDS set is replaced by the constant)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a game's passing unit tests were reported FAIL on the tests row because game_probe's failure ids were not a stage id (law 6); the replaced lines carry the BEHAVIOR / BEHAVIOR_UNVERIFIED ids the release policy and the repair ranking read"
+}

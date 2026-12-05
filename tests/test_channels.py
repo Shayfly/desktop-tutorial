@@ -31,7 +31,7 @@ ORDER = ['hero', 'services', 'about', 'process', 'faq', 'contact']
 ON = {CH.FLAG: 'on'}
 OFF = {CH.FLAG: 'off'}
 # computed on main 9f1ea59 (the page of the production fixture, its sheet, and what the model sees), flag-less
-MAIN_PAGE_SHA = '77be2c1682ecaabd82f8739e5af5e65dba69fdf7be3dc46a98eb09cf35e01ed0'
+MAIN_PAGE_SHA = '5e7d2f15eeba4ce7a27d9132509835296ea49a89401aa5a5ee4419c9aca570d4'   # re-pinned 2026-12-04: the menu drawer (menu.js tag, nav id, style); was 77be2c16...
 MAIN_SHEET = '9890b58373ef36e522c570b8e16ec020f00e8f5bdb83270adef6bf43954242eb'
 MAIN_FOR_MODEL = '937bf1eed1a112cb49b24408c5adb0cdc0ff45220f22eaa5211eef4a1b785f25'
 ASKED = ('whatsapp whatsapp_catalog phone sms email waze google_maps apple_maps moovit facebook messenger instagram threads '

@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_kit.py",
+ "line_sha256": "d217acb6fcca03d0157fff417bdc9deb1fab9933867a578db0e3c71a9a34e55e",
+ "count": 1,
+ "reason": "the new real-browser visual test skips where no playwright is installed (v24-ci, the container), as every browser class of this file; the game-kit job runs this file and fails on any skip (tests/test_game_kit_in_ci.py)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it adds a real-browser check of the game page that did not exist; the skip only marks where it cannot run, and the browser job fails on it"
+}
