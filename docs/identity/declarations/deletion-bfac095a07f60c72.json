@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/reservation_reconciler.json",
+ "deleted_sha256": "401063d511bc6e022f2503765f5da87cb72671c9c33830d8934c7700dd582d24",
+ "reason": "Modified lines of the merge-round-2 review of #645: the closing brace of the last control gains a comma when controls NC20 and NC21 are appended; nothing is dropped (replaces the record of the earlier digest)",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a stored cycle ahead of the database clock must never stamp a future created_at, and a normal reservation must be stamped now(); the new pg tests and controls NC20 and NC21 prove both, and the reconciler tests no longer fail in a month's first minutes"
+}
