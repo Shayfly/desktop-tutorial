@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/run_negative_controls.py",
+ "deleted_sha256": "5058943d0dba1bee585520d13bead4fd18e30f3fd726d13e1d932c1fc23bfded",
+ "reason": "main() read only argv[0]; the 4 removed lines (prefix = argv[0], the sorted() glob over one prefix, and the 2-line single-prefix no-match check) are replaced by select_specs(), which reads every argument, runs the union and fails loudly on any unmatched name. Behaviour with zero or one argument is unchanged.",
+ "pr": "claude/nc-runner-args",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it closes a silent default in the negative-control runner (CLAUDE.md section 3), so a reviewer who names several specs runs all of them or gets an error"
+}

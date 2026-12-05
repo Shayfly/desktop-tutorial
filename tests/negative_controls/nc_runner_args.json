@@ -1,0 +1,44 @@
+{
+ "pr": "nc-runner-args",
+ "sha256": [
+  "scripts/run_negative_controls.py",
+  "tests/test_negative_controls_args.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the runner reads only argv[0] again and drops the other spec names without a word (two reviewers named four specs and got one)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    for prefix in (argv or ['']):\n",
+     "new": "    for prefix in (argv[:1] or ['']):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_args.py"
+   ],
+   "expect_failed": [
+    "test_a_name_that_matches_nothing_fails_loudly_and_runs_nothing",
+    "test_several_names_run_the_union_each_spec_once_in_file_name_order"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a spec name that matches nothing is ignored when another name matched: the run goes green on a typo",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    if unmatched:\n",
+     "new": "    if unmatched and not chosen:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_args.py"
+   ],
+   "expect_failed": [
+    "test_a_name_that_matches_nothing_fails_loudly_and_runs_nothing"
+   ]
+  }
+ ]
+}
