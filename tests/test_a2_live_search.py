@@ -468,6 +468,17 @@ class SlowDrip(unittest.TestCase):
             out, _ = self.transport(self.http(port), timeout=5, deadline=0.5)
         self.assertIsInstance(out, TimeoutError, repr(out))
 
+    def test_a_clean_end_of_body_after_the_watchdog_fired_is_not_an_answer(self):
+        import http.client
+        port = self.serve([(self.OK + b'Content-Length: 18\r\n\r\n{"candidates": []}', 0)])
+
+        def late_eof(self_, *a, **k):
+            time.sleep(1.0)                              # past the 0.5 s deadline; the socket is shut down; a clean EOF
+            return b''
+        with mock.patch.object(http.client.HTTPResponse, 'read', late_eof):
+            out, _ = self.transport(self.http(port), timeout=5, deadline=0.5)
+        self.assertIsInstance(out, TimeoutError, repr(out))
+
     def test_one_unreachable_address_times_out_as_a_timeout_error_not_a_url_error(self):
         # per-step timeout 0.9 s < deadline 1.5 s: the connect times out on its own, before the watchdog fires
         out, wall = self.transport(self.https(443, self.HOST), timeout=0.9, deadline=1.5, addrs=[self.blackhole('127.0.0.2')])

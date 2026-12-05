@@ -322,6 +322,7 @@
     "tests/test_a2_live_search.py"
    ],
    "expect_failed": [
+    "test_reserved_and_special_use_names_are_refused",
     "test_every_spelling_of_an_internal_address_is_refused",
     "test_an_internal_form_named_as_a_source_and_in_the_text_is_dropped",
     "test_internal_hosts_are_never_candidates_even_when_named_as_a_source",
@@ -386,7 +387,9 @@
     "test_https_a_chunk_size_line_dripped_forever_is_cut_at_the_deadline",
     "test_https_a_server_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
     "test_https_a_trailer_dripped_forever_is_cut_at_the_deadline",
-    "test_https_headers_dripped_forever_are_cut_at_the_deadline"
+    "test_https_headers_dripped_forever_are_cut_at_the_deadline",
+    "test_an_incomplete_read_after_the_watchdog_fired_is_a_timeout",
+    "test_a_clean_end_of_body_after_the_watchdog_fired_is_not_an_answer"
    ]
   },
   {
@@ -531,7 +534,9 @@
     "test_https_a_server_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
     "test_https_a_trailer_dripped_forever_is_cut_at_the_deadline",
     "test_https_headers_dripped_forever_are_cut_at_the_deadline",
-    "test_three_unreachable_addresses_do_not_get_a_full_timeout_each"
+    "test_three_unreachable_addresses_do_not_get_a_full_timeout_each",
+    "test_an_incomplete_read_after_the_watchdog_fired_is_a_timeout",
+    "test_a_clean_end_of_body_after_the_watchdog_fired_is_not_an_answer"
    ]
   },
   {
@@ -545,12 +550,10 @@
     }
    ],
    "targets": [
-    "tests/test_a2_live_search.py"
+    "tests/test_a2_live_search.py::SlowDrip::test_a_clean_end_of_body_after_the_watchdog_fired_is_not_an_answer"
    ],
    "expect_failed": [
-    "test_a_body_dripped_a_byte_per_timeout_is_cut_at_the_total_deadline",
-    "test_a_server_that_goes_silent_after_the_headers_is_cut_at_the_deadline_not_the_read_timeout",
-    "test_a_trailer_dripped_forever_is_cut_at_the_deadline"
+    "test_a_clean_end_of_body_after_the_watchdog_fired_is_not_an_answer"
    ]
   },
   {
