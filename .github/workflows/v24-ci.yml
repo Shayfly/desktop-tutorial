@@ -215,7 +215,7 @@ jobs:
     # 2026-11-30 (headroom): FOURTEEN shards, and scripts/nc_spec_costs.json was the seconds measured ON THE 2-vCPU RUNNERS (run
     # 46446997353, the ten shards of #621 at cc8ba6f: 6,524 s over 2,393 controls; the old table was 3,166 s at 4 vCPU). Ten
     # shards planned 653 s each, 697/720 of the test's budget, and the real shards ran 7.4 to 14.8 minutes (shard 4: 14.8 of the
-    # step's 18); every PR that added controls failed `validate` on test_the_slowest_shard_fits_the_step_with_room.
+    # step's 18); every PR that added controls failed `validate` on test_the_slowest_shard_fits_the_two_core_runner_with_room (renamed ..._the_step_with_room on 2026-12-05).
     # Fourteen shards plan 466 s each, 2.3 times under the step's 1,080 s, room for about 500 more controls.
     # 2026-11-30 (later): TEN shards, and a spec costing over 120 s is cut into parts of consecutive controls. The repository
     # went private at about 14:20 UTC and `ubuntu-latest` went from 4 to 2 vCPU: on #617 (head 8960a22) shards 1, 2 and 5 hit

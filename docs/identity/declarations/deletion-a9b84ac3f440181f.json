@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": ".github/workflows/v24-ci.yml",
  "deleted_sha256": "0463dd65edc0b622082a356ea701d85e2c7ec1ccfef768a4acf4ab04ad0125bc",
- "reason": "The shard cap of the slowest-shard test is recalibrated 550 -> 350 s in the units of the refreshed table and the test is renamed (the two-core label was untrue); NC6 and NC10 stop expecting the cap test because they honestly plan 304 s and 300 s; the lines are rewritten, comments reworded, and the new control NC20 proves the cap again",
+ "reason": "The shard cap of the slowest-shard test is recalibrated 550 -> 350 s in the units of the refreshed table and the test is renamed (the two-core label was untrue). This is a LOOSENING in equivalent units: the old 550 s cap is about 284 s of the new table, so 350 s is about 23 percent looser. NC6 and NC10 stop expecting the cap test because they honestly plan 304 s and 300 s; the lines are rewritten, comments reworded, and the new control NC20 (11 shards plan about 387 s) proves the cap again",
  "pr": "669",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-05",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the cap test again has a control that bites in honest units (NC20: 12 shards plan 355 s, 372 s in pg) and the cap is tighter than before (350 s, was 550), instead of two controls that tripped it only because main sat 0.1 percent under; NC6 and NC10 each keep their own catching test."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why, stated honestly: in equivalent units the cap is looser, not tighter (old 550 s = about 284 s of the new table; 350 s is about 23 percent more). It still upgrades the system because main sat 0.1 percent under the old cap, so every PR that touched specs went red on the cap test; the new cap is derived from the real 1,080 s step budget (1080 / (1.63 x 1.9) = 348.7, with a measured spread of 1.30 on the head) instead of a number tuned to the old table; and NC20 (11 shards plan about 387 s, about 10 percent over the cap) proves the cap bites. NC6 and NC10 each keep their own catching test."
 }

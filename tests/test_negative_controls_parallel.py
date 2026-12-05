@@ -153,8 +153,9 @@ class Shards(unittest.TestCase):
         old table). scripts/nc_spec_costs.json is wall seconds per spec at NC_JOBS=4 on the runner of main run 47434563518
         (15 shards, the core count of that runner was not printed). Real slowest-shard time ran up to 1.63 times its plan
         (runs 47416081373, 47441923139, 47434563518, 47399292122), and a fall back to a 2-vCPU runner (2026-11-30) took the same
-        specs 1.9 times as long: 1080 / (1.63 * 1.9) = 349, so 350. On 15 shards the plan is 284 s (298 s in pg), room for about
-        18 percent more work; 12 shards plan 355 s (372 s in pg) and fail (control NC20). The old 550 s tolerated 8 shards
+        specs 1.9 times as long: 1080 / (1.63 * 1.9) = 349, so 350. On 15 shards the plan is 284 s, room for about
+        23 percent more work (this test always plans with the default units: load_with forces NC_ENV=''); 11 shards plan 387 s and fail
+        (control NC20), 12 plan 355 s. The old 550 s tolerated 8 shards
         (532 s). When it does not fit: refresh the table (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the cap or the timeout."""
         nc = self.load_with('')
         loaded = [(p, json.loads(p.read_text(encoding='utf-8')))

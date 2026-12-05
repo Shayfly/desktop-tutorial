@@ -127,7 +127,7 @@ def cost(path, spec: dict, costs: dict) -> float:
     return max(0.01, float(costs[path.name]) * min(1.0, work(spec) / measured_work(spec)))
 
 
-MAX_UNIT_SECONDS = 120.0   # measured seconds (public 4-core runner) above which one spec is cut into parts; see units()
+MAX_UNIT_SECONDS = 120.0   # measured seconds above which one spec is cut into parts; see units()
 
 
 def units(loaded: list, costs: dict) -> list[tuple[int, int, int, list[int], float]]:

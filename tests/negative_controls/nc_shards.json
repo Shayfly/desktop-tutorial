@@ -349,17 +349,17 @@
   },
   {
    "id": "NC20",
-   "what": "CI runs twelve shards: the slowest plans 355 s (default) and 372 s (pg) against the 350 s cap; thirteen plan 327 and 343 s and pass",
+   "what": "CI runs eleven shards: the slowest plans about 387 s against the 350 s cap (about 10 percent over, so a table refresh 1.5 percent lower still fails it); twelve plan 355 s and thirteen 327 s (planned with the default units, as the cap test always does)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
      "old": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n",
-     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]  # NEGATIVE CONTROL\n"
+     "new": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]  # NEGATIVE CONTROL\n"
     },
     {
      "file": ".github/workflows/v24-ci.yml",
      "old": "NC_SHARD: \"${{ matrix.shard }}/15\"",
-     "new": "NC_SHARD: \"${{ matrix.shard }}/12\""
+     "new": "NC_SHARD: \"${{ matrix.shard }}/11\""
     }
    ],
    "targets": [
