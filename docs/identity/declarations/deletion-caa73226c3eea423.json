@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/identity/declarations/deletion-a3e67f705709bf95.json",
+ "deleted_sha256": "08f5517c1a6a3c58526c490c23e0d1f46c69fcfbf39477f900cbd069d3fcf933",
+ "reason": "the pr field is now 668 and the Why of the signature note names the control re-point instead of the feature",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a declaration names its real pull request and says why this very change upgrades the system (review of #668, N2)."
+}
