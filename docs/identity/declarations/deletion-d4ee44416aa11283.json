@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "bab4b71a86488ae014cb70b18e728d0860d8e7c66b7f8b50b8d6f5b17d3a6b5a",
+ "reason": "first-name field moved to the sign-up step; Enter submits sign-up; sign-out resets to sign-in (owner 2026-12-05, review of #679)",
+ "pr": "679",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the owner asked (2026-12-05) that the name be asked at sign-up"
+}
