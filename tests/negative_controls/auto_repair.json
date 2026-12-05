@@ -1,0 +1,110 @@
+{
+ "pr": "auto-repair-agent",
+ "sha256": [
+  "tests/test_auto_repair.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the cap is raised past the owner's $70",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "TOTAL_CAP_USD = 70.0\n",
+     "new": "TOTAL_CAP_USD = 700.0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_cap_is_the_owners_seventy_dollars"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a run starts with no reserve left",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return TOTAL_CAP_USD - spent_usd >= RUN_RESERVE_USD\n",
+     "new": "    return TOTAL_CAP_USD - spent_usd >= 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_run_starts_only_while_a_reserve_is_left"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unreadable cost counts as free",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return RUN_RESERVE_USD\n\n\n# ---- GitHub",
+     "new": "    return 0.0\n\n\n# ---- GitHub"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_cost_counts_the_reserve"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown error code is silently repaired",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    raise ValueError(f'unknown build error_code",
+     "new": "    return 'repair'\n    raise ValueError(f'unknown build error_code"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_code_fails_loudly"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the customer's rights refusal is sent to a paid code repair",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    'rights_gate_not_clear', 'model_unavailable',",
+     "new": "    'model_unavailable',"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_customer_or_the_owner_is_not_a_code_repair"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the owner is not named when the cap stops the agent",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return (f'@{OWNER_LOGIN} {CAP_NOTICE}",
+     "new": "    return (f'{CAP_NOTICE}"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_owner_is_told_when_the_cap_stops_the_agent"
+   ]
+  }
+ ]
+}
