@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_subscription_rollover_race_pg.py",
+ "line_sha256": "077a7713c4c2ee983fafd9f42804a2316022b5e5dcfad290758099be760dabb3",
+ "count": 1,
+ "reason": "The standard pg-test guard: without M4D2_DATABASE_URL the file is skipped locally; in intake-budget-pg it runs against a real PostgreSQL and a skip there is a failure ('No test may be skipped' step)",
+ "pr": "subscription-load-rollover-race",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the guard is the repository's existing pattern for tests that need PostgreSQL (tests/test_founder_cap_exempt_pg.py), it adds no way to skip in CI, and the test it guards closes a lost-charge race in billing."
+}

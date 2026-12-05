@@ -49,8 +49,14 @@ def _class_free(user_id) -> bool:
 # cycle used to come from the host's Python clock, a reservation's month from the database's now(): a skew at the month
 # boundary made a current-month reservation look like an earlier cycle's and a release erased its meters. Both are now the
 # database's, in the same statement.
-_SELECT_ROW_WITH_DB_CYCLE = ("SELECT plan_code,cycle,credits_used,provider_spend_usd,to_char(now() AT TIME ZONE 'UTC','YYYY-MM') "
-                             "FROM creator_subscriptions WHERE user_id=%s")
+# The one expression for 'the current cycle'. A test may replace the module constant with a SQL literal such as "'2026-12'" to
+# stand for the database's clock (two hosts racing a rollover, a clock behind the stored cycle); nothing reads the host's clock.
+_DB_CYCLE_SQL = "to_char(now() AT TIME ZONE 'UTC','YYYY-MM')"
+
+
+def _select_row_with_db_cycle() -> str:
+    return ("SELECT plan_code,cycle,credits_used,provider_spend_usd," + _DB_CYCLE_SQL + " "
+            "FROM creator_subscriptions WHERE user_id=%s")
 
 
 def record_lapsed_release(cur, build_id: str) -> None:
@@ -169,30 +175,71 @@ class PostgresSubscriptionService:
 
     @staticmethod
     def _cycle_now() -> str:
+        # No production reader: the cycle is the database's (`_DB_CYCLE_SQL`, #645 S-a). Kept as the host's month for tests that seed rows.
         return datetime.now(timezone.utc).strftime('%Y-%m')
 
     def _ensure(self, user_id: str, conn) -> None:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO creator_subscriptions(user_id,plan_code,cycle,credits_used,provider_spend_usd) VALUES(%s,'free',to_char(now() AT TIME ZONE 'UTC','YYYY-MM'),0,0) ON CONFLICT(user_id) DO NOTHING",
+                "INSERT INTO creator_subscriptions(user_id,plan_code,cycle,credits_used,provider_spend_usd) VALUES(%s,'free'," + _DB_CYCLE_SQL + ",0,0) ON CONFLICT(user_id) DO NOTHING",
                 (user_id,),
             )
+
+    _ROLL_ATTEMPTS = 3
+
+    def _roll_cycle(self, cur, user_id: str, row, *, for_update: bool, current: str):
+        """Bring a subscription row to the current billing cycle and return the row (plan_code, cycle, credits_used,
+        provider_spend_usd) as it is COMMITTED after this call.
+
+        Root cause fixed (review of #645): the rollover was `UPDATE ... WHERE user_id=%s`, unconditional. A reader that had
+        read the old cycle could run it after another transaction had already rolled over AND charged, and zero that
+        charge (a lost charge). The UPDATE now says which cycle it rolls from (`AND cycle=<the one read>`): when it
+        matches nothing, somebody else rolled first, and the row is read again so the caller sees the committed state.
+        The cycle only moves forward: a stored cycle later than the clock's (clock skew, a wrong host date) is never
+        overwritten, and the refusal is logged as an error; billing continues in the stored cycle."""
+        import logging
+        cycle = str(row[1])
+        current = str(current)                    # the DATABASE's cycle, read in the same statement as `row` (review of #645, S-a)
+        if cycle == current:
+            return row
+        log = logging.getLogger(__name__)
+        if cycle > current:                       # 'YYYY-MM' sorts as time does
+            log.error('CYCLE_BACKWARDS_REFUSED user=%s stored=%s clock=%s: the billing cycle never moves backwards; the '
+                      'meters are untouched and billing continues in the stored cycle', user_id, cycle, current)
+            return row
+        for _attempt in range(self._ROLL_ATTEMPTS):
+            cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 '
+                        'WHERE user_id=%s AND cycle=%s', (current, user_id, cycle))
+            if cur.rowcount == 1:
+                return (row[0], current, 0, Decimal('0'))
+            cur.execute('SELECT plan_code,cycle,credits_used,provider_spend_usd FROM creator_subscriptions WHERE user_id=%s'
+                        + (' FOR UPDATE' if for_update else ''), (user_id,))
+            fresh = cur.fetchone()
+            if not fresh:
+                raise RuntimeError('subscription row missing')
+            if str(fresh[1]) >= current:
+                log.info('CYCLE_ROLLOVER_LOST_RACE user=%s read=%s now=%s: another transaction rolled first; the committed '
+                         'row is used', user_id, cycle, str(fresh[1]))
+                return fresh
+            # Our UPDATE matched nothing and the committed row is still before our clock's cycle. Under READ COMMITTED
+            # (the pool's default) this is clock skew between hosts across a month boundary: another host, whose clock
+            # is a month behind ours, rolled the row to ITS month and committed. (Under REPEATABLE READ the UPDATE raises
+            # SerializationFailure before reaching here.) Roll again from the cycle that is now committed. Its charge
+            # belongs to that earlier cycle and is legitimately not carried into ours. A bounded retry, then fail loudly.
+            row, cycle = fresh, str(fresh[1])
+        raise RuntimeError(f'subscription cycle rollover for {user_id} lost a race {self._ROLL_ATTEMPTS} times and the row '
+                           f'is still at {cycle} (clock {current})')
 
     def _load(self, user_id: str, conn, *, for_update: bool = False):
         self._ensure(user_id, conn)
         suffix = ' FOR UPDATE' if for_update else ''
         with conn.cursor() as cur:
-            cur.execute(_SELECT_ROW_WITH_DB_CYCLE+suffix, (user_id,))
+            cur.execute(_select_row_with_db_cycle()+suffix, (user_id,))
             row = cur.fetchone()
-        if not row:
-            raise RuntimeError('subscription row missing')
-        plan = PlanCode(str(row[0])); cycle = str(row[1]); credits = int(row[2]); spend = Decimal(str(row[3]))
-        current = str(row[4])
-        if cycle != current:
-            with conn.cursor() as cur:
-                cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 WHERE user_id=%s', (current, user_id))
-            cycle, credits, spend = current, 0, Decimal('0')
-        return plan, cycle, credits, spend
+            if not row:
+                raise RuntimeError('subscription row missing')
+            row = self._roll_cycle(cur, user_id, row, for_update=for_update, current=str(row[4]))
+        return PlanCode(str(row[0])), str(row[1]), int(row[2]), Decimal(str(row[3]))
 
     def plan_for(self, user_id: str):
         with self._pool.connection() as conn:
@@ -341,19 +388,15 @@ class PostgresSubscriptionService:
                                  'internal QA budget', False)
 
         # Load user sub strictly for update
-        cur.execute(_SELECT_ROW_WITH_DB_CYCLE + ' FOR UPDATE', (user_id,))
+        cur.execute(_select_row_with_db_cycle() + ' FOR UPDATE', (user_id,))
         row = cur.fetchone()
         if not row: raise RuntimeError('subscription row missing')
 
+        row = self._roll_cycle(cur, user_id, row, for_update=True, current=str(row[4]))
         plan_code = row[0]
         cycle = str(row[1])
         used = int(row[2])
         spend = Decimal(str(row[3]))
-
-        current_cycle = str(row[4])        # the database's clock, as a reservation's created_at (review of #645, S-a)
-        if cycle != current_cycle:
-            cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 WHERE user_id=%s', (current_cycle, user_id))
-            cycle, used, spend = current_cycle, 0, Decimal('0')
 
         plan = PLAN_CATALOG[PlanCode(plan_code) if not isinstance(plan_code, PlanCode) else plan_code]
         estimate = estimated_provider_cost_usd if estimated_provider_cost_usd is not None else Decimal('0.25')

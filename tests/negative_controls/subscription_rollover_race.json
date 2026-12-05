@@ -1,0 +1,144 @@
+{
+ "pr": "subscription-load-rollover-race",
+ "sha256": [
+  "tests/test_subscription_rollover_race_pg.py",
+  "tests/test_subscription_cycle_forward_only.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the rollover UPDATE is unconditional again (WHERE user_id only): a reader holding the old cycle zeroes the spend another transaction recorded after rolling over",
+   "envs": ["pg"],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "                    'WHERE user_id=%s AND cycle=%s', (current, user_id, cycle))",
+     "new": "                    'WHERE user_id=%s', (current, user_id))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_subscription_rollover_race_pg.py",
+    "tests/test_subscription_cycle_forward_only.py"
+   ],
+   "expect_failed": [
+    "test_a_reader_with_the_old_cycle_does_not_wipe_the_spend_b_recorded",
+    "test_the_rollover_update_is_conditional_on_the_cycle_that_was_read"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the forward-only guard is gone: a clock behind the stored cycle writes an older cycle and zeroes the meters",
+   "envs": ["pg"],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "        if cycle > current:                       # 'YYYY-MM' sorts as time does",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_subscription_rollover_race_pg.py",
+    "tests/test_subscription_cycle_forward_only.py"
+   ],
+   "expect_failed": [
+    "test_a_clock_behind_the_stored_cycle_writes_nothing_and_says_so",
+    "test_a_stored_cycle_later_than_the_clock_is_not_overwritten_and_is_logged"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a rollover that matched no row is trusted anyway: the caller keeps zeroed meters instead of the committed row",
+   "envs": ["pg"],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "            if cur.rowcount == 1:\n                return (row[0], current, 0, Decimal('0'))",
+     "new": "            if True:  # NEGATIVE CONTROL\n                return (row[0], current, 0, Decimal('0'))"
+    }
+   ],
+   "targets": [
+    "tests/test_subscription_rollover_race_pg.py",
+    "tests/test_subscription_cycle_forward_only.py"
+   ],
+   "expect_failed": [
+    "test_a_reader_with_the_old_cycle_does_not_wipe_the_spend_b_recorded",
+    "test_a_lost_race_rereads_and_returns_the_committed_row",
+    "test_a_row_still_behind_after_a_lost_race_raises"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "reserve (the production admission path) no longer rolls an old row to the current cycle: the build is charged into the old cycle and the next rollover wipes the charge",
+   "envs": ["pg"],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "        row = self._roll_cycle(cur, user_id, row, for_update=True, current=str(row[4]))\n        plan_code = row[0]",
+     "new": "        plan_code = row[0]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_subscription_rollover_race_pg.py"
+   ],
+   "expect_failed": [
+    "test_reserve_itself_rolls_an_old_row_and_charges_the_new_cycle"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the retry bound is gone (50 attempts instead of 3): a row that stays behind keeps the request spinning on conditional UPDATEs",
+   "envs": ["pg"],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "    _ROLL_ATTEMPTS = 3",
+     "new": "    _ROLL_ATTEMPTS = 50  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_subscription_cycle_forward_only.py"
+   ],
+   "expect_failed": [
+    "test_a_row_still_behind_is_retried_at_most_three_times_then_fails_loudly"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "no retry (1 attempt, the old 500): a clock one month ahead of the host that rolled first fails the request instead of rolling again",
+   "envs": ["pg"],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "    _ROLL_ATTEMPTS = 3",
+     "new": "    _ROLL_ATTEMPTS = 1  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_subscription_rollover_race_pg.py",
+    "tests/test_subscription_cycle_forward_only.py"
+   ],
+   "expect_failed": [
+    "test_a_host_whose_clock_is_a_month_ahead_rolls_again_after_losing_the_race",
+    "test_a_row_still_behind_is_retried_at_most_three_times_then_fails_loudly",
+    "test_a_retry_rolls_from_the_cycle_the_re_read_showed"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "_load rolls to the host's clock again (#645 S-a over #672): a skewed host reopens B1",
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "            row = self._roll_cycle(cur, user_id, row, for_update=for_update, current=str(row[4]))",
+     "new": "            row = self._roll_cycle(cur, user_id, row, for_update=for_update, current=self._cycle_now())  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_subscription_cycle_forward_only.py"
+   ],
+   "expect_failed": [
+    "test_load_rolls_to_the_database_cycle_and_never_asks_the_host_clock"
+   ]
+  }
+ ]
+}

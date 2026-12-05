@@ -293,8 +293,8 @@
    "mutations": [
     {
      "file": "omni_prod/subscription_store.py",
-     "old": "        current_cycle = str(row[4])        # the database's clock",
-     "new": "        current_cycle = self._cycle_now()  # NEGATIVE CONTROL: the database's clock"
+     "old": "        row = self._roll_cycle(cur, user_id, row, for_update=True, current=str(row[4]))\n        plan_code = row[0]",
+     "new": "        row = self._roll_cycle(cur, user_id, row, for_update=True, current=self._cycle_now())  # NEGATIVE CONTROL: the host clock\n        plan_code = row[0]"
     }
    ],
    "targets": [
