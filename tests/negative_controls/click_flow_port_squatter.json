@@ -37,7 +37,8 @@
    "expect_failed": [
     "test_a_server_that_forked_leaves_no_process_behind",
     "test_a_signal_to_the_probes_group_takes_its_server_and_the_servers_child_with_it",
-    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it"
+    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it",
+    "test_the_real_runner_takes_a_forking_server_down_when_its_wall_clock_runs_out"
    ],
    "envs": [
     "browser"
@@ -61,7 +62,8 @@
    ],
    "expect_failed": [
     "test_a_signal_to_the_probes_group_takes_its_server_and_the_servers_child_with_it",
-    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it"
+    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it",
+    "test_the_real_runner_takes_a_forking_server_down_when_its_wall_clock_runs_out"
    ]
   },
   {
@@ -101,7 +103,25 @@
     "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
    ],
    "expect_failed": [
-    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it"
+    "test_the_runners_timeout_path_takes_the_probes_server_and_the_servers_child_with_it",
+    "test_the_real_runner_takes_a_forking_server_down_when_its_wall_clock_runs_out"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the call site of the runner's timeout path (LocalBrowserSandbox._run) goes back to SIGKILL of the probe's group with no SIGTERM first: the probe's handler never runs and a forking server's child is orphaned (delta review of #664, F1; NC5 mutates the helper, this one the call)",
+   "mutations": [
+    {
+     "file": "tests/test_click_flow.py",
+     "old": "                stop_the_probe_group(proc)\n                raise\n",
+     "new": "                os.killpg(proc.pid, signal.SIGKILL); proc.communicate()  # NEGATIVE CONTROL\n                raise\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow.py::ASquatterOnTheProductsPortIsNotTheProduct"
+   ],
+   "expect_failed": [
+    "test_the_real_runner_takes_a_forking_server_down_when_its_wall_clock_runs_out"
    ]
   }
  ]

@@ -678,6 +678,33 @@ class ASquatterOnTheProductsPortIsNotTheProduct(unittest.TestCase):
         self.assertTrue(self._gone(server), f'server pid {server} outlived the runner\'s timeout path')
         self.assertTrue(self._gone(child), f'the server\'s child pid {child} outlived the runner\'s timeout path')
 
+    def test_the_real_runner_takes_a_forking_server_down_when_its_wall_clock_runs_out(self):
+        """F1 of the delta review of #664: the call site of the timeout path (`LocalBrowserSandbox._run`, the `except
+        TimeoutExpired` branch) is walked end to end with a short wall: a probe whose server never answers (and forked a child)
+        is still running when `communicate` times out, and the runner must leave neither the server nor its child behind. No
+        browser is needed: the probe waits for a health answer that never comes."""
+        import shutil
+        scratch = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(scratch, ignore_errors=True))
+        app = ('import os, subprocess, sys, time\n'
+               'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])\n'
+               'open(os.path.join(os.environ["DATA_DIR"], "pids"), "w").write("%d %d" % (os.getpid(), child.pid))\n'
+               'time.sleep(600)\n')
+        repo = {'app.py': app, '.omni/project.json': json.dumps(
+            {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': [sys.executable, 'app.py'], 'port': _free_port(),
+             'health_path': '/'})}
+        staged, argv = CF.staged_script(repo, 'click_flow', CF._probe_source(), 'phone')
+        self.addCleanup(lambda: [self._kill(int(p)) for p in (scratch / 'pids').read_text().split()]
+                        if (scratch / 'pids').exists() else None)
+        with mock.patch.object(CF, 'WALL_SECONDS', -55), mock.patch.dict(os.environ, {'OMNI_SCRATCH_DIR': str(scratch)}):
+            with self.assertRaises(subprocess.TimeoutExpired):        # the wall is 5 s: the probe is still waiting for its server
+                LocalBrowserSandbox()._run(staged, argv, 'click-flow-phone', profile='browser')
+        pids = (scratch / 'pids').read_text().split()
+        self.assertEqual(len(pids), 2, 'the probe never started its server before the wall ran out')
+        server, child = (int(x) for x in pids)
+        self.assertTrue(self._gone(server), f'server pid {server} outlived the runner\'s wall-clock kill')
+        self.assertTrue(self._gone(child), f'the server\'s child pid {child} outlived the runner\'s wall-clock kill')
+
     @browser_case
     def test_a_server_that_forked_leaves_no_process_behind(self):
         """N3 of the review of #664: the probe started the server in its own process but not its own group, so a server that
