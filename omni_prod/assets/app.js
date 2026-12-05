@@ -1226,7 +1226,11 @@ const PROFILE_WORDS = {
 };
 // merged into the word tables without an `Object.assign(T.<lang>, {` of its own: tests read the last such table as the one that wins
 for (const [lang, words] of Object.entries(PROFILE_WORDS)) Object.assign(T[lang], words);
-const normName = v => String(v || '').split(/\s+/).filter(Boolean).join(' ');
+const normName = v => String(v || '').normalize('NFC').split(/\s+/).filter(Boolean).join(' ');
+// every word of a name draws something (the greeting shows the first word alone): the server's rule (creator_profiles._draws)
+const BLANK_LOOKING = /^[\u2800\u{1D159}\u{13441}\u{13442}\u303F\u3164\u115F\u1160\uFFA0]$/u;
+const drawsSomething = c => /[\p{L}\p{N}\p{S}\p{P}]/u.test(c) && !BLANK_LOOKING.test(c) && !/\p{Default_Ignorable_Code_Point}/u.test(c);
+const everyWordDraws = name => name.split(' ').every(word => [...word].some(drawsSomething));
 const PROFILE_ASKED = id => `148ai_profile_asked_${id}`;
 function profileAsked() {
   try { return Boolean(S.me && localStorage.getItem(PROFILE_ASKED(S.me.id))); } catch { return false; }
@@ -1234,7 +1238,7 @@ function profileAsked() {
 function registerName() {
   // the sign-up asks for the first name: without it the field is focused, the reason is said and no account is created
   const name = normName($('firstName').value);
-  if (name && name.length <= 80) return name;
+  if (name && [...name].length <= 80 && everyWordDraws(name)) return name;       // code points, as the server counts them (not UTF-16 units)
   $('firstName').focus();
   $('authMsg').className = 'msg'; $('authMsg').textContent = t('needName');
   return '';
@@ -1258,8 +1262,8 @@ function syncProfilePrompt() {
 async function saveProfile(fields, msg) {
   msg.className = 'msg'; msg.textContent = '';
   const name = normName(fields.display_name), business = fields.business_name === null ? null : normName(fields.business_name);
-  if (!name || name.length > 80) { msg.textContent = t('needName'); return false; }
-  if (business !== null && business.length > 120) { msg.textContent = t('profileBusinessLong'); return false; }
+  if (!name || [...name].length > 80 || !everyWordDraws(name)) { msg.textContent = t('needName'); return false; }
+  if (business !== null && [...business].length > 120) { msg.textContent = t('profileBusinessLong'); return false; }
   try {
     const d = await api('/api/v28/me/profile', { method: 'PUT', body: { display_name: name, preferred_lang: fields.preferred_lang, business_name: business || null } });
     Object.assign(S.me, { display_name: d.profile.display_name, preferred_lang: d.profile.preferred_lang, business_name: d.profile.business_name });

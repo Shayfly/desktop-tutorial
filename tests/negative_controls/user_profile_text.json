@@ -1,0 +1,297 @@
+{
+ "pr": "user-profile",
+ "sha256": [
+  "tests/test_creator_profiles.py"
+ ],
+ "controls": [
+  {
+   "id": "NC25",
+   "what": "an invisible format character (U+200B, a bidi override, a tag character...) is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        if unicodedata.category(c) == 'Cf' and c not in _JOINERS:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_format_category_is_refused_not_a_list_of_tested_characters"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "every Cf character is refused, so a Persian word with ZWNJ or an emoji family is rejected (and the joiner cap is lost with it)",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "if unicodedata.category(c) == 'Cf' and c not in _JOINERS:",
+     "new": "if unicodedata.category(c) == 'Cf':"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_joiner_never_starts_or_ends_a_word",
+    "test_joiners_are_capped_and_never_adjacent",
+    "test_joiners_between_mark_runs_do_not_reset_the_mark_cap",
+    "test_joiners_stay_inside_real_names"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the format-character rule is a blocklist of a few tested characters instead of the whole Cf category",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "if unicodedata.category(c) == 'Cf' and c not in _JOINERS:",
+     "new": "if c in '\\u200b\\u202e\\ufeff\\u2060\\u200e':"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_format_category_is_refused_not_a_list_of_tested_characters"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a name with no visible letter, number, symbol or punctuation mark (a lone combining mark, VS16, CGJ) is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        if not any(_draws(c) for c in word):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_text_with_nothing_visible_is_refused_in_both_fields",
+    "test_every_word_must_draw_something_because_the_greeting_shows_the_first_alone",
+    "test_the_blank_looking_symbols_do_not_make_a_name"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "Hangul fillers and Braille blanks count as a visible character",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "c not in _BLANKS and not",
+     "new": "not"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_text_with_nothing_visible_is_refused_in_both_fields",
+    "test_every_word_must_draw_something_because_the_greeting_shows_the_first_alone",
+    "test_the_blank_looking_symbols_do_not_make_a_name"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "ZWNJ/ZWJ are not capped, so a name can be made of a hundred joiners between letters",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "    if sum(c in _JOINERS for c in text) > _JOINERS_MAX or any(a in _JOINERS and b in _JOINERS for a, b in zip(text, text[1:])):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_joiners_are_capped_and_never_adjacent"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "only the whole text must hold a visible character, so \"ㅤ Shai\" is stored and the greeting says an empty word",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        if not any(_draws(c) for c in word):",
+     "new": "        if not any(_draws(c) for c in text):"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_every_word_must_draw_something_because_the_greeting_shows_the_first_alone"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "default-ignorable characters that are not Cf (CGJ, variation selectors, unassigned U+2065/U+FFF0/U+E0100...) are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        elif _is_default_ignorable(c) and c not in _JOINERS:",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_default_ignorable_code_points_are_refused_even_when_unassigned_and_one_text_vs_is_kept"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "a variation selector is accepted anywhere, with no visible base before it",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "            if i == 0 or not _draws(text[i - 1]):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_default_ignorable_code_points_are_refused_even_when_unassigned_and_one_text_vs_is_kept"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a letter can carry any number of combining marks",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        if run > _MARKS_MAX:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_pile_of_combining_marks_is_capped_at_four_per_character",
+    "test_a_pile_of_unassigned_code_points_counts_as_marks",
+    "test_an_unassigned_code_point_does_not_reset_the_mark_cap",
+    "test_joiners_between_mark_runs_do_not_reset_the_mark_cap"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a joiner between two runs of combining marks resets the count, so 36 marks on one base pass",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        elif c not in _JOINERS:      # ZWJ/ZWNJ pass through the count: they do not start a fresh run of marks on the same base",
+     "new": "        else:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_joiners_between_mark_runs_do_not_reset_the_mark_cap"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "an unassigned code point (Cn) is neither a mark nor a pass-through but resets the count, so a newer mark bridges 36 marks on one base",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        if unicodedata.category(c) in ('Mn', 'Me', 'Cn'):",
+     "new": "        if unicodedata.category(c) in ('Mn', 'Me'):"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_pile_of_unassigned_code_points_counts_as_marks",
+    "test_an_unassigned_code_point_does_not_reset_the_mark_cap"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "a joiner counts as a combining mark, so q + 4 marks + ZWJ + x is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        if unicodedata.category(c) in ('Mn', 'Me', 'Cn'):",
+     "new": "        if unicodedata.category(c) in ('Mn', 'Me', 'Cn') or c in _JOINERS:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_joiners_between_mark_runs_do_not_reset_the_mark_cap"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "an unassigned code point (Cn) passes through the mark count (neither resets nor counts), so 79 newer marks sit on one base",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        if unicodedata.category(c) in ('Mn', 'Me', 'Cn'):",
+     "new": "        if unicodedata.category(c) in ('Mn', 'Me'):"
+    },
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        elif c not in _JOINERS:      # ZWJ/ZWNJ pass through",
+     "new": "        elif c not in _JOINERS and unicodedata.category(c) != 'Cn':      # ZWJ/ZWNJ pass through"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_pile_of_unassigned_code_points_counts_as_marks"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "U+1D159 (musical null notehead, renders blank) counts as a visible name",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "\\U0001d159\\U00013441",
+     "new": "\\U00013441"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_every_word_must_draw_something_because_the_greeting_shows_the_first_alone",
+    "test_the_blank_looking_symbols_do_not_make_a_name"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "a joiner may start or end a word",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_profiles.py",
+     "old": "        if word[0] in _JOINERS or word[-1] in _JOINERS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_creator_profiles.py"
+   ],
+   "expect_failed": [
+    "test_a_joiner_never_starts_or_ends_a_word"
+   ]
+  }
+ ]
+}

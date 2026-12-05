@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/index.html",
+ "deleted_sha256": "21268b293023d4dd0b060d5ff4b838bd754fda42df5c1b5e28312ea91d0ef121",
+ "reason": "the four profile inputs lose maxlength (it counts UTF-16 units: typing 80 emoji kept 40); the limit is enforced in code by characters",
+ "pr": "665",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a UTF-16 maxlength silently truncated valid names typed by real users (80 emoji kept 40 characters, 80 decomposed letters kept 40), which the limit check in code does correctly"
+}
