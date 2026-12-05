@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_probe_time.py",
+ "deleted_sha256": "e9de4ab8d9487ae2977aa761bbdaebc99e146f978d2d2c43379a1661d79195f7",
+ "reason": "one call line gains the verification= argument game_engine now requires (the test is about the probe's clock; no assertion changed)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: game_engine now requires the production verification chain, so the one call line in this test gains the verification= argument; the test is about the probe's clock and no assertion changed. Without the argument the test would raise before reaching the clock it checks."
+}

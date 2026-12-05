@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game2d.json",
+ "deleted_sha256": "a531cef7a3ba436bc5c264984d24f315737ea58c90dd0102f61ec1195bb4aa36",
+ "reason": "game2d controls follow the chain: NC24 mutates the sandbox play path (the one production and the job take), NC18 keeps its local-probe test (the runner writes the images itself), NC21-NC24 run their named tests, the release-policy test is renamed (_is_released); NC8 and NC9 follow the BEHAVIOR failure id (second review of #646, S-A)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the controls keep killing the mutation they name after the failure ids changed from A1/A2 to BEHAVIOR; the replaced lines name the new text"
+}
