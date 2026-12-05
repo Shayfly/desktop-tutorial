@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/click_flow.py",
+ "deleted_sha256": "4c6133216edbdc8ef38f9ba0473be0cc262d50b2deb51375cf6ba14e4941cbd2",
+ "reason": "install() signature and the mode line gain the applicable switch: a game build installs no click-through and says not_applicable (second review of #646, S-C)",
+ "pr": "646",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a game is no longer an input of FLOW's calibration and no longer reports its touch buttons as dead"
+}

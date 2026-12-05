@@ -1,5 +1,6 @@
 """Warehouse 127 (the owner, 2026-11-22): the 30 domains as data the platform reads. Every domain passes one schema; a
 missing field fails loudly naming the domain and the field; the committed registry is generated, never hand-written."""
+import copy
 import json
 import tempfile
 import unittest
@@ -133,7 +134,7 @@ class TheRouteRecordsItsDomain(unittest.TestCase):
 
     def test_a_category_without_a_domain_is_recorded_as_none(self):
         from unittest import mock
-        data = D.load()
+        data = copy.deepcopy(D.load())                       # load() is the shared cache: change a copy
         data['categories']['lawyers'] = None                 # as if lawyers had no domain file yet
         with mock.patch.object(D, 'load', return_value=data):
             evidence = self._decide().to_dict()
