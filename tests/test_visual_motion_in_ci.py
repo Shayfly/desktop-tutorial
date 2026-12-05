@@ -30,7 +30,8 @@ class TheMotionChecksRunWhereASkipFails(unittest.TestCase):
         self.assertIn('sys.exit(1 if skipped or failed or missing or not cases else 0)', guard['run'])
         for name in ('test_after_scrolling_to_the_end_no_content_stays_hidden', 'test_the_hero_photo_moves_with_the_scroll',
                      'test_with_reduced_motion_nothing_animates_and_nothing_is_hidden',
-                     'test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught'):
+                     'test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught',
+                     'test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher'):
             self.assertIn(name, guard['run'])
             self.assertIn(f'def {name}(', TESTS)
 
@@ -40,7 +41,7 @@ class TheMotionChecksRunWhereASkipFails(unittest.TestCase):
         self.assertEqual((step['env']['NC_ENV'], step['env']['NC_JOBS']), ('browser', '1'))
         self.assertEqual(step['run'].strip(), 'NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion')
         browser = [c['id'] for c in SPEC['controls'] if c.get('envs') == ['browser']]
-        self.assertEqual(browser, ['NC1', 'NC2', 'NC3', 'NC4', 'NC25'])
+        self.assertEqual(browser, ['NC1', 'NC2', 'NC3', 'NC4', 'NC25', 'NC27'])
         for c in SPEC['controls']:
             # the browser controls run the file this job runs; NC19 guards the modification worker's own test
             self.assertEqual(c['targets'], ['tests/test_change_measurement.py'] if c['id'] == 'NC19'

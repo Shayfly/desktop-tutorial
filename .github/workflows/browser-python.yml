@@ -888,7 +888,8 @@ jobs:
                     if c.find('failure') is not None or c.find('error') is not None]
           need = {'test_after_scrolling_to_the_end_no_content_stays_hidden', 'test_the_hero_photo_moves_with_the_scroll',
                   'test_with_reduced_motion_nothing_animates_and_nothing_is_hidden',
-                  'test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught'}
+                  'test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught',
+                  'test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher'}
           missing = sorted(need - {c.get('name') for c in cases})     # a renamed or deleted browser test fails here too
           print(f'::notice title=visual-motion::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped, {len(missing)} browser test(s) not run')
           for s in skipped:
