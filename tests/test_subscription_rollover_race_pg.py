@@ -188,6 +188,29 @@ class SubscriptionRolloverRace(unittest.TestCase):
             self.reserve(2, '0.25')                        # reserve finds the row already rolled: no second rollover
         self.assertEqual(self.row(), (NEW, 5, Decimal('0.75')))
 
+    def test_a_host_whose_clock_is_a_month_ahead_rolls_again_after_losing_the_race(self):
+        """F3: A's clock says 2026-12, B's host says 2026-11. A reads 2026-10; B rolls to 2026-11 and charges, commits.
+        A's conditional UPDATE matches nothing and the committed row (2026-11) is still behind A's clock: A retries from
+        2026-11 and rolls to 2026-12. B's charge belongs to 2026-11 and is not carried into 2026-12 (the new cycle's
+        meters start at zero); nothing is refused with a 500."""
+        self.seed(OLD)
+        now = {'c': '2026-12'}
+        with mock.patch.object(self.cls, '_cycle_now', staticmethod(lambda: now['c'])):
+            seen = {}
+
+            def hook():
+                now['c'] = NEW                             # B runs on a host whose clock is a month behind A's
+                self.b_charges()
+                seen['after_b'] = self.row()
+                now['c'] = '2026-12'
+
+            with self.pool.connection() as conn:
+                with conn.transaction():
+                    got = self.subs._load(self.user, _HookConn(conn, hook))
+        self.assertEqual(seen['after_b'], (NEW, 3, Decimal('0.5')))
+        self.assertEqual(got[1:], ('2026-12', 0, Decimal('0')))
+        self.assertEqual(self.row(), ('2026-12', 0, Decimal('0')))
+
     def test_a_clock_behind_the_stored_cycle_writes_nothing_and_says_so(self):
         self.seed('2026-12', credits=7, spend='2.5')
         with self.clock(NEW):                              # the host clock is a month behind the stored cycle

@@ -52,8 +52,8 @@
    "mutations": [
     {
      "file": "omni_prod/subscription_store.py",
-     "old": "        if cur.rowcount == 1:\n            return (row[0], current, 0, Decimal('0'))",
-     "new": "        if True:  # NEGATIVE CONTROL\n            return (row[0], current, 0, Decimal('0'))"
+     "old": "            if cur.rowcount == 1:\n                return (row[0], current, 0, Decimal('0'))",
+     "new": "            if True:  # NEGATIVE CONTROL\n                return (row[0], current, 0, Decimal('0'))"
     }
    ],
    "targets": [
@@ -82,6 +82,45 @@
    ],
    "expect_failed": [
     "test_reserve_itself_rolls_an_old_row_and_charges_the_new_cycle"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the retry bound is gone (50 attempts instead of 3): a row that stays behind keeps the request spinning on conditional UPDATEs",
+   "envs": ["pg"],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "    _ROLL_ATTEMPTS = 3",
+     "new": "    _ROLL_ATTEMPTS = 50  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_subscription_cycle_forward_only.py"
+   ],
+   "expect_failed": [
+    "test_a_row_still_behind_is_retried_at_most_three_times_then_fails_loudly"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "no retry (1 attempt, the old 500): a clock one month ahead of the host that rolled first fails the request instead of rolling again",
+   "envs": ["pg"],
+   "mutations": [
+    {
+     "file": "omni_prod/subscription_store.py",
+     "old": "    _ROLL_ATTEMPTS = 3",
+     "new": "    _ROLL_ATTEMPTS = 1  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_subscription_rollover_race_pg.py",
+    "tests/test_subscription_cycle_forward_only.py"
+   ],
+   "expect_failed": [
+    "test_a_host_whose_clock_is_a_month_ahead_rolls_again_after_losing_the_race",
+    "test_a_row_still_behind_is_retried_at_most_three_times_then_fails_loudly",
+    "test_a_retry_rolls_from_the_cycle_the_re_read_showed"
    ]
   }
  ]

@@ -141,6 +141,8 @@ class PostgresSubscriptionService:
                 (user_id, self._cycle_now()),
             )
 
+    _ROLL_ATTEMPTS = 3
+
     def _roll_cycle(self, cur, user_id: str, row, *, for_update: bool):
         """Bring a subscription row to the current billing cycle and return the row (plan_code, cycle, credits_used,
         provider_spend_usd) as it is COMMITTED after this call.
@@ -161,23 +163,28 @@ class PostgresSubscriptionService:
             log.error('CYCLE_BACKWARDS_REFUSED user=%s stored=%s clock=%s: the billing cycle never moves backwards; the '
                       'meters are untouched and billing continues in the stored cycle', user_id, cycle, current)
             return row
-        cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 '
-                    'WHERE user_id=%s AND cycle=%s', (current, user_id, cycle))
-        if cur.rowcount == 1:
-            return (row[0], current, 0, Decimal('0'))
-        cur.execute('SELECT plan_code,cycle,credits_used,provider_spend_usd FROM creator_subscriptions WHERE user_id=%s'
-                    + (' FOR UPDATE' if for_update else ''), (user_id,))
-        fresh = cur.fetchone()
-        if not fresh:
-            raise RuntimeError('subscription row missing')
-        if str(fresh[1]) < current:
-            # Our UPDATE matched nothing and the row is still before the current cycle: it changed under us in a way
-            # this read cannot see (a snapshot isolation level). Charging on a stale row would lose money; stop.
-            raise RuntimeError(f'subscription cycle rollover for {user_id} lost a race and the row is still at '
-                               f'{fresh[1]} (clock {current})')
-        log.info('CYCLE_ROLLOVER_LOST_RACE user=%s read=%s now=%s: another transaction rolled first; the committed row is used',
-                 user_id, cycle, str(fresh[1]))
-        return fresh
+        for _attempt in range(self._ROLL_ATTEMPTS):
+            cur.execute('UPDATE creator_subscriptions SET cycle=%s,credits_used=0,provider_spend_usd=0 '
+                        'WHERE user_id=%s AND cycle=%s', (current, user_id, cycle))
+            if cur.rowcount == 1:
+                return (row[0], current, 0, Decimal('0'))
+            cur.execute('SELECT plan_code,cycle,credits_used,provider_spend_usd FROM creator_subscriptions WHERE user_id=%s'
+                        + (' FOR UPDATE' if for_update else ''), (user_id,))
+            fresh = cur.fetchone()
+            if not fresh:
+                raise RuntimeError('subscription row missing')
+            if str(fresh[1]) >= current:
+                log.info('CYCLE_ROLLOVER_LOST_RACE user=%s read=%s now=%s: another transaction rolled first; the committed '
+                         'row is used', user_id, cycle, str(fresh[1]))
+                return fresh
+            # Our UPDATE matched nothing and the committed row is still before our clock's cycle. Under READ COMMITTED
+            # (the pool's default) this is clock skew between hosts across a month boundary: another host, whose clock
+            # is a month behind ours, rolled the row to ITS month and committed. (Under REPEATABLE READ the UPDATE raises
+            # SerializationFailure before reaching here.) Roll again from the cycle that is now committed. Its charge
+            # belongs to that earlier cycle and is legitimately not carried into ours. A bounded retry, then fail loudly.
+            row, cycle = fresh, str(fresh[1])
+        raise RuntimeError(f'subscription cycle rollover for {user_id} lost a race {self._ROLL_ATTEMPTS} times and the row '
+                           f'is still at {cycle} (clock {current})')
 
     def _load(self, user_id: str, conn, *, for_update: bool = False):
         self._ensure(user_id, conn)
