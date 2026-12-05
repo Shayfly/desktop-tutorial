@@ -842,6 +842,57 @@
    "expect_failed": [
     "test_the_report_and_the_schema_only_check_run_after_an_earlier_step_failed_and_keep_their_event_condition"
    ]
+  },
+  {
+   "id": "NC43",
+   "what": "the schema-only check also runs on pull_request_target (fork PRs, with the API key)",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "      - name: no preview branch may hold customer data (warehouse 110)\n        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'",
+     "new": "      - name: no preview branch may hold customer data (warehouse 110)\n        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'pull_request_target'"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_the_report_and_the_schema_only_check_run_after_an_earlier_step_failed_and_keep_their_event_condition"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "the prune/report step also runs on pull_request_target (fork PRs, with the API key)",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "      - name: prune (dispatch) / report and alert (daily)\n        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'",
+     "new": "      - name: prune (dispatch) / report and alert (daily)\n        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'pull_request_target'"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_the_report_and_the_schema_only_check_run_after_an_earlier_step_failed_and_keep_their_event_condition"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "precedence slip: the schema-only check is !cancelled() && (dispatch) || schedule",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "      - name: no preview branch may hold customer data (warehouse 110)\n        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}",
+     "new": "      - name: no preview branch may hold customer data (warehouse 110)\n        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch') || github.event_name == 'schedule' }}"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_schema_only_prune.py"
+   ],
+   "expect_failed": [
+    "test_the_report_and_the_schema_only_check_run_after_an_earlier_step_failed_and_keep_their_event_condition"
+   ]
   }
  ]
 }

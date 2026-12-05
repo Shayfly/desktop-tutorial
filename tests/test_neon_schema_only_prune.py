@@ -377,9 +377,9 @@ class TotalDeadline(Hooked):
         wanted = ['prune (dispatch) / report and alert (daily)', 'no preview branch may hold customer data (warehouse 110)']
         for name in wanted:
             cond = steps[name]['if']
-            self.assertRegex(cond, r'^\$\{\{ !cancelled\(\) && \(', name)
-            self.assertIn("github.event_name == 'workflow_dispatch'", cond, name)
-            self.assertIn("github.event_name == 'schedule'", cond, name)
+            # The exact text, not a substring: a widening to pull_request_target (fork PRs with the secret) or the
+            # precedence slip "a && (b) || c" must go red.
+            self.assertEqual(cond, "${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}", name)
             self.assertNotIn('continue-on-error', steps[name], name)     # a red step still turns the job red
         self.assertNotIn('continue-on-error', wf['jobs']['hygiene'])
 
