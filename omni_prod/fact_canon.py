@@ -531,7 +531,7 @@ def handle_answer_line(entry: dict) -> str:
 _ZERO_WIDTH = re.compile('[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad]')
 _HANDLE_CHARS = r'[A-Za-z0-9._]{1,30}'              # what an instagram, tiktok, facebook or x handle may hold (never Hebrew)
 _LABEL_ALT = '|'.join(_SOCIAL_WORDS.values())
-_LABEL = r'(?:(?:ה|ב)?(?P<l1>' + _LABEL_ALT + r')(?:\s+(?:שלנו|שלי))?|(?:our|my)\s+(?P<l2>' + _LABEL_ALT + r'))'
+_LABEL = r'(?:(?:ו)?(?:ה|ב|ל)?(?P<l1>' + _LABEL_ALT + r')(?:\s+(?:שלנו|שלי))?|(?:our|my)\s+(?P<l2>' + _LABEL_ALT + r'))'
 _SEP = r'(?:\s*[:：]\s*[@＠]?|\s*[-–—]\s*[@＠]?|\s+[@＠])'
 _LABEL_FORM = re.compile(r'^' + _LABEL + _SEP + r'(?P<h>' + _HANDLE_CHARS + r')[.!]?$', re.I)
 _CANCEL_FORM = re.compile(r'^' + _LABEL + r'(?:\s*[:：]\s*|\s*[-–—]\s*)(?:none|no|nothing|אין|בלי|ללא)[.!]?$', re.I)
@@ -595,7 +595,7 @@ def normalise_text(text: str, unquote: bool = True) -> str:
 
 
 def _network_word(word: str) -> str | None:
-    word = re.sub(r'^(?:ה|ב)', '', word.strip()) if not re.fullmatch('|'.join(_SOCIAL_WORDS.values()), word.strip(), re.I) else word.strip()
+    word = re.sub(r'^(?:ו)?(?:ה|ב|ל)?', '', word.strip()) if not re.fullmatch('|'.join(_SOCIAL_WORDS.values()), word.strip(), re.I) else word.strip()
     for net, rx in _SOCIAL_WORDS.items():
         if re.fullmatch(rx, word, re.I):
             return net

@@ -19,7 +19,7 @@ import sys
 import unittest
 
 from omni_prod import discovery as d
-from omni_prod.fact_canon import (HANDLE_SLOTS_LINE, _handle_slot_list, build_canon, gate_view, handle_slots, page_links_network, page_shows_any_handle,
+from omni_prod.fact_canon import (HANDLE_SLOTS_LINE, _network_word, _handle_slot_list, build_canon, gate_view, handle_slots, page_links_network, page_shows_any_handle,
                                   own_request_handles, page_shows_handle, read_explicit_handles, sample_handles, unconfirmed_networks)
 from omni_prod.skills_runtime import _invented_contact
 
@@ -867,6 +867,27 @@ class AnInspirationWordAnywhereInTheClauseIsNoOwnHandle(unittest.TestCase):
     def test_the_phrases_of_round_7_still_work(self):
         for lead in ('a site like the', 'a site like', 'looks like', 'just like', 'something like', 'ו' + 'כמו', 'like'):
             self.assertEqual(own_request_handles(f'{lead} @starbucks. טלפון 03-5551234. אינסטגרם [@kala.jaffa].'), [], lead)
+
+
+class TheHebrewPrefixesVavAndLamedAreTheLabelsOwn(unittest.TestCase):
+    """Round 8 review SF-3: ו and ל before the network word, in the request reader and in the answers reader."""
+
+    def test_a_label_form_with_a_vav_or_lamed(self):                                  # mutation H71
+        for label in ('ובטיקטוק: kala_tt', 'והטיקטוק שלנו: kala_tt', 'ולטיקטוק: kala_tt', 'לטיקטוק: kala_tt'):
+            req = IG_REQ + ' ' + label
+            self.assertEqual(own_request_handles(req), [('tiktok', 'kala_tt')], label)
+            self.assertEqual(_page_problems(req, '<p>עקבו בטיקטוק @kala_tt</p>'), [], label)
+            self.assertEqual([(n, h) for n, h, _ in read_explicit_handles(label)], [('tiktok', 'kala_tt')], label)
+
+    def test_the_network_word_of_a_prefixed_label(self):
+        for word in ('ולטיקטוק', 'והטיקטוק', 'באינסטגרם', 'tiktok', 'ולפייסבוק'):
+            self.assertEqual(_network_word(word), {'ולטיקטוק': 'tiktok', 'והטיקטוק': 'tiktok', 'באינסטגרם': 'instagram', 'tiktok': 'tiktok',
+                                                   'ולפייסבוק': 'facebook'}[word], word)
+
+    def test_the_label_is_still_a_whole_word(self):
+        for label in ('אטיקטוק: kala_tt', 'xולטיקטוק: kala_tt'):
+            self.assertEqual(own_request_handles(IG_REQ + ' ' + label), [], label)
+            self.assertEqual(read_explicit_handles(label), [], label)
 
 
 if __name__ == '__main__':

@@ -1289,6 +1289,40 @@
       "expect_failed": [
         "test_a_phrase_that_only_contains_the_word_is_no_inspiration"
       ]
+    },
+    {
+      "id": "H78",
+      "what": "round 8 SF-3: the label takes no ו or ל prefix",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_LABEL = r'(?:(?:ו)?(?:ה|ב|ל)?(?P<l1>'",
+          "new": "_LABEL = r'(?:(?:ה|ב)?(?P<l1>'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_form_with_a_vav_or_lamed"
+      ]
+    },
+    {
+      "id": "H79",
+      "what": "round 8 SF-3: the network word keeps its ו and ל prefix",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "re.sub(r'^(?:ו)?(?:ה|ב|ל)?', '', word.strip())",
+          "new": "re.sub(r'^(?:ה|ב)', '', word.strip())"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_network_word_of_a_prefixed_label"
+      ]
     }
   ]
 }
