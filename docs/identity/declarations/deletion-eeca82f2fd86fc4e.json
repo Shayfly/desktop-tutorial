@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/tenant_isolation_routes.json",
+ "deleted_sha256": "8eb29b312de6d8c9aeb5fd864733697a9203da555513a34bebf70e30e8324240",
+ "reason": "Round-2 review of #674 (N-c): the note of GET /api/v28/owner/alerts is lengthened to name the billing-cycle count; the route, kind and gate are unchanged.",
+ "pr": "674",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the isolation map note matches what the owner route returns, and it still says the route carries no account id; note text only."
+}

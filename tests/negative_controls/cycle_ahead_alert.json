@@ -21,7 +21,8 @@
    "expect_failed": [
     "test_rows_ahead_of_the_database_month_reach_the_banner_with_their_count",
     "test_a_check_that_fails_is_said_in_the_banner_not_silent",
-    "test_the_owner_route_carries_the_entry_through_the_real_active_alerts"
+    "test_the_owner_route_carries_the_entry_through_the_real_active_alerts",
+    "test_a_single_row_ahead_is_enough_for_the_banner"
    ]
   },
   {
