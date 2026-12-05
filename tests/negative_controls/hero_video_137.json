@@ -675,52 +675,42 @@
     "tests/test_hero_video.py"
    ],
    "expect_failed": [
-    "test_a_slice_that_is_shown_out_of_decode_order_is_refused_so_there_are_no_b_frames",
-    "test_every_review_file_and_every_other_file_of_the_corpus_is_refused_and_nothing_else_is_there"
+    "test_a_slice_that_is_shown_out_of_decode_order_is_refused_so_there_are_no_b_frames"
    ]
   },
   {
    "id": "NC68",
-   "what": "round 6 N2: the silent clamp min(cycle, 255) is back: a cycle of 256 or more is read as 255 and the rest of the SPS is misread",
+   "what": "round 7 S1: pic_order_cnt_type 0 and 1 are carried again (an I/P-only stream with POCs a player sorts plays 38 of 72 frames: preorder.mp4)",
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
-     "old": "        if cycle > 255:                         # a decoder refuses",
-     "new": "        cycle = min(cycle, 255)\n        if False:                               # a decoder refuses"
+     "old": "    if poc != 2:  ",
+     "new": "    if False:  "
     }
    ],
    "targets": [
     "tests/test_hero_video.py"
    ],
    "expect_failed": [
-    "test_an_sps_a_decoder_refuses_is_refused_here_and_the_cycle_is_never_clamped"
+    "test_a_slice_that_is_shown_out_of_decode_order_is_refused_so_there_are_no_b_frames",
+    "test_an_sps_a_decoder_refuses_is_refused_here_and_only_the_order_of_decoding_is_carried"
    ]
   },
   {
    "id": "NC69",
-   "what": "round 6 N2: the SPS ranges a decoder refuses (seq_parameter_set_id, log2_max_frame_num, pic_order_cnt_type, the lsb) are not checked",
+   "what": "round 6 N2: seq_parameter_set_id and log2_max_frame_num ranges a decoder refuses are not checked",
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
      "old": "    if sps_id > 31 or frame_bits > 12:",
      "new": "    if False:"
-    },
-    {
-     "file": "omni_prod/section_library/hero_video.py",
-     "old": "    if poc > 2:\n",
-     "new": "    if False:\n"
-    },
-    {
-     "file": "omni_prod/section_library/hero_video.py",
-     "old": "        if lsb > 12:\n",
-     "new": "        if False:\n"
     }
    ],
    "targets": [
     "tests/test_hero_video.py"
    ],
    "expect_failed": [
-    "test_an_sps_a_decoder_refuses_is_refused_here_and_the_cycle_is_never_clamped"
+    "test_an_sps_a_decoder_refuses_is_refused_here_and_only_the_order_of_decoding_is_carried"
    ]
   },
   {
@@ -844,6 +834,92 @@
    ],
    "expect_failed": [
     "test_every_accepted_fixture_is_drawn_at_the_size_the_gate_reports"
+   ]
+  },
+  {
+   "id": "NC77",
+   "what": "round 7 B1: an SPS with 00 00 03 inside the fields the gate reads is carried (FFmpeg may read it a second way: 320x240 here, 1080p in the decoder)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if escape and r.pos > escape.start() * 8:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_an_sps_that_is_read_one_way_here_and_another_by_the_decoder_is_refused"
+   ]
+  },
+  {
+   "id": "NC78",
+   "what": "round 7 B1: max_num_ref_frames over 16 is carried (FFmpeg's first parse of the SPS fails where the gate's succeeds)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if refs > 16:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_an_sps_that_is_read_one_way_here_and_another_by_the_decoder_is_refused",
+    "test_an_sps_a_decoder_refuses_is_refused_here_and_only_the_order_of_decoding_is_carried"
+   ]
+  },
+  {
+   "id": "NC79",
+   "what": "round 7 N-a: a slice that starts past the picture's last macroblock is carried",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            if first >= macroblocks:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_slice_that_is_shown_out_of_decode_order_is_refused_so_there_are_no_b_frames"
+   ]
+  },
+  {
+   "id": "NC80",
+   "what": "round 7 N-b: a short slice header is refused with the text of an SPS",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "'slice header')",
+     "new": "'sequence parameter set')"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_slice_that_is_shown_out_of_decode_order_is_refused_so_there_are_no_b_frames"
+   ]
+  },
+  {
+   "id": "NC81",
+   "what": "round 7 N-b: a slice NAL unit with no header byte is not refused as such",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if len(nal) < 2:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_slice_that_is_shown_out_of_decode_order_is_refused_so_there_are_no_b_frames"
    ]
   }
  ]

@@ -487,7 +487,7 @@ class _Bits:
 
 
 def crafted_sps(ident: int = 0, profile: int = 77, mbs=(2, 2), aspect: tuple | None = None, interlaced: bool = False,
-                crop=(0, 0, 0, 0), frame_bits: int = 0, poc_type: int = 2, poc_lsb: int = 0, cycle: int = 0) -> bytes:
+                crop=(0, 0, 0, 0), frame_bits: int = 0, poc_type: int = 2, poc_lsb: int = 0, cycle: int = 0, refs: int = 1) -> bytes:
     """An SPS NAL unit of a picture of mbs[0] x mbs[1] macroblocks (default 32x32). `profile` 66 or 77 are the platform's
     (no chroma block); 100 writes the High chroma block. `aspect` is the VUI's (aspect_ratio_idc,) or (255, sar_width,
     sar_height); `interlaced` clears frame_mbs_only_flag; `crop` is (left, right, top, bottom) in units of 2 pixels."""
@@ -502,7 +502,7 @@ def crafted_sps(ident: int = 0, profile: int = 77, mbs=(2, 2), aspect: tuple | N
         w.u(1, 0), w.se(0), w.se(0), w.ue(cycle)             # delta_pic_order_always_zero, two offsets, the cycle's length
         for _ in range(cycle):
             w.se(0)
-    w.ue(1), w.u(1, 0)                                       # one reference frame, no gaps
+    w.ue(refs), w.u(1, 0)                                    # reference frames (one unless asked), no gaps
     w.ue(mbs[0] - 1), w.ue(mbs[1] - 1)
     w.u(1, 0 if interlaced else 1)
     if interlaced:
@@ -604,7 +604,7 @@ def with_sps(data: bytes, sps: bytes) -> bytes:
 REFUSED = ('a1_hdlr_meta', 'a2_no_hdlr', 'audio_first', 'b_two_stsd', 'big', 'big1080_lie360', 'c2_inband_differs', 'c3_avc3',
            'c_inband_sps', 'crop_444_642x362', 'd2_dup_stts', 'e_crop_from_1080', 'f_elst_x6', 'frag', 'g_two_moov', 'long',
            'long30_lie5', 'mpeg4', 'r4_x1_sar4', 'r4_x2_audio60', 'r4_x3_udta_trak', 'r4_x4_ctts_last_60', 'r4_x5_stz2',
-           'r4_x6_stsc_dup', 'r4_x7_ctts_30s', 'r4_x9_mvex_udta', 'r6_bframes', 'two_tracks',
+           'r4_x6_stsc_dup', 'r4_x7_ctts_30s', 'r4_x9_mvex_udta', 'poly1080', 'preorder', 'r6_bframes', 'two_tracks',
            'r5_c1_ctts_all_plus60_no_elst', 'r5_c7_stts_one_of_300', 'r5_p1_x9_udta_overrun_tail', 'r5_p3_udta_elst_repeat8',
            'r5_p5_entry_udta_pasp4', 'r5_p7_x5_stz2_in_udta_overrun')
 GOOD = ('ok', 'crop_322x182', 'crop_1278x718')
@@ -837,29 +837,62 @@ class TheOneLayout(unittest.TestCase):
                 self.assertIn(f'slice_type {st}', reason)
                 self.assertIn('no B-frames', reason)
         # the reviewer's own file (x264 -bf 3, remuxed with the ctts check skipped: Chromium drops frames out of order from it)
-        self.assertIn('slice_type 6', self.refused((FIX / 'r6_bframes.mp4').read_bytes()).reason)
-        short = sample_of(b'\x41')                                              # a slice with no slice header to read
-        self.assertEqual(self.refused(HV.write(facts(1, sizes=[len(short)], payload=short)), 'unreadable').code, 'unreadable')
+        # (it is refused by its SPS now: x264 writes pic_order_cnt_type 0 when it uses B-frames; the slice_type check above is the
+        # second line, for a B slice in a stream whose SPS says type 2)
+        self.assertIn('pic_order_cnt_type 0', self.refused((FIX / 'r6_bframes.mp4').read_bytes()).reason)
+        short = sample_of(b'\x41')                                              # a slice with no slice header byte at all
+        self.assertIn('no slice header', self.refused(HV.write(facts(1, sizes=[len(short)], payload=short))).reason)
+        cut = sample_of(b'\x41\x00')                                            # a header that ends before its codes do: a slice's message
+        refused = self.refused(HV.write(facts(1, sizes=[len(cut)], payload=cut)), 'unreadable')
+        self.assertIn('the slice header ends early', refused.reason)
+        self.assertNotIn('sequence parameter set', refused.reason)
+        far = sample_of(slice_of(2), b'\x41\x10\x68')                            # first_mb_in_slice 7 in a picture of 4 macroblocks (32x32)
+        self.assertIn('starts at macroblock', self.refused(HV.write(facts(1, sizes=[len(far)], payload=far))).reason)
 
-    def test_an_sps_a_decoder_refuses_is_refused_here_and_the_cycle_is_never_clamped(self):
-        # N2: the clamp min(cycle, 255) read the rest of an SPS wrongly (a cycle of 300 was refused as a non-square pixel)
+    def test_an_sps_a_decoder_refuses_is_refused_here_and_only_the_order_of_decoding_is_carried(self):
+        # N2 (round 6) and S1 (round 7): the clamp is gone with the fields it clamped: only pic_order_cnt_type 2 is carried, and in
+        # it output order is decode order by the standard (types 0 and 1 give POCs a player may sort: preorder.mp4 played 38 of 72 frames)
         good = HV.write(facts())
-        for name, sps in (('a cycle of 255', crafted_sps(poc_type=1, cycle=255)), ('poc type 0', crafted_sps(poc_type=0, poc_lsb=12)),
-                          ('sps_id 31', crafted_sps(ident=31)), ('frame bits 12', crafted_sps(frame_bits=12)),
-                          ('poc type 1, no cycle', crafted_sps(poc_type=1))):
+        for name, sps in (('sps_id 31', crafted_sps(ident=31)), ('frame bits 12', crafted_sps(frame_bits=12)),
+                          ('16 reference frames', crafted_sps(refs=16)), ('no reference frame', crafted_sps(refs=0))):
             with self.subTest(name):
                 self.assertEqual(HV.check(with_sps(good, sps))['width'], 32)
-        for name, sps, word in (('a cycle of 256', crafted_sps(poc_type=1, cycle=256), 'cycle 256'),
-                                ('a cycle of 300', crafted_sps(poc_type=1, cycle=300), 'cycle 300'),
+        for name, sps, word in (('poc type 0', crafted_sps(poc_type=0, poc_lsb=4), 'pic_order_cnt_type 0'),
+                                ('poc type 1', crafted_sps(poc_type=1), 'pic_order_cnt_type 1'),
+                                ('poc type 1 with a cycle of 255', crafted_sps(poc_type=1, cycle=255), 'pic_order_cnt_type 1'),
+                                ('poc type 1 with a cycle of 300', crafted_sps(poc_type=1, cycle=300), 'pic_order_cnt_type 1'),
                                 ('poc type 3', crafted_sps(poc_type=3), 'pic_order_cnt_type 3'),
                                 ('poc type 7', crafted_sps(poc_type=7), 'pic_order_cnt_type 7'),
                                 ('sps_id 32', crafted_sps(ident=32), 'seq_parameter_set_id 32'),
                                 ('sps_id 200', crafted_sps(ident=200), 'seq_parameter_set_id 200'),
                                 ('frame bits 13', crafted_sps(frame_bits=13), 'log2_max_frame_num_minus4 13'),
                                 ('frame bits 40', crafted_sps(frame_bits=40), 'log2_max_frame_num_minus4 40'),
-                                ('poc lsb 13', crafted_sps(poc_type=0, poc_lsb=13), 'log2_max_pic_order_cnt_lsb_minus4 13')):
+                                ('17 reference frames', crafted_sps(refs=17), 'max_num_ref_frames 17')):
             with self.subTest(name):
                 self.assertIn(word, self.refused(with_sps(good, sps)).reason)
+        # the reviewer's file: x264 baseline, only its SPS changed to poc type 1 with the POCs [6, -2]: the slices are unchanged
+        self.assertIn('pic_order_cnt_type 1', self.refused((FIX / 'preorder.mp4').read_bytes()).reason)
+
+    def test_an_sps_that_is_read_one_way_here_and_another_by_the_decoder_is_refused(self):
+        # B1 (round 7): this parse strips `00 00 03`; FFmpeg parses the SPS again WITH those bytes when its first parse fails (more
+        # than 16 reference frames). poly1080.mp4 / poly2160.mp4 read 320x240 here and decode as 1920x1080 / 3840x2160.
+        # Root cause (Claude's): the gate trusted that the decoder reads the SPS the way the gate does; the decoder has two readings.
+        good = HV.write(facts())
+        wide = crafted_sps(mbs=(1 << 21, 2))              # a 21-zero Exp-Golomb code: the writer must put an 00 00 03 inside the fields
+        self.assertIn(b'\x00\x00\x03', wide)
+        refused = self.refused(with_sps(good, wide)).reason
+        self.assertIn('00 00 03', refused)
+        self.assertIn('could read two different SPSs', refused)
+        # a `00 00 03` after the last bit the gate reads (the VUI's timing, in every fixture) is fine
+        for name in GOOD:
+            sps = HV.read((FIX / f'{name}.mp4').read_bytes())['sps']
+            with self.subTest(name):
+                self.assertIn(b'\x00\x00\x03', sps)
+                HV.check((FIX / f'{name}.mp4').read_bytes())
+        data = (FIX / 'poly1080.mp4').read_bytes()
+        self.assertIn(b'\x00\x00\x03', HV.read(data)['sps'])       # (refused by its poc type 1 first; the check above is the control)
+        self.refused(data)
+        self.refused(with_sps(good, crafted_sps(refs=17)))          # FFmpeg's first parse fails on this, the gate's would not
 
     def test_an_exp_golomb_code_of_more_than_32_zeros_is_an_unreadable_sps(self):
         # N4: `zeros > 32`: with it removed the same file is read on (its value is 2**40 - 1) and refused for another reason
@@ -895,7 +928,7 @@ class TheOneLayout(unittest.TestCase):
             with self.subTest(name):
                 reason = self.refused(HV.write(facts(1, sizes=[len(payload)], payload=payload))).reason
                 self.assertIn('do not fill it', reason)
-        with mock.patch.object(HV, '_slice_type', side_effect=IndexError('past the sample')):
+        with mock.patch.object(HV, '_slice_head', side_effect=IndexError('past the sample')):
             self.assertEqual(self.refused(HV.write(facts()), 'unreadable').code, 'unreadable')    # an IndexError anywhere in the walk is a refusal
 
     def test_avc3_is_not_carried_because_its_parameter_sets_may_sit_in_the_samples(self):

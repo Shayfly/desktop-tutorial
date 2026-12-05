@@ -138,12 +138,12 @@ class _Bits:
     """The bits of an H.264 sequence parameter set (emulation-prevention bytes already out). Reading past the end, or an
     Exp-Golomb code longer than 32 bits, is an unreadable file."""
 
-    def __init__(self, data: bytes):
-        self.data, self.pos = data, 0
+    def __init__(self, data: bytes, what: str = 'sequence parameter set'):
+        self.data, self.pos, self.what = data, 0, what
 
     def bit(self) -> int:
         if self.pos >= len(self.data) * 8:
-            _refuse('unreadable', 'the sequence parameter set ends early', _UNREADABLE_HE)
+            _refuse('unreadable', f'the {self.what} ends early', _UNREADABLE_HE)
         v = (self.data[self.pos >> 3] >> (7 - (self.pos & 7))) & 1
         self.pos += 1
         return v
@@ -159,7 +159,7 @@ class _Bits:
         while self.bit() == 0:
             zeros += 1
             if zeros > 32:
-                _refuse('unreadable', 'the sequence parameter set has an over-long code', _UNREADABLE_HE)
+                _refuse('unreadable', f'the {self.what} has an over-long code', _UNREADABLE_HE)
         return (1 << zeros) - 1 + self.bits(zeros)
 
     def se(self) -> int:
@@ -167,8 +167,8 @@ class _Bits:
         return (k + 1) // 2 if k & 1 else -(k // 2)
 
 
-def _sps_size(nal: bytes) -> tuple:
-    """(width, height) of the picture a baseline or main profile, progressive, square-pixel SPS NAL unit describes (its
+def _sps_info(nal: bytes) -> tuple:
+    """(width, height, macroblocks) of the picture a baseline or main profile, progressive, square-pixel SPS NAL unit describes (its
     macroblocks less its cropping). Any other SPS is refused: another profile (a chroma block, scaling matrices), interlaced
     coding, a pixel that is not square, a crop of 16 pixels or more on an axis, a crop on the left or the top (only right and below), a size coded over 720p."""
     if not 5 <= len(nal) <= MAX_PARAMETER_SET or nal[0] & 0x9f != 7:
@@ -182,20 +182,12 @@ def _sps_size(nal: bytes) -> tuple:
     if sps_id > 31 or frame_bits > 12:          # the ranges of the standard: FFmpeg and Chromium refuse an SPS outside them
         _no(f'the SPS has seq_parameter_set_id {sps_id} (at most 31) and log2_max_frame_num_minus4 {frame_bits} (at most 12)')
     poc = r.ue()
-    if poc > 2:
-        _no(f'the SPS has pic_order_cnt_type {poc} (0, 1 or 2 only)')
-    if poc == 0:
-        lsb = r.ue()
-        if lsb > 12:
-            _no(f'the SPS has log2_max_pic_order_cnt_lsb_minus4 {lsb} (at most 12)')
-    elif poc == 1:
-        r.bit(), r.se(), r.se()
-        cycle = r.ue()
-        if cycle > 255:                         # a decoder refuses 256 or more: the rest of the SPS cannot be read as it is
-            _no(f'the SPS has num_ref_frames_in_pic_order_cnt_cycle {cycle} (at most 255)')
-        for _ in range(cycle):
-            r.se()
-    r.ue()                                      # max_num_ref_frames
+    if poc != 2:                                # type 2: output order is decode order by the standard; types 0 and 1 may reorder
+        _no(f'the SPS has pic_order_cnt_type {poc}: only type 2 is carried (types 0 and 1 can have a player show the frames out of '
+            'decode order, and their extra fields are what a crafted SPS hides in)')
+    refs = r.ue()                               # max_num_ref_frames
+    if refs > 16:                               # FFmpeg refuses more than 16: its first parse of the SPS fails where this one succeeds
+        _no(f'the SPS has max_num_ref_frames {refs} (at most 16)')
     r.bit()
     mbs_w, mbs_h = r.ue() + 1, r.ue() + 1
     if not r.bit():
@@ -213,13 +205,22 @@ def _sps_size(nal: bytes) -> tuple:
         if idc not in (0, 1, 255) or extended[0] != extended[1] or not extended[0]:
             _refuse('non_square_pixels', f'the SPS has the pixel aspect ratio code {idc} {extended[0]}:{extended[1]}, not 1:1',
                     'הסרטון בנוי מפיקסלים שאינם ריבועיים (יחס 1:1 בלבד).')
+    escape = re.search(rb'\x00\x00[\x00-\x03]', nal[1:])
+    if escape and r.pos > escape.start() * 8:   # this parse strips `00 00 03`; FFmpeg parses the SPS again with it kept when
+        _no(f'the SPS has the bytes 00 00 0{nal[1:][escape.end() - 1]} at byte {escape.start() + 1}, before the last bit this gate '   # its first parse fails
+            'reads: the gate and the decoder could read two different SPSs (a crafted one is read as 320x240 and decoded as 1080p)')
     if mbs_w * 16 > MAX_LONG_SIDE + 15 or mbs_h * 16 > MAX_LONG_SIDE + 15:
         _refuse('too_big_resolution', f'{mbs_w * 16}x{mbs_h * 16} as coded (before cropping) is over 720p ({MAX_LONG_SIDE}x{MAX_SHORT_SIDE})',
                 f'הסרטון מקודד ברזולוציה {mbs_w * 16}x{mbs_h * 16}; המגבלה היא 720p ({MAX_LONG_SIDE}x{MAX_SHORT_SIDE}).')
     w, h = mbs_w * 16 - 2 * (left + right), mbs_h * 16 - 2 * (top + bottom)
     if w <= 0 or h <= 0 or 2 * (left + right) >= 16 or 2 * (top + bottom) >= 16:
         _no(f'the SPS crops its picture to {w}x{h}: a crop of 16 pixels or more on an axis is not carried')
-    return w, h
+    return w, h, mbs_w * mbs_h
+
+
+def _sps_size(nal: bytes) -> tuple:
+    """(width, height) of the picture an SPS describes (`_sps_info`, which refuses what the gate does not carry)."""
+    return _sps_info(nal)[:2]
 
 
 def write(facts: dict) -> bytes:
@@ -357,11 +358,13 @@ def probe(data: bytes) -> dict:
     return {'seconds': round(seconds, 3), 'width': width, 'height': height, 'codec': 'avc1'}
 
 
-def _slice_type(nal: memoryview) -> int:
-    """slice_type of a slice NAL unit (its header byte, then first_mb_in_slice and slice_type, both Exp-Golomb)."""
-    r = _Bits(bytes(nal[1:9]).replace(b'\x00\x00\x03', b'\x00\x00'))
-    r.ue()
-    return r.ue()
+def _slice_head(nal: memoryview) -> tuple:
+    """(first_mb_in_slice, slice_type) of a slice NAL unit (its header byte, then both as Exp-Golomb codes)."""
+    if len(nal) < 2:
+        _no('a slice NAL unit has no slice header (only its NAL header byte)')
+    r = _Bits(bytes(nal[1:9]).replace(b'\x00\x00\x03', b'\x00\x00'), 'slice header')
+    first = r.ue()
+    return first, r.ue()
 
 
 def _verified_facts(data: bytes) -> dict:
@@ -373,6 +376,7 @@ def _verified_facts(data: bytes) -> dict:
         at = next((i for i, (x, y) in enumerate(zip(again, data)) if x != y), min(len(again), len(data)))
         _no(f"the file is not the platform's own layout of its facts (first difference at byte {at}; "
             f'{len(data):,} bytes where the layout has {len(again):,})')
+    macroblocks = _sps_info(facts['sps'])[2]
     pos, payload = 0, memoryview(facts['payload'])
     for number, size in enumerate(facts['sizes'], 1):
         end = pos + size
@@ -385,7 +389,9 @@ def _verified_facts(data: bytes) -> dict:
             kind = payload[pos + 4] & 0x1f
             if payload[pos + 4] & 0x9f not in SLICE_NALS:
                 _no(f'sample {number} holds a NAL unit of type {kind}: only slices ({SLICE_NALS[0]} and {SLICE_NALS[1]}) are carried')
-            kind = _slice_type(payload[pos + 4:pos + 4 + length])
+            first, kind = _slice_head(payload[pos + 4:pos + 4 + length])
+            if first >= macroblocks:             # a slice that starts past the picture: decoders drop it, the page plays another picture
+                _no(f'sample {number} holds a slice that starts at macroblock {first} of a picture of {macroblocks}')
             if kind > 9 or kind % 5 in (1, 3, 4):       # B (1, 6), SP (3, 8) and SI (4, 9) slices are shown in another order than decoded
                 _no(f'sample {number} holds a slice of slice_type {kind}: only I and P slices are carried (no B-frames: the '
                     'player would show the frames out of order)')
