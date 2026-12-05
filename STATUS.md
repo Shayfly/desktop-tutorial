@@ -1,3 +1,10 @@
+# 2026-12-05 — #647 round 12: a comma and a URL query string end no field (Claude Code; branch `claude/build-failures`, merged main `56f8df8a`)
+
+- **Order:** inbox/012; the lead's decisions on the round-12 review of `7ae36247` (PR comment 7434631889).
+- **Root cause (Claude's, said before the fix):** the round-11 `_FIELD_END` counted a comma, and the `?` that starts a URL query string, as the end of a field, against the r10 rule "the handle or URL ends its line or sentence". "באינסטגרם @starbucks, למשל" and a pasted share link (`.../starbucks?igsh=...`) in a sentence were read as own. The comma came from the reviewer's own round-10 suggestion, copied.
+- **Change:** `_FIELD_END` = `(?:/?\?\S*+|/)?[ \t\r]*(?:$|\n|[.!?;](?=\s|$))`: no comma, the query string and a trailing `/` are skipped, `\r` is a line end, sentence punctuation needs whitespace or the end after it, the dead leading `[.!?;,]?` is gone. The list form `Instagram @a, Facebook @b` is now blocked (safe direction, accepted by the lead). The `<wbr>` pass is `<wbr\b[^<>]*>` (N-6; no timing test: the repository has no timing-bounded test pattern). Tests: comma (C1-C5, L4), share link (U1, U2, U4, U5), own forms (C6-C8, U6, CRLF), bare-space possessive (N-1). Controls H100-H103 are new; the expectations of H29, H61, H62, H91, H96 list the new tests that also fail under them; H98 is re-pointed.
+- **Open (no change, as decided):** N-4 a dash is a separator (`Instagram — @starbucks is great` is own); N-5 `info<i class="x"></i>@cafe.co.il` is flagged (the accepted cost of the icon rule). `\nInstagram @mine_ig (ours)` and `@mine_ig. thanks` stay blocked (safe direction).
+
 # 2026-12-05 — #647 round 11: a field label also ends the field; icon element before the @ (Claude Code; branch `claude/build-failures`, merged main `d29d7855`)
 
 - **Order:** inbox/012; the lead's decision on the round-10 review of `f4d68832`.
