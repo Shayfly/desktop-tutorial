@@ -156,7 +156,7 @@ class Shards(unittest.TestCase):
         one refused). Real slowest-shard time ran up to 1.645 times its plan (run 47470439640: 412 s against a plan of 250.5 s; and runs 47416081373, 47441923139, 47434563518,
         47399292122); the step's 1,080 s therefore holds a plan of 656 s at the runner's speed and 338 s at 1.94 times slower, the
         ratio of the two tables' mean seconds per control (2.73 / 1.41 = 1.94, the 2-vCPU fallback of 2026-11-30). 17 shards plan
-        254.5 s (10.4 percent under the cap); 16 plan 270.5 s; 15 plan 288.5 s and fail; 13 plan 332.7 s and fail (control NC20). 2026-12-05 (review of
+        259.0 s (8.8 percent under the cap); 16 plan 275.4 s; 15 plan 293.7 s and fail; 14 plan 314.7 s; 13 plan 338.8 s and fail (control NC20). 2026-12-05 (review of
         #669, S1): the table's seconds are scaled to the controls each spec has NOW (spec_counts), so a spec that grew is not planned at its old size.
         This test always plans with the default units (load_with forces NC_ENV=''). When it does not fit: refresh the table
         (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the cap or the timeout."""
