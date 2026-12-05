@@ -54,6 +54,7 @@ import struct
 
 MAX_BYTES = 2_000_000           # 2 MB
 MAX_SECONDS = 10.0
+MIN_SECONDS = 0.0005            # under half a millisecond the length is 0.000 s: a file with no length to show
 MAX_LONG_SIDE = 1280            # 720p: 1280 x 720, either way up
 MAX_SHORT_SIDE = 720
 MIN_WIDTH_PX = 768              # below this width the visitor sees the poster only
@@ -96,6 +97,23 @@ _UNREADABLE_HE = 'לא הצלחנו לקרוא את קובץ הווידאו.'
 _LAYOUT_HE = ('הסרטון אינו בפורמט שהפלטפורמה מקבלת: MP4 (H.264) פשוט, בלי שמע, בלי כתוביות ובלי נתונים נוספים. '
               'אפשר לייצא אותו מחדש כך (ffmpeg -an, ללא B-frames), והמרה אוטומטית תתווסף בהמשך.')
 _NO_MP4_HE = 'הקובץ אינו סרטון MP4. אפשר להעלות סרטון MP4 (H.264).'
+
+
+def _seconds(x: float) -> str:
+    """A length with the precision of the file's own clock (1 tick of the largest timescale is 0.000011 s), so that a length
+    over the limit never reads as the limit."""
+    text = f'{x:.6f}'.rstrip('0')
+    return text + '0' if text.endswith('.') else text
+
+
+def _too_long(x: float):
+    _refuse('too_long', f'{_seconds(x)} s is over the limit of {MAX_SECONDS:g} s',
+            f'הסרטון באורך {_seconds(x)} שניות; המגבלה היא {MAX_SECONDS:g} שניות.')
+
+
+def _too_short(x: float):
+    _refuse('too_short', f'{_seconds(x)} s is under half a millisecond: the video has no length',
+            'הסרטון קצר מדי (פחות מחצי אלפית שנייה); אין בו מה להציג.')
 
 
 def _no(reason: str):
@@ -152,7 +170,7 @@ class _Bits:
 def _sps_size(nal: bytes) -> tuple:
     """(width, height) of the picture a baseline or main profile, progressive, square-pixel SPS NAL unit describes (its
     macroblocks less its cropping). Any other SPS is refused: another profile (a chroma block, scaling matrices), interlaced
-    coding, a pixel that is not square, a crop of 16 pixels or more on an axis, a size coded over 720p."""
+    coding, a pixel that is not square, a crop of 16 pixels or more on an axis, a crop on the left or the top (only right and below), a size coded over 720p."""
     if not 5 <= len(nal) <= MAX_PARAMETER_SET or nal[0] & 0x9f != 7:
         _refuse('unreadable', f'the sequence parameter set is {len(nal)} bytes or not an SPS NAL unit', _UNREADABLE_HE)
     r = _Bits(nal[1:].replace(b'\x00\x00\x03', b'\x00\x00'))
@@ -160,14 +178,22 @@ def _sps_size(nal: bytes) -> tuple:
     if profile not in PROFILES:
         _no(f'the SPS has the profile {profile}, not baseline (66) or main (77)')
     r.bits(16)
-    r.ue()                                      # seq_parameter_set_id
-    r.ue()                                      # log2_max_frame_num_minus4
+    sps_id, frame_bits = r.ue(), r.ue()
+    if sps_id > 31 or frame_bits > 12:          # the ranges of the standard: FFmpeg and Chromium refuse an SPS outside them
+        _no(f'the SPS has seq_parameter_set_id {sps_id} (at most 31) and log2_max_frame_num_minus4 {frame_bits} (at most 12)')
     poc = r.ue()
+    if poc > 2:
+        _no(f'the SPS has pic_order_cnt_type {poc} (0, 1 or 2 only)')
     if poc == 0:
-        r.ue()
+        lsb = r.ue()
+        if lsb > 12:
+            _no(f'the SPS has log2_max_pic_order_cnt_lsb_minus4 {lsb} (at most 12)')
     elif poc == 1:
         r.bit(), r.se(), r.se()
-        for _ in range(min(r.ue(), 255)):
+        cycle = r.ue()
+        if cycle > 255:                         # a decoder refuses 256 or more: the rest of the SPS cannot be read as it is
+            _no(f'the SPS has num_ref_frames_in_pic_order_cnt_cycle {cycle} (at most 255)')
+        for _ in range(cycle):
             r.se()
     r.ue()                                      # max_num_ref_frames
     r.bit()
@@ -178,6 +204,9 @@ def _sps_size(nal: bytes) -> tuple:
     left = right = top = bottom = 0
     if r.bit():
         left, right, top, bottom = r.ue(), r.ue(), r.ue(), r.ue()
+    if left or top:                             # x264 crops the right and the bottom only; FFmpeg drops a left crop that would
+        _no(f'the SPS crops on the left ({left}) or the top ({top}): only a crop on the right and below is carried '
+            '(a decoder may drop a left crop, so the player would show another width than the gate measured)')
     if r.bit() and r.bit():                     # vui_parameters_present, aspect_ratio_info_present
         idc = r.bits(8)
         extended = (r.bits(16), r.bits(16)) if idc == 255 else (1, 1)
@@ -258,8 +287,8 @@ def _table(data: bytes, span: tuple, head: int, width: int) -> list:
 def read(data: bytes) -> dict:
     """The facts of a file in the platform's layout (the inverse of `write`). Loose on purpose: it reads the places `write`
     puts the facts, and what it does not read is left to the byte comparison in `probe`. A file that is not laid out like
-    `write` lays it out is refused here or there; one box cut short raises struct.error or IndexError (probe makes it
-    'unreadable')."""
+    `write` lays it out is refused here or there, as a VideoRefused: every box, table and offset is bounds-checked before it
+    is read, so a box cut short is `not_canonical` and no tested file makes this function raise anything else."""
     top = _kids(data, 0, len(data), (b'ftyp', b'moov', b'mdat'))
     moov = _kids(data, *top[b'moov'], (b'mvhd', b'trak'))
     trak = _kids(data, *moov[b'trak'], (b'tkhd', b'mdia'))
@@ -275,8 +304,11 @@ def read(data: bytes) -> dict:
     runs = _table(data, stbl[b'stts'], 8, 8)
     sync = [x for (x,) in _table(data, stbl[b'stss'], 8, 4)]
     sizes = [x for (x,) in _table(data, stbl[b'stsz'], 12, 4)]
-    if (any(c < 1 or not 1 <= d <= MAX_SECONDS * scale for c, d in runs) or sum(c for c, _ in runs) != len(sizes) or not sizes):
+    if (any(c < 1 or d < 1 for c, d in runs) or sum(c for c, _ in runs) != len(sizes) or not sizes):
         _no('the stts box does not give every sample of the stsz box one duration of at least 1 (or a sample count differs)')
+    for _, d in runs:                    # a sample longer than the whole limit: the length is what is wrong, not the format
+        if d > MAX_SECONDS * scale:
+            _too_long(d / scale)
     start, end = stbl[b'stsd']
     if end - start <= 8:
         _no('the stsd box holds no sample entry')
@@ -310,9 +342,32 @@ def probe(data: bytes) -> dict:
     if len(data) < 12 or data[4:8] != b'ftyp':
         _refuse('not_mp4', 'the file is not an MP4 (no ftyp box)', _NO_MP4_HE)
     try:
-        facts = read(data)
-    except (struct.error, IndexError):      # any box cut short is an unreadable file, never another exception
-        _refuse('unreadable', 'a box of the file is cut short', _UNREADABLE_HE)
+        facts = _verified_facts(data)
+    except (struct.error, IndexError):      # defensive: `read` and the tiling are bounds-checked and no tested file reaches this
+        _refuse('unreadable', 'a box of the file is cut short', _UNREADABLE_HE)   # (a test patches `read` to prove the translation)
+    sync = facts['sync']
+    if sync[:1] != [1] or any(b <= a for a, b in zip(sync, sync[1:])) or sync[-1] > len(facts['sizes']):
+        _no('the sync samples do not start at 1 and rise within the samples')
+    width, height = _sps_size(facts['sps'])
+    seconds = sum(c * d for c, d in facts['runs']) / facts['timescale']
+    if seconds > MAX_SECONDS:                # the exact length: the rounded one in `within` would let 10.0004 s through
+        _too_long(seconds)
+    if seconds < MIN_SECONDS:                # `seconds` below rounds to 0.0, which `within` refuses as no length
+        _too_short(seconds)
+    return {'seconds': round(seconds, 3), 'width': width, 'height': height, 'codec': 'avc1'}
+
+
+def _slice_type(nal: memoryview) -> int:
+    """slice_type of a slice NAL unit (its header byte, then first_mb_in_slice and slice_type, both Exp-Golomb)."""
+    r = _Bits(bytes(nal[1:9]).replace(b'\x00\x00\x03', b'\x00\x00'))
+    r.ue()
+    return r.ue()
+
+
+def _verified_facts(data: bytes) -> dict:
+    """`read`, then the file is written back from its facts and must be the same bytes; then the samples must tile the mdat
+    box exactly and hold only slice NAL units of the types a player shows in the order it decodes them."""
+    facts = read(data)
     again = write(facts)
     if again != data:
         at = next((i for i, (x, y) in enumerate(zip(again, data)) if x != y), min(len(again), len(data)))
@@ -330,19 +385,14 @@ def probe(data: bytes) -> dict:
             kind = payload[pos + 4] & 0x1f
             if payload[pos + 4] & 0x9f not in SLICE_NALS:
                 _no(f'sample {number} holds a NAL unit of type {kind}: only slices ({SLICE_NALS[0]} and {SLICE_NALS[1]}) are carried')
+            kind = _slice_type(payload[pos + 4:pos + 4 + length])
+            if kind > 9 or kind % 5 in (1, 3, 4):       # B (1, 6), SP (3, 8) and SI (4, 9) slices are shown in another order than decoded
+                _no(f'sample {number} holds a slice of slice_type {kind}: only I and P slices are carried (no B-frames: the '
+                    'player would show the frames out of order)')
             pos += 4 + length
     if pos != len(payload):
         _no('the mdat box holds bytes that belong to no sample')
-    sync = facts['sync']
-    if sync[:1] != [1] or any(b <= a for a, b in zip(sync, sync[1:])) or sync[-1] > len(facts['sizes']):
-        _no('the sync samples do not start at 1 and rise within the samples')
-    width, height = _sps_size(facts['sps'])
-    seconds = sum(c * d for c, d in facts['runs']) / facts['timescale']
-    if seconds > MAX_SECONDS:                # the exact length: the rounded one in `within` would let 10.0004 s through
-        _refuse('too_long', f'{round(seconds, 3)} s is over the limit of {MAX_SECONDS:g} s',
-                f'הסרטון באורך {round(seconds, 3):g} שניות; המגבלה היא {MAX_SECONDS:g} שניות.')
-    return {'seconds': round(seconds, 3), 'width': width, 'height': height, 'codec': 'avc1'}
-
+    return facts
 
 
 def check(data: bytes) -> dict:
@@ -389,9 +439,10 @@ def within(meta: dict) -> None:
     if meta['bytes'] > MAX_BYTES:
         _refuse('too_large', f'{meta["bytes"]:,} bytes is over the limit of {MAX_BYTES:,} bytes (2 MB)',
                 f'הסרטון שוקל {meta["bytes"] / 1_000_000:.1f} MB; המגבלה היא 2 MB.')
-    if not 0 < meta['seconds'] <= MAX_SECONDS:
-        _refuse('too_long', f'{meta["seconds"]} s is over the limit of {MAX_SECONDS:g} s',
-                f'הסרטון באורך {meta["seconds"]:g} שניות; המגבלה היא {MAX_SECONDS:g} שניות.')
+    if meta['seconds'] > MAX_SECONDS:
+        _too_long(meta['seconds'])
+    if meta['seconds'] <= 0:
+        _too_short(meta['seconds'])
     w, h = meta['width'], meta['height']
     if _over_size(w, h):
         _refuse('too_big_resolution', f'{w}x{h} is over 720p ({MAX_LONG_SIDE}x{MAX_SHORT_SIDE})',

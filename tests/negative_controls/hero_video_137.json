@@ -176,8 +176,8 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
-     "old": "    if not 0 < meta['seconds'] <= MAX_SECONDS:",
-     "new": "    if False:"
+     "old": "    if meta['seconds'] > MAX_SECONDS:\n",
+     "new": "    if False:\n"
     },
     {
      "file": "omni_prod/section_library/hero_video.py",
@@ -316,7 +316,8 @@
    ],
    "expect_failed": [
     "test_a_hot_linked_or_unchecked_video_raises",
-    "test_a_video_that_is_not_h264_is_refused"
+    "test_a_video_that_is_not_h264_is_refused",
+    "test_avc3_is_not_carried_because_its_parameter_sets_may_sit_in_the_samples"
    ]
   },
   {
@@ -494,7 +495,7 @@
   },
   {
    "id": "NC58",
-   "what": "the stts and the stsz are not compared: a file can state its length for fewer samples than it plays (review 5, c7)",
+   "what": "the stts and the stsz are not compared: a file can state its length for fewer samples than it plays (review 5, c7) (round 6: the huge-count bytes the single-byte test saw as an escaped struct.error are now an `unreadable` refusal, since the whole walk is inside probe's try)",
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
@@ -506,7 +507,6 @@
     "tests/test_hero_video.py"
    ],
    "expect_failed": [
-    "test_no_single_byte_of_the_header_changes_the_facts_past_a_limit",
     "test_the_durations_must_cover_every_sample_once_and_be_positive"
    ]
   },
@@ -516,8 +516,8 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
-     "old": "c < 1 or not 1 <= d <= MAX_SECONDS * scale",
-     "new": "c < 1 or not 0 <= d <= MAX_SECONDS * scale"
+     "old": "c < 1 or d < 1 for c, d in runs",
+     "new": "c < 1 or d < 0 for c, d in runs"
     }
    ],
    "targets": [
@@ -607,19 +607,20 @@
   },
   {
    "id": "NC64",
-   "what": "a box cut short that raises struct.error or IndexError is no longer turned into an unreadable file",
+   "what": "a box cut short or a read past a sample (struct.error, IndexError) is no longer turned into an unreadable file",
    "mutations": [
     {
      "file": "omni_prod/section_library/hero_video.py",
-     "old": "    except (struct.error, IndexError):      # any box cut short",
-     "new": "    except ZeroDivisionError:      # any box cut short"
+     "old": "    except (struct.error, IndexError):      # defensive: `read`",
+     "new": "    except ZeroDivisionError:      # defensive: `read`"
     }
    ],
    "targets": [
     "tests/test_hero_video.py"
    ],
    "expect_failed": [
-    "test_a_translated_struct_error_is_unreadable_never_a_stray_exception"
+    "test_a_translated_struct_error_is_unreadable_never_a_stray_exception",
+    "test_a_nal_unit_of_length_zero_is_refused_and_no_index_error_leaves_probe"
    ]
   },
   {
@@ -640,6 +641,208 @@
    ],
    "expect_failed": [
     "test_on_a_desktop_the_video_plays_and_the_button_pauses_and_plays_it_by_mouse_and_keyboard"
+   ]
+  },
+  {
+   "id": "NC66",
+   "what": "round 6 F1: a crop on the left or the top of the SPS is carried again (FFmpeg drops a left crop, so Chromium draws another width than the gate reports)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if left or top:                             # x264 crops",
+     "new": "    if False:                                   # x264 crops"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_the_size_the_gate_reports_is_the_one_the_players_draws_so_a_crop_is_right_and_below_only"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "round 6 N1: the slice type is not read: a B, SP or SI slice is carried (Chromium shows the frames out of decode order)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            if kind > 9 or kind % 5 in (1, 3, 4):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_slice_that_is_shown_out_of_decode_order_is_refused_so_there_are_no_b_frames",
+    "test_every_review_file_and_every_other_file_of_the_corpus_is_refused_and_nothing_else_is_there"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "round 6 N2: the silent clamp min(cycle, 255) is back: a cycle of 256 or more is read as 255 and the rest of the SPS is misread",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if cycle > 255:                         # a decoder refuses",
+     "new": "        cycle = min(cycle, 255)\n        if False:                               # a decoder refuses"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_an_sps_a_decoder_refuses_is_refused_here_and_the_cycle_is_never_clamped"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "round 6 N2: the SPS ranges a decoder refuses (seq_parameter_set_id, log2_max_frame_num, pic_order_cnt_type, the lsb) are not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if sps_id > 31 or frame_bits > 12:",
+     "new": "    if False:"
+    },
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    if poc > 2:\n",
+     "new": "    if False:\n"
+    },
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "        if lsb > 12:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_an_sps_a_decoder_refuses_is_refused_here_and_the_cycle_is_never_clamped"
+   ]
+  },
+  {
+   "id": "NC70",
+   "what": "round 6 N3: a file with no length is refused as too_long again (its length is 0.0 s)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    _refuse('too_short', f'{_seconds(x)}",
+     "new": "    _refuse('too_long', f'{_seconds(x)}"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_length_has_its_own_refusal_and_a_message_that_is_true"
+   ]
+  },
+  {
+   "id": "NC71",
+   "what": "round 6 N3: the refusal shows the length to three decimals: 10 s and one tick reads '10.0 s is over the limit of 10 s'",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    text = f'{x:.6f}'.rstrip('0')",
+     "new": "    text = f'{x:.3f}'.rstrip('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_length_has_its_own_refusal_and_a_message_that_is_true"
+   ]
+  },
+  {
+   "id": "NC72",
+   "what": "round 6 N3: one sample longer than the limit is refused as not_canonical again (the format, not the length)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            _too_long(d / scale)\n",
+     "new": "            _no('a sample lasts more than the limit')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_length_has_its_own_refusal_and_a_message_that_is_true",
+    "test_the_durations_must_cover_every_sample_once_and_be_positive"
+   ]
+  },
+  {
+   "id": "NC73",
+   "what": "round 6 N4: an Exp-Golomb code of more than 32 zeros is no longer refused as over-long",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            if zeros > 32:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_an_exp_golomb_code_of_more_than_32_zeros_is_an_unreadable_sps"
+   ]
+  },
+  {
+   "id": "NC74",
+   "what": "round 6 N4: a NAL unit of length 0 is no longer refused (probe reads a byte past the sample)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "            if length < 1 or pos + 4 + length > end:",
+     "new": "            if pos + 4 + length > end:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_a_nal_unit_of_length_zero_is_refused_and_no_index_error_leaves_probe"
+   ]
+  },
+  {
+   "id": "NC75",
+   "what": "round 6 N4: avc3 (the parameter sets may sit in the samples) is carried as H.264",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "H264 = (b'avc1',)  ",
+     "new": "H264 = (b'avc1', b'avc3')  "
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video.py"
+   ],
+   "expect_failed": [
+    "test_avc3_is_not_carried_because_its_parameter_sets_may_sit_in_the_samples"
+   ]
+  },
+  {
+   "id": "NC76",
+   "what": "round 6 F1: the gate ignores the crop on the right: it reports the coded width, Chromium draws the cropped one",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    w, h = mbs_w * 16 - 2 * (left + right), mbs_h * 16 - 2 * (top + bottom)\n",
+     "new": "    w, h = mbs_w * 16, mbs_h * 16 - 2 * (top + bottom)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_video_browser.py"
+   ],
+   "expect_failed": [
+    "test_every_accepted_fixture_is_drawn_at_the_size_the_gate_reports"
    ]
   }
  ]

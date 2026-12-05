@@ -25,7 +25,7 @@ from pathlib import Path
 from omni_prod import repository_assets as RA
 from omni_prod import section_library as L
 from omni_prod.section_library import hero_video as HV
-from tests.test_hero_video import CUT, OK, crafted_sps, facts, sample_of, site, video_content
+from tests.test_hero_video import CUT, FIX, GOOD, OK, crafted_sps, facts, sample_of, site, video_content
 
 try:
     from playwright.sync_api import sync_playwright
@@ -52,7 +52,7 @@ def advanced(before: float, after: float) -> float:
 def junk_slices() -> bytes:
     """A canonical 1280x720 container (the platform's layout, accepted by the gate) whose samples are slice NAL units of junk: it
     opens, and the decoder cannot decode a frame of it."""
-    junk = sample_of(b'\x65' + bytes(range(256)) * 4)
+    junk = sample_of(b'\x65\x88' + bytes(range(256)) * 4)       # 0x88: first_mb_in_slice 0, slice_type 7 (I): a slice the gate can read
     data = HV.write(facts(24, sps=crafted_sps(mbs=(80, 45)), sizes=[len(junk)] * 24, payload=junk * 24))
     HV.check(data)
     return data
@@ -210,6 +210,30 @@ class TheVideoInARealBrowser(unittest.TestCase):
             page.emulate_media(reduced_motion='no-preference')
             page.wait_for_timeout(400)
             self.assertTrue(page.evaluate(STATE)['paused'], 'switching back restarted it without the visitor')
+        finally:
+            ctx.close()
+
+    def test_every_accepted_fixture_is_drawn_at_the_size_the_gate_reports(self):
+        # round 6 (F1): the gate's width and height are Chromium's videoWidth and videoHeight for every file the gate accepts,
+        # the cropped ones included (a coded 336x192 picture cropped to 322x182, a coded 1280x720 one to 1278x718)
+        ctx = self.browser.new_context(viewport={'width': 800, 'height': 600})
+        files = {f'/{name}.mp4': (FIX / f'{name}.mp4').read_bytes() for name in GOOD}
+        ctx.route('http://hv.test/**', lambda route: route.fulfill(
+            status=200, content_type='video/mp4' if route.request.url.endswith('.mp4') else 'text/html',
+            body=files.get(route.request.url.removeprefix('http://hv.test'), b'<!doctype html><title>v</title>')))
+        try:
+            page = ctx.new_page()
+            page.goto('http://hv.test/')
+            for name in GOOD:
+                meta = HV.probe(files[f'/{name}.mp4'])
+                got = page.evaluate("""(src) => new Promise(res => { const v = document.createElement('video'); v.muted = true;
+                    v.onloadedmetadata = () => res({w: v.videoWidth, h: v.videoHeight, d: v.duration});
+                    v.onerror = () => res({error: String(v.error && v.error.message)}); v.src = src; document.body.appendChild(v);
+                    setTimeout(() => res({error: 'timeout'}), 8000); })""", f'/{name}.mp4')
+                with self.subTest(name):
+                    self.assertNotIn('error', got, got)
+                    self.assertEqual((got['w'], got['h']), (meta['width'], meta['height']), got)
+                    self.assertAlmostEqual(got['d'], meta['seconds'], delta=0.01, msg=got)
         finally:
             ctx.close()
 

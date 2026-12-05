@@ -12,7 +12,9 @@ It runs the local ffmpeg (6.1.1 when the fixtures were made, 2026-12-05) with `-
 edit list), `-profile:v main` and `-bsf:v filter_units=remove_types=6` (no SEI), then REMUXES the encoder's own MP4 into
 the platform's layout. The lenient reader of an encoder's output lives here, in `remux`, and nowhere in the product: the
 gate never reads an encoder's layout, it only checks that a file is the layout. The other files in tests/fixtures/hero_video
-(the review files of rounds 1 to 5) are crafted by hand and are the refusal corpus.
+(the review files of rounds 1 to 5) are crafted by hand and are the refusal corpus. So is r6_bframes.mp4 (round 6): ffmpeg testsrc2
+160x96 at 24 fps for 1 s, libx264 main `-bf 3 -g 12` (the platform's flags with B-frames on), remuxed by `remux` with its
+ctts check skipped, so that the player-visible out-of-order slices are in a file whose layout is otherwise the platform's.
 
   python3 scripts/make_hero_video_fixture.py            # writes the three videos and poster.jpg
   python3 scripts/make_hero_video_fixture.py --check    # ffprobe-reads each file the gate accepts (needs ffprobe)
