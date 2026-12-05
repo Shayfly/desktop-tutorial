@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-05",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the free-text CYCLE_BACKWARDS_REFUSED log call becomes a structured billing_alert line with the same code, so a log scanner can match it and read user, stored cycle and clock; tests/test_cycle_backwards_alert.py and its two controls prove it."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the free-text CYCLE_BACKWARDS_REFUSED log call becomes a structured billing_alert line with the same code, so its fields (code, user, stored cycle, clock, time) can be parsed; no consumer reads the line itself, and the owner is told through the banner entry cycle_ahead of credit_alert.active_alerts (S2 of the review of #674); tests/test_cycle_backwards_alert.py and its two controls prove it."
 }

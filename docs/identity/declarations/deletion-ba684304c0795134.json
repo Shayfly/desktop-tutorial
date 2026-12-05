@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/credit_alert.py",
+ "deleted_sha256": "0758292ae496b24d59070472b576ebbcaf1a5f986fba0fd6119af5e3d6fb0095",
+ "reason": "S2 of the review of #674: two lines of credit_alert.py are replaced by longer ones, the module docstring paragraph that says what active_alerts reads (now three tables) and the active_alerts signature (new keyword cycles); nothing is removed.",
+ "pr": "follow-up of 674",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's existing banner now shows when a billing cycle is ahead of the clock (and when that check itself failed), so the F4 alert reaches the owner; the deleted lines are the docstring sentence and the signature that gained the cycle check; tests/test_cycle_ahead_alert.py, the pg test and controls NC1 to NC3 prove it."
+}
