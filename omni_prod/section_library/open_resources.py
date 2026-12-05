@@ -1,6 +1,6 @@
 """The open resources the section library ships inside the built site (the owner, 2026-11-30: "כן, אין בעיה עם הסט הזה,
 אתה מחבר את הכל"): GSAP with ScrollTrigger for scroll effects, Leaflet for a map, and the two scripts 148AI writes
-around them (motion.js, map.js). Lucide icons and Radix Colors are data, not files a page loads (icons.json, ../radix_colors.json).
+around them (motion.js, map.js, menu.js, menu.css). Lucide icons and Radix Colors are data, not files a page loads (icons.json, ../radix_colors.json).
 
 Delivery: self-hosted. Each file is vendored at an exact version in vendor/, listed with its sha256 in
 vendor/manifest.json, and written into the site's repository under public/assets/ only when the page uses it -- a page
@@ -25,6 +25,8 @@ MANIFEST: dict = json.loads((VENDOR / 'manifest.json').read_text(encoding='utf-8
 FILES: dict = MANIFEST['files']
 # what a page needs for each feature, in load order (scripts are deferred, so order is preserved)
 MOTION = ('gsap.min.js', 'ScrollTrigger.min.js', 'motion.js')
+MENU_CSS = ('menu.css',)                 # the drawer's style: a link in the head (not in the page's own <style>: the 45,000-character window)
+MENU = ('menu.js',)                      # the drawer menu, the header that shrinks and the nav that marks the section on screen
 MAP = ('map.js',)                        # leaflet.js and leaflet.css are fetched by map.js when the visitor asks for the map
 MAP_LAZY = ('leaflet.js', 'leaflet.css')
 
@@ -50,6 +52,15 @@ def script_tags(names: tuple[str, ...]) -> str:
             raise OpenResourceError(f'{n!r} is not a script')
         read(n)                         # an altered or unknown file stops the render here
     return ''.join(f'<script src="{HREF}{n}" defer></script>' for n in names)
+
+
+def style_tags(names: tuple[str, ...]) -> str:
+    """Stylesheet links, same-origin, in the order given. An unknown, altered or non-CSS file raises."""
+    for n in names:
+        if not n.endswith('.css'):
+            raise OpenResourceError(f'{n!r} is not a stylesheet')
+        read(n)
+    return ''.join(f'<link rel="stylesheet" href="{HREF}{n}">' for n in names)
 
 
 def site_files(html: str) -> dict[str, str]:

@@ -95,7 +95,7 @@ def work(spec: dict) -> int:
 # do not run there; a table of the job's own seconds is used as measured, not scaled (cost() below).
 CUSTOM_COSTS = (os.getenv('NC_COSTS') or '').strip()
 COSTS_FILE = ROOT / (CUSTOM_COSTS or 'scripts/nc_spec_costs.json')
-SECONDS_PER_CONTROL = 2.73         # a spec the table does not list: the table's mean (6,524 s over 2,393 controls, run 46446997353, 2 vCPU)
+SECONDS_PER_CONTROL = 1.41         # a spec the table does not list: the table's mean (4,230 s over 3,006 controls, run 47434563518, a push to main with 15 shards, runner core count not printed)
 
 
 def spec_costs() -> dict:
@@ -127,7 +127,7 @@ def cost(path, spec: dict, costs: dict) -> float:
     return max(0.01, float(costs[path.name]) * min(1.0, work(spec) / measured_work(spec)))
 
 
-MAX_UNIT_SECONDS = 120.0   # measured seconds (public 4-core runner) above which one spec is cut into parts; see units()
+MAX_UNIT_SECONDS = 120.0   # measured seconds above which one spec is cut into parts; see units()
 
 
 def units(loaded: list, costs: dict) -> list[tuple[int, int, int, list[int], float]]:
