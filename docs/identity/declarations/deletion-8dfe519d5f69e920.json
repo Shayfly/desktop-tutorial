@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_direction_sketch.py",
+ "deleted_sha256": "9d7c0d84bfeaf8777c3abc18fc74d6dedcfd01f112b2ebceffd15abc40bc58fc",
+ "reason": "PR-5 site menu drawer: the pinned demo page hash re-pinned for the menu drawer's new link and nav id",
+ "pr": "branch claude/site-menu-drawer (PR-5, number set on opening)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-04",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the site menu becomes a real accessible drawer, owner order inbox/010 item 2; these test lines only follow the new menu.css stylesheet link and the new page hash"
+}
