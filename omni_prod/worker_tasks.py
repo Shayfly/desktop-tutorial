@@ -1680,9 +1680,6 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             result = engine.build(build_prompt, resume=resume)
         else:
             result = engine.build(build_prompt)
-        from .visual_qa import motion_after_verification   # visual_qa.motion: once, on the kept version, evidence only
-        motion_after_verification(getattr(engine, 'executor', None), getattr(result, 'repository', None),
-                                  bool(getattr(getattr(result, 'report', None), 'passed', False)))
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')
@@ -1797,6 +1794,12 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                        message=_version_message(build_id, founder_draft, gate_waste.get('banner')))
         version_id = version.id if version is not None else None
         artifact_key = getattr(version, 'artifact_key', None) if version is not None else None
+        if ready and version is not None:
+            # visual_qa.motion (S-1): only on a version that is saved -- after the quality, security, rights and release
+            # gates passed and the version was committed, before the evidence is written. A build whose gate failed gets none.
+            from .visual_qa import motion_after_verification
+            motion_after_verification(getattr(engine, 'executor', None), getattr(result, 'repository', None),
+                                      bool(getattr(getattr(result, 'report', None), 'passed', False)))
 
         spent, calls = spend_snapshot(gateway)
         from .verification_group import kept_failures
@@ -2391,9 +2394,16 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             spec=spec, repository=repository, followup=request['followup'],
             target_markets=request['target_markets'], rights_evidence=rights_evidence,
         )
-        from .visual_qa import motion_after_verification   # visual_qa.motion: once, on the kept version, evidence only
-        motion = motion_after_verification(executor, getattr(outcome, 'candidate_repository', None) or {},
-                                           bool(getattr(getattr(outcome, 'report', None), 'passed', False)))
+        # visual_qa.motion (S-1): the gates ran inside propose(); the pass runs only on a candidate that is kept as a version
+        # for review (ready_for_review), never after a failed quality, security or rights gate and never on no_change.
+        if outcome.status == 'ready_for_review':
+            from .visual_qa import motion_after_verification
+            motion = motion_after_verification(executor, getattr(outcome, 'candidate_repository', None) or {},
+                                               bool(getattr(getattr(outcome, 'report', None), 'passed', False)))
+        else:
+            from .visual_qa import motion_not_run
+            motion = motion_not_run(f'the modification is not kept for review (status {outcome.status}): '
+                                    'the motion pass runs only on a saved version')
         status = _MODIFICATION_STATUS_MAP.get(outcome.status)
         if status is None:
             # CandidateModificationEngine.propose() never actually returns

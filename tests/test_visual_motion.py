@@ -53,8 +53,12 @@ def _chromium() -> str | None:
         return None
 
 
-CHROMIUM = _chromium()
-NO_BROWSER = 'needs playwright and a Chromium; CI runs it in browser-python visual-motion'
+# N-3: OMNI_TESTS_NO_BROWSER=1 makes the browser classes skip even where a Chromium exists. The negative-controls runner
+# replaces PYTHONPATH for the process it starts, so hiding playwright through PYTHONPATH does not work there: this variable
+# passes through the runner's environment and keeps a run that must not use the browser (outside the shared browser lock
+# /tmp/148ai-browser-run.lock) from using it.
+CHROMIUM = None if os.environ.get('OMNI_TESTS_NO_BROWSER') == '1' else _chromium()
+NO_BROWSER = 'needs playwright and a Chromium (and OMNI_TESTS_NO_BROWSER unset); CI runs it in browser-python visual-motion'
 
 
 def run_motion(repository: dict) -> tuple[dict | None, str]:
@@ -154,7 +158,9 @@ class TheMotionOfARealSite(unittest.TestCase):
             self.assertEqual((check['animations'], check['running'], check['hidden'], check['parallax_moved']),
                              (0, 0, 0, False), name)
             if self.evidence(name)['counts']['reduced']['effects']['gsap']:      # gsap on the page: its timeline stays empty
-                self.assertEqual(check['gsap_tweens'], 0, name)
+                # read from what the browser measured, not from the evidence key: a control that removes the key must
+                # fail its own test (test_reduced_motion_names_...), not error here (N-3: KeyError 'gsap_tweens')
+                self.assertEqual(self.raw[name]['walks']['reduced']['gsap_tweens_max'], 0, name)
 
     def test_nothing_scrolls_sideways_while_the_page_moves(self):
         for name in ('production', 'parallax'):
@@ -181,7 +187,7 @@ class TheMotionOfARealSite(unittest.TestCase):
 
 
 def _walk(**over):
-    w = {'complete': True, 'steps': 4, 'samples': 11, 'h_overflow': [], 'animations_max': 0, 'running_max': 0,
+    w = {'complete': True, 'url': '/', 'steps': 4, 'samples': 11, 'h_overflow': [], 'animations_max': 0, 'running_max': 0,
          'parallax_moved': False, 'hidden_max': 0, 'animations_at_load': 0, 'running_at_load': 0,
          'reveal_elements': 5, 'parallax_elements': 0, 'hidden_before_scroll': 0, 'hidden_after_first_scroll': 4,
          'still_hidden_at_end': [], 'hidden_then_revealed': 4,
@@ -247,7 +253,7 @@ class TheMotionEvidenceInTheBuild(unittest.TestCase):
         self.assertTrue(report.passed)
         self.assertEqual(calls, ['visual-desktop', 'visual-mobile', 'visual-motion'])
         self.assertEqual((motion['status'], motion['mode'], motion['content_hidden']), ('PASS', 'warn', {}))
-        self.assertEqual(motion['walked'], '/')                                  # N-1: the page that was walked
+        self.assertEqual(motion['walked'], ['/'])                                # N-2: the paths the browser reported
 
     def test_content_left_hidden_is_named_first_and_never_fails_the_build(self):
         stuck = _walk(still_hidden_at_end=['section#faq.section'])
@@ -389,14 +395,15 @@ class TheMotionPassRunsOnceAfterTheVerification(unittest.TestCase):
         self.assertNotIn('visual-motion', inner.calls)
 
     def test_low_or_unknown_time_left_is_NOT_RUN_with_its_reason_and_no_browser_run(self):
-        report, motion, calls = _check(_report(), left=VQ.MOTION_MIN_SECONDS_LEFT - 1)
+        needed = VQ.motion_min_seconds_left(_Inner(None)._run)
+        report, motion, calls = _check(_report(), left=needed - 1)
         self.assertTrue(report.passed)
         self.assertNotIn('visual-motion', calls)
         self.assertEqual(motion['status'], 'NOT_RUN')
         self.assertIn("before the build's hard stop", motion['reason'])
-        _, motion, calls = _check(_report(), left=VQ.MOTION_MIN_SECONDS_LEFT + 1)
+        _, motion, calls = _check(_report(), left=needed + 1)
         self.assertEqual((motion['status'], calls.count('visual-motion')), ('PASS', 1))
-        self.assertEqual(VQ.MOTION_MIN_SECONDS_LEFT, 150 + 90)              # the sandbox's 150 s browser run + 90 s
+        self.assertEqual(needed, 240 + 90)                                  # S-3: the transport timeout (240 s) + 90 s
         # B-1: a time limit that is missing or not callable is NOT_RUN, never unlimited time
         inner = _Inner(_report())
         visual = VQ.VisualQAExecutor(inner)
@@ -490,11 +497,179 @@ class TheMotionPassOnTheBuildPath(unittest.TestCase):
                 harness.engine.executor.execute(repository={**kept, 'app.py': app}, spec=None)
             return harness.result
         harness.engine.build.side_effect = build
-        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
+        # S-1: the pass now follows the release gates, so this build must pass them. The release policy's mandatory
+        # checks (preview, behaviour, consistency) are not this test's subject and its chain is not the full one:
+        # shadow records them without blocking. The quality and security gates are the real ones.
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': '', 'OMNI_RELEASE_POLICY': 'shadow'}):
             harness.run()
         self.assertEqual(inner.calls, ['round:BROKEN', 'round:WORKING', 'visual-desktop', 'visual-mobile', 'visual-motion'])
         motion = harness.final['evidence_json']['visual_qa']['motion']
         self.assertEqual(motion['status'], 'PASS')
+
+
+GSAP_ENTRANCE = '<script>addEventListener("DOMContentLoaded",function(){gsap.from("h1",{y:40,duration:0.5});});</script>'
+
+
+@unittest.skipUnless(CHROMIUM, NO_BROWSER)
+class AShortGsapTweenThatIgnoresReducedMotion(unittest.TestCase):
+    """S-4 (the reviewer's probe_gsap): a 0.5 s gsap entrance of the <h1> that ignores the visitor's reduced-motion setting
+    is gone from gsap's global timeline before the first sample after load. The load-time watcher reads the timeline once
+    per frame, so the evidence says FAIL (before: PASS with gsap_tweens 0)."""
+
+    @classmethod
+    def setUpClass(cls):
+        repo = parallax_repository()
+        repo['public/index.html'] = repo['public/index.html'].replace('</body>', GSAP_ENTRANCE + '</body>')
+        cls.raw, cls.tail = run_motion(repo)
+
+    def test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught(self):
+        self.assertIsNotNone(self.raw, self.tail)
+        self.assertIsNone(self.raw['error'], self.raw)
+        # what the browser measured, not the evidence key: the evidence's own reading of gsap_tweens_max is the subject of
+        # test_reduced_motion_names_what_it_cannot_see_and_reads_gsaps_timeline (NC18), so a control that removes it
+        # fails that test alone (N-3). A reduced walk that saw no tween (before S-4: 0) is the false PASS.
+        self.assertGreaterEqual(self.raw['walks']['reduced']['gsap_tweens_max'], 1, self.raw['walks']['reduced'])
+
+
+class TheMotionPassRunsOnlyOnAVersionThatIsSaved(unittest.TestCase):
+    """S-1 (lead decision): the gates run before the pass, and a version that is not saved gets none. The real
+    _run_modification_job and _run_live_build_job, the harnesses of the worker tests; the reviewer's probes
+    probe_mod_gates and probe_build_gates."""
+
+    def modification(self, app='BROKEN', **harness_kw):
+        import test_m4_worker as M
+        from omni_prod import worker_tasks
+        inner = _ModInner(_report())
+        harness = M.ModHarness(category='missing_requirement', repo={'app.py': app, **SITE},
+                               executor=VQ.VisualQAExecutor(inner), **harness_kw)
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
+            status = worker_tasks._run_modification_job(
+                'mod_1', jobs=harness.jobs, spec_repo=harness.spec_repo, workspace=harness.workspace,
+                subscriptions=harness.subs, components_factory=harness.factory,
+                quality_fn=lambda **kw: harness.quality, security_fn=lambda repo: harness.security,
+                rights_engine=harness.rights, control_jobs=mock.MagicMock(checkpoint=mock.MagicMock(return_value=False)))
+        return status, harness.jobs.final, inner.calls
+
+    def test_a_modification_whose_quality_security_or_rights_gate_failed_gets_no_motion_pass(self):
+        for kw in ({'quality_ok': False}, {'security_ok': False}, {'rights_ok': False}):
+            status, final, calls = self.modification(**kw)
+            self.assertEqual(status, 'FAILED', kw)
+            self.assertNotIn('visual-motion', calls, kw)
+            motion = final['evidence_json']['visual_qa']['motion']
+            self.assertEqual(motion['status'], 'NOT_RUN', kw)
+            self.assertIn('not kept for review', motion['reason'], kw)
+
+    def test_a_modification_that_changed_nothing_gets_no_motion_pass(self):
+        status, final, calls = self.modification(app='WORKING')          # the original already passes: no_change_produced
+        self.assertEqual((status, final.get('error_code')), ('FAILED', 'no_change_produced'))
+        self.assertNotIn('visual-motion', calls)
+        self.assertEqual(final['evidence_json']['visual_qa']['motion']['status'], 'NOT_RUN')
+
+    def test_a_modification_that_is_kept_for_review_still_gets_its_one_motion_pass(self):
+        status, final, calls = self.modification()
+        self.assertEqual(status, 'READY_FOR_REVIEW')
+        self.assertEqual(calls.count('visual-motion'), 1, calls)
+        self.assertEqual(final['evidence_json']['visual_qa']['motion']['status'], 'PASS')
+
+    def build(self, **harness_kw):
+        from tests.test_m3_preview_logic import BuildHarness
+        harness = BuildHarness(**harness_kw)
+        seen = {}
+
+        class Inner(_ModInner):
+            def _run(self, repo, argv, tag, profile=None):
+                if tag == 'visual-motion':        # what was already done when the pass was asked for
+                    seen['committed'] = harness.workspace.commit.called
+                    seen['evidence_written'] = any('gates' in (t.get('evidence_json') or {}) for t in harness.jobs.transitions)
+                return super()._run(repo, argv, tag, profile=profile)
+        inner = Inner(_report())
+        harness.engine.executor = VQ.VisualQAExecutor(inner)
+        kept = {'app.py': 'WORKING', **SITE}
+        harness.result.repository = kept
+
+        def build(prompt, **kw):
+            harness.engine.executor.execute(repository=kept, spec=None)
+            return harness.result
+        harness.engine.build.side_effect = build
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': '', 'OMNI_RELEASE_POLICY': 'shadow'}):   # as above
+            harness.run()
+        return harness, inner.calls, seen
+
+    def test_a_build_whose_release_gate_failed_gets_no_motion_pass(self):
+        for kw in ({'quality': False}, {'security': False}):
+            harness, calls, _ = self.build(**kw)
+            self.assertNotEqual(harness.final.get('error_code'), None, kw)
+            self.assertNotIn('visual-motion', calls, kw)
+            self.assertFalse(harness.workspace.commit.called, kw)
+
+    def test_a_saved_build_gets_its_motion_pass_after_the_commit_and_before_the_evidence(self):
+        harness, calls, seen = self.build()
+        self.assertEqual(calls.count('visual-motion'), 1, calls)
+        self.assertEqual(seen, {'committed': True, 'evidence_written': False})
+        self.assertEqual(harness.final['evidence_json']['visual_qa']['motion']['status'], 'PASS')
+
+
+class AStopOrderAfterTheLastCheckpointStopsTheMotionPass(unittest.TestCase):
+    """S-2 (the reviewer's probe_cancel): the owner presses stop after the last round's checkpoint; the browser run does
+    not start."""
+
+    def test_the_pass_checks_for_a_stop_order_before_it_starts_a_browser_run(self):
+        from omni_prod.build_control import BuildCancelled, BuildControl, ControlledExecutor
+        asked = {'stop': False}
+        jobs = mock.MagicMock(checkpoint=mock.MagicMock(side_effect=lambda _id: asked['stop']))
+        inner = _Inner(_report())
+        chain = ControlledExecutor(VQ.VisualQAExecutor(inner), BuildControl(jobs, 'bld_c'))
+        with mock.patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):
+            report = chain.execute(repository=SITE, spec=None)
+            asked['stop'] = True                       # pressed while the last round ran
+            with self.assertRaises(BuildCancelled):
+                VQ.motion_after_verification(chain, SITE, report.passed)
+        self.assertNotIn('visual-motion', inner.calls)
+
+
+class AHungSandboxCannotEatIntoWhatFollowsThePass(unittest.TestCase):
+    """S-3 (the reviewer's probe_hang): the real RemoteSandboxRepositoryExecutor._run (real validate_command) whose
+    transport never gets an answer; its urlopen advances the build's clock by the timeout it was given and times out."""
+    REPO = {'public/index.html': '<main><section data-reveal></section></main>', 'app.py': 'print(1)\n',
+            '.omni/project.json': json.dumps({'port': 8000, 'start': ['python', 'app.py']})}
+
+    def hang(self, left, timeout_seconds=None):
+        from omni_prod.build_control import BuildControl
+        from omni_prod.remote_sandbox import RemoteSandboxConfig, RemoteSandboxRepositoryExecutor
+        clock, urlopened = [0.0], []
+
+        def urlopen(req, timeout):
+            urlopened.append(timeout)
+            clock[0] += timeout                        # the sandbox never answers: the client waits its whole timeout
+            raise TimeoutError('timed out')
+        kw = {} if timeout_seconds is None else {'timeout_seconds': timeout_seconds}
+        runner = RemoteSandboxRepositoryExecutor(RemoteSandboxConfig('http://sandbox.invalid', 'x' * 40, **kw), urlopen=urlopen)
+        control = BuildControl(None, 'bld_h', repair_until_seconds=1, clock=lambda: clock[0])
+        clock[0] = control.stop_at_seconds - left
+        motion = VQ.final_motion(VQ.VisualQAExecutor(runner), self.REPO, control.time_left)
+        return motion, urlopened, control.time_left()
+
+    def test_the_threshold_is_the_transport_timeout_of_the_client_in_use_plus_a_margin(self):
+        from omni_prod.remote_sandbox import RemoteSandboxConfig, RemoteSandboxRepositoryExecutor
+        default = RemoteSandboxRepositoryExecutor(RemoteSandboxConfig('http://x.invalid', 'x' * 40))
+        self.assertEqual(VQ.motion_min_seconds_left(default._run), 240 + VQ.MOTION_MARGIN_S)
+        short = RemoteSandboxRepositoryExecutor(RemoteSandboxConfig('http://x.invalid', 'x' * 40, timeout_seconds=100))
+        self.assertEqual(VQ.motion_min_seconds_left(short._run), 100 + VQ.MOTION_MARGIN_S)
+
+    def test_just_below_the_threshold_no_request_is_sent(self):
+        motion, urlopened, left = self.hang(left=240 + 90 - 1)         # written out: not computed from the code under test
+        self.assertEqual((motion['status'], urlopened), ('NOT_RUN', []))
+        self.assertGreaterEqual(left, 90)
+
+    def test_a_pass_that_starts_and_hangs_leaves_the_margin_before_the_hard_stop(self):
+        motion, urlopened, left = self.hang(left=240 + 90 + 1)
+        self.assertEqual(urlopened, [240])                              # the real transport timeout, one request
+        self.assertEqual(motion['status'], 'NOT_RUN')
+        self.assertGreaterEqual(left, 90, 'the gates, the commit and the billing still have the margin')
+
+    def test_a_client_with_a_longer_timeout_needs_more_time_left(self):
+        motion, urlopened, left = self.hang(left=300 + 90 - 1, timeout_seconds=300)
+        self.assertEqual((motion['status'], urlopened), ('NOT_RUN', []))
 
 
 class TheMotionEvidenceIsHonest(unittest.TestCase):
@@ -534,6 +709,14 @@ class TheMotionEvidenceIsHonest(unittest.TestCase):
                 worker.main()                                                 # a right value goes on to the queue
         self.assertIn('OMNI_VISUAL_MOTION', evidence_export.NON_SECRET_FLAGS)
 
+    def test_walked_reports_the_paths_the_browser_reported_not_a_constant(self):
+        """N-2: `walked` is read from the walks (the page the browser ended on, after any redirect), never a fixed '/'."""
+        moved = _walk(url='/start')
+        _, motion, _ = _check(_report(desktop=moved, mobile=dict(moved), reduced=_walk(url='/start')))
+        self.assertEqual(motion['walked'], ['/start'])
+        _, motion, _ = _check(_report(mobile=_walk(url='/m')))
+        self.assertEqual(motion['walked'], ['/', '/m'])
+
     def test_a_site_without_motion_says_which_files_were_read(self):
         _, motion, _ = _check(_report(), repository={'public/index.html': '<main></main>', 'public/app.js': 'data-reveal'})
         self.assertEqual(motion['status'], 'NOT_APPLICABLE')
@@ -549,7 +732,7 @@ class TheMotionEvidenceIsHonest(unittest.TestCase):
         for name in ('reveal', 'end_visible'):
             self.assertEqual(motion['checks'][name]['status'], 'NOT_RUN', name)
             self.assertIn('public/about.html', motion['checks'][name]['detail'])
-        self.assertEqual((motion['status'], motion['walked']), ('NOT_RUN', '/'))
+        self.assertEqual((motion['status'], motion['walked']), ('NOT_RUN', ['/']))
         flat = {'public/index.html': '<main><script src="assets/motion.js"></script></main>'}       # no page marks any
         _, motion, _ = _check(_report(desktop=home, mobile=home, reduced=dict(home)), repository=flat)
         self.assertEqual(motion['checks']['reveal']['status'], 'NOT_APPLICABLE')

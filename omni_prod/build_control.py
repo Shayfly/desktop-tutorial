@@ -162,6 +162,9 @@ class ControlledExecutor:
                 self._motion = motion_not_run('the version that is kept did not pass the whole verification in this run: '
                                               'the motion pass runs only on one that did')
             else:
+                # S-2: a stop order (cancel, hard stop) issued after the last round's checkpoint is honoured before the
+                # browser run starts; it raises BuildCancelled / BuildDeadline and nothing is recorded as run
+                self._control.checkpoint()
                 self._motion = final_motion(self._inner, repository, self._control.time_left)
         return self._motion
 

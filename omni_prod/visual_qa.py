@@ -371,17 +371,24 @@ def full_page_shots(repository, run) -> tuple[list[dict], dict]:
 #                   own delayed calls -- ScrollTrigger's refresh -- move nothing and are not counted)
 # Limits (recorded in the evidence as `limits`): document.getAnimations() sees CSS animations and transitions and the Web
 # Animations API only. An animation driven by GSAP or by requestAnimationFrame writes inline styles frame by frame and is
-# invisible to it; under reduced motion such motion is caught only through what it does (an element hidden, a transform
-# moved) and, for gsap, through gsap.globalTimeline.getChildren(). Other rAF loops are not seen. The walk opens "/" alone.
+# invisible to it. GSAP is read from gsap.globalTimeline.getChildren(), once per frame for the first MOTION_LOAD_WATCH_MS
+# after the page loads and at every scroll sample; a tween that starts and ends outside those moments is not seen. A
+# requestAnimationFrame loop of the site's own is not seen at all: under reduced motion it shows only where it hides a
+# [data-reveal] element or moves a [data-parallax] element. The walk opens "/" alone.
 #   no_h_scroll     the page never scrolls sideways while it moves
 MOTION_FLAG = 'OMNI_VISUAL_MOTION'
 MOTION_MODES = ('off', 'warn')
 MOTION_CHECKS = ('reveal', 'end_visible', 'parallax', 'reduced_motion', 'no_h_scroll')
 MOTION_BUDGET_S = 60            # the walks of one run, after the server answered; the browser sandbox stops a run at 150 s
 MOTION_MAX_STEPS = 40           # scroll steps of one walk
-MOTION_LIMITS = ('document.getAnimations() does not see GSAP or requestAnimationFrame animation; under reduced motion '
-                 'gsap is checked through gsap.globalTimeline.getChildren() and other rAF motion only through what it '
-                 'hides or moves', 'the walk opens "/" alone')
+MOTION_LOAD_WATCH_MS = 4000     # the first seconds after the page loads, in which gsap's timeline is read once per frame
+MOTION_LIMITS = ('document.getAnimations() does not see GSAP or requestAnimationFrame animation',
+                 'gsap is read from gsap.globalTimeline.getChildren() once per frame for the first '
+                 f'{MOTION_LOAD_WATCH_MS // 1000} s after load and at every scroll sample: a tween outside those moments '
+                 'is not seen',
+                 'a requestAnimationFrame loop of the site itself is not seen; under reduced motion it shows only where it '
+                 'hides a [data-reveal] element or moves a [data-parallax] element',
+                 'the walk opens "/" alone')
 
 
 def motion_mode() -> str:
@@ -394,7 +401,7 @@ def motion_mode() -> str:
 
 # Runs inside the sandbox; no argv. Free of omni_prod imports. It only measures: the checks are motion_evidence() below.
 MOTION_SCRIPT = r'''
-import json, os, subprocess, sys, time, urllib.request
+import json, os, subprocess, sys, time, urllib.parse, urllib.request
 BUDGET, MAX_STEPS = %(budget)d, %(steps)d
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
@@ -406,6 +413,16 @@ for _ in range(60):
         urllib.request.urlopen(base + c.get("health_path", "/"), timeout=2); break
     except Exception:
         time.sleep(0.5)
+WATCH = r"""(ms) => { window.__omniGsapMax = 0;
+  const t0 = performance.now();
+  (function tick() {
+    try { if (window.gsap && gsap.globalTimeline && gsap.globalTimeline.getChildren) {
+      const n = gsap.globalTimeline.getChildren(true, true, false)
+                    .filter(t => (t.targets ? t.targets() : []).some(x => x instanceof Element)).length;
+      if (n > window.__omniGsapMax) window.__omniGsapMax = n; } } catch (e) {}
+    if (performance.now() - t0 < ms) requestAnimationFrame(tick);
+  })(); }"""
+GSAP_SEEN = "() => window.gsap ? (window.__omniGsapMax || 0) : -1"
 STATE = r"""(mobile) => {
   const eff = (el) => { let o = 1, gone = false;
     for (let a = el; a && a.nodeType === 1; a = a.parentElement) { const s = getComputedStyle(a); o *= parseFloat(s.opacity || '1'); if (s.display === 'none') gone = true; }
@@ -449,11 +466,14 @@ GONE = lambda s: {i for i, (o, hid, gone) in enumerate(s["reveal"]) if gone}
 def walk(page, mobile, deadline):
     w = {"complete": False, "steps": 0, "samples": 0, "h_overflow": [], "animations_max": 0, "running_max": 0,
          "parallax_moved": False, "hidden_max": 0, "gsap_tweens_max": -1, "url": "/"}
+    page.add_init_script("(" + WATCH + ")(%(watch)d)")           # from the first frame of the document: a short tween shows too
     page.goto(base + "/", wait_until="load", timeout=15000)
+    w["url"] = urllib.parse.urlparse(page.url).path or "/"        # the page really walked (after any redirect)
     s = page.evaluate(STATE, mobile)                          # the first frame after load: a running entrance shows here
     w["animations_at_load"], w["running_at_load"] = s["anims"], s["running"]
     page.wait_for_timeout(600)
     s0 = page.evaluate(STATE, mobile)
+    w["gsap_tweens_max"] = max(w["gsap_tweens_max"], s["gsap"], s0["gsap"], page.evaluate(GSAP_SEEN))
     names = page.evaluate(NAMES)
     w["info"] = page.evaluate(INFO, mobile)
     w["reveal_elements"], w["parallax_elements"] = len(s0["reveal"]), len(s0["parallax"])
@@ -470,7 +490,7 @@ def walk(page, mobile, deadline):
         w["hidden_max"] = max(w["hidden_max"], len(hidden))
         w["animations_max"] = max(w["animations_max"], s["anims"])
         w["running_max"] = max(w["running_max"], s["running"])
-        w["gsap_tweens_max"] = max(w["gsap_tweens_max"], s["gsap"])
+        w["gsap_tweens_max"] = max(w["gsap_tweens_max"], s["gsap"], page.evaluate(GSAP_SEEN))
         if s["parallax"] != s0["parallax"]:
             w["parallax_moved"] = True
         if s["sw"] > s["limit"] + 2 and len(w["h_overflow"]) < 5:
@@ -529,7 +549,7 @@ except Exception as e:
     out["error"] = ("%%s: %%s" %% (type(e).__name__, e))[:300]
 srv.terminate()
 print("OMNI_VISUAL_MOTION " + json.dumps(out, ensure_ascii=False))
-''' % {'budget': MOTION_BUDGET_S, 'steps': MOTION_MAX_STEPS}
+''' % {'budget': MOTION_BUDGET_S, 'steps': MOTION_MAX_STEPS, 'watch': MOTION_LOAD_WATCH_MS}
 
 
 def parse_motion(stdout: str) -> dict | None:
@@ -557,7 +577,7 @@ def motion_evidence(data: dict, marked=()) -> dict:
     if data.get('error'):
         return {'status': 'NOT_RUN', 'mode': 'warn', 'reason': str(data['error'])[:300]}
     walks = data['walks']
-    walked = next((w.get('url') for w in walks.values() if isinstance(w, dict) and w.get('url')), None) or '/'
+    walked = sorted({str(w['url']) for w in walks.values() if isinstance(w, dict) and w.get('url')})   # as the browser reported them
     moving = {k: walks.get(k) or {'complete': False, 'stopped': 'not measured'} for k in ('desktop', 'mobile')}
     reduced = walks.get('reduced') or {'complete': False, 'stopped': 'not measured'}
     checks: dict[str, dict] = {}
@@ -569,7 +589,7 @@ def motion_evidence(data: dict, marked=()) -> dict:
     else:
         reveal = {k: int(w.get('reveal_elements') or 0) for k, w in moving.items()}
         if not any(reveal.values()) and marked:
-            why = (f"the walked page ({walked}) shows no [data-reveal] element, but the site marks some in "
+            why = (f"the walked page ({', '.join(walked) or 'none reported'}) shows no [data-reveal] element, but the site marks some in "
                    f"{', '.join(list(marked)[:6])}: the walk did not reach them")
             checks['reveal'] = _check('NOT_RUN', why)
             checks['end_visible'] = _check('NOT_RUN', why)
@@ -639,11 +659,28 @@ def motion_evidence(data: dict, marked=()) -> dict:
 
 
 MOTION_MARKERS = ('data-reveal', 'data-parallax', 'assets/motion.js')
-# The browser sandbox stops one run at 150 s (sandbox_service.py, profile 'browser'). The motion pass runs after the
-# verification passed and starts only when at least this much is left before the build's hard stop
-# (BuildControl.time_left), so its one run ends at least 90 s before that stop. The 90 s is a margin chosen here, not a
-# measured cost of what follows.
-MOTION_MIN_SECONDS_LEFT = 150 + 90
+# The motion pass starts only when at least motion_min_seconds_left() is left before the build's hard stop
+# (BuildControl.time_left): the longest the call can take -- the transport timeout of the sandbox client that is actually
+# used (RemoteSandboxConfig.timeout_seconds, 240 s by default; the sandbox itself stops a browser run at 150 s, but a
+# sandbox that accepts the request and never answers holds the client for the whole transport timeout) -- plus this margin,
+# so a hung sandbox leaves at least the margin before the stop. The 90 s is a margin chosen here, not a measured cost of
+# what follows the pass (the gates, the commit and the billing).
+MOTION_MARGIN_S = 90
+
+
+def motion_transport_seconds(run) -> float:
+    """The transport timeout of the sandbox client whose `_run` is `run`; the client's own default when it has no config."""
+    from dataclasses import fields
+    from .remote_sandbox import RemoteSandboxConfig
+    config = getattr(getattr(run, '__self__', None), 'config', None)
+    value = getattr(config, 'timeout_seconds', None)
+    if isinstance(value, (int, float)) and value > 0:
+        return float(value)
+    return float(next(f.default for f in fields(RemoteSandboxConfig) if f.name == 'timeout_seconds'))
+
+
+def motion_min_seconds_left(run) -> float:
+    return motion_transport_seconds(run) + MOTION_MARGIN_S
 
 
 def site_has_motion(repository) -> bool:
@@ -805,9 +842,10 @@ class VisualQAExecutor:
             from .verification_verdict import reraise_control
             reraise_control(exc)
             return motion_not_run(f"the build's time limit could not be read ({type(exc).__name__}): not started")
-        if left < MOTION_MIN_SECONDS_LEFT:
-            return motion_not_run(f"{int(left)} s remain before the build's hard stop, less than {MOTION_MIN_SECONDS_LEFT} s: "
-                                  f"the motion pass was not started")
+        needed = motion_min_seconds_left(run)
+        if left < needed:
+            return motion_not_run(f"{int(left)} s remain before the build's hard stop, less than {int(needed)} s (the sandbox "
+                                  f"transport timeout plus {MOTION_MARGIN_S} s): the motion pass was not started")
         try:
             return motion_pass(repository, run)
         except Exception as exc:          # the evidence never decides a build by crashing
