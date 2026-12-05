@@ -955,8 +955,34 @@ class AFieldLabelAlsoEndsTheField(unittest.TestCase):
 
     def test_a_field_label_with_a_separator_or_at_the_end_is_own(self):
         for tail in ('\ninstagram: @mine_ig is the one', '\nאינסטגרם - mine_ig יש לנו', '\nInstagram @mine_ig', '\nInstagram @mine_ig.',
-                     ' Instagram @mine_ig, thanks', '\ninstagram: https://instagram.com/mine_ig עוד'):
+                     '\ninstagram: https://instagram.com/mine_ig עוד'):
             self.assertEqual(own_request_handles(IG_REQ + tail), [('instagram', 'mine_ig')], tail)
+
+    def test_a_comma_ends_no_field(self):                                                 # SF-1 of round 12, C1-C5, L4; mutation H100
+        for tail in (' תעשו כמו סטארבקס. באינסטגרם @starbucks, למשל, יש עיצוב יפה', ' Like starbucks. Instagram @starbucks, for example, is great',
+                     ' השראה:\nבאינסטגרם @starbucks, שם יש עיצוב יפה', ' תעשו כמו סטארבקס. באינסטגרם https://instagram.com/starbucks, יש עיצוב יפה',
+                     ' לאינסטגרם @starbucks, יש עיצוב שאני אוהב', ' Instagram @mine_ig, thanks', '\nInstagram @starbucks, @mine_ig'):
+            req = IG_REQ + tail
+            self.assertEqual(own_request_handles(req), [], tail)
+            self.assertTrue(_page_problems(req, self.LINK), tail)
+
+    def test_a_pasted_share_link_in_a_sentence_is_no_label(self):                         # SF-2 of round 12, U1, U2, U4, U5; mutation H101
+        for tail in (' תעשו כמו סטארבקס. באינסטגרם https://www.instagram.com/starbucks?igsh=MTE2bnB4 יש עיצוב יפה',
+                     ' Like starbucks. Instagram https://www.instagram.com/starbucks?utm_source=ig_web_copy_link is great',
+                     ' השראה:\nבאינסטגרם https://www.instagram.com/starbucks?igsh=MTE2bnB4 יש עיצוב יפה',
+                     ' Like starbucks. Instagram www.instagram.com/starbucks?igsh=MTE2bnB4 is great'):
+            req = IG_REQ + tail
+            self.assertEqual(own_request_handles(req), [], tail)
+            self.assertTrue(_page_problems(req, self.LINK), tail)
+
+    def test_a_handle_that_ends_the_sentence_or_line_is_own(self):                        # C6-C8, U6, N-3 of round 12
+        for tail, handle in (('\nInstagram @mine_ig!', 'mine_ig'), ('\nInstagram @mine_ig?', 'mine_ig'), ('\nInstagram @mine_ig; thanks', 'mine_ig'),
+                             ('\nInstagram https://instagram.com/mine_ig?igsh=abc', 'mine_ig'),
+                             ('\r\nInstagram @mine_ig\r\nthanks', 'mine_ig')):
+            self.assertEqual(own_request_handles(IG_REQ + tail), [('instagram', handle)], tail)
+
+    def test_an_english_possessive_with_a_bare_space_is_own(self):                        # N-1 of round 12; mutation H102
+        self.assertEqual(own_request_handles(IG_REQ + ' our instagram @mine_ig is the one'), [('instagram', 'mine_ig')])
 
     def test_a_scheme_less_url_gives_no_host_handle(self):                               # N-3
         self.assertEqual(own_request_handles(IG_REQ + '\ninstagram: www.instagram.com/mine_ig'), [('instagram', 'mine_ig')])

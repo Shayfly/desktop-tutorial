@@ -554,7 +554,9 @@ _OWN_LABEL_URL = re.compile(_OWN_LEAD + r'(?:\s*[:：\-–—]\s*|\s+)' + _HOST_
                             + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)', re.I | re.M)
 
 
-_FIELD_END = re.compile(r'[.!?;,]?[ \t]*(?:$|\n|[.!?;,])')
+# Round 12: the handle or URL ends its line or sentence. A URL query string (?igsh=...) and a trailing slash belong to the URL; a
+# comma ends neither a line nor a sentence ("Instagram @a, Facebook @b" stays blocked, the safe direction); \r is a line end like \n.
+_FIELD_END = re.compile(r'(?:/?\?\S*+|/)?[ \t\r]*(?:$|\n|[.!?;](?=\s|$))')
 
 
 def own_request_handles(text: str) -> list[tuple[str | None, str]]:
