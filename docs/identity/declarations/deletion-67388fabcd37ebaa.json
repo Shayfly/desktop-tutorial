@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_browser_python.py",
+ "deleted_sha256": "4ea395e4850679613e0fea0b22f0a0ef8228ca5516cb822d19cfab49b7784013",
+ "reason": "comment line: the menu drawer's control count 6 -> 12 (review N1 of #671)",
+ "pr": "671-followup",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; upgrade: the comment states the real number of controls"
+}

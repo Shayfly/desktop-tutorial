@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/vendor/menu.css",
+ "deleted_sha256": "0f1b01db7414a83b311cfc1e6fe5264b71c15c9519dd9d1933a96d07b834a5db",
+ "reason": "the redundant @media (prefers-reduced-motion: reduce) block (4 lines) replaced by a comment; library.css's global transition:none !important already covers it and tests passed without the block (review S2 of #671)",
+ "pr": "671-followup",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; upgrade: removes dead CSS no test guarded; the behaviour is unchanged and is still tested (reduced-motion tests pass)"
+}
