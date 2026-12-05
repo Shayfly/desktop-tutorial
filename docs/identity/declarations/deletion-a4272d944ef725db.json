@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/domain_profiles.json",
+ "deleted_sha256": "544536e753143e192eb0eb3f5622be71c299b0fae58b69cbda7e9c7cdbaa9f9b",
+ "reason": "the last expect_failed entry of NC1 and of NC9 and the closing brace of the last control each gain a comma, because a test name or a control now follows; nothing is removed from any expect_failed",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: later entries prove the added checks are caught, and the earlier controls keep their mutations and targets (review of #668)."
+}

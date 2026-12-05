@@ -39,6 +39,7 @@ from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from pathlib import Path
 
 from ..company_loss import METERED_OVERRUN, UNRECONCILED_UNKNOWN, record_overrun
+from ..model_catalog import floored_output_tokens
 
 PRODUCTION, CAMPAIGN = 'production', 'campaign'
 RESERVED, CLAIMED, EXECUTING, SETTLED, UNKNOWN, RELEASED = (
@@ -205,6 +206,7 @@ def quote(*, system: str, user: str, max_tokens: int, task: str = 'conversation'
         try:
             quality = int(item.get('quality'))
             max_out = int(item.get('max_output_tokens', 8192))
+            min_out = int(item.get('min_output_tokens', 0))
             gov = govern(model=model, base_url=str(item.get('base_url', '')),
                          input_per_million=Decimal(str(item['input_per_million'])),
                          output_per_million=Decimal(str(item['output_per_million'])), when=when)
@@ -221,7 +223,9 @@ def quote(*, system: str, user: str, max_tokens: int, task: str = 'conversation'
         if gov.input_per_million is None or gov.output_per_million is None or \
                 gov.input_per_million <= 0 or gov.output_per_million <= 0:
             raise QuoteUnavailable(f'{model}: no verified non-zero price')
-        out_tokens = min(max_tokens, max_out)
+        # the call is authorized at the model's own floor when the ask is below it (the router does the same), so the
+        # reservation covers it: a reasoning model quoted at 200 would be refused at 2048 (catalog min_output_tokens)
+        out_tokens = floored_output_tokens(max_tokens, min_out, max_out)
         cost = (Decimal(input_tokens) * gov.input_per_million + Decimal(out_tokens) * gov.output_per_million) \
             / Decimal(1_000_000)
         priced.append({'model': model, 'quality': quality, 'input_tokens_bound': input_tokens,

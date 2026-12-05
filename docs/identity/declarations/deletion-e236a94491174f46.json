@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_domain_registry.py",
+ "deleted_sha256": "41e01abab12f737374eb4232859c953a24b78e28af66ac6204720ecee54c2355",
+ "reason": "one test now copies the registry before it blanks a category, because load() is a shared cache since the follow-up of #668 (the import line gains copy)",
+ "pr": "670",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a test that edits the registry result must not edit the cache every other test reads."
+}

@@ -449,7 +449,7 @@ Image-to-text ratio: **estimate**. Reference 4 is text-led (roughly 2,000 charac
 
 ## 12. Site profile
 
-Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from.
+Draft of 2026-12-04. Nothing in this section is verified; the source column of a question says where it came from: `snippet-no-url` is a search snippet of 2026-12-04 whose URL was not kept, `author` is the author's own knowledge.
 
 ### Typical sections
 
@@ -462,7 +462,7 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 | 5 | Hours and location | must | Incl. Friday. |
 | 6 | Before and after | premium | Proof; consent of the person photographed is needed. |
 | 7 | Products | premium | Retail. |
-| 8 | Prepayment and cancellation policy | premium | One reference takes payment at booking. |
+| 8 | Prepayment and cancellation policy | premium | Taking payment at booking is an option for some businesses (unconfirmed: no source kept). |
 
 ### Objects
 
@@ -498,8 +498,8 @@ Draft of 2026-12-04. Nothing in this section is verified; the source column of a
 
 | # | Question | Fills | Source |
 |---|---|---|---|
-| 1 | Which treatments do you offer, with price and duration? | treatment.price | research-2026-12-04 |
-| 2 | Do you take bookings online and payment in advance? | section:Prepayment and cancellation policy | research-2026-12-04 |
-| 3 | Who treats, and what are their licences? | practitioner.licence | research-2026-12-04 |
-| 4 | Do you have before-and-after photos with the client's consent? | section:Before and after | research-2026-12-04 |
-| 5 | What are the hours, including Friday? | branch.hours | research-2026-12-04 |
+| 1 | Which treatments do you offer, with price and duration? | treatment.price | snippet-no-url |
+| 2 | Do you take bookings online and payment in advance? | section:Prepayment and cancellation policy | snippet-no-url |
+| 3 | Who treats, and what are their licences? | practitioner.licence | snippet-no-url |
+| 4 | Do you have before-and-after photos with the client's consent? | section:Before and after | snippet-no-url |
+| 5 | What are the hours, including Friday? | branch.hours | snippet-no-url |
