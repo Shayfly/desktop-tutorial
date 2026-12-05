@@ -1,0 +1,78 @@
+{
+ "pr": "nc-runner-no-browser",
+ "sha256": [
+  "scripts/run_negative_controls.py",
+  "tests/test_negative_controls_runner.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the runner stops setting OMNI_TESTS_NO_BROWSER for a control outside the browser environment: a machine with playwright launches Chromium outside the browser lock for the default-env controls of visual_motion (#662 N-d)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        if without_browser:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_runner.py"
+   ],
+   "expect_failed": [
+    "test_the_default_pg_and_a2_environments_run_without_a_browser"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the runner sets OMNI_TESTS_NO_BROWSER in every environment: the browser and game controls would skip their own browser tests",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "        if without_browser:\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_runner.py"
+   ],
+   "expect_failed": [
+    "test_the_browser_environment_does_not_set_the_flag",
+    "test_the_game_environment_runs_a_real_chromium_and_does_not_set_the_flag"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the game environment is listed as a no-browser one: its controls skip the Chromium they need (N-1)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "ENVS_WITHOUT_A_BROWSER = ('', 'pg', 'a2')",
+     "new": "ENVS_WITHOUT_A_BROWSER = ('', 'pg', 'a2', 'game')"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_runner.py"
+   ],
+   "expect_failed": [
+    "test_the_game_environment_runs_a_real_chromium_and_does_not_set_the_flag"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown environment value is taken as a no-browser one instead of raising (CLAUDE.md 3, N-1)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "    raise ValueError(f'unknown NC_ENV",
+     "new": "    return True\n    raise ValueError(f'unknown NC_ENV"
+    }
+   ],
+   "targets": [
+    "tests/test_negative_controls_runner.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_environment_raises_a_clear_error_before_any_work"
+   ]
+  }
+ ]
+}

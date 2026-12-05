@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "87c3b8c3f0d7f372d81813fa9a3fd5d8651fcc892795dc803cee101aa108a51e",
+ "reason": "One line: the sha256 of omni_prod/visual_qa.py, recomputed from the merged file after the motion pass of visual_qa.motion (PR #662) moved after the commit and gained its stop-order catch, on top of main a7e57443 (same method as #592 and #587). tests/test_t4_verification_boundaries.py checks the artifact against the file: 8 passed; no case result changes.",
+ "pr": "662",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the T4 evidence hash is recomputed from the file, so the committed evidence matches the code that now also measures the site's motion without ever changing a build's outcome; no case result changes"
+}

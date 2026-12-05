@@ -262,8 +262,10 @@ def _profile_of(text: str, with_channels: bool) -> Profile:
 # ----------------------------------------------------------------------------------------------- reading the words
 
 def _fact_has(text: str, fact: str) -> str | None:
+    from .fact_canon import _span_in_slot, decode_entities
     from .site_content.facts import _fact_spans
-    found = [span for key, span in _fact_spans(text or '') if key == fact]
+    clean = decode_entities(text or '')        # a template slot ("[050-0000000]") is not given: the field is asked
+    found = [span for key, span in _fact_spans(text or '') if key == fact and not _span_in_slot(clean, span)]
     return ' '.join(found[0].split()) if found else None
 
 

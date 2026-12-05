@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_subscription_rollover_race_pg.py",
+ "deleted_sha256": "8ebde69052e4f9db2a7dae526980e814ed6cb0f166a18e92396ed3698e9d06b4",
+ "reason": "#645 S-a: the cycle comes from the database clock; #672's guarantees are kept on that clock: the clock under test is a SQL literal in place of _DB_CYCLE_SQL, not a patched _cycle_now; same scenarios, same assertions",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the billing cycle now comes from one clock, the database's (#645 S-a), and #672's guarantees (conditional, forward-only roll; CYCLE_BACKWARDS_REFUSED) hold on that clock, so a skewed host cannot reopen B1"
+}

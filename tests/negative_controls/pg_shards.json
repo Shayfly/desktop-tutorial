@@ -69,8 +69,8 @@
    "mutations": [
     {
      "file": "scripts/run_negative_controls.py",
-     "old": "    return max(0.01, float(costs[path.name]) * min(1.0, work(spec) / measured_work(spec)))\n",
-     "new": "    return float(costs[path.name])  # NEGATIVE CONTROL\n"
+     "old": "    return max(0.01, seconds * min(1.0, work(spec) / measured_work(spec)))\n",
+     "new": "    return seconds  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [

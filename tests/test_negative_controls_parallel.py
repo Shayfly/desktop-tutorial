@@ -150,13 +150,14 @@ class Shards(unittest.TestCase):
 
     def test_the_slowest_shard_fits_the_step_with_room(self):
         """The slowest shard must plan within 284 s of the step's 1,080: the same strictness as before, in the units of the
-        refreshed table. The old cap was 550 s; main planned 549.3 s on the old table and plans 283.8 s on the new one
+        refreshed table. The old cap was 550 s; main planned 549.3 s on the old table and planned 283.8 s on the new one
         (scripts/nc_spec_costs.json, wall seconds per spec at NC_JOBS=4 from main run 47434563518, runner core count not printed),
         so 550 s is 550 * 283.8 / 549.3 = 284.2 s of the new table, rounded DOWN to 284 (a cap rounded up would pass work the old
-        one refused). Real slowest-shard time ran up to 1.63 times its plan (runs 47416081373, 47441923139, 47434563518,
-        47399292122); the step's 1,080 s therefore holds a plan of 663 s at the runner's speed and 349 s at 1.9 times slower, the
-        ratio of the two tables' mean seconds per control (2.73 / 1.41 = 1.94, the 2-vCPU fallback of 2026-11-30). 17 shards plan
-        250.5 s (11.7 percent under the cap); 16 plan 266.0 s; 15 plan 283.8 s, no room; 13 plan 327.5 s and fail (control NC20).
+        one refused). Real slowest-shard time ran up to 1.645 times its plan (run 47470439640: 412 s against a plan of 250.5 s; and runs 47416081373, 47441923139, 47434563518,
+        47399292122); the step's 1,080 s therefore holds a plan of 656 s at the runner's speed and 338 s at 1.94 times slower, the
+        ratio of the two tables' mean seconds per control (2.73 / 1.41 = 1.94, the 2-vCPU fallback of 2026-11-30). 18 shards plan
+        260.6 s (8.2 percent under the cap); 17 plan 275.9 s; 16 plan 293.2 s and fail; 15 plan 312.9 s; 14 plan 335.0 s; 13 plan 360.9 s and fail (control NC20); all measured with `nc.plan` and the default units on main 1c5ced34 (#665) merged into the round-14 branch, one shard's plan moves with every merged spec. 2026-12-05 (#647, about 90 more controls in review4_handles): 17 shards had planned 260.0 s on main (7eac9677) and 270.7 s on the branch (2cba059e), so NC6 (one shard dropped) and NC10 (work counts every control: 272.4 s at 18 shards, 288.8 s at 17, at 2cba059e) crossed the cap and failed this test as an extra; the 18th shard restores the headroom. Round 14 of the review (S-1): the shard controls no longer depend on that headroom. NC6 lists shards 18 and 19 for 17 and 18 (the plan does not change), NC28 changes only the NC_SHARD divisor, NC10 counts one unit for a spec with any pg control (plans 262.1 s at 18 shards, 21.9 s under the cap), and nc_parallel NC6 sets the fallback to 0.70 s, below the table's mean (plans 249.6 s). 2026-12-05 (review of
+        #669, S1): the table's seconds are scaled to the controls each spec has NOW (spec_counts), so a spec that grew is not planned at its old size.
         This test always plans with the default units (load_with forces NC_ENV=''). When it does not fit: refresh the table
         (scripts/nc_spec_costs_refresh.py) and add shards; do not raise the cap or the timeout."""
         nc = self.load_with('')
@@ -240,11 +241,40 @@ class Shards(unittest.TestCase):
         loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
                   for p in sorted((ROOT / 'tests' / 'negative_controls').glob('*.json'))]
         costs = nc.spec_costs()
-        listed = [(p, s) for p, s in loaded if p.name in costs]
-        mean = sum(costs[p.name] for p, _s in listed) / sum(nc.work(s) for _p, s in listed)
+        counts = nc.spec_counts()                      # the controls the seconds were measured over, not the specs' size today
+        mean = sum(costs.values()) / sum(counts.values())
         self.assertAlmostEqual(nc.SECONDS_PER_CONTROL, mean, delta=0.5 * mean)    # a drift over 50 percent: refresh the table
         header = json.loads(nc.COSTS_FILE.read_text(encoding='utf-8'))['_']
         self.assertIn('nc_spec_costs_refresh.py', header)
+
+    def test_a_spec_that_grew_since_the_measurement_is_planned_at_its_size_now(self):
+        """Review of #669, S1: the table holds seconds per spec but not how many controls they covered, so a spec that grew
+        (domain_profiles 10 -> 29 controls, 9 s) kept its old seconds. By construction: 10 controls measured at 9 s, now 29."""
+        nc = self.load_with('')
+        control = {'id': 'NC1', 'targets': ['tests/test_x.py'], 'mutations': [], 'expect_failed': []}
+        spec = {'controls': [dict(control, id=f'NC{i}') for i in range(29)]}
+        with mock.patch.object(nc, 'spec_counts', lambda: {'grew.json': 10}):
+            self.assertAlmostEqual(nc.cost(pathlib.Path('grew.json'), spec, {'grew.json': 9}), 26.1)
+            shrunk = {'controls': spec['controls'][:5]}
+            self.assertAlmostEqual(nc.cost(pathlib.Path('grew.json'), shrunk, {'grew.json': 9}), 4.5)
+        with mock.patch.object(nc, 'spec_counts', lambda: {}):
+            self.assertAlmostEqual(nc.cost(pathlib.Path('grew.json'), spec, {'grew.json': 9}), 9)     # no count: as measured
+        real = nc.spec_counts()
+        self.assertEqual(set(real), set(nc.spec_costs()))                                              # every listed spec has one
+
+    def test_a_table_without_counts_for_exactly_its_specs_raises(self):
+        nc = self.load_with('')
+        with mock.patch.object(nc, 'COSTS_FILE', pathlib.Path(tempfile.mkdtemp()) / 'c.json'):
+            nc.COSTS_FILE.write_text(json.dumps({'costs': {'a.json': 5}}))           # no 'controls' key: ValueError, not KeyError
+            with self.assertRaises(ValueError) as caught:
+                nc.spec_counts()
+            self.assertIn("no 'controls' key", str(caught.exception))
+        for counts in ({}, {'a.json': 0}, {'a.json': True}, {'a.json': 1.5}, {'a.json': 1, 'b.json': 1}):
+            with self.subTest(controls=counts):
+                with mock.patch.object(nc, 'COSTS_FILE', pathlib.Path(tempfile.mkdtemp()) / 'c.json'):
+                    nc.COSTS_FILE.write_text(json.dumps({'costs': {'a.json': 5}, 'controls': counts}))
+                    with self.assertRaises(ValueError):
+                        nc.spec_counts()
 
     def test_a_shard_runs_only_its_specs_and_together_they_run_all(self):
         repo = pathlib.Path(tempfile.mkdtemp())
@@ -304,7 +334,7 @@ class Shards(unittest.TestCase):
         self.assertEqual(step['run'], 'python scripts/run_negative_controls.py')
         self.assertEqual(step['env']['NC_SHARD'], '${{ matrix.shard }}/' + str(len(shards)))
         self.assertEqual(shards, list(range(1, len(shards) + 1)))       # 1..n: no shard is missing
-        self.assertEqual(shards, list(range(1, 18)))                    # 2026-12-05: seventeen (was fifteen, #639); dropping the last shard is caught
+        self.assertEqual(shards, list(range(1, 19)))                    # 2026-12-05: eighteen (#647; seventeen before, fifteen at #639); dropping the last shard is caught
         for where in (step, job):
             self.assertNotIn('if', where)                               # no shard's controls are skipped
             self.assertNotIn('continue-on-error', where)
@@ -343,10 +373,73 @@ class Refresh(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.measure([self.line(1, 'ghost', 'NC1')], {'p': ['p.json']})
 
+    def test_the_counts_are_those_of_the_commit_of_the_run_not_of_the_checkout(self):
+        m, nc = self.mod(), load()
+        control = {'id': 'NC1', 'targets': [], 'mutations': [], 'expect_failed': []}
+        at_run = {'a.json': {'controls': [control] * 3}, 'pg.json': {'controls': [dict(control, envs=['pg'])]}}
+        self.assertEqual(m.count_controls(at_run, ['a.json'], nc), {'a.json': 3})
+        for names in (['gone.json'], ['pg.json']):                    # not in that commit / nothing runs in v24-ci
+            with self.assertRaises(ValueError):
+                m.count_controls(at_run, names, nc)
+
+    @staticmethod
+    def git(repo, *args):
+        import subprocess
+        return subprocess.run(['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@t', *args],
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def grown_repo(self):
+        """A temporary repository: spec a.json has 1 control at commit A and 4 at commit B, and B is checked out."""
+        repo = pathlib.Path(tempfile.mkdtemp())
+        self.git(repo, 'init', '-q')
+        (repo / 'tests' / 'negative_controls').mkdir(parents=True)
+        control = {'id': 'NC1', 'targets': [], 'mutations': [], 'expect_failed': []}
+        shas = []
+        for n in (1, 4):
+            (repo / 'tests' / 'negative_controls' / 'a.json').write_text(json.dumps({'pr': 'p', 'controls': [control] * n}))
+            self.git(repo, 'add', '-A')
+            self.git(repo, 'commit', '-q', '-m', f'{n} controls')
+            shas.append(self.git(repo, 'rev-parse', 'HEAD'))
+        return repo, shas
+
+    def test_specs_at_reads_the_commit_not_the_checkout(self):
+        """Review of #673, S1: with B checked out, specs_at(A) must return A's one control (git show), never the four on disk."""
+        m, nc = self.mod(), load()
+        repo, (a, b) = self.grown_repo()
+        with mock.patch.object(m, 'GIT_ROOT', repo):
+            self.assertEqual(m.count_controls(m.specs_at(a), ['a.json'], nc), {'a.json': 1})
+            self.assertEqual(m.count_controls(m.specs_at(b), ['a.json'], nc), {'a.json': 4})
+            with self.assertRaises(RuntimeError):
+                m.specs_at('0' * 40)                                 # a commit this clone lacks: loud, never the checkout
+
+    def test_main_counts_from_the_sha_of_the_run_not_from_the_specs_on_disk(self):
+        """The whole path: main() asks the run for its head sha and writes the counts of THAT commit into the table."""
+        m = self.mod()
+        repo, (a, _b) = self.grown_repo()                              # the checkout (B) holds 4 controls, the run's commit (A) 1
+        log = self.line(1, 'p', 'NC1') + self.line(9, 'p', 'NC2')
+        info = json.dumps({'event': 'push', 'head_sha': a})
+        out = pathlib.Path(tempfile.mkdtemp()) / 'table.json'
+        with mock.patch.object(m, 'GIT_ROOT', repo), mock.patch.object(m, 'SPECS', repo / 'tests' / 'negative_controls'), \
+                mock.patch.object(m, 'TABLE', out), mock.patch.object(m, 'run_logs', lambda run: [log]), \
+                mock.patch.object(m, '_gh', lambda *args: info), redirect_stdout(io.StringIO()):
+            self.assertEqual(m.main(['1', '--write']), 0)
+        self.assertEqual(json.loads(out.read_text())['controls'], {'a.json': 1})
+
+    def test_a_run_that_is_not_a_push_is_refused(self):
+        """Review of #673, N3: a pull_request run built the merge ref, so its head_sha is not what the jobs ran."""
+        m = self.mod()
+        for event in ('pull_request', 'workflow_dispatch', None):
+            with self.subTest(event=event), mock.patch.object(m, '_gh', lambda *a, e=event: json.dumps({'event': e, 'head_sha': 'x'})):
+                with self.assertRaises(RuntimeError) as caught:
+                    m.run_head('9')
+                self.assertIn('not a push', str(caught.exception))
+        with mock.patch.object(m, '_gh', lambda *a: json.dumps({'event': 'push', 'head_sha': 'abc'})):
+            self.assertEqual(m.run_head('9'), 'abc')
+
     def test_the_written_table_is_read_back_by_the_runner(self):
         m, nc = self.mod(), load()
-        text = m.table('1', {'a.json': 5}, 1.5)
-        self.assertEqual(text['costs'], {'a.json': 5})
+        text = m.table('1', {'a.json': 5}, {'a.json': 2}, 1.5)
+        self.assertEqual((text['costs'], text['controls']), ({'a.json': 5}, {'a.json': 2}))
         self.assertIn('nc_spec_costs_refresh.py RUN_ID --write', text['_'])
         for name in json.loads(nc.COSTS_FILE.read_text(encoding='utf-8'))['costs']:
             self.assertTrue((ROOT / 'tests' / 'negative_controls' / name).is_file(), name)

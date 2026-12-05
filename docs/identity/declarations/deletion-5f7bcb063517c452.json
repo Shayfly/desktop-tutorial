@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_subscription_cycle_forward_only.py",
+ "deleted_sha256": "c020e76b880eb1383f9e557a8bb2fe397fab0e0cff8d5d7684ba215b4a6e5973",
+ "reason": "#645 S-a: the cycle comes from the database clock; #672's guarantees are kept on that clock: the helper hands _roll_cycle the database cycle as current= instead of patching _cycle_now; every test body and assertion is unchanged",
+ "pr": "645",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the billing cycle now comes from one clock, the database's (#645 S-a), and #672's guarantees (conditional, forward-only roll; CYCLE_BACKWARDS_REFUSED) hold on that clock, so a skewed host cannot reopen B1"
+}

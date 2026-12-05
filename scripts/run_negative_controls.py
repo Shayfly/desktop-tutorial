@@ -113,8 +113,27 @@ def measured_work(spec: dict) -> int:
     return sum(1 for c in spec['controls'] if not c.get('envs') or '' in c['envs'])
 
 
+def spec_counts() -> dict:
+    """The controls each spec had when its seconds in the table were measured (2026-12-05, review of #669, S1). Without it
+    a spec that GREW since the run (domain_profiles 10 -> 29 controls, crash_drill_safety 3 -> 20) was planned at the seconds of
+    its old size. A table of the job's own seconds (NC_COSTS) has none: it is used as measured. Raises when the table lists a
+    spec's seconds without its count: a shard is never balanced on a guess."""
+    if CUSTOM_COSTS:
+        return {}
+    table = json.loads(COSTS_FILE.read_text(encoding='utf-8'))
+    if 'controls' not in table:
+        raise ValueError(f"{COSTS_FILE.name}: no 'controls' key: the seconds do not say how many controls they cover")
+    counts, costs = table['controls'], table['costs']
+    bad = [k for k, v in counts.items() if isinstance(v, bool) or not isinstance(v, int) or v <= 0]
+    if bad or set(counts) != set(costs):
+        raise ValueError(f"{COSTS_FILE.name}: 'controls' must give a positive whole number for exactly the specs of 'costs': "
+                         f"{bad[:3] or sorted(set(counts) ^ set(costs))[:3]}")
+    return counts
+
+
 def cost(path, spec: dict, costs: dict) -> float:
-    """Seconds a spec adds to its shard. The table is v24-ci's, where every control without `envs` runs. In another
+    """Seconds a spec adds to its shard. The table is v24-ci's, where every control without `envs` runs, measured over the
+    controls the spec had then (spec_counts): the seconds are scaled to the controls it has now. In another
     environment or scope (the pg job: NC_SCOPE=declared) only some of a spec's controls run, so its measured seconds are
     scaled by the share that does (2026-11-29: unscaled, the 94 controls of the pg job were spread by the seconds of
     specs that run nothing there, and one shard of four held most of them)."""
@@ -122,9 +141,11 @@ def cost(path, spec: dict, costs: dict) -> float:
         return float(costs[path.name])
     if path.name not in costs or measured_work(spec) == 0:
         return float(work(spec) * SECONDS_PER_CONTROL)
+    measured = spec_counts().get(path.name) or measured_work(spec)       # a name the counts lack (a test's own table): as it is
+    seconds = float(costs[path.name]) * measured_work(spec) / measured
     if (ENV, SCOPE) == ('', 'all'):
-        return float(costs[path.name])
-    return max(0.01, float(costs[path.name]) * min(1.0, work(spec) / measured_work(spec)))
+        return seconds
+    return max(0.01, seconds * min(1.0, work(spec) / measured_work(spec)))
 
 
 MAX_UNIT_SECONDS = 120.0   # measured seconds above which one spec is cut into parts; see units()
@@ -272,8 +293,27 @@ def verdict(failed, expected, env: str) -> tuple[bool, str]:
                 + (f' INFO extra failures in {env}: {extra}' if extra and ok else ''))
 
 
+# #662 N-d, N-1: which environments run their controls without a browser. Every NC_ENV used in .github/workflows/*.yml
+# (a2, browser, game, pg) and every `envs` / `expect_failed_<env>` of tests/negative_controls/*.json (a2, browser, game, pg),
+# plus '' (v24-ci), is listed; a value in neither list is an error, never a silent default (CLAUDE.md 3).
+ENVS_WITHOUT_A_BROWSER = ('', 'pg', 'a2')        # v24-ci, the Postgres jobs, the a2 job: no Chromium is wanted there
+ENVS_WITH_A_BROWSER = ('browser', 'game')        # a real Chromium runs, under the browser lock in CI / on the shared machine
+
+
+def no_browser(env: str) -> bool:
+    """True when the controls of this environment run with OMNI_TESTS_NO_BROWSER=1: a test file with a real-browser class
+    (tests/test_visual_motion.py) skips it where playwright and Chromium exist, so a control that expects none does not
+    launch one outside the browser lock (CLAUDE.md 8a). `browser` and `game` keep their browser."""
+    if env in ENVS_WITHOUT_A_BROWSER:
+        return True
+    if env in ENVS_WITH_A_BROWSER:
+        return False
+    raise ValueError(f'unknown NC_ENV {env!r}: expected one of {ENVS_WITHOUT_A_BROWSER + ENVS_WITH_A_BROWSER}')
+
+
 def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None, env_extra=None) -> tuple[bool, str]:
     out = out or (lambda line: print(line, flush=True))
+    without_browser = no_browser(ENV if nc_env is None else nc_env)       # an unknown environment raises before any work
     tmp = pathlib.Path(tempfile.mkdtemp(prefix='nc-'))
     try:
         repo = tmp / 'repo'
@@ -311,6 +351,8 @@ def run_control(spec: dict, cid: str = 'NC', nc_env: str | None = None, out=None
         proc_env = {**os.environ, **(env_extra or {}), 'PYTHONPATH': str(repo), 'OMNI_EVIDENCE_NOTICES': ''}
         for key in RUNNER_SETTINGS:           # the runner's own settings never reach the tests it runs: a test of the
             proc_env.pop(key, None)           # runner itself must see a plain environment
+        if without_browser:
+            proc_env['OMNI_TESTS_NO_BROWSER'] = '1'      # see no_browser()
         try:
             proc = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                                    f'--junitxml={report}', *spec['targets']],

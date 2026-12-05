@@ -101,3 +101,15 @@ def test_a_deadline_during_a_continuation_ends_the_call_as_a_deadline():
         gw.complete_json(system='s', user='u', max_tokens=500, call_id='c1')
     assert [b['model'] for b in wire.bodies] == ['m-one']
     assert [r.metered_cost_usd for r in gw.recorder.records] == [_cost(100)]
+
+
+def test_the_module_loads_by_its_package_name_in_a_fresh_interpreter():
+    """CI shard 2 on #645: scripts/timed_unittest.py loads `tests.test_continuation_stop` in a worker where nothing had put
+    tests/ on the path, and the bare sibling import failed (ModuleNotFoundError: test_output_continuation). A fresh
+    interpreter from the repository root has no help from other modules."""
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    code = ("import sys, unittest; s = unittest.defaultTestLoader.loadTestsFromName('tests.test_continuation_stop'); "
+            "e = unittest.defaultTestLoader.errors; print(e); sys.exit(1 if e else 0)")
+    proc = subprocess.run([sys.executable, '-c', code], cwd=root, capture_output=True, text=True, timeout=120)
+    assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
