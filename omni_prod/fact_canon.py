@@ -426,15 +426,36 @@ def _slot_handles(inner: str, before: str) -> list[tuple[str, str | None, bool]]
 
 
 def _handle_slot_list(text: str) -> list[tuple[str, str, str | None, bool]]:
-    """[(slot as written, handle, network, bare)] of every bracketed handle, in order, each handle once (any letter case)."""
+    """[(slot as written, handle, network, bare)] of every bracketed handle, in order, each handle once (any letter case). A
+    handle written in several places is one entry that keeps the first slot and the first network any occurrence names (B-1 of
+    round 7 review: the line the brief writes for a sample added by a change request must not lose the network of the request)."""
     clean = decode_entities(text or '')
-    out, seen = [], set()
+    out: list[tuple[str, str, str | None, bool]] = []
+    at: dict[str, int] = {}
     for m in _HANDLE_BRACKET.finditer(clean):
         for name, network, bare in _slot_handles(m.group(1), clean[:m.start()]):
-            if name and name.lower() not in seen:
-                seen.add(name.lower())
+            if not name:
+                continue
+            i = at.get(name.lower())
+            if i is None:
+                at[name.lower()] = len(out)
                 out.append((' '.join(m.group(0).split()), name, network, bare))
+            elif out[i][2] is None and network:
+                out[i] = (out[i][0], out[i][1], network, out[i][3])
     return out
+
+
+def handle_slot_phrases(text: str) -> list[str]:
+    """The open template samples as the brief's line writes them: each slot after its own network word ("instagram [@kala.jaffa]",
+    "social [kala.jaffa]" for a bare sample of no network), so the page check reads the same network from the build request."""
+    open_ = {s for s in handle_slots(text)}
+    out = []
+    for slot, _, net, bare in _handle_slot_list(decode_entities(text or '')):
+        if slot in open_ and (net or bare):
+            out.append(f"{net or 'social'} {slot}")
+        elif slot in open_:
+            out.append(slot)
+    return list(dict.fromkeys(out))
 
 
 def handle_answers(text: str) -> dict[str, tuple[str, str | None, str | None]]:
@@ -458,18 +479,8 @@ def _handle_is_given(clean: str, name: str) -> bool:
     head = _request_head(clean)
     ranges = [m.span() for m in _HANDLE_BRACKET.finditer(head)] + slot_ranges(head)
     # as "@x" or as the path of a profile URL: the same word in a sentence ("kala.jaffa" as the business name) is not a handle
-    own = re.compile(r'(?:(?<![\w.@/])[@＠]|' + _HOST_PREFIX + _SOCIAL_HOST + r'/@?)' + re.escape(name) + r'(?![\w\-@]|\.\w)', re.I)
+    own = re.compile(r'(?:(?<![\w.@/])[@＠]|(?<![\w.@/-])' + _HOST_PREFIX + _SOCIAL_HOST + r'/@?)' + re.escape(name) + r'(?![\w\-@]|\.\w)', re.I)
     return any(not in_slot(ranges, *m.span()) for m in own.finditer(head))
-
-
-def own_request_handles(text: str) -> list[str]:
-    """The handles the customer wrote in their own request outside every bracket ("@x" or a profile URL), any network: what
-    the page may show for a network that also holds a template sample (B-1 of round 7: what _handle_is_given recognises)."""
-    head = decode_entities(_request_head(text or ''))
-    ranges = [m.span() for m in _HANDLE_BRACKET.finditer(head)] + slot_ranges(head)
-    pat = re.compile(r'(?:(?<![\w.@/])[@＠]|' + _HOST_PREFIX + _SOCIAL_HOST + r'/@?)(' + r'[A-Za-z0-9._]{2,30})(?![\w\-@]|\.\w)', re.I)
-    return list(dict.fromkeys(m.group(1).rstrip('.') for m in pat.finditer(head)
-                              if not in_slot(ranges, *m.span()) and m.group(1).lower() not in _RESERVED_PATH))
 
 
 def pending_handle_samples(text: str) -> list[tuple[str, str, str | None]]:
@@ -527,7 +538,41 @@ _CANCEL_FORM = re.compile(r'^' + _LABEL + r'(?:\s*[:：]\s*|\s*[-–—]\s*)(?:n
 _URL_PROFILE = re.compile(_HOST_PREFIX + r'(' + _SOCIAL_HOST + r')/(@?[A-Za-z0-9._]+)/?(\?[^\s]*)?', re.I)
 _URL_FORM = re.compile(r'^(?:' + _LABEL + r'\s*[:：\-–—]\s*)?' + _HOST_PREFIX + r'(?P<host>' + _SOCIAL_HOST
                        + r')/(?P<seg>@?[A-Za-z0-9._]+)/?(?P<q>\?[^\s]*)?[.!]?$', re.I)
-_NOT_YET = {'later', 'soon', 'yet', 'tbd', 'unknown', 'not', 'sure', 'maybe'}
+_NOT_YET = {'later', 'soon', 'yet', 'tbd', 'unknown', 'not', 'sure', 'maybe', 'nope', 'na', 'nil', 'null', 'idk', 'dont_have',
+            'your_handle', 'yourname'}
+# a reference, not the customer's own ("בסגנון של @starbucks"): the words just before a handle that make it an inspiration
+_INSPIRED = re.compile(r'(?:בסגנון|בהשראת|כמו|like|inspired\s+by|style\s+of|similar\s+to)(?:\s+(?:של|of|by|from))?\s*$', re.I)
+_OWN_AT = re.compile(r'(?<![\w.@/])[@＠](?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)')
+_OWN_URL = re.compile(r'(?<![\w.@/-])' + _HOST_PREFIX + r'(?P<host>' + _SOCIAL_HOST + r')/@?(?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)', re.I)
+_OWN_LABEL = re.compile(r'(?<![\w.])' + _LABEL + _SEP + r'(?P<h>' + _HANDLE_CHARS + r')(?![\w\-@]|\.\w)', re.I)
+
+
+def own_request_handles(text: str) -> list[tuple[str | None, str]]:
+    """[(network, handle)] the customer wrote in their own request outside every bracket: "@x" after the network word just
+    before it (or with no network), a profile URL (the network of its host, on a real host boundary), or a label form ("טיקטוק:
+    kala_tt", read like an answer: _LABEL). An inspiration ("בסגנון של @x", "like @x") is not the customer's. What the page may
+    show or link for a network that also holds a template sample (SF-A and SF-B of round 7 review)."""
+    head = decode_entities(_request_head(text or ''))
+    ranges = [m.span() for m in _HANDLE_BRACKET.finditer(head)] + slot_ranges(head)
+    found: list[tuple[str | None, str]] = []
+
+    def add(m, net, handle):
+        handle = handle.rstrip('.')
+        if (handle and not in_slot(ranges, *m.span()) and handle.lower() not in _RESERVED_PATH
+                and not _INSPIRED.search(head[max(0, m.start() - 30):m.start()])):
+            found.append((net, handle))
+    for m in _OWN_URL.finditer(head):
+        add(m, _HOST_NETWORK.get(m.group('host').lower()), m.group('h'))
+    for m in _OWN_AT.finditer(head):
+        if len(m.group('h')) >= 2:
+            add(m, _network_of(head[:m.start()]), m.group('h'))
+    for m in _OWN_LABEL.finditer(head):
+        net, h = _network_word(m.group('l1') or m.group('l2')), m.group('h').rstrip('.')
+        if net and re.search(r'[A-Za-z]', h) and not {h.lower()} & (_NOT_A_HANDLE | _ANSWER_STOPWORDS | _NOT_YET):
+            add(m, net, h)
+    return list(dict.fromkeys(found))
+
+
 
 
 def normalise_text(text: str, unquote: bool = True) -> str:
@@ -611,6 +656,11 @@ def _structured_urls(html_: str) -> str:
     return ' '.join(urls)
 
 
+_BLOCK_TAGS = ('address|article|aside|blockquote|body|br|caption|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|'
+               'h[1-6]|head|header|hgroup|hr|html|iframe|img|input|li|main|menu|nav|ol|optgroup|option|p|pre|section|select|summary|'
+               'table|tbody|td|textarea|tfoot|th|thead|title|tr|ul|video|audio|canvas|svg|picture|source|track|embed|object|meta|link|noscript')
+
+
 def _page_text_and_links(page_html: str) -> tuple[str, str]:
     """(visible text, link targets): href, an on* handler, data-href/url/link, JSON-LD sameAs and url. class=, alt= and
     other attributes are not read."""
@@ -621,14 +671,13 @@ def _page_text_and_links(page_html: str) -> tuple[str, str]:
     links = ' '.join(a or b or c for a, b, c in re.findall(attr + r'\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))', html_, re.I))
     # "https://instagram.com/%40realcafe" is the handle @realcafe (N-1); NFKC and no zero-width or bidi marks (S-3, round 6)
     import html as _html
-    # SF-5 (round 7): a handle split by an inline tag ("@<b>kala</b>.jaffa", a comment) reads whole to a visitor, so the text is
-    # read twice, tags as a space and inline tags as nothing, and both are searched
-    inline = re.sub(r'<!--.*?-->|</?(?:b|i|u|s|em|strong|span|font|small|big|sub|sup|mark|code|abbr|bdi|bdo|wbr|a|q|cite|ins|del)\b[^>]*>',
-                    '', html_, flags=re.S | re.I)
-    block = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', html_)), unquote=False))
-    joined = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', inline)), unquote=False))
-    return (block + ' ' + joined if joined != block else block,
-            decode_entities(normalise_text(_html.unescape(links + ' ' + ld))))
+    # SF-5 (round 7): a handle split by an inline tag ("@<b>kala</b>.jaffa", a comment, <kbd>, a custom <x-handle>) reads whole
+    # to a visitor, and so does an e-mail with a tag inside ("<b>info</b>@cafe.co.il"). Only a block tag separates words; any
+    # other tag, and a comment, is nothing
+    import html as _html
+    flat = re.sub(r'<!--.*?-->|</?(?!(?:' + _BLOCK_TAGS + r')\b)[A-Za-z][\w:-]*\b[^>]*>', '', html_, flags=re.S | re.I)
+    seen = decode_entities(normalise_text(_html.unescape(re.sub(r'<[^>]+>', ' ', flat)), unquote=False))
+    return seen, decode_entities(normalise_text(_html.unescape(links + ' ' + ld)))
 
 
 def page_shows_handle(page_html: str, name: str, bare: bool = False) -> bool:
@@ -657,8 +706,9 @@ def page_links_network(page_html: str, network: str, allowed=()) -> bool:
     to a handle in `allowed` (the customer's own, B-1 of round 7) is not one."""
     hosts = [h for h, n in _HOST_NETWORK.items() if n == network]          # every host of the network (instagr.am too)
     _, links = _page_text_and_links(page_html)
+    own_hosts = '(?:' + '|'.join(re.escape(h) for h in hosts) + ')'
     for a in allowed:
-        links = re.sub(_HOST_PREFIX + _SOCIAL_HOST + r'/@?' + re.escape(a.lstrip('@')) + r'(?![\w\-@]|\.\w)/?', ' ', links, flags=re.I)
+        links = re.sub(_HOST_PREFIX + own_hosts + r'/@?' + re.escape(a.lstrip('@')) + r'(?![\w\-@]|\.\w)/?', ' ', links, flags=re.I)
     return bool(hosts) and any(re.search(r'(?<![\w-])(?:[\w-]+\.)*' + re.escape(h) + r'(?:[/?#"\' ]|$)', links, re.I)
                                for h in hosts)
 

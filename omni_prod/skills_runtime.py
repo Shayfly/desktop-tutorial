@@ -466,11 +466,11 @@ def _invented_contact(repository: dict, context: dict) -> list[StaticFinding]:
         bare = {h.lower() for h in bare_sample_handles(request)}
         samples = ['@' + h for h in sample_handles(request) if page_shows_handle(text, h, bare=h.lower() in bare)]
         unconfirmed = unconfirmed_networks(request)
-        mine = own_request_handles(request)         # B-1 of round 7: a handle the customer wrote in their own request is theirs
+        mine = own_request_handles(request)         # B-1 of round 7: (network, handle) the customer wrote in their own request
         samples += ['a link to ' + n + ' (the customer did not confirm a handle)' for n in unconfirmed
-                    if page_links_network(text, n, allowed=mine)]
+                    if page_links_network(text, n, allowed=[h for net, h in mine if net == n])]
         if unconfirmed:     # round 6 of #647 (S-3): no @handle text either, except one the customer confirmed
-            given = [v[1] for v in handle_answers(request).values() if v[1]] + mine
+            given = [v[1] for v in handle_answers(request).values() if v[1]] + [h for _, h in mine]
             samples += ['@' + h for h in page_shows_any_handle(text, given) if '@' + h not in samples]
         if samples:
             out.append(StaticFinding('skill.copy_quality', 'blocking', path,

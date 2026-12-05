@@ -360,7 +360,8 @@
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
-        "test_a_word_of_later_is_not_a_handle"
+        "test_a_word_of_later_is_not_a_handle",
+        "test_the_label_reader_is_the_one_of_the_answers"
       ]
     },
     {
@@ -379,6 +380,7 @@
       "expect_failed": [
         "test_every_form_of_the_sample_on_the_page_is_blocked",
         "test_inline_tags_and_comments_inside_a_handle",
+        "test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample",
         "test_the_sample_and_any_other_handle_stay_blocked"
       ]
     },
@@ -388,7 +390,7 @@
       "mutations": [
         {
           "file": "omni_prod/skills_runtime.py",
-          "old": "if page_links_network(text, n, allowed=mine)]",
+          "old": "if page_links_network(text, n, allowed=[h for net, h in mine if net == n])]",
           "new": "if False]"
         }
       ],
@@ -527,7 +529,7 @@
       "mutations": [
         {
           "file": "omni_prod/skills_runtime.py",
-          "old": "+ mine\n",
+          "old": "+ [h for _, h in mine]\n",
           "new": "+ []\n"
         }
       ],
@@ -544,7 +546,7 @@
       "mutations": [
         {
           "file": "omni_prod/skills_runtime.py",
-          "old": "if page_links_network(text, n, allowed=mine)]",
+          "old": "if page_links_network(text, n, allowed=[h for net, h in mine if net == n])]",
           "new": "if page_links_network(text, n)]"
         }
       ],
@@ -792,14 +794,17 @@
       "mutations": [
         {
           "file": "omni_prod/fact_canon.py",
-          "old": "    return (block + ' ' + joined if joined != block else block,",
-          "new": "    return (block,"
+          "old": "re.sub(r'<[^>]+>', ' ', flat)",
+          "new": "re.sub(r'<[^>]+>', ' ', html_)"
         }
       ],
       "targets": [
         "tests/test_review4_handles.py"
       ],
       "expect_failed": [
+        "test_a_comment_inside_a_handle_with_a_sample_of_no_network",
+        "test_an_email_with_a_tag_inside_is_no_handle",
+        "test_any_tag_that_is_not_a_block_tag_is_inline",
         "test_inline_tags_and_comments_inside_a_handle"
       ]
     },
@@ -870,6 +875,223 @@
       ],
       "expect_failed": [
         "test_a_label_is_not_a_url_form_and_a_url_alone_on_a_line_is"
+      ]
+    },
+    {
+      "id": "H56",
+      "what": "round 7 B-1: first-wins again and no network in the slot line (the build request loses the network of a sample added by a change request)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "elif out[i][2] is None and network:",
+          "new": "elif False:"
+        },
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "out.append(f\"{net or 'social'} {slot}\")",
+          "new": "out.append(slot)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_network_from_a_later_occurrence_wins_over_none",
+        "test_the_line_carries_the_network_of_each_sample",
+        "test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample"
+      ]
+    },
+    {
+      "id": "H57",
+      "what": "round 7 B-1: one handle in two places keeps only the first occurrence network",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "elif out[i][2] is None and network:",
+          "new": "elif False:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_network_from_a_later_occurrence_wins_over_none"
+      ]
+    },
+    {
+      "id": "H58",
+      "what": "round 7 B-1: the brief line writes the slot with no network word",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "out.append(f\"{net or 'social'} {slot}\")",
+          "new": "out.append(slot)"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_line_carries_the_network_of_each_sample"
+      ]
+    },
+    {
+      "id": "H59",
+      "what": "round 7 SF-A X1: an own handle unlocks a link to any network",
+      "mutations": [
+        {
+          "file": "omni_prod/skills_runtime.py",
+          "old": "allowed=[h for net, h in mine if net == n]",
+          "new": "allowed=[h for net, h in mine]"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_handle_given_for_tiktok_unlocks_no_instagram_link",
+        "test_a_handle_with_no_network_lets_plain_text_pass_and_no_link",
+        "test_a_label_form_without_an_at_is_the_customers_own"
+      ]
+    },
+    {
+      "id": "H60",
+      "what": "round 7 SF-A X2: an inspiration is the customer own",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "and not _INSPIRED.search(head[max(0, m.start() - 30):m.start()])):",
+          "new": "):"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_inspiration_is_not_the_customers_own"
+      ]
+    },
+    {
+      "id": "H61",
+      "what": "round 7 SF-A X3: a host that ends in a social host is a profile URL",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "_OWN_URL = re.compile(r'(?<![\\w.@/-])'",
+          "new": "_OWN_URL = re.compile(r''"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_host_that_only_ends_in_a_social_host_is_no_profile_url"
+      ]
+    },
+    {
+      "id": "H62",
+      "what": "round 7 SF-B: the label form without an @ in the request is not read",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "for m in _OWN_LABEL.finditer(head):",
+          "new": "for m in []:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_label_form_without_an_at_is_the_customers_own"
+      ]
+    },
+    {
+      "id": "H63",
+      "what": "round 7 SF-B: the label reader takes a not-yet word or a placeholder as a handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "not {h.lower()} & (_NOT_A_HANDLE | _ANSWER_STOPWORDS | _NOT_YET):",
+          "new": "True:"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_label_reader_is_the_one_of_the_answers"
+      ]
+    },
+    {
+      "id": "H64",
+      "what": "round 7 nit: nope, idk and the like are not a handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "'nope', 'na', 'nil', 'null', 'idk', 'dont_have',\n            'your_handle', 'yourname'}",
+          "new": "}"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_the_label_reader_is_the_one_of_the_answers"
+      ]
+    },
+    {
+      "id": "H65",
+      "what": "round 7 SF-C (mutation Me): an HTML comment splits a handle",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "'<!--.*?-->|</?(?!(?:'",
+          "new": "'</?(?!(?:'"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_comment_inside_a_handle_with_a_sample_of_no_network"
+      ]
+    },
+    {
+      "id": "H66",
+      "what": "round 7 nit: only a short list of tags is inline",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "[A-Za-z][\\w:-]*\\b[^>]*>', '', html_",
+          "new": "(?:b|i|u|span|em|strong)\\b[^>]*>', '', html_"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_an_email_with_a_tag_inside_is_no_handle",
+        "test_any_tag_that_is_not_a_block_tag_is_inline"
+      ]
+    },
+    {
+      "id": "H67",
+      "what": "round 7 nit: an inline tag is a space (an e-mail with a tag inside is a handle)",
+      "mutations": [
+        {
+          "file": "omni_prod/fact_canon.py",
+          "old": "[^>]*>', '', html_, flags=re.S | re.I)\n    seen",
+          "new": "[^>]*>', ' ', html_, flags=re.S | re.I)\n    seen"
+        }
+      ],
+      "targets": [
+        "tests/test_review4_handles.py"
+      ],
+      "expect_failed": [
+        "test_a_comment_inside_a_handle_with_a_sample_of_no_network",
+        "test_an_email_with_a_tag_inside_is_no_handle",
+        "test_any_tag_that_is_not_a_block_tag_is_inline",
+        "test_inline_tags_and_comments_inside_a_handle"
       ]
     }
   ]

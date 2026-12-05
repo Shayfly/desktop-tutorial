@@ -19,8 +19,8 @@ import sys
 import unittest
 
 from omni_prod import discovery as d
-from omni_prod.fact_canon import (HANDLE_SLOTS_LINE, build_canon, gate_view, handle_slots, page_links_network, page_shows_any_handle,
-                                  page_shows_handle, read_explicit_handles, sample_handles)
+from omni_prod.fact_canon import (HANDLE_SLOTS_LINE, _handle_slot_list, build_canon, gate_view, handle_slots, page_links_network, page_shows_any_handle,
+                                  own_request_handles, page_shows_handle, read_explicit_handles, sample_handles, unconfirmed_networks)
 from omni_prod.skills_runtime import _invented_contact
 
 PROMPT = 'אתר תדמית לבית קפה ביפו. טלפון 03-5551234. אינסטגרם [@kala.jaffa].'
@@ -550,6 +550,19 @@ class AChangeRequestThatAddsASampleReachesGateOne(unittest.TestCase):
         brief = self.sup.briefs.latest('p').brief
         self.assertEqual([(e['sample'], e['value']) for e in handles_of(brief)], [('kala.jaffa', '@realcafe')])
 
+    def test_the_page_check_of_the_build_request_knows_the_network_of_the_added_sample(self):
+        """Round 7 review B-1 (cr_page.py): the build request is the prompt plus the brief's lines. The sample the change request
+        added keeps its network there, so a link to a stranger on instagram and any @handle are blocked, as in round 6."""
+        self._to_gate(self.REQ)
+        self._to_gate('תוסיפו גם קישור לאינסטגרם [@kala.jaffa]')
+        brief = self.sup.briefs.latest('p').brief
+        req = brief.prompt + '\n' + d.requirements_text(brief)
+        self.assertEqual(unconfirmed_networks(req), ['instagram'])
+        for body, problem in (('<a href="https://instagram.com/stranger_cafe">Instagram</a>', 'a link to instagram'),
+                              ('<p>@stranger_cafe</p>', '@stranger_cafe')):
+            found = _invented_contact({'index.html': PAGE.format(body)}, {'request': req, 'canon': build_canon(req)})
+            self.assertTrue([f for f in found if problem in f.problem], body)
+
     def test_a_replay_of_the_stored_messages_changes_nothing(self):
         self._to_gate(self.REQ)
         self._to_gate('תוסיפו גם קישור לאינסטגרם [@kala.jaffa]')
@@ -702,3 +715,96 @@ class TheReaderIsOneFunction(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def _page_problems(req, body):
+    found = _invented_contact({'index.html': PAGE.format(body)}, {'request': req, 'canon': build_canon(req)})
+    return [f.problem for f in found if 'handle' in f.problem or 'template sample' in f.problem]
+
+
+IG_REQ = 'אתר תדמית לבית קפה ביפו. טלפון 03-5551234. אינסטגרם [@kala.jaffa].'
+
+
+class TheSamplesNetworkSurvivesTheBuildRequest(unittest.TestCase):
+    """Round 7 review B-1, at the source: the brief's line writes each sample after its network, and one handle written in two
+    places keeps the network any of them names (neither the order nor first-wins loses it)."""
+
+    def test_the_line_carries_the_network_of_each_sample(self):
+        b = d.Brief(prompt='אתר. טלפון 03-5551234. אינסטגרם [@a_one]. [@b_two]')
+        [line] = [l for l in d.requirements_text(b).splitlines() if l.startswith(HANDLE_SLOTS_LINE)]
+        self.assertIn('instagram [@a_one]', line)
+        self.assertEqual([(n, net) for _, n, net, _ in _handle_slot_list(line)], [('a_one', 'instagram'), ('b_two', None)])
+
+    def test_a_network_from_a_later_occurrence_wins_over_none(self):
+        text = '[@kala.jaffa] ... ואחר כך אינסטגרם [@kala.jaffa]'
+        self.assertEqual([(n, net) for _, n, net, _ in _handle_slot_list(text)], [('kala.jaffa', 'instagram')])
+        self.assertEqual([(n, net) for _, n, net, _ in _handle_slot_list('אינסטגרם [@x1] טיקטוק [@x1]')], [('x1', 'instagram')])
+
+    def test_a_bare_sample_with_no_network_stays_bare_in_the_line(self):
+        b = d.Brief(prompt='אתר. טלפון 03-5551234. סושיאל [kala.jaffa]')
+        req = b.prompt + '\n' + d.requirements_text(b)
+        self.assertEqual([(n, bare) for _, n, _, bare in _handle_slot_list(req)], [('kala.jaffa', True)])
+        self.assertEqual(sample_handles(req), ['kala.jaffa'])
+
+
+class OwnHandlesAreBoundToTheirNetwork(unittest.TestCase):
+    """Round 7 review SF-A and SF-B: what the customer wrote in their own request unlocks a link only for ITS network."""
+
+    def test_a_handle_given_for_tiktok_unlocks_no_instagram_link(self):          # X1
+        req = IG_REQ + ' הטיקטוק שלנו @realtt'
+        self.assertEqual(own_request_handles(req), [('tiktok', 'realtt')])
+        self.assertTrue(_page_problems(req, '<a href="https://instagram.com/realtt">Instagram</a>'))
+        self.assertEqual(_page_problems(req, '<a href="https://tiktok.com/@realtt">@realtt</a>'), [])
+
+    def test_an_inspiration_is_not_the_customers_own(self):                      # X2
+        for lead in ('אתר בסגנון של', 'אתר בהשראת', 'אתר כמו', 'a site like', 'inspired by', 'in the style of', 'similar to'):
+            req = f'{lead} @starbucks. טלפון 03-5551234. אינסטגרם [@kala.jaffa].'
+            self.assertEqual(own_request_handles(req), [], lead)
+            self.assertTrue(_page_problems(req, '<a href="https://instagram.com/starbucks">Instagram</a>'), lead)
+        self.assertEqual(own_request_handles(IG_REQ + ' בסגנון של instagram.com/starbucks'), [])
+
+    def test_a_host_that_only_ends_in_a_social_host_is_no_profile_url(self):     # X3
+        req = IG_REQ + ' התפריט ב-dropbox.com/menu וגם https://notinstagram.com/cafe'
+        self.assertEqual(own_request_handles(req), [])
+        self.assertTrue(_page_problems(req, '<a href="https://instagram.com/menu">Instagram</a>'))
+        self.assertEqual(own_request_handles(IG_REQ + ' https://www.facebook.com/realfb'), [('facebook', 'realfb')])
+
+    def test_a_handle_with_no_network_lets_plain_text_pass_and_no_link(self):
+        req = IG_REQ + ' הכינוי שלנו @mine_cafe'
+        self.assertEqual(own_request_handles(req), [(None, 'mine_cafe')])
+        self.assertEqual(_page_problems(req, '<p>@mine_cafe</p>'), [])
+        self.assertTrue(_page_problems(req, '<a href="https://instagram.com/mine_cafe">i</a>'))
+
+    def test_a_label_form_without_an_at_is_the_customers_own(self):              # SF-B (main_cmp.py)
+        for label in ('טיקטוק: kala_tt', 'tiktok: kala_tt', 'הטיקטוק שלנו - kala_tt', 'tiktok @kala_tt'):
+            req = IG_REQ + ' ' + label
+            self.assertEqual(own_request_handles(req), [('tiktok', 'kala_tt')], label)
+            self.assertEqual(_page_problems(req, '<p>עקבו בטיקטוק @kala_tt</p>'), [], label)
+            self.assertEqual(_page_problems(req, '<a href="https://tiktok.com/@kala_tt">@kala_tt</a>'), [], label)
+            self.assertTrue(_page_problems(req, '<a href="https://instagram.com/kala_tt">i</a>'), label)
+
+    def test_the_label_reader_is_the_one_of_the_answers(self):
+        for word in ('later', 'nope', 'idk', 'na', 'yourname', 'your_handle', 'dont_have', 'null', 'nil', 'instagram'):
+            self.assertEqual(own_request_handles('אתר. אינסטגרם: ' + word), [], word)
+            self.assertEqual(read_explicit_handles('instagram: ' + word), [], word)
+        self.assertEqual(own_request_handles('אתר. טיקטוק קפה יפה'), [])
+
+
+class AnInlineTagOfAnyKindDoesNotHideAHandle(unittest.TestCase):
+    """Round 7 review SF-C and the tag nit: a comment, any inline or custom element inside a handle reads whole to a visitor; an
+    e-mail with a tag inside is no handle."""
+
+    def test_a_comment_inside_a_handle_with_a_sample_of_no_network(self):         # mutation Me
+        req = 'אתר תדמית לבית קפה ביפו. טלפון 03-5551234. [@kala.jaffa].'
+        for body in ('<p>@kala<!-- -->.jaffa</p>', '<p>@kala<!---->.jaffa</p>'):
+            self.assertTrue(_page_problems(req, body), body)
+
+    def test_any_tag_that_is_not_a_block_tag_is_inline(self):
+        for tag in ('kbd', 'label', 'time', 'data', 'var', 'samp', 'dfn', 'tt', 'button', 'output', 'nobr', 'x-handle', 'ruby'):
+            self.assertEqual(page_shows_any_handle(f'<p>@<{tag}>kala</{tag}>.jaffa</p>'), ['kala.jaffa'], tag)
+            self.assertTrue(_page_problems(IG_REQ, f'<p>@<{tag}>kala</{tag}>.jaffa</p>'), tag)
+
+    def test_an_email_with_a_tag_inside_is_no_handle(self):
+        self.assertEqual(_page_problems(IG_REQ, '<p><a href="mailto:info@cafe.co.il"><b>info</b>@cafe.co.il</a></p>'), [])
+        self.assertEqual(page_shows_any_handle('<p><kbd>info</kbd>@cafe.co.il</p>'), [])
+        self.assertEqual(page_shows_any_handle('<p>x</p><p>@real_one</p>'), ['real_one'])

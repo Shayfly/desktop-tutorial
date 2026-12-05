@@ -1436,8 +1436,8 @@ def requirements_text(brief: Brief) -> str:
     if missing:
         lines.append('Not given by the customer (approved without it; never invent it): '
                      + '; '.join(OMIT[k] for k in missing) + '.')
-    from .fact_canon import HANDLE_SLOTS_LINE, handle_slots
-    handles = handle_slots(customer_text(brief))
+    from .fact_canon import HANDLE_SLOTS_LINE, handle_slot_phrases
+    handles = handle_slot_phrases(customer_text(brief))
     if handles:       # production 2026-12-02 (bld_d3f15032 "[@kala.jaffa]"): a template's sample handle is no link of theirs
         lines.append(HANDLE_SLOTS_LINE + ', '.join(handles) + '.')
     from .fact_canon import handle_answer_line as _answer_line
