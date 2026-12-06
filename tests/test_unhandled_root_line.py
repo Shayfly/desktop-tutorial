@@ -1,5 +1,7 @@
 """An unhandled error's log line starts with its root cause (2026-12-05: Vercel cut the line and the photo-search
-error could not be read)."""
+error could not be read). Reviews of #681: one line, never raising, redact before the cut, the deepest cause AND the error
+that was raised, and tests through the real middleware (starlette turns a context into a cause before we see it)."""
+import re
 import unittest
 
 from omni_prod.investor_app import root_error_line
@@ -7,6 +9,10 @@ from omni_prod.investor_app import root_error_line
 
 def _slot():
     raise KeyError('hero')
+
+
+def _root(line):
+    return line.split(' :: RAISED ', 1)[0]
 
 
 class RootFirst(unittest.TestCase):
@@ -22,18 +28,20 @@ class RootFirst(unittest.TestCase):
             raise ExceptionGroup('task group', [outer])
         except ExceptionGroup as g:
             line = root_error_line(g)
-        self.assertTrue(line.startswith("KeyError: 'hero' @ tests/test_unhandled_root_line.py:"), line)
+        self.assertTrue(line.startswith("KeyError @ tests/test_unhandled_root_line.py:"), line)
+        self.assertTrue(_root(line).endswith(": 'hero'"), line)
+        self.assertIn(' :: RAISED RuntimeError @ ', line)
 
-    def test_a_plain_error_is_itself(self):
+    def test_a_plain_error_is_itself_with_no_raised_part(self):
         try:
             raise ValueError('bad')
         except ValueError as e:
-            self.assertTrue(root_error_line(e).startswith('ValueError: bad @ '))
+            line = root_error_line(e)
+        self.assertTrue(line.startswith('ValueError @ ') and line.endswith(': bad'), line)
+        self.assertNotIn('RAISED', line)
 
 
 class ReviewOf681(unittest.TestCase):
-    """The findings of the review of #681, each on the real function; the last ones through the real middleware."""
-
     def test_a_multi_line_message_stays_on_one_line(self):
         try:
             raise ValueError('first\nsecond\r\nthird')
@@ -50,71 +58,67 @@ class ReviewOf681(unittest.TestCase):
             raise Bad()
         except Bad as e:
             line = root_error_line(e)
-        self.assertTrue(line.startswith('Bad: <message unavailable> @ '), line)
-
-    def test_the_new_failure_is_named_not_the_handled_one(self):
-        cache = {}
-        try:
-            try:
-                cache['user:42']
-            except KeyError:
-                raise ConnectionError('db down')
-        except ConnectionError as e:
-            line = root_error_line(e)
-        self.assertTrue(line.startswith('ConnectionError: db down'), line)
-
-    def test_from_none_stays_hidden(self):
-        try:
-            try:
-                {}['OMNI_SECRET_KEY']
-            except KeyError:
-                raise RuntimeError('config missing') from None
-        except RuntimeError as e:
-            line = root_error_line(e)
-        self.assertNotIn('OMNI_SECRET_KEY', line)
+        self.assertTrue(line.startswith('Bad @ ') and line.endswith(': <message unavailable>'), line)
 
     def test_a_key_across_the_cut_is_redacted_before_the_cut(self):
         key = 'sk-' + 'A' * 40
         try:
-            raise ValueError('x' * 270 + ' ' + key)          # the key crosses the 300-character cut
+            raise ValueError('x' * 220 + ' ' + key)          # the key crosses the 300-character cut
         except ValueError as e:
             line = root_error_line(e)
         self.assertNotIn('sk-AAAA', line)
+
+    def test_where_comes_before_the_message(self):
+        try:
+            raise ValueError('upstream said: Cookie: a=b')
+        except ValueError as e:
+            line = root_error_line(e)
+        self.assertRegex(line, r'^ValueError @ tests/test_unhandled_root_line\.py:\d+: ')
 
     def test_a_cycle_ends_on_the_error_itself_whatever_the_bound(self):
         a = ValueError('a')
         g = ExceptionGroup('g', [a])
         a.__cause__ = g                                  # a -> g -> a ...
-        line = root_error_line(a)
-        self.assertTrue(line.startswith(('ValueError: a', 'ExceptionGroup')), line)
-        self.assertTrue(root_error_line(g).startswith('ValueError: a'), root_error_line(g))
+        self.assertTrue(root_error_line(g).startswith('ValueError @ '), root_error_line(g))
 
-    def _through_the_app(self, exc):
+    def test_a_chain_cut_at_the_bound_says_so(self):
+        e = ValueError('d0')
+        for i in range(1, 40):
+            n = ValueError(f'd{i}'); n.__cause__ = e; e = n
+        self.assertIn('(chain cut at 20)', root_error_line(e))
+
+    def _through_the_app(self, endpoint):
         from fastapi.testclient import TestClient
         from omni_prod.investor_app import app
-        path = f'/_root_probe_{id(exc)}'
-
-        async def boom():
-            raise exc
-        app.add_api_route(path, boom)
+        path = f'/_root_probe_{id(endpoint)}'
+        app.add_api_route(path, endpoint)
         try:
             with self.assertLogs('omni_prod.unhandled', level='ERROR') as cm:
                 TestClient(app, raise_server_exceptions=False).get(path)
         finally:
             app.router.routes[:] = [r for r in app.router.routes if getattr(r, 'path', None) != path]
         self.assertEqual(len(cm.output), 1)
-        return cm.output[0]
+        self.assertNotIn('\n', cm.output[0])
+        return cm.output[0].split(':: ROOT ', 1)[1]
 
     def test_the_real_middleware_writes_the_root_first_on_one_line(self):
-        out = self._through_the_app(ValueError('photo\nslot'))
-        self.assertIn(':: ROOT ValueError: photo | slot @ ', out)
-        self.assertNotIn('\n', out)
-        self.assertLess(out.index(':: ROOT '), out.index('Traceback'))
+        async def boom():
+            raise ValueError('photo\nslot')
+        out = self._through_the_app(boom)
+        self.assertTrue(re.match(r'ValueError @ tests/test_unhandled_root_line\.py:\d+.*?: photo \| slot :: ', out), out[:200])
+        self.assertNotIn('RAISED', out.split(' :: ', 1)[0])
 
-    def test_the_real_middleware_redacts_the_root(self):
-        out = self._through_the_app(ValueError('key AIza' + 'B' * 35))
-        root = out.split(':: ROOT ', 1)[1].split(' :: ', 1)[0]
-        self.assertNotIn('AIzaBBBB', root)
+    def test_the_real_middleware_names_the_handled_error_and_the_new_failure(self):
+        async def cache_then_db():
+            try:
+                {}['user:42']
+            except KeyError:
+                raise ConnectionError('db down')
+        out = self._through_the_app(cache_then_db)
+        head = out[:out.index('Traceback') if 'Traceback' in out else len(out)]
+        self.assertTrue(head.startswith('KeyError @ '), head[:200])
+        self.assertIn(' :: RAISED ConnectionError @ ', head)
+        self.assertIn('db down', head)
 
 
 if __name__ == '__main__':

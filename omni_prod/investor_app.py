@@ -143,16 +143,36 @@ async def unhandled_error_line(request:Request,call_next):
 
 
 def root_error_line(exc: BaseException, frames: int = 3) -> str:
-    """The error that caused this one, as 'Type: message @ file:line < file:line ...', on ONE line, redacted, never raising.
+    """'Type @ file:line < ...: message' of the deepest cause, then ' :: RAISED ...' of the error that was raised when it
+    differs; one line, redacted, never raising.
 
-    Walks exception groups (first member) and explicit causes (`raise ... from e`) only. It does not follow `__context__`:
-    an error raised while handling another names the NEW failure, not the one it handled (a missed cache key before a
-    failed database call), and `raise ... from None` stays hidden (review of #681). Each error is visited once."""
+    Walks exception groups (first member) and `__cause__`. Starlette's BaseHTTPMiddleware re-raises every error
+    `from app_exc.__cause__ or app_exc.__context__` (starlette/middleware/base.py:168), so on the real path an implicit
+    context arrives as a cause, and `from None` is not visible here: neither "deepest" nor "outermost" is right every time
+    (a missed cache key handled before a failed database call), so both are written (review of #681). Each error is
+    visited once; a chain cut at 20 says so. `@ where` comes before the message, so a redaction that runs to the end of
+    the record (a cookie, a PEM block) cannot erase it."""
     try:
         import traceback
         from .secret_redaction import redact
-        seen = {id(exc)}
-        while len(seen) < 20:                                            # bounded walk; a cycle stops before its first repeat
+
+        def show(e: BaseException) -> str:
+            try:
+                msg = str(e)
+            except Exception:
+                msg = '<message unavailable>'
+            tb = traceback.extract_tb(e.__traceback__)[-frames:][::-1]
+            where = ' < '.join(f'{"/".join(f.filename.split("/")[-2:])}:{f.lineno}' for f in tb)
+            text = redact(f'{type(e).__name__} @ {where}: {msg}').replace('\r', ' ').replace('\n', ' | ')
+            return text[:300]
+
+        raised, seen, cut = None, {id(exc)}, False
+        while True:
+            if raised is None and not isinstance(exc, BaseExceptionGroup):
+                raised = exc
+            if len(seen) >= 20:
+                cut = True
+                break
             inner = getattr(exc, 'exceptions', None)
             nxt = inner[0] if isinstance(exc, BaseExceptionGroup) and inner else exc.__cause__
             if nxt is None:
@@ -162,14 +182,10 @@ def root_error_line(exc: BaseException, frames: int = 3) -> str:
                     exc = nxt
                 break
             seen.add(id(nxt)); exc = nxt
-        try:
-            msg = str(exc)
-        except Exception:
-            msg = '<message unavailable>'
-        tb = traceback.extract_tb(exc.__traceback__)[-frames:][::-1]
-        where = ' < '.join(f'{"/".join(f.filename.split("/")[-2:])}:{f.lineno}' for f in tb)
-        line = redact(f'{type(exc).__name__}: {msg}').replace('\r', ' ').replace('\n', ' | ')
-        return f'{line[:300]} @ {where}'
+        line = show(exc) + (' (chain cut at 20)' if cut else '')
+        if raised is not None and raised is not exc:
+            line += ' :: RAISED ' + show(raised)
+        return line
     except Exception as failure:                                          # the error line must never cost the error itself
         return f'<root not readable: {type(failure).__name__}>'
 

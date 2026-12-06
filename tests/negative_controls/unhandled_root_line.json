@@ -18,7 +18,9 @@
         "tests/test_unhandled_root_line.py"
       ],
       "expect_failed": [
-        "test_the_cause_inside_a_group_and_a_wrapper_is_named"
+        "test_a_chain_cut_at_the_bound_says_so",
+        "test_the_cause_inside_a_group_and_a_wrapper_is_named",
+        "test_the_real_middleware_names_the_handled_error_and_the_new_failure"
       ]
     },
     {
@@ -27,8 +29,8 @@
       "mutations": [
         {
           "file": "omni_prod/investor_app.py",
-          "old": "        inner = getattr(exc, 'exceptions', None)\n",
-          "new": "        inner = None\n"
+          "old": "            inner = getattr(exc, 'exceptions', None)\n",
+          "new": "            inner = None\n"
         }
       ],
       "targets": [
@@ -64,8 +66,8 @@
       "mutations": [
         {
           "file": "omni_prod/investor_app.py",
-          "old": "            msg = '<message unavailable>'",
-          "new": "            raise"
+          "old": "                msg = '<message unavailable>'",
+          "new": "                raise"
         }
       ],
       "targets": [
@@ -77,20 +79,20 @@
     },
     {
       "id": "NC5",
-      "what": "the handled error is named instead of the new failure",
+      "what": "the error that was raised is no longer written beside the root",
       "mutations": [
         {
           "file": "omni_prod/investor_app.py",
-          "old": "else exc.__cause__\n",
-          "new": "else (exc.__cause__ or exc.__context__)\n"
+          "old": "            line += ' :: RAISED ' + show(raised)",
+          "new": "            pass"
         }
       ],
       "targets": [
         "tests/test_unhandled_root_line.py"
       ],
       "expect_failed": [
-        "test_the_new_failure_is_named_not_the_handled_one",
-        "test_from_none_stays_hidden"
+        "test_the_cause_inside_a_group_and_a_wrapper_is_named",
+        "test_the_real_middleware_names_the_handled_error_and_the_new_failure"
       ]
     },
     {
@@ -99,8 +101,8 @@
       "mutations": [
         {
           "file": "omni_prod/investor_app.py",
-          "old": "line = redact(f'{type(exc).__name__}: {msg}')",
-          "new": "line = f'{type(exc).__name__}: {msg[:300]}'"
+          "old": "text = redact(f'{type(e).__name__} @ {where}: {msg}')",
+          "new": "text = f'{type(e).__name__} @ {where}: {msg[:250]}'"
         }
       ],
       "targets": [
@@ -141,7 +143,48 @@
         "tests/test_unhandled_root_line.py"
       ],
       "expect_failed": [
+        "test_the_real_middleware_names_the_handled_error_and_the_new_failure",
         "test_the_real_middleware_writes_the_root_first_on_one_line"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "a chain cut at the bound is cut silently",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "(' (chain cut at 20)' if cut else '')",
+          "new": "''"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_a_chain_cut_at_the_bound_says_so"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the message comes before where, so a cookie redaction erases the frames",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "f'{type(e).__name__} @ {where}: {msg}'",
+          "new": "f'{type(e).__name__}: {msg} @ {where}'"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_a_cycle_ends_on_the_error_itself_whatever_the_bound",
+        "test_a_plain_error_is_itself_with_no_raised_part",
+        "test_an_error_whose_message_raises_still_gives_a_line",
+        "test_the_cause_inside_a_group_and_a_wrapper_is_named",
+        "test_the_real_middleware_names_the_handled_error_and_the_new_failure",
+        "test_the_real_middleware_writes_the_root_first_on_one_line",
+        "test_where_comes_before_the_message"
       ]
     }
   ]
