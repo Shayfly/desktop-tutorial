@@ -1,10 +1,12 @@
 # The Claude agents on the owner's API key
 
 Owner, 2026-12-05: a repair agent and a builder agent run on the owner's Anthropic API key, not on Claude Code's weekly
-limit. The cap is **$70** (owner, 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים": for now up to $70, for repairs only).
-**The builder agent is OFF** (`BUILDER_ENABLED = False` in `scripts/auto_repair.py`): the $70 is for repairs only, and the
-owner has not given the builder a budget of its own. It stays off until he does; turning it on then needs its own cap or
-ledger line so it cannot draw on the repair money. The builder column below describes the dormant path. Claude Code approves before every merge ("תשאיר
+limit. The cap is **$100 for both agents together** (owner, 2026-12-06: "2 הסוכנים עד מאה דולר תקציב"; it was $70 for
+repairs only on 2026-12-05). **The builder agent is still OFF** (`BUILDER_ENABLED = False` in `scripts/auto_repair.py`):
+it runs on the same machinery as the repair agent, which has not yet completed a live run, so it is switched on in its own
+change once a repair run works. A build whose every attempt cost $0 (the agent stopped before the model) may be taken
+again, up to `FREE_RETRIES` attempts in all; any attempt that cost money, or a reservation without a cost, keeps the build
+attempted for good. The builder column below describes the dormant path. Claude Code approves before every merge ("תשאיר
 את האישור שלך לפני כל מיזוג").
 
 ## What runs
@@ -74,7 +76,7 @@ model holds nothing worth stealing, and the job that holds the write token never
   `cost_usd=<x> build=... run=...` after it.
 - **Spent** is the sum of the `cost_usd` lines plus the `reserve_usd` lines of runs that have no `cost_usd` line. A run
   that dies before `record` therefore still costs $3. The ledger is also the only record of attempts.
-- **Before a run** the agent starts only while at least $3 of the $70 is left.
+- **Before a run** the agent starts only while at least $3 of the $100 is left.
 - **After a run**, even a failed one, `record` (skipped if a cost line of this exact run id exists) appends the cost that Claude Code reports. A missing or unreadable
   execution file, NaN or a negative cost is recorded as $3. `record` runs before anything else in `publish`.
 - **At the cap** the agent stops (the run ends green, with an `::error` line) and comments once on the ledger with `@Shayfly`. To continue, change `TOTAL_CAP_USD` in
@@ -112,7 +114,7 @@ account wrote, or act as that account, so treat the task text as input from ever
 
 - `ANTHROPIC_API_KEY` is necessarily in the agent job's environment (the action needs it). The agent has no shell and no
   network tool, but the key is not out of its reach by construction, only by the tool list. The cap bounds the damage
-  of a leak to what the key can spend elsewhere, not to $70: use a key with its own spend limit in the Anthropic console.
+  of a leak to what the key can spend elsewhere, not to $100: use a key with its own spend limit in the Anthropic console.
 - The error message of a build is customer-influenced text in the prompt. It cannot run anything (no Bash) and its
   result passes the path and mode guard, but it can steer what code the agent writes into a patch. Claude Code's
   review before merge is the control for that, and it is the author's own check, not an independent one.

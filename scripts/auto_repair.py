@@ -6,7 +6,7 @@
     is handed to Claude, which builds it the same way.
 Nothing merges by itself: Claude Code reviews the patch, pushes it itself and merges under CLAUDE.md §2 (CI green on the exact SHA).
 
-Money (owner, 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים"; the builder agent shares it):
+Money (owner, 2026-12-06: "2 הסוכנים עד מאה דולר תקציב"; both agents share it):
   * TOTAL_CAP_USD is the ceiling for both agents together. The spend is read from a global source, the ledger issue
     (CLAUDE.md §4), never from the branch. A run starts only while the ledger leaves at least RUN_RESERVE_USD.
   * The ledger is the one issue titled LEDGER_TITLE that github-actions[bot] wrote; only comments that bot wrote are
@@ -42,7 +42,8 @@ import sys
 import tarfile
 import urllib.request
 
-TOTAL_CAP_USD = 70.0         # owner 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים"
+TOTAL_CAP_USD = 100.0        # owner 2026-12-06: "2 הסוכנים עד מאה דולר תקציב" (was $70 for repairs, 2026-12-05)
+FREE_RETRIES = 3             # a build whose every attempt cost $0 (stopped before the model) may be taken again, this many attempts in all
 RUN_RESERVE_USD = 3.0
 MAX_TURNS = 30
 TASK_LABEL = 'agent-task'
@@ -51,8 +52,8 @@ LEDGER_TITLE = 'auto-repair ledger'
 LEDGER_LABEL = 'auto-repair-ledger'
 LEDGER_AUTHOR = 'github-actions[bot]'
 LEDGER_MARKER = '<!-- auto-repair-ledger -->'                         # in the body; with the bot author and the title it names the ledger
-# The builder agent is OFF: the owner's latest word is "$70 only for repairs" (2026-12-05) and he never gave the builder
-# a budget of its own. Turning it on needs his word and a separate ledger line or cap.
+# The builder agent is OFF until the repair agent completes a live run on the same machinery; the owner gave both
+# agents the shared $100 on 2026-12-06. It is switched on in its own change.
 BUILDER_ENABLED = False
 MAX_PAGES = 50                                                          # bounded: 5000 issues or comments
 
@@ -133,6 +134,28 @@ def ledger_builds(comment_bodies) -> set[str]:
     """Every build a run was charged or reserved for. A run that failed before its patch still marks its build
     attempted, so one build cannot take run after run (review of #680). The ledger is the only record of attempts."""
     return {m for body in comment_bodies for m in _BUILD_LINE.findall(body or '')}
+
+
+_ENTRY = re.compile(r'^(reserve_usd|cost_usd)=(\d+(?:\.\d+)?) build=(bld_[0-9a-f]{32}|task-\d+) run=(\S+)', re.M)
+
+
+def free_retries(comment_bodies) -> set[str]:
+    """Builds that may be taken again: every run reserved for them has a cost line, every cost is exactly 0 (the agent
+    stopped before the model, owner 2026-12-06), and fewer than FREE_RETRIES runs tried them. A reservation without a
+    cost (a run in flight, or one that died after spending) or any cost above 0 keeps the build attempted for good."""
+    reserved, cost = {}, {}
+    for body in comment_bodies:
+        for kind, amount, build, run in _ENTRY.findall(body or ''):
+            if kind == 'reserve_usd':
+                reserved.setdefault(build, set()).add(run)
+            else:
+                cost.setdefault(build, {})[run] = max(float(amount), cost.get(build, {}).get(run, 0.0))
+    out = set()
+    for build, runs in reserved.items():
+        costs = cost.get(build, {})
+        if len(runs) < FREE_RETRIES and runs <= set(costs) and set(costs) <= runs and all(c == 0 for c in costs.values()):
+            out.add(build)
+    return out
 
 
 def find_ledger(issues) -> int | None:
@@ -350,11 +373,13 @@ def safe_note(note: str, limit: int = NOTE_LIMIT) -> str:
 
 
 def issue_body(note: str, *, run_url: str, artifact: str, state: str, dropped: str = '') -> str:
-    """state: 'patch' (a patch is attached), 'none' (the agent changed nothing), 'refused' (the guard or the secret scan
+    """state: 'patch' (a patch is attached), 'none' (the agent changed nothing), 'failed' (the agent job failed and nothing
+    changed), 'refused' (the guard or the secret scan
     refused the result; no patch exists). The whole body stays under BODY_LIMIT: the note gets what the rest leaves."""
     line = {'patch': f'A patch is in the artifact `{artifact}` of the run. Claude Code reviews it and pushes it itself; '
                      'nothing here was pushed.',
             'none': 'The agent changed no code.',
+            'failed': 'The agent failed before it could change anything (see the run log: the reason is printed there).',
             'refused': 'The result was refused (a path, a mode or a secret-like line); no patch exists. See the run log.'}[state]
     lines = [l[:200] for l in (dropped or '').splitlines() if l.strip()][:50]
     drop = ''
@@ -440,7 +465,10 @@ def _reserve(number: int, build_id: str, run_id: str) -> None:
 
 def _pick_one(args, number: int, bodies: list[str]):
     """(build_id, kind, fields, task text) of what to run, or None."""
-    done = ledger_builds(bodies)
+    retry = free_retries(bodies)
+    done = ledger_builds(bodies) - retry
+    for bid in sorted(retry):
+        print(f'::notice title=repair::{bid} may be tried again: every earlier attempt stopped before the model at $0')
     rows = _failed_builds(args.build_id)
     if args.build_id and not rows:
         print(f'::error title=repair::{args.build_id} is not a failed build')
@@ -619,7 +647,7 @@ def main(argv=None) -> int:
     d.add_argument('patch')
     e = sub.add_parser('issuebody'); e.add_argument('--note', required=True); e.add_argument('--out', required=True)
     e.add_argument('--dropped', default=''); e.add_argument('--run-url', required=True); e.add_argument('--artifact', required=True)
-    e.add_argument('--state', required=True, choices=['patch', 'none', 'refused'])
+    e.add_argument('--state', required=True, choices=['patch', 'none', 'refused', 'failed'])
     args = p.parse_args(argv)
     if args.cmd == 'paths':
         return cmd_paths(args)

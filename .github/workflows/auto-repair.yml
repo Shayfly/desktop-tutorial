@@ -260,11 +260,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BID: ${{ needs.pick.outputs.build_id }}
           STATE: ${{ steps.patch.outputs.state }}
+          AGENT: ${{ needs.agent.result }}
         run: |
           set -euo pipefail
           [ -n "$STATE" ] || STATE=refused
+          if [ "$STATE" = none ] && [ "$AGENT" != success ]; then STATE=failed; fi      # nothing changed because the agent failed
           python -I "$RUNNER_TEMP/auto_repair.py" issuebody --note "$RUNNER_TEMP/note.md" --out "$RUNNER_TEMP/body.md" --state "$STATE" --dropped "$RUNNER_TEMP/dl/dropped.txt" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --artifact "auto-repair-patch-$BID"
-          case "$STATE" in patch) T="claude-agent: patch for $BID";; none) T="claude-agent: no code change for $BID";; *) T="claude-agent: result refused or missing for $BID";; esac
+          case "$STATE" in patch) T="claude-agent: patch for $BID";; none) T="claude-agent: no code change for $BID";; failed) T="claude-agent: the agent failed for $BID";; *) T="claude-agent: result refused or missing for $BID";; esac
           n=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$T" -F body=@"$RUNNER_TEMP/body.md" -f "labels[]=auto-repair" --jq .number)
           echo "::notice title=repair::issue #$n ($STATE) for $BID"

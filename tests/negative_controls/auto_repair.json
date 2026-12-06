@@ -7,19 +7,19 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the cap is raised past the owner's $70",
+   "what": "the cap is raised past the owner's $100",
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "TOTAL_CAP_USD = 70.0 ",
-     "new": "TOTAL_CAP_USD = 700.0 "
+     "old": "TOTAL_CAP_USD = 100.0 ",
+     "new": "TOTAL_CAP_USD = 1000.0 "
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_the_cap_is_the_owners_seventy_dollars_for_both_agents",
+    "test_the_cap_is_the_owners_hundred_dollars_for_both_agents",
     "test_the_cap_stops_everything"
    ]
   },
@@ -1849,6 +1849,91 @@
    ],
    "expect_failed": [
     "test_record_prints_the_line"
+   ]
+  },
+  {
+   "id": "NC106",
+   "what": "a build that cost money is tried again",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "and all(c == 0 for c in costs.values())",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_any_spend_or_a_missing_cost_keeps_it_attempted"
+   ]
+  },
+  {
+   "id": "NC107",
+   "what": "free retries without a limit",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "if len(runs) < FREE_RETRIES and ",
+     "new": "if "
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_only_up_to_the_limit"
+   ]
+  },
+  {
+   "id": "NC108",
+   "what": "a reservation without a cost is tried again",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "runs <= set(costs) and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_any_spend_or_a_missing_cost_keeps_it_attempted"
+   ]
+  },
+  {
+   "id": "NC109",
+   "what": "pick ignores the free retries",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    done = ledger_builds(bodies) - retry\n",
+     "new": "    done = ledger_builds(bodies)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_free_retry_is_taken_by_pick"
+   ]
+  },
+  {
+   "id": "NC110",
+   "what": "a failed agent is reported as no code change",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "          if [ \"$STATE\" = none ] && [ \"$AGENT\" != success ]; then STATE=failed; fi      # nothing changed because the agent failed\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_maps_a_failed_agent_to_failed"
    ]
   }
  ]
