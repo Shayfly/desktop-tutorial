@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from hashlib import sha256
+from contextvars import ContextVar
 import json
 import re
 from typing import Iterable
@@ -57,36 +58,78 @@ from .vocabulary import (OUTBOUND_ACTION_WORDS as _OUTBOUND_ACTION_TERMS, OUTBOU
 #   (c) a visitor's input field ("שדה אימייל", "email field"): collecting an address is storage, not delivery.
 # Everything else is read exactly as before.
 # A word glued to the front ("sendemail:") is not the e-mail word; the quote may be a typographic gershayim.
-_MAIL_WORD = r"(?<![\w\u0590-\u05FF])(?:e-?mail|אימייל|מייל|דוא[\"\u05f4]ל|דואל)"
+_MAIL_CORE = r"(?:e-?mail|אימייל|מייל|דוא[\"\u05f4]ל|דואל)"
+_MAIL_WORD = r"(?<![\w\u0590-\u05FF])" + _MAIL_CORE
 # The patterns are linear on a long token: the bare address starts only at the beginning of a token (or after : or an
 # arrow) and its local part cannot contain them ("notification:owner@x.com" keeps its word), a label's address part is
-# bounded, and every optional run between words is bounded.
+# bounded, and every optional run between words is bounded. A token ends at a dash, and at , or ; when a letter follows
+# ("a@b.com,send a confirmation"), so a word glued to it stays a word.
+_TAIL = r"(?:[^\s,;\u2013\u2014]|[,;](?![A-Za-z\u0590-\u05FF]))+"
+# What may stand between the e-mail word and the colon of a contact label; "Email booking confirmations to:" is a
+# request to send, not a label.
+_LABEL_WORDS = r"(?:\s+(?:address|us|contact|inquiries|enquiries|ליצירת\s+קשר|לפניות|לבירורים|כתובת)){0,3}"
 _ADDRESS_OR_URL = (
-    re.compile(r"(?:https?://|www\.)\S+"),
-    re.compile(r"(?<![^\s:\u2192>])[^\s@:\u2192>]*@\S+"),
+    re.compile(r"(?:https?://|www\.)" + _TAIL),
+    re.compile(r"(?<![^\s:\u2192>])[^\s@:\u2192>]*@" + _TAIL),
 )
 _NOT_DELIVERY_ROLES = (
     _ADDRESS_OR_URL[0],
-    re.compile(r"\*{0,2}" + _MAIL_WORD + r"(?:\s+[^\s:@]+){0,3}\*{0,2}\s*[:\-\u2013\u2014]\*{0,2}\s*[^\s@]{0,200}@\S+"),
-    re.compile(_MAIL_WORD + r"\s+(?:us|me)\s+at\s+[^\s@]{0,200}@\S+"),
+    re.compile(r"\*{0,2}" + _MAIL_WORD + _LABEL_WORDS + r"\*{0,2}\s*[:\-\u2013\u2014]\*{0,2}\s*[^\s@]{0,200}@" + _TAIL),
+    re.compile(_MAIL_WORD + r"\s+(?:us|me)\s+at\s+[^\s@]{0,200}@(?>" + _TAIL + r")(?=\s*(?:$|[.!?,;)]|(?:or|and|for|if)\b))"),
     re.compile(r"(?:" + _MAIL_WORD + r"\s+)?(?:כקישור|כלינק|as a link|link)\s+mailto|mailto:\S*"),
     _ADDRESS_OR_URL[1],
-    re.compile(r"(?:שדה|שדות)\s+(?:ה)?" + _MAIL_WORD + r"|" + _MAIL_WORD + r"\s+(?:field|input)s?\b"),
+    re.compile(r"(?:שדה|שדות)\s+(?:ה)?" + _MAIL_CORE + r"|" + _MAIL_WORD + r"\s+(?:field|input)s?\b"),
 )
 _VISITOR_FIELD = _NOT_DELIVERY_ROLES[-1]
-_SENTENCE_END = re.compile(r"((?<=[.!?])\s+|\n)")
+_SENTENCE_BREAK = re.compile(r"([.!?]+)(\s+)|(\n)")
+# A full stop after one of these does not end a sentence ("e.g.", "9 a.m.", "Dr.", "וכו'", "לדוג'").
+_ABBREVIATIONS = frozenset((
+    "e.g", "i.e", "etc", "approx", "dr", "mr", "mrs", "ms", "prof", "no", "vs", "inc", "ltd", "co", "st", "jr", "sr",
+    "a.m", "p.m", "וכו'", "וכו׳", "וכו", "לדוג'", "לדוג׳", "לדוג", "למשל", "כו'",
+))
+_VERSION = re.compile(r"^v\d+$")
+_DOTTED = re.compile(r"^[^\W\d_](?:\.[^\W\d_])+$")
 _SENDING_RULE = re.compile(r"(?:לקבל|קבלת|יישלח|נשלח|subscribe|receive|weekly|שבועי)"
                            r"[^.!?\n]{0,140}(?:למייל|באימייל|אימייל|מייל|email|e-mail)")
 _SENDING_ANYWHERE = ("webhook", "newsletter", "push notification", "sms", "וובהוק", "ניוזלטר")
 
 
+def _is_abbreviation(text: str, start: int, end: int) -> bool:
+    """Whether the full stop at text[start:end] belongs to an abbreviation, a one-letter initial, a dotted
+    abbreviation ("a.m", "כ.ה"), a link ("www.x.com.") or a version ("v2"). (The text is case-folded here, so case cannot tell.)"""
+    token = text[max(0, start - 40):start].split()[-1:] or [""]
+    token = token[0].casefold().strip("(\"'[")
+    if text[start:end].rstrip() != "." and not text[start:end].startswith("."):
+        return False
+    return ("/" in token or token.startswith("www.") or token in _ABBREVIATIONS or _DOTTED.match(token) is not None or (len(token) == 1 and token.isalpha())
+            or _VERSION.match(token) is not None)
+
+
+def _sentences(text: str) -> list[str]:
+    """Alternating sentences and separators. A sentence ends at a line end, or at . ! ? followed by white space unless
+    the full stop belongs to an abbreviation; the separators are kept so that joining the list gives the text."""
+    parts, pos = [], 0
+    for m in _SENTENCE_BREAK.finditer(text):
+        if m.group(3):
+            parts += [text[pos:m.start()], "\n"]
+        elif m.group(1) == "." and _is_abbreviation(text, m.start(), m.end()):
+            continue
+        else:
+            parts += [text[pos:m.end(1)], m.group(2)]
+        pos = m.end()
+    parts.append(text[pos:])
+    return parts
+
+
 def _asks_to_send(sentence: str) -> bool:
     """Whether one sentence is a request to send, read as the check below reads it, but with its addresses and links
-    removed first (the "send" in "send@x.com" is a name, not a request)."""
+    removed first (the "send" in "send@x.com" is a name, not a request). A newsletter, sms or webhook word counts even
+    inside an address or a link, as it always did."""
+    if any(term in sentence for term in _SENDING_ANYWHERE):
+        return True
     for pattern in _ADDRESS_OR_URL:
         sentence = pattern.sub(" ", sentence)
-    return (_has_any(sentence, _OUTBOUND_ACTION_TERMS) or bool(_SENDING_RULE.search(sentence))
-            or any(term in sentence for term in _SENDING_ANYWHERE))
+    return _has_any(sentence, _OUTBOUND_ACTION_TERMS) or bool(_SENDING_RULE.search(sentence))
 
 
 def _without_non_delivery_email(low: str) -> str:
@@ -95,7 +138,7 @@ def _without_non_delivery_email(low: str) -> str:
     Only a sentence that asks for no sending is touched, so the sentence "Email: x@y.com - send confirmations" and a
     request in another sentence are read exactly as before. The separators are kept, so every window of the check
     below is bounded where it was. Removed text becomes "." (a link may swallow the full stop that ended its sentence)."""
-    parts = _SENTENCE_END.split(low)
+    parts = _sentences(low)
     for n in range(0, len(parts), 2):
         if not _asks_to_send(parts[n]):
             for role in _NOT_DELIVERY_ROLES:
@@ -103,9 +146,28 @@ def _without_non_delivery_email(low: str) -> str:
     return "".join(parts)
 
 
+# compile() collapses the brief's white space before it detects anything, so the lines of the brief are kept here for
+# the check below: compile stores the text with its lines, and the check uses it when it is the same text as the one
+# it was given (same words in the same order, and that one has no line of its own). A call with any other text reads the text it was given.
+_LINED_TEXT: ContextVar = ContextVar("outbound_lined_text", default=None)
+
+
+def _remember_lines(detected: str, original: str) -> None:
+    lined = original or ""
+    _LINED_TEXT.set((" ".join(detected.split()), lined) if " ".join(lined.split()) == " ".join(detected.split()) else None)
+
+
+def _with_lines(prompt: str, low: str) -> str:
+    """The text the check reads: with its lines when compile kept them, and with a line that goes on in lower case
+    ("Send the confirmation" / "to the email field") joined to the one before it, before the case is folded."""
+    kept = _LINED_TEXT.get()
+    same = kept and "\n" not in (prompt or "") and kept[0] == " ".join((prompt or "").split())
+    return re.sub(r"\n(?=[a-z])", " ", kept[1] if same else (prompt or "")).casefold()
+
+
 def _requires_outbound_delivery(prompt: str) -> bool:
     low = (prompt or "").casefold()
-    low = _without_non_delivery_email(low)
+    low = _without_non_delivery_email(_with_lines(prompt, low))
     if any(term in low for term in ("webhook", "newsletter", "push notification",
                                     "sms", "וובהוק", "ניוזלטר")):
         return True
@@ -339,6 +401,7 @@ class ProductArchitect:
         # capability planner, integrations and infrastructure. Sign-in/content-only rules still read `clean`.
         from .intake.contract import strip_negated
         intent = strip_negated(intent) or intent
+        _remember_lines(intent, strip_negated(detection_text(prompt)))  # the lines of the brief, for the outbound check
         from .semantic_capabilities import read_approved
         # #309 + 77: both read the prompt with its lines intact (`clean` collapses the newlines the marker needs)
         semantic_decisions = read_approved(prompt) + read_customer_exclusions(prompt)
