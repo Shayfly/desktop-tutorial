@@ -727,6 +727,7 @@ const LANGS = { he: { name: 'עברית', dir: 'rtl', locale: 'he-IL' }, en: { n
 const locale = () => (LANGS[S.lang] || LANGS.he).locale;
 const S = {
   lang: (l => (l in LANGS ? l : 'he'))(localStorage.getItem('148ai_lang') || 'he'),
+  langPicked: localStorage.getItem('148ai_lang') !== null,      // a saved choice is a choice of the customer (see convLangQuery)
   signedIn: false,
   me: null, projects: [], projectId: '',
   durable: false, plan: null, build: null, versions: [], previewId: null, preview: null,
@@ -2790,7 +2791,9 @@ const convPath = () => `/api/v28/projects/${pid()}/conversation`;
 // owner 2026-12-06: the conversation is in the language the customer WROTE. The screen's picker is never sent as the
 // conversation's language (its default, Hebrew, made an Arabic or English request answer in Hebrew); what is sent is the
 // language the server itself reported for this conversation (view.language), and nothing before the first answer.
-const convLangQuery = () => (S.convLang ? `lang=${encodeURIComponent(S.convLang)}` : '');
+// review 2026-12-06 (B1 part 2): a language the customer PICKED (the picker, or a choice saved by an earlier visit) is sent as the explicit
+// `lang`, and the server keeps it for the conversation from then on; otherwise the language the server reported for this conversation
+const convLangQuery = () => { const l = S.langPicked ? S.lang : S.convLang; return l ? `lang=${encodeURIComponent(l)}` : ''; };
 // Gate 1 has its own route: approving the spec is not a chat message (an empty message is refused as empty_message).
 const specApprovalPath = () => `/api/v28/projects/${pid()}/spec-approval`;
 // Warehouse 128: a draft read from the customer's file is approved or discarded by its fingerprint, on its own route.

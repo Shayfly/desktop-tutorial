@@ -4,17 +4,27 @@ Root cause of "Arabic, then Hebrew mid-message" and "English chat, Hebrew cards"
 language picker (default Hebrew) before it looked at the customer's words, and the text-only fallback `interpreter.language_of`
 counted Arabic as Hebrew. The conversation language is now read from the customer's own first request (script: Hebrew, Arabic or
 Latin), is sticky: a later message in another script (an English phrase inside a Hebrew request) never flips it, because a conversation
-that changes language mid-way is the bug. The picker is only the fallback when the customer has written no letters yet."""
+that changes language mid-way is the bug. The picker is only the fallback when the customer has written no letters yet.
+
+Review 2026-12-06 (B1): the script with the MOST letters is not the language: a Hebrew brief with an e-mail, a URL, an @handle or an
+English brand name ("אתר לחברת TechNova Solutions ... info@technovasolutions.com") has more Latin letters than Hebrew ones. Addresses,
+handles and code are removed before counting, and Hebrew or Arabic wins from 8 letters of its own (Latin only when neither has them).
+The language is kept per conversation on the customer's messages (`conv_lang`), so it is not read again from a prompt that grows with
+platform lines, and an explicit choice of the customer (the picker) is stored the same way and wins from then on."""
 from __future__ import annotations
 
 import re
 
 LANGS = ('he', 'ar', 'en')
 _SCRIPT = {'he': re.compile(r'[֐-׿]'), 'ar': re.compile(r'[؀-ۿݐ-ݿ]'), 'en': re.compile(r'[A-Za-z]')}
+MIN_OWN_LETTERS = 8          # letters of its own script from which Hebrew or Arabic is the language whatever Latin surrounds it
+# what is not the customer's language even when written in Latin letters: a URL, an e-mail, an @handle, code in back-ticks or tags
+_NOT_PROSE = re.compile(r'https?://\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w])@[\w.]+|`[^`]*`|<[^>]*>')
 
 
 def _counts(text: str) -> dict[str, int]:
-    return {k: len(rx.findall(text or '')) for k, rx in _SCRIPT.items()}
+    text = _NOT_PROSE.sub(' ', text or '')
+    return {k: len(rx.findall(text)) for k, rx in _SCRIPT.items()}
 
 
 def of_text(text: str) -> tuple[str | None, int, float]:
@@ -23,7 +33,11 @@ def of_text(text: str) -> tuple[str | None, int, float]:
     total = sum(c.values())
     if not total:
         return None, 0, 0.0
-    best = max(c, key=lambda k: (c[k], k == 'he'))
+    own = max(c['he'], c['ar'])
+    if own >= MIN_OWN_LETTERS or (own and own >= c['en']):
+        best = 'he' if c['he'] >= c['ar'] else 'ar'
+    else:
+        best = 'en'
     return best, c[best], c[best] / total
 
 
@@ -36,3 +50,17 @@ def resolve(first_request: str | None, message: str | None, fallback: str | None
     if base:
         return base
     return fallback if fallback in LANGS else 'he'
+
+
+def of_conversation(messages, message: str | None = None, explicit: str | None = None) -> str:
+    """The language of a stored conversation. Order: the customer's explicit choice (this call), else the last language stored on one
+    of the customer's messages (`conv_lang`: the first request's, or an earlier explicit choice), else the first customer message,
+    else this message. Never the brief's prompt: that grows with the platform's own Hebrew lines."""
+    if explicit in LANGS:
+        return explicit
+    for m in reversed(list(messages or [])):
+        stored = (m.get('interpretation') or {}).get('conv_lang')
+        if stored in LANGS:
+            return stored
+    first = next((m.get('content') for m in messages or [] if m.get('role') == 'customer' and (m.get('content') or '').strip()), None)
+    return resolve(first, message, None)
