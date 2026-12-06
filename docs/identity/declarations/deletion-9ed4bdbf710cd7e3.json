@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/auto_repair.json",
+ "deleted_sha256": "592cac288c5f1a29676a2be04e2a8af01b9d78a31c29848904a7d64d2f459286",
+ "reason": "NC1 and NC31 retargeted to the changed lines (same mutation); NC2, NC7, NC14, NC20 and NC108 also expect the new tests they now fail; NC106-NC113 added",
+ "pr": "689",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-06 (\"2 הסוכנים עד מאה דולר תקציב\"; \"כן תמשיך\" to the retry and the failed-state proposal) and under the standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a $0 attempt where no model ran no longer burns a build, and a failed agent is named as failed"
+}
