@@ -86,7 +86,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "def v28_conversation_get(project_id: str, request: Request) -> dict:\n    account = _discovery_account(request, project_id)\n    return _conversation_view(project_id, _lang(request), founder=_founder(account.id))\n",
+     "old": "def v28_conversation_get(project_id: str, request: Request) -> dict:\n    account = _discovery_account(request, project_id)\n    return _conversation_view(project_id, request.query_params.get('lang') and _lang(request), founder=_founder(account.id))\n",
      "new": "def v28_conversation_get(project_id: str, request: Request) -> dict:\n    return _conversation_view(project_id, _lang(request))\n"
     }
    ],

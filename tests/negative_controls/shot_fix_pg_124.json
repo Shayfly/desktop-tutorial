@@ -166,8 +166,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    if req.request_key and store.find_reply(project_id, req.request_key):\n        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))              # a retried upload: no second round\n",
-     "new": "    if False:\n        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))\n"
+     "old": "    if req.request_key and store.find_reply(project_id, req.request_key):\n        return _conversation_view(project_id, lang, founder=_founder(account.id))              # a retried upload: no second round\n",
+     "new": "    if False:\n        return _conversation_view(project_id, lang, founder=_founder(account.id))\n"
     }
    ],
    "targets": [
