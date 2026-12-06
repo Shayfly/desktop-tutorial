@@ -287,12 +287,13 @@ class TheLanguageIsKeptWithTheConversation(unittest.TestCase):
         self.assertEqual(Questioner(None).next(spec).language, 'he')
 
 
-@unittest.skipUnless(__import__('shutil').which('node'), 'node is required to execute app.js')
 class ThePickerIsTheCustomersWord(unittest.TestCase):
     """B1 part 2: the real convLangQuery and the real change handler of the picker, executed under node."""
 
     def run_js(self, body):
+        import shutil
         import subprocess
+        assert shutil.which('node'), 'node is required to execute app.js (a missing node fails this test)'
         js = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
         line = js[js.index('const convLangQuery'):].split('\n', 1)[0]
         handler = re.search(r"\$\('langBtn'\)\.addEventListener\('change', e => (\{.*\})\);", js).group(1)
