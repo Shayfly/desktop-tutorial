@@ -197,7 +197,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "state=refused" >> "$GITHUB_OUTPUT"
-          [ -f "$RUNNER_TEMP/applied" ] || exit 0                        # nothing was applied: the issue says so
+          if [ ! -f "$RUNNER_TEMP/applied" ]; then exit 0; fi            # nothing was applied: the issue says so
           G="git -c core.hooksPath=/dev/null -c core.fsmonitor=false"
           $G add -A
           # only omni_prod/ and tests/ (no controls, no protected tests, no .git* name), plain files only: every path and mode
