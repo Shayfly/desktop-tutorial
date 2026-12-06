@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
- "path": "scripts/auto_repair.py",
- "deleted_sha256": "5b9852c7769335685eb0246a9aa876c611723922eabad48fb75be42e08c76d15",
- "reason": "the record step reads the execution once and also prints why the agent stopped; the try body is reshaped, nothing removed",
+ "path": "tests/negative_controls/auto_repair.json",
+ "deleted_sha256": "7a3cab67f33f2f76d6b879ac02142b10335204290c14ceaa28c39afb2b9cb419",
+ "reason": "NC3 and NC84 are retargeted to the changed lines (same mutation, same intent), NC84 also expects the new test; NC98-NC105 added",
  "pr": "688",
  "author": "claude-code",
  "reviewer": "shai",
