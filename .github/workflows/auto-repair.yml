@@ -21,7 +21,7 @@ on:
         required: false
         default: ''
 concurrency:
-  group: auto-repair
+  group: claude-agents-v2                                       # renamed: stuck runs on 2026-12-06 held the old group `auto-repair`
   cancel-in-progress: false
 permissions:
   contents: read
