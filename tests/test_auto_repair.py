@@ -293,6 +293,26 @@ class Pick(unittest.TestCase):
         self.assertEqual(outs, [{'build_id': ''}])
         self.assertFalse([e for e in events if e[0] == 'reserve'])
 
+    def test_a_warehouse_item_is_not_built(self):
+        t = {'number': 5, 'title': 't', 'body': 'b', 'user': {'login': 'Shayfly'},
+             'labels': [{'name': 'agent-task'}, {'name': 'warehouse'}]}
+        ok = {'number': 6, 'title': 't', 'body': 'b', 'user': {'login': 'Shayfly'}, 'labels': [{'name': 'agent-task'}]}
+        self.assertEqual([i['number'] for i in a.owner_tasks([t, ok], set())], [6])
+        code, events, outs = self.run_pick(tasks=[t])
+        self.assertEqual(outs, [{'build_id': ''}])
+        self.assertFalse([e for e in events if e[0] == 'reserve'])
+        self.assertTrue([p for p in self.printed if 'warehouse' in p and p.startswith('::notice')])
+
+    def test_the_owner_grant_is_named_in_the_notice(self):
+        B = 'bld_' + 'c' * 32
+        bodies = [f'reserve_usd=3.0000 build={B} run=1-1', f'cost_usd=0.0000 build={B} run=1-1']
+        code, events, outs = self.run_pick(rows=[(B, 'verification_failed', 'm')], bodies=bodies, owner=[f'retry build={B}'])
+        self.assertTrue([p for p in self.printed if 'owner granted a retry' in p])
+
+    def test_open_tasks_are_read_with_the_bounded_pager(self):
+        with mock.patch.object(a, '_all_pages', lambda path: [path]) as _:
+            self.assertEqual(a._open_tasks(), ['/issues?labels=agent-task&state=open'])
+
     def test_the_builder_shares_the_one_cap(self):
         task = {'number': 5, 'title': 't', 'body': 'b', 'user': {'login': 'Shayfly'}}
         code, events, outs = self.run_pick(tasks=[task], bodies=[f'cost_usd=98.5000 build={BID} run=1-1', a.cap_notice(98.5)])
@@ -875,6 +895,14 @@ class OwnerRetry(unittest.TestCase):
                   self._c('github-actions[bot]', f'cost_usd=0.0000 build={self.B} run={i}-1')]
         c.append(self._c('Shayfly', f'retry build={self.B}'))
         self.assertEqual(a.owner_retries(c), set())
+
+    def test_a_quoted_or_embedded_retry_line_grants_nothing(self):
+        for text in (f'> retry build={self.B}', f"don't retry build={self.B}", f'please retry build={self.B} now',
+                     f'retry build={self.B} thanks', f'- retry build={self.B}', f'`retry build={self.B}`'):
+            c = self.burnt() + [self._c('Shayfly', text)]
+            self.assertEqual(a.owner_retries(c), set(), text)
+        c = self.burnt() + [self._c('Shayfly', f'thanks\r\nretry build={self.B}\r\n')]
+        self.assertEqual(a.owner_retries(c), {self.B})                                       # a line of its own, CRLF, counts
 
     def test_an_unreadable_ledger_line_grants_nothing(self):
         c = self.burnt() + [self._c('github-actions[bot]', f'cost_usd=oops build={self.B} run=2-1'),

@@ -50,6 +50,7 @@ FREE_RETRIES = 3             # a build whose every attempt cost $0 (stopped befo
 RUN_RESERVE_USD = 3.0
 MAX_TURNS = 30
 TASK_LABEL = 'agent-task'
+WAREHOUSE_LABEL = 'warehouse'   # CLAUDE.md section 7: an item in the warehouse is neither built nor planned
 LOOKBACK_HOURS = 72
 LEDGER_TITLE = 'auto-repair ledger'
 LEDGER_LABEL = 'auto-repair-ledger'
@@ -409,6 +410,10 @@ def owner_tasks(issues, done) -> list[dict]:
             continue
         if f"task-{i['number']}" in done:
             continue
+        if any((l.get('name') if isinstance(l, dict) else l) == WAREHOUSE_LABEL for l in i.get('labels') or []):
+            print(f"::notice title=build task::#{i['number']} carries the `{WAREHOUSE_LABEL}` label: an item in the warehouse "
+                  'is not built (CLAUDE.md section 7)')
+            continue
         out.append(i)
     return sorted(out, key=lambda i: i['number'])
 
@@ -511,7 +516,7 @@ def _ledger() -> int:
     return _gh('POST', '/issues', {'title': LEDGER_TITLE, 'labels': [LEDGER_LABEL],
                                    'body': f'{LEDGER_MARKER}\nSpend of the automatic repair agent. Cap ${TOTAL_CAP_USD:.0f} for both agents (owner 2026-12-06). '
                                            'Lines: `reserve_usd=<x> build=<id> run=<run>` before a run, '
-                                           '`cost_usd=<x> build=<id> run=<run>` after it. Only github-actions[bot] comments count. Do not edit.'})['number']
+                                           '`cost_usd=<x> build=<id> run=<run>` after it. Only github-actions[bot] comments count for spend, and a line `retry build=<id>` by the owner (Shayfly) grants one retry of a build that cost $0. Do not edit.'})['number']
 
 
 def _ledger_comments(number: int) -> list[dict]:
@@ -545,7 +550,7 @@ def _out(**kv):
 
 
 def _open_tasks() -> list[dict]:
-    return _gh('GET', f'/issues?labels={TASK_LABEL}&state=open&per_page=100') or []
+    return _all_pages(f'/issues?labels={TASK_LABEL}&state=open')       # bounded: more than MAX_PAGES pages is an error, never a silent cut
 
 
 def _reserve(number: int, build_id: str, run_id: str) -> None:
@@ -557,10 +562,14 @@ def _pick_one(args, number: int, bodies: list[str], comments=()):
     if ledger_unreadable(bodies):
         print('::warning title=repair budget::a ledger line names a build but cannot be read: no free retry and no owner '
               'retry is granted until it is fixed')
-    retry = free_retries(bodies) | owner_retries(comments)
+    granted = owner_retries(comments)
+    retry = free_retries(bodies) | granted
     done = ledger_builds(bodies) - retry
     for bid in sorted(retry):
-        print(f'::notice title=repair::{bid} may be tried again: every earlier attempt stopped before the model at $0')
+        if bid in granted:
+            print(f'::notice title=repair::{bid} may be tried again: the owner granted a retry (`retry build=` line)')
+        else:
+            print(f'::notice title=repair::{bid} may be tried again: every earlier attempt stopped before the model at $0')
     rows = _failed_builds(args.build_id)
     if args.build_id and not rows:
         print(f'::error title=repair::{args.build_id} is not a failed build')

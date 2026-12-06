@@ -2183,6 +2183,91 @@
    "expect_failed": [
     "test_pick_takes_the_granted_build"
    ]
+  },
+  {
+   "id": "NC125",
+   "what": "an owner issue in the warehouse is built",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if any((l.get('name') if isinstance(l, dict) else l) == WAREHOUSE_LABEL for l in i.get('labels') or []):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_warehouse_item_is_not_built"
+   ]
+  },
+  {
+   "id": "NC126",
+   "what": "a quoted or embedded retry line grants a retry",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "m = _RETRY.fullmatch(line)",
+     "new": "m = _RETRY.search(line)"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_quoted_or_embedded_retry_line_grants_nothing"
+   ]
+  },
+  {
+   "id": "NC127",
+   "what": "owner_retries trusts a ledger that has an unreadable line",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if _ledger_entries(bodies) is None:\n        return set()\n    reserved, costs, granted_at",
+     "new": "    reserved, costs, granted_at"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_ledger_line_grants_nothing"
+   ]
+  },
+  {
+   "id": "NC128",
+   "what": "the notice does not say the owner granted the retry",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if bid in granted:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_owner_grant_is_named_in_the_notice"
+   ]
+  },
+  {
+   "id": "NC129",
+   "what": "open tasks are read without the bounded pager",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return _all_pages(f'/issues?labels={TASK_LABEL}&state=open')",
+     "new": "    return _gh('GET', f'/issues?labels={TASK_LABEL}&state=open&per_page=100') or []"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_open_tasks_are_read_with_the_bounded_pager"
+   ]
   }
  ]
 }
