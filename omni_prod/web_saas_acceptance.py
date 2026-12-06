@@ -362,6 +362,25 @@ def _contract_acceptance_ids(contract: Any) -> set[str]:
     return set()
 
 
+def _bad_json_path_key(expected: Any) -> str | None:
+    """The first path-shaped key of an expect_json_contains value that does not parse, with the reason."""
+    if isinstance(expected, Mapping):
+        for k, v in expected.items():
+            if isinstance(k, str) and _is_path_key(k):
+                why = _path_key_error(k)
+                if why:
+                    return why
+            found = _bad_json_path_key(v)
+            if found:
+                return found
+    elif isinstance(expected, list):
+        for item in expected:
+            found = _bad_json_path_key(item)
+            if found:
+                return found
+    return None
+
+
 def _validate_plan(personas: Sequence[Mapping[str, Any]], contract_ids: set[str]) -> str | None:
     if not isinstance(personas, Sequence) or isinstance(personas, (str, bytes)) or not personas:
         return 'acceptance personas must be a non-empty array'
@@ -400,6 +419,9 @@ def _validate_plan(personas: Sequence[Mapping[str, Any]], contract_ids: set[str]
                 if accepted == 0 and ('expect_text_contains' in step or 'expect_json_contains' in step):
                     return (f'step {step_id}: expect_text_contains / expect_json_contains apply to accepted responses, '
                             'and expect_accepted is 0')
+            bad_key = _bad_json_path_key(step.get('expect_json_contains'))
+            if bad_key:
+                return f'step {step_id}: expect_json_contains key {bad_key}'
             if kind in _WRITE_KINDS and method in _BODY_METHODS and _empty_body(step.get('json')):
                 # Live run 1 (bld_15f930f7, 2026-10-22): a data_create step POSTed with no body, the app rightly
                 # answered 400, and a correct app could never pass. Refused here, before any request is sent.
@@ -534,10 +556,64 @@ def _text_contains(text: str, needle: str) -> bool:
 
 def _json_contains(actual: Any, expected: Any) -> bool:
     if isinstance(expected, Mapping):
-        return isinstance(actual, Mapping) and all(k in actual and _json_contains(actual[k], v) for k, v in expected.items())
+        return all(_key_contains(actual, k, v) for k, v in expected.items())
     if isinstance(expected, list):
         return isinstance(actual, list) and all(any(_json_contains(item, wanted) for item in actual) for wanted in expected)
     return actual == expected
+
+
+def _key_contains(actual: Any, key: Any, wanted: Any) -> bool:
+    """One key of an expect_json_contains object. A literal key of the response wins. Otherwise a path-shaped key
+    ('[0].points', 'items[0].id', '$.a.b': the forms `capture` accepts and the plan prompt teaches) is resolved
+    through the response with the same walker as `capture`. Rehearsal run 47589486113 (2026-12-06): a correct app
+    failed step s_standings because '[0].points' was compared as a literal key, and plan_floor then protected the false
+    assertion. A path that does not resolve is NOT contained: no silent pass."""
+    if isinstance(actual, Mapping) and key in actual:
+        return _json_contains(actual[key], wanted)
+    if not isinstance(key, str) or not _is_path_key(key):
+        return False
+    try:
+        value = _resolve_path(actual, key)
+    except _PathMissing:
+        return False
+    return _json_contains(value, wanted)
+
+
+class _PathMissing(LookupError):
+    pass
+
+
+def _is_path_key(key: str) -> bool:
+    """True for a key that is written as a path: it holds '.', '[' or ']', or starts with '$'."""
+    return key.startswith('$') or any(ch in key for ch in '.[]')
+
+
+def _path_key_error(key: str) -> str | None:
+    """None when the path-shaped key parses (the same tokens as `capture`), else why not."""
+    path = key.strip()
+    if path.startswith('$'):
+        path = path[1:].lstrip('.')
+    if not _PATH_FULL.match(path):
+        return (f'{key!r} looks like a path into the response but does not parse: use "[0].points", '
+                '"items[0].id", "items.0.id" or "data.total" (no empty or doubled dots, brackets hold an integer)')
+    return None
+
+
+def _resolve_path(data: Any, dotted_path: str) -> Any:
+    """Walk `data` along a capture-style path; raise _PathMissing when a step is absent."""
+    current = data
+    for part in _capture_parts(str(dotted_path)):
+        if isinstance(part, _DigitKey) and isinstance(current, list):
+            part = int(part)
+        if isinstance(part, int):
+            if not isinstance(current, list) or not -len(current) <= part < len(current):
+                raise _PathMissing(dotted_path)
+            current = current[part]
+            continue
+        if not isinstance(current, Mapping) or part not in current:
+            raise _PathMissing(dotted_path)
+        current = current[part]
+    return current
 
 
 def _capture(capture: Mapping[str, str], response: HttpResponse, variables: dict[str, Any]) -> None:
@@ -545,21 +621,13 @@ def _capture(capture: Mapping[str, str], response: HttpResponse, variables: dict
         return
     data = response.json()
     for variable, dotted_path in capture.items():
-        current = data
-        for part in _capture_parts(str(dotted_path)):
-            if isinstance(part, _DigitKey) and isinstance(current, list):
-                part = int(part)
-            if isinstance(part, int):
-                if not isinstance(current, list) or not -len(current) <= part < len(current):
-                    raise AssertionError(f'capture path {dotted_path!r} missing from response')
-                current = current[part]
-                continue
-            if not isinstance(current, Mapping) or part not in current:
-                raise AssertionError(f'capture path {dotted_path!r} missing from response')
-            current = current[part]
-        variables[str(variable)] = current
+        try:
+            variables[str(variable)] = _resolve_path(data, str(dotted_path))
+        except _PathMissing:
+            raise AssertionError(f'capture path {dotted_path!r} missing from response') from None
 
 
+_PATH_FULL = re.compile(r'^(?:\[-?\d+\]|[^.\[\]]+)(?:\.[^.\[\]]+|\.?\[-?\d+\])*$')
 _CAPTURE_TOKEN = re.compile(r'\[(-?\d+)\]|([^.\[\]]+)')
 
 
