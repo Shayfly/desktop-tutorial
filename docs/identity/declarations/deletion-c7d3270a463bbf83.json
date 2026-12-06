@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/route_honesty.json",
+ "deleted_sha256": "dc33b7b01e63d09ee4a2708076e40c18f60033f2619d805cd9864f2207151598",
+ "reason": "Warehouse 143 (inbox/013, which lives on the intake-stage-a branch): strip_invented goes from all-or-nothing after a paid correction to per leaf before any correction, for blocking findings; removed lines are the old body and docstring and retargeted controls",
+ "pr": "143-invented-facts-strip",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: one unstrippable required leaf no longer stops every other blocking invented fact from being stripped (bld_a51887eb, bld_e0009a7b), and the strip runs before the paid correction. The SITE_CLAIMS gate is calibrating: warn-level findings (a day, a person, a credential, a superlative) are NOT stripped; the strip acts on them only when the gate is in block mode, where they are blocking. The deletions here are the old strip_invented body and the controls and tests retargeted to the new return shape."
+}
