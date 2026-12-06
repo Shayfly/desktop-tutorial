@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "29a8bd5c76697c0b6ddd7216ba29e64668e6d8d868041a75688b64ba9c8e9138",
+ "reason": "7 lines changed: _infer_infrastructure/_infer_integrations gain an optional lined= argument and compile passes the newline-preserving text, so outbound is judged on lines, not on the collapsed prompt. Behaviour without lined= is unchanged.",
+ "pr": "693",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "prepared by Claude Code; the owner signs reviewer shai (CLAUDE.md section 8)"
+}
