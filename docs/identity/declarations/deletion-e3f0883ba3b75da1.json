@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/auto_repair.py",
+ "deleted_sha256": "2e0334d537fbb9a5acdeb1dd1a455038c0961e3cfe6b4bbe2068d33b9cf05f19",
+ "reason": "TOTAL_CAP_USD 70 -> 100 on the owner's order; the done set leaves out free retries; the 'none' line gains a 'failed' sibling; comments name the new cap",
+ "pr": "689",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-06 (\"2 הסוכנים עד מאה דולר תקציב\"; \"כן תמשיך\" to the retry and the failed-state proposal) and under the standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a $0 attempt no longer burns a build, and a failed agent is named as failed"
+}
