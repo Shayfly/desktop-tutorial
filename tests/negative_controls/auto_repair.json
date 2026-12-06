@@ -287,6 +287,7 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
+    "test_a_renamed_ledger_is_still_the_ledger",
     "test_two_ledgers_fail_closed"
    ]
   },
@@ -296,14 +297,15 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "\n             if i.get('title') == LEDGER_TITLE and (i.get('user') or {}).get('login') == LEDGER_AUTHOR",
-     "new": "\n             if i.get('title') == LEDGER_TITLE"
+     "old": "    bot = [i for i in issues or [] if (i.get('user') or {}).get('login') == LEDGER_AUTHOR and 'pull_request' not in i]",
+     "new": "    bot = [i for i in issues or [] if 'pull_request' not in i]"
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
+    "test_a_renamed_ledger_is_still_the_ledger",
     "test_the_ledger_is_found_by_title_and_author_whatever_its_labels_and_state"
    ]
   },
@@ -1035,15 +1037,17 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "    text = (note or '').replace('@', '@\\u200d')",
-     "new": "    text = (note or '').replace('@', '@')"
+     "old": "    text = (text or '').replace('@', '@\\u200d')",
+     "new": "    text = (text or '').replace('@', '@')"
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_the_note_cannot_notify_or_close_anything_and_is_cut"
+    "test_dropped_paths_are_named_in_the_issue",
+    "test_the_note_cannot_notify_or_close_anything_and_is_cut",
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
    ]
   },
   {
@@ -1069,8 +1073,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "    text = text[:NOTE_LIMIT]  ",
-     "new": "    text = text[:]  "
+     "old": "    text = text[:max(limit, 0)]\n",
+     "new": "    text = text[:]\n"
     }
    ],
    "targets": [
@@ -1078,7 +1082,8 @@
    ],
    "expect_failed": [
     "test_the_body_stays_under_the_issue_limit_after_the_escaping",
-    "test_the_note_cannot_notify_or_close_anything_and_is_cut"
+    "test_the_note_cannot_notify_or_close_anything_and_is_cut",
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
    ]
   },
   {
@@ -1131,6 +1136,7 @@
    "expect_failed": [
     "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
     "test_a_secret_in_the_note_is_replaced",
+    "test_a_secret_shaped_dropped_name_is_not_printed",
     "test_an_unchanged_tree_gives_an_empty_patch",
     "test_one_edited_file_gives_exactly_that_file",
     "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
@@ -1174,6 +1180,7 @@
    "expect_failed": [
     "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
     "test_a_secret_in_the_note_is_replaced",
+    "test_a_secret_shaped_dropped_name_is_not_printed",
     "test_an_unchanged_tree_gives_an_empty_patch",
     "test_one_edited_file_gives_exactly_that_file",
     "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
@@ -1186,8 +1193,8 @@
    "mutations": [
     {
      "file": ".github/workflows/auto-repair.yml",
-     "old": "secretscan --plain --module",
-     "new": "secretscan --module"
+     "old": "if python -I \"$RUNNER_TEMP/auto_repair.py\" secretscan --plain --module \"$RUNNER_TEMP/secret_scan.py\" \"$RUNNER_TEMP/note.md\"; then rc=0; else rc=$?; fi",
+     "new": "rc=0"
     }
    ],
    "targets": [
@@ -1307,16 +1314,15 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "    text = text[:NOTE_LIMIT]  ",
-     "new": "    text = text[:NOTE_LIMIT * 3]  "
+     "old": "min(limit, NOTE_LIMIT)",
+     "new": "NOTE_LIMIT"
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_the_body_stays_under_the_issue_limit_after_the_escaping",
-    "test_the_note_cannot_notify_or_close_anything_and_is_cut"
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
    ]
   },
   {
@@ -1333,7 +1339,8 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_the_body_stays_under_the_issue_limit_after_the_escaping"
+    "test_the_body_stays_under_the_issue_limit_after_the_escaping",
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
    ]
   },
   {
@@ -1387,6 +1394,7 @@
    "expect_failed": [
     "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
     "test_a_secret_in_the_note_is_replaced",
+    "test_a_secret_shaped_dropped_name_is_not_printed",
     "test_an_unchanged_tree_gives_an_empty_patch",
     "test_one_edited_file_gives_exactly_that_file",
     "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
@@ -1522,7 +1530,8 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_dropped_paths_are_named_in_the_issue"
+    "test_dropped_paths_are_named_in_the_issue",
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
    ]
   },
   {
@@ -1540,6 +1549,117 @@
    ],
    "expect_failed": [
     "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it"
+   ]
+  },
+  {
+   "id": "NC89",
+   "what": "the patch scan skips the header lines: a key-shaped file name is published",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "                     if not l.startswith(' ') and not (l.startswith('-') and not l.startswith('---')))",
+     "new": "                     if l.startswith('+') and not l.startswith('+++'))"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py",
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_a_key_named_file_is_not_published",
+    "test_a_patch_with_a_secret_is_refused"
+   ]
+  },
+  {
+   "id": "NC90",
+   "what": "the dropped list is printed and named in the issue without a secret scan",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "            if python -I \"$RUNNER_TEMP/auto_repair.py\" secretscan --plain --module \"$RUNNER_TEMP/secret_scan.py\" \"$D\"; then rc=0; else rc=$?; fi",
+     "new": "            rc=0"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py",
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_a_secret_shaped_dropped_name_is_not_printed",
+    "test_the_secret_scans_tell_found_from_crashed"
+   ]
+  },
+  {
+   "id": "NC91",
+   "what": "the issue body is not cut to what the dropped list leaves",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    budget = BODY_LIMIT - len(head) - 64 ",
+     "new": "    budget = NOTE_LIMIT + 0 * 64 "
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
+   ]
+  },
+  {
+   "id": "NC92",
+   "what": "a directory named .git* is dropped without a warning (omni_prod)",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "':(glob)omni_prod/**/.git*/**' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py",
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC93",
+   "what": "a directory named .git* is dropped without a warning (tests)",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "':(glob)tests/**/.git*/**' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py",
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_a_secret_shaped_dropped_name_is_not_printed",
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC94",
+   "what": "a renamed ledger is not found and the spend resets",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "found = [i['number'] for i in bot if LEDGER_MARKER in (i.get('body') or '')]",
+     "new": "found = [i['number'] for i in bot if i.get('title') == LEDGER_TITLE and LEDGER_MARKER in (i.get('body') or '')]"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_renamed_ledger_is_still_the_ledger"
    ]
   }
  ]

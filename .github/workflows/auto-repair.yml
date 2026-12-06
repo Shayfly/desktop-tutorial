@@ -137,12 +137,12 @@ jobs:
           set -- omni_prod tests
           if [ -e REPAIR_NOTE.md ] || [ -L REPAIR_NOTE.md ]; then set -- "$@" REPAIR_NOTE.md; fi
           # What the guard refuses is left out of the tar (and out of rsync --delete below), so an unchanged tree is
-          # accepted. Anything the agent changed there is listed, not silently dropped: ::warning lines here, and the
-          # list goes to the issue. `.git*` matches a name anywhere; the other excludes are anchored at the tar root.
+          # accepted. Anything the agent changed there is listed, not silently dropped: publish scans the list, prints it as
+          # ::warning lines and names it in the issue (names are not printed here: they are unscanned). `.git*` matches a name anywhere; the other excludes are anchored at the tar root.
           git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --porcelain --untracked-files=all -- \
-            ':(glob)omni_prod/**/.git*' ':(glob)tests/**/.git*' tests/negative_controls tests/test_auto_repair.py \
-            tests/test_auto_repair_e2e.py tests/test_evidence_export.py > "$RUNNER_TEMP/out/dropped.txt"
-          while IFS= read -r line; do echo "::warning title=repair::dropped, not allowed for the agent: ${line:0:200}"; done < "$RUNNER_TEMP/out/dropped.txt"
+            ':(glob)omni_prod/**/.git*' ':(glob)omni_prod/**/.git*/**' ':(glob)tests/**/.git*' ':(glob)tests/**/.git*/**' \
+            tests/negative_controls tests/test_auto_repair.py tests/test_auto_repair_e2e.py tests/test_evidence_export.py \
+            > "$RUNNER_TEMP/out/dropped.txt"
           tar -cf "$RUNNER_TEMP/out/result.tar" --no-anchored --exclude='.git*' --anchored --exclude='tests/negative_controls' \
             --exclude='tests/test_auto_repair.py' --exclude='tests/test_auto_repair_e2e.py' --exclude='tests/test_evidence_export.py' "$@"
       - uses: actions/upload-artifact@v4
@@ -189,6 +189,15 @@ jobs:
         run: |
           set -euo pipefail
           echo "The agent left no usable result (it failed, timed out, was cancelled or was refused; see the run log)." > "$RUNNER_TEMP/note.md"
+          D="$RUNNER_TEMP/dl/dropped.txt"                              # what the agent changed in paths it may not touch
+          if [ -f "$D" ]; then
+            if python -I "$RUNNER_TEMP/auto_repair.py" secretscan --plain --module "$RUNNER_TEMP/secret_scan.py" "$D"; then rc=0; else rc=$?; fi
+            case "$rc" in
+              0) while IFS= read -r line; do echo "::warning title=repair::dropped, not allowed for the agent: ${line:0:200}"; done < "$D" ;;
+              1) echo "Paths were dropped; their names are not shown (secret-like text)." > "$D" ;;
+              *) echo "Paths were dropped; the scan of their names crashed." > "$D"; echo "::error title=repair::the secret scan of the dropped paths crashed (rc=$rc)"; exit 1 ;;
+            esac
+          fi
           R="$RUNNER_TEMP/dl/result.tar"
           [ -f "$R" ] || { echo "::error title=repair::no agent result"; exit 1; }
           python -I "$RUNNER_TEMP/auto_repair.py" tarcheck "$R"       # one refused entry rejects the whole result

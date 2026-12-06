@@ -116,13 +116,22 @@ class Ledger(unittest.TestCase):
 
     def test_the_ledger_is_found_by_title_and_author_whatever_its_labels_and_state(self):
         m = a.LEDGER_MARKER
-        issues = [{'number': 3, 'title': 'other', 'user': {'login': 'github-actions[bot]'}, 'body': m},
+        issues = [{'number': 3, 'title': 'other', 'user': {'login': 'github-actions[bot]'}, 'body': 'no marker, not a ledger'},
                   {'number': 4, 'title': a.LEDGER_TITLE, 'user': {'login': 'evil'}, 'labels': [{'name': a.LEDGER_LABEL}], 'body': m},
                   {'number': 5, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'labels': [], 'state': 'closed', 'body': m},
                   {'number': 6, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'pull_request': {}, 'body': m},
                   ]
         self.assertEqual(a.find_ledger(issues), 5)
         self.assertIsNone(a.find_ledger(issues[:2]))
+
+    def test_a_renamed_ledger_is_still_the_ledger(self):
+        issues = [{'number': 3, 'title': 'something else', 'user': {'login': 'github-actions[bot]'}, 'body': a.LEDGER_MARKER + ' spend'},
+                  {'number': 4, 'title': a.LEDGER_TITLE, 'user': {'login': 'evil'}, 'body': a.LEDGER_MARKER},
+                  {'number': 5, 'title': 'x', 'user': {'login': 'evil'}, 'body': a.LEDGER_MARKER}]
+        self.assertEqual(a.find_ledger(issues), 3)
+        issues.append({'number': 9, 'title': 'renamed again', 'user': {'login': 'github-actions[bot]'}, 'body': a.LEDGER_MARKER})
+        with self.assertRaises(RuntimeError):
+            a.find_ledger(issues)
 
     def test_a_bot_issue_with_the_title_but_no_marker_fails_closed(self):
         issues = [{'number': 5, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'body': a.LEDGER_MARKER},
@@ -381,6 +390,14 @@ class Texts(unittest.TestCase):
             body = a.issue_body(note, run_url='https://x/run/1', artifact='auto-repair-patch-task-5', state='patch')
             self.assertLess(len(body), 65536, note[:5])
 
+    def test_the_whole_body_stays_under_the_limit_in_the_worst_case(self):
+        dropped = '\n'.join('@' * 200 for _ in range(60))
+        for note in ('@' * 60000, 'fixes #1 ' * 20000, '`' * 70000):
+            body = a.issue_body(note, run_url='https://x/' + 'r' * 300, artifact='auto-repair-patch-task-5', state='refused', dropped=dropped)
+            self.assertLess(len(body), 65536)
+            self.assertGreater(len(body), 20000)                       # the note still gets what is left (backticks shrink)
+            self.assertNotRegex(body, r'@(?!\u200d)')
+
     def test_dropped_paths_are_named_in_the_issue(self):
         body = a.issue_body('n', run_url='u', artifact='x', state='none', dropped=' M tests/test_evidence_export.py\n?? tests/.gitattributes @x\n')
         self.assertIn('tests/test_evidence_export.py', body)
@@ -398,16 +415,18 @@ class Texts(unittest.TestCase):
         key = 'sk-' + 'A1b2C3d4' * 4
         with tempfile.TemporaryDirectory() as d:
             clean, dirty = Path(d, 'a.patch'), Path(d, 'b.patch')
-            clean.write_text('+++ b/x.py\n+x = 1\n- old = "' + key + '"\n')
+            clean.write_text('diff --git a/x.py b/x.py\n+++ b/x.py\n+x = 1\n- old = "' + key + '"\n  ctx = "' + key + '"\n')
             dirty.write_text('+++ b/x.py\n+KEY = "' + key + '"\n')
+            named = Path(d, 'c.patch')                                # a key-shaped FILE NAME: only the headers hold it
+            named.write_text(f'diff --git a/omni_prod/{key}.py b/omni_prod/{key}.py\nnew file mode 100644\n--- /dev/null\n+++ b/omni_prod/{key}.py\n+x = 1\n')
             module = str(Path(__file__).resolve().parent.parent / 'omni_prod' / 'secret_scan.py')
             note = Path(d, 'note.md')
             note.write_text('the key was ' + key + '\n')
             with mock.patch('builtins.print'):
                 self.assertEqual(a.main(['secretscan', '--module', module, str(clean)]), 0)
                 self.assertEqual(a.main(['secretscan', '--module', module, str(dirty)]), 1)
+                self.assertEqual(a.main(['secretscan', '--module', module, str(named)]), 1)
                 self.assertEqual(a.main(['secretscan', '--plain', '--module', module, str(note)]), 1)
-                self.assertEqual(a.main(['secretscan', '--module', module, str(note)]), 0)       # no added line: not scanned
                 # a scanner that crashes is not "found": rc 2
                 self.assertEqual(a.main(['secretscan', '--module', str(Path(d, 'missing.py')), str(clean)]), 2)
 
@@ -546,21 +565,24 @@ class WorkflowShape(unittest.TestCase):
 
     def test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it(self):
         pack = next(s['run'] for s in self.jobs['agent']['steps'] if str(s.get('name', '')).startswith('Pack'))
-        self.assertIn('::warning', pack)
+        self.assertNotIn('echo "::warning', pack)                       # the names are printed only after the scan, in publish
         self.assertIn('dropped.txt', pack)
+        for dir_glob in ("':(glob)omni_prod/**/.git*/**'", "':(glob)tests/**/.git*/**'"):
+            self.assertIn(dir_glob, pack)
         for excluded in ('tests/negative_controls', 'tests/test_auto_repair.py', 'tests/test_auto_repair_e2e.py', 'tests/test_evidence_export.py'):
             self.assertEqual(pack.count(excluded), 2, excluded)         # the status listing and the tar exclude
         self.assertIn('--anchored', pack)
         publish = '\n'.join(self.run_texts('publish'))
         self.assertIn('--dropped', publish)
+        self.assertIn('echo "::warning title=repair::dropped', publish)
         self.assertIn("--exclude='/test_auto_repair_e2e.py'", publish)
         self.assertIn("--exclude='/test_evidence_export.py'", publish)
         self.assertIn("--exclude='/test_auto_repair.py'", publish)
 
     def test_the_secret_scans_tell_found_from_crashed(self):
         text = '\n'.join(self.run_texts('publish'))
-        self.assertEqual(text.count('secretscan'), 2)
-        self.assertEqual(text.count('the secret scan of the'), 2)
+        self.assertEqual(text.count('secretscan'), 3)                   # the dropped list, the note, the patch
+        self.assertEqual(text.count('the secret scan of the'), 3)
         self.assertIn('--plain', text)
 
     def test_the_result_is_applied_without_following_links_and_scanned(self):

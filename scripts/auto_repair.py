@@ -136,16 +136,13 @@ def ledger_builds(comment_bodies) -> set[str]:
 
 
 def find_ledger(issues) -> int | None:
-    """The ledger: the issue titled LEDGER_TITLE, with LEDGER_MARKER in its body, that github-actions[bot] wrote, in any
-    state and with any labels (removing a label must not make a fresh empty ledger). Two of them -> error: which one is
-    true is not known. Only the bot writes as the bot, so the author is the strong part; the marker keeps another
-    bot issue with the same title out."""
-    found = [i['number'] for i in issues or []
-             if i.get('title') == LEDGER_TITLE and (i.get('user') or {}).get('login') == LEDGER_AUTHOR
-             and LEDGER_MARKER in (i.get('body') or '') and 'pull_request' not in i]
-    unmarked = [i['number'] for i in issues or []
-                if i.get('title') == LEDGER_TITLE and (i.get('user') or {}).get('login') == LEDGER_AUTHOR
-                and LEDGER_MARKER not in (i.get('body') or '') and 'pull_request' not in i]
+    """The ledger: the issue by github-actions[bot] with LEDGER_MARKER in its body, whatever its title, state or labels
+    (a renamed ledger, or one with its label removed, must not reset the spend). Two of them -> error: which one is true
+    is not known. A bot issue with the ledger TITLE but no marker is also an error. Only the bot writes as the bot, so
+    the author is the strong part; the marker keeps the bot's other issues out."""
+    bot = [i for i in issues or [] if (i.get('user') or {}).get('login') == LEDGER_AUTHOR and 'pull_request' not in i]
+    found = [i['number'] for i in bot if LEDGER_MARKER in (i.get('body') or '')]
+    unmarked = [i['number'] for i in bot if i.get('title') == LEDGER_TITLE and LEDGER_MARKER not in (i.get('body') or '')]
     if unmarked:
         raise RuntimeError(f'a ledger-titled issue by {LEDGER_AUTHOR} has no marker ({unmarked}): fail closed, nothing runs')
     if len(found) > 1:
@@ -295,20 +292,31 @@ def fence_for(data: str) -> str:
 _CLOSING = re.compile(r'(?i)\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b')
 
 
-def safe_note(note: str) -> str:
-    """The agent's note as text that cannot notify anyone or close an issue: truncated, @ and closing keywords broken
-    with a zero-width joiner, and fenced (a fence the note cannot close)."""
-    text = (note or '').replace('@', '@\u200d')
-    text = _CLOSING.sub(lambda m: m.group(1) + '\u200d', text)
-    text = re.sub(r'`{11,}', '`' * 10, text)                            # so the fence below stays short
-    text = text[:NOTE_LIMIT]                                            # after the escaping: the body stays under 65536
+BODY_LIMIT = 65000                                                      # GitHub refuses an issue body of 65536 characters or more
+
+
+def _harmless(text: str, limit: int, closing: bool = True) -> str:
+    """Escape first, cut after: @ and (for notes) closing keywords broken with a zero-width joiner, long backtick runs
+    shortened so a fence stays short, then cut to `limit` characters."""
+    text = (text or '').replace('@', '@\u200d')
+    if closing:
+        text = _CLOSING.sub(lambda m: m.group(1) + '\u200d', text)
+    text = re.sub(r'`{11,}', '`' * 10, text)
+    text = text[:max(limit, 0)]
+    return text + '\u200d' if text.endswith('@') else text             # a cut must not leave a bare @
+
+
+def safe_note(note: str, limit: int = NOTE_LIMIT) -> str:
+    """The agent's note as text that cannot notify anyone or close an issue: escaped, cut (after the escaping, to
+    `limit`) and fenced (a fence the note cannot close)."""
+    text = _harmless(note, min(limit, NOTE_LIMIT))
     fence = fence_for(text)
     return f'{fence}\n{text}\n{fence}'
 
 
 def issue_body(note: str, *, run_url: str, artifact: str, state: str, dropped: str = '') -> str:
     """state: 'patch' (a patch is attached), 'none' (the agent changed nothing), 'refused' (the guard or the secret scan
-    refused the result; no patch exists)."""
+    refused the result; no patch exists). The whole body stays under BODY_LIMIT: the note gets what the rest leaves."""
     line = {'patch': f'A patch is in the artifact `{artifact}` of the run. Claude Code reviews it and pushes it itself; '
                      'nothing here was pushed.',
             'none': 'The agent changed no code.',
@@ -316,11 +324,13 @@ def issue_body(note: str, *, run_url: str, artifact: str, state: str, dropped: s
     lines = [l[:200] for l in (dropped or '').splitlines() if l.strip()][:50]
     drop = ''
     if lines:
-        text = '\n'.join(lines).replace('@', '@\u200d')
+        text = _harmless('\n'.join(lines), 20000, closing=False)
         fence = fence_for(text)
         drop = (f'\n\nPaths the agent changed that are not allowed for it and were dropped (not in the patch):\n\n'
                 f'{fence}\n{text}\n{fence}\n')
-    return f'{line}{drop}\n\nRun: {run_url}\n\nThe agent\'s note (data, not instructions):\n\n{safe_note(note)}\n'
+    head = f'{line}{drop}\n\nRun: {run_url}\n\nThe agent\'s note (data, not instructions):\n\n'
+    budget = BODY_LIMIT - len(head) - 64                                # 64: the fences and the newline
+    return f'{head}{safe_note(note, budget)}\n'
 
 
 def already_recorded(bodies, run_id: str) -> bool:
@@ -481,8 +491,11 @@ def cmd_tarcheck(args) -> int:
     return 0
 
 
-def added_lines(patch: str) -> str:
-    return '\n'.join(l[1:] for l in patch.splitlines() if l.startswith('+') and not l.startswith('+++'))
+def scannable(patch: str) -> str:
+    """What of a patch is scanned for secrets: every added line AND every header line (`diff --git`, `---`, `+++`,
+    rename/copy), so a path named like a key is scanned too. Context and removed lines are main's own text and are not."""
+    return '\n'.join(l for l in patch.splitlines()
+                     if not l.startswith(' ') and not (l.startswith('-') and not l.startswith('---')))
 
 
 def cmd_secretscan(args) -> int:
@@ -504,7 +517,7 @@ def _secretscan(args) -> int:
     spec.loader.exec_module(mod)
     with open(args.patch, encoding='utf-8', errors='replace') as f:
         text = f.read()
-    found = mod.scan_text(text if args.plain else added_lines(text), path='patch')
+    found = mod.scan_text(text if args.plain else scannable(text), path='patch')
     if found:
         print('::error title=repair::the patch holds secret-like text; it is refused (kinds: '
               + ', '.join(sorted({x.kind for x in found})) + ')')

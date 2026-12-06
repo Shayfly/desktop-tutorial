@@ -124,13 +124,37 @@ class EndToEnd(unittest.TestCase):
             (root / 'tests' / 'test_evidence_export.py').write_text('# changed\n')
             (root / 'tests' / 'test_auto_repair_e2e.py').write_text('# changed\n')
             (root / 'tests' / '.gitattributes').write_text('* -diff\n')
+            for d in ('omni_prod/.github', 'tests/.gitfoo'):                 # a whole directory named .git*
+                (root / d).mkdir()
+                (root / d / 'x.py').write_text('x = 1\n')
         applied, built, state, patch = self.run_sequence(edit)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
         self.assertEqual(state, 'none')                                    # dropped, not applied
         dropped = (self.rt / 'out' / 'dropped.txt').read_text()
-        for name in ('tests/test_evidence_export.py', 'tests/test_auto_repair_e2e.py', 'tests/.gitattributes'):
+        names = ('tests/test_evidence_export.py', 'tests/test_auto_repair_e2e.py', 'tests/.gitattributes',
+                 'omni_prod/.github/x.py', 'tests/.gitfoo/y.py')
+        for name in names[:4] + ('tests/.gitfoo/x.py',):
             self.assertIn(name, dropped)
-            self.assertIn(f'::warning title=repair::dropped, not allowed for the agent: ', self.packed.stdout)
-        self.assertEqual(self.packed.stdout.count('::warning'), 3)
+            self.assertIn(name, applied.stdout)
+        self.assertEqual(applied.stdout.count('::warning title=repair::dropped, not allowed for the agent: '), 5)
+        self.assertNotIn('::warning', self.packed.stdout)                  # the agent job prints no unscanned names
+
+    def test_a_secret_shaped_dropped_name_is_not_printed(self):
+        key = 'sk-' + 'A1b2C3d4' * 4
+        def edit(root):
+            (root / 'tests' / '.gitx').mkdir()
+            (root / 'tests' / '.gitx' / f'{key}.py').write_text('x = 1\n')
+        applied, built, state, patch = self.run_sequence(edit)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertNotIn(key, applied.stdout + applied.stderr)
+        self.assertNotIn(key, (self.rt / 'dl' / 'dropped.txt').read_text())
+        self.assertIn('not shown', (self.rt / 'dl' / 'dropped.txt').read_text())
+
+    def test_a_key_named_file_is_not_published(self):
+        key = 'sk-' + 'A1b2C3d4' * 4
+        applied, built, state, patch = self.run_sequence(lambda root: (root / 'omni_prod' / f'{key}.py').write_text('x = 1\n'))
+        self.assertEqual(state, 'refused')
+        self.assertEqual(patch, '')
 
     def test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept(self):
         applied, built, state, patch = self.run_sequence(
