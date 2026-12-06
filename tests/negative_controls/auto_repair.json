@@ -1,0 +1,1718 @@
+{
+ "pr": "auto-repair-agent",
+ "sha256": [
+  "tests/test_auto_repair.py",
+  "tests/test_auto_repair_e2e.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the cap is raised past the owner's $70",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "TOTAL_CAP_USD = 70.0 ",
+     "new": "TOTAL_CAP_USD = 700.0 "
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_cap_is_the_owners_seventy_dollars_for_both_agents",
+    "test_the_cap_stops_everything"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a run starts with no reserve left",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return TOTAL_CAP_USD - spent_usd >= RUN_RESERVE_USD\n",
+     "new": "    return TOTAL_CAP_USD - spent_usd >= 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_run_starts_only_while_a_reserve_is_left"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unreadable cost counts as free",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return RUN_RESERVE_USD\n\n\ndef choose_repair",
+     "new": "    return 0.0\n\n\ndef choose_repair"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_nan_or_negative_cost_counts_the_reserve",
+    "test_an_unreadable_cost_counts_the_reserve"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown error code is silently repaired",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    raise ValueError(f'unknown build error_code",
+     "new": "    return 'repair'\n    raise ValueError(f'unknown build error_code"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_code_nothing_sets_is_not_listed",
+    "test_an_unknown_code_fails_loudly",
+    "test_an_unknown_code_is_reported_and_the_next_build_is_taken"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the customer's rights refusal is sent to a paid code repair",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    'rights_gate_not_clear', 'model_unavailable',",
+     "new": "    'model_unavailable',"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_customer_or_the_owner_is_not_a_code_repair"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the owner is not named when the cap stops the agent",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return (f'@{OWNER_LOGIN} {CAP_NOTICE}",
+     "new": "    return (f'{CAP_NOTICE}"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_owner_is_told_when_the_cap_stops_the_agent"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a charged build is taken again (one build eats the cap)",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return {m for body in comment_bodies for m in _BUILD_LINE.findall(body or '')}",
+     "new": "    return set()"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_build_named_by_hand_never_becomes_a_task",
+    "test_a_charged_build_is_not_taken_again",
+    "test_a_reserved_build_is_not_taken_again",
+    "test_a_task_comes_only_from_the_owner_and_only_once"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a NaN cost is recorded as is and never counted",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "            if math.isfinite(cost) and cost >= 0:",
+     "new": "            if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_nan_or_negative_cost_counts_the_reserve"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the agent may change workflows",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return [p for p in paths if not p.startswith(ALLOWED_PREFIXES) or p.startswith('tests/negative_controls/')\n            or p in PROTECTED or _git_component(p)]",
+     "new": "    return [p for p in paths if p.startswith('tests/negative_controls/')]"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_component_and_the_protected_tests_are_refused",
+    "test_only_code_and_tests_may_change",
+    "test_the_controls_and_everything_else_are_refused"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "an issue someone else wrote steers the paid builder",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if 'pull_request' in i or (i.get('user') or {}).get('login') != OWNER_LOGIN:",
+     "new": "        if 'pull_request' in i:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_task_comes_only_from_the_owner_and_only_once"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a charged task is built again",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if f\"task-{i['number']}\" in done:\n            continue\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_task_comes_only_from_the_owner_and_only_once"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a reservation is not counted: a run that dies before `record` costs nothing",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "            if run not in costed:\n                total += float(amount)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_replaces_the_reservation_of_the_same_run_only",
+    "test_a_reservation_counts_before_the_run_is_recorded"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a reservation is never superseded by the cost of its run: the run is charged twice",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "            if run not in costed:",
+     "new": "            if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_replaces_the_reservation_of_the_same_run_only"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a reserved build is not remembered: the ledger no longer records attempts",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "_BUILD_LINE = re.compile(r'\\bbuild=(bld_[0-9a-f]{32}|task-\\d+)\\b')",
+     "new": "_BUILD_LINE = re.compile(r'\\bbuild=(NEVER)\\b')"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_build_named_by_hand_never_becomes_a_task",
+    "test_a_charged_build_is_not_taken_again",
+    "test_a_reserved_build_is_not_taken_again",
+    "test_a_task_comes_only_from_the_owner_and_only_once"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a comment from any account counts as ledger spend",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "for c in comments or [] if (c.get('user') or {}).get('login') == LEDGER_AUTHOR]",
+     "new": "for c in comments or []]"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_only_the_bots_comments_count"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "two ledger issues are not an error",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if len(found) > 1:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_renamed_ledger_is_still_the_ledger",
+    "test_two_ledgers_fail_closed"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "an issue anyone wrote can be the ledger",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    bot = [i for i in issues or [] if (i.get('user') or {}).get('login') == LEDGER_AUTHOR and 'pull_request' not in i]",
+     "new": "    bot = [i for i in issues or [] if 'pull_request' not in i]"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_renamed_ledger_is_still_the_ledger",
+    "test_the_ledger_is_found_by_title_and_author_whatever_its_labels_and_state"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a ledger list cut at the page bound is silent",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    raise RuntimeError(f'{path}: more than {MAX_PAGES * 100} items')",
+     "new": "    return out"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_list_is_read_to_its_end_and_is_bounded"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "--build-id falls through to a builder task",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if args.build_id:\n        print(f'::error title=repair::{args.build_id} was not chosen",
+     "new": "    if False:\n        print(f'::error title=repair::{args.build_id} was not chosen"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_build_named_by_hand_never_becomes_a_task"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a build in the ledger is picked again",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if bid in done:\n            notes.append",
+     "new": "        if False:\n            notes.append"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_build_already_in_the_ledger_is_skipped",
+    "test_a_build_named_by_hand_never_becomes_a_task"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a build id of unexpected shape is accepted",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if not _BUILD_ID.fullmatch(bid or ''):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_an_id_of_unexpected_shape_is_skipped"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "one unknown error code stops the pick",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "{bid}: {exc}')\n            continue",
+     "new": "{bid}: {exc}')\n            raise"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_code_is_reported_and_the_next_build_is_taken"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a failed reservation does not stop the run",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        print(f'::error title=repair budget::the reservation for {bid} could not be written ({type(exc).__name__}); nothing runs')\n        _out(build_id='')\n        return 1\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_no_reservation_no_run"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a symlink or submodule passes the path guard",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        elif {src, dst} - REGULAR_MODES - {'000000'} or status == 'T':",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_symlink_or_a_submodule_is_refused",
+    "test_a_type_change_is_refused_even_with_plain_modes",
+    "test_the_paths_command_exits_1_on_a_symlink"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the controls directory is open to the agent",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": " or p.startswith('tests/negative_controls/')\n            or p in PROTECTED",
+     "new": "\n            or p in PROTECTED"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_negative_controls_directory_is_outside",
+    "test_only_code_and_tests_may_change",
+    "test_the_controls_and_everything_else_are_refused"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a symlink, hardlink or device in the result tar is accepted",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        elif not (m.isreg() or m.isdir()):",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_symlink_a_hardlink_or_a_device_rejects_the_result"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a tar entry outside omni_prod/ and tests/ is accepted",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "                  or name.startswith(ALLOWED_PREFIXES)):",
+     "new": "                  or True):"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_path_outside_or_with_dots_rejects_the_result",
+    "test_the_command_reads_a_real_tar"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a tar entry with .. or an absolute path is accepted",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "if not name or name.startswith('/') or {'', '.', '..'} & set(parts):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_path_outside_or_with_dots_rejects_the_result"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "cancelled_by_user is sent to a paid repair (it is a real code)",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    'cancelled_by_user',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_codes_the_platform_really_sets_are_classified"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "result_not_saved is left unclassified",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    'result_not_saved',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_codes_the_platform_really_sets_are_classified"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a missing execution file records nothing",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        cost = RUN_RESERVE_USD\n        print(f'::warning",
+     "new": "        cost = 0.0\n        print(f'::warning"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_execution_file_records_the_reserve"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the agent job gets a write token",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "      contents: read                         # no write permission of any kind",
+     "new": "      contents: write                        # no write permission of any kind"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_agent_job_has_no_write_permission"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the agent runs in the action's default auto mode",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "            --permission-mode default --model",
+     "new": "            --model"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_agent_runs_in_a_mode_that_is_not_auto"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "the agent may run git through Bash",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "Write(REPAIR_NOTE.md)\"\n",
+     "new": "Write(REPAIR_NOTE.md),Bash(git diff:*)\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_agent_has_no_bash_and_writes_only_code_tests_and_its_note"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the agent may write anywhere in the workspace",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "Edit(tests/**),Write(tests/**)",
+     "new": "Edit(tests/**),Write(*)"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_agent_has_no_bash_and_writes_only_code_tests_and_its_note"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the Claude step has no timeout",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "        timeout-minutes: 30\n        uses: anthropics",
+     "new": "        uses: anthropics"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_claude_step_is_bounded_and_holds_the_read_only_token"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "publish runs the script from the tree the agent wrote",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "run: python -I \"$RUNNER_TEMP/auto_repair.py\" record",
+     "new": "run: python scripts/auto_repair.py record"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_publish_runs_the_script_only_as_an_isolated_copy"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "publish skips the tar check",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "          python -I \"$RUNNER_TEMP/auto_repair.py\" tarcheck \"$R\"       # one refused entry rejects the whole result\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_publish_job_guards_paths_and_disables_hooks"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "pick reads the cap and the script from the dispatched branch",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "ref: ${{ github.event.repository.default_branch }}     # the cap",
+     "new": "ref: ${{ github.ref }}     # the cap"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_pick_and_publish_come_from_the_default_branch"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the publish checkout keeps the git token",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "        with:\n          ref: ${{ needs.pick.outputs.sha }}\n          persist-credentials: false\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.13'\n      - name: Keep",
+     "new": "        with:\n          ref: ${{ needs.pick.outputs.sha }}\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.13'\n      - name: Keep"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_pick_and_publish_come_from_the_default_branch"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "publish records the run under an id without the attempt: a re-run is charged as the first",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}\n        run: python -I \"$RUNNER_TEMP/auto_repair.py\" record",
+     "new": "RUN_ID: ${{ github.run_id }}\n        run: python -I \"$RUNNER_TEMP/auto_repair.py\" record"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_rerun_of_later_jobs_needs_a_new_reservation"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "the --disallowedTools line is gone: Bash and the secret paths are no longer denied",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "            --disallowedTools \"Bash,WebFetch,WebSearch,Read(//proc/**),Read(//etc/**),Read(//home/**/.*),Read(.git/**),Read(**/.git/**)\"\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_reads_are_scoped_and_the_secret_paths_are_denied"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "a refused result tar is ignored (tarcheck || true)",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "tarcheck \"$R\"       # one refused",
+     "new": "tarcheck \"$R\" || true       # one refused"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_no_step_ignores_its_own_failure"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "the pack step is skipped when the agent fails, so the execution file is lost",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "        if: always()\n        env:\n          EXEC_FILE",
+     "new": "        env:\n          EXEC_FILE"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_what_follows_a_missing_artifact_still_runs"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "publish waits for the agent to succeed: a failed run is never recorded",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "    if: always() && needs.pick.outputs.build_id != '' && format('{0}', github.run_attempt) == needs.pick.outputs.run_attempt\n",
+     "new": "    if: needs.agent.result == 'success' && needs.pick.outputs.build_id != ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_publish_does_not_wait_for_the_agent_to_succeed",
+    "test_a_rerun_of_later_jobs_needs_a_new_reservation"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "the result is copied with rsync -a: symlinks are copied",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "rsync -rp --delete --exclude='.git*' \"$X/omni_prod/\"",
+     "new": "rsync -a --delete --exclude='.git*' \"$X/omni_prod/\""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_result_is_applied_without_following_links_and_scanned"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "a type change with plain modes passes the path guard",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": " or status == 'T':",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_type_change_is_refused_even_with_plain_modes"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "the note may be a directory in the result tar",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        elif m.isdir() and name in ALLOWED_FILES:",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_note_must_be_a_file"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "a .git* name or a protected test passes the path guard",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "            or p in PROTECTED or _git_component(p)]",
+     "new": "            ]"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_component_and_the_protected_tests_are_refused"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "a .git* name or a protected test passes the tar check",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        elif _git_component(name) or name in PROTECTED or name.startswith('tests/negative_controls/'):",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_git_names_and_protected_tests_reject_the_result"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "publish gets a write token for contents",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "      contents: read                         # nothing is pushed",
+     "new": "      contents: write                        # nothing is pushed"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_pushed_and_no_pull_request_is_opened"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "the result is opened as a pull request",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "gh api \"repos/$GITHUB_REPOSITORY/issues\" -f title=\"$T\"",
+     "new": "gh api \"repos/$GITHUB_REPOSITORY/pulls\" -f title=\"$T\""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_pushed_and_no_pull_request_is_opened"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "the artifact download ignores a missing artifact",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "      - uses: actions/download-artifact@v4       # fails when",
+     "new": "      - uses: actions/download-artifact@v4\n        continue-on-error: true\n        # fails when"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_no_step_ignores_its_own_failure"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "record does not run after a failed step",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "      - name: Record the cost in the ledger (before anything of the agent's is read)\n        if: always()\n",
+     "new": "      - name: Record the cost in the ledger (before anything of the agent's is read)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_what_follows_a_missing_artifact_still_runs"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "the agent job runs on a re-run of only the later jobs",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "    if: needs.pick.outputs.build_id != '' && format('{0}', github.run_attempt) == needs.pick.outputs.run_attempt\n",
+     "new": "    if: needs.pick.outputs.build_id != ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_rerun_of_later_jobs_needs_a_new_reservation"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "Read, Grep and Glob are allowed without a scope",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--allowedTools \"Read(/**),",
+     "new": "--allowedTools \"Read,Grep,Glob,"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_reads_are_scoped_and_the_secret_paths_are_denied"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "the dollar limit of one run is gone",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": " --max-budget-usd 3\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_one_run_is_capped_in_dollars_too"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "the cap leaves the workflow red every hour",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        return 0                                                        # not red every hour",
+     "new": "        return 1                                                        # not red every hour"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_cap_stops_everything"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "the fence is a fixed three backticks that the data can close",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return '`' * max(3, longest + 1)",
+     "new": "    return '```'"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_fence_cannot_be_closed_by_the_data",
+    "test_the_note_cannot_notify_or_close_anything_and_is_cut"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "an @mention in the note notifies a person",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    text = (text or '').replace('@', '@\\u200d')",
+     "new": "    text = (text or '').replace('@', '@')"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_dropped_paths_are_named_in_the_issue",
+    "test_the_note_cannot_notify_or_close_anything_and_is_cut",
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a closing keyword in the note closes an issue",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    text = _CLOSING.sub(lambda m: m.group(1) + '\\u200d', text)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_note_cannot_notify_or_close_anything_and_is_cut"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "the note is not cut",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    text = text[:max(limit, 0)]\n",
+     "new": "    text = text[:]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_body_stays_under_the_issue_limit_after_the_escaping",
+    "test_the_note_cannot_notify_or_close_anything_and_is_cut",
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "a run is recorded twice",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if already_recorded(_ledger_bodies(number), args.run_id):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_same_run_is_not_counted_twice"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "a patch with a secret is published",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if found:\n        print(f'::error title=repair::{what} holds",
+     "new": "    if False:\n        print(f'::error title=repair::{what} holds"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_patch_with_a_secret_is_refused"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "the tar keeps tests/negative_controls: an unchanged tree is refused whole",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--exclude='tests/negative_controls' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_a_secret_in_the_note_is_replaced",
+    "test_a_secret_shaped_dropped_name_is_not_printed",
+    "test_an_unchanged_tree_gives_an_empty_patch",
+    "test_one_edited_file_gives_exactly_that_file",
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC66",
+   "what": "rsync --delete removes tests/negative_controls from the checkout",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--exclude='/negative_controls/' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_an_unchanged_tree_gives_an_empty_patch",
+    "test_one_edited_file_gives_exactly_that_file",
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "the tar keeps the protected tests",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--exclude='tests/test_auto_repair.py' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_a_secret_in_the_note_is_replaced",
+    "test_a_secret_shaped_dropped_name_is_not_printed",
+    "test_an_unchanged_tree_gives_an_empty_patch",
+    "test_one_edited_file_gives_exactly_that_file",
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "the note is not scanned for secrets",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "if python -I \"$RUNNER_TEMP/auto_repair.py\" secretscan --plain --what \"the agent note\" --module \"$RUNNER_TEMP/secret_scan.py\" \"$RUNNER_TEMP/note.md\"; then rc=0; else rc=$?; fi",
+     "new": "rc=0"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py",
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_secret_in_the_note_is_replaced",
+    "test_the_secret_scans_tell_found_from_crashed"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "a crashed patch scan reads as found",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "echo \"::error title=repair::the secret scan of the patch crashed (rc=$rc)\"; exit 1",
+     "new": "echo \"scan done\"; exit 0"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_secret_scans_tell_found_from_crashed"
+   ]
+  },
+  {
+   "id": "NC70",
+   "what": "a crashed scanner reads as found (rc 1)",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        return 2\n\n\ndef _secretscan",
+     "new": "        return 1\n\n\ndef _secretscan"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_patch_with_a_secret_is_refused"
+   ]
+  },
+  {
+   "id": "NC71",
+   "what": "the action is a floating tag again",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1",
+     "new": "@v1"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_action_is_pinned_to_a_full_sha"
+   ]
+  },
+  {
+   "id": "NC72",
+   "what": "the result artifact lingers 90 days",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "if-no-files-found: warn\n          retention-days: 1",
+     "new": "if-no-files-found: warn"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_no_unused_outputs_and_the_artifacts_do_not_linger"
+   ]
+  },
+  {
+   "id": "NC73",
+   "what": "an unused output comes back",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "      kind: ${{ steps.pick.outputs.kind }}\n",
+     "new": "      kind: ${{ steps.pick.outputs.kind }}\n      error_code: ${{ steps.pick.outputs.error_code }}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_no_unused_outputs_and_the_artifacts_do_not_linger"
+   ]
+  },
+  {
+   "id": "NC74",
+   "what": "the cap notice is posted once for any cap value",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "any(CAP_NOTICE in b and f'of ${TOTAL_CAP_USD:.0f} spent' in b for b in bodies)",
+     "new": "any(CAP_NOTICE in b for b in bodies)"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_cap_stops_everything"
+   ]
+  },
+  {
+   "id": "NC75",
+   "what": "the note is cut before the escaping: the issue body can pass 65536",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "min(limit, NOTE_LIMIT)",
+     "new": "NOTE_LIMIT"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
+   ]
+  },
+  {
+   "id": "NC76",
+   "what": "a huge backtick run makes a huge fence",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    text = re.sub(r'`{11,}', '`' * 10, text)",
+     "new": "    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_body_stays_under_the_issue_limit_after_the_escaping",
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
+   ]
+  },
+  {
+   "id": "NC78",
+   "what": "the builder agent runs again on the repair cap",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "BUILDER_ENABLED = False",
+     "new": "BUILDER_ENABLED = True"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_builder_is_off_until_the_owner_gives_it_a_budget"
+   ]
+  },
+  {
+   "id": "NC79",
+   "what": "the e2e test is not protected from the agent",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "'tests/test_auto_repair_e2e.py', 'tests/test_evidence_export.py'})",
+     "new": "'tests/test_evidence_export.py'})"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_component_and_the_protected_tests_are_refused"
+   ]
+  },
+  {
+   "id": "NC80",
+   "what": "the tar keeps the e2e test",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--exclude='tests/test_auto_repair_e2e.py' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py",
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_a_secret_in_the_note_is_replaced",
+    "test_a_secret_shaped_dropped_name_is_not_printed",
+    "test_an_unchanged_tree_gives_an_empty_patch",
+    "test_one_edited_file_gives_exactly_that_file",
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC81",
+   "what": "rsync --delete removes the evidence-export test from the checkout",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--exclude='/test_evidence_export.py' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py",
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_an_unchanged_tree_gives_an_empty_patch",
+    "test_one_edited_file_gives_exactly_that_file",
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC82",
+   "what": "rsync --delete removes the e2e test from the checkout",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--exclude='/test_auto_repair_e2e.py' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py",
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_an_unchanged_tree_gives_an_empty_patch",
+    "test_one_edited_file_gives_exactly_that_file",
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC83",
+   "what": "a dropped path is only a notice, not a warning",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "echo \"::warning title=repair::dropped",
+     "new": "echo \"::notice title=repair::dropped"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC84",
+   "what": "the full transcript is copied instead of the cost",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "if jq -c '[.[] | select(.type == \"result\")] | last | {type, total_cost_usd}' \"$EXEC_FILE\" > \"$RUNNER_TEMP/cost.json\"; then",
+     "new": "if cp \"$EXEC_FILE\" \"$RUNNER_TEMP/cost.json\"; then"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_the_transcript_does_not_leave_the_agent_job"
+   ]
+  },
+  {
+   "id": "NC85",
+   "what": "the tar excludes match at any depth",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--anchored --exclude='tests/negative_controls'",
+     "new": "--no-anchored --exclude='tests/negative_controls'"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept"
+   ]
+  },
+  {
+   "id": "NC86",
+   "what": "a bot issue with the ledger title but no marker is ignored",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if unmarked:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_bot_issue_with_the_title_but_no_marker_fails_closed"
+   ]
+  },
+  {
+   "id": "NC87",
+   "what": "dropped paths are not named in the issue",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if lines:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_dropped_paths_are_named_in_the_issue",
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
+   ]
+  },
+  {
+   "id": "NC88",
+   "what": "the dropped list is not given to the issue",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--dropped \"$RUNNER_TEMP/dl/dropped.txt\" ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it"
+   ]
+  },
+  {
+   "id": "NC89",
+   "what": "the patch scan skips the header lines: a key-shaped file name is published",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "                     if not l.startswith(' ') and not (l.startswith('-') and not l.startswith('---')))",
+     "new": "                     if l.startswith('+') and not l.startswith('+++'))"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py",
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_a_key_named_file_is_not_published",
+    "test_a_patch_with_a_secret_is_refused"
+   ]
+  },
+  {
+   "id": "NC90",
+   "what": "the dropped list is printed and named in the issue without a secret scan",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "            if python -I \"$RUNNER_TEMP/auto_repair.py\" secretscan --plain --what \"the list of dropped paths\" --module \"$RUNNER_TEMP/secret_scan.py\" \"$D\"; then rc=0; else rc=$?; fi",
+     "new": "            rc=0"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py",
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_a_secret_shaped_dropped_name_is_not_printed",
+    "test_the_secret_scans_tell_found_from_crashed"
+   ]
+  },
+  {
+   "id": "NC91",
+   "what": "the issue body is not cut to what the dropped list leaves",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    budget = BODY_LIMIT - len(head) - 64 ",
+     "new": "    budget = NOTE_LIMIT + 0 * 64 "
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_body_stays_under_the_limit_in_the_worst_case"
+   ]
+  },
+  {
+   "id": "NC92",
+   "what": "a directory named .git* is dropped without a warning (omni_prod)",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "':(glob)omni_prod/**/.git*/**' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py",
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC93",
+   "what": "a directory named .git* is dropped without a warning (tests)",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "':(glob)tests/**/.git*/**' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py",
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_a_secret_shaped_dropped_name_is_not_printed",
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC94",
+   "what": "a renamed ledger is not found and the spend resets",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "found = [i['number'] for i in bot if (i.get('body') or '').startswith(LEDGER_MARKER)]",
+     "new": "found = [i['number'] for i in bot if i.get('title') == LEDGER_TITLE and (i.get('body') or '').startswith(LEDGER_MARKER)]"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_renamed_ledger_is_still_the_ledger"
+   ]
+  },
+  {
+   "id": "NC95",
+   "what": "a marker anywhere in a bot issue makes it a ledger, so a result issue quoting it is a second ledger",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "found = [i['number'] for i in bot if (i.get('body') or '').startswith(LEDGER_MARKER)]",
+     "new": "found = [i['number'] for i in bot if LEDGER_MARKER in (i.get('body') or '')]"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_marker_quoted_in_a_result_issue_is_not_a_second_ledger",
+    "test_a_ledger_must_start_with_the_marker"
+   ]
+  },
+  {
+   "id": "NC96",
+   "what": "the escaping does not break an HTML comment, so the agent's text can carry the ledger marker into an issue",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": ".replace('<!--', '<\\u200d!--')",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_marker_quoted_in_a_result_issue_is_not_a_second_ledger"
+   ]
+  },
+  {
+   "id": "NC97",
+   "what": "the secret message names the patch whatever was scanned",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "what = getattr(args, 'what', None) or 'the patch'",
+     "new": "what = 'the patch'"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_patch_with_a_secret_is_refused"
+   ]
+  }
+ ]
+}
