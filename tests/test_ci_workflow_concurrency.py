@@ -70,7 +70,7 @@ class WorkflowConcurrencyTests(unittest.TestCase):
             for job in d['jobs'].values():
                 with self.subTest(workflow=name):
                     self.assertGreater(job.get('timeout-minutes', 0), 0)
-                    self.assertLessEqual(job['timeout-minutes'], 20)
+                    self.assertLessEqual(job['timeout-minutes'], 25)     # 20 until 2026-12-06: validate was cancelled at 15 min (runs 12-13 min green)
 
     def test_fast_push_checks_cover_feature_branches(self):
         d = yaml.safe_load((ROOT / '.github/workflows/ci-fast.yml').read_text(encoding='utf-8'))
