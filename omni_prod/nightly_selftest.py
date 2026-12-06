@@ -64,6 +64,14 @@ class SelftestError(RuntimeError):
     """The self-test cannot run honestly (a missing brief, a cap that cannot be checked): it stops, it never defaults."""
 
 
+class NotStarted(SelftestError):
+    """A configuration error found BEFORE the build's first API call (no project, no discovery, no model call): nothing
+    was spent. It is printed under NOT_STARTED_TITLE, the one line `result_from_output` accepts as proof of that."""
+
+
+NOT_STARTED_TITLE = 'selftest not started'
+
+
 class DailyCapReached(SelftestError):
     pass
 
@@ -352,6 +360,14 @@ def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str) -
     exit with no payload, is a failure; so is a ready build with no link, no project or no build id."""
     payload = parse_platform(text)
     spend = _money(payload.get('cost_usd')) if payload else None
+    # A build refused before its first API call spent nothing: the container said so under NOT_STARTED_TITLE and printed
+    # no payload. Only that pair counts as $0; any other missing payload stays charged the whole per-build cap.
+    # The refusal prints exactly one line and exits 1; a marker among other output (a crash, a timeout) is not it.
+    kept = [ln.strip() for ln in (text or '').splitlines() if ln.strip()]
+    refused_before_start = (payload is None and rc == 1 and len(kept) == 1
+                            and kept[0].startswith(f'::error title={NOT_STARTED_TITLE}::'))
+    if refused_before_start:
+        spend = Decimal('0')
     known = spend is not None
     over = known and spend > PER_BUILD_CAP_USD            # the $2 cap is the platform's job; a build past it is a defect
     ok = (payload is not None and rc == 0 and payload.get('status') == READY and not over
@@ -370,7 +386,8 @@ def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str) -
         'stage': '-' if ok else ('per_build_cap' if over else failure_stage((payload or {}).get('failure_taxonomy')) if payload else 'no_payload'),
         'error_code': None if ok else (code or ('no_payload' if payload is None else 'unknown')),
         'cost_usd': str(spend) if known else None, 'cost_known': known,
-        'cost_basis': 'credit reservation of the build' if known else 'not captured: counted as the per-build cap',
+        'cost_basis': ('refused before the build started: no project, no model call' if refused_before_start else
+                       'credit reservation of the build' if known else 'not captured: counted as the per-build cap'),
         'seconds': (payload or {}).get('seconds'), 'exit_code': rc,
         'message': message if not ok else '', 'failure_taxonomy': ((payload or {}).get('failure_taxonomy') or [])[:20],
         'cause': [] if ok else cause_lines(text),
@@ -605,21 +622,28 @@ def _platform_build(argv: list[str], env) -> int:
     import time
     try:
         if env.get('OMNI_NIGHTLY_SELFTEST') != '1':      # without the marker the owner's build would be unbounded (pricing.nightly_selftest_build)
-            raise SelftestError('OMNI_NIGHTLY_SELFTEST=1 is required: it is what bounds a self-test build at the per-build cap')
+            raise NotStarted('OMNI_NIGHTLY_SELFTEST=1 is required: it is what bounds a self-test build at the per-build cap')
         kind = _arg(argv, '--kind')
         try:
             answers = json.loads(env.get('SELFTEST_ANSWERS', ''))
         except json.JSONDecodeError as exc:
-            raise SelftestError(f'SELFTEST_ANSWERS is not JSON: {exc}')
+            raise NotStarted(f'SELFTEST_ANSWERS is not JSON: {exc}')
         brief = {'request': env.get('SELFTEST_REQUEST', ''), 'answers': answers}
         if not brief['request'].strip() or not isinstance(answers, dict):
-            raise SelftestError('SELFTEST_REQUEST and SELFTEST_ANSWERS are required')
+            raise NotStarted('SELFTEST_REQUEST and SELFTEST_ANSWERS are required')
+        try:
+            open_link(env.get('OMNI_PUBLIC_BASE_URL'))     # the link the notice carries: checked before the API starts
+        except SelftestError as exc:
+            raise NotStarted(str(exc)) from exc
         from . import postdeploy_checks as pd
         pd.start_api()
         payload = run_platform_build(
             kind, brief, day=_today(), base_url=env.get('OMNI_PUBLIC_BASE_URL', ''), identity=pd.pool_identity(),
             api=pd.api, discover=lambda t, p, r, a: pd.run_discovery(t, p, r, known=a), plan_build=pd.plan_and_build,
             reservation=pd.reservation, clock=time.monotonic, sleep=time.sleep)
+    except NotStarted as exc:
+        print(f'::error title={NOT_STARTED_TITLE}::{_escape(str(exc))}')
+        return 1
     except SelftestError as exc:
         print(f'::error title=selftest::{_escape(str(exc))}')
         return 1

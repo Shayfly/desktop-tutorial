@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/golden-rehearsal.yml",
+ "deleted_sha256": "0d6650e9c9b4d408fef0e51d09f6ec2d07f0e7d7409790ef19aa9d2452484460",
+ "reason": "nightly self-test fix (run 47590056478): modified lines only, replaced by the platform-address env, the NotStarted refusal (charged $0, test tests/test_nightly_selftest_base_url.py) and the smoke container's model route; no check removed",
+ "pr": "683",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the nightly self-test's build can start (platform address passed to its container) and a build refused before it started is recorded at $0, so the daily cap is not spent on nothing"
+}
