@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/model_decides_family.json",
+ "deleted_sha256": "30cb06181ab6033b97d556677c0289713bf65a1812574e4cfc576d9237dfdf06",
+ "reason": "NC6 anchors on the new unhandled-error line (ROOT first); the mutation and its expectation are unchanged",
+ "pr": "0",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the control keeps catching the same mutation"
+}

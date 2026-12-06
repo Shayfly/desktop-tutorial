@@ -100,8 +100,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "        logging.getLogger('omni_prod.unhandled').error('UNHANDLED_ERROR %s %s :: %s', request.method, request.url.path,\n",
-     "new": "        logging.getLogger('omni_prod.unhandled').debug('UNHANDLED_ERROR %s %s :: %s', request.method, request.url.path,\n"
+     "old": "        logging.getLogger('omni_prod.unhandled').error('UNHANDLED_ERROR %s %s :: ROOT %s :: %s', request.method,\n",
+     "new": "        logging.getLogger('omni_prod.unhandled').debug('UNHANDLED_ERROR %s %s :: ROOT %s :: %s', request.method,\n"
     }
    ],
    "targets": [

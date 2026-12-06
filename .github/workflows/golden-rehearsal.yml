@@ -80,7 +80,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          set -uo pipefail                  # every exit code below is taken explicitly (&& rc=0 || rc=$?)
+          set +e -uo pipefail               # every exit code below is taken explicitly; +e: Actions runs `bash -e`, which killed the loop at a failed build before record and finish (2026-12-05)
           SRC="$GITHUB_WORKSPACE/selftest-src"                  # the nested checkout; the workspace root and its .env are never touched
           STATE="$RUNNER_TEMP/selftest"; rm -rf "$STATE"; mkdir -p "$STATE"
           # The python of the self-test (briefs, cap, results) is stdlib only: the host's, else the pinned slim image.
@@ -90,7 +90,7 @@ jobs:
           st plan --state "$STATE" > "$STATE/plan.out" && prc=0 || prc=$?
           cat "$STATE/plan.out"
           if [ "$prc" -ne 0 ]; then echo "::error title=selftest::the plan failed; no build was started"; exit 1; fi
-          n=$(tail -n1 "$STATE/plan.out"); . "$STATE/limits.env"
+          n=$(tail -n1 "$STATE/plan.out"); . "$STATE/limits.env" || { echo "::error title=selftest::the plan left no limits; no build was started"; exit 1; }
           overall=0
           cd /home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial/infra/worker-host   # the worker's own compose and .env, as the rehearsal does
           IMG=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q worker)") || { echo "::error title=selftest::the worker image could not be found; no build was started"; exit 1; }
@@ -104,7 +104,7 @@ jobs:
           [ "$src" -eq 124 ] && docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" >/dev/null 2>&1      # timeout kills the client, not the container
           st smoke-record --state "$STATE" --output "$STATE/smoke.out" --rc "$src" || overall=1
           for i in $(seq 1 "$n"); do
-            kind=$(cat "$STATE/$i.kind")
+            kind=$(cat "$STATE/$i.kind") && [ -n "$kind" ] || { echo "::error title=selftest::build $i has no kind; nothing more is started"; overall=1; break; }
             st gate --state "$STATE" && grc=0 || grc=$?
             if [ "$grc" -eq 4 ]; then break; fi                    # builds ran and the budget no longer covers another: planned, not a failure
             if [ "$grc" -ne 0 ]; then overall=1; break; fi          # the cap with nothing built (3) or a ledger that cannot be read (1): stop spending

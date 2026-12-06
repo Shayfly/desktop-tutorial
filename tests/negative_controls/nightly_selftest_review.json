@@ -605,6 +605,75 @@
       "expect_failed": [
         "test_a_non_boolean_marker_in_the_quote_raises_on_the_worker_and_is_never_read_as_unbounded"
       ]
+    },
+    {
+      "id": "R7a",
+      "what": "the self-test step runs under Actions' bash -e again: a failed build ends the night before record and finish, leaving a $2 charge and no report",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "          set +e -uo pipefail ",
+          "new": "          set -uo pipefail    "
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_a_failed_build_does_not_kill_the_loop_before_record_and_finish",
+        "test_the_step_never_turns_errexit_back_on_and_guards_what_minus_e_used_to_stop"
+      ]
+    },
+    {
+      "id": "R7b",
+      "what": "a later set -e inside the step brings back the night that dies before record",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "          n=$(tail -n1 \"$STATE/plan.out\");",
+          "new": "          set -e\n          n=$(tail -n1 \"$STATE/plan.out\");"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_step_never_turns_errexit_back_on_and_guards_what_minus_e_used_to_stop"
+      ]
+    },
+    {
+      "id": "R7c",
+      "what": "a missing limits file goes on to reserve $2 for a build that cannot run",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": ". \"$STATE/limits.env\" || { echo \"::error title=selftest::the plan left no limits; no build was started\"; exit 1; }",
+          "new": ". \"$STATE/limits.env\""
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_step_never_turns_errexit_back_on_and_guards_what_minus_e_used_to_stop"
+      ]
+    },
+    {
+      "id": "R7d",
+      "what": "a build with no kind starts a paid build with an empty kind",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "kind=$(cat \"$STATE/$i.kind\") && [ -n \"$kind\" ] || { echo \"::error title=selftest::build $i has no kind; nothing more is started\"; overall=1; break; }",
+          "new": "kind=$(cat \"$STATE/$i.kind\")"
+        }
+      ],
+      "targets": [
+        "tests/test_nightly_selftest_review.py"
+      ],
+      "expect_failed": [
+        "test_the_step_never_turns_errexit_back_on_and_guards_what_minus_e_used_to_stop"
+      ]
     }
   ]
 }

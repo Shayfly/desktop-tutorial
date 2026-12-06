@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": ".github/workflows/golden-rehearsal.yml",
+ "line_sha256": "9d50b24eacfa77052953e5b9e75ae4899855ee6513d008f50316849ac13b6521",
+ "count": 1,
+ "reason": "set -uo pipefail becomes set +e -uo pipefail (Actions runs the step under bash -e, which ended the night at a failed build before record and finish); the limits and kind lines get explicit handlers",
+ "pr": "682",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-05",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the self-test step again records and reports every build, and the two lines bash -e used to stop on now stop by hand before any money is reserved"
+}
