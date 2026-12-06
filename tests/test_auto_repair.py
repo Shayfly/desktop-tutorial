@@ -120,9 +120,15 @@ class Ledger(unittest.TestCase):
                   {'number': 4, 'title': a.LEDGER_TITLE, 'user': {'login': 'evil'}, 'labels': [{'name': a.LEDGER_LABEL}], 'body': m},
                   {'number': 5, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'labels': [], 'state': 'closed', 'body': m},
                   {'number': 6, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'pull_request': {}, 'body': m},
-                  {'number': 7, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'body': 'no marker'}]
+                  ]
         self.assertEqual(a.find_ledger(issues), 5)
         self.assertIsNone(a.find_ledger(issues[:2]))
+
+    def test_a_bot_issue_with_the_title_but_no_marker_fails_closed(self):
+        issues = [{'number': 5, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'body': a.LEDGER_MARKER},
+                  {'number': 7, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'body': 'no marker'}]
+        with self.assertRaises(RuntimeError):
+            a.find_ledger(issues)
 
     def test_two_ledgers_fail_closed(self):
         issues = [{'number': n, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'body': a.LEDGER_MARKER}
@@ -217,13 +223,14 @@ class Pick(unittest.TestCase):
         self.assertFalse([e for e in events if e[0] == 'reserve'])
         self.assertEqual(outs, [{'build_id': ''}])
 
-    def test_without_a_build_id_the_owner_task_is_taken_and_reserved(self):
+    def test_the_builder_is_off_until_the_owner_gives_it_a_budget(self):
         task = {'number': 5, 'title': 't', 'body': 'b', 'user': {'login': 'Shayfly'}}
         code, events, outs = self.run_pick(tasks=[task])
         self.assertEqual(code, 0)
-        self.assertIn(('reserve', 'task-5', '55-1'), events)
-        self.assertEqual(outs[-1]['build_id'], 'task-5')
-        self.assertEqual(outs[-1]['kind'], 'build')
+        self.assertNotIn(('tasks',), events)                            # the builder never even looks
+        self.assertFalse([e for e in events if e[0] == 'reserve'])
+        self.assertEqual(outs, [{'build_id': ''}])
+        self.assertFalse(a.BUILDER_ENABLED)
 
     def test_the_cap_stops_everything(self):
         code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')],
@@ -262,7 +269,7 @@ class PathGuard(unittest.TestCase):
 
     def test_a_git_named_component_and_the_protected_tests_are_refused(self):
         paths = ['tests/.gitattributes', 'omni_prod/.git/config', 'tests/sub/.gitmodules', 'tests/test_auto_repair.py',
-                 'tests/test_evidence_export.py']
+                 'tests/test_auto_repair_e2e.py', 'tests/test_evidence_export.py']
         bad = a.bad_changes(a.parse_raw_z(self.raw(*[('100644', '100644', 'M', p) for p in paths])))
         self.assertEqual(len(bad), len(paths))
         self.assertEqual(a.outside_allowed(['tests/test_other.py', 'omni_prod/github_x.py']), [])
@@ -373,6 +380,13 @@ class Texts(unittest.TestCase):
         for note in ('@' * 60000, '`' * 60000, 'fixes #1 ' * 20000):
             body = a.issue_body(note, run_url='https://x/run/1', artifact='auto-repair-patch-task-5', state='patch')
             self.assertLess(len(body), 65536, note[:5])
+
+    def test_dropped_paths_are_named_in_the_issue(self):
+        body = a.issue_body('n', run_url='u', artifact='x', state='none', dropped=' M tests/test_evidence_export.py\n?? tests/.gitattributes @x\n')
+        self.assertIn('tests/test_evidence_export.py', body)
+        self.assertIn('tests/.gitattributes', body)
+        self.assertNotIn('@x', body)
+        self.assertNotIn('dropped', a.issue_body('n', run_url='u', artifact='x', state='none'))
 
     def test_the_issue_body_names_the_run_and_the_artifact(self):
         body = a.issue_body('n', run_url='https://x/run/1', artifact='auto-repair-patch-task-5', state='patch')
@@ -529,6 +543,19 @@ class WorkflowShape(unittest.TestCase):
             self.assertTrue(up)
             for s in up:
                 self.assertEqual(s['with']['retention-days'], 1)
+
+    def test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it(self):
+        pack = next(s['run'] for s in self.jobs['agent']['steps'] if str(s.get('name', '')).startswith('Pack'))
+        self.assertIn('::warning', pack)
+        self.assertIn('dropped.txt', pack)
+        for excluded in ('tests/negative_controls', 'tests/test_auto_repair.py', 'tests/test_auto_repair_e2e.py', 'tests/test_evidence_export.py'):
+            self.assertEqual(pack.count(excluded), 2, excluded)         # the status listing and the tar exclude
+        self.assertIn('--anchored', pack)
+        publish = '\n'.join(self.run_texts('publish'))
+        self.assertIn('--dropped', publish)
+        self.assertIn("--exclude='/test_auto_repair_e2e.py'", publish)
+        self.assertIn("--exclude='/test_evidence_export.py'", publish)
+        self.assertIn("--exclude='/test_auto_repair.py'", publish)
 
     def test_the_secret_scans_tell_found_from_crashed(self):
         text = '\n'.join(self.run_texts('publish'))

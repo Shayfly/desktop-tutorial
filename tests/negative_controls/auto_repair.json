@@ -296,8 +296,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "i.get('title') == LEDGER_TITLE and (i.get('user') or {}).get('login') == LEDGER_AUTHOR",
-     "new": "i.get('title') == LEDGER_TITLE"
+     "old": "\n             if i.get('title') == LEDGER_TITLE and (i.get('user') or {}).get('login') == LEDGER_AUTHOR",
+     "new": "\n             if i.get('title') == LEDGER_TITLE"
     }
    ],
    "targets": [
@@ -1035,8 +1035,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "replace('@', '@\\u200d')",
-     "new": "replace('@', '@')"
+     "old": "    text = (note or '').replace('@', '@\\u200d')",
+     "new": "    text = (note or '').replace('@', '@')"
     }
    ],
    "targets": [
@@ -1129,10 +1129,12 @@
     "tests/test_auto_repair_e2e.py"
    ],
    "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_a_secret_in_the_note_is_replaced",
     "test_an_unchanged_tree_gives_an_empty_patch",
     "test_one_edited_file_gives_exactly_that_file",
-    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
-    "test_a_secret_in_the_note_is_replaced"
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_what_is_dropped_is_listed_and_not_silent"
    ]
   },
   {
@@ -1149,9 +1151,11 @@
     "tests/test_auto_repair_e2e.py"
    ],
    "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
     "test_an_unchanged_tree_gives_an_empty_patch",
     "test_one_edited_file_gives_exactly_that_file",
-    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch"
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_what_is_dropped_is_listed_and_not_silent"
    ]
   },
   {
@@ -1168,10 +1172,12 @@
     "tests/test_auto_repair_e2e.py"
    ],
    "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_a_secret_in_the_note_is_replaced",
     "test_an_unchanged_tree_gives_an_empty_patch",
     "test_one_edited_file_gives_exactly_that_file",
-    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
-    "test_a_secret_in_the_note_is_replaced"
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_what_is_dropped_is_listed_and_not_silent"
    ]
   },
   {
@@ -1331,20 +1337,209 @@
    ]
   },
   {
-   "id": "NC77",
-   "what": "any bot issue with the ledger title is the ledger",
+   "id": "NC78",
+   "what": "the builder agent runs again on the repair cap",
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "\n             and LEDGER_MARKER in (i.get('body') or '') and 'pull_request' not in i]",
-     "new": "\n             and 'pull_request' not in i]"
+     "old": "BUILDER_ENABLED = False",
+     "new": "BUILDER_ENABLED = True"
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_the_ledger_is_found_by_title_and_author_whatever_its_labels_and_state"
+    "test_the_builder_is_off_until_the_owner_gives_it_a_budget"
+   ]
+  },
+  {
+   "id": "NC79",
+   "what": "the e2e test is not protected from the agent",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "'tests/test_auto_repair_e2e.py', 'tests/test_evidence_export.py'})",
+     "new": "'tests/test_evidence_export.py'})"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_component_and_the_protected_tests_are_refused"
+   ]
+  },
+  {
+   "id": "NC80",
+   "what": "the tar keeps the e2e test",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--exclude='tests/test_auto_repair_e2e.py' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py",
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_a_secret_in_the_note_is_replaced",
+    "test_an_unchanged_tree_gives_an_empty_patch",
+    "test_one_edited_file_gives_exactly_that_file",
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC81",
+   "what": "rsync --delete removes the evidence-export test from the checkout",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--exclude='/test_evidence_export.py' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py",
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_an_unchanged_tree_gives_an_empty_patch",
+    "test_one_edited_file_gives_exactly_that_file",
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC82",
+   "what": "rsync --delete removes the e2e test from the checkout",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--exclude='/test_auto_repair_e2e.py' ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py",
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_file_the_agent_adds_never_reaches_the_patch",
+    "test_an_unchanged_tree_gives_an_empty_patch",
+    "test_one_edited_file_gives_exactly_that_file",
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept",
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it",
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC83",
+   "what": "a dropped path is only a notice, not a warning",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "echo \"::warning title=repair::dropped",
+     "new": "echo \"::notice title=repair::dropped"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_what_is_dropped_is_listed_and_not_silent"
+   ]
+  },
+  {
+   "id": "NC84",
+   "what": "the full transcript is copied instead of the cost",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "if jq -c '[.[] | select(.type == \"result\")] | last | {type, total_cost_usd}' \"$EXEC_FILE\" > \"$RUNNER_TEMP/cost.json\"; then",
+     "new": "if cp \"$EXEC_FILE\" \"$RUNNER_TEMP/cost.json\"; then"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_the_transcript_does_not_leave_the_agent_job"
+   ]
+  },
+  {
+   "id": "NC85",
+   "what": "the tar excludes match at any depth",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--anchored --exclude='tests/negative_controls'",
+     "new": "--no-anchored --exclude='tests/negative_controls'"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept"
+   ]
+  },
+  {
+   "id": "NC86",
+   "what": "a bot issue with the ledger title but no marker is ignored",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if unmarked:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_bot_issue_with_the_title_but_no_marker_fails_closed"
+   ]
+  },
+  {
+   "id": "NC87",
+   "what": "dropped paths are not named in the issue",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if lines:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_dropped_paths_are_named_in_the_issue"
+   ]
+  },
+  {
+   "id": "NC88",
+   "what": "the dropped list is not given to the issue",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--dropped \"$RUNNER_TEMP/dl/dropped.txt\" ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_pack_step_warns_about_what_it_drops_and_the_issue_names_it"
    ]
   }
  ]

@@ -2,8 +2,9 @@
 
 Owner, 2026-12-05: a repair agent and a builder agent run on the owner's Anthropic API key, not on Claude Code's weekly
 limit. The cap is **$70** (owner, 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים": for now up to $70, for repairs only).
-The builder agent draws on the same ledger and cap, so builder runs shrink what is left for repairs; if the owner wants
-the builder to have no share, that needs a separate rule (not built). Claude Code approves before every merge ("תשאיר
+**The builder agent is OFF** (`BUILDER_ENABLED = False` in `scripts/auto_repair.py`): the $70 is for repairs only, and the
+owner has not given the builder a budget of its own. It stays off until he does; turning it on then needs its own cap or
+ledger line so it cannot draw on the repair money. The builder column below describes the dormant path. Claude Code approves before every merge ("תשאיר
 את האישור שלך לפני כל מיזוג").
 
 ## What runs
@@ -12,10 +13,10 @@ the builder to have no share, that needs a separate rule (not built). Claude Cod
 |---|---|---|
 | Takes | a production build that failed with a code-repairable `error_code` (last 72 h) | an open issue labelled `agent-task` written by the account `Shayfly` |
 | Model | Claude Sonnet (`claude-sonnet-5-5`), at most 30 turns | same |
-| May change | `omni_prod/` and `tests/` (not `tests/negative_controls/`), plain files only | same |
+| May change | `omni_prod/` and `tests/` (not `tests/negative_controls/`, `tests/test_auto_repair.py`, `tests/test_auto_repair_e2e.py`, `tests/test_evidence_export.py`, nor any `.git*` name), plain files only | same |
 | Delivers | an issue `claude-agent: patch for bld_...` with a patch artifact, or an issue "no code change" with the reason | an issue `claude-agent: patch for task-N` with a patch artifact |
 
-The repair agent comes first. The builder runs only when no build needs a repair. A build or task with any ledger line
+The repair agent is the only one that runs. The builder (off) would run only when no build needs a repair. A build or task with any ledger line
 is never taken again. A build named by hand (workflow input) is repaired or refused; it never turns into a builder task.
 
 - Workflow: `.github/workflows/auto-repair.yml` (name `claude-agents`). It runs hourly at :17, or by hand from
@@ -44,7 +45,8 @@ model holds nothing worth stealing, and the job that holds the write token never
    a boundary", checked at tag v1, `d305b0f`). Afterwards a plain shell step packs only `omni_prod/`, `tests/` and
    `REPAIR_NOTE.md` into a tar, leaving out `.git*` names, `tests/negative_controls/`, `tests/test_auto_repair.py` and
    `tests/test_evidence_export.py` (the same paths are excluded from `rsync --delete` in `publish`, so they stay as they are
-   in the checkout; without this every run was refused), and only the cost from the action's execution file.
+   in the checkout; without this every run was refused), lists anything the agent changed there as `::warning` lines and in
+   `dropped.txt`, which the issue body names (the changes are dropped, not applied), and only the cost from the action's execution file.
 3. **`publish`** (`contents: read`, `issues: write`). **It pushes no branch and opens no pull request**: a push would
    make Vercel build a preview and run `deployment-verify` on the agent's `omni_prod` code with deploy secrets before any
    review (warehouse #323). It copies `scripts/auto_repair.py` and `omni_prod/secret_scan.py` to `$RUNNER_TEMP` before
@@ -67,6 +69,7 @@ model holds nothing worth stealing, and the job that holds the write token never
 - **The ledger** is the issue titled `auto-repair ledger` that `github-actions[bot]` wrote, in any state and with any
   labels, with the marker `<!-- auto-repair-ledger -->` in its body. Two such issues, or more than 5000 issues to search, is an error and nothing runs. If there is none, `pick`
   creates it. Only comments by `github-actions[bot]` count; a comment from any other account is ignored.
+- A `github-actions[bot]` issue with the ledger title but no marker is an error (nothing runs), not a second ledger to ignore.
 - **Lines:** `reserve_usd=3.0000 build=<bld_...|task-N> run=<run>-<attempt>` before a run, and
   `cost_usd=<x> build=... run=...` after it.
 - **Spent** is the sum of the `cost_usd` lines plus the `reserve_usd` lines of runs that have no `cost_usd` line. A run
@@ -90,7 +93,7 @@ Not repaired, no spend: `rights_gate_not_clear`, `model_unavailable`, `model_bud
 `provider_liability_unknown`, `infrastructure_not_configured` (warehouse 166), `cancelled_by_user`, `gate_escalation`
 (a gate handed the decision to a person), `needs_customer_input`. An unknown code is reported as an error and skipped.
 
-## Giving the builder a task
+## Giving the builder a task (the builder is off; nothing reads these issues now)
 
 Open an issue with the label `agent-task` from the account `Shayfly`. The issue text is the task. An issue from any
 other account is ignored. This is a weak identity: anyone with write access to the repository can edit an issue the

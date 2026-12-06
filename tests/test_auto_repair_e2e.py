@@ -2,6 +2,7 @@
 runner runs them) on a copy of the real tree. An unchanged tree must give an empty patch: it was once refused as a whole
 because the tar held tests/negative_controls/ (third review of #680). Kept apart from tests/test_auto_repair.py because
 it copies the tree and is slow."""
+import json
 import re
 import tempfile
 import unittest
@@ -48,7 +49,7 @@ class EndToEnd(unittest.TestCase):
         base = {'PATH': self.os.environ['PATH'], 'HOME': str(self.tmp), 'LC_ALL': 'C.UTF-8'}
         return self.sh.run(['bash', '-c', text], cwd=cwd, env={**base, **env}, capture_output=True, text=True)
 
-    def run_sequence(self, edit=None):
+    def run_sequence(self, edit=None, exec_file=''):
         type(self).n += 1
         rt = self.tmp / f'rt{self.n}'
         (rt / 'dl').mkdir(parents=True)
@@ -56,9 +57,12 @@ class EndToEnd(unittest.TestCase):
         self.shutil.copytree(self.base, agent)
         if edit:
             edit(agent)
-        packed = self.bash(self.step('agent', 'Pack'), agent, {'RUNNER_TEMP': str(rt), 'EXEC_FILE': ''})
+        self.rt = rt
+        packed = self.bash(self.step('agent', 'Pack'), agent, {'RUNNER_TEMP': str(rt), 'EXEC_FILE': exec_file})
+        self.packed = packed
         self.assertEqual(packed.returncode, 0, packed.stderr)
         self.shutil.copy2(rt / 'out' / 'result.tar', rt / 'dl' / 'result.tar')
+        self.shutil.copy2(rt / 'out' / 'dropped.txt', rt / 'dl' / 'dropped.txt')
         self.shutil.copy2(self.ROOT / 'scripts' / 'auto_repair.py', rt / 'auto_repair.py')
         self.shutil.copy2(self.ROOT / 'omni_prod' / 'secret_scan.py', rt / 'secret_scan.py')
         self.shutil.copytree(self.base, publish)
@@ -101,6 +105,38 @@ class EndToEnd(unittest.TestCase):
         note = (self.tmp / f'rt{self.n}' / 'note.md').read_text()
         self.assertNotIn(key, note)
         self.assertIn('refused', note)
+
+
+    def test_the_transcript_does_not_leave_the_agent_job(self):
+        execution = self.tmp / 'execution-in.json'
+        execution.write_text(json.dumps([{'type': 'assistant', 'message': 'TRANSCRIPT-SECRET'},
+                                         {'type': 'result', 'total_cost_usd': 0.5, 'result': 'TRANSCRIPT-SECRET'}]))
+        self.run_sequence(exec_file=str(execution))
+        out = (self.rt / 'out' / 'execution.json').read_text()
+        self.assertEqual(json.loads(out), {'type': 'result', 'total_cost_usd': 0.5})
+        self.assertNotIn('TRANSCRIPT-SECRET', out)
+        for f in (self.rt / 'out').iterdir():
+            if f.name != 'result.tar':
+                self.assertNotIn('TRANSCRIPT-SECRET', f.read_text(), f.name)
+
+    def test_what_is_dropped_is_listed_and_not_silent(self):
+        def edit(root):
+            (root / 'tests' / 'test_evidence_export.py').write_text('# changed\n')
+            (root / 'tests' / 'test_auto_repair_e2e.py').write_text('# changed\n')
+            (root / 'tests' / '.gitattributes').write_text('* -diff\n')
+        applied, built, state, patch = self.run_sequence(edit)
+        self.assertEqual(state, 'none')                                    # dropped, not applied
+        dropped = (self.rt / 'out' / 'dropped.txt').read_text()
+        for name in ('tests/test_evidence_export.py', 'tests/test_auto_repair_e2e.py', 'tests/.gitattributes'):
+            self.assertIn(name, dropped)
+            self.assertIn(f'::warning title=repair::dropped, not allowed for the agent: ', self.packed.stdout)
+        self.assertEqual(self.packed.stdout.count('::warning'), 3)
+
+    def test_the_excludes_are_anchored_a_same_named_file_deeper_is_kept(self):
+        applied, built, state, patch = self.run_sequence(
+            lambda root: (root / 'omni_prod' / 'tests').mkdir() or (root / 'omni_prod' / 'tests' / 'test_auto_repair.py').write_text('x = 1\n'))
+        self.assertEqual(state, 'patch')
+        self.assertEqual(re.findall(r'^diff --git (.+)$', patch, re.M), ['a/omni_prod/tests/test_auto_repair.py b/omni_prod/tests/test_auto_repair.py'])
 
 
 if __name__ == '__main__':

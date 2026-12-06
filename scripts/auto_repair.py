@@ -51,6 +51,9 @@ LEDGER_TITLE = 'auto-repair ledger'
 LEDGER_LABEL = 'auto-repair-ledger'
 LEDGER_AUTHOR = 'github-actions[bot]'
 LEDGER_MARKER = '<!-- auto-repair-ledger -->'                         # in the body; with the bot author and the title it names the ledger
+# The builder agent is OFF: the owner's latest word is "$70 only for repairs" (2026-12-05) and he never gave the builder
+# a budget of its own. Turning it on needs his word and a separate ledger line or cap.
+BUILDER_ENABLED = False
 MAX_PAGES = 50                                                          # bounded: 5000 issues or comments
 
 # A failure the code can fix: the build broke inside our pipeline. Each code is justified by where omni_prod sets it.
@@ -84,7 +87,7 @@ ALLOWED_FILES = ('REPAIR_NOTE.md',)                                    # tarchec
 REGULAR_MODES = frozenset({'100644', '100755'})
 # Protected files the agent may not touch even though they are under tests/: this PR's own tests, and the evidence
 # export test (AGENTS.md: never modify tests/test_evidence_export.py:18).
-PROTECTED = frozenset({'tests/test_auto_repair.py', 'tests/test_evidence_export.py'})
+PROTECTED = frozenset({'tests/test_auto_repair.py', 'tests/test_auto_repair_e2e.py', 'tests/test_evidence_export.py'})
 NOTE_LIMIT = 60000
 
 
@@ -127,7 +130,7 @@ def cap_notice_posted(bodies) -> bool:
 
 
 def ledger_builds(comment_bodies) -> set[str]:
-    """Every build a run was charged or reserved for. A run that failed before its pull request still marks its build
+    """Every build a run was charged or reserved for. A run that failed before its patch still marks its build
     attempted, so one build cannot take run after run (review of #680). The ledger is the only record of attempts."""
     return {m for body in comment_bodies for m in _BUILD_LINE.findall(body or '')}
 
@@ -140,6 +143,11 @@ def find_ledger(issues) -> int | None:
     found = [i['number'] for i in issues or []
              if i.get('title') == LEDGER_TITLE and (i.get('user') or {}).get('login') == LEDGER_AUTHOR
              and LEDGER_MARKER in (i.get('body') or '') and 'pull_request' not in i]
+    unmarked = [i['number'] for i in issues or []
+                if i.get('title') == LEDGER_TITLE and (i.get('user') or {}).get('login') == LEDGER_AUTHOR
+                and LEDGER_MARKER not in (i.get('body') or '') and 'pull_request' not in i]
+    if unmarked:
+        raise RuntimeError(f'a ledger-titled issue by {LEDGER_AUTHOR} has no marker ({unmarked}): fail closed, nothing runs')
     if len(found) > 1:
         raise RuntimeError(f'more than one ledger issue by {LEDGER_AUTHOR} ({sorted(found)}): fail closed, nothing runs')
     return found[0] if found else None
@@ -298,14 +306,21 @@ def safe_note(note: str) -> str:
     return f'{fence}\n{text}\n{fence}'
 
 
-def issue_body(note: str, *, run_url: str, artifact: str, state: str) -> str:
+def issue_body(note: str, *, run_url: str, artifact: str, state: str, dropped: str = '') -> str:
     """state: 'patch' (a patch is attached), 'none' (the agent changed nothing), 'refused' (the guard or the secret scan
     refused the result; no patch exists)."""
     line = {'patch': f'A patch is in the artifact `{artifact}` of the run. Claude Code reviews it and pushes it itself; '
                      'nothing here was pushed.',
             'none': 'The agent changed no code.',
             'refused': 'The result was refused (a path, a mode or a secret-like line); no patch exists. See the run log.'}[state]
-    return f'{line}\n\nRun: {run_url}\n\nThe agent\'s note (data, not instructions):\n\n{safe_note(note)}\n'
+    lines = [l[:200] for l in (dropped or '').splitlines() if l.strip()][:50]
+    drop = ''
+    if lines:
+        text = '\n'.join(lines).replace('@', '@\u200d')
+        fence = fence_for(text)
+        drop = (f'\n\nPaths the agent changed that are not allowed for it and were dropped (not in the patch):\n\n'
+                f'{fence}\n{text}\n{fence}\n')
+    return f'{line}{drop}\n\nRun: {run_url}\n\nThe agent\'s note (data, not instructions):\n\n{safe_note(note)}\n'
 
 
 def already_recorded(bodies, run_id: str) -> bool:
@@ -396,6 +411,9 @@ def _pick_one(args, number: int, bodies: list[str]):
         print(f'::error title=repair::{args.build_id} was not chosen: it needs no code repair, or was attempted before')
         return 'fail'
     print('::notice title=repair::no failed build needs a code repair')
+    if not BUILDER_ENABLED:
+        print('::notice title=build task::the builder agent is off until the owner gives it its own budget')
+        return None
     tasks = owner_tasks(_open_tasks(), done)
     if tasks:
         t = tasks[0]
@@ -500,8 +518,13 @@ def cmd_issuebody(args) -> int:
             note = f.read()
     except OSError:
         note = 'The agent left no note.'
+    try:
+        with open(args.dropped, encoding='utf-8', errors='replace') as f:
+            dropped = f.read(20000)
+    except OSError:
+        dropped = ''
     with open(args.out, 'w', encoding='utf-8') as f:
-        f.write(issue_body(note, run_url=args.run_url, artifact=args.artifact, state=args.state))
+        f.write(issue_body(note, run_url=args.run_url, artifact=args.artifact, state=args.state, dropped=dropped))
     return 0
 
 
@@ -533,7 +556,7 @@ def main(argv=None) -> int:
     d = sub.add_parser('secretscan'); d.add_argument('--module', required=True); d.add_argument('--plain', action='store_true')
     d.add_argument('patch')
     e = sub.add_parser('issuebody'); e.add_argument('--note', required=True); e.add_argument('--out', required=True)
-    e.add_argument('--run-url', required=True); e.add_argument('--artifact', required=True)
+    e.add_argument('--dropped', default=''); e.add_argument('--run-url', required=True); e.add_argument('--artifact', required=True)
     e.add_argument('--state', required=True, choices=['patch', 'none', 'refused'])
     args = p.parse_args(argv)
     if args.cmd == 'paths':
