@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "bb59ef50f192ecec857bc5ff95081c81161a79e244ae16fce1b2a75ce8a182b9",
+ "reason": "The test's BASELINE_DIGEST constant moves from c482fb09 to 8e547dbe, the measured flag-off digest after the path-key and regression-evidence changes; the same digest is declared in docs/identity/allowed-identity-changes.json (id path-keys-and-regression-evidence). No assertion was loosened: the test still compares the digest byte for byte. Upgrade: the identity gate stays exact for the system that fixes a false acceptance failure.",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system"
+}
