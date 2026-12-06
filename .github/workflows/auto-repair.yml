@@ -7,7 +7,8 @@ name: claude-agents
 #   pick     reads main (cap and script come from the default branch, CLAUDE.md §4), picks one item, RESERVES its
 #            cost in the ledger issue before any agent runs, and writes AGENT_TASK.md;
 #   agent    Claude, read-only token, no Bash; its result leaves as a tar of omni_prod/, tests/ and REPAIR_NOTE.md only;
-#   publish  records the cost, unpacks the tar as data, checks every path and mode, commits, pushes, opens the PR.
+#   publish  records the cost, unpacks the tar as data, checks every path and mode, scans the patch for secrets,
+#            uploads the patch as an artifact and opens an issue (contents: read, issues: write; no push, no PR).
 on:
   schedule:
     - cron: '17 * * * *'
@@ -35,6 +36,7 @@ jobs:
       error_code: ${{ steps.pick.outputs.error_code }}
       error_message: ${{ steps.pick.outputs.error_message }}
       task_number: ${{ steps.pick.outputs.task_number }}
+      run_attempt: ${{ github.run_attempt }}     # a re-run of only the later jobs must not spend without a new reservation
       sha: ${{ steps.sha.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +68,7 @@ jobs:
 
   agent:
     needs: pick
-    if: needs.pick.outputs.build_id != ''
+    if: needs.pick.outputs.build_id != '' && format('{0}', github.run_attempt) == needs.pick.outputs.run_attempt
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -89,16 +91,23 @@ jobs:
           github_token: ${{ github.token }}
           # Agent mode starts in auto mode unless claude_args sets another mode, and in auto mode --allowedTools is not
           # a strict list. Verified in anthropics/claude-code-action at tag v1 (d305b0f):
-          #   src/modes/agent/index.ts:146-147  claudeArgs = defaultsToAutoMode() ? "--permission-mode auto" : ""; the
-          #     user's claude_args come last, so "another --permission-mode there wins" (:145-146, :164);
-          #   src/modes/permission-mode.ts      defaultsToAutoMode() is true when the `settings` input is empty;
-          #   docs/usage.md:129-135             opt out with `claude_args: --permission-mode default`, "if your workflow
+          #   src/modes/agent/index.ts:147   claudeArgs = defaultsToAutoMode() ? "--permission-mode auto" : ""; the
+          #     user's claude_args are appended last (:157) and "another --permission-mode there wins" (:145-146);
+          #   src/modes/permission-mode.ts   defaultsToAutoMode() is true when the `settings` input is empty;
+          #   docs/usage.md:129-135          opt out with `claude_args: --permission-mode default`, "if your workflow
           #     relies on --allowedTools as a strict list";   docs/security.md:176-178  auto mode is a review, not a boundary.
           # `default` denies in a workflow whatever no allow rule covers (docs/security.md:110). No Bash at all.
+          # Reads: `Read(/**)` is the project root (a leading `/` is the project, `//` the filesystem root, `~/` home; the
+          # action's own tests use `Read(//tmp/**)` and `Read(~/file)`, base-action/test/parse-sdk-options.test.ts:161-183).
+          # Grep and Glob are not allowed by name: read-only tools in the working directory need no rule, and a bare
+          # allow would let them reach /proc/self/environ. The deny rules keep the key, the git token and the
+          # machine's files out of Read (and, best effort, Grep and Glob). NOT verified against a live run.
+          # --max-budget-usd is not parsed by the action (no match in base-action/src) but unknown flags pass through to
+          # the CLI as extraArgs (parse-sdk-options.ts:128-160); the cap it enforces in this mode is unverified.
           claude_args: >-
-            --permission-mode default --model claude-sonnet-5-5 --max-turns 30
-            --allowedTools "Read,Grep,Glob,Edit(omni_prod/**),Write(omni_prod/**),Edit(tests/**),Write(tests/**),Write(REPAIR_NOTE.md)"
-            --disallowedTools "Bash,WebFetch,WebSearch"
+            --permission-mode default --model claude-sonnet-5-5 --max-turns 30 --max-budget-usd 3
+            --allowedTools "Read(/**),Edit(omni_prod/**),Write(omni_prod/**),Edit(tests/**),Write(tests/**),Write(REPAIR_NOTE.md)"
+            --disallowedTools "Bash,WebFetch,WebSearch,Read(//proc/**),Read(//etc/**),Read(//home/**/.*),Read(.git/**),Read(**/.git/**)"
           prompt: |
             You are a Claude agent of the 148AI platform. Read CLAUDE.md and AGENTS.md first, then AGENT_TASK.md.
             Kind of work: ${{ needs.pick.outputs.kind }}.
@@ -132,13 +141,12 @@ jobs:
 
   publish:
     needs: [pick, agent]
-    if: always() && needs.pick.outputs.build_id != ''
+    if: always() && needs.pick.outputs.build_id != '' && format('{0}', github.run_attempt) == needs.pick.outputs.run_attempt
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+      contents: read                         # nothing is pushed
+      issues: write                          # the ledger line and the result issue
     steps:
       - uses: actions/checkout@v4
         with:
@@ -147,54 +155,78 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Keep a clean copy of the script (the tree is about to receive the agent's files)
-        run: cp scripts/auto_repair.py "$RUNNER_TEMP/auto_repair.py"
-      - uses: actions/download-artifact@v4
-        continue-on-error: true                  # a failed or timed-out agent may leave nothing; record then charges the reserve
+      - name: Keep clean copies of the script and the secret scanner (the tree is about to receive the agent's files)
+        run: |
+          cp scripts/auto_repair.py "$RUNNER_TEMP/auto_repair.py"
+          cp omni_prod/secret_scan.py "$RUNNER_TEMP/secret_scan.py"
+      - uses: actions/download-artifact@v4       # fails when the agent left nothing; record and the issue still run
         with:
           name: agent-result
           path: ${{ runner.temp }}/dl
       - name: Record the cost in the ledger (before anything of the agent's is read)
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BID: ${{ needs.pick.outputs.build_id }}
           RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
         run: python -I "$RUNNER_TEMP/auto_repair.py" record --execution-file "$RUNNER_TEMP/dl/execution.json" --build-id "$BID" --run-id "$RUN_ID"
       - name: Check and apply the agent's result as data
+        if: always()
         run: |
           set -euo pipefail
+          echo "The agent left no usable result (it failed, timed out, was cancelled or was refused; see the run log)." > "$RUNNER_TEMP/note.md"
           R="$RUNNER_TEMP/dl/result.tar"
-          if [ ! -f "$R" ]; then
-            echo "The agent left no result (it failed, timed out or was cancelled)." > "$RUNNER_TEMP/note.md"
-            exit 0
-          fi
+          [ -f "$R" ] || { echo "::error title=repair::no agent result"; exit 1; }
           python -I "$RUNNER_TEMP/auto_repair.py" tarcheck "$R"       # one refused entry rejects the whole result
           X="$RUNNER_TEMP/x"; mkdir "$X"
           tar -xf "$R" -C "$X" --no-same-owner --no-same-permissions
+          for d in omni_prod tests; do
+            [ -d "$X/$d" ] && [ ! -L "$X/$d" ] || { echo "::error title=repair::the result has no $d/"; exit 1; }
+          done
           if [ -f "$X/REPAIR_NOTE.md" ] && [ ! -L "$X/REPAIR_NOTE.md" ]; then cp "$X/REPAIR_NOTE.md" "$RUNNER_TEMP/note.md"
           else echo "The agent wrote no note (it may have failed or timed out)." > "$RUNNER_TEMP/note.md"; fi
           for d in omni_prod tests; do
-            [ -d "$X/$d" ] && [ ! -L "$X/$d" ] || { echo "::error title=repair::the result has no $d/"; exit 1; }
             rsync -rp --delete "$X/$d/" "$d/"                          # no -l: a symlink is skipped, never followed or copied
           done
-      - name: Open the repair pull request
+          touch "$RUNNER_TEMP/applied"
+      - name: Build the patch locally, guard it, scan it
+        id: patch
+        if: always()
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BID: ${{ needs.pick.outputs.build_id }}
         run: |
           set -euo pipefail
+          echo "state=refused" >> "$GITHUB_OUTPUT"
+          [ -f "$RUNNER_TEMP/applied" ] || exit 0                        # nothing was applied: the issue says so
           G="git -c core.hooksPath=/dev/null -c core.fsmonitor=false"
           $G add -A
-          # only omni_prod/ and tests/ (not tests/negative_controls/), plain files only: every path and mode, -z for odd names
+          # only omni_prod/ and tests/ (no controls, no protected tests, no .git* name), plain files only: every path and mode
           $G -c core.quotepath=false diff --cached --raw -z --no-renames --no-ext-diff --no-textconv | python -I "$RUNNER_TEMP/auto_repair.py" paths
-          B="auto-repair/$BID"
-          if $G diff --cached --quiet --no-ext-diff --no-textconv; then
-            n=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="claude-agent: no code change for $BID" -F body=@"$RUNNER_TEMP/note.md" -f "labels[]=auto-repair" --jq .number)
-            echo "::notice title=repair::no code change; reason in issue #$n"; exit 0
-          fi
-          $G checkout -q -b "$B"
+          if $G diff --cached --quiet --no-ext-diff --no-textconv; then echo "state=none" >> "$GITHUB_OUTPUT"; exit 0; fi
           $G -c user.name=148ai-auto-repair -c user.email=auto-repair@users.noreply.github.com commit -q -m "auto-repair: $BID"
-          $G push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$B"
-          n=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="claude-agent: $BID" -f head="$B" -f base=main -F draft=true -F body=@"$RUNNER_TEMP/note.md" --jq .number)
-          gh api "repos/$GITHUB_REPOSITORY/issues/$n/labels" -f "labels[]=auto-repair" >/dev/null
-          echo "::notice title=repair::pull request #$n for $BID"
+          mkdir -p "$RUNNER_TEMP/patch"
+          $G format-patch -1 --stdout --binary > "$RUNNER_TEMP/patch/$BID.patch"
+          if ! python -I "$RUNNER_TEMP/auto_repair.py" secretscan --module "$RUNNER_TEMP/secret_scan.py" "$RUNNER_TEMP/patch/$BID.patch"; then
+            rm -f "$RUNNER_TEMP/patch/$BID.patch"; exit 0
+          fi
+          echo "state=patch" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.patch.outputs.state == 'patch'
+        with:
+          name: auto-repair-patch-${{ needs.pick.outputs.build_id }}
+          path: ${{ runner.temp }}/patch
+          if-no-files-found: error
+      - name: Open the result issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BID: ${{ needs.pick.outputs.build_id }}
+          STATE: ${{ steps.patch.outputs.state }}
+        run: |
+          set -euo pipefail
+          [ -n "$STATE" ] || STATE=refused
+          python -I "$RUNNER_TEMP/auto_repair.py" issuebody --note "$RUNNER_TEMP/note.md" --out "$RUNNER_TEMP/body.md" --state "$STATE" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --artifact "auto-repair-patch-$BID"
+          case "$STATE" in patch) T="claude-agent: patch for $BID";; none) T="claude-agent: no code change for $BID";; *) T="claude-agent: result refused or missing for $BID";; esac
+          n=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$T" -F body=@"$RUNNER_TEMP/body.md" -f "labels[]=auto-repair" --jq .number)
+          echo "::notice title=repair::issue #$n ($STATE) for $BID"

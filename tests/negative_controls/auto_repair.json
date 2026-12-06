@@ -154,7 +154,7 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "    return [p for p in paths if not p.startswith(ALLOWED_PREFIXES) or p.startswith('tests/negative_controls/')]",
+     "old": "    return [p for p in paths if not p.startswith(ALLOWED_PREFIXES) or p.startswith('tests/negative_controls/')\n            or p in PROTECTED or _git_component(p)]",
      "new": "    return [p for p in paths if p.startswith('tests/negative_controls/')]"
     }
    ],
@@ -162,6 +162,7 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
+    "test_a_git_named_component_and_the_protected_tests_are_refused",
     "test_only_code_and_tests_may_change",
     "test_the_controls_and_everything_else_are_refused"
    ]
@@ -424,6 +425,7 @@
    ],
    "expect_failed": [
     "test_a_symlink_or_a_submodule_is_refused",
+    "test_a_type_change_is_refused_even_with_plain_modes",
     "test_the_paths_command_exits_1_on_a_symlink"
    ]
   },
@@ -433,8 +435,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": " or p.startswith('tests/negative_controls/')]",
-     "new": "]"
+     "old": " or p.startswith('tests/negative_controls/')\n            or p in PROTECTED",
+     "new": "\n            or p in PROTECTED"
     }
    ],
    "targets": [
@@ -700,6 +702,416 @@
    ],
    "expect_failed": [
     "test_pick_and_publish_come_from_the_default_branch"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "publish records the run under an id without the attempt: a re-run is charged as the first",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}\n        run: python -I \"$RUNNER_TEMP/auto_repair.py\" record",
+     "new": "RUN_ID: ${{ github.run_id }}\n        run: python -I \"$RUNNER_TEMP/auto_repair.py\" record"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_rerun_of_later_jobs_needs_a_new_reservation"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "the --disallowedTools line is gone: Bash and the secret paths are no longer denied",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "            --disallowedTools \"Bash,WebFetch,WebSearch,Read(//proc/**),Read(//etc/**),Read(//home/**/.*),Read(.git/**),Read(**/.git/**)\"\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_reads_are_scoped_and_the_secret_paths_are_denied"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "a refused result tar is ignored (tarcheck || true)",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "tarcheck \"$R\"       # one refused",
+     "new": "tarcheck \"$R\" || true       # one refused"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_no_step_ignores_its_own_failure"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "the pack step is skipped when the agent fails, so the execution file is lost",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "        if: always()\n        env:\n          EXEC_FILE",
+     "new": "        env:\n          EXEC_FILE"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_what_follows_a_missing_artifact_still_runs"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "publish waits for the agent to succeed: a failed run is never recorded",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "    if: always() && needs.pick.outputs.build_id != '' && format('{0}', github.run_attempt) == needs.pick.outputs.run_attempt\n",
+     "new": "    if: needs.agent.result == 'success' && needs.pick.outputs.build_id != ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_publish_does_not_wait_for_the_agent_to_succeed",
+    "test_a_rerun_of_later_jobs_needs_a_new_reservation"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "the result is copied with rsync -a: symlinks are copied",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "rsync -rp --delete",
+     "new": "rsync -a --delete"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_result_is_applied_without_following_links_and_scanned"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "a type change with plain modes passes the path guard",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": " or status == 'T':",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_type_change_is_refused_even_with_plain_modes"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "the note may be a directory in the result tar",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        elif m.isdir() and name in ALLOWED_FILES:",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_note_must_be_a_file"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "a .git* name or a protected test passes the path guard",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "            or p in PROTECTED or _git_component(p)]",
+     "new": "            ]"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_git_named_component_and_the_protected_tests_are_refused"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "a .git* name or a protected test passes the tar check",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        elif _git_component(name) or name in PROTECTED or name.startswith('tests/negative_controls/'):",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_git_names_and_protected_tests_reject_the_result"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "publish gets a write token for contents",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "      contents: read                         # nothing is pushed",
+     "new": "      contents: write                        # nothing is pushed"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_pushed_and_no_pull_request_is_opened"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "the result is opened as a pull request",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "gh api \"repos/$GITHUB_REPOSITORY/issues\" -f title=\"$T\"",
+     "new": "gh api \"repos/$GITHUB_REPOSITORY/pulls\" -f title=\"$T\""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_pushed_and_no_pull_request_is_opened"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "the artifact download ignores a missing artifact",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "      - uses: actions/download-artifact@v4       # fails when",
+     "new": "      - uses: actions/download-artifact@v4\n        continue-on-error: true\n        # fails when"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_no_step_ignores_its_own_failure"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "record does not run after a failed step",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "      - name: Record the cost in the ledger (before anything of the agent's is read)\n        if: always()\n",
+     "new": "      - name: Record the cost in the ledger (before anything of the agent's is read)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_what_follows_a_missing_artifact_still_runs"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "the agent job runs on a re-run of only the later jobs",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "    if: needs.pick.outputs.build_id != '' && format('{0}', github.run_attempt) == needs.pick.outputs.run_attempt\n",
+     "new": "    if: needs.pick.outputs.build_id != ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_rerun_of_later_jobs_needs_a_new_reservation"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "Read, Grep and Glob are allowed without a scope",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "--allowedTools \"Read(/**),",
+     "new": "--allowedTools \"Read,Grep,Glob,"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_reads_are_scoped_and_the_secret_paths_are_denied"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "the dollar limit of one run is gone",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": " --max-budget-usd 3\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_one_run_is_capped_in_dollars_too"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "the cap leaves the workflow red every hour",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        return 0                                                        # not red every hour",
+     "new": "        return 1                                                        # not red every hour"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_cap_stops_everything"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "the fence is a fixed three backticks that the data can close",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return '`' * max(3, longest + 1)",
+     "new": "    return '```'"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_fence_cannot_be_closed_by_the_data",
+    "test_the_note_cannot_notify_or_close_anything_and_is_cut"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "an @mention in the note notifies a person",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    text = text.replace('@', '@\\u200d')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_note_cannot_notify_or_close_anything_and_is_cut"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a closing keyword in the note closes an issue",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    text = _CLOSING.sub(lambda m: m.group(1) + '\\u200d', text)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_note_cannot_notify_or_close_anything_and_is_cut"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "the note is not cut",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    text = (note or '')[:NOTE_LIMIT]",
+     "new": "    text = (note or '')"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_note_cannot_notify_or_close_anything_and_is_cut"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "a run is recorded twice",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if already_recorded(_ledger_bodies(number), args.run_id):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_same_run_is_not_counted_twice"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "a patch with a secret is published",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if found:\n        print('::error title=repair::the patch holds",
+     "new": "    if False:\n        print('::error title=repair::the patch holds"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_patch_with_a_secret_is_refused"
    ]
   }
  ]

@@ -11,7 +11,7 @@ limit. Both share a cap of **$100** ("תעשה תקציב של $100 לשניהם
 | Takes | a production build that failed with a code-repairable `error_code` (last 72 h) | an open issue labelled `agent-task` written by the account `Shayfly` |
 | Model | Claude Sonnet (`claude-sonnet-5-5`), at most 30 turns | same |
 | May change | `omni_prod/` and `tests/` (not `tests/negative_controls/`), plain files only | same |
-| Delivers | a draft pull request `claude-agent: bld_...`, or an issue "no code change" with the reason | a draft pull request `claude-agent: task-N` |
+| Delivers | an issue `claude-agent: patch for bld_...` with a patch artifact, or an issue "no code change" with the reason | an issue `claude-agent: patch for task-N` with a patch artifact |
 
 The repair agent comes first. The builder runs only when no build needs a repair. A build or task with any ledger line
 is never taken again. A build named by hand (workflow input) is repaired or refused; it never turns into a builder task.
@@ -28,22 +28,35 @@ model holds nothing worth stealing, and the job that holds the write token never
 1. **`pick`** (`contents: read`, `issues: write`). Checks out the default branch, so the cap and the script come from
    main and not from a dispatched branch (CLAUDE.md section 4). Reads the failed builds with a read-only database
    connection (the only job that has `OMNI_DATABASE_URL`), chooses one item, **writes a reservation line in the ledger
-   before any agent runs**, and writes `AGENT_TASK.md`, which goes to the next job as an artifact. If the reservation
-   cannot be posted, `pick` fails and nothing runs.
+   before any agent runs**, and writes `AGENT_TASK.md` (the data sits in a code fence longer than any backtick run in it),
+   which goes to the next job as an artifact. If the reservation cannot be posted, `pick` fails and nothing runs. It
+   outputs the `run_attempt`: the agent and publish jobs run only when `github.run_attempt` equals it, so re-running
+   only the later jobs cannot spend without a new reservation.
 2. **`agent`** (`contents: read`, nothing else; step timeout 30 min, job 40 min). Runs `anthropics/claude-code-action@v1`
-   with `--permission-mode default`, so `--allowedTools` is a strict list: `Read`, `Grep`, `Glob`, `Edit`/`Write` on
-   `omni_prod/**` and `tests/**`, and `Write(REPAIR_NOTE.md)`. **No Bash.** The action's default mode is auto, where a
-   safety review can pass other calls (`src/modes/agent/index.ts:146-147`, `src/modes/permission-mode.ts`, `docs/usage.md`
-   "Opting out", `docs/security.md` "Auto mode is a review, not a boundary", checked at tag v1, `d305b0f`). Afterwards a
-   plain shell step packs only `omni_prod/`, `tests/` and `REPAIR_NOTE.md` into a tar, with the action's execution file.
-3. **`publish`** (`contents`, `pull-requests`, `issues`: write). Copies `scripts/auto_repair.py` to `$RUNNER_TEMP` before
-   it touches anything of the agent's and runs it only as `python -I "$RUNNER_TEMP/auto_repair.py"`. Order:
-   `record` (cost to the ledger) -> `tarcheck` (any entry that is not a regular file or directory, or lies outside
-   `omni_prod/`, `tests/`, `REPAIR_NOTE.md`, rejects the whole result) -> unpack into a temp dir and `rsync -rp --delete`
-   over the checkout, without following or copying symlinks -> `git add -A` -> `paths` on
-   `git diff --cached --raw -z --no-renames` (rejects any path outside `omni_prod/` and `tests/`, anything in
-   `tests/negative_controls/`, and any mode that is not 100644/100755, so symlinks 120000 and submodules 160000 stop
-   here) -> commit to `auto-repair/<id>` with hooks off -> push with the token in an explicit URL -> draft PR.
+   with `--permission-mode default`, so `--allowedTools` is a strict list: `Read(/**)` (the project), `Edit`/`Write` on
+   `omni_prod/**` and `tests/**`, and `Write(REPAIR_NOTE.md)`. **No Bash.** `--disallowedTools` adds `Bash`, `WebFetch`,
+   `WebSearch` and `Read` of `//proc/**`, `//etc/**`, `//home/**/.*`, `.git/**` (the action writes the job's read-only
+   token into `.git/config`, `git-config.ts:149`). `--max-budget-usd 3` passes through the action as an unknown flag.
+   The action's default mode is auto, where a safety review can pass other calls (`src/modes/agent/index.ts:147` and
+   `:157`, `src/modes/permission-mode.ts`, `docs/usage.md` "Opting out", `docs/security.md` "Auto mode is a review, not
+   a boundary", checked at tag v1, `d305b0f`). Afterwards a plain shell step packs only `omni_prod/`, `tests/` and
+   `REPAIR_NOTE.md` into a tar, with the action's execution file.
+3. **`publish`** (`contents: read`, `issues: write`). **It pushes no branch and opens no pull request**: a push would
+   make Vercel build a preview and run `deployment-verify` on the agent's `omni_prod` code with deploy secrets before any
+   review (warehouse #323). It copies `scripts/auto_repair.py` and `omni_prod/secret_scan.py` to `$RUNNER_TEMP` before
+   it touches anything of the agent's and runs the script only as `python -I "$RUNNER_TEMP/auto_repair.py"`. Order
+   (each step after the artifact download runs with `if: always()`, so a missing artifact fails that step while the
+   cost and the issue still go through): `record` (cost to the ledger, skipped when this run id is already there) ->
+   `tarcheck` (any entry that is not a regular file or directory, lies outside `omni_prod/`, `tests/`,
+   `REPAIR_NOTE.md`, has a `.git*` name, or is a protected test, rejects the whole result) -> unpack into a temp dir and
+   `rsync -rp --delete` over the checkout, without copying symlinks -> `git add -A` -> `paths` on
+   `git diff --cached --raw -z --no-renames` (rejects any path outside `omni_prod/` and `tests/`,
+   `tests/negative_controls/`, any `.git*` path component, `tests/test_auto_repair.py`, `tests/test_evidence_export.py`,
+   and any mode that is not 100644/100755 or a type change) -> a local commit with hooks off -> `git format-patch`
+   -> `secretscan` of the added lines with the clean copy of `secret_scan.py` (a hit refuses the patch) -> the patch
+   uploaded as artifact `auto-repair-patch-<id>` -> an issue (label `auto-repair`) with the note, the run link and the
+   artifact name. The note is truncated to 60000 characters, `@` and closing keywords are broken with a zero-width
+   joiner, and it sits in a code fence it cannot close.
 
 ## Money
 
@@ -55,9 +68,9 @@ model holds nothing worth stealing, and the job that holds the write token never
 - **Spent** is the sum of the `cost_usd` lines plus the `reserve_usd` lines of runs that have no `cost_usd` line. A run
   that dies before `record` therefore still costs $3. The ledger is also the only record of attempts.
 - **Before a run** the agent starts only while at least $3 of the $100 is left.
-- **After a run**, even a failed one, `record` appends the cost that Claude Code reports. A missing or unreadable
+- **After a run**, even a failed one, `record` (skipped if a cost line of this exact run id exists) appends the cost that Claude Code reports. A missing or unreadable
   execution file, NaN or a negative cost is recorded as $3. `record` runs before anything else in `publish`.
-- **At the cap** the agent stops and comments once on the ledger with `@Shayfly`. To continue, change `TOTAL_CAP_USD` in
+- **At the cap** the agent stops (the run ends green, with an `::error` line) and comments once on the ledger with `@Shayfly`. To continue, change `TOTAL_CAP_USD` in
   `scripts/auto_repair.py` through a pull request.
 - **Limit:** one run is bounded by turns and time, not dollars. A single run can cost more than $3 (estimate).
 
@@ -76,8 +89,9 @@ account wrote, or act as that account, so treat the task text as input from ever
 
 ## Merging
 
-1. The agent's pull request is a draft.
-2. A pull request opened by the workflow token starts no CI, so Claude Code merges `main` into its branch, which starts CI.
+1. The automation opens an issue with a patch artifact. It pushes nothing and opens no pull request.
+2. Claude Code downloads the patch, reads it and applies it on a branch of its own (`git am`), then pushes that branch
+   itself; CI starts on that push.
 3. Claude Code reviews it with a separate reviewer agent.
 4. Claude Code merges only on green CI for the exact SHA (CLAUDE.md section 2).
 5. Nothing merges by itself.
@@ -93,5 +107,9 @@ account wrote, or act as that account, so treat the task text as input from ever
 - The task identity (`Shayfly` as issue author) is not strong, see above.
 - Whether the auto-mode classifier would have cost extra with the previous default was not measured; with
   `--permission-mode default` it is not used.
+- The deny rules for `Read` (and their best-effort effect on Grep and Glob) and the `--max-budget-usd` limit follow the
+  Claude Code permission syntax as the action's tests use it; neither was observed in a live run. Grep and Glob are not
+  allowed by name (they need no rule inside the working directory).
+- The secret scan is the repository's `secret_scan.py` patterns over the added lines; it is not a guarantee.
 - `github.event.repository.default_branch` on a `schedule` trigger was not observed in a live run yet.
 - The first live run is unverified: nothing here has run on GitHub Actions.
