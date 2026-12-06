@@ -208,7 +208,7 @@
     {
      "file": "scripts/auto_repair.py",
      "old": "            if run not in costed:\n                total += float(amount)",
-     "new": "        pass"
+     "new": "            pass"
     }
    ],
    "targets": [
