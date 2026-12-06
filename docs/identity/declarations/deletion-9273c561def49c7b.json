@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/web_saas_acceptance.py",
+ "deleted_sha256": "7f0e5224ea99f8892878471334dd35ea82115094a709b348a28dce8ea4f6002d",
+ "reason": "expect_json_contains path keys: the capture walker moved into _resolve_path (shared with the new key resolution) and _json_contains's one-line Mapping branch became the all(_key_contains) form; behaviour for literal keys is unchanged and tests/test_json_contains_path.py covers both. Upgrade: a correct app no longer fails a path-keyed assertion (rehearsal run 47589486113).",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system"
+}
