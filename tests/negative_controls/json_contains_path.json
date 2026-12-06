@@ -7,7 +7,7 @@
    "mutations": [
     {
      "file": "omni_prod/web_saas_acceptance.py",
-     "old": "    if not isinstance(key, str) or not _is_path_key(key):\n        return False",
+     "old": "    if not isinstance(key, str) or not _is_path_key(key) or _path_key_error(key) is not None:\n        return False",
      "new": "    if True:\n        return False"
     }
    ],
@@ -15,10 +15,12 @@
     "tests/test_json_contains_path.py"
    ],
    "expect_failed": [
+    "test_a_bare_dollar_key_is_literal_only",
     "test_a_nested_path_under_a_literal_key",
     "test_other_path_forms_resolve",
     "test_several_keys_all_must_hold",
-    "test_the_failing_step_of_the_run_now_passes"
+    "test_the_failing_step_of_the_run_now_passes",
+    "test_white_space_around_a_segment_does_not_resolve"
    ]
   },
   {
@@ -27,33 +29,106 @@
    "mutations": [
     {
      "file": "omni_prod/web_saas_acceptance.py",
-     "old": "    try:\n        value = _resolve_path(actual, key)\n    except _PathMissing:\n        return False",
-     "new": "    try:\n        value = _resolve_path(actual, key)\n    except _PathMissing:\n        return True"
+     "old": "    except _PathMissing:\n        return False\n    return _json_contains(value, wanted)",
+     "new": "    except _PathMissing:\n        return True\n    return _json_contains(value, wanted)"
     }
    ],
    "targets": [
     "tests/test_json_contains_path.py"
    ],
    "expect_failed": [
-    "test_an_index_out_of_range_fails_closed"
+    "test_a_parseable_missing_path_gets_no_parse_hint",
+    "test_an_index_out_of_range_fails_closed",
+    "test_nested"
    ]
   },
   {
    "id": "NC3",
-   "what": "the plan validator no longer refuses an unparseable path key",
+   "what": "the failure no longer names a path key that cannot parse",
    "mutations": [
     {
      "file": "omni_prod/web_saas_acceptance.py",
-     "old": "    if not _PATH_FULL.match(path):",
-     "new": "    if False:"
+     "old": "    if not clean:\n",
+     "new": "    if False:\n"
     }
    ],
    "targets": [
     "tests/test_json_contains_path.py"
    ],
    "expect_failed": [
-    "test_a_bad_nested_key_is_found",
-    "test_an_unparseable_path_key_gets_an_actionable_error"
+    "test_a_bad_nested_key_is_named",
+    "test_an_unparseable_path_key_never_resolves_and_the_failure_names_it",
+    "test_white_space_around_a_segment_does_not_resolve"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an empty expected object matches null, a list, a string or a number again",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        if not expected:                    # {} says \"an object\", as before: never null, a list, a string or a number\n            return isinstance(actual, Mapping)\n",
+     "new": "        if not expected:\n            return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_json_contains_path.py"
+   ],
+   "expect_failed": [
+    "test_an_empty_expected_object_matches_only_an_object",
+    "test_nested",
+    "test_through_the_step_assertion"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a bare $foo key resolves as foo",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "    if key.startswith('$'):\n        return key.startswith(('$.', '$['))",
+     "new": "    if key.startswith('$'):\n        return True"
+    }
+   ],
+   "targets": [
+    "tests/test_json_contains_path.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_dollar_key_is_literal_only"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "white space around a path segment resolves",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        m.group(2) is None or m.group(2) == m.group(2).strip() for m in _CAPTURE_TOKEN.finditer(path))",
+     "new": "        True for m in _CAPTURE_TOKEN.finditer(path))"
+    }
+   ],
+   "targets": [
+    "tests/test_json_contains_path.py"
+   ],
+   "expect_failed": [
+    "test_white_space_around_a_segment_does_not_resolve"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the plan validator refuses a key main accepted (validator hint restored as a refusal)",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "def _validate_plan(personas: Sequence[Mapping[str, Any]], contract_ids: set[str]) -> str | None:\n",
+     "new": "def _validate_plan(personas: Sequence[Mapping[str, Any]], contract_ids: set[str]) -> str | None:\n    for _p in personas:\n        for _s in _p.get('steps', ()):\n            if _bad_json_path_key(_s.get('expect_json_contains')):\n                return 'refused'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_json_contains_path.py"
+   ],
+   "expect_failed": [
+    "test_literal_looking_keys_are_accepted"
    ]
   }
  ]

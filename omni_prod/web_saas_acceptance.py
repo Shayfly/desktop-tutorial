@@ -419,9 +419,6 @@ def _validate_plan(personas: Sequence[Mapping[str, Any]], contract_ids: set[str]
                 if accepted == 0 and ('expect_text_contains' in step or 'expect_json_contains' in step):
                     return (f'step {step_id}: expect_text_contains / expect_json_contains apply to accepted responses, '
                             'and expect_accepted is 0')
-            bad_key = _bad_json_path_key(step.get('expect_json_contains'))
-            if bad_key:
-                return f'step {step_id}: expect_json_contains key {bad_key}'
             if kind in _WRITE_KINDS and method in _BODY_METHODS and _empty_body(step.get('json')):
                 # Live run 1 (bld_15f930f7, 2026-10-22): a data_create step POSTed with no body, the app rightly
                 # answered 400, and a correct app could never pass. Refused here, before any request is sent.
@@ -537,7 +534,9 @@ def _assert_response(step: Mapping[str, Any], response: HttpResponse) -> str:
         actual = response.json()
         expected = step['expect_json_contains']
         if not _json_contains(actual, expected):
-            raise AssertionError(f'JSON response does not contain expected subset {expected!r}')
+            hint = _bad_json_path_key(expected)
+            raise AssertionError(f'JSON response does not contain expected subset {expected!r}'
+                                 + (f' (key {hint})' if hint else ''))
     return f'HTTP {response.status} matched expectations'
 
 
@@ -556,6 +555,8 @@ def _text_contains(text: str, needle: str) -> bool:
 
 def _json_contains(actual: Any, expected: Any) -> bool:
     if isinstance(expected, Mapping):
+        if not expected:                    # {} says "an object", as before: never null, a list, a string or a number
+            return isinstance(actual, Mapping)
         return all(_key_contains(actual, k, v) for k, v in expected.items())
     if isinstance(expected, list):
         return isinstance(actual, list) and all(any(_json_contains(item, wanted) for item in actual) for wanted in expected)
@@ -570,7 +571,7 @@ def _key_contains(actual: Any, key: Any, wanted: Any) -> bool:
     assertion. A path that does not resolve is NOT contained: no silent pass."""
     if isinstance(actual, Mapping) and key in actual:
         return _json_contains(actual[key], wanted)
-    if not isinstance(key, str) or not _is_path_key(key):
+    if not isinstance(key, str) or not _is_path_key(key) or _path_key_error(key) is not None:
         return False
     try:
         value = _resolve_path(actual, key)
@@ -584,18 +585,25 @@ class _PathMissing(LookupError):
 
 
 def _is_path_key(key: str) -> bool:
-    """True for a key that is written as a path: it holds '.', '[' or ']', or starts with '$'."""
-    return key.startswith('$') or any(ch in key for ch in '.[]')
+    """True for a key written as a path: it holds '.', '[' or ']'; a '$' counts only as the '$.' or '$[' prefix
+    (a bare '$foo' is a literal key and never resolves as 'foo')."""
+    if key.startswith('$'):
+        return key.startswith(('$.', '$['))
+    return any(ch in key for ch in '.[]')
 
 
 def _path_key_error(key: str) -> str | None:
-    """None when the path-shaped key parses (the same tokens as `capture`), else why not."""
-    path = key.strip()
+    """None when the path-shaped key parses exactly (the same tokens as `capture`, no white space around a segment),
+    else why not."""
+    path = key
     if path.startswith('$'):
         path = path[1:].lstrip('.')
-    if not _PATH_FULL.match(path):
+    clean = _PATH_FULL.match(path) and all(
+        m.group(2) is None or m.group(2) == m.group(2).strip() for m in _CAPTURE_TOKEN.finditer(path))
+    if not clean:
         return (f'{key!r} looks like a path into the response but does not parse: use "[0].points", '
-                '"items[0].id", "items.0.id" or "data.total" (no empty or doubled dots, brackets hold an integer)')
+                '"items[0].id", "items.0.id" or "data.total" (no empty or doubled dots, no spaces around a name, '
+                'brackets hold an integer)')
     return None
 
 

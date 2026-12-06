@@ -62,24 +62,82 @@ class JsonContainsPathTests(unittest.TestCase):
         self.assertTrue(_json_contains({'data': STANDINGS}, {'data': {'[1].name': '<b>חץ</b>'}}))
 
 
+class EmptyObjectTests(unittest.TestCase):
+    """{} means "an object", as before the path keys: main failed {'data': {}} against {'data': null}."""
+
+    def test_an_empty_expected_object_matches_only_an_object(self):
+        for actual in (None, [], [1], 'x', '', 0, 5, True):
+            self.assertFalse(_json_contains(actual, {}), repr(actual))
+        self.assertTrue(_json_contains({}, {}))
+        self.assertTrue(_json_contains({'a': 1}, {}))
+
+    def test_nested(self):
+        for bad in ({'data': None}, {'data': []}, {'data': 'x'}, {'data': 3}, {}):
+            self.assertFalse(_json_contains(bad, {'data': {}}), repr(bad))
+        self.assertTrue(_json_contains({'data': {}}, {'data': {}}))
+        self.assertTrue(_json_contains({'data': {'a': 1}}, {'data': {}}))
+        self.assertFalse(_json_contains(STANDINGS, {'[0].nope': {}}))
+        self.assertFalse(_json_contains({'d': None}, {'$.d': {}}))
+
+    def test_through_the_step_assertion(self):
+        with self.assertRaises(AssertionError):
+            _assert_response(_step({'data': {}}), _resp({'data': None}))
+        _assert_response(_step({'data': {}}), _resp({'data': {}}))
+
+
+class DollarAndWhitespaceTests(unittest.TestCase):
+    def test_a_bare_dollar_key_is_literal_only(self):
+        self.assertFalse(_json_contains({'foo': 1}, {'$foo': 1}))
+        self.assertFalse(_json_contains({'foo': {'bar': 1}}, {'$foo.bar': 1}))
+        self.assertTrue(_json_contains({'$foo': 1}, {'$foo': 1}))
+        self.assertTrue(_json_contains({'foo': {'bar': 1}}, {'$.foo.bar': 1}))
+        self.assertTrue(_json_contains(STANDINGS, {'$[0].points': 3}))
+
+    def test_white_space_around_a_segment_does_not_resolve(self):
+        for key in (' [0].points', '[0]. points', '[0].points ', '[0] .points', 'a . b'):
+            data = STANDINGS if key.strip().startswith('[') else {'a': {'b': 1}}
+            wanted = 3 if key.strip().startswith('[') else 1
+            self.assertFalse(_json_contains(data, {key: wanted}), repr(key))
+        self.assertTrue(_json_contains({'first name': {'x': 1}}, {'first name.x': 1}))   # a space INSIDE a name is fine
+
+
 class PlanValidatorPathKeyTests(unittest.TestCase):
+    """The validator does not know which keys the app returns, and at run time a literal key wins, so it must not
+    refuse a key main accepted (filter[status], page[size], tags[], e.g.). Fail-closed is the runtime's job, and its
+    failure message names a path-shaped key that cannot parse."""
+
     @staticmethod
     def _plan(expected):
         return [{'id': 'p', 'steps': [{'id': 's1', 'kind': 'data_read', 'acceptance_ids': ['A1'], 'method': 'GET',
                                        'path': '/api/standings', 'expect_status': 200,
                                        'expect_json_contains': expected}]}]
 
-    def test_a_good_path_key_is_accepted(self):
-        for key in ('[0].points', 'items[0].id', '$.a.b', 'points'):
+    def test_literal_looking_keys_are_accepted(self):
+        for key in ('filter[status]', 'page[size]', 'tags[]', 'e.g.', '[0].points', 'items[0].id', '$.a.b', 'points',
+                    '[0]..points', '$'):
             self.assertIsNone(_validate_plan(self._plan({key: 1}), {'A1'}), key)
 
-    def test_an_unparseable_path_key_gets_an_actionable_error(self):
-        for key in ('[0]..points', '[abc].x', 'items[0', 'a.', '$'):
-            err = _validate_plan(self._plan({key: 1}), {'A1'})
-            self.assertTrue(err and 's1' in err and key in err and '[0].points' in err, (key, err))
+    def test_such_a_key_still_works_as_a_literal_at_run_time(self):
+        self.assertTrue(_json_contains({'filter[status]': 'on', 'tags[]': 1, 'e.g.': 2},
+                                       {'filter[status]': 'on', 'tags[]': 1, 'e.g.': 2}))
 
-    def test_a_bad_nested_key_is_found(self):
-        self.assertIn('[0]..x', _validate_plan(self._plan({'data': {'[0]..x': 1}}), {'A1'}) or '')
+    def test_an_unparseable_path_key_never_resolves_and_the_failure_names_it(self):
+        for key in ('[0]..points', '[abc].x', 'items[0', 'a.'):
+            self.assertFalse(_json_contains(STANDINGS, {key: 3}), key)
+            with self.assertRaises(AssertionError) as cm:
+                _assert_response(_step({key: 3}), _resp(STANDINGS))
+            text = str(cm.exception)
+            self.assertTrue(key in text and 'does not parse' in text and '[0].points' in text, (key, text))
+
+    def test_a_bad_nested_key_is_named(self):
+        with self.assertRaises(AssertionError) as cm:
+            _assert_response(_step({'data': {'[0]..x': 1}}), _resp({'data': [{'x': 1}]}))
+        self.assertIn('does not parse', str(cm.exception))
+
+    def test_a_parseable_missing_path_gets_no_parse_hint(self):
+        with self.assertRaises(AssertionError) as cm:
+            _assert_response(_step({'[9].points': 3}), _resp(STANDINGS))
+        self.assertNotIn('does not parse', str(cm.exception))
 
 
 if __name__ == '__main__':
