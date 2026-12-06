@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/route_honesty.json",
+ "deleted_sha256": "b0697c1756827095450fbdba14ee621655cb0ad4ea963dc9e90aec02379fe201",
+ "reason": "Warehouse 143 (inbox/013): strip_invented moves from all-or-nothing after a paid correction to per leaf before any correction, warn-level findings included; the removed lines are the old body and docstring, the controls and the tests that bound the old return shape (None on one required leaf) are retargeted to the new one (list of leaves left as they are), and every old behaviour that still holds keeps its test",
+ "pr": "143-invented-facts-strip",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: one unstrippable required leaf no longer stops every other invented sentence from being removed, so invented facts stop shipping (bld_a51887eb, bld_e0009a7b), and the strip is free where the correction was paid"
+}
