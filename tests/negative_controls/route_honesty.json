@@ -298,11 +298,11 @@
     "tests/test_route_invented_facts.py"
    ],
    "expect_failed": [
-    "test_a_warn_finding_is_stripped_and_recorded_as_warn",
     "test_one_invented_sentence_is_removed_and_the_build_goes_on",
     "test_one_required_leaf_that_cannot_be_stripped_stops_nothing_else",
     "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth",
-    "test_strip_invented_alone"
+    "test_strip_invented_alone",
+    "test_the_undo_guard_compares_the_reason_too"
    ]
   },
   {
@@ -369,8 +369,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "            if any(p.code in INVENTED for p in problems):",
-     "new": "            if rounds and any(p.code in INVENTED for p in problems):  # NEGATIVE CONTROL"
+     "old": "            if any(p.code in INVENTED for p in block):",
+     "new": "            if rounds and any(p.code in INVENTED for p in block):  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -383,21 +383,19 @@
   },
   {
    "id": "NC21",
-   "what": "only blocking problems are stripped: a warn-level day, superlative or credential ships",
+   "what": "a warn-level finding of the calibrating SITE_CLAIMS gate is stripped whatever the gate's mode: the customer's own day, credential or person is deleted",
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "        if p.code in INVENTED or p.severity == 'block':",
-     "new": "        if p.severity == 'block':  # NEGATIVE CONTROL"
+     "old": "        if p.severity == 'block':\n            by_path",
+     "new": "        if p.code in INVENTED or p.severity == 'block':  # NEGATIVE CONTROL\n            by_path"
     }
    ],
    "targets": [
     "tests/test_route_invented_facts.py"
    ],
    "expect_failed": [
-    "test_a_warn_finding_is_stripped_and_recorded_as_warn",
-    "test_one_required_leaf_that_cannot_be_stripped_stops_nothing_else",
-    "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth"
+    "test_a_fact_the_customer_gave_is_kept_by_default_and_with_the_gate_off"
    ]
   },
   {
@@ -414,64 +412,64 @@
     "tests/test_route_invented_facts.py"
    ],
    "expect_failed": [
-    "test_a_warn_finding_is_stripped_and_recorded_as_warn",
     "test_one_required_leaf_that_cannot_be_stripped_stops_nothing_else",
     "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth"
    ]
   },
   {
-   "id": "NC20",
-   "what": "invented facts are stripped only after a paid correction again (warehouse 143, strip first)",
+   "id": "NC23",
+   "what": "a removal that makes a new blocking problem is kept",
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "            if any(p.code in INVENTED for p in problems):",
-     "new": "            if rounds and any(p.code in INVENTED for p in problems):  # NEGATIVE CONTROL"
+     "old": "        if new:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_route_invented_facts.py"
    ],
    "expect_failed": [
-    "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth",
-    "test_strip_first_a_strippable_fact_costs_no_model_call"
+    "test_the_undo_guard_compares_the_reason_too"
    ]
   },
   {
-   "id": "NC21",
-   "what": "only blocking problems are stripped: a warn-level day, superlative or credential ships",
+   "id": "NC24",
+   "what": "the undo guard compares path and code only, not the reason",
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "        if p.code in INVENTED or p.severity == 'block':",
-     "new": "        if p.severity == 'block':  # NEGATIVE CONTROL"
+     "old": "was = {(q.path, q.code, q.why) for q in V.blocking(check(out))}",
+     "new": "was = {(q.path, q.code, '') for q in V.blocking(check(out))}"
+    },
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "if (q.path, q.code, q.why) not in was})",
+     "new": "if (q.path, q.code, '') not in was})"
     }
    ],
    "targets": [
     "tests/test_route_invented_facts.py"
    ],
    "expect_failed": [
-    "test_a_warn_finding_is_stripped_and_recorded_as_warn",
-    "test_one_required_leaf_that_cannot_be_stripped_stops_nothing_else",
-    "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth"
+    "test_the_undo_guard_compares_the_reason_too"
    ]
   },
   {
-   "id": "NC22",
-   "what": "all or nothing again: one required leaf that cannot be stripped stops every other leaf",
+   "id": "NC25",
+   "what": "a not_stripped list the correction made stale stays in the evidence",
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "'why': 'required: removing its only sentence would leave it empty'})\n            continue",
-     "new": "'why': 'required: removing its only sentence would leave it empty'})\n            return doc, [], kept_as_is  # NEGATIVE CONTROL"
+     "old": "            else:\n                self.core.site_report.pop('not_stripped', None)      # nothing of the family is left to report",
+     "new": "            else:\n                pass  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_route_invented_facts.py"
    ],
    "expect_failed": [
-    "test_a_warn_finding_is_stripped_and_recorded_as_warn",
-    "test_one_required_leaf_that_cannot_be_stripped_stops_nothing_else",
+    "test_a_stale_not_stripped_is_cleared_when_the_correction_fixed_the_leaf",
     "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth"
    ]
   }

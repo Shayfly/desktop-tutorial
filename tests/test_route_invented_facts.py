@@ -14,8 +14,10 @@ the content route is reached exactly as production reached it); only the model g
 The shop's copy below is NOT from production: production does not store the model's document."""
 import copy
 import json
+import os
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests.test_route_honesty import GOA, LAW, decide, one_page_only, with_request
 from tests.test_site_content_engine import CONTENT, ScriptedGateway
@@ -174,8 +176,17 @@ def production_shape(law=True):
     return doc
 
 
-class PerLeafAndWarnStripping(unittest.TestCase):
+def claims(mode):
+    """The SITE_CLAIMS gate (calibrating: warn by default) in `mode`; 'block' is the only mode that strips a day, a
+    person, a credential or a superlative."""
+    return mock.patch.dict(os.environ, {'OMNI_GATE_SITE_CLAIMS': mode})
+
+
+class PerLeafStrippingWhenTheClaimsGateBlocks(unittest.TestCase):
     def setUp(self):
+        patcher = claims('block')
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.sheet = Fx.fact_sheet(LAW)
         self.route = decide(LAW)
         self.offered, _ = K.offered_sections(self.sheet, self.route.palette_entry, self.route.order,
@@ -206,10 +217,19 @@ class PerLeafAndWarnStripping(unittest.TestCase):
         for word in ('בימי חמישי', 'לשבת', 'מוביל'):
             self.assertNotIn(word, text)
 
-    def test_a_warn_finding_is_stripped_and_recorded_as_warn(self):
-        doc = production_shape()
-        _, removed, _ = A.strip_invented(doc, self.check(doc), self.check, self.route.outline_titles)
-        self.assertEqual({r['severity'] for r in removed if r['path'].startswith('sections.about')}, {'warn'})
+    def test_the_undo_guard_compares_the_reason_too(self):
+        # a second price already not shown: the sentence that carries @price:1 is the invented number's, and removing
+        # it would make price 1 unshown as well (same path and code, a different reason): undone and reported
+        sheet = Fx.fact_sheet(with_request('פגישת המשך: 400 ₪.'))
+
+        def check(d):
+            return V.validate(d, sheet, self.offered, self.route.outline_titles)
+        doc = copy.deepcopy(CONTENT)
+        del doc['sections']['hero']['note']
+        doc['sections']['faq']['items'][0]['a'] = 'זו שאלה טובה. ייעוץ ראשון אצלנו נמשך 45 דקות ועולה @price:1.'
+        out, removed, left = A.strip_invented(doc, check(doc), check, self.route.outline_titles)
+        self.assertEqual((out, removed), (doc, []))
+        self.assertEqual([(x['path'], 'PRICE_NOT_SHOWN' in x['why']) for x in left], [('sections.faq.items[0].a', True)])
 
     def test_a_day_the_customer_gave_is_not_stripped(self):
         sheet = Fx.fact_sheet(with_request('אנחנו סגורים בשבת.'))
@@ -241,6 +261,10 @@ class PerLeafAndWarnStripping(unittest.TestCase):
         self.assertNotIn('₪', files['public/index.html'])
 
     def test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth(self):
+        with claims('block'):
+            self._per_leaf_in_a_build()
+
+    def _per_leaf_in_a_build(self):
         first = shop(process_lead='בוחרים מוצר ומתקשרים אלינו. ' + PRICE)
         first['sections']['hero']['lead'] = PRICE                                  # required, one sentence
         first['sections']['cta']['text'] = 'התקשרו אלינו. ' + PRICE
@@ -251,7 +275,7 @@ class PerLeafAndWarnStripping(unittest.TestCase):
                          {'sections.hero.lead'})
         self.assertEqual({e['path'] for e in engine.site_report['stripped']},
                          {'sections.process.lead', 'sections.cta.text', 'sections.about.paragraphs[0]'})
-        self.assertEqual(engine.site_report['not_stripped'][0]['path'], 'sections.hero.lead')
+        self.assertNotIn('not_stripped', engine.site_report)           # the correction fixed the leaf it listed
         self.assertNotIn('בימי חמישי', files['public/index.html'])
 
 
@@ -259,6 +283,80 @@ class PerLeafAndWarnStripping(unittest.TestCase):
         self.assertLessEqual(set(A.INVENTED), set(V.CODES))
         self.assertNotIn('FACT_IN_COPY', A.INVENTED)
         self.assertNotIn('PRICE_CONTEXT', A.INVENTED)
+
+
+CUSTOMER_SAID = [          # (the customer's words, the leaf, the sentence the page says): the customer gave the fact
+    ('אנחנו פתוחים גם ביום חמישי בערב.', 'אפשר להיפגש גם בימי חמישי בערב.'),
+    ('We also meet clients on Thursday evenings.', 'אפשר להיפגש גם ביום חמישי בערב.'),
+    ('نلتقي بالعملاء يوم الخميس مساءً.', 'אפשר להיפגש גם ביום חמישי בערב.'),
+    ('פגישות גם ביום ה׳ בערב.', 'אפשר להיפגש גם ביום חמישי בערב.'),
+    ('המשרד זכה בפרס עורכי הדין של השנה ב-2020.', 'המשרד זוכה פרס עורכי הדין של השנה.'),
+    ('I am a certified mediator.', 'עורך הדין הוא מגשר מוסמך.'),
+    ('Founded by Dr. Dana Cohen.', 'המשרד נוסד בידי ד״ר דנה כהן.'),
+    ('סגור בשבת.', 'אנחנו לא עובדים בשבתות.'),
+    ('We also serve clients in Haifa.', 'אנחנו משרתים גם לקוחות בחיפה.'),
+    ('יש לנו החזר כספי מובטח אם לא נצליח.', 'צוות המשרד מונה 3 עורכי דין. החזר כספי מובטח אם לא נצליח.'),
+    ('הסלוגן שלנו: "המשרד הטוב ביותר לדיני עבודה". תשימו אותו באתר.', 'המשרד הטוב ביותר לדיני עבודה'),
+]
+
+
+class WarnModeKeepsTheCustomersWords(unittest.TestCase):
+    """The SITE_CLAIMS gate is calibrating (skill_units/gate.CALIBRATING, owner rule: warn only until calibrated) and
+    its checks have known false positives (an exact substring of the customer's words, no other language, no
+    abbreviation). Its warn findings are recorded and the sentence stays, in the default mode and with the gate off;
+    found by the independent review of #696 (probes p1, p6)."""
+
+    def run_case(self, mode, said, sentence):
+        route = decide(LAW)
+        sheet = Fx.fact_sheet(with_request(said))
+        offered, _ = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
+
+        def check(d):
+            return V.validate(d, sheet, offered, route.outline_titles)
+        doc = copy.deepcopy(CONTENT)
+        if said.startswith('הסלוגן'):
+            doc['tagline'] = sentence
+        else:
+            doc['sections']['about']['paragraphs'][0] += ' ' + sentence
+        ctx = claims(mode) if mode else mock.patch.dict(os.environ, {}, clear=False)
+        with ctx:
+            if not mode:
+                os.environ.pop('OMNI_GATE_SITE_CLAIMS', None)
+            problems = check(doc)
+            out, removed, left = A.strip_invented(doc, problems, check, route.outline_titles)
+        return doc, out, removed, problems
+
+    def test_a_fact_the_customer_gave_is_kept_by_default_and_with_the_gate_off(self):
+        for mode in (None, 'warn', 'off'):
+            for said, sentence in CUSTOMER_SAID:
+                with self.subTest(mode=mode, said=said):
+                    doc, out, removed, problems = self.run_case(mode, said, sentence)
+                    self.assertEqual(removed, [])
+                    self.assertEqual(out, doc)
+                    self.assertEqual([p for p in problems if p.severity == 'block' and p.code in A.INVENTED], [])
+
+    def test_a_build_keeps_the_sentence_and_records_the_warning(self):
+        said = 'We are open late on Thursday nights.'
+        end = GOA.index('--- Approved project brief')
+        prompt = GOA[:end] + said + '\n' + GOA[end:]
+        first = shop()
+        first['sections']['about']['paragraphs'][0] += ' פתוחים עד מאוחר ביום חמישי בלילה.'
+        from tests.test_site_content_agents import routed
+        gw = Scripted(first, shop())
+        with mock.patch.dict(os.environ, {}), one_page_only():
+            os.environ.pop('OMNI_GATE_SITE_CLAIMS', None)
+            engine = routed(gw, prompt=prompt)
+            files = {f.path: f.content for f in engine.generator.generate(engine.architect.create_spec(prompt))}
+        self.assertIn('ביום חמישי', files['public/index.html'])
+        self.assertNotIn('stripped', engine.site_report)
+        self.assertEqual([r for r, _ in gw.calls].count('content'), 1)
+        self.assertIn('a day', json.dumps(engine.site_report['warnings'], ensure_ascii=False))
+
+    def test_a_stale_not_stripped_is_cleared_when_the_correction_fixed_the_leaf(self):
+        first = shop()
+        first['sections']['hero']['lead'] = PRICE                          # required, one sentence: not strippable
+        gw, engine, _ = generate_shop(first, shop())
+        self.assertNotIn('not_stripped', engine.site_report)
 
 
 if __name__ == '__main__':

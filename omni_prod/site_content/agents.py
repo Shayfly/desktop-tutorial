@@ -18,9 +18,9 @@
   SiteParityExecutor     the served GET / is the rendered page (cut where the preview cuts it), and the repository
                          holds no other page; a new check, so it enters gate.CALIBRATING (SITE_PARITY) at warn
 
-Invented facts (INVENTED: a price, a number, a count, a channel, a review the customer never gave; and the warn-level
-day, person, credential and superlative of the same family) lose exactly the sentences that state them,
-deterministically and per leaf, recorded in the evidence ('stripped'), BEFORE any correction is spent on them; a leaf
+Blocking invented facts (INVENTED: a price, a number, a count, a channel, a review the customer never gave; and, only
+when the SITE_CLAIMS gate is in 'block' mode, the day, person, credential and superlative of the same family) lose
+exactly the sentences that state them, deterministically and per leaf, recorded in the evidence ('stripped'), BEFORE any correction is spent on them; a leaf
 that cannot be stripped (a required field with one sentence) stays, is reported in 'not_stripped', and never stops
 another leaf (strip_invented).
 
@@ -344,18 +344,21 @@ def strip_invented(doc: dict, problems, check, outline_titles: dict) -> tuple[di
     validation of a document.
 
     Per leaf (warehouse 143; bld_a51887eb and bld_e0009a7b: one required FAQ answer stopped the stripper for the whole
-    document, so nothing was stripped and the page shipped "בימי חמישי", "לשבת" and "מוביל"). A copy leaf is a
-    candidate when every blocking problem on it is of the INVENTED family; its warn findings of that family (a day, a
-    person, a credential, a superlative) are candidates too. In each, the sentences that carry the finding on their
+    document, so nothing was stripped). A copy leaf is a candidate when every blocking problem on it is of the INVENTED
+    family. Only BLOCKING findings are stripped: UNVERIFIABLE_CLAIM and UNSUPPORTED_DETAIL (a day, a person, a
+    credential, a superlative) are blocking only while the SITE_CLAIMS gate is in 'block' mode; the gate is CALIBRATING
+    (skill_units/gate.py, owner rule: warn only until calibrated) and its checks have false positives against the
+    customer's own words (exact substring, other languages), so in warn mode they are recorded and the sentence stays.
+    In each candidate, the sentences that carry the finding on their
     own (validated alone in the leaf's place) are removed and the rest kept, in order, joined by a space. A leaf left
     with no sentence is removed when its field is optional (schema: Str(optional=True)); a required one stays as it is
-    and is reported (an empty required field is never written). A removal that makes any new blocking problem appears
-    is undone and reported. A leaf that cannot be stripped never stops another leaf from being stripped. No text is
+    and is reported (an empty required field is never written). A removal that makes a blocking problem appear that
+    was not there before (compared by path, code and reason) is undone and reported. A leaf that cannot be stripped never stops another leaf from being stripped. No text is
     ever written in place of what is removed."""
     copy = dict(V.leaves(doc))
     by_path: dict[str, list] = {}
     for p in problems:
-        if p.code in INVENTED or p.severity == 'block':
+        if p.severity == 'block':
             by_path.setdefault(p.path, []).append(p)
     out, removed, kept_as_is = doc, [], []
     for path in sorted(by_path):
@@ -381,7 +384,7 @@ def strip_invented(doc: dict, problems, check, outline_titles: dict) -> tuple[di
         kept = [s for i, s in enumerate(sentences) if i not in bad]
         entry = {'path': path, 'codes': sorted(codes), 'why': [p.why for p in found][:3],
                  'removed': [sentences[i][:300] for i in bad], 'field_removed': not kept,
-                 'severity': 'block' if any(p.severity == 'block' for p in found) else 'warn'}
+                 'severity': 'block'}
         if kept:
             trial = set_path(out, path, ' '.join(kept))
         elif getattr(leaf_spec(path, outline_titles), 'optional', False):
@@ -390,8 +393,8 @@ def strip_invented(doc: dict, problems, check, outline_titles: dict) -> tuple[di
             kept_as_is.append({'path': path, 'codes': sorted(codes),
                                'why': 'required: removing its only sentence would leave it empty'})
             continue
-        was = {(q.path, q.code) for q in V.blocking(check(out))}
-        new = sorted({f'{q.path} {q.code}' for q in V.blocking(check(trial)) if (q.path, q.code) not in was})
+        was = {(q.path, q.code, q.why) for q in V.blocking(check(out))}
+        new = sorted({f'{q.path} {q.code}' for q in V.blocking(check(trial)) if (q.path, q.code, q.why) not in was})
         if new:
             kept_as_is.append({'path': path, 'codes': sorted(codes),
                                'why': 'removing it makes a new problem: ' + '; '.join(new[:3])})
@@ -658,11 +661,14 @@ class ContentSiteGenerator:
         for _ in range(MAX_CORRECTIONS + 1):
             problems = V.validate(doc, sheet, offered, route.outline_titles)
             block = V.blocking(problems)
-            if any(p.code in INVENTED for p in problems):
-                # invented facts lose their sentences (strip_invented, free and deterministic) BEFORE any paid
-                # correction is spent on them, leaf by leaf, and warn-level findings of the family go the same way
+            if any(p.code in INVENTED for p in block):
+                # blocking invented facts lose their sentences (strip_invented, free and deterministic) BEFORE any
+                # paid correction is spent on them, leaf by leaf. A warn-level finding (the calibrating SITE_CLAIMS
+                # gate) is recorded and kept, as before.
                 doc, problems = self._without_invented(doc, problems, sheet, offered, route)
                 block = V.blocking(problems)
+            else:
+                self.core.site_report.pop('not_stripped', None)      # nothing of the family is left to report
             if block:
                 if len(rounds) >= MAX_CORRECTIONS:
                     report['problems'] = [p.to_dict() for p in problems]
@@ -739,6 +745,8 @@ class ContentSiteGenerator:
         report = self.core.site_report
         if left:
             report['not_stripped'] = left
+        else:
+            report.pop('not_stripped', None)
         if not removed:
             return doc, problems
         report.setdefault('stripped', []).extend(removed)
