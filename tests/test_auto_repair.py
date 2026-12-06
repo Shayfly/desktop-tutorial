@@ -621,21 +621,49 @@ class WorkflowShape(unittest.TestCase):
         self.assertIn('format-patch', text)
 
 
-if __name__ == '__main__':
-    unittest.main()
+
+REDACTION = str(Path(__file__).resolve().parents[1] / 'omni_prod' / 'secret_redaction.py')
 
 
 class FailureLine(unittest.TestCase):
-    def test_the_error_is_shown_cut_and_with_keys_replaced(self):
+    def setUp(self):
+        self.redact = a._load_redact(REDACTION)
 
-        key = 'sk-ant-' + 'A1b2C3d4' * 5
-        line = a.failure_line({'type': 'result', 'total_cost_usd': 0, 'error': f'API Error: 401 invalid x-api-key {key}' + 'z ' * 400})
-        self.assertTrue(line.startswith('API Error: 401 invalid x-api-key'))
+    def test_the_error_is_shown_redacted_folded_and_cut(self):
+        key = 'sk-ant-api03-' + 'A1b2C3d4' * 5
+        dsn = 'postgresql://owner:npg_AbCdEfGh1234@ep-x.neon.tech/db'
+        line = a.failure_line({'error': f'API Error: 401 {key} {dsn}\n::warning::x' + ' z' * 400}, self.redact)
+        self.assertTrue(line.startswith('API Error: 401'))
         self.assertNotIn(key, line)
+        self.assertNotIn('npg_AbCdEfGh1234', line)
+        self.assertNotIn('\n', line)
         self.assertLessEqual(len(line), 300)
 
-    def test_nothing_to_show(self):
+    def test_without_the_redaction_module_the_text_is_not_shown(self):
+        line = a.failure_line({'error': 'API Error: 404 SECRET-ISH'}, None)
+        self.assertNotIn('SECRET-ISH', line)
+        self.assertIn('not shown', line)
+        with mock.patch('builtins.print'):
+            self.assertIsNone(a._load_redact('/nonexistent/secret_redaction.py'))
 
-        self.assertEqual(a.failure_line({'type': 'result', 'total_cost_usd': 0.5}), '')
-        self.assertEqual(a.failure_line([{'type': 'result', 'error': '  '}]), '')
-        self.assertEqual(a.failure_line('garbage'), '')
+    def test_a_subtype_without_text_is_still_loud(self):
+        self.assertIn('error_during_execution', a.failure_line({'error_subtype': 'error_during_execution'}, self.redact))
+
+    def test_nothing_to_show(self):
+        self.assertEqual(a.failure_line({'type': 'result', 'total_cost_usd': 0.5}, self.redact), '')
+        self.assertEqual(a.failure_line([{'type': 'result', 'error': '  '}], self.redact), '')
+        self.assertEqual(a.failure_line('garbage', self.redact), '')
+
+    def test_record_prints_the_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d, 'execution.json')
+            f.write_text(json.dumps({'type': 'result', 'total_cost_usd': 0, 'error': 'API Error: 404 model'}))
+            args = mock.Mock(execution_file=str(f), build_id=BID, run_id='9-1', redaction_module=REDACTION)
+            out = []
+            with mock.patch.object(a, '_ledger', lambda: 1), mock.patch.object(a, '_ledger_bodies', lambda n: []), \
+                    mock.patch.object(a, '_gh', lambda m, p, body=None: None), mock.patch('builtins.print', out.append):
+                a.cmd_record(args)
+        self.assertIn('::error title=agent stopped before the model::API Error: 404 model', out)
+
+if __name__ == '__main__':
+    unittest.main()

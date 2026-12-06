@@ -128,14 +128,36 @@ class EndToEnd(unittest.TestCase):
         out = json.loads((self.rt / 'out' / 'execution.json').read_text())
         self.assertEqual(out['error'], 'API Error: 404 model: claude-x')
 
-    def test_the_text_stays_when_a_model_ran(self):
-        execution = self.tmp / 'execution-ran.json'
-        execution.write_text(json.dumps([{'type': 'result', 'is_error': True, 'total_cost_usd': 0.2,
-                                          'modelUsage': {'m': {}}, 'result': 'TRANSCRIPT-SECRET'}]))
+    def _packed(self, result):
+        self.n_exec = getattr(self, 'n_exec', 0) + 1
+        execution = self.tmp / f'execution-{self.n_exec}.json'
+        execution.write_text(json.dumps([result]))
         self.run_sequence(exec_file=str(execution))
-        out = (self.rt / 'out' / 'execution.json').read_text()
-        self.assertNotIn('TRANSCRIPT-SECRET', out)
-        self.assertNotIn('error', json.loads(out))
+        return (self.rt / 'out' / 'execution.json').read_text()
+
+    def test_the_text_stays_when_a_model_ran(self):
+        base = {'type': 'result', 'is_error': True, 'total_cost_usd': 0, 'modelUsage': {}, 'result': 'TRANSCRIPT-SECRET'}
+        for change in ({'modelUsage': {'m': {}}}, {'total_cost_usd': 0.2}, {'is_error': False}, {'modelUsage': None},
+                       {'total_cost_usd': None}, {'total_cost_usd': False}, {'modelUsage': 0}):
+            out = self._packed({**base, **change})
+            self.assertNotIn('TRANSCRIPT-SECRET', out, change)
+            self.assertNotIn('error', json.loads(out), change)
+        missing = {k: v for k, v in base.items() if k != 'modelUsage'}
+        self.assertNotIn('TRANSCRIPT-SECRET', self._packed(missing))
+
+    def test_a_startup_failure_shows_its_errors_or_its_subtype(self):
+        start = {'type': 'result', 'subtype': 'error_during_execution', 'is_error': True, 'total_cost_usd': 0,
+                 'modelUsage': {}, 'startup_failure_reason': 'x', 'errors': ['bad flag --foo']}
+        self.assertEqual(json.loads(self._packed(start))['error'], 'bad flag --foo')
+        crash = {**start}; del crash['startup_failure_reason']
+        out = json.loads(self._packed(crash))
+        self.assertNotIn('error', out)
+        self.assertEqual(out['error_subtype'], 'error_during_execution')
+
+    def test_the_kept_text_is_cut(self):
+        out = json.loads(self._packed({'type': 'result', 'is_error': True, 'total_cost_usd': 0, 'modelUsage': {},
+                                       'result': 'x' * 1000}))
+        self.assertEqual(len(out['error']), 300)
 
     def test_what_is_dropped_is_listed_and_not_silent(self):
         def edit(root):

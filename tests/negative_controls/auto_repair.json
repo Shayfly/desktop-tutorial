@@ -46,8 +46,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "    return RUN_RESERVE_USD\n\n\n_LONG_TOKEN",
-     "new": "    return 0.0\n\n\n_LONG_TOKEN"
+     "old": "    return RUN_RESERVE_USD\n\n\ndef failure_line",
+     "new": "    return 0.0\n\n\ndef failure_line"
     }
    ],
    "targets": [
@@ -1717,19 +1717,19 @@
   },
   {
    "id": "NC98",
-   "what": "keys in the error line are replaced",
+   "what": "the error line is redacted",
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "text = _LONG_TOKEN.sub('[redacted]', ' '.join(text.split()))",
-     "new": "text = ' '.join(text.split())"
+     "old": "return ' '.join(redact(text).split())[:300]",
+     "new": "return ' '.join(text.split())[:300]"
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_the_error_is_shown_cut_and_with_keys_replaced"
+    "test_the_error_is_shown_redacted_folded_and_cut"
    ]
   },
   {
@@ -1738,7 +1738,7 @@
    "mutations": [
     {
      "file": ".github/workflows/auto-repair.yml",
-     "old": "if .is_error == true and ((.modelUsage // {}) | length) == 0 and (.total_cost_usd // 0) == 0 then",
+     "old": "if .is_error == true and .modelUsage == {} and .total_cost_usd == 0 then",
      "new": "if .is_error == true then"
     }
    ],
@@ -1747,6 +1747,108 @@
    ],
    "expect_failed": [
     "test_the_text_stays_when_a_model_ran"
+   ]
+  },
+  {
+   "id": "NC100",
+   "what": "the modelUsage guard alone",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "if .is_error == true and .modelUsage == {} and .total_cost_usd == 0 then",
+     "new": "if .is_error == true and .total_cost_usd == 0 then"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_the_text_stays_when_a_model_ran"
+   ]
+  },
+  {
+   "id": "NC101",
+   "what": "the cost guard alone",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "if .is_error == true and .modelUsage == {} and .total_cost_usd == 0 then",
+     "new": "if .is_error == true and .modelUsage == {} then"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_the_text_stays_when_a_model_ran"
+   ]
+  },
+  {
+   "id": "NC102",
+   "what": "the kept text is cut in the agent job",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "{error: .result[0:300]}",
+     "new": "{error: .result}"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_the_kept_text_is_cut"
+   ]
+  },
+  {
+   "id": "NC103",
+   "what": "errors[] is taken only for a startup failure",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "elif .startup_failure_reason != null and (.errors | type) == \"array\" then",
+     "new": "elif (.errors | type) == \"array\" then"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_a_startup_failure_shows_its_errors_or_its_subtype"
+   ]
+  },
+  {
+   "id": "NC104",
+   "what": "without the redaction module the text is hidden",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if redact is None:\n            return 'the agent stopped before the model; its message is not shown (no redaction module)'\n",
+     "new": "        if redact is None:\n            return ' '.join(text.split())[:300]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_without_the_redaction_module_the_text_is_not_shown"
+   ]
+  },
+  {
+   "id": "NC105",
+   "what": "record prints the line",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "            print(f'::error title=agent stopped before the model::{why}')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_record_prints_the_line"
    ]
   }
  ]
