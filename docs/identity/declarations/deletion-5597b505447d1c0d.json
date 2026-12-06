@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/auto_repair.py",
+ "deleted_sha256": "669008c4b2aa415e8bb467eb4443d6d2a13d4411dc06aaae9d054cd125cc8111",
+ "reason": "replaced lines of PR 691: old limit, old code or old bound",
+ "pr": "691",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it turns on the owner-ordered builder agent under the shared cap, closes a ledger-parsing hole (review of #690), adds the owner retry, and raises the validate timeout that cancelled green runs, so the deleted lines are the replaced code, tests and controls"
+}
