@@ -580,11 +580,7 @@ def cmd_issuebody(args) -> int:
 def cmd_record(args) -> int:
     try:
         with open(args.execution_file, encoding='utf-8') as f:
-            execution = json.load(f)
-        cost = run_cost(execution)
-        why = failure_line(execution, _load_redact(getattr(args, 'redaction_module', '')))
-        if why:
-            print(f'::error title=agent stopped before the model::{why}')
+            cost = run_cost(json.load(f))
     except (OSError, ValueError):
         cost = RUN_RESERVE_USD
         print(f'::warning title=repair cost::execution file unreadable or missing; ${RUN_RESERVE_USD:.0f} recorded')
@@ -594,7 +590,19 @@ def cmd_record(args) -> int:
         return 0
     _gh('POST', f'/issues/{number}/comments', {'body': f'cost_usd={cost:.4f} build={args.build_id} run={args.run_id}'})
     print(f'::notice title=repair cost::${cost:.4f} recorded for {args.build_id}')
+    _print_failure(args)                                                # after the ledger: display never skips the money
     return 0
+
+
+def _print_failure(args) -> None:
+    try:
+        with open(args.execution_file, encoding='utf-8') as f:
+            why = failure_line(json.load(f), _load_redact(getattr(args, 'redaction_module', '')))
+    except Exception as exc:
+        print(f'::warning title=repair::the reason the agent stopped cannot be shown ({type(exc).__name__})')
+        return
+    if why:
+        print(f'::error title=agent stopped before the model::{why}')
 
 
 def main(argv=None) -> int:

@@ -208,7 +208,7 @@
     {
      "file": "scripts/auto_repair.py",
      "old": "            if run not in costed:\n                total += float(amount)",
-     "new": "            pass"
+     "new": "        pass"
     }
    ],
    "targets": [
@@ -1840,8 +1840,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "            print(f'::error title=agent stopped before the model::{why}')",
-     "new": "            pass"
+     "old": "        print(f'::error title=agent stopped before the model::{why}')",
+     "new": "        pass"
     }
    ],
    "targets": [

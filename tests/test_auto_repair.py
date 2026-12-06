@@ -654,6 +654,25 @@ class FailureLine(unittest.TestCase):
         self.assertEqual(a.failure_line([{'type': 'result', 'error': '  '}], self.redact), '')
         self.assertEqual(a.failure_line('garbage', self.redact), '')
 
+    def test_a_crash_in_the_display_still_records_the_cost(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d, 'execution.json')
+            f.write_text(json.dumps({'type': 'result', 'total_cost_usd': 0.4, 'error': 'E'}))
+            args = mock.Mock(execution_file=str(f), build_id=BID, run_id='9-1', redaction_module=REDACTION)
+            posted = []
+            def boom(*_a, **_k):
+                raise RuntimeError('boom')
+            with mock.patch.object(a, '_ledger', lambda: 1), mock.patch.object(a, '_ledger_bodies', lambda n: []), \
+                    mock.patch.object(a, '_gh', lambda m, p, body=None: posted.append(body)), \
+                    mock.patch.object(a, 'failure_line', boom), mock.patch('builtins.print'):
+                self.assertEqual(a.cmd_record(args), 0)
+        self.assertEqual(posted[0]['body'], f'cost_usd=0.4000 build={BID} run=9-1')
+
+    def test_the_workflow_wires_the_clean_redactor(self):
+        wf = (Path(__file__).resolve().parents[1] / '.github' / 'workflows' / 'auto-repair.yml').read_text()
+        self.assertIn('cp omni_prod/secret_redaction.py "$RUNNER_TEMP/secret_redaction.py"', wf)
+        self.assertIn('--redaction-module "$RUNNER_TEMP/secret_redaction.py"', wf)
+
     def test_record_prints_the_line(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d, 'execution.json')
