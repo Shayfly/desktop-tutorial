@@ -193,7 +193,7 @@ jobs:
           done
           if [ -f "$X/REPAIR_NOTE.md" ] && [ ! -L "$X/REPAIR_NOTE.md" ]; then
             cp "$X/REPAIR_NOTE.md" "$RUNNER_TEMP/note.md"
-            set +e; python -I "$RUNNER_TEMP/auto_repair.py" secretscan --plain --module "$RUNNER_TEMP/secret_scan.py" "$RUNNER_TEMP/note.md"; rc=$?; set -e
+            if python -I "$RUNNER_TEMP/auto_repair.py" secretscan --plain --module "$RUNNER_TEMP/secret_scan.py" "$RUNNER_TEMP/note.md"; then rc=0; else rc=$?; fi
             case "$rc" in
               0) ;;
               1) echo "The agent's note was refused: it holds secret-like text (see the run log)." > "$RUNNER_TEMP/note.md" ;;
@@ -222,7 +222,7 @@ jobs:
           $G -c user.name=148ai-auto-repair -c user.email=auto-repair@users.noreply.github.com commit -q -m "auto-repair: $BID"
           mkdir -p "$RUNNER_TEMP/patch"
           $G format-patch -1 --stdout --binary > "$RUNNER_TEMP/patch/$BID.patch"
-          set +e; python -I "$RUNNER_TEMP/auto_repair.py" secretscan --module "$RUNNER_TEMP/secret_scan.py" "$RUNNER_TEMP/patch/$BID.patch"; rc=$?; set -e
+          if python -I "$RUNNER_TEMP/auto_repair.py" secretscan --module "$RUNNER_TEMP/secret_scan.py" "$RUNNER_TEMP/patch/$BID.patch"; then rc=0; else rc=$?; fi
           case "$rc" in                                                  # 1 = found, anything else = the scanner crashed
             0) echo "state=patch" >> "$GITHUB_OUTPUT" ;;
             1) rm -f "$RUNNER_TEMP/patch/$BID.patch" ;;
