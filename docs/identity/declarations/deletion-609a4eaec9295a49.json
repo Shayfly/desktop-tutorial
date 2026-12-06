@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ui_notices_542.py",
+ "deleted_sha256": "80c67b8ec66785a4a80ac1ee8112e2ed0cef083cf4c4a82d4567f877745666fe",
+ "reason": "the node harness prelude gains the convLangQuery seam it now needs (the line is extended, nothing is dropped)",
+ "pr": "intake-stage-a2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the intake conversation now answers in the customer's own language (owner order 2026-12-06, inbox/013); the deleted lines are rewritten in place, none is dropped"
+}

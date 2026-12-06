@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "1fb7f25deab6f5e82dc4f189c939bf73c25c0fc926fde3815e0e229298a12314",
+ "reason": "turn texts read through the three-language table (he, ar, en) keyed by the customer's language; lines rewritten in place",
+ "pr": "intake-stage-a2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the intake conversation now answers in the customer's own language (owner order 2026-12-06, inbox/013); the deleted lines are rewritten in place, none is dropped"
+}

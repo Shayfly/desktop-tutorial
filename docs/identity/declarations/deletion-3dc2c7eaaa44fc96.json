@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_conversation_os.py",
+ "deleted_sha256": "5796de5eebdb158a2a64c36ef39004fcbfef13ed416a2933d56b8b3eb84f8f6c",
+ "reason": "the Hebrew half of the payments test now starts its own Hebrew conversation, because the language is sticky to the first request (same assertions)",
+ "pr": "intake-stage-a2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the intake conversation now answers in the customer's own language (owner order 2026-12-06, inbox/013); the deleted lines are rewritten in place, none is dropped"
+}
