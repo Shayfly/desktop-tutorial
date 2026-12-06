@@ -7,12 +7,12 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the role stripper is not applied: the false positive of the production brief is back",
+   "what": "no role is applied: the false positive of the production brief is back",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "    low = _without_non_delivery_email(low)\n",
-     "new": "    pass  # NEGATIVE CONTROL\n"
+     "old": "            for role in _NOT_DELIVERY_ROLES:\n                parts[n] = role.sub(\".\", parts[n])\n",
+     "new": "            pass\n"
     }
    ],
    "targets": [
@@ -24,7 +24,8 @@
     "test_contact_label_with_an_address",
     "test_bare_address_and_link",
     "test_mailto_link",
-    "test_visitor_signup_field"
+    "test_visitor_signup_field",
+    "test_gaps_of_the_labels"
    ]
   },
   {
@@ -33,7 +34,7 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "    re.compile(_MAIL_WORD + r\"\\s*[:\\-\\u2013\\u2014]\\s*[^\\s@]{0,200}@\\S+\"),\n",
+     "old": "    re.compile(r\"\\*{0,2}\" + _MAIL_WORD + r\"(?:\\s+[^\\s:@]+){0,3}\\*{0,2}\\s*[:\\-\\u2013\\u2014]\\*{0,2}\\s*[^\\s@]{0,200}@\\S+\"),\n",
      "new": "    re.compile(r\"(?!x)x\"),\n"
     }
    ],
@@ -42,8 +43,9 @@
    ],
    "expect_failed": [
     "test_contact_label_with_an_address",
-    "test_the_build_contract_has_no_outbound",
-    "test_the_real_brief_needs_no_outbound"
+    "test_gaps_of_the_labels",
+    "test_the_real_brief_needs_no_outbound",
+    "test_the_build_contract_has_no_outbound"
    ]
   },
   {
@@ -52,8 +54,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "    re.compile(r\"(?<![^\\s:\\u2192>])[^\\s@:\\u2192>]*@\\S+\"),\n",
-     "new": "    re.compile(r\"(?!x)x\"),\n"
+     "old": "    _ADDRESS_OR_URL[1],\n",
+     "new": ""
     }
    ],
    "targets": [
@@ -69,8 +71,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "    re.compile(r\"(?:https?://|www\\.)\\S+\"),\n",
-     "new": "    re.compile(r\"(?!x)x\"),\n"
+     "old": "    _ADDRESS_OR_URL[0],\n",
+     "new": ""
     }
    ],
    "targets": [
@@ -95,8 +97,8 @@
    ],
    "expect_failed": [
     "test_mailto_link",
-    "test_the_build_contract_has_no_outbound",
-    "test_the_real_brief_needs_no_outbound"
+    "test_the_real_brief_needs_no_outbound",
+    "test_the_build_contract_has_no_outbound"
    ]
   },
   {
@@ -105,8 +107,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "_VISITOR_FIELD = re.compile(r\"(?:שדה|שדות)\\s+(?:ה)?\" + _MAIL_WORD + r\"|\" + _MAIL_WORD + r\"\\s+(?:field|input)s?\\b\")\n",
-     "new": "_VISITOR_FIELD = re.compile(r\"(?!x)x\")\n"
+     "old": "    re.compile(r\"(?:שדה|שדות)\\s+(?:ה)?\" + _MAIL_WORD + r\"|\" + _MAIL_WORD + r\"\\s+(?:field|input)s?\\b\"),\n",
+     "new": "    re.compile(r\"(?!x)x\"),\n"
     }
    ],
    "targets": [
@@ -114,18 +116,18 @@
    ],
    "expect_failed": [
     "test_visitor_signup_field",
-    "test_the_build_contract_has_no_outbound",
-    "test_the_real_brief_needs_no_outbound"
+    "test_the_real_brief_needs_no_outbound",
+    "test_the_build_contract_has_no_outbound"
    ]
   },
   {
    "id": "NC7",
-   "what": "a visitor field is removed even from a sentence that asks to send",
+   "what": "step 3: every sentence is stripped, also one that asks to send",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "part if _has_any(part, _OUTBOUND_ACTION_TERMS) else _VISITOR_FIELD.sub(\" \", part)",
-     "new": "_VISITOR_FIELD.sub(\" \", part)"
+     "old": "        if not _asks_to_send(parts[n]):\n",
+     "new": "        if True:\n"
     }
    ],
    "targets": [
@@ -141,8 +143,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "        low = role.sub(\".\", low)",
-     "new": "        low = role.sub(\" \", low)"
+     "old": "role.sub(\".\", parts[n])",
+     "new": "role.sub(\" \", parts[n])"
     }
    ],
    "targets": [
@@ -158,8 +160,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "[^\\s@]{0,200}@\\S+\"),",
-     "new": "[^\\s@]*@\\S+\"),"
+     "old": "[^\\s@]{0,200}@\\S+\"),\n    re.compile(_MAIL_WORD + r\"\\s+(?:us",
+     "new": "[^\\s@]*@\\S+\"),\n    re.compile(_MAIL_WORD + r\"\\s+(?:us"
     }
    ],
    "targets": [
@@ -175,15 +177,73 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "[^\\s@:\\u2192>]*@\\S+\"),",
-     "new": "\\S*@\\S+\"),"
+     "old": "    re.compile(r\"(?<![^\\s:\\u2192>])[^\\s@:\\u2192>]*@\\S+\"),\n",
+     "new": "    re.compile(r\"\\S*@\\S+\"),\n"
     }
    ],
    "targets": [
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
+    "test_a_long_token_is_read_in_linear_time",
     "test_every_request_that_was_outbound_on_main_still_is"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "step 1: the text is not split into sentences (one sentence per brief)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    parts = _SENTENCE_END.split(low)\n",
+     "new": "    parts = [low]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_bare_address_and_link",
+    "test_contact_label_with_an_address",
+    "test_gaps_of_the_labels",
+    "test_mailto_link",
+    "test_the_build_contract_has_no_outbound",
+    "test_the_real_brief_needs_no_outbound",
+    "test_visitor_signup_field"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "step 2: addresses are not removed before asking whether a sentence sends (send@x.com is a name)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    for pattern in _ADDRESS_OR_URL:\n        sentence = pattern.sub(\" \", sentence)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_contact_label_with_an_address"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a word glued before the label counts as the e-mail word",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "(?<![\\w\\u0590-\\u05FF])(?:e-?mail",
+     "new": "(?:e-?mail"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_word_glued_before_the_label_is_not_a_sending_word"
    ]
   }
  ]

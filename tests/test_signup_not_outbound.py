@@ -60,6 +60,24 @@ MUST_STAY_OUTBOUND += (
     'Email notification:owner@x.com on every booking',
 )
 
+MUST_STAY_OUTBOUND += (
+    'Signup form with an email field like name@domain.com and send a welcome message to each new member',
+    'שדה אימייל בטופס, למשל dana@gmail.com, ושליחת קוד אימות לנרשמים',
+    'Email: noreply@shop.com, used to send order receipts to buyers',
+    'אימייל: orders@shop.co.il — משמש לשליחת קבלות לקונים',
+    'Password reset: email: support@x.com sends the reset link',
+    'Sign up to receive weekly deals: email field in the footer',
+    'Subscribe form with an email field for the weekly digest',
+    'הרשמה לקבלת מבצעים שבועיים: שדה אימייל בתחתית',
+    'רוצה שהלקוחות יוכלו לקבל טיפים שבועיים דרך שדה אימייל בדף הבית',
+    'Each customer fills an email field; the system sends them a receipt',
+    'Notify customers at their email field address when the order ships',
+    'שדה אימייל — אליו נשלח אישור הזמנה',
+    'Send a confirmation to the email field value, e.g. a@b.com',
+    'Email (from: bookings@x.com) — send a confirmation after every booking',
+    'Booking confirmations are sent automatically; e-mail - bookings@x.com is the sender',
+)
+
 # False on main, so they must stay False: a link or an address in the sentence is not a reason to read one more request.
 MUST_STAY_NOT_OUTBOUND = (
     'Visitors can receive directions at www.site.co.il or contact us by email',
@@ -110,6 +128,14 @@ class RolesThatAreNotDelivery(unittest.TestCase):
                       "E-mail: send@example.com"):
             self.assertNotOutbound(label + self.SEND)
 
+    def test_gaps_of_the_labels(self):
+        for text in ("דוא״ל: office@x.co.il", "Email address: hello@x.com", "Email us at hello@x.com",
+                     "מייל ליצירת קשר: hello@x.co.il", "**Email:** hello@x.com"):
+            self.assertNotOutbound(text + self.SEND)
+
+    def test_a_word_glued_before_the_label_is_not_a_sending_word(self):
+        self.assertFalse(_requires_outbound_delivery("sendemail: a@b.com. Contact email for questions."))
+
     def test_bare_address_and_link(self):
         self.assertNotOutbound("צרו קשר ב-email@example.co.il" + self.SEND)
         self.assertNotOutbound("Contact https://example.com/email-us" + self.SEND)
@@ -130,11 +156,24 @@ class NoNewOutbound(unittest.TestCase):
             self.assertNotIn("outbound", compiled(text)[0], text)
 
     def test_a_long_token_is_read_in_linear_time(self):
+        # the ratio of two sizes, not a clock limit: a slow shared runner scales both sizes alike
         import time
-        for token in ("a" * 63000, "email-" * 10000 + "@"):
-            t0 = time.monotonic()
-            ProductArchitect().compile("Booking site. " + token, project_id="prj_signup", contract_version=1)
-            self.assertLess(time.monotonic() - t0, 1.0, token[:10])
+
+        def best(text):
+            runs = []
+            for _ in range(3):
+                t0 = time.perf_counter()
+                _requires_outbound_delivery(text)
+                runs.append(time.perf_counter() - t0)
+            return min(runs)
+
+        for make in (lambda n: "email-" * n + "@", lambda n: "a" * (6 * n), lambda n: "email:" * n,
+                     lambda n: "a:" * (3 * n)):
+            small, large = best(make(8000)), best(make(32000))      # four times the text
+            self.assertLess(large, max(small, 0.002) * 9, (make(1)[:8], small, large))   # linear ~4, quadratic ~16
+        t0 = time.perf_counter()
+        ProductArchitect().compile("Booking site. " + "a" * 63000, project_id="prj_signup", contract_version=1)
+        self.assertLess(time.perf_counter() - t0, 10.0)
 
 
 class ExplicitSendingStaysOutbound(unittest.TestCase):

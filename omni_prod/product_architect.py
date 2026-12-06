@@ -56,27 +56,51 @@ from .vocabulary import (OUTBOUND_ACTION_WORDS as _OUTBOUND_ACTION_TERMS, OUTBOU
 #   (b) a mailto link ("אימייל כקישור mailto");
 #   (c) a visitor's input field ("שדה אימייל", "email field"): collecting an address is storage, not delivery.
 # Everything else is read exactly as before.
-_MAIL_WORD = r"(?:e-?mail|אימייל|מייל|דוא\"ל|דואל)"
-# The roles below are replaced by "." (not by a space) so that the windows of the checks further down, which stop at
-# . ! ? and a newline, keep the boundary the removed text had. The bare-address pattern starts only at the beginning
-# of a token (or after : or an arrow) and its local part cannot contain them, so it is linear on a long token and
-# does not eat a word glued in front of the address ("notification:owner@x.com").
-_NOT_DELIVERY_ROLES = (
+# A word glued to the front ("sendemail:") is not the e-mail word; the quote may be a typographic gershayim.
+_MAIL_WORD = r"(?<![\w\u0590-\u05FF])(?:e-?mail|אימייל|מייל|דוא[\"\u05f4]ל|דואל)"
+# The patterns are linear on a long token: the bare address starts only at the beginning of a token (or after : or an
+# arrow) and its local part cannot contain them ("notification:owner@x.com" keeps its word), a label's address part is
+# bounded, and every optional run between words is bounded.
+_ADDRESS_OR_URL = (
     re.compile(r"(?:https?://|www\.)\S+"),
-    re.compile(_MAIL_WORD + r"\s*[:\-\u2013\u2014]\s*[^\s@]{0,200}@\S+"),
-    re.compile(r"(?:" + _MAIL_WORD + r"\s+)?(?:כקישור|כלינק|as a link|link)\s+mailto|mailto:\S*"),
     re.compile(r"(?<![^\s:\u2192>])[^\s@:\u2192>]*@\S+"),
 )
-# A visitor's field is removed only from a sentence that asks for no sending: "email field ... send a confirmation"
-# is a request to send to that address.
-_VISITOR_FIELD = re.compile(r"(?:שדה|שדות)\s+(?:ה)?" + _MAIL_WORD + r"|" + _MAIL_WORD + r"\s+(?:field|input)s?\b")
+_NOT_DELIVERY_ROLES = (
+    _ADDRESS_OR_URL[0],
+    re.compile(r"\*{0,2}" + _MAIL_WORD + r"(?:\s+[^\s:@]+){0,3}\*{0,2}\s*[:\-\u2013\u2014]\*{0,2}\s*[^\s@]{0,200}@\S+"),
+    re.compile(_MAIL_WORD + r"\s+(?:us|me)\s+at\s+[^\s@]{0,200}@\S+"),
+    re.compile(r"(?:" + _MAIL_WORD + r"\s+)?(?:כקישור|כלינק|as a link|link)\s+mailto|mailto:\S*"),
+    _ADDRESS_OR_URL[1],
+    re.compile(r"(?:שדה|שדות)\s+(?:ה)?" + _MAIL_WORD + r"|" + _MAIL_WORD + r"\s+(?:field|input)s?\b"),
+)
+_VISITOR_FIELD = _NOT_DELIVERY_ROLES[-1]
+_SENTENCE_END = re.compile(r"((?<=[.!?])\s+|\n)")
+_SENDING_RULE = re.compile(r"(?:לקבל|קבלת|יישלח|נשלח|subscribe|receive|weekly|שבועי)"
+                           r"[^.!?\n]{0,140}(?:למייל|באימייל|אימייל|מייל|email|e-mail)")
+_SENDING_ANYWHERE = ("webhook", "newsletter", "push notification", "sms", "וובהוק", "ניוזלטר")
+
+
+def _asks_to_send(sentence: str) -> bool:
+    """Whether one sentence is a request to send, read as the check below reads it, but with its addresses and links
+    removed first (the "send" in "send@x.com" is a name, not a request)."""
+    for pattern in _ADDRESS_OR_URL:
+        sentence = pattern.sub(" ", sentence)
+    return (_has_any(sentence, _OUTBOUND_ACTION_TERMS) or bool(_SENDING_RULE.search(sentence))
+            or any(term in sentence for term in _SENDING_ANYWHERE))
 
 
 def _without_non_delivery_email(low: str) -> str:
-    for role in _NOT_DELIVERY_ROLES:
-        low = role.sub(".", low)
-    parts = re.split(r"([.!?\n]+)", low)
-    return "".join(part if _has_any(part, _OUTBOUND_ACTION_TERMS) else _VISITOR_FIELD.sub(" ", part) for part in parts)
+    """The brief with its e-mail words that are not a request to send removed, sentence by sentence.
+
+    Only a sentence that asks for no sending is touched, so the sentence "Email: x@y.com - send confirmations" and a
+    request in another sentence are read exactly as before. The separators are kept, so every window of the check
+    below is bounded where it was. Removed text becomes "." (a link may swallow the full stop that ended its sentence)."""
+    parts = _SENTENCE_END.split(low)
+    for n in range(0, len(parts), 2):
+        if not _asks_to_send(parts[n]):
+            for role in _NOT_DELIVERY_ROLES:
+                parts[n] = role.sub(".", parts[n])
+    return "".join(parts)
 
 
 def _requires_outbound_delivery(prompt: str) -> bool:
