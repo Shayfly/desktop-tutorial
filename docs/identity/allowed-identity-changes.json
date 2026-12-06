@@ -1011,6 +1011,23 @@
     "reviewer": "shai",
     "reviewed_at": "2026-11-30",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the thirteen branches were each built, tested and (where it applied) declared separately by Claude Code on the owner's 2026-11-30 requests (business-site library, open resources, FLUX pro images, icons as SVG, badges and RTL, Unsplash picker, logo kit, W17); this entry only declares the combined digest and path sets so that one pull request, one CI run, carries them."
+  },
+  {
+   "id": "path-keys-and-regression-evidence",
+   "from_digest": "c482fb09f0920fc91db5f0a3f429a83fb0073125e62c321f8c4daa838f1d489e",
+   "to_digest": "8e547dbeef3de569a6f0eb0182142fb82775e931eff54f23c3f55823980d8d72",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/autonomous_core.py",
+    "omni_prod/web_saas_acceptance.py"
+   ],
+   "data_changed": [],
+   "reason": "Rehearsal run 47589486113 (2026-12-06): a correct app failed behaviour step s_standings because expect_json_contains {'[0].points': 3} was compared as a literal key, and the repair loop then spent four rounds breaking rules.py. (1) web_saas_acceptance: a path-shaped expect_json_contains key resolves through the response with the same walker as capture; an unresolvable path is not contained; the plan validator refuses an unparseable path key with an actionable message. (2) autonomous_core: the REPAIR_REGRESSION note carries the introduced failures' evidence (1500 characters each, 4000 in total, through the usual redaction) instead of messages only. The digest moves because the repair note and the acceptance runner are in the gates' closure. Bound to the exact path sets against the merge base d5b32bc.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-06",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a correct app was failed by a false assertion the platform itself taught the planner to write, and the repair loop could not see the traceback of what it had broken; each fix has a test on the real path and a negative control."
   }
  ]
 }

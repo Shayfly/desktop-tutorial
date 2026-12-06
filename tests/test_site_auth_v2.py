@@ -42,7 +42,10 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # 2026-11-30 (hero-badges-rtl, declared in docs/identity/allowed-identity-changes.json, signed under the owner's standing
 # approval): the landing skill's hero line, the locale rule's handle/email/URL sentence, the per-kind image plan and the
 # badge table that goes to the generator.
-BASELINE_DIGEST = 'c482fb09f0920fc91db5f0a3f429a83fb0073125e62c321f8c4daa838f1d489e'
+# 2026-12-06 (path-keys-and-regression-evidence, declared in docs/identity/allowed-identity-changes.json, signed under the
+# owner's standing approval): expect_json_contains resolves path-shaped keys (web_saas_acceptance) and the REPAIR_REGRESSION
+# note carries evidence (autonomous_core).
+BASELINE_DIGEST = '8e547dbeef3de569a6f0eb0182142fb82775e931eff54f23c3f55823980d8d72'
 
 
 def _digest(flag: str) -> str:
