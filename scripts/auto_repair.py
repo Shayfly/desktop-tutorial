@@ -234,6 +234,23 @@ def run_cost(execution: object) -> float:
     return RUN_RESERVE_USD
 
 
+_LONG_TOKEN = re.compile(r'[A-Za-z0-9_\-+/=.]{20,}')
+
+
+def failure_line(execution: object) -> str:
+    """Why the agent stopped before any model call: the 'error' the agent job keeps from a result with is_error, no
+    model usage and no cost (no model ran, so the text is the CLI's or the API's, never the transcript). Cut to 300
+    characters, every run of 20 or more key-like characters replaced. Empty when there is nothing to show."""
+    item = execution if isinstance(execution, dict) else None
+    if isinstance(execution, list):
+        item = next((i for i in reversed(execution) if isinstance(i, dict) and i.get('type') == 'result'), None)
+    text = item.get('error') if isinstance(item, dict) else None
+    if not isinstance(text, str) or not text.strip():
+        return ''
+    text = _LONG_TOKEN.sub('[redacted]', ' '.join(text.split()))
+    return text[:300]
+
+
 def choose_repair(rows, done) -> tuple[tuple | None, list[str]]:
     """The first failed build that needs a code repair and was not attempted: (row or None, lines to print)."""
     notes = []
@@ -545,7 +562,11 @@ def cmd_issuebody(args) -> int:
 def cmd_record(args) -> int:
     try:
         with open(args.execution_file, encoding='utf-8') as f:
-            cost = run_cost(json.load(f))
+            execution = json.load(f)
+        cost = run_cost(execution)
+        why = failure_line(execution)
+        if why:
+            print(f'::error title=agent stopped before the model::{why}')
     except (OSError, ValueError):
         cost = RUN_RESERVE_USD
         print(f'::warning title=repair cost::execution file unreadable or missing; ${RUN_RESERVE_USD:.0f} recorded')

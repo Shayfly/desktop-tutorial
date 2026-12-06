@@ -128,9 +128,10 @@ jobs:
         run: |
           set -eu
           mkdir -p "$RUNNER_TEMP/out"
-          # only the cost leaves, not the transcript (it can hold whatever the agent read)
+          # only the cost leaves, not the transcript (it can hold whatever the agent read); the result's text leaves only when
+          # no model ran (is_error, empty modelUsage, cost 0), cut to 300 characters: then it is the CLI's or the API's error
           if [ -n "$EXEC_FILE" ] && [ -f "$EXEC_FILE" ]; then
-            if jq -c '[.[] | select(.type == "result")] | last | {type, total_cost_usd}' "$EXEC_FILE" > "$RUNNER_TEMP/cost.json"; then
+            if jq -c '[.[] | select(.type == "result")] | last | {type, total_cost_usd} + (if .is_error == true and ((.modelUsage // {}) | length) == 0 and (.total_cost_usd // 0) == 0 then {error: ((.result // .error // "") | tostring | .[0:300])} else {} end)' "$EXEC_FILE" > "$RUNNER_TEMP/cost.json"; then
               mv "$RUNNER_TEMP/cost.json" "$RUNNER_TEMP/out/execution.json"
             fi
           fi

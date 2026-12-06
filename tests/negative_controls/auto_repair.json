@@ -46,8 +46,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "    return RUN_RESERVE_USD\n\n\ndef choose_repair",
-     "new": "    return 0.0\n\n\ndef choose_repair"
+     "old": "    return RUN_RESERVE_USD\n\n\n_LONG_TOKEN",
+     "new": "    return 0.0\n\n\n_LONG_TOKEN"
     }
    ],
    "targets": [
@@ -1471,14 +1471,15 @@
    "mutations": [
     {
      "file": ".github/workflows/auto-repair.yml",
-     "old": "if jq -c '[.[] | select(.type == \"result\")] | last | {type, total_cost_usd}' \"$EXEC_FILE\" > \"$RUNNER_TEMP/cost.json\"; then",
-     "new": "if cp \"$EXEC_FILE\" \"$RUNNER_TEMP/cost.json\"; then"
+     "old": "last | {type, total_cost_usd} + (if",
+     "new": "last | . + (if"
     }
    ],
    "targets": [
     "tests/test_auto_repair_e2e.py"
    ],
    "expect_failed": [
+    "test_the_text_stays_when_a_model_ran",
     "test_the_transcript_does_not_leave_the_agent_job"
    ]
   },
@@ -1712,6 +1713,40 @@
    ],
    "expect_failed": [
     "test_a_patch_with_a_secret_is_refused"
+   ]
+  },
+  {
+   "id": "NC98",
+   "what": "keys in the error line are replaced",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "text = _LONG_TOKEN.sub('[redacted]', ' '.join(text.split()))",
+     "new": "text = ' '.join(text.split())"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_error_is_shown_cut_and_with_keys_replaced"
+   ]
+  },
+  {
+   "id": "NC99",
+   "what": "the result text leaves the agent job only when no model ran",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "if .is_error == true and ((.modelUsage // {}) | length) == 0 and (.total_cost_usd // 0) == 0 then",
+     "new": "if .is_error == true then"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_e2e.py"
+   ],
+   "expect_failed": [
+    "test_the_text_stays_when_a_model_ran"
    ]
   }
  ]

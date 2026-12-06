@@ -119,6 +119,24 @@ class EndToEnd(unittest.TestCase):
             if f.name != 'result.tar':
                 self.assertNotIn('TRANSCRIPT-SECRET', f.read_text(), f.name)
 
+    def test_the_error_leaves_only_when_no_model_ran(self):
+        execution = self.tmp / 'execution-err.json'
+        execution.write_text(json.dumps([{'type': 'system'},
+                                         {'type': 'result', 'is_error': True, 'total_cost_usd': 0, 'modelUsage': {},
+                                          'result': 'API Error: 404 model: claude-x'}]))
+        self.run_sequence(exec_file=str(execution))
+        out = json.loads((self.rt / 'out' / 'execution.json').read_text())
+        self.assertEqual(out['error'], 'API Error: 404 model: claude-x')
+
+    def test_the_text_stays_when_a_model_ran(self):
+        execution = self.tmp / 'execution-ran.json'
+        execution.write_text(json.dumps([{'type': 'result', 'is_error': True, 'total_cost_usd': 0.2,
+                                          'modelUsage': {'m': {}}, 'result': 'TRANSCRIPT-SECRET'}]))
+        self.run_sequence(exec_file=str(execution))
+        out = (self.rt / 'out' / 'execution.json').read_text()
+        self.assertNotIn('TRANSCRIPT-SECRET', out)
+        self.assertNotIn('error', json.loads(out))
+
     def test_what_is_dropped_is_listed_and_not_silent(self):
         def edit(root):
             (root / 'tests' / 'test_evidence_export.py').write_text('# changed\n')

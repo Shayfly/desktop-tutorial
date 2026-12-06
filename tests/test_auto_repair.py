@@ -623,3 +623,19 @@ class WorkflowShape(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FailureLine(unittest.TestCase):
+    def test_the_error_is_shown_cut_and_with_keys_replaced(self):
+
+        key = 'sk-ant-' + 'A1b2C3d4' * 5
+        line = a.failure_line({'type': 'result', 'total_cost_usd': 0, 'error': f'API Error: 401 invalid x-api-key {key}' + 'z ' * 400})
+        self.assertTrue(line.startswith('API Error: 401 invalid x-api-key'))
+        self.assertNotIn(key, line)
+        self.assertLessEqual(len(line), 300)
+
+    def test_nothing_to_show(self):
+
+        self.assertEqual(a.failure_line({'type': 'result', 'total_cost_usd': 0.5}), '')
+        self.assertEqual(a.failure_line([{'type': 'result', 'error': '  '}]), '')
+        self.assertEqual(a.failure_line('garbage'), '')
