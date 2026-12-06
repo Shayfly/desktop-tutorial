@@ -1,0 +1,23 @@
+{
+ "pr": "repair-regression-evidence",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the REPAIR_REGRESSION note drops the introduced failures' evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        detail = str(getattr(f, 'evidence', '') or '').strip()[:REGRESSION_EVIDENCE_EACH]",
+     "new": "        detail = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_regression_evidence.py"
+   ],
+   "expect_failed": [
+    "test_the_evidence_goes_through_the_redaction_layer",
+    "test_the_next_repair_sees_the_traceback_of_the_discarded_candidate"
+   ]
+  }
+ ]
+}
