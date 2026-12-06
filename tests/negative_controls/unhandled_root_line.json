@@ -1,0 +1,191 @@
+{
+  "pr": "photo-error-root",
+  "sha256": [
+    "tests/test_unhandled_root_line.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "causes are not followed: the root cause behind a wrapper is lost again",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "else exc.__cause__\n",
+          "new": "else None\n"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_a_chain_cut_at_the_bound_says_so",
+        "test_the_cause_inside_a_group_and_a_wrapper_is_named",
+        "test_the_real_middleware_names_the_handled_error_and_the_new_failure"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "exception groups are not opened",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "            inner = getattr(exc, 'exceptions', None)\n",
+          "new": "            inner = None\n"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_a_cycle_ends_on_the_error_itself_whatever_the_bound",
+        "test_the_cause_inside_a_group_and_a_wrapper_is_named",
+        "test_the_real_middleware_writes_the_root_first_on_one_line"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "newlines kept in the root: Vercel splits the line again",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": ".replace('\\r', ' ').replace('\\n', ' | ')",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_a_multi_line_message_stays_on_one_line",
+        "test_the_real_middleware_writes_the_root_first_on_one_line"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "a message that cannot be read raises inside the error handler",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "                msg = '<message unavailable>'",
+          "new": "                raise"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_an_error_whose_message_raises_still_gives_a_line"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "the error that was raised is no longer written beside the root",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "            line += ' :: RAISED ' + show(raised)",
+          "new": "            pass"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_the_cause_inside_a_group_and_a_wrapper_is_named",
+        "test_the_real_middleware_names_the_handled_error_and_the_new_failure"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "cut before redaction: part of a key survives",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "text = redact(f'{type(e).__name__} @ {where}: {msg}')",
+          "new": "text = f'{type(e).__name__} @ {where}: {msg[:250]}'"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_a_key_across_the_cut_is_redacted_before_the_cut"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "the group's member is not named when starlette re-raises it from the group",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "                    exc = nxt\n                break",
+          "new": "                    pass\n                break"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_the_real_middleware_writes_the_root_first_on_one_line"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "the root is dropped from the middleware's line",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "request.url.path, root_error_line(sys.exc_info()[1]),",
+          "new": "request.url.path, '',"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_the_real_middleware_names_the_handled_error_and_the_new_failure",
+        "test_the_real_middleware_writes_the_root_first_on_one_line"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "a chain cut at the bound is cut silently",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "(' (chain cut at 20)' if cut else '')",
+          "new": "''"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_a_chain_cut_at_the_bound_says_so"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the message comes before where, so a cookie redaction erases the frames",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "f'{type(e).__name__} @ {where}: {msg}'",
+          "new": "f'{type(e).__name__}: {msg} @ {where}'"
+        }
+      ],
+      "targets": [
+        "tests/test_unhandled_root_line.py"
+      ],
+      "expect_failed": [
+        "test_a_cycle_ends_on_the_error_itself_whatever_the_bound",
+        "test_a_plain_error_is_itself_with_no_raised_part",
+        "test_an_error_whose_message_raises_still_gives_a_line",
+        "test_the_cause_inside_a_group_and_a_wrapper_is_named",
+        "test_the_real_middleware_names_the_handled_error_and_the_new_failure",
+        "test_the_real_middleware_writes_the_root_first_on_one_line",
+        "test_where_comes_before_the_message"
+      ]
+    }
+  ]
+}
