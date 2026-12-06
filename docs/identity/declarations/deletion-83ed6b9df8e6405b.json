@@ -1,7 +1,7 @@
 {
  "kind": "deletion",
  "path": ".github/workflows/golden-rehearsal.yml",
- "deleted_sha256": "54dcb86b1fe2334df467e72d71e7cc993f97bdf4b59ddb1968c8508333547459",
+ "deleted_sha256": "bc0f902ef95db77b87a81961dbef4c7d81a93d1f4d7ceecee1fd90452f0d036c",
  "reason": "set -uo pipefail becomes set +e -uo pipefail (Actions runs the step under bash -e, which ended the night at a failed build before record and finish); the limits and kind lines get explicit handlers",
  "pr": "682",
  "author": "claude-code",
