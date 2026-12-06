@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from hashlib import sha256
-from contextvars import ContextVar
 import json
 import re
 from typing import Iterable
@@ -81,11 +80,12 @@ _NOT_DELIVERY_ROLES = (
     re.compile(r"(?:שדה|שדות)\s+(?:ה)?" + _MAIL_CORE + r"|" + _MAIL_WORD + r"\s+(?:field|input)s?\b"),
 )
 _VISITOR_FIELD = _NOT_DELIVERY_ROLES[-1]
-_SENTENCE_BREAK = re.compile(r"([.!?]+)(\s+)|(\n)")
+# the lookbehind keeps a long run of full stops from being tried from every position (linear, not quadratic)
+_SENTENCE_BREAK = re.compile(r"((?<![.!?])[.!?]+)(\s+)|(\n)")
 # A full stop after one of these does not end a sentence ("e.g.", "9 a.m.", "Dr.", "וכו'", "לדוג'").
 _ABBREVIATIONS = frozenset((
     "e.g", "i.e", "etc", "approx", "dr", "mr", "mrs", "ms", "prof", "no", "vs", "inc", "ltd", "co", "st", "jr", "sr",
-    "a.m", "p.m", "וכו'", "וכו׳", "וכו", "לדוג'", "לדוג׳", "לדוג", "למשל", "כו'",
+    "a.m", "p.m", "וכו'", "וכו׳", "וכו", "וכד'", "וכד׳", "וכד", "לדוג'", "לדוג׳", "לדוג", "למשל", "כו'",
 ))
 _VERSION = re.compile(r"^v\d+$")
 _DOTTED = re.compile(r"^[^\W\d_](?:\.[^\W\d_])+$")
@@ -135,39 +135,30 @@ def _asks_to_send(sentence: str) -> bool:
 def _without_non_delivery_email(low: str) -> str:
     """The brief with its e-mail words that are not a request to send removed, sentence by sentence.
 
-    Only a sentence that asks for no sending is touched, so the sentence "Email: x@y.com - send confirmations" and a
+    Only a sentence that asks for no sending, and whose neighbours (the sentence or line before and after) ask for none either, is touched, so the sentence "Email: x@y.com - send confirmations" and a
     request in another sentence are read exactly as before. The separators are kept, so every window of the check
     below is bounded where it was. Removed text becomes "." (a link may swallow the full stop that ended its sentence)."""
     parts = _sentences(low)
+    sends = [_asks_to_send(part) for part in parts[::2]]
     for n in range(0, len(parts), 2):
-        if not _asks_to_send(parts[n]):
+        k = n // 2
+        # a role is not a delivery only when neither its own sentence nor the one before or after it asks to send
+        if not (sends[k] or (k > 0 and sends[k - 1]) or (k + 1 < len(sends) and sends[k + 1])):
             for role in _NOT_DELIVERY_ROLES:
                 parts[n] = role.sub(".", parts[n])
     return "".join(parts)
 
 
-# compile() collapses the brief's white space before it detects anything, so the lines of the brief are kept here for
-# the check below: compile stores the text with its lines, and the check uses it when it is the same text as the one
-# it was given (same words in the same order, and that one has no line of its own). A call with any other text reads the text it was given.
-_LINED_TEXT: ContextVar = ContextVar("outbound_lined_text", default=None)
+def _with_lines(text: str) -> str:
+    """The text the check reads, case-folded, with a line that goes on in lower case ("Send the confirmation" / "to the
+    email field") joined to the one before it. compile() collapses the white space of the brief before it detects
+    anything, so it passes the brief with its lines here as `lined`."""
+    return re.sub(r"\n(?=[a-z])", " ", text or "").casefold()
 
 
-def _remember_lines(detected: str, original: str) -> None:
-    lined = original or ""
-    _LINED_TEXT.set((" ".join(detected.split()), lined) if " ".join(lined.split()) == " ".join(detected.split()) else None)
-
-
-def _with_lines(prompt: str, low: str) -> str:
-    """The text the check reads: with its lines when compile kept them, and with a line that goes on in lower case
-    ("Send the confirmation" / "to the email field") joined to the one before it, before the case is folded."""
-    kept = _LINED_TEXT.get()
-    same = kept and "\n" not in (prompt or "") and kept[0] == " ".join((prompt or "").split())
-    return re.sub(r"\n(?=[a-z])", " ", kept[1] if same else (prompt or "")).casefold()
-
-
-def _requires_outbound_delivery(prompt: str) -> bool:
+def _requires_outbound_delivery(prompt: str, lined: str | None = None) -> bool:
     low = (prompt or "").casefold()
-    low = _without_non_delivery_email(_with_lines(prompt, low))
+    low = _without_non_delivery_email(_with_lines(lined or prompt))
     if any(term in low for term in ("webhook", "newsletter", "push notification",
                                     "sms", "וובהוק", "ניוזלטר")):
         return True
@@ -236,7 +227,7 @@ def content_only_approved(prompt: str) -> bool:
     return all(t in block for t in _CONTENT_ONLY_PROMPT)
 
 
-def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None) -> tuple[InfrastructureRequirement, ...]:
+def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None) -> tuple[InfrastructureRequirement, ...]:
     """Infrastructure the product needs, in the canonical managed-profile order.
 
     Persistence and sessions are always needed (every contract has data and the
@@ -254,7 +245,7 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
         "scheduled_http": wants(_SCHEDULE_TERMS),
-        "outbound": _requires_outbound_delivery(prompt) or bool({"email", "webhook"} & integration_keys),
+        "outbound": _requires_outbound_delivery(prompt, lined) or bool({"email", "webhook"} & integration_keys),
     }
     embedded = {r.kind: r for r in SELF_CONTAINED_WEB_V1.requirements}
     out = []
@@ -401,7 +392,9 @@ class ProductArchitect:
         # capability planner, integrations and infrastructure. Sign-in/content-only rules still read `clean`.
         from .intake.contract import strip_negated
         intent = strip_negated(intent) or intent
-        _remember_lines(intent, strip_negated(detection_text(prompt)))  # the lines of the brief, for the outbound check
+        # the brief with its lines, for the outbound check; each line is negation-stripped alone, so a "בלי הרשמה" line
+        # without a full stop cannot take the next line with it
+        lined = "\n".join(strip_negated(line) for line in detection_text(prompt).split("\n")) or intent
         from .semantic_capabilities import read_approved
         # #309 + 77: both read the prompt with its lines intact (`clean` collapses the newlines the marker needs)
         semantic_decisions = read_approved(prompt) + read_customer_exclusions(prompt)
@@ -420,8 +413,8 @@ class ProductArchitect:
             # "No sign-in" is honoured: one kind of user, no roles or sessions.
             roles, role_defaults = ("user",), ["no_login_single_user"]
         strong = P.strong_cues(intent)
-        pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan), semantic_decisions, clean)
-        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early)
+        pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, clean)
+        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined)
         resolved = P.resolve(
             P.read_decision(clean, legacy_content_only=no_login_early and content_only_approved(clean)),
             strong=strong,
@@ -435,11 +428,11 @@ class ProductArchitect:
         # security needed when contact/lead data is still being collected.
         # Fully content-only sites need neither user nor admin sessions.
         operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
-        integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan),
+        integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, clean)
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
-            no_login=(no_login_early and not operator_login_required))
+            no_login=(no_login_early and not operator_login_required), lined=lined)
         embedded_db = any(r.kind == "database" and r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
         profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
                    else MANAGED_WEB_SAAS_V1)
@@ -745,7 +738,7 @@ class ProductArchitect:
         return tuple(dict.fromkeys(result))
 
     @staticmethod
-    def _infer_integrations(prompt: str, capability_plan) -> tuple[str, ...]:
+    def _infer_integrations(prompt: str, capability_plan, lined: str | None = None) -> tuple[str, ...]:
         low = strip_whatsapp_links(prompt).casefold()
         result: list[str] = []
         canonical_capability_integrations = {
@@ -765,7 +758,7 @@ class ProductArchitect:
             if mapped:
                 result.append(mapped)
         direct = (
-            ("email", ("email", "e-mail", "מייל", "דוא")) if _requires_outbound_delivery(prompt) else ("email", ()),
+            ("email", ("email", "e-mail", "מייל", "דוא")) if _requires_outbound_delivery(prompt, lined) else ("email", ()),
             ("webhook", ("webhook", "web hook")),
             ("payments", ("payment", "payments", "checkout", "תשלום")),
             ("maps", ("map", "maps", "gps", "מפה")),

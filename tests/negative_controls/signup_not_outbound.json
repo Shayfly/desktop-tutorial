@@ -126,11 +126,11 @@
   },
   {
    "id": "NC7",
-   "what": "step 3: every sentence is stripped, also one that asks to send",
+   "what": "step 3: every sentence is stripped, also one that asks to send or sits next to one",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "        if not _asks_to_send(parts[n]):\n",
+     "old": "        if not (sends[k] or (k > 0 and sends[k - 1]) or (k + 1 < len(sends) and sends[k + 1])):\n",
      "new": "        if True:\n"
     }
    ],
@@ -142,7 +142,8 @@
     "test_a_word_inside_an_address_or_link_still_counts",
     "test_abbreviations_do_not_end_a_sentence",
     "test_every_request_that_was_outbound_on_main_still_is",
-    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile"
+    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile",
+    "test_the_neighbouring_sentence_decides_too"
    ]
   },
   {
@@ -258,22 +259,25 @@
   },
   {
    "id": "NC14",
-   "what": "S1: compile does not keep the lines of the brief for the check",
+   "what": "S1: compile does not pass the lines of the brief to the check",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "_LINED_TEXT.set((",
-     "new": "_LINED_TEXT.set(None) if True else _LINED_TEXT.set(("
+     "old": "        lined = \"\\n\".join(strip_negated(line) for line in detection_text(prompt).split(\"\\n\")) or intent\n",
+     "new": "        lined = intent\n"
     }
    ],
    "targets": [
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
+    "test_a_line_about_not_having_a_login_does_not_take_the_next_line_with_it",
     "test_bare_address_and_link",
     "test_contact_label_with_an_address",
     "test_gaps_of_the_labels",
-    "test_lines_reach_the_check_through_compile"
+    "test_lines_reach_the_check_through_compile",
+    "test_mailto_link",
+    "test_visitor_signup_field"
    ]
   },
   {
@@ -290,7 +294,6 @@
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
-    "test_abbreviations_do_not_end_a_sentence",
     "test_requests_that_main_read_as_outbound_stay_outbound_through_compile"
    ]
   },
@@ -308,8 +311,7 @@
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
-    "test_a_label_is_only_a_label_with_a_closed_list_of_words",
-    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile"
+    "test_a_label_with_other_words_is_a_request_even_far_from_any_send_word"
    ]
   },
   {
@@ -363,6 +365,23 @@
    "expect_failed": [
     "test_a_word_inside_an_address_or_link_still_counts",
     "test_requests_that_main_read_as_outbound_stay_outbound_through_compile"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "B-1: the sentence break is tried from every full stop of a run (quadratic)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "((?<![.!?])[.!?]+)(\\s+)",
+     "new": "([.!?]+)(\\s+)"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_long_token_is_read_in_linear_time"
    ]
   }
  ]

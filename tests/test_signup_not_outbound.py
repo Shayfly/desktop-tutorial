@@ -90,8 +90,11 @@ MUST_STAY_OUTBOUND_COMPILED = (
     'Booking site with saved bookings. Notify the owner, i.e. Mr. Levi, at email: levi@rest.co.il',
     'Booking site with saved bookings. Send No. 1 confirmations from email: no-reply@x.com',
     'Booking site with saved bookings. Send v2. receipts to the email field.',
+    'Booking site with saved bookings. Send a confirmation to the guest! Email field is required.',
+    'Booking site with saved bookings. Should we send confirmations? Yes, to the email field address.',
     "אתר הזמנות עם מסד נתונים. שליחת אישור לכל לקוח וכו'. לכתובת בשדה אימייל.",
     'אתר הזמנות עם מסד נתונים. שליחת אישור בשעה 9:00 בבוקר וכו׳. אל שדה אימייל של הלקוח.',
+    'מערכת של חברת כ.ה. בע"מ. שליחת אישור ללקוח! שדה אימייל בטופס.',
     'מערכת של חברת כהן בע"מ. שליחת קבלה אל: שדה אימייל בטופס',
     'Booking site with saved bookings. Send 2.5 hours before a reminder to the email field address.',
     'Booking site with saved bookings. Send via www.x.com. a reminder to the email field address.',
@@ -121,12 +124,20 @@ MUST_STAY_OUTBOUND_COMPILED = (
     'Booking site with saved bookings. Send a confirmation to every guest via [email](mailto:bookings@x.com).',
     'Booking site with saved bookings. Notify guests by [e-mail](https://x.com/mail).',
     'Booking site with saved bookings. [Email us](mailto:a@b.com). Send confirmations to guests.',
+    'אתר הזמנות עם מסד נתונים. הרשמה לעדכונים: שדה האימייל בתחתית. כפתור לשליחת האישור.',
+    'אתר הזמנות. שדות האימייל והטלפון בטופס. כפתור לשליחת הטופס.',
+    'موقع حجوزات. Email: info@x.com. send a confirmation to every customer',
+    'מסעדה. Email: info@x.com. שליחת אישור לכל לקוח',
+    'מסעדה. אימייל: info@x.com\nשליחת אישור לכל לקוח',
     'Email: info@x.com send a confirmation to every customer',
     'Email: info@x.com, we send a confirmation to every customer',
     'אימייל: info@x.co.il - נשלח אישור לכל לקוח',
     'Email field; we notify each subscriber',
+    'Restaurant site with saved reservations\nEmail: hello@rest.com\nWhatsApp button to send the confirmation',
+    'Restaurant site with saved reservations\nSend a confirmation to the guest\nEmail field in the form',
     'Restaurant site with saved reservations\nSend the guest a confirmation\nto their email: guest@x.com',
     'Restaurant site with saved reservations\nSend the confirmation\nto the email field',
+    'מסעדה עם הזמנות שמורות\nשליחת אישור לאורח\nלכתובת בשדה אימייל',
     'Bookings saved. Receive weekly deals - email: deals@x.com',
     'Bookings saved. Weekly report; email: owner@x.com',
     'Bookings saved. לקבל עדכונים: מייל: hello@x.co.il',
@@ -135,6 +146,39 @@ MUST_STAY_OUTBOUND_COMPILED = (
     'Bookings saved. Send a monthly digest. Subscribe via the email field.',
     'Bookings saved. Mailing list signup: email field in the footer.',
     'Bookings saved. Email field for the mailing list.',
+    'Bookings saved. Notifications. Email field.',
+    'Bookings saved. Notify. Email: a@b.com',
+    'אתר למסעדה. מייל להזמנות: hello@x.co.il. כפתור וואטסאפ לשליחת האישור.',
+    'אתר למסעדה. מייל של המסעדה: hello@x.co.il. כפתור וואטסאפ לשליחת האישור.',
+    'אתר למסעדה. אימייל (לפניות עסקיות): hello@x.co.il. כפתור וואטסאפ לשליחת האישור.',
+    'אתר למסעדה. דוא"ל המסעדה: hello@x.co.il. כפתור וואטסאפ לשליחת האישור.',
+    'Restaurant site. Email for reservations: hello@x.com. WhatsApp button to send the confirmation.',
+    'Restaurant site. Email (general): hello@x.com. WhatsApp button to send the confirmation.',
+    'Restaurant site. Contact email: hello@x.com. WhatsApp button to send the confirmation.',
+    'Restaurant site. Email address: hello@x.com. WhatsApp button to send the confirmation.',
+    'אתר למסעדה. כפתור וואטסאפ לשליחת האישור https://wa.me/972501234567. אימייל: hello@x.co.il.',
+    'Restaurant site. WhatsApp button sends the confirmation via wa.me/972501234567. Email: hello@x.com.',
+    'Restaurant site. We send confirmations 24/7. Email: hello@x.com.',
+    'Booking site with saved bookings. Send a confirmation... to the address in the email field.',
+    'Booking site with saved bookings. Send a confirmation?! to the address in the email field.',
+    "אתר הזמנות עם מסד נתונים. שליחת אישור ללקוח וכד'. לכתובת שבשדה אימייל.",
+    'אתר הזמנות עם מסד נתונים. שליחת אישור ללקוח בערך. לכתובת שבשדה אימייל.',
+    'Booking site with saved bookings. Send a confirmation to the guest (approx. 1 min after). Email field required.',
+    'מסעדה עם הזמנות שמורות\nשליחת אישור הזמנה\nאל שדה האימייל של האורח',
+    'מסעדה עם הזמנות שמורות\nנשלח אישור\nלכתובת בשדה אימייל',
+    'Restaurant with saved reservations\nSend the confirmation\nTo the email field address',
+    'Restaurant with saved reservations\nSend the confirmation\n(to the email field address)',
+    'Restaurant with saved reservations\nSend the confirmation\n- to the email field address',
+    'Restaurant with saved reservations\nWhatsApp button to send the confirmation\nemail: hello@rest.com',
+    'אתר למסעדה\nבלי הרשמה\nתפריט, מחירים ושעות\nאימייל: hello@x.co.il\nכפתור וואטסאפ לשליחת האישור',
+    'Restaurant site\nNo login\nMenu, prices and hours\nEmail: hello@x.com\nWhatsApp button to send the confirmation',
+    'אתר למסעדה\nתפריט, מחירים ושעות\nאימייל: hello@x.co.il\nכפתור וואטסאפ לשליחת האישור',
+    'Bookings saved. Email: a@b.com;send a confirmation to every guest',
+    'Bookings saved. Email: a@b.com,,send a confirmation',
+    'Bookings saved. Email: a@b.com,1 send a confirmation',
+    'Orders saved. Email us at orders@shop.com and we send a confirmation',
+    'Orders saved; kitchen notification. Email us at orders@shop.com or call',
+    'מסעדה؟ Email: info@x.com؟ send a confirmation to every customer',
 )
 
 # False on main, so they must stay False: a link or an address in the sentence is not a reason to read one more request.
@@ -178,7 +222,8 @@ class ProductionBrief(unittest.TestCase):
 
 class RolesThatAreNotDelivery(unittest.TestCase):
     """Each role needs a sending word nearby, so that only the role stripper keeps the answer False."""
-    SEND = "\nכפתור לשליחת האישור."
+    # a neutral line between: a send request on the next line would make the label part of it (adjacent rule)
+    SEND = "\nשעות הפתיחה מופיעות בדף הבית\nכפתור לשליחת האישור."
 
     def assertNotOutbound(self, text):
         self.assertFalse(_requires_outbound_delivery(text), text)
@@ -212,12 +257,12 @@ class RolesThatAreNotDelivery(unittest.TestCase):
 
 class Round6(unittest.TestCase):
     def test_requests_that_main_read_as_outbound_stay_outbound_through_compile(self):
-        self.assertGreaterEqual(len(MUST_STAY_OUTBOUND_COMPILED), 50)
+        self.assertGreaterEqual(len(MUST_STAY_OUTBOUND_COMPILED), 90)
         for text in MUST_STAY_OUTBOUND_COMPILED:
             self.assertIn("outbound", compiled(text)[0], text)
 
     def test_lines_reach_the_check_through_compile(self):
-        text = "Restaurant site with saved reservations\nEmail: hello@rest.com\nWhatsApp button to send the confirmation"
+        text = "Restaurant site with saved reservations\nEmail: hello@rest.com\nOpening hours are on the home page\nWhatsApp button to send the confirmation"
         self.assertNotIn("outbound", compiled(text)[0])
         self.assertNotIn("email", compiled(text)[1])
 
@@ -234,6 +279,12 @@ class Round6(unittest.TestCase):
             self.assertTrue(_requires_outbound_delivery("Reservations are stored in a database. The tablet shows a "
                                                         "notification for each reservation. " + text), text)
 
+    def test_a_label_with_other_words_is_a_request_even_far_from_any_send_word(self):
+        pad = "Orders are saved in a database, with a kitchen notification.\nOpening hours are on the home page.\nThe menu has prices.\n"
+        for text in ("Email booking confirmations to: guest@x.com", "E-mail every order to: kitchen@shop.com"):
+            self.assertTrue(_requires_outbound_delivery(pad + text), text)
+            self.assertIn("outbound", compiled(pad + text)[0], text)
+
     def test_a_word_glued_to_an_address_or_link_stays_a_word(self):
         for text in ("Bookings saved. Email: a@b.com,send a confirmation to every guest",
                      "Bookings saved. Email: a@b.co.il,ושליחת אישור לכל אורח",
@@ -241,8 +292,23 @@ class Round6(unittest.TestCase):
                      "Bookings saved. Email:send@x.com\u2014notify every guest by mail"):
             self.assertTrue(_requires_outbound_delivery(text), text)
 
+    def test_a_line_about_not_having_a_login_does_not_take_the_next_line_with_it(self):
+        # strip_negated reads across a line end on the collapsed text; the lines are stripped one by one
+        for text in ("No login\nSend email confirmations to every customer after booking; bookings saved in a database.",
+                     "אתר למסעדה\nבלי הרשמה\nשליחת אישור במייל לכל לקוח"):
+            self.assertIn("outbound", compiled(text)[0], text)
+
+    def test_the_neighbouring_sentence_decides_too(self):
+        # a send request in the sentence before or after makes the label or field part of it (errs toward outbound)
+        for text in ("Restaurant with saved reservations\nWhatsApp button to send the confirmation\nemail: hello@rest.com",
+                     "מסעדה עם הזמנות שמורות\nשליחת אישור לאורח\nלכתובת בשדה אימייל",
+                     "Booking site with saved bookings. Send a confirmation... to the address in the email field.",
+                     "Booking site with saved bookings. Send a confirmation?! to the address in the email field.",
+                     "אתר הזמנות עם מסד נתונים. שליחת אישור ללקוח וכד'. לכתובת שבשדה אימייל."):
+            self.assertIn("outbound", compiled(text)[0], text)
+
     def test_the_definite_field(self):
-        self.assertFalse(_requires_outbound_delivery("הרשמה לעדכונים: שדה האימייל בתחתית. כפתור לשליחת האישור."))
+        self.assertFalse(_requires_outbound_delivery("הרשמה לעדכונים: שדה האימייל בתחתית.\nשעות הפתיחה מופיעות בדף הבית\nכפתור לשליחת האישור."))
 
     def test_a_word_inside_an_address_or_link_still_counts(self):
         for text in ("Bookings saved in DB. Booking alerts go to alerts@x.com and newsletter@x.com",
@@ -269,7 +335,7 @@ class NoNewOutbound(unittest.TestCase):
                 runs.append(time.perf_counter() - t0)
             return min(runs)
 
-        for make in (lambda n: "email-" * n + "@", lambda n: "a" * (6 * n), lambda n: "email:" * n,
+        for make in (lambda n: "email-" * n + "@", lambda n: "a" * (6 * n), lambda n: "email:" * n, lambda n: ".!?" * (2 * n), lambda n: "?." * (3 * n), lambda n: "..." * (2 * n),
                      lambda n: "a:" * (3 * n)):
             small, large = best(make(8000)), best(make(32000))      # four times the text
             self.assertLess(large, max(small, 0.002) * 9, (make(1)[:8], small, large))   # linear ~4, quadratic ~16
