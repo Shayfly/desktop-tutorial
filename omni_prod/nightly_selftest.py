@@ -362,8 +362,10 @@ def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str) -
     spend = _money(payload.get('cost_usd')) if payload else None
     # A build refused before its first API call spent nothing: the container said so under NOT_STARTED_TITLE and printed
     # no payload. Only that pair counts as $0; any other missing payload stays charged the whole per-build cap.
-    refused_before_start = payload is None and any(ln.strip().startswith(f'::error title={NOT_STARTED_TITLE}::')
-                                                   for ln in (text or '').splitlines())
+    # The refusal prints exactly one line and exits 1; a marker among other output (a crash, a timeout) is not it.
+    kept = [ln.strip() for ln in (text or '').splitlines() if ln.strip()]
+    refused_before_start = (payload is None and rc == 1 and len(kept) == 1
+                            and kept[0].startswith(f'::error title={NOT_STARTED_TITLE}::'))
     if refused_before_start:
         spend = Decimal('0')
     known = spend is not None

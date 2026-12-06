@@ -52,8 +52,8 @@
       "mutations": [
         {
           "file": "omni_prod/nightly_selftest.py",
-          "old": "    refused_before_start = payload is None and any(",
-          "new": "    refused_before_start = payload is None and not any("
+          "old": "                            and kept[0].startswith(",
+          "new": "                            and not kept[0].startswith("
         }
       ],
       "targets": ["tests/test_nightly_selftest_base_url.py"],
@@ -97,6 +97,8 @@
       ],
       "targets": ["tests/test_nightly_selftest_base_url.py"],
       "expect_failed": ["test_the_products_own_model_failure_line_is_named_as_such_in_both_languages"]
-    }
+    },
+    {"id": "B8", "what": "the exit code is not checked: a timed-out or killed build with the marker is recorded at $0", "mutations": [{"file": "omni_prod/nightly_selftest.py", "old": "payload is None and rc == 1 and len(kept) == 1", "new": "payload is None and len(kept) == 1"}], "targets": ["tests/test_nightly_selftest_base_url.py"], "expect_failed": ["test_the_marker_among_other_output_or_with_another_exit_is_charged_the_whole_cap"]},
+    {"id": "B9", "what": "the marker anywhere in the output counts: a crash after it is recorded at $0", "mutations": [{"file": "omni_prod/nightly_selftest.py", "old": "rc == 1 and len(kept) == 1", "new": "rc == 1 and len(kept) >= 1"}], "targets": ["tests/test_nightly_selftest_base_url.py"], "expect_failed": ["test_the_marker_among_other_output_or_with_another_exit_is_charged_the_whole_cap"]}
   ]
 }

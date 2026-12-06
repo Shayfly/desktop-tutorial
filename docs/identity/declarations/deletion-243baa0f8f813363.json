@@ -3,7 +3,7 @@
  "path": ".github/workflows/golden-rehearsal.yml",
  "deleted_sha256": "0d6650e9c9b4d408fef0e51d09f6ec2d07f0e7d7409790ef19aa9d2452484460",
  "reason": "nightly self-test fix (run 47590056478): modified lines only, replaced by the platform-address env, the NotStarted refusal (charged $0, test tests/test_nightly_selftest_base_url.py) and the smoke container's model route; no check removed",
- "pr": "pending",
+ "pr": "683",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-06",

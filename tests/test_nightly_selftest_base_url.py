@@ -75,6 +75,14 @@ class RefusedBeforeStartIsNotCharged(unittest.TestCase):
             self.assertFalse(r['cost_known'], text)
             self.assertEqual(N.charged(r), N.PER_BUILD_CAP_USD, text)
 
+    def test_the_marker_among_other_output_or_with_another_exit_is_charged_the_whole_cap(self):
+        crash = self.NOT_STARTED + '\nTraceback (most recent call last):\nRuntimeError: mid-build crash\n'
+        for text, rc in ((crash, 1), (crash, 124), (crash, 137), (self.NOT_STARTED + '\n', 124),
+                         (self.NOT_STARTED + '\n', 0)):
+            r = N.result_from_output('web_app', 1, text, rc, '9')
+            self.assertFalse(r['cost_known'], (text, rc))
+            self.assertEqual(N.charged(r), N.PER_BUILD_CAP_USD, (text, rc))
+
     def test_the_marker_never_zeroes_a_build_that_printed_a_payload(self):
         payload = 'NIGHTLY_BUILD ' + json.dumps({'status': 'failed', 'cost_usd': '1.4', 'error_code': 'x', 'message': 'm'})
         r = N.result_from_output('web_app', 1, self.NOT_STARTED + '\n' + payload + '\n', 1, '9')

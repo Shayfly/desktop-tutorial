@@ -3,7 +3,7 @@
  "path": "omni_prod/nightly_selftest.py",
  "deleted_sha256": "0a0fde5df51804761eedd268b23d1773ada1764de37a2cce316b8cff507429e8",
  "reason": "nightly self-test fix (run 47590056478): modified lines only, replaced by the platform-address env, the NotStarted refusal (charged $0, test tests/test_nightly_selftest_base_url.py) and the smoke container's model route; no check removed",
- "pr": "pending",
+ "pr": "683",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-06",
