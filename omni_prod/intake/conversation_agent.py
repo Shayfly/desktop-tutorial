@@ -385,9 +385,10 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
 # each answer is mapped to the question it answers. A number marks an answer only inside a run 1, 2, 3 ... that starts
 # at 1 ("6 השירותים, 4 אנשי הצוות" is a count, not an answer).
 # A marker is a number, then either white space ("1 כן") or one of ). : - – with the answer right behind it ("1.לא", "2:כן") --
-# but never a punctuation mark followed by a digit ("1.5", "10:30" are numbers, not answers). It may follow a comma too
-# ("1.לא,2.כן"). Owner 2026-12-06: "1.לא 2.כן" was "not understood".
-_MARK = re.compile(r'(?:(?<=[\s,;])|^)(\d{1,2})(?:\s*[).:\-–](?:\s+(?=\S)|(?=[^\d\s]))|\s+(?=\S))')
+# but never a punctuation mark followed by a digit ("1.5", "10:30" are numbers, not answers). A hyphen glued to its answer counts
+# only before a non-Latin letter ("1-לא"; "1-on-1 coaching" and "1-stop shop" are phrases). It may follow a comma too
+# ("1.לא,2.כן") but not the comma of a decimal ("1,2 מטר"). Owner 2026-12-06: "1.לא 2.כן" was "not understood".
+_MARK = re.compile(r'(?:(?<=\s)|(?<=[,;])(?<!\d,)(?<!\d;)|^)(\d{1,2})(?:\s*(?:[).:](?:\s+(?=\S)|(?=[^\d\s]))|[\-–](?:\s+(?=\S)|(?=[^\W\d_A-Za-z])))|\s+(?=\S))')
 
 
 def numbered_segments(text: str, lines: int = 0) -> dict[int, str]:

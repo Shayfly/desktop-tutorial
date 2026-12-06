@@ -10,7 +10,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "_MARK = re.compile(r'(?:(?<=[\\s,;])|^)(\\d{1,2})(?:\\s*[).:\\-–](?:\\s+(?=\\S)|(?=[^\\d\\s]))|\\s+(?=\\S))')",
+     "old": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')",
      "new": "_MARK = re.compile(r'(?:(?<=\\s)|^)(\\d{1,2})\\s*[).:\\-–]?\\s+(?=\\S)')"
     }
    ],
@@ -20,7 +20,8 @@
    "expect_failed": [
     "test_every_way_of_numbering_is_read",
     "test_the_owners_exact_reply_closes_both_lines",
-    "test_arabic_indic_digits_are_markers_too"
+    "test_arabic_indic_digits_are_markers_too",
+    "test_the_digit_after_a_decimal_comma_does_not_start_answer_two"
    ]
   },
   {
@@ -29,8 +30,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "_MARK = re.compile(r'(?:(?<=[\\s,;])|^)(\\d{1,2})(?:\\s*[).:\\-–](?:\\s+(?=\\S)|(?=[^\\d\\s]))|\\s+(?=\\S))')",
-     "new": "_MARK = re.compile(r'(?:(?<=[\\s,;])|^)(\\d{1,2})(?:\\s*[).:\\-–](?:\\s+(?=\\S)|(?=\\S))|\\s+(?=\\S))')"
+     "old": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')",
+     "new": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=\\S))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')"
     }
    ],
    "targets": [
@@ -38,6 +39,41 @@
    ],
    "expect_failed": [
     "test_a_number_inside_a_sentence_is_still_not_a_marker"
+   ]
+  },
+  {
+   "id": "NC3a",
+   "what": "a hyphen glued to a Latin word (\"1-on-1 coaching\", \"1-stop shop\") becomes a marker",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')",
+     "new": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\d\\s])))|\\s+(?=\\S))')"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_numbered_answers.py"
+   ],
+   "expect_failed": [
+    "test_a_number_inside_a_sentence_is_still_not_a_marker"
+   ]
+  },
+  {
+   "id": "NC4a",
+   "what": "the comma of a decimal (\"1,2 מטר\") lets the digit after it start answer two",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')",
+     "new": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_numbered_answers.py"
+   ],
+   "expect_failed": [
+    "test_a_number_inside_a_sentence_is_still_not_a_marker",
+    "test_the_digit_after_a_decimal_comma_does_not_start_answer_two"
    ]
   }
  ]
