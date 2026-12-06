@@ -222,19 +222,22 @@ class WhichBuild(unittest.TestCase):
 class Pick(unittest.TestCase):
     """cmd_pick with the network replaced by recorders: the order and the refusals are what is tested."""
 
-    def run_pick(self, *, build_id='', rows=(), bodies=(), tasks=(), reserve_fails=False):
+    def run_pick(self, *, build_id='', rows=(), bodies=(), tasks=(), reserve_fails=False, owner=()):
         events, outs = [], []
+        comments = ([{'user': {'login': 'github-actions[bot]'}, 'body': b} for b in bodies]
+                    + [{'user': {'login': 'Shayfly'}, 'body': b} for b in owner])
+        self.printed = []
 
         def reserve(number, bid, run):
             events.append(('reserve', bid, run))
             if reserve_fails:
                 raise OSError('boom')
         args = mock.Mock(build_id=build_id, run_id='55-1', task_file='')
-        with mock.patch.object(a, '_ledger', lambda: 1), mock.patch.object(a, '_ledger_bodies', lambda n: list(bodies)), \
+        with mock.patch.object(a, '_ledger', lambda: 1), mock.patch.object(a, '_ledger_comments', lambda n: list(comments)), \
                 mock.patch.object(a, '_failed_builds', lambda b: list(rows)), \
                 mock.patch.object(a, '_open_tasks', lambda: events.append(('tasks',)) or list(tasks)), \
                 mock.patch.object(a, '_reserve', reserve), mock.patch.object(a, '_out', lambda **kv: outs.append(kv)), \
-                mock.patch('builtins.print'):
+                mock.patch('builtins.print', lambda *x, **k: self.printed.append(' '.join(map(str, x)))):
             code = a.cmd_pick(args)
         return code, events, outs
 
@@ -267,14 +270,41 @@ class Pick(unittest.TestCase):
         self.assertFalse([e for e in events if e[0] == 'reserve'])
         self.assertEqual(outs, [{'build_id': ''}])
 
-    def test_the_builder_is_off_until_the_owner_gives_it_a_budget(self):
+    def test_the_builder_takes_an_owner_task_when_no_build_needs_repair(self):
         task = {'number': 5, 'title': 't', 'body': 'b', 'user': {'login': 'Shayfly'}}
         code, events, outs = self.run_pick(tasks=[task])
         self.assertEqual(code, 0)
-        self.assertNotIn(('tasks',), events)                            # the builder never even looks
-        self.assertFalse([e for e in events if e[0] == 'reserve'])
+        self.assertEqual(events, [('tasks',), ('reserve', 'task-5', '55-1')])   # reserved before anything runs
+        self.assertEqual((outs[-1]['build_id'], outs[-1]['kind']), ('task-5', 'build'))
+        self.assertTrue(a.BUILDER_ENABLED)
+
+    def test_a_repair_comes_before_a_task(self):
+        task = {'number': 5, 'title': 't', 'body': 'b', 'user': {'login': 'Shayfly'}}
+        code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')], tasks=[task])
+        self.assertEqual([e for e in events if e[0] == 'reserve'], [('reserve', BID, '55-1')])
+        self.assertEqual(outs[-1]['kind'], 'repair')
+
+    def test_a_task_is_taken_once_and_only_from_the_owner(self):
+        mine = {'number': 5, 'title': 't', 'body': 'b', 'user': {'login': 'Shayfly'}}
+        other = {'number': 4, 'title': 'x', 'body': 'b', 'user': {'login': 'someone'}}
+        code, events, outs = self.run_pick(tasks=[other])
         self.assertEqual(outs, [{'build_id': ''}])
-        self.assertFalse(a.BUILDER_ENABLED)
+        code, events, outs = self.run_pick(tasks=[mine], bodies=['reserve_usd=3.0000 build=task-5 run=1-1'])
+        self.assertEqual(outs, [{'build_id': ''}])
+        self.assertFalse([e for e in events if e[0] == 'reserve'])
+
+    def test_the_builder_shares_the_one_cap(self):
+        task = {'number': 5, 'title': 't', 'body': 'b', 'user': {'login': 'Shayfly'}}
+        code, events, outs = self.run_pick(tasks=[task], bodies=[f'cost_usd=98.5000 build={BID} run=1-1', a.cap_notice(98.5)])
+        self.assertEqual(outs, [{'build_id': ''}])
+        self.assertFalse([e for e in events if e[0] == 'reserve'])
+
+    def test_an_unreadable_ledger_line_is_warned_about(self):
+        code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')],
+                                           bodies=[f'cost_usd=oops build={BID} run=1-1'])
+        self.assertTrue([p for p in self.printed if p.startswith('::warning') and 'cannot be read' in p])
+        code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')])
+        self.assertFalse([p for p in self.printed if p.startswith('::warning')])
 
     def test_the_cap_stops_everything(self):
         code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')],
@@ -743,6 +773,26 @@ class FreeRetries(unittest.TestCase):
             self.assertEqual(a.free_retries(good + [bad]), set(), bad)
             self.assertEqual(a.free_retries(['\n'.join(good + [bad])]), set(), bad)
 
+    def test_a_crlf_or_unicode_line_break_cannot_hide_a_paid_line(self):
+        good = _entries((self.B, '1-1', 0.0))
+        hidden = f'cost_usd=2.0000 build={self.B} run=1-1'
+        for sep in ('\r', '\x85', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u2028', '\u2029'):
+            body = f'{hidden}{sep}x'
+            self.assertEqual(a.free_retries(good + [body]), set(), repr(sep))
+            body = '\n'.join(good + [f'note{sep}{hidden}'])
+            self.assertEqual(a.free_retries([body]), set(), repr(sep))
+
+    def test_crlf_lines_are_read_like_lf_lines(self):
+        crlf = '\r\n'.join(_entries((self.B, '1-1', 0.0)))
+        self.assertEqual(a.free_retries([crlf]), {self.B})
+        self.assertEqual(a.spent([crlf + '\r\ncost_usd=2.0000 build=task-3 run=5-1\r\n']), 2.0)
+        self.assertTrue(a.already_recorded([f'cost_usd=1.0000 build={self.B} run=9-1\r\n'], '9-1'))
+
+    def test_a_bot_comment_that_is_not_a_build_line_does_not_stop_a_free_retry(self):
+        good = _entries((self.B, '1-1', 0.0))
+        for note in (a.cap_notice(99), 'auto-repair ledger\nnothing to see', '@Shayfly hello'):
+            self.assertEqual(a.free_retries(good + [note]), {self.B}, note)
+
     def test_record_marks_only_a_run_where_no_model_ran(self):
         for execution, mark in (({'type': 'result', 'total_cost_usd': 0, 'error': 'E'}, True),
                                 ({'type': 'result', 'total_cost_usd': 0, 'error_subtype': 'x'}, True),
@@ -776,3 +826,66 @@ class FailedState(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OwnerRetry(unittest.TestCase):
+    B = 'bld_' + 'b' * 32
+
+    @staticmethod
+    def _c(login, body):
+        return {'user': {'login': login}, 'body': body}
+
+    def burnt(self, cost=0.0, build=None):
+        b = build or self.B
+        return [self._c('github-actions[bot]', f'reserve_usd=3.0000 build={b} run=1-1'),
+                self._c('github-actions[bot]', f'cost_usd={cost:.4f} build={b} run=1-1')]       # no model=none: burnt before the mark
+
+    def test_the_owner_grants_one_more_try_for_a_zero_cost_build(self):
+        c = self.burnt() + [self._c('Shayfly', f'retry build={self.B}')]
+        self.assertEqual(a.owner_retries(c), {self.B})
+        self.assertEqual(a.free_retries([x['body'] for x in c[:2]]), set())                  # without the grant it stays attempted
+
+    def test_a_line_from_anyone_else_is_ignored(self):
+        for who in ('someone', 'github-actions[bot]'):
+            c = self.burnt() + [self._c(who, f'retry build={self.B}')]
+            self.assertEqual(a.owner_retries(c), set(), who)
+        self.assertEqual(a.owner_retries(self.burnt()), set())
+
+    def test_a_build_that_cost_money_is_never_granted(self):
+        for cost in (0.01, 3.0):
+            c = self.burnt(cost) + [self._c('Shayfly', f'retry build={self.B}')]
+            self.assertEqual(a.owner_retries(c), set(), cost)
+        inflight = [self._c('github-actions[bot]', f'reserve_usd=3.0000 build={self.B} run=1-1'),
+                    self._c('Shayfly', f'retry build={self.B}')]
+        self.assertEqual(a.owner_retries(inflight), set())
+
+    def test_one_grant_buys_one_run_only(self):
+        c = self.burnt() + [self._c('Shayfly', f'retry build={self.B}'), self._c('Shayfly', f'retry build={self.B}')]
+        self.assertEqual(a.owner_retries(c), {self.B})
+        taken = c + [self._c('github-actions[bot]', f'reserve_usd=3.0000 build={self.B} run=2-1'),
+                     self._c('github-actions[bot]', f'cost_usd=0.0000 build={self.B} run=2-1')]
+        self.assertEqual(a.owner_retries(taken), set())                                      # used: the second line does not renew it
+        again = taken + [self._c('Shayfly', f'retry build={self.B}')]
+        self.assertEqual(a.owner_retries(again), set())
+
+    def test_it_still_counts_under_the_free_retry_limit(self):
+        c = []
+        for i in range(a.FREE_RETRIES):
+            c += [self._c('github-actions[bot]', f'reserve_usd=3.0000 build={self.B} run={i}-1'),
+                  self._c('github-actions[bot]', f'cost_usd=0.0000 build={self.B} run={i}-1')]
+        c.append(self._c('Shayfly', f'retry build={self.B}'))
+        self.assertEqual(a.owner_retries(c), set())
+
+    def test_an_unreadable_ledger_line_grants_nothing(self):
+        c = self.burnt() + [self._c('github-actions[bot]', f'cost_usd=oops build={self.B} run=2-1'),
+                            self._c('Shayfly', f'retry build={self.B}')]
+        self.assertEqual(a.owner_retries(c), set())
+
+    def test_pick_takes_the_granted_build(self):
+        c = self.burnt() + [self._c('Shayfly', f'retry build={self.B}')]
+        bodies = [x['body'] for x in c if x['user']['login'] != 'Shayfly']
+        owner = [x['body'] for x in c if x['user']['login'] == 'Shayfly']
+        code, events, outs = Pick('run_pick').run_pick(rows=[(self.B, 'verification_failed', 'm')], bodies=bodies, owner=owner)
+        self.assertEqual(outs[-1]['build_id'], self.B)
+        code, events, outs = Pick('run_pick').run_pick(rows=[(self.B, 'verification_failed', 'm')], bodies=bodies)
+        self.assertNotEqual(outs[-1].get('build_id'), self.B)

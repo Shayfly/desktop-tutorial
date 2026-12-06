@@ -16,7 +16,9 @@ Money (owner, 2026-12-06: "2 הסוכנים עד מאה דולר תקציב"; bo
     failed; a cost that cannot be read records RUN_RESERVE_USD (fail closed). A reservation counts until a cost line
     of the same run supersedes it, so a run that dies before `record` still costs the reserve.
   * The ledger is the only record of attempts: a build or task with a ledger line is not picked again, unless every
-    attempt stopped before the model at $0 (` model=none`), up to FREE_RETRIES attempts in all.
+    attempt stopped before the model at $0 (` model=none`), up to FREE_RETRIES attempts in all, or the owner's account
+    posted `retry build=<id>` on the ledger issue for a build whose recorded cost is exactly $0 (once per build, still
+    inside FREE_RETRIES and the cap).
   * One run is bounded by turns (MAX_TURNS), not by dollars, so a single run can exceed RUN_RESERVE_USD (estimate).
 
 Sub-commands (each prints ::notice / ::error lines and fails loudly). The workflow runs this file only from the
@@ -53,9 +55,9 @@ LEDGER_TITLE = 'auto-repair ledger'
 LEDGER_LABEL = 'auto-repair-ledger'
 LEDGER_AUTHOR = 'github-actions[bot]'
 LEDGER_MARKER = '<!-- auto-repair-ledger -->'                         # in the body; with the bot author and the title it names the ledger
-# The builder agent is OFF until the repair agent completes a live run on the same machinery; the owner gave both
-# agents the shared $100 on 2026-12-06. It is switched on in its own change.
-BUILDER_ENABLED = False
+# The builder agent is on (owner 2026-12-06), under the same shared $100 and the same ledger as the repair agent. It is
+# taken only when no failed build needs a repair: repair first, one item per run.
+BUILDER_ENABLED = True
 MAX_PAGES = 50                                                          # bounded: 5000 issues or comments
 
 # A failure the code can fix: the build broke inside our pipeline. Each code is justified by where omni_prod sets it.
@@ -82,8 +84,8 @@ NOT_REPAIRABLE = frozenset({
 })
 _BUILD_LINE = re.compile(r'\bbuild=(bld_[0-9a-f]{32}|task-\d+)\b')
 _BUILD_ID = re.compile(r'bld_[0-9a-f]{32}')
-_COST_LINE = re.compile(r'^cost_usd=(\d+(?:\.\d+)?) build=\S+ run=(\S+)', re.M)
-_RESERVE_LINE = re.compile(r'^reserve_usd=(\d+(?:\.\d+)?) build=\S+ run=(\S+)', re.M)
+_COST_LINE = re.compile(r'cost_usd=(\d+(?:\.\d+)?) build=\S+ run=(\S+)')           # matched on one line of ledger_lines()
+_RESERVE_LINE = re.compile(r'reserve_usd=(\d+(?:\.\d+)?) build=\S+ run=(\S+)')
 ALLOWED_PREFIXES = ('omni_prod/', 'tests/')
 ALLOWED_FILES = ('REPAIR_NOTE.md',)                                    # tarcheck only: the note never reaches git
 REGULAR_MODES = frozenset({'100644', '100755'})
@@ -102,17 +104,28 @@ def classify(error_code: str | None) -> str:
     raise ValueError(f'unknown build error_code {error_code!r}: add it to REPAIRABLE or NOT_REPAIRABLE')
 
 
+def ledger_lines(body) -> list[str]:
+    """The lines of a ledger comment, the one way every reader splits them: on \\n only, with one trailing \\r removed
+    (a comment edited in the GitHub web UI is stored with CRLF). str.splitlines() also splits on \\x0b \\x0c \\x1c-\\x1e,
+    \\x85 and the Unicode separators, which a parser that splits on \\n never sees: a guard that read different lines
+    than the parser let a paid line hide (review of #690)."""
+    return [l[:-1] if l.endswith('\r') else l for l in (body or '').split('\n')]
+
+
 def spent(comment_bodies) -> float:
     """cost_usd lines, plus reserve_usd lines whose run has no cost_usd line yet (a run that died before `record`)."""
     costed, total = set(), 0.0
     for body in comment_bodies:
-        for amount, run in _COST_LINE.findall(body or ''):
-            costed.add(run)
-            total += float(amount)
+        for line in ledger_lines(body):
+            m = _COST_LINE.match(line)
+            if m:
+                costed.add(m.group(2))
+                total += float(m.group(1))
     for body in comment_bodies:
-        for amount, run in _RESERVE_LINE.findall(body or ''):
-            if run not in costed:
-                total += float(amount)
+        for line in ledger_lines(body):
+            m = _RESERVE_LINE.match(line)
+            if m and m.group(2) not in costed:
+                total += float(m.group(1))
     return round(total, 4)
 
 
@@ -137,7 +150,8 @@ def ledger_builds(comment_bodies) -> set[str]:
     return {m for body in comment_bodies for m in _BUILD_LINE.findall(body or '')}
 
 
-_ENTRY = re.compile(r'^(reserve_usd|cost_usd)=(\d+(?:\.\d+)?) build=(bld_[0-9a-f]{32}|task-\d+) run=(\S+)( model=none)?[ \t]*$', re.M)
+_ENTRY = re.compile(r'(reserve_usd|cost_usd)=(\d+(?:\.\d+)?) build=(bld_[0-9a-f]{32}|task-\d+) run=(\S+)( model=none)?[ \t]*')  # fullmatch of one ledger_lines() line
+_RETRY = re.compile(r'retry build=(bld_[0-9a-f]{32}|task-\d+)[ \t]*')                                               # the owner's grant: fullmatch of one line
 NO_MODEL_MARK = ' model=none'
 
 
@@ -150,26 +164,81 @@ def no_model_ran(execution: object) -> bool:
     return isinstance(item, dict) and ('error' in item or 'error_subtype' in item)
 
 
+def _ledger_entries(comment_bodies):
+    """Every well-formed ledger entry as (kind, amount, build, run, mark), or None when a line names a build (`build=`)
+    but is not one: a malformed or edited line cannot be read, so nothing built on the ledger may trust it."""
+    out = []
+    for body in comment_bodies:
+        for line in ledger_lines(body):
+            m = _ENTRY.fullmatch(line)
+            if m:
+                out.append(m.groups())
+            elif 'build=' in line:
+                return None
+    return out
+
+
+def ledger_unreadable(comment_bodies) -> bool:
+    return _ledger_entries(comment_bodies) is None
+
+
 def free_retries(comment_bodies) -> set[str]:
     """Builds that may be taken again: every run reserved for them has a cost line, every cost is exactly 0 (the agent
     stopped before the model, owner 2026-12-06: the cost line carries ` model=none`, written only when the agent job's
     no-model signal was present), and fewer than FREE_RETRIES runs tried them. A reservation without a
     cost (a run in flight, or one that died after spending) or any cost above 0 keeps the build attempted for good.
     A ledger line that names a build but is not a well-formed entry (a malformed or edited line) makes nothing free."""
+    entries = _ledger_entries(comment_bodies)
+    if entries is None:
+        return set()                                                    # a line about a build that cannot be read: fail closed, nothing is free
     reserved, costs = {}, {}
-    for body in comment_bodies:
-        if any('build=' in l and not _ENTRY.match(l) for l in (body or '').splitlines()):
-            return set()                                                # a line about a build that cannot be read: fail closed, nothing is free
-        for kind, amount, build, run, mark in _ENTRY.findall(body or ''):
-            if kind == 'reserve_usd':
-                reserved.setdefault(build, set()).add(run)
-            else:                                                       # every cost line of a run counts, none overrides another
-                costs.setdefault(build, {}).setdefault(run, []).append((float(amount), bool(mark)))
+    for kind, amount, build, run, mark in entries:
+        if kind == 'reserve_usd':
+            reserved.setdefault(build, set()).add(run)
+        else:                                                           # every cost line of a run counts, none overrides another
+            costs.setdefault(build, {}).setdefault(run, []).append((float(amount), bool(mark)))
     out = set()
     for build, runs in reserved.items():
         lines = costs.get(build, {})
-        free = all(amount == 0 and mark for entries in lines.values() for amount, mark in entries)
+        free = all(amount == 0 and mark for items in lines.values() for amount, mark in items)
         if len(runs) < FREE_RETRIES and runs <= set(lines) and set(lines) <= runs and free:
+            out.add(build)
+    return out
+
+
+def owner_retries(comments) -> set[str]:
+    """Builds the OWNER granted one more try (owner 2026-12-06), for a build burnt at $0 before the ` model=none` mark
+    existed: a comment of the owner's account on the ledger issue with a line `retry build=<id>`. `comments` are all of
+    the ledger issue's comments, in order. Honoured only when: the line is the owner's (any other author is ignored);
+    the build's recorded cost is exactly 0 and every run reserved for it has a cost line; the grant is unused (no run
+    was reserved after the owner's FIRST line for that build, so one line buys one run); and the runs so far are fewer
+    than FREE_RETRIES. An unreadable ledger line grants nothing."""
+    comments = comments or []
+    bodies = [c.get('body') or '' for c in comments if (c.get('user') or {}).get('login') == LEDGER_AUTHOR]
+    if _ledger_entries(bodies) is None:
+        return set()
+    reserved, costs, granted_at = {}, {}, {}
+    for c in comments:
+        login = (c.get('user') or {}).get('login')
+        for line in ledger_lines(c.get('body')):
+            if login == LEDGER_AUTHOR:
+                m = _ENTRY.fullmatch(line)
+                if not m:
+                    continue
+                kind, amount, build, run, _mark = m.groups()
+                if kind == 'reserve_usd':
+                    reserved.setdefault(build, set()).add(run)
+                else:
+                    costs.setdefault(build, {}).setdefault(run, []).append(float(amount))
+            elif login == OWNER_LOGIN:
+                m = _RETRY.fullmatch(line)
+                if m and reserved.get(m.group(1)):
+                    granted_at.setdefault(m.group(1), len(reserved[m.group(1)]))
+    out = set()
+    for build, n in granted_at.items():
+        runs, lines = reserved[build], costs.get(build, {})
+        zero = all(amount == 0 for amounts in lines.values() for amount in amounts)
+        if len(runs) == n and n < FREE_RETRIES and runs <= set(lines) and set(lines) <= runs and zero:
             out.add(build)
     return out
 
@@ -411,7 +480,7 @@ def issue_body(note: str, *, run_url: str, artifact: str, state: str, dropped: s
 
 def already_recorded(bodies, run_id: str) -> bool:
     """A cost line of this exact run id (attempt included) is in the ledger: record must not count the run twice."""
-    return any(run == run_id for _amount, run in (m for b in bodies for m in _COST_LINE.findall(b or '')))
+    return any(m.group(2) == run_id for b in bodies for l in ledger_lines(b) for m in [_COST_LINE.match(l)] if m)
 
 
 # ---- GitHub ----
@@ -445,8 +514,12 @@ def _ledger() -> int:
                                            '`cost_usd=<x> build=<id> run=<run>` after it. Only github-actions[bot] comments count. Do not edit.'})['number']
 
 
+def _ledger_comments(number: int) -> list[dict]:
+    return _all_pages(f'/issues/{number}/comments')
+
+
 def _ledger_bodies(number: int) -> list[str]:
-    return bot_bodies(_all_pages(f'/issues/{number}/comments'))
+    return bot_bodies(_ledger_comments(number))
 
 
 def _failed_builds(build_id: str | None):
@@ -479,9 +552,12 @@ def _reserve(number: int, build_id: str, run_id: str) -> None:
     _gh('POST', f'/issues/{number}/comments', {'body': f'reserve_usd={RUN_RESERVE_USD:.4f} build={build_id} run={run_id}'})
 
 
-def _pick_one(args, number: int, bodies: list[str]):
-    """(build_id, kind, fields, task text) of what to run, or None."""
-    retry = free_retries(bodies)
+def _pick_one(args, number: int, bodies: list[str], comments=()):
+    """(build_id, kind, fields, task text) of what to run, or None. Repair first; the builder only when no repair is taken."""
+    if ledger_unreadable(bodies):
+        print('::warning title=repair budget::a ledger line names a build but cannot be read: no free retry and no owner '
+              'retry is granted until it is fixed')
+    retry = free_retries(bodies) | owner_retries(comments)
     done = ledger_builds(bodies) - retry
     for bid in sorted(retry):
         print(f'::notice title=repair::{bid} may be tried again: every earlier attempt stopped before the model at $0')
@@ -501,7 +577,7 @@ def _pick_one(args, number: int, bodies: list[str]):
         return 'fail'
     print('::notice title=repair::no failed build needs a code repair')
     if not BUILDER_ENABLED:
-        print('::notice title=build task::the builder agent is off until the owner gives it its own budget')
+        print('::notice title=build task::the builder agent is switched off in scripts/auto_repair.py')
         return None
     tasks = owner_tasks(_open_tasks(), done)
     if tasks:
@@ -515,7 +591,8 @@ def _pick_one(args, number: int, bodies: list[str]):
 
 def cmd_pick(args) -> int:
     number = _ledger()
-    bodies = _ledger_bodies(number)
+    comments = _ledger_comments(number)
+    bodies = bot_bodies(comments)
     used = spent(bodies)
     print(f'::notice title=repair budget::spent ${used:.2f} of ${TOTAL_CAP_USD:.0f}')
     if not may_start(used):
@@ -524,7 +601,7 @@ def cmd_pick(args) -> int:
             _gh('POST', f'/issues/{number}/comments', {'body': cap_notice(used)})
         _out(build_id='')
         return 0                                                        # not red every hour; the notice above is the signal
-    picked = _pick_one(args, number, bodies)
+    picked = _pick_one(args, number, bodies, comments)
     if picked == 'fail':
         _out(build_id='')
         return 1

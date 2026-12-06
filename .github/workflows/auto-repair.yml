@@ -1,7 +1,7 @@
 name: claude-agents
 # The automatic repair agent and the builder agent (owner 2026-12-05). A failed build whose cause is our code, or an
-# open `agent-task` issue by the owner, is handed to Claude on the owner's Anthropic API key (cap $100 for both, owner 2026-12-06,
-# scripts/auto_repair.py). Claude edits the code; this workflow builds the guarded commit LOCALLY, uploads it as a patch
+# open `agent-task` issue by the owner, is handed to Claude on the owner's Anthropic API key (one shared cap of $100 for both,
+# owner 2026-12-06, scripts/auto_repair.py; the builder is on, repair has priority, one item per run). Claude edits the code; this workflow builds the guarded commit LOCALLY, uploads it as a patch
 # artifact and opens an issue: it pushes no branch and opens no pull request (a branch push makes Vercel build a
 # preview and run deployment-verify on agent-written omni_prod code with deploy secrets before any review). Claude Code
 # reviews the patch and pushes it itself. Nothing merges by itself. Three jobs, so that the job that runs the model holds no write token and no
