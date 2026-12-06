@@ -94,10 +94,15 @@ jobs:
           overall=0
           cd /home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial/infra/worker-host   # the worker's own compose and .env, as the rehearsal does
           IMG=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q worker)") || { echo "::error title=selftest::the worker image could not be found; no build was started"; exit 1; }
+          # Where the owner opens a build: the platform's own https address, which the worker's .env does not carry (the notice
+          # needs it, and nightly_selftest refuses to start a build without it). A value already in .env wins; else the production
+          # address every other workflow uses. Passed with -e to both containers, so the same address is in the smoke and the build.
+          PUBLIC_BASE_URL=$(grep -m1 '^OMNI_PUBLIC_BASE_URL=' .env | cut -d= -f2- | tr -d "\"'")
+          PUBLIC_BASE_ENV="OMNI_PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-https://148aiv28.vercel.app}"
           # Free smoke checks first (no build; one cheap conversation turn): one mark and one Hebrew reason per check.
           SANDBOX_HEALTH=$(docker compose exec -T worker python -c "import urllib.request;print(urllib.request.urlopen('http://sandbox-runner:8010/health',timeout=5).status)" 2>/dev/null) || SANDBOX_HEALTH=down
           docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" >/dev/null 2>&1
-          timeout 600 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e SANDBOX_HEALTH="$SANDBOX_HEALTH" \
+          timeout 600 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e OMNI_INTAKE_VIA_WORKER=1 -e "$PUBLIC_BASE_ENV" -e SANDBOX_HEALTH="$SANDBOX_HEALTH" \
             --name "selftest-smoke-${GITHUB_RUN_ID}" "$IMG" python -m omni_prod.nightly_selftest smoke 2>&1 \
             | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_SMOKE |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/smoke.out"
           src=${PIPESTATUS[0]}
@@ -123,7 +128,7 @@ jobs:
             # worker follows the quote (worker_tasks.quote_owner_unlimited): the $2 budget, the quoted capability ceiling and the
             # worker's own call limit apply to this build, not the 25 and 400 of the owner's safety bounds. Nothing here changes
             # any normal session of the owner, and no account is added to any exemption.
-            timeout "$BUILD_TIMEOUT_SECONDS" docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e OMNI_NIGHTLY_SELFTEST=1 \
+            timeout "$BUILD_TIMEOUT_SECONDS" docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e "$PUBLIC_BASE_ENV" -e OMNI_NIGHTLY_SELFTEST=1 \
               --name "selftest-${GITHUB_RUN_ID}-$i" -e SELFTEST_REQUEST="$(cat "$STATE/$i.request")" -e SELFTEST_ANSWERS="$(cat "$STATE/$i.answers")" \
               "$IMG" python -m omni_prod.nightly_selftest platform-build --kind "$kind" 2>&1 \
               | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_BUILD |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/$i.out"

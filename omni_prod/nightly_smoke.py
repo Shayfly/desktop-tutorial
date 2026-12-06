@@ -52,6 +52,18 @@ def check_signin(p: Probe):
     return True, 'ההתחברות לחשבון הבעלים עובדת ומסך הפתיחה נטען.'
 
 
+def _model_failure_text(text: str) -> str | None:
+    """Which of the supervisor's own model-failure replies this is (model_unavailable, model_refused, model_cut,
+    model_garbled), else None. Read from its text table, in both languages, so a reworded line is still known."""
+    from .conversation.supervisor import _TXT
+    clean = (text or '').strip()
+    for lang in _TXT.values():
+        for key in ('model_unavailable', 'model_refused', 'model_cut', 'model_garbled'):
+            if lang.get(key) and clean == str(lang[key]).strip():
+                return key
+    return None
+
+
 def check_conversation(p: Probe):
     project = p.smoke_project()
     status, view = p.api('POST', f'/api/v28/projects/{project}/conversation?lang=he',
@@ -62,6 +74,11 @@ def check_conversation(p: Probe):
     text = str(replies[-1].get('content')) if replies else ''
     if not text.strip():
         return False, 'השיחה לא החזירה תשובה.'
+    failure = _model_failure_text(text)
+    if failure:
+        # The product answered with its own "the model did not answer" line (supervisor T['model_*']): the check must say
+        # that, not "not a numbered list" (2026-12-06: six nights read as a format failure while no model call was made).
+        return False, f'השיחה לא קיבלה תשובה מהמודל ({failure}): {text.strip()[:120]}'
     if not _NUMBERED.search(text):
         return False, 'השיחה ענתה, אבל לא ברשימה ממוספרת כפי שנתבקש.'
     return True, 'השיחה ענתה ברשימה ממוספרת.'
