@@ -19,6 +19,7 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
+    "test_the_builder_shares_the_one_cap",
     "test_the_cap_is_the_owners_hundred_dollars_for_both_agents",
     "test_the_cap_stops_everything"
    ]
@@ -38,6 +39,7 @@
    ],
    "expect_failed": [
     "test_a_run_starts_only_while_a_reserve_is_left",
+    "test_the_builder_shares_the_one_cap",
     "test_the_cap_stops_everything"
    ]
   },
@@ -130,6 +132,8 @@
     "test_a_charged_build_is_not_taken_again",
     "test_a_reserved_build_is_not_taken_again",
     "test_a_task_comes_only_from_the_owner_and_only_once",
+    "test_a_task_is_taken_once_and_only_from_the_owner",
+    "test_pick_takes_the_granted_build",
     "test_the_free_retry_is_taken_by_pick"
    ]
   },
@@ -183,7 +187,8 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_a_task_comes_only_from_the_owner_and_only_once"
+    "test_a_task_comes_only_from_the_owner_and_only_once",
+    "test_a_task_is_taken_once_and_only_from_the_owner"
    ]
   },
   {
@@ -200,7 +205,8 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_a_task_comes_only_from_the_owner_and_only_once"
+    "test_a_task_comes_only_from_the_owner_and_only_once",
+    "test_a_task_is_taken_once_and_only_from_the_owner"
    ]
   },
   {
@@ -209,7 +215,7 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "            if run not in costed:\n                total += float(amount)",
+     "old": "            if m and m.group(2) not in costed:\n                total += float(m.group(1))",
      "new": "            pass"
     }
    ],
@@ -227,15 +233,16 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "            if run not in costed:",
-     "new": "            if True:"
+     "old": "if m and m.group(2) not in costed:",
+     "new": "if m:"
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_a_cost_replaces_the_reservation_of_the_same_run_only"
+    "test_a_cost_replaces_the_reservation_of_the_same_run_only",
+    "test_crlf_lines_are_read_like_lf_lines"
    ]
   },
   {
@@ -256,6 +263,8 @@
     "test_a_charged_build_is_not_taken_again",
     "test_a_reserved_build_is_not_taken_again",
     "test_a_task_comes_only_from_the_owner_and_only_once",
+    "test_a_task_is_taken_once_and_only_from_the_owner",
+    "test_pick_takes_the_granted_build",
     "test_the_free_retry_is_taken_by_pick"
    ]
   },
@@ -362,6 +371,7 @@
    "expect_failed": [
     "test_a_build_already_in_the_ledger_is_skipped",
     "test_a_build_named_by_hand_never_becomes_a_task",
+    "test_pick_takes_the_granted_build",
     "test_the_free_retry_is_taken_by_pick"
    ]
   },
@@ -1349,19 +1359,20 @@
   },
   {
    "id": "NC78",
-   "what": "the builder agent runs again on the repair cap",
+   "what": "the builder agent is switched off again",
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "BUILDER_ENABLED = False",
-     "new": "BUILDER_ENABLED = True"
+     "old": "BUILDER_ENABLED = True",
+     "new": "BUILDER_ENABLED = False"
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_the_builder_is_off_until_the_owner_gives_it_a_budget"
+    "test_a_warehouse_item_is_not_built",
+    "test_the_builder_takes_an_owner_task_when_no_build_needs_repair"
    ]
   },
   {
@@ -1872,7 +1883,9 @@
     "test_a_later_zero_line_does_not_hide_a_real_cost",
     "test_a_zero_cost_without_the_no_model_mark_is_not_free",
     "test_any_spend_or_a_missing_cost_keeps_it_attempted",
-    "test_the_free_retry_is_taken_by_pick"
+    "test_pick_takes_the_granted_build",
+    "test_the_free_retry_is_taken_by_pick",
+    "test_the_owner_grants_one_more_try_for_a_zero_cost_build"
    ]
   },
   {
@@ -1898,8 +1911,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "runs <= set(lines) and ",
-     "new": ""
+     "old": "if len(runs) < FREE_RETRIES and runs <= set(lines) and ",
+     "new": "if len(runs) < FREE_RETRIES and "
     }
    ],
    "targets": [
@@ -1907,6 +1920,7 @@
    ],
    "expect_failed": [
     "test_a_build_named_by_hand_never_becomes_a_task",
+    "test_a_task_is_taken_once_and_only_from_the_owner",
     "test_any_spend_or_a_missing_cost_keeps_it_attempted"
    ]
   },
@@ -1924,6 +1938,7 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
+    "test_pick_takes_the_granted_build",
     "test_the_free_retry_is_taken_by_pick"
    ]
   },
@@ -1958,7 +1973,9 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_a_zero_cost_without_the_no_model_mark_is_not_free"
+    "test_a_zero_cost_without_the_no_model_mark_is_not_free",
+    "test_pick_takes_the_granted_build",
+    "test_the_owner_grants_one_more_try_for_a_zero_cost_build"
    ]
   },
   {
@@ -2001,15 +2018,18 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "        if any('build=' in l and not _ENTRY.match(l) for l in (body or '').splitlines()):\n            return set()",
-     "new": "        if False:\n            return set()"
+     "old": "            elif 'build=' in line:\n                return None",
+     "new": "            elif False:\n                return None"
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_an_unreadable_build_line_makes_nothing_free"
+    "test_a_crlf_or_unicode_line_break_cannot_hide_a_paid_line",
+    "test_an_unreadable_build_line_makes_nothing_free",
+    "test_an_unreadable_ledger_line_grants_nothing",
+    "test_an_unreadable_ledger_line_is_warned_about"
    ]
   },
   {
@@ -2027,6 +2047,229 @@
    ],
    "expect_failed": [
     "test_three_jobs"
+   ]
+  },
+  {
+   "id": "NC116",
+   "what": "ledger lines keep a trailing \\r, so a CRLF comment is unreadable to the parser",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "return [l[:-1] if l.endswith('\\r') else l for l in (body or '').split('\\n')]",
+     "new": "return (body or '').split('\\n')"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_quoted_or_embedded_retry_line_grants_nothing",
+    "test_crlf_lines_are_read_like_lf_lines"
+   ]
+  },
+  {
+   "id": "NC117",
+   "what": "the guard drops the build= filter, so any other bot comment stops every free retry",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "            elif 'build=' in line:\n                return None",
+     "new": "            else:\n                return None"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_bot_comment_that_is_not_a_build_line_does_not_stop_a_free_retry"
+   ]
+  },
+  {
+   "id": "NC118",
+   "what": "pick does not warn when an unreadable build line disables free retries",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if ledger_unreadable(bodies):\n        print(",
+     "new": "    if False:\n        print("
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_ledger_line_is_warned_about"
+   ]
+  },
+  {
+   "id": "NC119",
+   "what": "a retry line of any account is honoured, not only the owner's",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "            elif login == OWNER_LOGIN:",
+     "new": "            else:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_line_from_anyone_else_is_ignored"
+   ]
+  },
+  {
+   "id": "NC120",
+   "what": "the owner's retry is honoured for a build that cost money",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if len(runs) == n and n < FREE_RETRIES and runs <= set(lines) and set(lines) <= runs and zero:",
+     "new": "        if len(runs) == n and n < FREE_RETRIES and runs <= set(lines) and set(lines) <= runs:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_cost_money_is_never_granted"
+   ]
+  },
+  {
+   "id": "NC121",
+   "what": "the owner's retry is honoured again after it was used",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if len(runs) == n and n < FREE_RETRIES and",
+     "new": "        if n < FREE_RETRIES and"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_one_grant_buys_one_run_only"
+   ]
+  },
+  {
+   "id": "NC122",
+   "what": "the owner's retry ignores FREE_RETRIES",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if len(runs) == n and n < FREE_RETRIES and",
+     "new": "        if len(runs) == n and"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_it_still_counts_under_the_free_retry_limit"
+   ]
+  },
+  {
+   "id": "NC123",
+   "what": "pick does not read the owner's retry lines",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    retry = free_retries(bodies) | granted",
+     "new": "    retry = free_retries(bodies)"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_pick_takes_the_granted_build",
+    "test_the_owner_grant_is_named_in_the_notice"
+   ]
+  },
+  {
+   "id": "NC125",
+   "what": "an owner issue in the warehouse is built",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if any((l.get('name') if isinstance(l, dict) else l) == WAREHOUSE_LABEL for l in i.get('labels') or []):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_warehouse_item_is_not_built"
+   ]
+  },
+  {
+   "id": "NC126",
+   "what": "a quoted or embedded retry line grants a retry",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "m = _RETRY.fullmatch(line)",
+     "new": "m = _RETRY.search(line)"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_quoted_or_embedded_retry_line_grants_nothing"
+   ]
+  },
+  {
+   "id": "NC127",
+   "what": "owner_retries trusts a ledger that has an unreadable line",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if _ledger_entries(bodies) is None:\n        return set()\n    reserved, costs, granted_at",
+     "new": "    reserved, costs, granted_at"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_ledger_line_grants_nothing"
+   ]
+  },
+  {
+   "id": "NC128",
+   "what": "the notice does not say the owner granted the retry",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if bid in granted:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_owner_grant_is_named_in_the_notice"
+   ]
+  },
+  {
+   "id": "NC129",
+   "what": "open tasks are read without the bounded pager",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    return _all_pages(f'/issues?labels={TASK_LABEL}&state=open')",
+     "new": "    return _gh('GET', f'/issues?labels={TASK_LABEL}&state=open&per_page=100') or []"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_open_tasks_are_read_with_the_bounded_pager"
    ]
   }
  ]

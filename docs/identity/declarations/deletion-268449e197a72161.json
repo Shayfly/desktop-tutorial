@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/auto-repair.yml",
+ "deleted_sha256": "14b9b46524f0d094084b041ce8d9d899b714b7115dfd3e7b30fdcf4212d90c8b",
+ "reason": "replaced lines of the builder-on change (PR 691): old gate, old line reader, old tests and controls",
+ "pr": "691",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it turns on the owner-ordered builder agent under the shared cap, closes a ledger-parsing hole (review of #690) and adds the owner retry, so the deleted lines are the replaced code, tests and controls"
+}

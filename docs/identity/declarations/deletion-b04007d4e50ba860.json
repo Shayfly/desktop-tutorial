@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/auto_repair.json",
+ "deleted_sha256": "37647b7dbd3e4015bbea853a0994220ab59ccdd7d1ccdafdb4991ea77d6812af",
+ "reason": "replaced lines of the builder-on change (PR 691): old gate, old line reader, old tests and controls",
+ "pr": "691",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it turns on the owner-ordered builder agent under the shared cap, closes a ledger-parsing hole (review of #690) and adds the owner retry, so the deleted lines are the replaced code, tests and controls"
+}

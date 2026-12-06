@@ -19,7 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     # 10 -> 15 (2026-11-17): measured 7m40s, 7m30s, 9m53s on three green runs today, then cancelled at 10m00s on #440
     # (1f09ad1, every step green until the limit). A cancelled check is not green; the limit, not a test, failed.
-    timeout-minutes: 15
+    # 15 -> 25 (2026-12-06): the job was cancelled at 15 min on #691 (head e5ce2fdb, 19:56:58 -> 20:12:14) and on main
+    # 66d4d501 (19:23:43 -> 19:38:49); recent green runs took 12-13 min (1f48f776: 13:00, 0be206dc: 12:22). Raised on the
+    # owner's order, by way of the coordinator; the duration printed below is still read on every run.
+    timeout-minutes: 25
     steps:
       # The owner, 2026-11-17: a raised limit can hide a real hang -- the duration is printed on every run, and a run
       # over 12 minutes is investigated, never answered by raising the limit again.

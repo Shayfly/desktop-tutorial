@@ -2,11 +2,10 @@
 
 Owner, 2026-12-05: a repair agent and a builder agent run on the owner's Anthropic API key, not on Claude Code's weekly
 limit. The cap is **$100 for both agents together** (owner, 2026-12-06: "2 הסוכנים עד מאה דולר תקציב"; it was $70 for
-repairs only on 2026-12-05). **The builder agent is still OFF** (`BUILDER_ENABLED = False` in `scripts/auto_repair.py`):
-it runs on the same machinery as the repair agent, which has not yet completed a live run, so it is switched on in its own
-change once a repair run works. A build whose every attempt cost $0 (the agent stopped before the model) may be taken
-again, up to `FREE_RETRIES` attempts in all; any attempt that cost money, or a reservation without a cost, keeps the build
-attempted for good. The builder column below describes the dormant path. Claude Code approves before every merge ("תשאיר
+repairs only on 2026-12-05). **The builder agent is ON** (`BUILDER_ENABLED = True` in `scripts/auto_repair.py`, owner 2026-12-06), under the
+same shared $100 and the same ledger issue (#685). A build whose every attempt cost $0 (the agent stopped before the model)
+may be taken again, up to `FREE_RETRIES` attempts in all; any attempt that cost money, or a reservation without a cost,
+keeps the build attempted for good. Claude Code approves before every merge ("תשאיר
 את האישור שלך לפני כל מיזוג").
 
 ## What runs
@@ -18,7 +17,8 @@ attempted for good. The builder column below describes the dormant path. Claude 
 | May change | `omni_prod/` and `tests/` (not `tests/negative_controls/`, `tests/test_auto_repair.py`, `tests/test_auto_repair_e2e.py`, `tests/test_evidence_export.py`, nor any `.git*` name), plain files only | same |
 | Delivers | an issue `claude-agent: patch for bld_...` with a patch artifact, or an issue "no code change" with the reason | an issue `claude-agent: patch for task-N` with a patch artifact |
 
-The repair agent is the only one that runs. The builder (off) would run only when no build needs a repair. A build or task with any ledger line
+Repair has priority: the builder runs only when no failed build needs a repair, and one item runs per workflow run. Both
+agents draw on the one $100 cap, and a run is reserved in the ledger before any agent starts. A build or task with any ledger line
 is not taken again, unless every attempt stopped before the model at $0 (` model=none`), up to `FREE_RETRIES` in all. A build named by hand (workflow input) is repaired or refused; it never turns into a builder task.
 
 - Workflow: `.github/workflows/auto-repair.yml` (name `claude-agents`). It runs hourly at :17, or by hand from
@@ -95,11 +95,26 @@ Not repaired, no spend: `rights_gate_not_clear`, `model_unavailable`, `model_bud
 `provider_liability_unknown`, `infrastructure_not_configured` (warehouse 166), `cancelled_by_user`, `gate_escalation`
 (a gate handed the decision to a person), `needs_customer_input`. An unknown code is reported as an error and skipped.
 
-## Giving the builder a task (the builder is off; nothing reads these issues now)
+## Giving the builder a task
 
 Open an issue with the label `agent-task` from the account `Shayfly`. The issue text is the task. An issue from any
 other account is ignored. This is a weak identity: anyone with write access to the repository can edit an issue the
-account wrote, or act as that account, so treat the task text as input from everyone who can write here.
+account wrote, or act as that account, so treat the task text as input from everyone who can write here. Each task is
+taken once (its ledger line `build=task-N`).
+
+## Granting a retry (owner only)
+
+Two builds burnt at $0 before the ` model=none` mark existed are never retried by themselves. To grant one more try, the
+owner's account (`Shayfly`) posts a comment on the ledger issue with the line `retry build=<id>`. It is honoured only if
+the line is the owner's (any other account is ignored), the build's recorded cost is exactly $0 with every run costed, it
+has not been used already (one line buys one run), and the runs so far are fewer than `FREE_RETRIES`. The run it buys is
+reserved and capped like any other.
+
+## The ledger is read line by line
+
+Every reader splits a ledger comment on `\n` only and drops one trailing `\r` (a comment edited in the web UI is stored
+with CRLF). A line that names a build (`build=`) but is not a well-formed entry makes every free and owner retry
+unavailable (fail closed), and `pick` prints a `::warning` saying so.
 
 ## Merging
 
