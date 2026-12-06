@@ -22,9 +22,21 @@ MIN_OWN_LETTERS = 8          # letters of its own script from which Hebrew or Ar
 _NOT_PROSE = re.compile(r'https?://\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w])@[\w.]+|`[^`]*`|<[^>]*>')
 
 
+# a name is not the language either (review 2026-12-06, S1): text inside quotes, a Latin word that starts with a capital letter and a Latin
+# token that holds a digit are brand and model names ("Barber Shop Kings Cuts", "iPhone 15 Pro Max", "S24"); they are removed before counting
+_QUOTED = re.compile(r'(?<!\w)"[^"\n]*"(?!\w)|“[^”\n]*”|«[^»\n]*»|(?<!\w)״[^״\n]*״(?!\w)|(?<!\w)\'[^\'\n]{1,80}\'(?!\w)')
+_NAME = re.compile(r'(?<![A-Za-z])[A-Z][A-Za-z]*|[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*')
+
+
+def _count(text: str) -> dict[str, int]:
+    return {k: len(rx.findall(text)) for k, rx in _SCRIPT.items()}
+
+
 def _counts(text: str) -> dict[str, int]:
     text = _NOT_PROSE.sub(' ', text or '')
-    return {k: len(rx.findall(text)) for k, rx in _SCRIPT.items()}
+    c = _count(_NAME.sub(' ', _QUOTED.sub(' ', text)))
+    # nothing left to count ("Hello", "TechNova"): the plain count of the text, names included
+    return c if sum(c.values()) else _count(text)
 
 
 def of_text(text: str) -> tuple[str | None, int, float]:

@@ -232,6 +232,36 @@ class AnAddressOrABrandNameIsNotTheLanguage(unittest.TestCase):
                         self.assertEqual(turn.language, lang)
                         self.assertIsNone((ARABIC if lang == 'he' else HEBREW).search(turn.reply), turn.reply)
 
+    def test_a_hebrew_or_arabic_brief_full_of_english_brand_names_is_not_english(self):
+        # review 2026-12-06 (S1): quotes, Capitalised Latin words and tokens with a digit are names, not the language
+        cases = {
+            'he': ['אתר למספרה Barber Shop Kings Cuts',
+                   'מסעדה איטלקית Pasta Basta, Pizza Napoletana, Tiramisu',
+                   'אתר לחנות סלולר: iPhone 15 Pro Max, Samsung Galaxy S24 Ultra, AirPods Pro, Apple Watch',
+                   'דף נחיתה לקורס Python for Data Science'],
+            'ar': ['موقع لمتجر هواتف: iPhone 15 Pro Max, Samsung Galaxy S24 Ultra, AirPods Pro'],
+        }
+        for lang, texts in cases.items():
+            for text in texts:
+                with self.subTest(text=text[:30]):
+                    self.assertEqual(L.of_text(text)[0], lang)
+                    self.assertEqual(L.resolve(text, text, 'en'), lang)
+
+    def test_an_english_brief_quoting_a_hebrew_name_stays_english_in_every_kind_of_quote(self):
+        for text in ['I need a website for my bakery "מאפיית השכונה"',
+                     'Please build a site for my shop "חנות הפינה" with a gallery and contact form',
+                     'We run a small bakery called “מאפיית הגליל” and want an online menu',
+                     'Our cafe, «קפה הרצל», needs a booking page and opening hours',
+                     'a landing page for my course "קורס פייתון למתחילים" with signup',
+                     "my studio is called 'סטודיו הים' and I want a gallery"]:
+            with self.subTest(text=text[:30]):
+                self.assertEqual(L.of_text(text)[0], 'en')
+
+    def test_an_english_text_made_only_of_names_is_still_english_and_apostrophes_are_not_quotes(self):
+        for text in ('Hello', 'TechNova', 'iPhone 15'):
+            self.assertEqual(L.of_text(text)[0], 'en', text)
+        self.assertEqual(L.of_text("I don't know what isn't there yet, and it can't wait")[0], 'en')
+
     def test_an_english_brief_quoting_a_hebrew_name_stays_english_and_the_boundary_is_half(self):
         brief = 'I need a website for my bakery "מאפיית השכונה" in Haifa, we sell bread and cakes'
         self.assertEqual(L.of_text(brief)[0], 'en')
@@ -290,6 +320,18 @@ class TheLanguageIsKeptWithTheConversation(unittest.TestCase):
             self.assertEqual(d._recommended(q, d.Brief(BRIEFS['en']), {}), q.recommended)
         finally:
             d.CONVERSATION_LANG.reset(token)
+
+    def test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one(self):
+        self.say(BRIEFS['en'])
+        self.assertEqual(self.briefs.latest('p').brief.fields['languages']['value'], 'en')
+        self.say('yes', lang='he')                                           # the customer picks Hebrew in the screen
+        field = self.briefs.latest('p').brief.fields['languages']
+        self.assertEqual((field['value'], field['source']), ('he', 'default'))     # the site follows, still only our default
+        # a value the customer stated is not ours to move
+        row = self.briefs.latest('p')
+        row.brief.fields['languages'] = {'value': 'he_en', 'source': 'customer', 'question_id': 'languages', 'confidence': 'stated'}
+        self.say('no', lang='en')
+        self.assertEqual(self.briefs.latest('p').brief.fields['languages']['value'], 'he_en')
 
     def test_the_language_is_stored_on_the_customers_messages(self):
         self.say(BRIEFS['ar'])

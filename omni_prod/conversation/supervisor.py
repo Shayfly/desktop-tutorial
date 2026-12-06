@@ -872,6 +872,17 @@ class ConversationSupervisor:
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
                                 expected_revision=row.revision, request_key=None)
 
+    def _site_follows_pick(self, project_id, account_id, row, lang):
+        """The customer picked a language inside the project: a site language that is only OUR default follows it (source stays
+        'default'); a value the customer stated or chose is never overridden. Hebrew and English are the site languages there are."""
+        f = row.brief.fields.get('languages')
+        if lang not in ('he', 'en') or not f or f.get('source') != 'default' or f.get('value') == lang:
+            return row
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        brief.fields['languages'] = {**f, 'value': lang}
+        return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
+                                expected_revision=row.revision, request_key=None)
+
     def _collected_skeleton(self, project_id, account_id, row):
         """Warehouse 128: the skeleton the customer approved from a competitor screenshot is the brief's, by the same
         rule as their facts (idempotent; a changed brief is a new revision, so an older approval no longer matches)."""
@@ -1062,15 +1073,17 @@ class ConversationSupervisor:
     def _turn(self, **kw) -> Turn:
         # the conversation's language, once, for the whole turn (review 2026-12-06): the customer's explicit choice, else the one stored
         # on the conversation, else the first request; the site-language default of the catalog reads it too (d.CONVERSATION_LANG)
-        kw['lang'] = LANG.of_conversation(self.store.messages_for(kw['project_id'], limit=500), (kw.get('message') or '').strip()[:2000],
-                                          kw.get('lang'))
+        stored_messages = self.store.messages_for(kw['project_id'], limit=500)
+        # a PICK: an explicit language that differs from the one this conversation already had (a first message has nothing to differ from)
+        kw['picked'] = bool(stored_messages) and kw.get('lang') in LANG.LANGS and kw['lang'] != LANG.of_conversation(stored_messages, '', None)
+        kw['lang'] = LANG.of_conversation(stored_messages, (kw.get('message') or '').strip()[:2000], kw.get('lang'))
         token = d.CONVERSATION_LANG.set(kw['lang'])
         try:
             return self._turn_in_language(**kw)
         finally:
             d.CONVERSATION_LANG.reset(token)
 
-    def _turn_in_language(self, *, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
+    def _turn_in_language(self, *, picked: bool = False, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
               request_key: str | None = None, lang: str | None = None, attachments: list | None = None,
               reading: dict | None = None) -> Turn:
         message = (message or '').strip()
@@ -1083,6 +1096,8 @@ class ConversationSupervisor:
             return Turn('too_long', lang, _TXT[_L(lang)]['too_long'].format(n=len(message), limit=limit))
         ctx = self.context(project_id) or {}
         row = self._collected(project_id, account_id, self.briefs.latest(project_id))
+        if picked and row is not None:
+            row = self._site_follows_pick(project_id, account_id, row, lang)
         # `lang` was resolved once by `_turn` (language.py): the customer's explicit choice, else the language stored on the conversation
         T = _TXT[_L(lang)]
         shown = message or '; '.join(_label(d.BY_ID[q].field if q in d.BY_ID else q,

@@ -82,7 +82,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        kw['lang'] = LANG.of_conversation(self.store.messages_for(kw['project_id'], limit=500), (kw.get('message') or '').strip()[:2000],\n                                          kw.get('lang'))\n",
+     "old": "        kw['lang'] = LANG.of_conversation(stored_messages, (kw.get('message') or '').strip()[:2000], kw.get('lang'))\n",
      "new": "        kw['lang'] = kw.get('lang') or 'he'\n"
     }
    ],
@@ -304,7 +304,8 @@
    ],
    "expect_failed": [
     "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays",
-    "test_the_view_route_reports_the_stored_choice"
+    "test_the_view_route_reports_the_stored_choice",
+    "test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one"
    ]
   },
   {
@@ -332,7 +333,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        kw['lang'] = LANG.of_conversation(self.store.messages_for(kw['project_id'], limit=500), (kw.get('message') or '').strip()[:2000],\n                                          kw.get('lang'))\n",
+     "old": "        kw['lang'] = LANG.of_conversation(stored_messages, (kw.get('message') or '').strip()[:2000], kw.get('lang'))\n",
      "new": "        _row = self.briefs.latest(kw['project_id'])\n        kw['lang'] = kw.get('lang') or LANG.resolve(_row.brief.prompt if _row else None, kw.get('message'), None)\n"
     }
    ],
@@ -437,7 +438,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        kw['lang'] = LANG.of_conversation(self.store.messages_for(kw['project_id'], limit=500), (kw.get('message') or '').strip()[:2000],\n                                          kw.get('lang'))\n",
+     "old": "        kw['lang'] = LANG.of_conversation(stored_messages, (kw.get('message') or '').strip()[:2000], kw.get('lang'))\n",
      "new": "        kw['lang'] = kw.get('lang') or LANG.resolve(None, (kw.get('message') or '').strip()[:2000], None)\n"
     }
    ],
@@ -447,6 +448,75 @@
    "expect_failed": [
     "test_an_over_long_message_is_answered_in_the_stored_language_of_the_conversation",
     "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "brand names, quotes and model numbers are counted as the customer's letters again (a Hebrew brief full of English brands is English)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    c = _count(_NAME.sub(' ', _QUOTED.sub(' ', text)))\n",
+     "new": "    c = _count(text)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::AnAddressOrABrandNameIsNotTheLanguage"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_or_arabic_brief_full_of_english_brand_names_is_not_english",
+    "test_an_english_brief_quoting_a_hebrew_name_stays_english_in_every_kind_of_quote"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "quoted text is not removed before counting (a Hebrew name in quotes inside an English brief makes it Hebrew)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    c = _count(_NAME.sub(' ', _QUOTED.sub(' ', text)))\n",
+     "new": "    c = _count(_NAME.sub(' ', text))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::AnAddressOrABrandNameIsNotTheLanguage"
+   ],
+   "expect_failed": [
+    "test_an_english_brief_quoting_a_hebrew_name_stays_english_in_every_kind_of_quote"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a language picked in the project no longer moves the default site language",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if picked and row is not None:\n            row = self._site_follows_pick(project_id, account_id, row, lang)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a pick overrides a site language the customer stated",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "or not f or f.get('source') != 'default' or f.get('value') == lang:",
+     "new": "or not f or f.get('value') == lang:"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one"
    ]
   }
  ]
