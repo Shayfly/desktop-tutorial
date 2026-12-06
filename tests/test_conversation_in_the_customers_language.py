@@ -1,0 +1,200 @@
+"""Owner 2026-12-06 (live production, 148aiv28.vercel.app): an Arabic brief got an answer that began in Arabic and went on in Hebrew,
+every card was Hebrew, and an English brief got an English chat with Hebrew cards. Root cause: the turn took its language from the
+screen's picker (default Hebrew) before it read the customer's words; the text-only fallback counted Arabic as Hebrew; and the
+conversation's tables had no Arabic at all (warehouse 146).
+
+Required: the whole conversation (the bot's words AND the cards, chips and choices the turn carries) is in the language the
+customer wrote: he, ar or en. Where the site itself cannot match (an Arabic site is warehouse 129, parked) the chat says so in the
+customer's language.
+
+Real path: the production ConversationSupervisor with the agent on and no model; the Turn payloads as the route sends them."""
+import json
+import os
+import re
+import string
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from omni_prod import discovery as d
+from omni_prod.conversation import arabic as AR
+from omni_prod.conversation import language as L
+from omni_prod.conversation import supervisor as S
+from omni_prod.conversation.store import MemoryConversationStore
+from omni_prod.conversation.supervisor import ConversationSupervisor
+from omni_prod.discovery_ar import AR as CATALOG_AR
+from omni_prod.intake import conversation_agent as A
+from tests.test_conversation_os import MemoryBriefs
+
+ROOT = Path(__file__).resolve().parent.parent
+HEBREW, ARABIC = re.compile('[֐-׿]'), re.compile('[؀-ۿ]')
+BRIEFS = {
+    'ar': 'أريد موقعًا لمخبز "فرن الحارة" في الناصرة، نبيع خبزًا ومعجنات وحلويات. الهاتف 050-123-4567.',
+    'en': 'I need a website for my bakery "Corner Oven" in Haifa. We sell bread, pastries and cakes. Phone 050-123-4567.',
+    'he': 'אני צריך אתר למאפייה "התנור של השכונה" בחיפה. אנחנו מוכרים לחם, מאפים ועוגות. טלפון 050-123-4567.',
+}
+ANSWERS = {'ar': ['1 لا 2 نعم', 'لا أعرف', 'نعم'], 'en': ['1 no 2 yes', "I don't know", 'yes'], 'he': ['1 לא 2 כן', 'לא יודע', 'כן']}
+
+
+class TheLanguageIsTheCustomers(unittest.TestCase):
+    def test_the_first_request_decides_not_the_picker(self):
+        for lang, text in BRIEFS.items():
+            for picker in ('he', 'en', 'ar', None):
+                with self.subTest(lang=lang, picker=picker):
+                    self.assertEqual(L.resolve(text, text, picker), lang)
+
+    def test_a_short_reply_in_another_script_is_still_the_same_conversation(self):
+        self.assertEqual(L.resolve(BRIEFS['ar'], 'כן', 'he'), 'ar')
+        self.assertEqual(L.resolve(BRIEFS['he'], 'ok', 'en'), 'he')
+
+    def test_a_later_message_in_another_script_never_flips_it(self):
+        # "add an English version too" inside a Hebrew conversation is a request, not a new language for the chat
+        self.assertEqual(L.resolve(BRIEFS['ar'], BRIEFS['he'], 'ar'), 'ar')
+        self.assertEqual(L.resolve(BRIEFS['he'], 'add an English version too, and a weekly report', 'en'), 'he')
+
+    def test_a_click_with_no_words_falls_back_to_the_picker_and_never_to_a_made_up_language(self):
+        self.assertEqual(L.resolve(None, '', 'ar'), 'ar')
+        self.assertEqual(L.resolve(None, '', 'fr'), 'he')            # not one of the three: Hebrew, as before
+        self.assertEqual(L.resolve(None, '12345', None), 'he')
+
+
+class EveryTurnIsInOneLanguage(unittest.TestCase):
+    def setUp(self):
+        p = mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def conversation(self, lang, picker=None):
+        briefs, store = MemoryBriefs(), MemoryConversationStore()
+        sup = ConversationSupervisor(briefs=briefs, store=store, credits=10, context=lambda p: {})
+        out = []
+        for message in [BRIEFS[lang]] + ANSWERS[lang]:
+            turn = sup.turn(project_id='p', account_id='a', message=message, lang=picker)
+            out.append((message, turn, json.dumps(turn.to_dict(turn.language), ensure_ascii=False)))
+        return out
+
+    def test_arabic_brief_has_no_hebrew_anywhere(self):
+        for message, turn, payload in self.conversation('ar'):
+            with self.subTest(message=message):
+                self.assertEqual(turn.language, 'ar')
+                self.assertTrue(ARABIC.search(turn.reply), turn.reply)
+                self.assertIsNone(HEBREW.search(payload), re.findall(r'.{0,25}[֐-׿]+.{0,25}', payload)[:3])
+
+    def test_english_brief_has_no_hebrew_or_arabic_anywhere(self):
+        for message, turn, payload in self.conversation('en'):
+            with self.subTest(message=message):
+                self.assertEqual(turn.language, 'en')
+                self.assertIsNone(HEBREW.search(payload), re.findall(r'.{0,25}[֐-׿]+.{0,25}', payload)[:3])
+                self.assertIsNone(ARABIC.search(payload))
+
+    def test_hebrew_brief_stays_hebrew(self):
+        for message, turn, payload in self.conversation('he'):
+            with self.subTest(message=message):
+                self.assertEqual(turn.language, 'he')
+                self.assertIsNone(ARABIC.search(payload))
+
+    def test_an_explicit_language_of_the_caller_still_wins(self):
+        # the API contract is unchanged (an explicit `lang` is an instruction); it is the SCREEN that no longer sends its picker
+        turn = self.conversation('he', picker='en')[0][1]
+        self.assertEqual(turn.language, 'en')
+        self.assertIsNone(HEBREW.search(turn.reply), turn.reply)
+
+    def test_the_arabic_writer_is_told_honestly_that_the_site_will_be_hebrew_for_now(self):
+        first = self.conversation('ar')[0][1].reply
+        self.assertIn('بالعبرية', first)
+        self.assertIn('غير متاحة بعد', first)
+
+    def test_an_arabic_question_is_asked_once_not_again_at_the_end_of_the_reply(self):
+        # the Arabic question mark ("؟") was not seen as a question, so the first question was appended a second time
+        first = self.conversation('ar')[0][1].reply
+        self.assertEqual(first.count(d.BY_ID['personal_data'].text('ar')), 1, first)
+
+    def test_the_english_writer_is_not_given_a_hebrew_site(self):
+        first = self.conversation('en')[0][1].reply
+        self.assertIn('the site will be in English', first)
+        self.assertNotIn('Hebrew', first)
+
+    def test_arabic_yes_and_no_are_read_like_the_hebrew_ones(self):
+        qs = [d.BY_ID['personal_data'], d.BY_ID['content_only']]
+        self.assertEqual(A.read_answers(qs, '1 لا 2 نعم', 2), {'personal_data': 'no', 'content_only': 'yes'})
+        self.assertEqual(A.read_answers(qs, '1.لا 2.نعم', 2), {'personal_data': 'no', 'content_only': 'yes'})
+        self.assertEqual(A.read_answers([d.BY_ID['personal_data']], 'لا'), {'personal_data': 'no'})
+
+
+class NothingIsMissingInArabic(unittest.TestCase):
+    """Warehouse 146: the same keys and the same placeholders as the Hebrew tables."""
+
+    @staticmethod
+    def fields(text):
+        return {f for _, f, _, _ in string.Formatter().parse(text) if f} if isinstance(text, str) else set()
+
+    def test_every_hebrew_text_has_its_arabic_twin_with_the_same_placeholders(self):
+        he = S._TXT['he']
+        self.assertEqual(set(he) - set(AR.TXT), set())
+        self.assertEqual(set(AR.TXT) - set(he), set())
+        for key, text in he.items():
+            if isinstance(text, str):
+                with self.subTest(key=key):
+                    self.assertEqual(self.fields(AR.TXT[key]), self.fields(text))
+        self.assertEqual(AR.TXT['images'](1), 'صورة واحدة')
+        self.assertEqual(AR.TXT['images'](5), '5 صور')
+
+    def test_the_small_tables_are_complete(self):
+        self.assertEqual(set(S.SHORT['he']) - set(S.SHORT['ar']), set())
+        for table in (S.PLAIN_CHOICE, S.PLAIN_DELEGATED):
+            for field_, values in table['he'].items():
+                self.assertEqual(set(values) - set(table['ar'].get(field_, {})), set(), field_)
+        self.assertEqual(set(A.CONFIRM) - set(A.CONFIRM_AR), set())
+        for field_, values in A.CONFIRM.items():
+            self.assertEqual(set(values) - set(A.CONFIRM_AR[field_]), set(), field_)
+        for table in (A.COLOUR_QUESTION, A.SUBJECT_QUESTION):
+            self.assertIn('ar', table)
+
+    def test_every_question_and_option_of_the_catalog_is_in_arabic(self):
+        for q in list(d.QUESTIONS) + list(d.IMAGE_QUESTIONS):
+            with self.subTest(question=q.id):
+                self.assertIn(q.id, CATALOG_AR)
+                self.assertTrue(q.text('ar') and q.why('ar'))
+                for o in q.options:
+                    self.assertTrue(q.label(o, 'ar'))
+        self.assertEqual(set(CATALOG_AR) - {q.id for q in list(d.QUESTIONS) + list(d.IMAGE_QUESTIONS)}, set())
+
+    def test_no_arabic_text_carries_a_hebrew_letter(self):
+        texts = [v for v in AR.TXT.values() if isinstance(v, str)] + list(AR.SHORT.values())
+        for t in (S.PLAIN_CHOICE['ar'], S.PLAIN_DELEGATED['ar'], A.CONFIRM_AR, CATALOG_AR):
+            texts.append(json.dumps(t, ensure_ascii=False))
+        for t in texts:
+            self.assertIsNone(HEBREW.search(t), t)
+
+    def test_a_missing_arabic_entry_is_an_error_never_a_hebrew_sentence(self):
+        ghost = d.Question('ghost', 'ghost', 'purpose', 'שאלה', 'Question', 'סיבה', 'Reason')
+        with self.assertRaises(KeyError):
+            ghost.text('ar')
+
+
+class TheScreenFollowsTheConversation(unittest.TestCase):
+    """The route and the screen (read from source: importing the app needs its whole web stack, as in test_conversation_history)."""
+
+    def test_the_view_names_the_language_and_computes_it_from_the_brief(self):
+        src = (ROOT / 'omni_prod' / 'investor_app.py').read_text(encoding='utf-8')
+        view = src[src.index('def _conversation_view'):src.index('def _intake_mode')]
+        self.assertIn("lang = lang or conversation_language.resolve(row.brief.prompt if row else None, '', None)", view)
+        self.assertIn("'language': lang,", view)
+        self.assertNotIn("lang or 'he'", src[src.index('def v28_conversation_turn'):src.index('# ---- direction sketches (S6.3)')])
+
+    def test_the_screen_adopts_it_unless_the_customer_picked_a_language(self):
+        js = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
+        body = js[js.index('function applyConversation(view)'):]
+        body = body[:body.index('S.chat = keepLoadedOlder(view)')]
+        self.assertIn('S.convLang = view.language in LANGS ? view.language : null;', body)
+        self.assertIn('S.convLang !== S.lang && !S.langPicked', body)
+        self.assertIn('S.langPicked = true;', js)
+
+    def test_the_screen_never_sends_its_picker_as_the_conversations_language(self):
+        js = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
+        for call in ("conversation?${convLangQuery()}", "`${convPath()}?${convLangQuery()}`", "`${(path || convPath)()}?${convLangQuery()}`",
+                     "limit=100&${convLangQuery()}"):
+            self.assertIn(call, js)
+        self.assertNotIn("conversation?lang=${S.lang}", js)
+        self.assertNotIn("convPath()}?lang=${S.lang}", js)
+        self.assertIn("const convLangQuery = () => (S.convLang ?", js)

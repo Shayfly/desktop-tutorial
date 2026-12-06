@@ -137,11 +137,11 @@ def enabled(account_id=None) -> bool:
 
 
 # per question id: option -> the words that name it. A message naming two different options names none.
-_YES = r'(?:^|\W)(?:כן|נכון|בטח|ודאי|כמובן|yes|yep|sure|correct)(?:\W|$)'
-_NO = r'(?:^|\W)(?:לא|אין|בלי|no|nope|not)(?:\W|$)'
+_YES = r'(?:^|\W)(?:כן|נכון|בטח|ודאי|כמובן|yes|yep|sure|correct|نعم|أجل|اجل|ايوه|أيوه|صحيح|أكيد|اكيد|طبعا|طبعًا|بالتأكيد)(?:\W|$)'
+_NO = r'(?:^|\W)(?:לא|אין|בלי|no|nope|not|لا|كلا|ليس|بدون|من دون)(?:\W|$)'
 WORDS: dict[str, dict[str, str]] = {
     'personal_data': {'yes': _YES, 'no': _NO},
-    'content_only': {'yes': _YES + r'|תוכן בלבד|רק מידע|רק להציג|לא שומר', 'no': r'(?:^|\W)(?:לא|no)(?:\W|$)|שומר|טופס|הרשמה|הזמנות'},
+    'content_only': {'yes': _YES + r'|תוכן בלבד|רק מידע|רק להציג|לא שומר', 'no': r'(?:^|\W)(?:לא|no|لا|كلا)(?:\W|$)|שומר|טופס|הרשמה|הזמנות|نموذج|يحفظ|طلبات|حجوزات'},
     'login': {'none': r'בלי (?:התחברות|כניסה|סיסמה)|אין צורך ב(?:התחברות|כניסה)|לא צריך (?:התחברות|כניסה)|no (?:login|sign-?in)',
               'simple': r'כניסה (?:פשוטה|עם סיסמה)|התחברות פשוטה|משתמש אחד|simple (?:login|sign-?in)',
               'roles': r'הרשאות|מנהל ועובד|תפקידים|roles'},
@@ -179,7 +179,7 @@ DECIDING: dict[str, tuple[tuple[str, str], ...]] = {
 # names no option of its own ("לא, צריך הרשאות למנהל ועובד" names roles). The owner, 2026-11-17: "לא אני משנה את האתר
 # דרך כאן בעתיד" was not read, the model's guess (roles) stayed and became a blocker. "לא יודע", "לא בטוח" and "לא משנה"
 # are not a no.
-LEADING_NO = r'^\s*(?:לא(?!\s+(?:יודע|יודעת|בטוח|בטוחה|הבנתי|ברור|משנה))|no(?!\s+idea)|nope)(?:\W|$)'
+LEADING_NO = r'^\s*(?:לא(?!\s+(?:יודע|יודעת|בטוח|בטוחה|הבנתי|ברור|משנה))|no(?!\s+idea)|nope|لا(?!\s+(?:أعرف|اعرف|أدري|ادري|فهمت))|كلا)(?:\W|$)'
 YES_NO_QUESTIONS = {'login': 'none'}
 
 
@@ -192,7 +192,7 @@ TOPICS = {'login': r'התחברות|להתחבר|סיסמה|סיסמא|(?:log-?i
           'content_only': r'תוכן בלבד|אתר תוכן|content[- ]only'}
 OTHER_TOPICS = {'personal_data': ('login',), 'login': ('personal_data',), 'content_only': ('login', 'personal_data'),
                 'access_scope': ()}
-_BARE = re.compile(r'(?:^|(?<=\W))(?:כן|נכון|בטח|ודאי|כמובן|לא|שניהם|גם וגם|שתיהן|yes|yep|sure|correct|no|nope|both|neither)(?=\W|$)', re.I)
+_BARE = re.compile(r'(?:^|(?<=\W))(?:כן|נכון|בטח|ודאי|כמובן|לא|שניהם|גם וגם|שתיהן|yes|yep|sure|correct|no|nope|both|neither|نعم|أجل|اجل|صحيح|أكيد|طبعا|لا|كلا|كلاهما)(?=\W|$)', re.I)
 
 
 def _about_another_topic(question_id: str, t: str) -> bool:
@@ -268,11 +268,11 @@ def access_scope_choice(text: str) -> str | None:
 # sets the field, with source "answer". A "no" asks the original question again. Any negator in the sentence -- a word list
 # can never be complete -- makes no proposal at all. So a phrase the readers misjudge costs one question, never a wrong value.
 SENSITIVE = ('access_scope', 'personal_data', 'login')        # + payments: no payments question exists yet
-_YES_WORDS = frozenset('כן נכון בדיוק בטח ודאי כמובן בהחלט אוקי אוקיי סבבה yes yep yeah correct right sure ok okay'.split())
-_NO_WORDS = frozenset('לא no nope nah'.split())
+_YES_WORDS = frozenset('כן נכון בדיוק בטח ודאי כמובן בהחלט אוקי אוקיי סבבה yes yep yeah correct right sure ok okay نعم أجل اجل ايوه أيوه صحيح بالضبط أكيد اكيد طبعا طبعًا تمام حسنا'.split())
+_NO_WORDS = frozenset('לא no nope nah لا كلا'.split())
 _POLITE = frozenset('תודה בבקשה רב thanks thank you please'.split())
 _NEGATORS = (r"(?<![\w֐-׿])(?:ו?לא|ו?בלי|ו?ללא|ו?אל|אינו|אינה|אינם|אינן|אינני|איני|איננו|איננה|אין|ואין|שלא|מה פתאום"
-             r"|not|no|nor|none|don'?t|doesn'?t|didn'?t|won'?t|never|without)(?![\w֐-׿])")
+             r"|not|no|nor|none|don'?t|doesn'?t|didn'?t|won'?t|never|without|لا|ولا|بدون|من دون|بلا|ليس|ليست|لن|كلا)(?![\w֐-׿])")
 # negations that ARE an answer, taken out before the scan ("no sign-in for the visitors", "do not keep personal details")
 # the owner, 2026-11-30 (a bakery): "לא צריך התחברות" is the answer to the SIGN-IN question; it stood in the way of the answer
 # "לא שומרים פרטים אישיים" in the same message, because any negator stopped every proposal
@@ -351,6 +351,8 @@ def confirm_question(field_: str, value: str, lang: str = 'he') -> str:
     pair = CONFIRM.get(field_, {}).get(value)
     if pair is None:
         raise ValueError(f'no confirmation is written for {field_}={value!r}')
+    if lang == 'ar':
+        return CONFIRM_AR[field_][value]
     return pair[0 if lang == 'he' else 1]
 
 
@@ -486,14 +488,32 @@ LIST_LINES = {   # the question in a list: short, plain, and with its own reason
         'or should we not keep details at all? (without a password anyone with the link can see them)'),
 }
 
+# Arabic (warehouse 146, owner 2026-12-06). Every confirmation states the fact POSITIVELY (no negator in the statement), like the
+# Hebrew and English ones above: "نعم" means the stated fact.
+LIST_LINES['access_scope'] += ('من يستطيع رؤية البيانات التي يتركها الناس في الموقع: أنتم فقط، أم أنتم بكلمة مرور بينما يملأ الزوار نموذجًا فقط، '
+                               'أم ألّا نحفظ بيانات أصلًا؟ (بدون كلمة مرور يستطيع كل من لديه الرابط رؤيتها)',)
+_ANON_AR = 'فقط للتأكد: الموقع مجهول تمامًا. الزوار يستخدمونه، وكل بيان لهم (الاسم والهاتف والبريد) يبقى معهم. صحيح؟ (نعم / لا)'
+CONFIRM_AR = {
+    'access_scope': {
+        'add_login': 'فقط للتأكد: الموقع مفتوح للجميع للاطلاع، وطلبات النموذج تُحفظ، وأنتم وحدكم ترونها بعد الدخول بكلمة مرور. صحيح؟ (نعم / لا)',
+        'internal_link': 'فقط للتأكد: هذه أداة داخلية، والرابط يبقى عندكم وأنتم وحدكم تستخدمونها. تُحفظ فيها بيانات أشخاص. صحيح؟ (نعم / لا)',
+        'no_personal': _ANON_AR},
+    'personal_data': {
+        'yes': 'فقط للتأكد: سيحفظ الموقع بيانات أشخاص (الاسم والهاتف والبريد). صحيح؟ (نعم / لا)',
+        'no': _ANON_AR},
+    'login': {
+        'none': 'فقط للتأكد: يفتح أي شخص الموقع ويستخدمه مباشرة؛ الدخول مفتوح للجميع. صحيح؟ (نعم / لا)',
+        'simple': 'فقط للتأكد: تسجيل دخول بسيط بكلمة مرور، والصلاحيات نفسها للجميع. صحيح؟ (نعم / لا)',
+        'roles': 'فقط للتأكد: تسجيل دخول بصلاحيات مختلفة، مثل مدير وموظف. صحيح؟ (نعم / لا)'},
+}
+
 
 def list_line(question, lang: str) -> str:
     """One question as one line of the numbered list: its own words, then why it matters."""
-    he = lang == 'he'
     if question.id in LIST_LINES:
-        return LIST_LINES[question.id][0 if he else 1]
-    text = (question.he if he else question.en).strip()
-    why = ((question.why_he if he else question.why_en) or '').strip().rstrip('.')
+        return LIST_LINES[question.id][{'he': 0, 'en': 1}[lang] if lang in ('he', 'en') else 2]
+    text = question.text(lang).strip()
+    why = (question.why(lang) or '').strip().rstrip('.')
     return f'{text} ({why})' if why and why not in text else text
 
 
@@ -517,12 +537,12 @@ def model_choice(question, interp, message: str | None = None) -> str | None:
 
 def asked_in_words(question, lang: str) -> str:
     """The question as one sentence of the reply."""
-    text = (question.he if lang == 'he' else question.en).strip()
+    text = question.text(lang).strip()
     return text[:MAX_QUESTION_CHARS]
 
 
 def has_question(reply: str) -> bool:
-    return '?' in (reply or '')
+    return '?' in (reply or '') or '؟' in (reply or '')      # the Arabic question mark too (an Arabic question was asked twice)
 
 
 # Rehearsal 44126201300 (2026-11-17, the live model): a customer who wrote only "אתר" reached the approval in three
@@ -937,6 +957,8 @@ COLOUR_QUESTION = {'he': 'יש צבעים שאתם אוהבים לאתר? כתב
                    'en': 'Are there colours you like for the site? Write which colour should take the most space and '
                          'which less, or write "you choose" and I will pick from the palettes that fit businesses like '
                          'yours.'}
+COLOUR_QUESTION['ar'] = ('هل هناك ألوان تحبونها للموقع؟ اكتبوا أي لون يجب أن يأخذ أكبر مساحة وأي لون أقل، '
+                         'أو اكتبوا "اخترْ أنت" وسأختار من الألوان المناسبة لمصالح مثلكم.')
 ASK_COLOUR_AT_MOST = 1     # one question; with no usable answer the build takes the nearest palette, said as such
 _LEAVE_IT_TO_US = re.compile(r'תבחר|תחליט|בחר(?:ו)?\s+(?:לי|לנו|אתם|בשביל)|החליט|לא\s+משנה|לא\s+יודע|מה\s+ש(?:מתאים|תרצו|בא)|'
                              r'אין\s+(?:לי\s+|לנו\s+)?העדפ|בלי\s+העדפ|על\s+דעתכם|you\s+(?:choose|decide|pick)|'
@@ -972,3 +994,4 @@ def colour_unknown_business(brief) -> bool:
 SUBJECT_QUESTION = {'he': 'ספרו לי במשפט או שניים על מה זה: שם העסק או הנושא, מה אתם עושים, ולמי זה מיועד?',
                     'en': 'Tell me in a sentence or two what this is about: the business or topic, what you do, and '
                           'who it is for?'}
+SUBJECT_QUESTION['ar'] = 'أخبروني في جملة أو جملتين عمّا يدور الأمر: اسم المصلحة أو الموضوع، وماذا تفعلون، ولمن هو موجّه؟'

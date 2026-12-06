@@ -1578,7 +1578,7 @@ async function selectProject(id) {
   syncProfilePrompt();                                  // the name prompt shows only outside a project
   S.buildCard = null; S.buildCardKey = '';
   S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
-  S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
+  S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.convLang = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
   if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
   S.lastShownProject = S.projectId;
   $('planPanel').hidden = true; $('progressPanel').hidden = true;
@@ -1658,7 +1658,7 @@ async function sendAnswers(answers, { editing = false } = {}) {
         body: { revision: S.disc.brief.revision, answers, request_key: S.answerRetry.key } });
       renderChat();
     } else {
-      applyConversation(await api(`/api/v28/projects/${pid()}/conversation?lang=${S.lang}`, { method: 'POST',
+      applyConversation(await api(`/api/v28/projects/${pid()}/conversation?${convLangQuery()}`, { method: 'POST',
         body: { answers, brief_revision:S.disc.brief.revision, request_key: S.answerRetry.key } }));
     }
     S.answerRetry=null;
@@ -2787,6 +2787,10 @@ async function dialogAction(fn, okKey) {
 
 /* ---------- conversation (Unified Conversation OS) ---------- */
 const convPath = () => `/api/v28/projects/${pid()}/conversation`;
+// owner 2026-12-06: the conversation is in the language the customer WROTE. The screen's picker is never sent as the
+// conversation's language (its default, Hebrew, made an Arabic or English request answer in Hebrew); what is sent is the
+// language the server itself reported for this conversation (view.language), and nothing before the first answer.
+const convLangQuery = () => (S.convLang ? `lang=${encodeURIComponent(S.convLang)}` : '');
 // Gate 1 has its own route: approving the spec is not a chat message (an empty message is refused as empty_message).
 const specApprovalPath = () => `/api/v28/projects/${pid()}/spec-approval`;
 // Warehouse 128: a draft read from the customer's file is approved or discarded by its fingerprint, on its own route.
@@ -2800,6 +2804,10 @@ function planWaitsOnApproval(p) {
   return Boolean(p) && (p.blockers || []).some(b => APPROVAL_STATE_BLOCKERS.includes(b.code));
 }
 function applyConversation(view) {
+  // owner 2026-12-06: the screen (cards, chips, step titles) is in the language the customer wrote, like the bot's words; a
+  // language the customer picked on purpose (the picker) stays. Not saved: another project may be in another language.
+  S.convLang = view.language in LANGS ? view.language : null;
+  if (S.convLang && S.convLang !== S.lang && !S.langPicked) { S.lang = S.convLang; applyLang(); }
   if (view.discovery && S.disc && view.discovery.brief.revision !== S.disc.brief.revision) S.plan = null;
   const moved = (view.plan_id || null) !== ((S.chat && S.chat.plan_id) || null)
     || ((view.turn && view.turn.actions) || []).some(a => a.type === 'approve_build');
@@ -2821,7 +2829,7 @@ function conversationNotInstalled(e) {
 }
 async function restoreConversation() {
   const project = S.projectId;     // the requirements belong to the project they were read for (Michael 2026-11-13)
-  try { const view = await api(`${convPath()}?lang=${S.lang}`); if (stillOn(project)) applyConversation(view); }
+  try { const view = await api(`${convPath()}?${convLangQuery()}`); if (stillOn(project)) applyConversation(view); }
   catch (e) {
     if (!stillOn(project)) return;
     if (!conversationNotInstalled(e)) {
@@ -2854,7 +2862,7 @@ async function sendChat(body, shownText, path) {
   const pending = shownText ? { role: 'customer', content: shownText, pending: true } : null;
   if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
   try {
-    const url = `${(path || convPath)()}?lang=${S.lang}`, payload = { ...body, request_key: S.chatRetry.key };
+    const url = `${(path || convPath)()}?${convLangQuery()}`, payload = { ...body, request_key: S.chatRetry.key };
     let view;
     // 2026-11-09: iOS Safari drops an open request when the page goes to the background (switching apps to take a
     // screenshot), and the customer saw "no connection" although the server had answered. The send is idempotent
@@ -3825,7 +3833,7 @@ async function loadEarlier() {
   if (olderBusy || !project || !hist || !hist.has_older || hist.before == null) return;
   olderBusy = true; renderChat(); $('composerMsg').textContent = '';
   try {
-    const page = await api(`${convPath()}/messages?before=${encodeURIComponent(hist.before)}&limit=100&lang=${S.lang}`);
+    const page = await api(`${convPath()}/messages?before=${encodeURIComponent(hist.before)}&limit=100&${convLangQuery()}`);
     if (!stillOn(project)) return;
     if (!page || !Array.isArray(page.messages) || typeof page.has_older !== 'boolean') throw new Error('invalid history page');
     if (!S.olderLoaded || !S.olderLoaded.length) S.olderBound = hist.before;
@@ -3937,7 +3945,7 @@ function wire() {
     authSubmit('register');
   });
   $('logoutBtn').addEventListener('click', logout);
-  $('langBtn').addEventListener('change', e => { if (!(e.target.value in LANGS)) return; S.lang = e.target.value; localStorage.setItem('148ai_lang', S.lang); applyLang(); });
+  $('langBtn').addEventListener('change', e => { if (!(e.target.value in LANGS)) return; S.langPicked = true; S.lang = e.target.value; localStorage.setItem('148ai_lang', S.lang); applyLang(); });
   $('projectSelect').addEventListener('change', e => selectProject(e.target.value));
   $('projectMenuBtn').addEventListener('click', openProjectDialog);
   for (const b of [$('textSizeBtn'), $('textSizeBtn2')]) b.addEventListener('click', nextTextSize);

@@ -40,7 +40,9 @@ from ..intake import approval_flow as AF      # the buttons' names, said in the 
 from ..intake import contract as C
 from ..intake.families import ROLLOUT_GATED
 from ..intake import media_reading as MR    # warehouse 128: a file's reading is a draft the customer approves first
-from ..intake.interpreter import MAX_MESSAGE_CHARS, DeterministicInterpreter, interpreter_from_env, language_of
+from ..intake.interpreter import MAX_MESSAGE_CHARS, DeterministicInterpreter, interpreter_from_env
+from . import arabic as AR_
+from . import language as LANG
 
 
 class _AtLimit(DeterministicInterpreter):
@@ -221,6 +223,16 @@ class _ContractAsk:
         self.he = self.en = q.question
         self.why_he = self.why_en = ''
         self.kind, self.options, self.delegable = 'text', (), True
+
+    # the contract's own sentence, whatever the conversation's language (it is written in the customer's language by the planner)
+    def text(self, lang: str = 'he') -> str:
+        return self.he
+
+    def why(self, lang: str = 'he') -> str:
+        return self.why_he
+
+    def label(self, option, lang: str = 'he') -> str:
+        raise KeyError(f'a contract question has no options: {option!r}')
 
 
 @dataclass
@@ -437,6 +449,15 @@ SHORT = {
            'image_kind': 'what is in the image', 'image_identity': 'who or what is in the image',
            'image_use': 'what to do with the image', 'image_place': 'where the image goes'},
 }
+_TXT['ar'] = AR_.TXT
+SHORT['ar'] = AR_.SHORT
+
+
+def _L(lang) -> str:
+    """The key of the text tables for a conversation language: he | ar | en (anything else is English)."""
+    return lang if lang in ('he', 'ar', 'en') else 'en'
+
+
 # "I don't know / what? / why?" -- explain why the open question matters and
 # offer the recommendation, instead of repeating the same sentence.
 def _why_prefixes():
@@ -493,8 +514,8 @@ def _model_failure(interp) -> tuple[str, str]:
 
 def _short(field_: str, lang: str) -> str:
     q = d.BY_ID.get(field_)
-    name = SHORT['he' if lang == 'he' else 'en'].get(field_)
-    return name or ((q.he if lang == 'he' else q.en) if q else field_)
+    name = SHORT[_L(lang)].get(field_)
+    return name or (q.text(lang) if q else field_)
 
 
 # The owner, 2026-11-30 (a bakery's reply: "תאריכים: תאריכים עתידיים עד שנה קדימה", "כפילויות: לאפשר", "ועוד 2 דברים"): what
@@ -532,16 +553,18 @@ PLAIN_DELEGATED = {
            'content_only': {'yes': 'the site only shows information and keeps nothing from visitors', 'no': 'the site keeps details or data from visitors'},
            'login': {'none': 'nobody needs to sign in', 'simple': 'people sign in with a password', 'roles': 'people sign in, with different rights'}},
 }
+PLAIN_CHOICE['ar'] = AR_.PLAIN_CHOICE      # Arabic (warehouse 146, owner 2026-12-06)
+PLAIN_DELEGATED['ar'] = AR_.PLAIN_DELEGATED
 
 
 def _chosen_lines(assumed, lang: str) -> list[str]:
     """Every default chosen for the customer that can be said in plain words, one sentence each, in the order chosen."""
-    table = PLAIN_CHOICE['he' if lang == 'he' else 'en']
+    table = PLAIN_CHOICE[_L(lang)]
     out = []
     for x in assumed or ():
         sentence = (table.get(x['field']) or {}).get(x['value'])
         if not sentence and x.get('source') == 'delegated':
-            sentence = (PLAIN_DELEGATED['he' if lang == 'he' else 'en'].get(x['field']) or {}).get(x['value'])
+            sentence = (PLAIN_DELEGATED[_L(lang)].get(x['field']) or {}).get(x['value'])
         if sentence and sentence not in out:
             out.append(sentence)
     return out
@@ -715,12 +738,19 @@ class ConversationSupervisor:
             # a noun of either gender: no "זמין/זמינה" to agree with it (the owner, 2026-11-30: "הקראה קולית ... זמין")
             # the owner, 2026-11-30: at the FIRST mention, one line -- what cannot be built, why, and the way on (the two
             # buttons start the build now); the customer never has to ask for it
+            if lang == 'ar':
+                return [f'{names}: لا نستطيع بناء هذا بعد، لأنه جزء غير موجود في نظامنا. يمكننا المتابعة إلى الملخص بدونه '
+                        'وتسجيله كخطوة لاحقة. اختاروا في الأسفل، أو اكتبوا هنا "بدون هذا".']
             return [(f'{names}: עדיין אי אפשר לבנות אצלנו, כי זה חלק שעוד לא קיים במערכת. אפשר להמשיך לסיכום בלעדיו, '
                      'ולרשום אותו כהמשך. בחרו למטה, או כתבו כאן "בלי זה".') if he else
                     (f'{names}: we cannot build this yet, because that part does not exist in our system. We can go on to the '
                      'summary without it and note it as a later step. Choose below, or write "without it" here.')]
         names = ', '.join(dict.fromkeys(R.display_name(k, lang) for k in keys))
         login = 'auth_session' in keys
+        if lang == 'ar':
+            nxt = ('يمكن بناؤه بدون تسجيل دخول: اكتبوا هنا "بدون تسجيل دخول".' if login else
+                   'اكتبوا لي هنا ما الذي يجب تغييره في الطلب لنستغني عن ذلك، وسأحدّثه.')
+            return [f'لا يمكن بناء هذا الطلب بدون {names}، وهذا جزء غير موجود في نظامنا بعد. {nxt}']
         nxt = (('אפשר לבנות בלי התחברות — כתבו כאן "בלי התחברות".' if login else
                 'כתבו לי כאן מה לשנות בבקשה כדי לוותר על זה, ואני אעדכן אותה.') if he else
                ('It can be built without sign-in: write "no sign-in" here.' if login else
@@ -743,7 +773,7 @@ class ConversationSupervisor:
             return None
         from ..build_readiness import primary_blocker
         reason = preview.get('blocked_reason') or primary_blocker(preview, lang)
-        head = 'לא ניתן להתחיל בבנייה כרגע' if lang == 'he' else 'The build cannot start yet'
+        head = {'he': 'לא ניתן להתחיל בבנייה כרגע', 'ar': AR_.INLINE['build_blocked_head']}.get(lang, 'The build cannot start yet')
         return f"{head}: {reason['message']} {reason['next']}"
 
     def intake_mode(self, project_id, account_id=None):
@@ -889,7 +919,7 @@ class ConversationSupervisor:
         open_qs = self._contract_open(row)
         if not open_qs:
             return None
-        T = _TXT['he' if lang == 'he' else 'en']
+        T = _TXT[_L(lang)]
         field = self._CONTRACT_CARD.get(open_qs[0].id)
         turn.gate = None
         turn.actions = [a for a in turn.actions if a.get('type') != 'approve_spec']
@@ -968,7 +998,10 @@ class ConversationSupervisor:
             if name in said:
                 continue                                  # two parts of one thing (the 3D elements) are said once
             said.add(name)
-            if lang == 'he':
+            if lang == 'ar':
+                excluded.append(f'لا يمكن بناء {name} بعد، لذلك سيُبنى الموقع بدونه' +
+                                (' ويُسجَّل عندنا كخطوة لاحقة منفصلة.' if k in later else '.'))
+            elif lang == 'he':
                 excluded.append(f'את {name} עדיין אי אפשר לבנות, ולכן זה ייבנה בלעדיו' +
                                 (' ונרשם אצלנו כהמשך נפרד.' if k in later else '.'))
             else:
@@ -987,7 +1020,7 @@ class ConversationSupervisor:
         turn.actions[-1]['card'] = card
         # the message says each detail once too: its summary is the card's rows, where a segment that repeats a
         # business detail word for word was already dropped (the detail stays in the canon line below)
-        safe = _TXT['he' if lang == 'he' else 'en']['safe_suffix']
+        safe = _TXT[_L(lang)]['safe_suffix']
         summary = '; '.join(f"{r['label']}: {r['value']}" + (safe if r['default'] else '') for r in card['rows'])
         # the owner, 2026-11-26: what a bound leaves out of the customer's own page outline is said in the spec they
         # approve (page_outline.outline_notes), never only logged during the build
@@ -1034,16 +1067,18 @@ class ConversationSupervisor:
         # PostgreSQL column takes (store.DB_CONTENT_MAX, migration 053)
         limit = min(MAX_MESSAGE_CHARS, self.store.max_message_chars)
         if len(message) > limit:
-            lang = lang or language_of(message[:2000])
+            lang = lang or LANG.resolve(None, message[:2000], None)
             import logging
             logging.getLogger(__name__).warning('MESSAGE_TOO_LONG project=%s chars=%s limit=%s', project_id, len(message), limit)
-            return Turn('too_long', lang, _TXT['he' if lang == 'he' else 'en']['too_long'].format(n=len(message), limit=limit))
-        lang = lang or language_of(message or 'שלום')
-        T = _TXT['he' if lang == 'he' else 'en']
+            return Turn('too_long', lang, _TXT[_L(lang)]['too_long'].format(n=len(message), limit=limit))
         ctx = self.context(project_id) or {}
         row = self._collected(project_id, account_id, self.briefs.latest(project_id))
+        # owner 2026-12-06: with no explicit `lang` the whole conversation is in the language the customer WROTE (language.py); the
+        # screen no longer sends its picker as `lang`, only the language the server reported for this conversation
+        lang = lang or LANG.resolve(row.brief.prompt if row else None, message, None)
+        T = _TXT[_L(lang)]
         shown = message or '; '.join(_label(d.BY_ID[q].field if q in d.BY_ID else q,
-                                            v if v != d.DELEGATE else ('בחרו עבורי' if lang == 'he' else 'choose for me'), lang)
+                                            v if v != d.DELEGATE else {'he': 'בחרו עבורי', 'ar': AR_.INLINE['choose_for_me']}.get(lang, 'choose for me'), lang)
                                      for q, v in (answers or {}).items())
         attachments = list(attachments or [])
         if attachments and not shown:
@@ -1213,8 +1248,8 @@ class ConversationSupervisor:
         checks it before the customer sees it; then gate 2 shows the exact cost next to the range said earlier."""
         from ..intake import approval_flow as AF
         row = self._collected(project_id, account_id, self.briefs.latest(project_id))
-        lang = lang or language_of(row.brief.prompt if row else 'שלום')
-        t, T = AF.text(lang), _TXT['he' if lang == 'he' else 'en']
+        lang = lang or LANG.resolve(row.brief.prompt if row else None, '', None)
+        t, T = AF.text(lang), _TXT[_L(lang)]
         turn = Turn('approve_spec', lang, '', row)
         shown = {'he': AF.CONFIRM_BUTTON['he'], 'ar': 'وافقت على المواصفات'}.get(lang, AF.CONFIRM_BUTTON['en'])
         current = row is not None and row.complete and brief_fingerprint == row.fingerprint
@@ -1275,7 +1310,7 @@ class ConversationSupervisor:
             if row is None:
                 turn.reply = T['nothing']
             elif not row.complete:
-                pend = [(q.he if lang == 'he' else q.en) for q in d.pending(row.brief)]
+                pend = [q.text(lang) for q in d.pending(row.brief)]
                 turn.reply = T['approve_not_ready'] + ' ' + '; '.join(pend[:4] or ['—'])
             elif not self._feasibility(row).get('buildable'):
                 blocked = [f for f in self._feasibility(row).get('findings', [])
@@ -1350,7 +1385,7 @@ class ConversationSupervisor:
         never a build. A reading that fails is one sentence in their language with the next action."""
         MR.check_purpose(purpose)
         row = self.briefs.latest(project_id)
-        lang = MR.check_lang(lang or language_of(row.brief.prompt if row else 'שלום'))
+        lang = MR.check_lang(lang or LANG.resolve(row.brief.prompt if row else None, '', None))
         evidence = {'id': str((attachment or {}).get('id') or ''), 'kind': str((attachment or {}).get('kind') or ''),
                     'sha256': str((attachment or {}).get('sha256') or '')}
         self._customer_says(project_id, account_id, row, MR.text(lang)['uploaded'][purpose],
@@ -1465,7 +1500,7 @@ class ConversationSupervisor:
             if not reply.endswith(label):
                 continue
             q = turn.questions[0] if turn.questions else None
-            text = ((q.he if (lang or key) != 'en' else q.en) or '').strip() if q is not None else ''
+            text = (q.text(lang or key) or '').strip() if q is not None else ''
             if text:
                 turn.reply = reply + ' ' + text
             else:
@@ -2033,7 +2068,7 @@ class ConversationSupervisor:
         card_limited = turn.reply != reply_before_limit
         if no_subject and not res.conflicts and not turn.blocked:
             base = _no_question(interp.reply.strip()) if model_reply else ''   # the model's own words, never a card list
-            turn.reply = ((base or '') + ' ' + agent.SUBJECT_QUESTION['he' if lang == 'he' else 'en']).strip()
+            turn.reply = ((base or '') + ' ' + agent.SUBJECT_QUESTION[_L(lang)]).strip()
             turn.questions, turn.asked_in_words = [], [agent.SUBJECT_ID]
             return turn
         # never over a model failure: "the model refused / is busy" is the truth of this turn (found by
@@ -2060,7 +2095,7 @@ class ConversationSupervisor:
             return turn
         if no_colour and not page_gap and not model_failed and not no_phone and not res.conflicts and not turn.blocked and not turn.questions:
             words = _no_question(interp.reply.strip()) if model_reply else ''   # the model's words, never a card list
-            turn.reply = ((words or '') + ' ' + agent.COLOUR_QUESTION['he' if lang == 'he' else 'en']).strip()
+            turn.reply = ((words or '') + ' ' + agent.COLOUR_QUESTION[_L(lang)]).strip()
             turn.asked_in_words = [agent.COLOUR_ID]
             return turn
         # a sensitive value the customer has not confirmed is only a question to ask (its field is in `res.asked`); it is no
@@ -2404,7 +2439,7 @@ class ConversationSupervisor:
         if q.id not in self._awaiting_ordered(project_id) or self._times_asked(project_id, q.id) < 1 \
                 or not reply.endswith(text):
             return reply
-        opts = ' / '.join(o.he if lang == 'he' else o.en for o in q.options)
+        opts = ' / '.join(q.label(o, lang) for o in q.options)
         hint = T['reask_opts'].format(opts=opts) if opts and '(1)' not in text else ''
         note = T[('not_caught', 'not_caught_more', 'not_caught_third')[max(self._times_asked(project_id, q.id) - 1, 0) % 3]]
         return ' '.join(x for x in (reply[:-len(text)].strip(), note, text, hint) if x)
@@ -2440,7 +2475,7 @@ class ConversationSupervisor:
             yes_no = q_ is not None and {o.value for o in q_.options} == {'yes', 'no'}
             out.append(T['conflict_yn' if yes_no else 'conflict'].format(
                 field=_short(c['field'], lang), current=val(c['current']), proposed=val(c['proposed']),
-                question=((q_.he if lang == 'he' else q_.en) if q_ else '').rstrip('?')))
+                question=(q_.text(lang) if q_ else '').rstrip('?')))
         return out
 
     def _pending_confirm(self, project_id) -> dict | None:
@@ -2542,20 +2577,20 @@ class ConversationSupervisor:
             # default stays asked, in words, with the choices named (conversation rehearsal 2026-11-17: the doors
             # conversation dead-ended on "choose it in the Requirements tab")
             turn.reply = T['still_in_words'].format(
-                topic=topic, opts=' / '.join(o.he if lang == 'he' else o.en for o in q.options))
+                topic=topic, opts=' / '.join(q.label(o, lang) for o in q.options))
             return
         if q.field in d.IMAGE_FIELDS:
             # warehouse 113: the image's role has no safe default and is never delegated, so blocking it behind the
             # Requirements tab left the customer with no way forward in the chat. The card stays, with its buttons,
             # and the text says how to answer -- in words or by a button.
             turn.reply = T['image_still'].format(
-                topic=topic, opts=' / '.join(o.he if lang == 'he' else o.en for o in q.options)) if q.options else T['image_still_text']
+                topic=topic, opts=' / '.join(q.label(o, lang) for o in q.options)) if q.options else T['image_still_text']
             return
         if q.field in SAFE_DEFAULT and self._default_contradicts(row.brief, q.field):
             # review of #615: "do not store personal details" is never chosen for a customer who ANSWERED that they are
             # stored; the question stays asked, in words, with the choices named
             turn.reply = T['still_in_words'].format(
-                topic=topic, opts=' / '.join(o.he if lang == 'he' else o.en for o in q.options))
+                topic=topic, opts=' / '.join(q.label(o, lang) for o in q.options))
             return
         if q.field in SAFE_DEFAULT:
             brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
@@ -2603,12 +2638,12 @@ class ConversationSupervisor:
         from ..intake.interpreter import Proposal
         if message or not answers:
             return message or '', list(proposals or ()), True
-        labels = [(q, v, next((o.he if lang == 'he' else o.en for o in d.BY_ID[q].options if o.value == v), str(v)))
+        labels = [(q, v, next((d.BY_ID[q].label(o, lang) for o in d.BY_ID[q].options if o.value == v), str(v)))
                   for q, v in answers.items() if q in d.BY_ID]
         said = '; '.join(label for _, _, label in labels)
         props = [Proposal(d.BY_ID[q].field, v, 'high', label) for q, v, label in labels if v != d.DELEGATE]
         if any(v == d.DELEGATE for _, v, _ in labels):
-            said += ' ' + ('תחליט אתה' if lang == 'he' else 'you decide')
+            said += ' ' + {'he': 'תחליט אתה', 'ar': AR_.INLINE['you_decide']}.get(lang, 'you decide')
         return said, props, False
 
     @staticmethod
@@ -2800,7 +2835,7 @@ class ConversationSupervisor:
                 continue                                      # warehouse 128: a platform label, not the customer's words
             if m.get('role') == 'customer':
                 text = m.get('content') or ''
-                lang = 'he' if language_of(text) == 'he' else 'en'
+                lang = LANG.of_text(text)[0] or 'he'
                 answers = meta.get('answers') if isinstance(meta.get('answers'), dict) else None
                 typed_text = '' if answers else text
                 props = DeterministicInterpreter().interpret(typed_text, None).proposals if typed_text else ()
@@ -2893,12 +2928,11 @@ class ConversationSupervisor:
         """One short line per turn: verify a pre-selected value, explain why on
         "I don't know"/repeats, otherwise just ask. Never the same sentence twice."""
         q = res.asked[0]
-        he = lang == 'he'
         if unsure and self._last_reply_was_why:
-            opts = ' / '.join(o.he if he else o.en for o in q.options[:4])
+            opts = ' / '.join(q.label(o, lang) for o in q.options[:4])
             return [T['options'].format(q=_short(q.field, lang) + ' —', opts=opts) if opts else T['ask_one']]
         if unsure:
-            out = [T['why'].format(why=(q.why_he if he else q.why_en).rstrip('.') + '.')]
+            out = [T['why'].format(why=q.why(lang).rstrip('.') + '.')]
             rec = q.recommended if q.recommended and q.recommended != '__from_request__' else None
             out.append(T['unsure'].format(rec=d._label(q, rec, lang)) if rec and q.delegable else
                        (T['unsure_norec'] if q.delegable else ''))
@@ -2923,9 +2957,9 @@ class ConversationSupervisor:
         if intent == 'missing':
             # C6: what is missing is what the detector still asks (then the catalog's fallback), not the catalog list
             pend = (d.must_ask(row.brief) if row.brief.detector else d.pending(row.brief))
-            names = [(d.BY_ID[f].he if lang == 'he' else d.BY_ID[f].en) if f in d.BY_ID else f
+            names = [d.BY_ID[f].text(lang) if f in d.BY_ID else f
                      for f in (row.brief.open_material if row.brief.detector else ())]
-            names += [(q.he if lang == 'he' else q.en) for q in pend if q.field not in row.brief.open_material]
+            names += [q.text(lang) for q in pend if q.field not in row.brief.open_material]
             if not names and not d.contradictions(row.brief):
                 return T['missing_none']
             return T['missing'] + ' ' + '; '.join(names[:4])
@@ -2947,7 +2981,7 @@ class ConversationSupervisor:
                 return T['approve']
             blocked = [f for f in ((plan or {}).get('feasibility') or self._feasibility(row)).get('findings', [])
                        if f['outcome'] in (F.BLOCKED, F.UNSUPPORTED, F.UNKNOWN)]
-            pend = [(q.he if lang == 'he' else q.en) for q in d.pending(row.brief)]
+            pend = [q.text(lang) for q in d.pending(row.brief)]
             if blocked:                      # warehouse 132: the reasons are said in words, never as the platform's item names
                 return ' '.join(([T['approve_not_ready'] + ' ' + '; '.join(pend[:4])] if pend else []) + [self._blocked_reply(blocked, lang)])
             return T['approve_not_ready'] + ' ' + '; '.join(pend[:4] or ['—'])

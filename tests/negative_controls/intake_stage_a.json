@@ -39,6 +39,200 @@
    "expect_failed": [
     "test_a_number_inside_a_sentence_is_still_not_a_marker"
    ]
+  },
+  {
+   "id": "NC3",
+   "what": "the turn no longer reads the customer's own words for the language (Arabic and English requests answer in Hebrew)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "lang = lang or LANG.resolve(row.brief.prompt if row else None, message, None)\n        T = _TXT[_L(lang)]",
+     "new": "lang = lang or 'he'\n        T = _TXT[_L(lang)]"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage"
+   ],
+   "expect_failed": [
+    "test_an_arabic_question_is_asked_once_not_again_at_the_end_of_the_reply",
+    "test_arabic_brief_has_no_hebrew_anywhere",
+    "test_english_brief_has_no_hebrew_or_arabic_anywhere",
+    "test_the_arabic_writer_is_told_honestly_that_the_site_will_be_hebrew_for_now",
+    "test_the_english_writer_is_not_given_a_hebrew_site"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an Arabic conversation gets English texts (the table key falls back to English)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    return lang if lang in ('he', 'ar', 'en') else 'en'",
+     "new": "    return lang if lang in ('he', 'en') else 'en'"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage"
+   ],
+   "expect_failed": [
+    "test_the_arabic_writer_is_told_honestly_that_the_site_will_be_hebrew_for_now"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a catalog question in Arabic answers with its Hebrew sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "return _ar_entry(self.id)[0] if lang == 'ar' else",
+     "new": "return _ar_entry(self.id)[0] if False else"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage",
+    "tests/test_conversation_in_the_customers_language.py::NothingIsMissingInArabic"
+   ],
+   "expect_failed": [
+    "test_a_missing_arabic_entry_is_an_error_never_a_hebrew_sentence",
+    "test_arabic_brief_has_no_hebrew_anywhere"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the conversation's language follows each message instead of the first request (a mixed-language turn flips the chat)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    base, _, _ = of_text(first_request or '')",
+     "new": "    base, _, _ = of_text(message or '')"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsTheCustomers"
+   ],
+   "expect_failed": [
+    "test_a_short_reply_in_another_script_is_still_the_same_conversation",
+    "test_a_later_message_in_another_script_never_flips_it"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the conversation view no longer says which language the conversation is in",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        'language': lang,\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheScreenFollowsTheConversation"
+   ],
+   "expect_failed": [
+    "test_the_view_names_the_language_and_computes_it_from_the_brief"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the screen ignores the conversation's language",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "S.convLang !== S.lang && !S.langPicked)",
+     "new": "S.convLang !== S.lang && false)"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheScreenFollowsTheConversation"
+   ],
+   "expect_failed": [
+    "test_the_screen_adopts_it_unless_the_customer_picked_a_language"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the Arabic question mark is not a question, so the first question is appended twice",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": " or '؟' in (reply or '')      # the Arabic question mark too (an Arabic question was asked twice)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage"
+   ],
+   "expect_failed": [
+    "test_an_arabic_question_is_asked_once_not_again_at_the_end_of_the_reply"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "an English writer is decided for again: the site will be in Hebrew",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "return 'en' if of_text(brief.prompt)[0] == 'en' else q.recommended",
+     "new": "return q.recommended"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage"
+   ],
+   "expect_failed": [
+    "test_the_english_writer_is_not_given_a_hebrew_site"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "Arabic \"لا\" is not a no",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "|not|لا|كلا|ليس|بدون|من دون)(?:\\W|$)'",
+     "new": "|not|ليس|بدون|من دون)(?:\\W|$)'"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage"
+   ],
+   "expect_failed": [
+    "test_arabic_yes_and_no_are_read_like_the_hebrew_ones"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "an Arabic text is dropped from the table",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/arabic.py",
+     "old": "    'nothing': 'لم ألحظ تفاصيل جديدة. أخبروني بالمزيد، أو اسألوا \"ماذا ينقص؟\".',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::NothingIsMissingInArabic"
+   ],
+   "expect_failed": [
+    "test_every_hebrew_text_has_its_arabic_twin_with_the_same_placeholders"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the screen sends its picker as the conversation's language again",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "const convLangQuery = () => (S.convLang ? `lang=${encodeURIComponent(S.convLang)}` : '');",
+     "new": "const convLangQuery = () => `lang=${S.lang}`;"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheScreenFollowsTheConversation"
+   ],
+   "expect_failed": [
+    "test_the_screen_never_sends_its_picker_as_the_conversations_language"
+   ]
   }
  ]
 }
