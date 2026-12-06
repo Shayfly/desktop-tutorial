@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/auto_repair.json",
+ "deleted_sha256": "73595d2821cb4a9041e93d136ca2734899dd3696d2686ad3868a4d8cc50a5321",
+ "reason": "NC3 and NC84 are retargeted to the changed lines (same mutation, same intent), NC84 also expects the new test; NC98 and NC99 added",
+ "pr": "688",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a run that stops before the model now says why, instead of failing in silence"
+}
