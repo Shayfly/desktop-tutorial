@@ -10,7 +10,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "_MARK = re.compile(r'(?:(?<=[\\s,;])|^)(\\d{1,2})(?:\\s*[).:\\-–](?:\\s+(?=\\S)|(?=[^\\d\\s]))|\\s+(?=\\S))')",
+     "old": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')",
      "new": "_MARK = re.compile(r'(?:(?<=\\s)|^)(\\d{1,2})\\s*[).:\\-–]?\\s+(?=\\S)')"
     }
    ],
@@ -20,7 +20,8 @@
    "expect_failed": [
     "test_every_way_of_numbering_is_read",
     "test_the_owners_exact_reply_closes_both_lines",
-    "test_arabic_indic_digits_are_markers_too"
+    "test_arabic_indic_digits_are_markers_too",
+    "test_the_digit_after_a_decimal_comma_does_not_start_answer_two"
    ]
   },
   {
@@ -29,8 +30,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "_MARK = re.compile(r'(?:(?<=[\\s,;])|^)(\\d{1,2})(?:\\s*[).:\\-–](?:\\s+(?=\\S)|(?=[^\\d\\s]))|\\s+(?=\\S))')",
-     "new": "_MARK = re.compile(r'(?:(?<=[\\s,;])|^)(\\d{1,2})(?:\\s*[).:\\-–](?:\\s+(?=\\S)|(?=\\S))|\\s+(?=\\S))')"
+     "old": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')",
+     "new": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=\\S))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')"
     }
    ],
    "targets": [
@@ -41,12 +42,47 @@
    ]
   },
   {
+   "id": "NC3a",
+   "what": "a hyphen glued to a Latin word (\"1-on-1 coaching\", \"1-stop shop\") becomes a marker",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')",
+     "new": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\d\\s])))|\\s+(?=\\S))')"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_numbered_answers.py"
+   ],
+   "expect_failed": [
+    "test_a_number_inside_a_sentence_is_still_not_a_marker"
+   ]
+  },
+  {
+   "id": "NC4a",
+   "what": "the comma of a decimal (\"1,2 מטר\") lets the digit after it start answer two",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])(?<!\\d,)(?<!\\d;)|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')",
+     "new": "_MARK = re.compile(r'(?:(?<=\\s)|(?<=[,;])|^)(\\d{1,2})(?:\\s*(?:[).:](?:\\s+(?=\\S)|(?=[^\\d\\s]))|[\\-–](?:\\s+(?=\\S)|(?=[^\\W\\d_A-Za-z])))|\\s+(?=\\S))')"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_numbered_answers.py"
+   ],
+   "expect_failed": [
+    "test_a_number_inside_a_sentence_is_still_not_a_marker",
+    "test_the_digit_after_a_decimal_comma_does_not_start_answer_two"
+   ]
+  },
+  {
    "id": "NC3",
    "what": "the turn no longer reads the customer's own words for the language (Arabic and English requests answer in Hebrew)",
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "lang = lang or LANG.resolve(row.brief.prompt if row else None, message, None)\n        T = _TXT[_L(lang)]",
+     "old": "lang = LANG.of_conversation(self.store.messages_for(project_id, limit=500), message, lang)\n        T = _TXT[_L(lang)]",
      "new": "lang = lang or 'he'\n        T = _TXT[_L(lang)]"
     }
    ],
@@ -223,7 +259,7 @@
    "mutations": [
     {
      "file": "omni_prod/assets/app.js",
-     "old": "const convLangQuery = () => (S.convLang ? `lang=${encodeURIComponent(S.convLang)}` : '');",
+     "old": "const convLangQuery = () => { const l = S.langPicked ? S.lang : S.convLang; return l ? `lang=${encodeURIComponent(l)}` : ''; };",
      "new": "const convLangQuery = () => `lang=${S.lang}`;"
     }
    ],
@@ -232,6 +268,116 @@
    ],
    "expect_failed": [
     "test_the_screen_never_sends_its_picker_as_the_conversations_language"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "an e-mail, a URL or an @handle is counted as the customer's letters again (a Hebrew brief with an English brand becomes English)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    text = _NOT_PROSE.sub(' ', text or '')\n",
+     "new": "    text = text or ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::AnAddressOrABrandNameIsNotTheLanguage"
+   ],
+   "expect_failed": [
+    "test_the_language_of_a_brief_that_mixes_scripts_is_the_one_it_is_written_in",
+    "test_a_real_turn_answers_a_mixed_brief_in_its_language",
+    "test_only_latin_letters_is_english_and_a_short_hebrew_word_is_hebrew"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the customer's explicit choice no longer wins over what was detected",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    if explicit in LANGS:\n        return explicit\n    for m in reversed",
+     "new": "    for m in reversed"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays",
+    "test_the_view_route_reports_the_stored_choice"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the turn no longer stores the conversation language on the customer's message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "said_meta = {'conv_lang': lang, **({'attachments'",
+     "new": "said_meta = {**({'attachments'"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_the_language_is_stored_on_the_customers_messages",
+    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays",
+    "test_the_view_route_reports_the_stored_choice"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the language is read again from the brief's prompt, which grows with Hebrew platform lines",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        lang = LANG.of_conversation(self.store.messages_for(project_id, limit=500), message, lang)\n        T = _TXT[_L(lang)]\n        shown",
+     "new": "        lang = lang or LANG.resolve(row.brief.prompt if row else None, message, None)\n        T = _TXT[_L(lang)]\n        shown"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_hebrew_lines_added_to_the_prompt_do_not_turn_an_english_conversation_hebrew",
+    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the next question is asked in the language of the last two messages again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/gaps.py",
+     "old": "lang = lang if lang in ('he', 'ar', 'en') else _conversation_language.resolve(spec.ledger.messages[0] if spec.ledger.messages else None, '', None)",
+     "new": "lang = language_of(' '.join(spec.ledger.messages[-2:]))"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_question_is_asked_in_the_conversations_language_not_in_that_of_the_last_replies",
+    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the screen ignores the language the customer picked and repeats the detected one",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "const l = S.langPicked ? S.lang : S.convLang;",
+     "new": "const l = S.convLang;"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::ThePickerIsTheCustomersWord"
+   ],
+   "expect_failed": [
+    "test_picking_hebrew_after_english_was_detected_sends_hebrew",
+    "test_a_saved_choice_counts_as_a_pick"
    ]
   }
  ]

@@ -16,7 +16,7 @@ from tests.test_conversation_os import MemoryBriefs
 REQUEST = 'אתר תדמית לחברת דלתות "148 דלתות" באשקלון, טלפון 050-345-6723. התקנת דלתות ממד ודלתות פנים.'
 FORMS = ['1.לא 2.כן', '1.לא\n2.כן', '1:לא\n2:כן', '1-לא 2-כן', '1.לא,2.כן', '1) לא 2) כן', '1 לא, 2 כן', '1. לא\n2. כן',
          '1 לא\n2 כן']
-NOT_ANSWERS = ['תמונה ל-6 השירותים, 4 אנשי הצוות', '1.5 ₪ ו-2.5 ק״ג', 'נפתח ב-10:30 עד 2', 'בין 1-2 ימים']
+NOT_ANSWERS = ['תמונה ל-6 השירותים, 4 אנשי הצוות', '1.5 ₪ ו-2.5 ק״ג', 'נפתח ב-10:30 עד 2', 'בין 1-2 ימים', '1-on-1 coaching, 2-for-1 deals', '1-stop shop', 'חדר 1 בגובה 1,2 מטר', 'חדר 1-stop, 2-for-1 במחיר']
 
 
 class NumberedFormsAreAnswers(unittest.TestCase):
@@ -34,6 +34,12 @@ class NumberedFormsAreAnswers(unittest.TestCase):
         for text in NOT_ANSWERS:
             with self.subTest(text=text):
                 self.assertEqual(A.numbered_segments(text, 2), {})
+
+
+class ADecimalCommaIsNotAMarker(unittest.TestCase):
+    def test_the_digit_after_a_decimal_comma_does_not_start_answer_two(self):
+        self.assertEqual(A.numbered_segments('1 חדר של 1,2 מטר'), {})
+        self.assertEqual(A.numbered_segments('1.לא,2.כן', 2), {1: 'לא', 2: 'כן'})      # a comma after a WORD still separates
 
 
 class TheSupervisorUnderstandsThem(unittest.TestCase):

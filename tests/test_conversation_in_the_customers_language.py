@@ -202,9 +202,11 @@ class TheScreenFollowsTheConversation(unittest.TestCase):
 
 MIXED = {
     'he': ['אתר לחברת TechNova Solutions בתל אביב. מייל info@technovasolutions.com, אתר קיים https://www.technovasolutions.co.il',
-           'אתר למסעדה Burger Bar Tel Aviv, אינסטגרם @burgerbar_telaviv_official'],
+           'אתר למסעדה Burger Bar Tel Aviv, אינסטגרם @burgerbar_telaviv_official',
+           'מייל info@technovasolutions.com', 'אתר https://www.technovasolutions.co.il'],
     'ar': ['موقع لشركة TechNova Solutions في تل أبيب. البريد info@technovasolutions.com والموقع الحالي https://www.technovasolutions.co.il',
-           'موقع لمطعم Burger Bar Tel Aviv، انستغرام @burgerbar_telaviv_official'],
+           'موقع لمطعم Burger Bar Tel Aviv، انستغرام @burgerbar_telaviv_official',
+           'بريد info@technovasolutions.com'],
 }
 
 
