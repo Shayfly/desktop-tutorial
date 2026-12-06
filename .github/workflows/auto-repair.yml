@@ -1,8 +1,10 @@
 name: claude-agents
 # The automatic repair agent and the builder agent (owner 2026-12-05). A failed build whose cause is our code, or an
-# open `agent-task` issue by the owner, is handed to Claude on the owner's Anthropic API key (cap $100 for both,
-# scripts/auto_repair.py). Claude edits the code; this workflow commits it to auto-repair/<id> and opens a draft pull
-# request. Nothing merges by itself. Three jobs, so that the job that runs the model holds no write token and no
+# open `agent-task` issue by the owner, is handed to Claude on the owner's Anthropic API key (cap $70 for both,
+# scripts/auto_repair.py). Claude edits the code; this workflow builds the guarded commit LOCALLY, uploads it as a patch
+# artifact and opens an issue: it pushes no branch and opens no pull request (a branch push makes Vercel build a
+# preview and run deployment-verify on agent-written omni_prod code with deploy secrets before any review). Claude Code
+# reviews the patch and pushes it itself. Nothing merges by itself. Three jobs, so that the job that runs the model holds no write token and no
 # database secret, and the job that writes never runs a byte the model wrote (docs/ops/claude-agents.md):
 #   pick     reads main (cap and script come from the default branch, CLAUDE.md §4), picks one item, RESERVES its
 #            cost in the ledger issue before any agent runs, and writes AGENT_TASK.md;
@@ -33,9 +35,6 @@ jobs:
     outputs:
       build_id: ${{ steps.pick.outputs.build_id }}
       kind: ${{ steps.pick.outputs.kind }}
-      error_code: ${{ steps.pick.outputs.error_code }}
-      error_message: ${{ steps.pick.outputs.error_message }}
-      task_number: ${{ steps.pick.outputs.task_number }}
       run_attempt: ${{ github.run_attempt }}     # a re-run of only the later jobs must not spend without a new reservation
       sha: ${{ steps.sha.outputs.sha }}
     steps:
@@ -65,6 +64,7 @@ jobs:
           name: agent-task
           path: ${{ runner.temp }}/task/AGENT_TASK.md
           if-no-files-found: error
+          retention-days: 1
 
   agent:
     needs: pick
@@ -85,7 +85,7 @@ jobs:
       - name: Claude fixes or builds the code
         id: claude
         timeout-minutes: 30
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ github.token }}
@@ -128,16 +128,24 @@ jobs:
         run: |
           set -eu
           mkdir -p "$RUNNER_TEMP/out"
-          if [ -n "$EXEC_FILE" ] && [ -f "$EXEC_FILE" ]; then cp "$EXEC_FILE" "$RUNNER_TEMP/out/execution.json"; fi
+          # only the cost leaves, not the transcript (it can hold whatever the agent read)
+          if [ -n "$EXEC_FILE" ] && [ -f "$EXEC_FILE" ]; then
+            if jq -c '[.[] | select(.type == "result")] | last | {type, total_cost_usd}' "$EXEC_FILE" > "$RUNNER_TEMP/cost.json"; then
+              mv "$RUNNER_TEMP/cost.json" "$RUNNER_TEMP/out/execution.json"
+            fi
+          fi
           set -- omni_prod tests
           if [ -e REPAIR_NOTE.md ] || [ -L REPAIR_NOTE.md ]; then set -- "$@" REPAIR_NOTE.md; fi
-          tar -cf "$RUNNER_TEMP/out/result.tar" "$@"
+          # what the guard refuses is left out of the tar (and out of rsync --delete below), so an unchanged tree is accepted
+          tar -cf "$RUNNER_TEMP/out/result.tar" --exclude='.git*' --exclude='tests/negative_controls' \
+            --exclude='tests/test_auto_repair.py' --exclude='tests/test_evidence_export.py' "$@"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: agent-result
           path: ${{ runner.temp }}/out
           if-no-files-found: warn
+          retention-days: 1
 
   publish:
     needs: [pick, agent]
@@ -183,11 +191,19 @@ jobs:
           for d in omni_prod tests; do
             [ -d "$X/$d" ] && [ ! -L "$X/$d" ] || { echo "::error title=repair::the result has no $d/"; exit 1; }
           done
-          if [ -f "$X/REPAIR_NOTE.md" ] && [ ! -L "$X/REPAIR_NOTE.md" ]; then cp "$X/REPAIR_NOTE.md" "$RUNNER_TEMP/note.md"
+          if [ -f "$X/REPAIR_NOTE.md" ] && [ ! -L "$X/REPAIR_NOTE.md" ]; then
+            cp "$X/REPAIR_NOTE.md" "$RUNNER_TEMP/note.md"
+            set +e; python -I "$RUNNER_TEMP/auto_repair.py" secretscan --plain --module "$RUNNER_TEMP/secret_scan.py" "$RUNNER_TEMP/note.md"; rc=$?; set -e
+            case "$rc" in
+              0) ;;
+              1) echo "The agent's note was refused: it holds secret-like text (see the run log)." > "$RUNNER_TEMP/note.md" ;;
+              *) echo "::error title=repair::the secret scan of the note crashed (rc=$rc)"; exit 1 ;;
+            esac
           else echo "The agent wrote no note (it may have failed or timed out)." > "$RUNNER_TEMP/note.md"; fi
-          for d in omni_prod tests; do
-            rsync -rp --delete "$X/$d/" "$d/"                          # no -l: a symlink is skipped, never followed or copied
-          done
+          # no -l: a symlink is skipped, never followed or copied. The excludes match the tar's: those paths are kept as they are.
+          rsync -rp --delete --exclude='.git*' "$X/omni_prod/" "omni_prod/"
+          rsync -rp --delete --exclude='.git*' --exclude='/negative_controls/' --exclude='/test_auto_repair.py' \
+            --exclude='/test_evidence_export.py' "$X/tests/" "tests/"
           touch "$RUNNER_TEMP/applied"
       - name: Build the patch locally, guard it, scan it
         id: patch
@@ -206,16 +222,19 @@ jobs:
           $G -c user.name=148ai-auto-repair -c user.email=auto-repair@users.noreply.github.com commit -q -m "auto-repair: $BID"
           mkdir -p "$RUNNER_TEMP/patch"
           $G format-patch -1 --stdout --binary > "$RUNNER_TEMP/patch/$BID.patch"
-          if ! python -I "$RUNNER_TEMP/auto_repair.py" secretscan --module "$RUNNER_TEMP/secret_scan.py" "$RUNNER_TEMP/patch/$BID.patch"; then
-            rm -f "$RUNNER_TEMP/patch/$BID.patch"; exit 0
-          fi
-          echo "state=patch" >> "$GITHUB_OUTPUT"
+          set +e; python -I "$RUNNER_TEMP/auto_repair.py" secretscan --module "$RUNNER_TEMP/secret_scan.py" "$RUNNER_TEMP/patch/$BID.patch"; rc=$?; set -e
+          case "$rc" in                                                  # 1 = found, anything else = the scanner crashed
+            0) echo "state=patch" >> "$GITHUB_OUTPUT" ;;
+            1) rm -f "$RUNNER_TEMP/patch/$BID.patch" ;;
+            *) rm -f "$RUNNER_TEMP/patch/$BID.patch"; echo "::error title=repair::the secret scan of the patch crashed (rc=$rc)"; exit 1 ;;
+          esac
       - uses: actions/upload-artifact@v4
         if: always() && steps.patch.outputs.state == 'patch'
         with:
           name: auto-repair-patch-${{ needs.pick.outputs.build_id }}
           path: ${{ runner.temp }}/patch
           if-no-files-found: error
+          retention-days: 14
       - name: Open the result issue
         if: always()
         env:

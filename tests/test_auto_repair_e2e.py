@@ -1,0 +1,107 @@
+"""The workflow's real pack, tarcheck, rsync, path guard, commit, format-patch and secret-scan steps (bash, as the
+runner runs them) on a copy of the real tree. An unchanged tree must give an empty patch: it was once refused as a whole
+because the tar held tests/negative_controls/ (third review of #680). Kept apart from tests/test_auto_repair.py because
+it copies the tree and is slow."""
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+WORKFLOW = Path(__file__).resolve().parent.parent / '.github' / 'workflows' / 'auto-repair.yml'
+
+
+class EndToEnd(unittest.TestCase):
+    """The real pack, tarcheck, rsync, paths, commit, format-patch and secret-scan steps of the workflow, run as bash on
+    a copy of the real tree. An unchanged tree must give an empty patch (it once was refused as a whole)."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    @classmethod
+    def setUpClass(cls):
+        import os
+        import shutil
+        import subprocess
+        cls.sh, cls.os, cls.shutil = subprocess, os, shutil
+        cls.tmp = Path(tempfile.mkdtemp(prefix='auto-repair-e2e-'))
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, True)
+        files = [str(p.relative_to(cls.ROOT)) for top in ('omni_prod', 'tests') for p in (cls.ROOT / top).rglob('*')
+                 if p.is_file() and not p.is_symlink() and '__pycache__' not in p.parts and '.git' not in p.parts]
+        cls.base = cls.tmp / 'base'
+        for f in filter(None, files):
+            src = cls.ROOT / f
+            if src.is_file():
+                (cls.base / f).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, cls.base / f)
+        g = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=/dev/null']
+        subprocess.run(['git', 'init', '-q'], cwd=cls.base, check=True)
+        subprocess.run([*g, 'add', '-A'], cwd=cls.base, check=True)
+        subprocess.run([*g, 'commit', '-q', '-m', 'base'], cwd=cls.base, check=True)
+        cls.wf = yaml.safe_load(WORKFLOW.read_text(encoding='utf-8'))['jobs']
+        cls.n = 0
+
+    def step(self, job, prefix):
+        return next(s['run'] for s in self.wf[job]['steps'] if str(s.get('name', '')).startswith(prefix))
+
+    def bash(self, text, cwd, env):
+        base = {'PATH': self.os.environ['PATH'], 'HOME': str(self.tmp), 'LC_ALL': 'C.UTF-8'}
+        return self.sh.run(['bash', '-c', text], cwd=cwd, env={**base, **env}, capture_output=True, text=True)
+
+    def run_sequence(self, edit=None):
+        type(self).n += 1
+        rt = self.tmp / f'rt{self.n}'
+        (rt / 'dl').mkdir(parents=True)
+        agent, publish = self.tmp / f'agent{self.n}', self.tmp / f'publish{self.n}'
+        self.shutil.copytree(self.base, agent)
+        if edit:
+            edit(agent)
+        packed = self.bash(self.step('agent', 'Pack'), agent, {'RUNNER_TEMP': str(rt), 'EXEC_FILE': ''})
+        self.assertEqual(packed.returncode, 0, packed.stderr)
+        self.shutil.copy2(rt / 'out' / 'result.tar', rt / 'dl' / 'result.tar')
+        self.shutil.copy2(self.ROOT / 'scripts' / 'auto_repair.py', rt / 'auto_repair.py')
+        self.shutil.copy2(self.ROOT / 'omni_prod' / 'secret_scan.py', rt / 'secret_scan.py')
+        self.shutil.copytree(self.base, publish)
+        env = {'RUNNER_TEMP': str(rt), 'GITHUB_OUTPUT': str(rt / 'out.txt'), 'BID': 'task-1'}
+        applied = self.bash(self.step('publish', 'Check and apply'), publish, env)
+        built = self.bash(self.step('publish', 'Build the patch'), publish, env)
+        out = dict(l.split('=', 1) for l in (rt / 'out.txt').read_text().splitlines())
+        patch = rt / 'patch' / 'task-1.patch'
+        return applied, built, out.get('state'), patch.read_text() if patch.exists() else ''
+
+    def test_an_unchanged_tree_gives_an_empty_patch(self):
+        applied, built, state, patch = self.run_sequence()
+        self.assertEqual((applied.returncode, built.returncode), (0, 0), applied.stdout + applied.stderr + built.stdout + built.stderr)
+        self.assertEqual(state, 'none')
+        self.assertEqual(patch, '')
+
+    def test_one_edited_file_gives_exactly_that_file(self):
+        def edit(root):
+            f = root / 'omni_prod' / '__init__.py'
+            f.write_text(f.read_text() + '\n# edited by the agent\n')
+        applied, built, state, patch = self.run_sequence(edit)
+        self.assertEqual((applied.returncode, built.returncode), (0, 0), applied.stdout + applied.stderr + built.stdout + built.stderr)
+        self.assertEqual(state, 'patch')
+        self.assertEqual(re.findall(r'^diff --git (.+)$', patch, re.M), ['a/omni_prod/__init__.py b/omni_prod/__init__.py'])
+
+    def test_a_symlink_in_the_result_refuses_it_whole(self):
+        applied, built, state, patch = self.run_sequence(lambda root: (root / 'omni_prod' / 'link').symlink_to('/etc/passwd'))
+        self.assertNotEqual(applied.returncode, 0)
+        self.assertEqual(state, 'refused')
+        self.assertEqual(patch, '')
+
+    def test_a_git_named_file_the_agent_adds_never_reaches_the_patch(self):
+        applied, built, state, patch = self.run_sequence(lambda root: (root / 'tests' / '.gitattributes').write_text('* -diff\n'))
+        self.assertEqual(state, 'none')
+
+    def test_a_secret_in_the_note_is_replaced(self):
+        key = 'sk-' + 'A1b2C3d4' * 4
+        applied, built, state, patch = self.run_sequence(lambda root: (root / 'REPAIR_NOTE.md').write_text('key ' + key))
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        note = (self.tmp / f'rt{self.n}' / 'note.md').read_text()
+        self.assertNotIn(key, note)
+        self.assertIn('refused', note)
+
+
+if __name__ == '__main__':
+    unittest.main()

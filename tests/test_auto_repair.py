@@ -1,4 +1,4 @@
-"""The Claude agents (owner 2026-12-05, cap $100): what they repair, what they leave to people, the money, the ledger,
+"""The Claude agents (owner 2026-12-05, cap $70): what they repair, what they leave to people, the money, the ledger,
 the path guard, and the shape of the workflow (three jobs, an agent with no write token and no Bash)."""
 import io
 import json
@@ -46,8 +46,9 @@ class WhatIsRepaired(unittest.TestCase):
 
 
 class Money(unittest.TestCase):
-    def test_the_cap_is_the_owners_hundred_dollars_for_both_agents(self):
-        self.assertEqual(a.TOTAL_CAP_USD, 100.0)
+    def test_the_cap_is_the_owners_seventy_dollars_for_both_agents(self):
+        # owner 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים"
+        self.assertEqual(a.TOTAL_CAP_USD, 70.0)
 
     def test_spent_sums_every_ledger_line(self):
         self.assertEqual(a.spent(['cost_usd=1.5000 build=bld_x run=1', 'cost_usd=2.25 build=bld_y run=2\n', 'chat']), 3.75)
@@ -77,7 +78,7 @@ class Money(unittest.TestCase):
         text = a.cap_notice(69.5)
         self.assertTrue(text.startswith('@Shayfly '))
         self.assertIn(a.CAP_NOTICE, text)
-        self.assertIn('$69.50 of $100', text)
+        self.assertIn('$69.50 of $70', text)
         self.assertNotIn(a.CAP_NOTICE, a.cap_notice(1).replace(a.CAP_NOTICE, ''))
 
     def test_only_code_and_tests_may_change(self):
@@ -114,27 +115,34 @@ class Ledger(unittest.TestCase):
         self.assertEqual(a.bot_bodies(comments), ['cost_usd=1.0000 build=task-1 run=1'])
 
     def test_the_ledger_is_found_by_title_and_author_whatever_its_labels_and_state(self):
-        issues = [{'number': 3, 'title': 'other', 'user': {'login': 'github-actions[bot]'}},
-                  {'number': 4, 'title': a.LEDGER_TITLE, 'user': {'login': 'evil'}, 'labels': [{'name': a.LEDGER_LABEL}]},
-                  {'number': 5, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'labels': [], 'state': 'closed'},
-                  {'number': 6, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'pull_request': {}}]
+        m = a.LEDGER_MARKER
+        issues = [{'number': 3, 'title': 'other', 'user': {'login': 'github-actions[bot]'}, 'body': m},
+                  {'number': 4, 'title': a.LEDGER_TITLE, 'user': {'login': 'evil'}, 'labels': [{'name': a.LEDGER_LABEL}], 'body': m},
+                  {'number': 5, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'labels': [], 'state': 'closed', 'body': m},
+                  {'number': 6, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'pull_request': {}, 'body': m},
+                  {'number': 7, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'body': 'no marker'}]
         self.assertEqual(a.find_ledger(issues), 5)
         self.assertIsNone(a.find_ledger(issues[:2]))
 
     def test_two_ledgers_fail_closed(self):
-        issues = [{'number': n, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}} for n in (5, 9)]
+        issues = [{'number': n, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'body': a.LEDGER_MARKER}
+                  for n in (5, 9)]
         with self.assertRaises(RuntimeError):
             a.find_ledger(issues)
 
     def test_no_ledger_is_created_with_the_bot_token(self):
         calls = []
 
+        created = []
+
         def gh(method, path, body=None):
             calls.append((method, path))
+            created.append(body)
             return [] if method == 'GET' else {'number': 12}
         with mock.patch.object(a, '_gh', gh):
             self.assertEqual(a._ledger(), 12)
         self.assertEqual(calls[-1], ('POST', '/issues'))
+        self.assertTrue(created[-1]['body'].startswith(a.LEDGER_MARKER))
 
     def test_a_list_is_read_to_its_end_and_is_bounded(self):
         pages = {1: [{'n': i} for i in range(100)], 2: [{'n': 100}]}
@@ -221,6 +229,9 @@ class Pick(unittest.TestCase):
         code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')],
                                            bodies=['cost_usd=99.0000 build=task-1 run=1-1', a.cap_notice(99)])
         self.assertEqual(code, 0)                                       # not red every hour; the notice is the signal
+        self.assertTrue(a.cap_notice_posted([a.cap_notice(99)]))
+        self.assertFalse(a.cap_notice_posted([a.cap_notice(99).replace('of $70', 'of $50')]))
+        self.assertFalse(a.cap_notice_posted(['cost_usd=1 build=task-1 run=1-1']))
         self.assertEqual(outs, [{'build_id': ''}])
         self.assertFalse([e for e in events if e[0] == 'reserve'])
 
@@ -358,6 +369,11 @@ class Texts(unittest.TestCase):
         self.assertTrue(out.startswith('````\n') and out.endswith('\n````'))
         self.assertLessEqual(len(a.safe_note('x' * 200000)), a.NOTE_LIMIT + 20)
 
+    def test_the_body_stays_under_the_issue_limit_after_the_escaping(self):
+        for note in ('@' * 60000, '`' * 60000, 'fixes #1 ' * 20000):
+            body = a.issue_body(note, run_url='https://x/run/1', artifact='auto-repair-patch-task-5', state='patch')
+            self.assertLess(len(body), 65536, note[:5])
+
     def test_the_issue_body_names_the_run_and_the_artifact(self):
         body = a.issue_body('n', run_url='https://x/run/1', artifact='auto-repair-patch-task-5', state='patch')
         self.assertIn('https://x/run/1', body)
@@ -371,9 +387,15 @@ class Texts(unittest.TestCase):
             clean.write_text('+++ b/x.py\n+x = 1\n- old = "' + key + '"\n')
             dirty.write_text('+++ b/x.py\n+KEY = "' + key + '"\n')
             module = str(Path(__file__).resolve().parent.parent / 'omni_prod' / 'secret_scan.py')
+            note = Path(d, 'note.md')
+            note.write_text('the key was ' + key + '\n')
             with mock.patch('builtins.print'):
                 self.assertEqual(a.main(['secretscan', '--module', module, str(clean)]), 0)
                 self.assertEqual(a.main(['secretscan', '--module', module, str(dirty)]), 1)
+                self.assertEqual(a.main(['secretscan', '--plain', '--module', module, str(note)]), 1)
+                self.assertEqual(a.main(['secretscan', '--module', module, str(note)]), 0)       # no added line: not scanned
+                # a scanner that crashes is not "found": rc 2
+                self.assertEqual(a.main(['secretscan', '--module', str(Path(d, 'missing.py')), str(clean)]), 2)
 
 
 WORKFLOW = Path(__file__).resolve().parent.parent / '.github' / 'workflows' / 'auto-repair.yml'
@@ -438,7 +460,7 @@ class WorkflowShape(unittest.TestCase):
     def test_publish_runs_the_script_only_as_an_isolated_copy(self):
         for text in self.run_texts('publish'):
             for line in text.splitlines():
-                if 'auto_repair.py' in line and not line.lstrip().startswith('cp scripts/auto_repair.py "$RUNNER_TEMP/auto_repair.py"'):
+                if re.search(r'(?<![\w])auto_repair\.py', line) and not line.lstrip().startswith('cp scripts/auto_repair.py "$RUNNER_TEMP/auto_repair.py"'):
                     self.assertIn('python -I "$RUNNER_TEMP/auto_repair.py"', line, line)
                 self.assertNotRegex(line, r'python3?\s+(?!-I)\S*scripts/')
         self.assertTrue(any('auto_repair.py" record' in t for t in self.run_texts('publish')))
@@ -497,9 +519,26 @@ class WorkflowShape(unittest.TestCase):
         pick = next(s for s in self.jobs['pick']['steps'] if s.get('id') == 'pick')
         self.assertEqual(pick['env']['RUN_ID'], '${{ github.run_id }}-${{ github.run_attempt }}')
 
+    def test_the_action_is_pinned_to_a_full_sha(self):
+        self.assertEqual(self.claude_step()['uses'], 'anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f')
+
+    def test_no_unused_outputs_and_the_artifacts_do_not_linger(self):
+        self.assertEqual(set(self.jobs['pick']['outputs']), {'build_id', 'kind', 'run_attempt', 'sha'})
+        for job in ('pick', 'agent'):
+            up = [s for s in self.jobs[job]['steps'] if str(s.get('uses', '')).startswith('actions/upload-artifact')]
+            self.assertTrue(up)
+            for s in up:
+                self.assertEqual(s['with']['retention-days'], 1)
+
+    def test_the_secret_scans_tell_found_from_crashed(self):
+        text = '\n'.join(self.run_texts('publish'))
+        self.assertEqual(text.count('secretscan'), 2)
+        self.assertEqual(text.count('the secret scan of the'), 2)
+        self.assertIn('--plain', text)
+
     def test_the_result_is_applied_without_following_links_and_scanned(self):
         text = '\n'.join(self.run_texts('publish'))
-        self.assertIn('rsync -rp --delete', text)
+        self.assertEqual(text.count('rsync -rp --delete'), 2)
         self.assertIn('secretscan', text)
         self.assertIn('format-patch', text)
 

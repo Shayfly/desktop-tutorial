@@ -1,12 +1,12 @@
 """The Claude agents on the owner's Anthropic API key (owner, 2026-12-05). Documented in docs/ops/claude-agents.md.
 
-  * The repair agent: a build that failed because of a bug in OUR code is handed to Claude, which fixes the code on a
-    branch and opens a draft pull request.
+  * The repair agent: a build that failed because of a bug in OUR code is handed to Claude, which fixes the code; the
+    workflow turns that into a patch artifact and an issue (no branch, no pull request).
   * The builder agent: when nothing needs a repair, an open issue labelled `agent-task` that the owner's account wrote
     is handed to Claude, which builds it the same way.
-Nothing merges by itself: Claude Code reviews and merges under CLAUDE.md §2 (CI green on the exact SHA).
+Nothing merges by itself: Claude Code reviews the patch, pushes it itself and merges under CLAUDE.md §2 (CI green on the exact SHA).
 
-Money (owner, 2026-12-05: "תעשה תקציב של $100 לשניהם"):
+Money (owner, 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים"; the builder agent shares it):
   * TOTAL_CAP_USD is the ceiling for both agents together. The spend is read from a global source, the ledger issue
     (CLAUDE.md §4), never from the branch. A run starts only while the ledger leaves at least RUN_RESERVE_USD.
   * The ledger is the one issue titled LEDGER_TITLE that github-actions[bot] wrote; only comments that bot wrote are
@@ -42,7 +42,7 @@ import sys
 import tarfile
 import urllib.request
 
-TOTAL_CAP_USD = 100.0
+TOTAL_CAP_USD = 70.0         # owner 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים"
 RUN_RESERVE_USD = 3.0
 MAX_TURNS = 30
 TASK_LABEL = 'agent-task'
@@ -50,6 +50,7 @@ LOOKBACK_HOURS = 72
 LEDGER_TITLE = 'auto-repair ledger'
 LEDGER_LABEL = 'auto-repair-ledger'
 LEDGER_AUTHOR = 'github-actions[bot]'
+LEDGER_MARKER = '<!-- auto-repair-ledger -->'                         # in the body; with the bot author and the title it names the ledger
 MAX_PAGES = 50                                                          # bounded: 5000 issues or comments
 
 # A failure the code can fix: the build broke inside our pipeline. Each code is justified by where omni_prod sets it.
@@ -120,6 +121,11 @@ def cap_notice(spent_usd: float) -> str:
             'No repair starts until the cap is raised in scripts/auto_repair.py.')
 
 
+def cap_notice_posted(bodies) -> bool:
+    """The one cap message for THIS cap value: raising the cap makes a later stop worth one new message."""
+    return any(CAP_NOTICE in b and f'of ${TOTAL_CAP_USD:.0f} spent' in b for b in bodies)
+
+
 def ledger_builds(comment_bodies) -> set[str]:
     """Every build a run was charged or reserved for. A run that failed before its pull request still marks its build
     attempted, so one build cannot take run after run (review of #680). The ledger is the only record of attempts."""
@@ -127,11 +133,13 @@ def ledger_builds(comment_bodies) -> set[str]:
 
 
 def find_ledger(issues) -> int | None:
-    """The ledger: the issue titled LEDGER_TITLE that github-actions[bot] wrote, in any state and with any labels
-    (removing a label must not make a fresh empty ledger). Two of them -> error: which one is true is not known."""
+    """The ledger: the issue titled LEDGER_TITLE, with LEDGER_MARKER in its body, that github-actions[bot] wrote, in any
+    state and with any labels (removing a label must not make a fresh empty ledger). Two of them -> error: which one is
+    true is not known. Only the bot writes as the bot, so the author is the strong part; the marker keeps another
+    bot issue with the same title out."""
     found = [i['number'] for i in issues or []
              if i.get('title') == LEDGER_TITLE and (i.get('user') or {}).get('login') == LEDGER_AUTHOR
-             and 'pull_request' not in i]
+             and LEDGER_MARKER in (i.get('body') or '') and 'pull_request' not in i]
     if len(found) > 1:
         raise RuntimeError(f'more than one ledger issue by {LEDGER_AUTHOR} ({sorted(found)}): fail closed, nothing runs')
     return found[0] if found else None
@@ -282,9 +290,10 @@ _CLOSING = re.compile(r'(?i)\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b')
 def safe_note(note: str) -> str:
     """The agent's note as text that cannot notify anyone or close an issue: truncated, @ and closing keywords broken
     with a zero-width joiner, and fenced (a fence the note cannot close)."""
-    text = (note or '')[:NOTE_LIMIT]
-    text = text.replace('@', '@\u200d')
+    text = (note or '').replace('@', '@\u200d')
     text = _CLOSING.sub(lambda m: m.group(1) + '\u200d', text)
+    text = re.sub(r'`{11,}', '`' * 10, text)                            # so the fence below stays short
+    text = text[:NOTE_LIMIT]                                            # after the escaping: the body stays under 65536
     fence = fence_for(text)
     return f'{fence}\n{text}\n{fence}'
 
@@ -330,7 +339,7 @@ def _ledger() -> int:
     if number is not None:
         return number
     return _gh('POST', '/issues', {'title': LEDGER_TITLE, 'labels': [LEDGER_LABEL],
-                                   'body': f'Spend of the automatic repair agent. Cap ${TOTAL_CAP_USD:.0f} (owner 2026-12-05). '
+                                   'body': f'{LEDGER_MARKER}\nSpend of the automatic repair agent. Cap ${TOTAL_CAP_USD:.0f} (owner 2026-12-05). '
                                            'Lines: `reserve_usd=<x> build=<id> run=<run>` before a run, '
                                            '`cost_usd=<x> build=<id> run=<run>` after it. Only github-actions[bot] comments count. Do not edit.'})['number']
 
@@ -404,7 +413,7 @@ def cmd_pick(args) -> int:
     print(f'::notice title=repair budget::spent ${used:.2f} of ${TOTAL_CAP_USD:.0f}')
     if not may_start(used):
         print(f'::error title=repair budget::cap reached: ${used:.2f} spent, a run needs ${RUN_RESERVE_USD:.0f} left; no repair starts')
-        if not any(CAP_NOTICE in b for b in bodies):                   # the owner asked to be told once (2026-12-05)
+        if not cap_notice_posted(bodies):                              # the owner asked to be told once per cap (2026-12-05)
             _gh('POST', f'/issues/{number}/comments', {'body': cap_notice(used)})
         _out(build_id='')
         return 0                                                        # not red every hour; the notice above is the signal
@@ -459,15 +468,25 @@ def added_lines(patch: str) -> str:
 
 
 def cmd_secretscan(args) -> int:
+    """0 clean, 1 found, 2 the scanner itself failed (the workflow tells the two apart)."""
+    try:
+        return _secretscan(args)
+    except Exception as exc:
+        print(f'::error title=repair::the secret scanner crashed ({type(exc).__name__}); nothing is published')
+        return 2
+
+
+def _secretscan(args) -> int:
     spec = importlib.util.spec_from_file_location('clean_secret_scan', args.module)
     if spec is None or spec.loader is None:
         print('::error title=repair::the secret scanner cannot be loaded; nothing is published')
-        return 1
+        return 2
     mod = importlib.util.module_from_spec(spec)
     sys.modules['clean_secret_scan'] = mod                              # a dataclass needs its module registered
     spec.loader.exec_module(mod)
     with open(args.patch, encoding='utf-8', errors='replace') as f:
-        found = mod.scan_text(added_lines(f.read()), path='patch')
+        text = f.read()
+    found = mod.scan_text(text if args.plain else added_lines(text), path='patch')
     if found:
         print('::error title=repair::the patch holds secret-like text; it is refused (kinds: '
               + ', '.join(sorted({x.kind for x in found})) + ')')
@@ -511,7 +530,8 @@ def main(argv=None) -> int:
     b.add_argument('--build-id', required=True); b.add_argument('--run-id', required=True)
     sub.add_parser('paths')
     c = sub.add_parser('tarcheck'); c.add_argument('tar')
-    d = sub.add_parser('secretscan'); d.add_argument('--module', required=True); d.add_argument('patch')
+    d = sub.add_parser('secretscan'); d.add_argument('--module', required=True); d.add_argument('--plain', action='store_true')
+    d.add_argument('patch')
     e = sub.add_parser('issuebody'); e.add_argument('--note', required=True); e.add_argument('--out', required=True)
     e.add_argument('--run-url', required=True); e.add_argument('--artifact', required=True)
     e.add_argument('--state', required=True, choices=['patch', 'none', 'refused'])

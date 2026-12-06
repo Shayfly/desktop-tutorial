@@ -1,7 +1,9 @@
 # The Claude agents on the owner's API key
 
 Owner, 2026-12-05: a repair agent and a builder agent run on the owner's Anthropic API key, not on Claude Code's weekly
-limit. Both share a cap of **$100** ("תעשה תקציב של $100 לשניהם"). Claude Code approves before every merge ("תשאיר
+limit. The cap is **$70** (owner, 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים": for now up to $70, for repairs only).
+The builder agent draws on the same ledger and cap, so builder runs shrink what is left for repairs; if the owner wants
+the builder to have no share, that needs a separate rule (not built). Claude Code approves before every merge ("תשאיר
 את האישור שלך לפני כל מיזוג").
 
 ## What runs
@@ -40,7 +42,9 @@ model holds nothing worth stealing, and the job that holds the write token never
    The action's default mode is auto, where a safety review can pass other calls (`src/modes/agent/index.ts:147` and
    `:157`, `src/modes/permission-mode.ts`, `docs/usage.md` "Opting out", `docs/security.md` "Auto mode is a review, not
    a boundary", checked at tag v1, `d305b0f`). Afterwards a plain shell step packs only `omni_prod/`, `tests/` and
-   `REPAIR_NOTE.md` into a tar, with the action's execution file.
+   `REPAIR_NOTE.md` into a tar, leaving out `.git*` names, `tests/negative_controls/`, `tests/test_auto_repair.py` and
+   `tests/test_evidence_export.py` (the same paths are excluded from `rsync --delete` in `publish`, so they stay as they are
+   in the checkout; without this every run was refused), and only the cost from the action's execution file.
 3. **`publish`** (`contents: read`, `issues: write`). **It pushes no branch and opens no pull request**: a push would
    make Vercel build a preview and run `deployment-verify` on the agent's `omni_prod` code with deploy secrets before any
    review (warehouse #323). It copies `scripts/auto_repair.py` and `omni_prod/secret_scan.py` to `$RUNNER_TEMP` before
@@ -61,18 +65,23 @@ model holds nothing worth stealing, and the job that holds the write token never
 ## Money
 
 - **The ledger** is the issue titled `auto-repair ledger` that `github-actions[bot]` wrote, in any state and with any
-  labels. Two such issues, or more than 5000 issues to search, is an error and nothing runs. If there is none, `pick`
+  labels, with the marker `<!-- auto-repair-ledger -->` in its body. Two such issues, or more than 5000 issues to search, is an error and nothing runs. If there is none, `pick`
   creates it. Only comments by `github-actions[bot]` count; a comment from any other account is ignored.
 - **Lines:** `reserve_usd=3.0000 build=<bld_...|task-N> run=<run>-<attempt>` before a run, and
   `cost_usd=<x> build=... run=...` after it.
 - **Spent** is the sum of the `cost_usd` lines plus the `reserve_usd` lines of runs that have no `cost_usd` line. A run
   that dies before `record` therefore still costs $3. The ledger is also the only record of attempts.
-- **Before a run** the agent starts only while at least $3 of the $100 is left.
+- **Before a run** the agent starts only while at least $3 of the $70 is left.
 - **After a run**, even a failed one, `record` (skipped if a cost line of this exact run id exists) appends the cost that Claude Code reports. A missing or unreadable
   execution file, NaN or a negative cost is recorded as $3. `record` runs before anything else in `publish`.
 - **At the cap** the agent stops (the run ends green, with an `::error` line) and comments once on the ledger with `@Shayfly`. To continue, change `TOTAL_CAP_USD` in
   `scripts/auto_repair.py` through a pull request.
-- **Limit:** one run is bounded by turns and time, not dollars. A single run can cost more than $3 (estimate).
+- **Limit:** one run is bounded by turns, time and `--max-budget-usd 3`, whose enforcement in this mode was not
+  observed. A single run can cost more than $3 (estimate).
+- **A killed run costs more than the ledger says.** If the runner is killed, the job cancelled or `publish` dies before
+  `record`, the ledger holds only the $3 reservation, and the real spend can be higher. The cap is therefore a
+  bookkeeping cap, not a guarantee; the Anthropic console's own limit on the key is the hard one.
+- **The cap notice** is posted once per cap value: raising `TOTAL_CAP_USD` and reaching the new cap posts a new one.
 
 ## Failure codes
 
@@ -100,9 +109,9 @@ account wrote, or act as that account, so treat the task text as input from ever
 
 - `ANTHROPIC_API_KEY` is necessarily in the agent job's environment (the action needs it). The agent has no shell and no
   network tool, but the key is not out of its reach by construction, only by the tool list. The cap bounds the damage
-  of a leak to what the key can spend elsewhere, not to $100: use a key with its own spend limit in the Anthropic console.
+  of a leak to what the key can spend elsewhere, not to $70: use a key with its own spend limit in the Anthropic console.
 - The error message of a build is customer-influenced text in the prompt. It cannot run anything (no Bash) and its
-  result passes the path and mode guard, but it can steer what code the agent writes into a draft PR. Claude Code's
+  result passes the path and mode guard, but it can steer what code the agent writes into a patch. Claude Code's
   review before merge is the control for that, and it is the author's own check, not an independent one.
 - The task identity (`Shayfly` as issue author) is not strong, see above.
 - Whether the auto-mode classifier would have cost extra with the previous default was not measured; with
@@ -110,6 +119,11 @@ account wrote, or act as that account, so treat the task text as input from ever
 - The deny rules for `Read` (and their best-effort effect on Grep and Glob) and the `--max-budget-usd` limit follow the
   Claude Code permission syntax as the action's tests use it; neither was observed in a live run. Grep and Glob are not
   allowed by name (they need no rule inside the working directory).
-- The secret scan is the repository's `secret_scan.py` patterns over the added lines; it is not a guarantee.
+- The secret scan is the repository's `secret_scan.py` patterns over the added lines of the patch and over the whole
+  note (a hit refuses the note); it is not a guarantee. Only the cost leaves the agent job (the execution transcript is
+  reduced to `total_cost_usd` by `jq`); the result tar is an internal artifact kept for 1 day, and only the patch is
+  published (14 days).
+- The ledger is found by title, body marker and the bot as author. Anyone who could post as `github-actions[bot]`
+  could forge one, and such a person can already do anything the workflow token can.
 - `github.event.repository.default_branch` on a `schedule` trigger was not observed in a live run yet.
 - The first live run is unverified: nothing here has run on GitHub Actions.
