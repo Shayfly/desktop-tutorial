@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/web_saas_acceptance.py",
+ "deleted_sha256": "57a36f82f24e5924d3118e58b538d5af7a9b90791f1cecf82b06294ec9fe9929",
+ "reason": "expect_json_contains: the capture walker moved into _resolve_path, shared with the path-key resolution, and _json_contains's one-line Mapping branch is now an empty-object guard plus all(_key_contains); a literal key, a missing key and {} behave as before (tests/test_json_contains_path.py, controls NC4 and NC1); the only new behaviour is that a path-shaped key resolves.",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a correct app failed a path-keyed assertion that the platform's own plan prompt teaches (rehearsal run 47589486113); the refactor shares one walker so the two cannot drift again."
+}
