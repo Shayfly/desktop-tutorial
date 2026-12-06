@@ -154,9 +154,12 @@ def free_retries(comment_bodies) -> set[str]:
     """Builds that may be taken again: every run reserved for them has a cost line, every cost is exactly 0 (the agent
     stopped before the model, owner 2026-12-06: the cost line carries ` model=none`, written only when the agent job's
     no-model signal was present), and fewer than FREE_RETRIES runs tried them. A reservation without a
-    cost (a run in flight, or one that died after spending) or any cost above 0 keeps the build attempted for good."""
+    cost (a run in flight, or one that died after spending) or any cost above 0 keeps the build attempted for good.
+    A ledger line that names a build but is not a well-formed entry (a malformed or edited line) makes nothing free."""
     reserved, costs = {}, {}
     for body in comment_bodies:
+        if any('build=' in l and not _ENTRY.match(l) for l in (body or '').splitlines()):
+            return set()                                                # a line about a build that cannot be read: fail closed, nothing is free
         for kind, amount, build, run, mark in _ENTRY.findall(body or ''):
             if kind == 'reserve_usd':
                 reserved.setdefault(build, set()).add(run)
@@ -392,7 +395,7 @@ def issue_body(note: str, *, run_url: str, artifact: str, state: str, dropped: s
     line = {'patch': f'A patch is in the artifact `{artifact}` of the run. Claude Code reviews it and pushes it itself; '
                      'nothing here was pushed.',
             'none': 'The agent changed no code.',
-            'failed': 'The agent failed before it could change anything (see the run log: the reason is printed there).',
+            'failed': 'The agent failed; no patch was produced (see the run log).',
             'refused': 'The result was refused (a path, a mode or a secret-like line); no patch exists. See the run log.'}[state]
     lines = [l[:200] for l in (dropped or '').splitlines() if l.strip()][:50]
     drop = ''
