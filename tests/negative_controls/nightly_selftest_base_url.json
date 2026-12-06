@@ -1,0 +1,104 @@
+{
+  "pr": "nightly-selftest-base-url",
+  "sha256": [
+    ".github/workflows/golden-rehearsal.yml",
+    "omni_prod/nightly_selftest.py",
+    "omni_prod/nightly_smoke.py",
+    "tests/test_nightly_selftest_base_url.py"
+  ],
+  "controls": [
+    {
+      "id": "B1",
+      "what": "the build container is started without the platform address (the worker's .env has none): the build refuses to start, as in run 47590056478",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "-e \"$PUBLIC_BASE_ENV\" -e OMNI_NIGHTLY_SELFTEST=1",
+          "new": "-e OMNI_NIGHTLY_SELFTEST=1"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_base_url.py"],
+      "expect_failed": ["test_both_containers_get_the_platform_address_with_the_production_default"]
+    },
+    {
+      "id": "B2",
+      "what": "a value for the address that is already in .env no longer wins over the default",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "grep -m1 '^OMNI_PUBLIC_BASE_URL=' .env",
+          "new": "grep -m1 '^OMNI_PUBLIC_BASE_URL_UNUSED=' .env"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_base_url.py"],
+      "expect_failed": ["test_a_value_already_in_the_env_file_wins"]
+    },
+    {
+      "id": "B3",
+      "what": "a build refused before it started is charged the whole $2 again",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "    if refused_before_start:\n        spend = Decimal('0')\n",
+          "new": "    if refused_before_start:\n        pass\n"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_base_url.py"],
+      "expect_failed": ["test_that_refusal_is_a_failure_charged_zero"]
+    },
+    {
+      "id": "B4",
+      "what": "any missing payload counts as 'not started' and is charged $0, hiding real spend",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "                            and kept[0].startswith(",
+          "new": "                            and not kept[0].startswith("
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_base_url.py"],
+      "expect_failed": ["test_any_other_missing_payload_is_still_charged_the_whole_cap", "test_that_refusal_is_a_failure_charged_zero"]
+    },
+    {
+      "id": "B5",
+      "what": "the address is only checked after the API starts (the container spends time and may spend money before refusing)",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_selftest.py",
+          "old": "            open_link(env.get('OMNI_PUBLIC_BASE_URL'))     # the link the notice carries: checked before the API starts",
+          "new": "            pass"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_base_url.py"],
+      "expect_failed": ["test_the_container_refuses_before_the_api_starts_and_says_so"]
+    },
+    {
+      "id": "B6",
+      "what": "the smoke container has no model route: the product answers with its 'model could not answer' line every night",
+      "mutations": [
+        {
+          "file": ".github/workflows/golden-rehearsal.yml",
+          "old": "-e OMNI_INTAKE_VIA_WORKER=1 ",
+          "new": ""
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_base_url.py"],
+      "expect_failed": ["test_the_smoke_container_has_a_model_route"]
+    },
+    {
+      "id": "B7",
+      "what": "the smoke check reports the product's model-failure line as a format failure again",
+      "mutations": [
+        {
+          "file": "omni_prod/nightly_smoke.py",
+          "old": "    failure = _model_failure_text(text)\n",
+          "new": "    failure = None\n"
+        }
+      ],
+      "targets": ["tests/test_nightly_selftest_base_url.py"],
+      "expect_failed": ["test_the_products_own_model_failure_line_is_named_as_such_in_both_languages"]
+    },
+    {"id": "B8", "what": "the exit code is not checked: a timed-out or killed build with the marker is recorded at $0", "mutations": [{"file": "omni_prod/nightly_selftest.py", "old": "payload is None and rc == 1 and len(kept) == 1", "new": "payload is None and len(kept) == 1"}], "targets": ["tests/test_nightly_selftest_base_url.py"], "expect_failed": ["test_the_marker_among_other_output_or_with_another_exit_is_charged_the_whole_cap"]},
+    {"id": "B9", "what": "the marker anywhere in the output counts: a crash after it is recorded at $0", "mutations": [{"file": "omni_prod/nightly_selftest.py", "old": "rc == 1 and len(kept) == 1", "new": "rc == 1 and len(kept) >= 1"}], "targets": ["tests/test_nightly_selftest_base_url.py"], "expect_failed": ["test_the_marker_among_other_output_or_with_another_exit_is_charged_the_whole_cap"]}
+  ]
+}
