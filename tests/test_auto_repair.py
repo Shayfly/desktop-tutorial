@@ -139,6 +139,32 @@ class Ledger(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             a.find_ledger(issues)
 
+    def test_a_marker_quoted_in_a_result_issue_is_not_a_second_ledger(self):
+        note = 'root cause\n' + a.LEDGER_MARKER
+        bot = {'login': 'github-actions[bot]'}
+        ledger = {'number': 1, 'title': a.LEDGER_TITLE, 'user': bot, 'body': a.LEDGER_MARKER + '\nSpend'}
+        body = a.issue_body(note, run_url='u', artifact='x', state='none', dropped=a.LEDGER_MARKER + '\nomni_prod/x.py')
+        self.assertNotIn(a.LEDGER_MARKER, body)
+        self.assertNotIn('<!--', body)
+        result = {'number': 2, 'title': 'repair: x', 'user': bot, 'body': body}
+        self.assertEqual(a.find_ledger([ledger, result]), 1)
+        # even a result issue that holds the raw marker (an older body, or a missed field) is not a ledger: it must START with it
+        raw = dict(result, body='The agent changed no code.\n\n' + a.LEDGER_MARKER)
+        self.assertEqual(a.find_ledger([ledger, raw]), 1)
+        # and pick still runs with both issues present
+        calls = []
+
+        def gh(method, path, body=None):
+            calls.append((method, path))
+            return [ledger, raw] if '/issues?' in path else []
+        with mock.patch.object(a, '_gh', gh):
+            self.assertEqual(a._ledger(), 1)
+        self.assertNotIn('POST', [c[0] for c in calls])
+
+    def test_a_ledger_must_start_with_the_marker(self):
+        bot = {'login': 'github-actions[bot]'}
+        self.assertIsNone(a.find_ledger([{'number': 3, 'title': 'x', 'user': bot, 'body': 'text ' + a.LEDGER_MARKER}]))
+
     def test_two_ledgers_fail_closed(self):
         issues = [{'number': n, 'title': a.LEDGER_TITLE, 'user': {'login': 'github-actions[bot]'}, 'body': a.LEDGER_MARKER}
                   for n in (5, 9)]
@@ -427,6 +453,9 @@ class Texts(unittest.TestCase):
                 self.assertEqual(a.main(['secretscan', '--module', module, str(dirty)]), 1)
                 self.assertEqual(a.main(['secretscan', '--module', module, str(named)]), 1)
                 self.assertEqual(a.main(['secretscan', '--plain', '--module', module, str(note)]), 1)
+                with mock.patch('builtins.print') as shown:                # the message names what was scanned
+                    a.main(['secretscan', '--plain', '--what', 'the list of dropped paths', '--module', module, str(note)])
+                self.assertIn('the list of dropped paths holds secret-like text', shown.call_args[0][0])
                 # a scanner that crashes is not "found": rc 2
                 self.assertEqual(a.main(['secretscan', '--module', str(Path(d, 'missing.py')), str(clean)]), 2)
 

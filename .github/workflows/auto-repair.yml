@@ -191,7 +191,7 @@ jobs:
           echo "The agent left no usable result (it failed, timed out, was cancelled or was refused; see the run log)." > "$RUNNER_TEMP/note.md"
           D="$RUNNER_TEMP/dl/dropped.txt"                              # what the agent changed in paths it may not touch
           if [ -f "$D" ]; then
-            if python -I "$RUNNER_TEMP/auto_repair.py" secretscan --plain --module "$RUNNER_TEMP/secret_scan.py" "$D"; then rc=0; else rc=$?; fi
+            if python -I "$RUNNER_TEMP/auto_repair.py" secretscan --plain --what "the list of dropped paths" --module "$RUNNER_TEMP/secret_scan.py" "$D"; then rc=0; else rc=$?; fi
             case "$rc" in
               0) while IFS= read -r line; do echo "::warning title=repair::dropped, not allowed for the agent: ${line:0:200}"; done < "$D" ;;
               1) echo "Paths were dropped; their names are not shown (secret-like text)." > "$D" ;;
@@ -208,7 +208,7 @@ jobs:
           done
           if [ -f "$X/REPAIR_NOTE.md" ] && [ ! -L "$X/REPAIR_NOTE.md" ]; then
             cp "$X/REPAIR_NOTE.md" "$RUNNER_TEMP/note.md"
-            if python -I "$RUNNER_TEMP/auto_repair.py" secretscan --plain --module "$RUNNER_TEMP/secret_scan.py" "$RUNNER_TEMP/note.md"; then rc=0; else rc=$?; fi
+            if python -I "$RUNNER_TEMP/auto_repair.py" secretscan --plain --what "the agent note" --module "$RUNNER_TEMP/secret_scan.py" "$RUNNER_TEMP/note.md"; then rc=0; else rc=$?; fi
             case "$rc" in
               0) ;;
               1) echo "The agent's note was refused: it holds secret-like text (see the run log)." > "$RUNNER_TEMP/note.md" ;;

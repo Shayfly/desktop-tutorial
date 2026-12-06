@@ -1109,8 +1109,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "    if found:\n        print('::error title=repair::the patch holds",
-     "new": "    if False:\n        print('::error title=repair::the patch holds"
+     "old": "    if found:\n        print(f'::error title=repair::{what} holds",
+     "new": "    if False:\n        print(f'::error title=repair::{what} holds"
     }
    ],
    "targets": [
@@ -1193,7 +1193,7 @@
    "mutations": [
     {
      "file": ".github/workflows/auto-repair.yml",
-     "old": "if python -I \"$RUNNER_TEMP/auto_repair.py\" secretscan --plain --module \"$RUNNER_TEMP/secret_scan.py\" \"$RUNNER_TEMP/note.md\"; then rc=0; else rc=$?; fi",
+     "old": "if python -I \"$RUNNER_TEMP/auto_repair.py\" secretscan --plain --what \"the agent note\" --module \"$RUNNER_TEMP/secret_scan.py\" \"$RUNNER_TEMP/note.md\"; then rc=0; else rc=$?; fi",
      "new": "rc=0"
     }
    ],
@@ -1576,7 +1576,7 @@
    "mutations": [
     {
      "file": ".github/workflows/auto-repair.yml",
-     "old": "            if python -I \"$RUNNER_TEMP/auto_repair.py\" secretscan --plain --module \"$RUNNER_TEMP/secret_scan.py\" \"$D\"; then rc=0; else rc=$?; fi",
+     "old": "            if python -I \"$RUNNER_TEMP/auto_repair.py\" secretscan --plain --what \"the list of dropped paths\" --module \"$RUNNER_TEMP/secret_scan.py\" \"$D\"; then rc=0; else rc=$?; fi",
      "new": "            rc=0"
     }
    ],
@@ -1651,8 +1651,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "found = [i['number'] for i in bot if LEDGER_MARKER in (i.get('body') or '')]",
-     "new": "found = [i['number'] for i in bot if i.get('title') == LEDGER_TITLE and LEDGER_MARKER in (i.get('body') or '')]"
+     "old": "found = [i['number'] for i in bot if (i.get('body') or '').startswith(LEDGER_MARKER)]",
+     "new": "found = [i['number'] for i in bot if i.get('title') == LEDGER_TITLE and (i.get('body') or '').startswith(LEDGER_MARKER)]"
     }
    ],
    "targets": [
@@ -1660,6 +1660,58 @@
    ],
    "expect_failed": [
     "test_a_renamed_ledger_is_still_the_ledger"
+   ]
+  },
+  {
+   "id": "NC95",
+   "what": "a marker anywhere in a bot issue makes it a ledger, so a result issue quoting it is a second ledger",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "found = [i['number'] for i in bot if (i.get('body') or '').startswith(LEDGER_MARKER)]",
+     "new": "found = [i['number'] for i in bot if LEDGER_MARKER in (i.get('body') or '')]"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_marker_quoted_in_a_result_issue_is_not_a_second_ledger",
+    "test_a_ledger_must_start_with_the_marker"
+   ]
+  },
+  {
+   "id": "NC96",
+   "what": "the escaping does not break an HTML comment, so the agent's text can carry the ledger marker into an issue",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": ".replace('<!--', '<\\u200d!--')",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_marker_quoted_in_a_result_issue_is_not_a_second_ledger"
+   ]
+  },
+  {
+   "id": "NC97",
+   "what": "the secret message names the patch whatever was scanned",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "what = getattr(args, 'what', None) or 'the patch'",
+     "new": "what = 'the patch'"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_patch_with_a_secret_is_refused"
    ]
   }
  ]

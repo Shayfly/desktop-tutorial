@@ -136,13 +136,13 @@ def ledger_builds(comment_bodies) -> set[str]:
 
 
 def find_ledger(issues) -> int | None:
-    """The ledger: the issue by github-actions[bot] with LEDGER_MARKER in its body, whatever its title, state or labels
+    """The ledger: the issue by github-actions[bot] whose body STARTS with LEDGER_MARKER (a result issue quotes agent text; a marker inside it is not a ledger), whatever its title, state or labels
     (a renamed ledger, or one with its label removed, must not reset the spend). Two of them -> error: which one is true
     is not known. A bot issue with the ledger TITLE but no marker is also an error. Only the bot writes as the bot, so
     the author is the strong part; the marker keeps the bot's other issues out."""
     bot = [i for i in issues or [] if (i.get('user') or {}).get('login') == LEDGER_AUTHOR and 'pull_request' not in i]
-    found = [i['number'] for i in bot if LEDGER_MARKER in (i.get('body') or '')]
-    unmarked = [i['number'] for i in bot if i.get('title') == LEDGER_TITLE and LEDGER_MARKER not in (i.get('body') or '')]
+    found = [i['number'] for i in bot if (i.get('body') or '').startswith(LEDGER_MARKER)]
+    unmarked = [i['number'] for i in bot if i.get('title') == LEDGER_TITLE and not (i.get('body') or '').startswith(LEDGER_MARKER)]
     if unmarked:
         raise RuntimeError(f'a ledger-titled issue by {LEDGER_AUTHOR} has no marker ({unmarked}): fail closed, nothing runs')
     if len(found) > 1:
@@ -298,7 +298,7 @@ BODY_LIMIT = 65000                                                      # GitHub
 def _harmless(text: str, limit: int, closing: bool = True) -> str:
     """Escape first, cut after: @ and (for notes) closing keywords broken with a zero-width joiner, long backtick runs
     shortened so a fence stays short, then cut to `limit` characters."""
-    text = (text or '').replace('@', '@\u200d')
+    text = (text or '').replace('@', '@\u200d').replace('<!--', '<\u200d!--')   # no mention, and no HTML comment (a ledger marker)
     if closing:
         text = _CLOSING.sub(lambda m: m.group(1) + '\u200d', text)
     text = re.sub(r'`{11,}', '`' * 10, text)
@@ -517,9 +517,10 @@ def _secretscan(args) -> int:
     spec.loader.exec_module(mod)
     with open(args.patch, encoding='utf-8', errors='replace') as f:
         text = f.read()
+    what = getattr(args, 'what', None) or 'the patch'
     found = mod.scan_text(text if args.plain else scannable(text), path='patch')
     if found:
-        print('::error title=repair::the patch holds secret-like text; it is refused (kinds: '
+        print(f'::error title=repair::{what} holds secret-like text; it is refused (kinds: '
               + ', '.join(sorted({x.kind for x in found})) + ')')
         return 1
     return 0
@@ -566,7 +567,7 @@ def main(argv=None) -> int:
     b.add_argument('--build-id', required=True); b.add_argument('--run-id', required=True)
     sub.add_parser('paths')
     c = sub.add_parser('tarcheck'); c.add_argument('tar')
-    d = sub.add_parser('secretscan'); d.add_argument('--module', required=True); d.add_argument('--plain', action='store_true')
+    d = sub.add_parser('secretscan'); d.add_argument('--module', required=True); d.add_argument('--plain', action='store_true'); d.add_argument('--what', default='the patch')
     d.add_argument('patch')
     e = sub.add_parser('issuebody'); e.add_argument('--note', required=True); e.add_argument('--out', required=True)
     e.add_argument('--dropped', default=''); e.add_argument('--run-url', required=True); e.add_argument('--artifact', required=True)
