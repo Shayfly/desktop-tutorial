@@ -82,8 +82,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "lang = LANG.of_conversation(self.store.messages_for(project_id, limit=500), message, lang)\n        T = _TXT[_L(lang)]",
-     "new": "lang = lang or 'he'\n        T = _TXT[_L(lang)]"
+     "old": "        kw['lang'] = LANG.of_conversation(self.store.messages_for(kw['project_id'], limit=500), (kw.get('message') or '').strip()[:2000],\n                                          kw.get('lang'))\n",
+     "new": "        kw['lang'] = kw.get('lang') or 'he'\n"
     }
    ],
    "targets": [
@@ -208,7 +208,7 @@
    "mutations": [
     {
      "file": "omni_prod/discovery.py",
-     "old": "return 'en' if of_text(brief.prompt)[0] == 'en' else q.recommended",
+     "old": "return 'en' if (CONVERSATION_LANG.get() or of_text(brief.prompt)[0]) == 'en' else q.recommended",
      "new": "return q.recommended"
     }
    ],
@@ -332,8 +332,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        lang = LANG.of_conversation(self.store.messages_for(project_id, limit=500), message, lang)\n        T = _TXT[_L(lang)]\n        shown",
-     "new": "        lang = lang or LANG.resolve(row.brief.prompt if row else None, message, None)\n        T = _TXT[_L(lang)]\n        shown"
+     "old": "        kw['lang'] = LANG.of_conversation(self.store.messages_for(kw['project_id'], limit=500), (kw.get('message') or '').strip()[:2000],\n                                          kw.get('lang'))\n",
+     "new": "        _row = self.briefs.latest(kw['project_id'])\n        kw['lang'] = kw.get('lang') or LANG.resolve(_row.brief.prompt if _row else None, kw.get('message'), None)\n"
     }
    ],
    "targets": [
@@ -377,7 +377,76 @@
    ],
    "expect_failed": [
     "test_picking_hebrew_after_english_was_detected_sends_hebrew",
-    "test_a_saved_choice_counts_as_a_pick"
+    "test_a_choice_saved_by_an_earlier_visit_sets_the_screen_only_never_a_conversation"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a language saved by an earlier visit decides a new conversation again (an Arabic brief is answered in Hebrew for anyone who once used the picker)",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  langPicked: false,",
+     "new": "  langPicked: localStorage.getItem('148ai_lang') !== null,  /*"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::ThePickerIsTheCustomersWord"
+   ],
+   "expect_failed": [
+    "test_a_choice_saved_by_an_earlier_visit_sets_the_screen_only_never_a_conversation"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a quoted Hebrew name of 8 letters makes an English brief Hebrew again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    if own >= MIN_OWN_LETTERS and own * 2 >= c['en']:",
+     "new": "    if own >= MIN_OWN_LETTERS:"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::AnAddressOrABrandNameIsNotTheLanguage"
+   ],
+   "expect_failed": [
+    "test_an_english_brief_quoting_a_hebrew_name_stays_english_and_the_boundary_is_half"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the site-language default reads the growing prompt again",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "(CONVERSATION_LANG.get() or of_text(brief.prompt)[0])",
+     "new": "of_text(brief.prompt)[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_the_site_language_default_follows_the_conversation_not_the_growing_prompt"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the turn forgets the stored language of the conversation (an over-long message is answered in the language of its own words)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        kw['lang'] = LANG.of_conversation(self.store.messages_for(kw['project_id'], limit=500), (kw.get('message') or '').strip()[:2000],\n                                          kw.get('lang'))\n",
+     "new": "        kw['lang'] = kw.get('lang') or LANG.resolve(None, (kw.get('message') or '').strip()[:2000], None)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_an_over_long_message_is_answered_in_the_stored_language_of_the_conversation",
+    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays"
    ]
   }
  ]

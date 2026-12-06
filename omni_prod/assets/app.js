@@ -727,7 +727,7 @@ const LANGS = { he: { name: 'עברית', dir: 'rtl', locale: 'he-IL' }, en: { n
 const locale = () => (LANGS[S.lang] || LANGS.he).locale;
 const S = {
   lang: (l => (l in LANGS ? l : 'he'))(localStorage.getItem('148ai_lang') || 'he'),
-  langPicked: localStorage.getItem('148ai_lang') !== null,      // a saved choice is a choice of the customer (see convLangQuery)
+  langPicked: false,      // a language picked while THIS project is open (the saved choice is the screen's language only; see convLangQuery)
   signedIn: false,
   me: null, projects: [], projectId: '',
   durable: false, plan: null, build: null, versions: [], previewId: null, preview: null,
@@ -1579,7 +1579,7 @@ async function selectProject(id) {
   syncProfilePrompt();                                  // the name prompt shows only outside a project
   S.buildCard = null; S.buildCardKey = '';
   S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
-  S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.convLang = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
+  S.langPicked = false; S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.convLang = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
   if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
   S.lastShownProject = S.projectId;
   $('planPanel').hidden = true; $('progressPanel').hidden = true;
@@ -2791,8 +2791,9 @@ const convPath = () => `/api/v28/projects/${pid()}/conversation`;
 // owner 2026-12-06: the conversation is in the language the customer WROTE. The screen's picker is never sent as the
 // conversation's language (its default, Hebrew, made an Arabic or English request answer in Hebrew); what is sent is the
 // language the server itself reported for this conversation (view.language), and nothing before the first answer.
-// review 2026-12-06 (B1 part 2): a language the customer PICKED (the picker, or a choice saved by an earlier visit) is sent as the explicit
-// `lang`, and the server keeps it for the conversation from then on; otherwise the language the server reported for this conversation
+// review 2026-12-06 (B1 part 2): a language the customer PICKED while this project is open (the picker) is sent as the explicit
+// `lang`, and the server keeps it for the conversation from then on; a choice SAVED by an earlier visit sets the screen's language only and never
+// decides a conversation (an Arabic brief is answered in Arabic for everyone); otherwise the language the server reported for this conversation
 const convLangQuery = () => { const l = S.langPicked ? S.lang : S.convLang; return l ? `lang=${encodeURIComponent(l)}` : ''; };
 // Gate 1 has its own route: approving the spec is not a chat message (an empty message is refused as empty_message).
 const specApprovalPath = () => `/api/v28/projects/${pid()}/spec-approval`;

@@ -1059,7 +1059,18 @@ class ConversationSupervisor:
         finally:
             agent.release(token)
 
-    def _turn(self, *, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
+    def _turn(self, **kw) -> Turn:
+        # the conversation's language, once, for the whole turn (review 2026-12-06): the customer's explicit choice, else the one stored
+        # on the conversation, else the first request; the site-language default of the catalog reads it too (d.CONVERSATION_LANG)
+        kw['lang'] = LANG.of_conversation(self.store.messages_for(kw['project_id'], limit=500), (kw.get('message') or '').strip()[:2000],
+                                          kw.get('lang'))
+        token = d.CONVERSATION_LANG.set(kw['lang'])
+        try:
+            return self._turn_in_language(**kw)
+        finally:
+            d.CONVERSATION_LANG.reset(token)
+
+    def _turn_in_language(self, *, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
               request_key: str | None = None, lang: str | None = None, attachments: list | None = None,
               reading: dict | None = None) -> Turn:
         message = (message or '').strip()
@@ -1067,15 +1078,12 @@ class ConversationSupervisor:
         # PostgreSQL column takes (store.DB_CONTENT_MAX, migration 053)
         limit = min(MAX_MESSAGE_CHARS, self.store.max_message_chars)
         if len(message) > limit:
-            lang = lang or LANG.resolve(None, message[:2000], None)
             import logging
             logging.getLogger(__name__).warning('MESSAGE_TOO_LONG project=%s chars=%s limit=%s', project_id, len(message), limit)
             return Turn('too_long', lang, _TXT[_L(lang)]['too_long'].format(n=len(message), limit=limit))
         ctx = self.context(project_id) or {}
         row = self._collected(project_id, account_id, self.briefs.latest(project_id))
-        # owner 2026-12-06: with no explicit `lang` the whole conversation is in the language the customer WROTE (language.py); the
-        # screen no longer sends its picker as `lang`, only the language the server reported for this conversation
-        lang = LANG.of_conversation(self.store.messages_for(project_id, limit=500), message, lang)
+        # `lang` was resolved once by `_turn` (language.py): the customer's explicit choice, else the language stored on the conversation
         T = _TXT[_L(lang)]
         shown = message or '; '.join(_label(d.BY_ID[q].field if q in d.BY_ID else q,
                                             v if v != d.DELEGATE else {'he': 'בחרו עבורי', 'ar': AR_.INLINE['choose_for_me']}.get(lang, 'choose for me'), lang)

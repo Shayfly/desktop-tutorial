@@ -232,6 +232,18 @@ class AnAddressOrABrandNameIsNotTheLanguage(unittest.TestCase):
                         self.assertEqual(turn.language, lang)
                         self.assertIsNone((ARABIC if lang == 'he' else HEBREW).search(turn.reply), turn.reply)
 
+    def test_an_english_brief_quoting_a_hebrew_name_stays_english_and_the_boundary_is_half(self):
+        brief = 'I need a website for my bakery "מאפיית השכונה" in Haifa, we sell bread and cakes'
+        self.assertEqual(L.of_text(brief)[0], 'en')
+        self.assertEqual(L.resolve(brief, brief, 'he'), 'en')
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}):
+            sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
+            self.assertEqual(sup.turn(project_id='p', account_id='a', message=brief).language, 'en')
+        hebrew8 = 'אבגדהוזח'
+        self.assertEqual(L.of_text(hebrew8 + ' ' + 'a' * 16)[0], 'he')          # exactly half as many Hebrew letters as Latin ones
+        self.assertEqual(L.of_text(hebrew8 + ' ' + 'a' * 17)[0], 'en')
+        self.assertEqual(L.of_text('אבגדהוז ' + 'a' * 3)[0], 'he')               # under 8 own letters: the larger script, here Hebrew
+
     def test_only_latin_letters_is_english_and_a_short_hebrew_word_is_hebrew(self):
         self.assertEqual(L.of_text('I need a site for TechNova')[0], 'en')
         self.assertEqual(L.of_text('שלום')[0], 'he')
@@ -257,6 +269,27 @@ class TheLanguageIsKeptWithTheConversation(unittest.TestCase):
         row = self.briefs.latest('p')
         row.brief.prompt += '\nשם העסק: התנור של השכונה\nטלפון ראשי: 050-123-4567\nכתובת: רחוב הרצל 5, חיפה'
         self.assertEqual(self.say('I do not know').language, 'en')
+
+    def test_an_over_long_message_is_answered_in_the_stored_language_of_the_conversation(self):
+        self.say(BRIEFS['he'])
+        turn = self.say('I need much more ' * 5000)                          # English words, longer than the store keeps
+        self.assertEqual(turn.intent, 'too_long')
+        self.assertEqual(turn.language, 'he')
+
+    def test_the_site_language_default_follows_the_conversation_not_the_growing_prompt(self):
+        q = d.BY_ID['languages']
+        hebrew_lines = BRIEFS['en'] + '\nשם העסק: התנור של השכונה\nטלפון ראשי: 050-123-4567\nכתובת: רחוב הרצל 5, חיפה'
+        brief = d.Brief(hebrew_lines)
+        token = d.CONVERSATION_LANG.set('en')
+        try:
+            self.assertEqual(d._recommended(q, brief, {}), 'en')
+        finally:
+            d.CONVERSATION_LANG.reset(token)
+        token = d.CONVERSATION_LANG.set('he')
+        try:
+            self.assertEqual(d._recommended(q, d.Brief(BRIEFS['en']), {}), q.recommended)
+        finally:
+            d.CONVERSATION_LANG.reset(token)
 
     def test_the_language_is_stored_on_the_customers_messages(self):
         self.say(BRIEFS['ar'])
@@ -310,7 +343,20 @@ class ThePickerIsTheCustomersWord(unittest.TestCase):
     def test_picking_hebrew_after_english_was_detected_sends_hebrew(self):
         self.assertEqual(self.run_js("pick('he'); console.log(convLangQuery())"), 'lang=he')
 
-    def test_a_saved_choice_counts_as_a_pick(self):
+    def test_a_choice_saved_by_an_earlier_visit_sets_the_screen_only_never_a_conversation(self):
         js = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
-        self.assertIn("langPicked: localStorage.getItem('148ai_lang') !== null", js)
+        self.assertNotIn("langPicked: localStorage", js)
+        self.assertRegex(js, r"langPicked: false,")
+        self.assertIn('S.langPicked = false; S.pick = null;', js)            # a pick belongs to the project that was open
+        # saved 'he' (S.lang) and no pick: the screen sends nothing for a new conversation, or what the server detected
+        self.assertEqual(self.run_js("S.convLang = null; console.log(JSON.stringify(convLangQuery()))"), '""')
+        self.assertEqual(self.run_js("S.convLang = 'ar'; console.log(convLangQuery())"), 'lang=ar')
         self.assertEqual(self.run_js("S.langPicked = true; S.lang = 'ar'; console.log(convLangQuery())"), 'lang=ar')
+
+    def test_a_saved_hebrew_choice_and_an_arabic_first_message_make_an_arabic_conversation(self):
+        # what the screen sends for a new conversation when 'he' was saved: no lang at all (test above), so the server reads the words
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}):
+            sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
+            turn = sup.turn(project_id='p', account_id='a', message=BRIEFS['ar'], lang=None)
+        self.assertEqual(turn.language, 'ar')
+        self.assertTrue(ARABIC.search(turn.reply))
