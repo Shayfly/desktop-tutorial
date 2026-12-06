@@ -36,8 +36,8 @@ for lang in SF.LANGS:
                          width=390, note='', lang=lang, repo=repo, reader=Reader(FIX_ANSWER), store=store, request_key='k')
     after = [message(m) for m in store.messages_for('p1', limit=50)]
     last = after[-1]
-    out['views'][lang] = {'before': {'messages': before, 'turn': {'actions': []}},
-                          'after': {'messages': after, 'turn': {'actions': last['actions']}},
+    out['views'][lang] = {'before': {'messages': before, 'turn': {'actions': []}, 'language': lang},
+                          'after': {'messages': after, 'turn': {'actions': last['actions']}, 'language': lang},
                           'reply': last['content'], 'button': SF.BUTTON[lang], 'fingerprint': record['fix']['fingerprint'],
                           'evidence_stages': [line['stage'] for line in record['evidence']]}
 out['site'] = {'html': WORK['index.html'].replace('<link rel="stylesheet" href="style.css">', '<style>' + WORK['style.css'] + '</style>')
