@@ -5,6 +5,7 @@ import json
 from typing import Protocol
 from .product_spec import ProductSpec
 from .repository_patch import apply_patch
+from .secret_redaction import redact as redact_secrets
 
 @dataclass(frozen=True)
 class AcceptanceFailure:
@@ -138,6 +139,23 @@ def edit_ledger_from_dict(data: dict, facts):
 class Executor(Protocol):
     def execute(self, *, repository: dict[str, str], spec: ProductSpec) -> ExecutionReport:
         ...
+
+REGRESSION_EVIDENCE_EACH = 1500    # characters of one introduced failure's evidence (its traceback) kept in the note
+REGRESSION_EVIDENCE_TOTAL = 4000   # the whole REPAIR_REGRESSION evidence; both bound what a later prompt carries
+
+
+def _regression_evidence(introduced) -> str:
+    """What the discarded candidate broke, WITH its evidence. Rehearsal run 47589486113 (2026-12-06): the note carried
+    only 'A1: remote verification failed: unit tests at rules.py:36', so the next round never saw the traceback and
+    broke rules.py again for four rounds. The note goes through secret_redaction.redact here and through the repository transform's redact_text like every other failure."""
+    parts = []
+    for f in list(introduced)[:4]:
+        head = redact_secrets(f'{f.acceptance_id}: {f.message}')
+        # redacted BEFORE the cut, so a key that straddles the limit is never left half-visible
+        detail = redact_secrets(str(getattr(f, 'evidence', '') or '').strip())[:REGRESSION_EVIDENCE_EACH]
+        parts.append(f'{head}\n{detail}' if detail else head)
+    return '\n---\n'.join(parts)[:REGRESSION_EVIDENCE_TOTAL]
+
 
 class AutonomousProductEngine:
     def __init__(self, *, architect, generator, repairer, executor: Executor,
@@ -711,7 +729,7 @@ class AutonomousProductEngine:
                     discarded_note = {'acceptance_id': 'REPAIR_REGRESSION',
                                       'message': 'Your previous change made the product worse and was discarded; this '
                                                  'is the better version again. Do not repeat that change.',
-                                      'evidence': '; '.join(failing)[:600]}
+                                      'evidence': _regression_evidence(introduced)}
                 repo, report = best_repo, best_report
                 signature = frozenset((f.acceptance_id, f.message) for f in observed)
                 discarded_signatures[signature] = discarded_signatures.get(signature, 0) + 1
