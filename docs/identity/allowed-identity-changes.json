@@ -1015,7 +1015,7 @@
   {
    "id": "path-keys-and-regression-evidence",
    "from_digest": "c482fb09f0920fc91db5f0a3f429a83fb0073125e62c321f8c4daa838f1d489e",
-   "to_digest": "8e547dbeef3de569a6f0eb0182142fb82775e931eff54f23c3f55823980d8d72",
+   "to_digest": "4324448f43f51a2c47bae6c52c2983be2c862e66c7a220bb6362cefe4eeb5ca8",
    "added": [],
    "removed": [],
    "changed": [
@@ -1023,7 +1023,7 @@
     "omni_prod/web_saas_acceptance.py"
    ],
    "data_changed": [],
-   "reason": "Rehearsal run 47589486113 (2026-12-06): a correct app failed behaviour step s_standings because expect_json_contains {'[0].points': 3} was compared as a literal key, and the repair loop then spent four rounds breaking rules.py. (1) web_saas_acceptance: a path-shaped expect_json_contains key resolves through the response with the same walker as capture; an unresolvable path is not contained; the plan validator refuses an unparseable path key with an actionable message. (2) autonomous_core: the REPAIR_REGRESSION note carries the introduced failures' evidence (1500 characters each, 4000 in total, through the usual redaction) instead of messages only. The digest moves because the repair note and the acceptance runner are in the gates' closure. Bound to the exact path sets against the merge base d5b32bc.",
+   "reason": "Rehearsal run 47589486113 (2026-12-06): a correct app failed behaviour step s_standings because expect_json_contains {'[0].points': 3} was compared as a literal key, and the repair loop then spent four rounds breaking rules.py. (1) web_saas_acceptance: a path-shaped expect_json_contains key resolves through the response with the same walker as capture; an unresolvable path is not contained; the plan validator refuses an unparseable path key with an actionable message. (2) autonomous_core: the REPAIR_REGRESSION note carries the introduced failures' evidence (1500 characters each, 4000 in total, through the usual redaction) instead of messages only. The digest moves because the repair note and the acceptance runner are in the gates' closure. Bound to the exact path sets against the merge base b64bed2 (origin/main at the time of this entry; the change was first built on d5b32bc).",
    "author": "claude",
    "reviewer": "shai",
    "reviewed_at": "2026-12-06",
