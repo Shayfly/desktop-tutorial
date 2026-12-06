@@ -2056,6 +2056,17 @@ class ConversationSupervisor:
             fail_kind, fail_note = _model_failure(interp)
             turn.reply, turn.questions = T[{'refused': 'model_refused', 'cut': 'model_cut', 'garbled': 'model_garbled'}
                                            .get(fail_kind, 'model_unavailable')], []
+            if turn.gaps and turn.gaps.get('question'):
+                # the question was not put to the customer: the stored turn must not say it was (`gap_field`, read by
+                # _replayed_spec), or the next message is taken as the answer to it and the field is settled by default
+                turn.gaps = {**turn.gaps, 'question': None}
+            marked_field = (gaps or {}).get('page_marked')
+            if marked_field and d.unnote_page_asked(row.brief, marked_field):
+                # warehouse 144 (found 2026-11-28): the detector marked the required field asked, but this turn's reply is
+                # the failure message, so the customer never saw the question. It stays unasked and comes back next turn.
+                row = self.briefs.save(project_id=project_id, account_id=account_id, brief=row.brief,
+                                       expected_revision=row.revision)
+                turn.brief_row = row
             if refused:
                 logging.getLogger(__name__).error('INTAKE_PROVIDER_REFUSED project=%s reason=%s', project_id, refused)
             # one structured line for every fallback: the cause is in the log, never only in the customer's words (law 6)
@@ -2712,11 +2723,14 @@ class ConversationSupervisor:
         model_turn = str(getattr(interp, 'interpreter', '')).startswith('model')
         gateway = getattr(self.worker_interpreter, 'gateway', None) if model_turn else None   # one call, same budget
         q = Questioner(getattr(gateway, 'complete_json', None)).next(spec, pending, explain=unsure, allowed=allowed)
+        marked = False
         if (q is not None and not two_names      # two names are asked which first: the page field then stays unasked
                 and PR.is_page_reason(next((f.reason for f in spec.fields if f.name == q.field), ''))):
+            marked = q.field not in d.page_asked(brief)
             d.note_page_asked(brief, q.field)               # warehouse 122: a required field is asked at most once
         return {**spec.detect(pending), 'allowed': allowed, 'previous': previous, 'held_open': sorted(held),
                 'assumed_now': assumed_now,
+                'page_marked': q.field if marked else None,         # warehouse 144: marked in THIS turn (undone if not said)
                 'question': None if q is None else q.__dict__, 'metrics': spec.metrics()}, q
 
     @staticmethod
