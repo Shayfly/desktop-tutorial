@@ -239,7 +239,7 @@ class Pick(unittest.TestCase):
         return code, events, outs
 
     def test_the_free_retry_is_taken_by_pick(self):
-        bodies = [f'reserve_usd=3.0000 build={BID} run=1-1', f'cost_usd=0.0000 build={BID} run=1-1']
+        bodies = [f'reserve_usd=3.0000 build={BID} run=1-1', f'cost_usd=0.0000 build={BID} run=1-1 model=none']
         code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')], bodies=bodies)
         self.assertEqual(code, 0)
         self.assertEqual(outs[-1]['build_id'], BID)
@@ -700,7 +700,7 @@ def _entries(*runs):
     for build, run, cost in runs:
         out.append(f'reserve_usd=3.0000 build={build} run={run}')
         if cost is not None:
-            out.append(f'cost_usd={cost:.4f} build={build} run={run}')
+            out.append(f'cost_usd={cost:.4f} build={build} run={run}' + (a.NO_MODEL_MARK if cost == 0 else ''))
     return out
 
 
@@ -721,6 +721,33 @@ class FreeRetries(unittest.TestCase):
         stray = _entries((self.B, '1-1', 0.0)) + [f'cost_usd=0.5000 build={self.B} run=9-1']
         self.assertEqual(a.free_retries(stray), set())
 
+    def test_a_zero_cost_without_the_no_model_mark_is_not_free(self):
+        plain = [f'reserve_usd=3.0000 build={self.B} run=1-1', f'cost_usd=0.0000 build={self.B} run=1-1']
+        self.assertEqual(a.free_retries(plain), set())
+
+    def test_a_stray_zero_cost_of_an_unreserved_run_keeps_it_attempted(self):
+        stray = _entries((self.B, '1-1', 0.0)) + [f'cost_usd=0.0000 build={self.B} run=9-1 model=none']
+        self.assertEqual(a.free_retries(stray), set())
+
+    def test_a_later_zero_line_does_not_hide_a_real_cost(self):
+        lines = [f'reserve_usd=3.0000 build={self.B} run=1-1', f'cost_usd=3.0000 build={self.B} run=1-1',
+                 f'cost_usd=0.0000 build={self.B} run=1-1 model=none']
+        self.assertEqual(a.free_retries(lines), set())
+
+    def test_record_marks_only_a_run_where_no_model_ran(self):
+        for execution, mark in (({'type': 'result', 'total_cost_usd': 0, 'error': 'E'}, True),
+                                ({'type': 'result', 'total_cost_usd': 0, 'error_subtype': 'x'}, True),
+                                ({'type': 'result', 'total_cost_usd': 0}, False)):
+            with tempfile.TemporaryDirectory() as d:
+                f = Path(d, 'execution.json')
+                f.write_text(json.dumps(execution))
+                posted = []
+                args = mock.Mock(execution_file=str(f), build_id=self.B, run_id='9-1', redaction_module='')
+                with mock.patch.object(a, '_ledger', lambda: 1), mock.patch.object(a, '_ledger_bodies', lambda n: []), \
+                        mock.patch.object(a, '_gh', lambda m, p, body=None: posted.append(body)), mock.patch('builtins.print'):
+                    a.cmd_record(args)
+            self.assertEqual(posted[0]['body'].endswith(' model=none'), mark, execution)
+
     def test_pick_takes_the_free_retry_again(self):
         done = a.ledger_builds(_entries((self.B, '1-1', 0.0))) - a.free_retries(_entries((self.B, '1-1', 0.0)))
         choice, _ = a.choose_repair([(self.B, 'verification_failed', 'm')], done)
@@ -735,7 +762,7 @@ class FailedState(unittest.TestCase):
 
     def test_the_workflow_maps_a_failed_agent_to_failed(self):
         wf = (Path(__file__).resolve().parents[1] / '.github' / 'workflows' / 'auto-repair.yml').read_text()
-        self.assertIn('if [ "$STATE" = none ] && [ "$AGENT" != success ]; then STATE=failed; fi', wf)
+        self.assertIn('if [ "$STATE" != patch ] && [ "$AGENT" != success ]; then STATE=failed; fi', wf)
         self.assertIn('AGENT: ${{ needs.agent.result }}', wf)
 
 if __name__ == '__main__':

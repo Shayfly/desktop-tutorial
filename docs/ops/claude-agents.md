@@ -19,7 +19,7 @@ attempted for good. The builder column below describes the dormant path. Claude 
 | Delivers | an issue `claude-agent: patch for bld_...` with a patch artifact, or an issue "no code change" with the reason | an issue `claude-agent: patch for task-N` with a patch artifact |
 
 The repair agent is the only one that runs. The builder (off) would run only when no build needs a repair. A build or task with any ledger line
-is never taken again. A build named by hand (workflow input) is repaired or refused; it never turns into a builder task.
+is not taken again, unless every attempt stopped before the model at $0 (` model=none`), up to `FREE_RETRIES` in all. A build named by hand (workflow input) is repaired or refused; it never turns into a builder task.
 
 - Workflow: `.github/workflows/auto-repair.yml` (name `claude-agents`). It runs hourly at :17, or by hand from
   Actions -> claude-agents -> Run workflow, with an optional build id.

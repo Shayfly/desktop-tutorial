@@ -15,7 +15,8 @@ Money (owner, 2026-12-06: "2 הסוכנים עד מאה דולר תקציב"; bo
     pick fails and nothing runs. AFTER the run `record` appends `cost_usd=<x> build=<id> run=<run>`, even when the run
     failed; a cost that cannot be read records RUN_RESERVE_USD (fail closed). A reservation counts until a cost line
     of the same run supersedes it, so a run that dies before `record` still costs the reserve.
-  * The ledger is the only record of attempts: a build or task with a ledger line is never picked again.
+  * The ledger is the only record of attempts: a build or task with a ledger line is not picked again, unless every
+    attempt stopped before the model at $0 (` model=none`), up to FREE_RETRIES attempts in all.
   * One run is bounded by turns (MAX_TURNS), not by dollars, so a single run can exceed RUN_RESERVE_USD (estimate).
 
 Sub-commands (each prints ::notice / ::error lines and fails loudly). The workflow runs this file only from the
@@ -136,24 +137,36 @@ def ledger_builds(comment_bodies) -> set[str]:
     return {m for body in comment_bodies for m in _BUILD_LINE.findall(body or '')}
 
 
-_ENTRY = re.compile(r'^(reserve_usd|cost_usd)=(\d+(?:\.\d+)?) build=(bld_[0-9a-f]{32}|task-\d+) run=(\S+)', re.M)
+_ENTRY = re.compile(r'^(reserve_usd|cost_usd)=(\d+(?:\.\d+)?) build=(bld_[0-9a-f]{32}|task-\d+) run=(\S+)( model=none)?[ \t]*$', re.M)
+NO_MODEL_MARK = ' model=none'
+
+
+def no_model_ran(execution: object) -> bool:
+    """The agent job kept `error` or `error_subtype`: its jq adds one only when is_error, modelUsage == {} and
+    total_cost_usd == 0 all hold (auto-repair.yml). That, not a cost of 0, is the sign that no model ran."""
+    item = execution if isinstance(execution, dict) else None
+    if isinstance(execution, list):
+        item = next((i for i in reversed(execution) if isinstance(i, dict) and i.get('type') == 'result'), None)
+    return isinstance(item, dict) and ('error' in item or 'error_subtype' in item)
 
 
 def free_retries(comment_bodies) -> set[str]:
     """Builds that may be taken again: every run reserved for them has a cost line, every cost is exactly 0 (the agent
-    stopped before the model, owner 2026-12-06), and fewer than FREE_RETRIES runs tried them. A reservation without a
+    stopped before the model, owner 2026-12-06: the cost line carries ` model=none`, written only when the agent job's
+    no-model signal was present), and fewer than FREE_RETRIES runs tried them. A reservation without a
     cost (a run in flight, or one that died after spending) or any cost above 0 keeps the build attempted for good."""
-    reserved, cost = {}, {}
+    reserved, costs = {}, {}
     for body in comment_bodies:
-        for kind, amount, build, run in _ENTRY.findall(body or ''):
+        for kind, amount, build, run, mark in _ENTRY.findall(body or ''):
             if kind == 'reserve_usd':
                 reserved.setdefault(build, set()).add(run)
-            else:
-                cost.setdefault(build, {})[run] = max(float(amount), cost.get(build, {}).get(run, 0.0))
+            else:                                                       # every cost line of a run counts, none overrides another
+                costs.setdefault(build, {}).setdefault(run, []).append((float(amount), bool(mark)))
     out = set()
     for build, runs in reserved.items():
-        costs = cost.get(build, {})
-        if len(runs) < FREE_RETRIES and runs <= set(costs) and set(costs) <= runs and all(c == 0 for c in costs.values()):
+        lines = costs.get(build, {})
+        free = all(amount == 0 and mark for entries in lines.values() for amount, mark in entries)
+        if len(runs) < FREE_RETRIES and runs <= set(lines) and set(lines) <= runs and free:
             out.add(build)
     return out
 
@@ -424,7 +437,7 @@ def _ledger() -> int:
     if number is not None:
         return number
     return _gh('POST', '/issues', {'title': LEDGER_TITLE, 'labels': [LEDGER_LABEL],
-                                   'body': f'{LEDGER_MARKER}\nSpend of the automatic repair agent. Cap ${TOTAL_CAP_USD:.0f} (owner 2026-12-05). '
+                                   'body': f'{LEDGER_MARKER}\nSpend of the automatic repair agent. Cap ${TOTAL_CAP_USD:.0f} for both agents (owner 2026-12-06). '
                                            'Lines: `reserve_usd=<x> build=<id> run=<run>` before a run, '
                                            '`cost_usd=<x> build=<id> run=<run>` after it. Only github-actions[bot] comments count. Do not edit.'})['number']
 
@@ -608,15 +621,18 @@ def cmd_issuebody(args) -> int:
 def cmd_record(args) -> int:
     try:
         with open(args.execution_file, encoding='utf-8') as f:
-            cost = run_cost(json.load(f))
+            execution = json.load(f)
+        cost = run_cost(execution)
+        no_model = no_model_ran(execution)
     except (OSError, ValueError):
-        cost = RUN_RESERVE_USD
+        cost, no_model = RUN_RESERVE_USD, False
         print(f'::warning title=repair cost::execution file unreadable or missing; ${RUN_RESERVE_USD:.0f} recorded')
     number = _ledger()
     if already_recorded(_ledger_bodies(number), args.run_id):
         print(f'::notice title=repair cost::run {args.run_id} is already in the ledger; not counted twice')
         return 0
-    _gh('POST', f'/issues/{number}/comments', {'body': f'cost_usd={cost:.4f} build={args.build_id} run={args.run_id}'})
+    _gh('POST', f'/issues/{number}/comments', {'body': f'cost_usd={cost:.4f} build={args.build_id} run={args.run_id}'
+                                                + (NO_MODEL_MARK if no_model and cost == 0 else '')})
     print(f'::notice title=repair cost::${cost:.4f} recorded for {args.build_id}')
     _print_failure(args)                                                # after the ledger: display never skips the money
     return 0
