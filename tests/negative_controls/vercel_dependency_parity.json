@@ -1,20 +1,62 @@
 {
  "pr": "vercel-dependency-parity",
- "sha256": ["tests/test_vercel_dependency_parity.py"],
+ "sha256": [
+  "tests/test_vercel_dependency_parity.py"
+ ],
  "controls": [
   {
    "id": "NC1",
    "what": "Pillow is dropped from the Vercel dependency list again",
-   "mutations": [{"file": "pyproject.toml", "old": "  \"Pillow==12.3.0\",\n", "new": ""}],
-   "targets": ["tests/test_vercel_dependency_parity.py"],
-   "expect_failed": ["test_pyproject_pins_exactly_the_requirements", "test_the_logo_libraries_reach_vercel"]
+   "mutations": [
+    {
+     "file": "pyproject.toml",
+     "old": "  \"Pillow==12.3.0\",\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_vercel_dependency_parity.py"
+   ],
+   "expect_failed": [
+    "test_pyproject_pins_exactly_the_production_requirements",
+    "test_pyproject_pins_exactly_the_requirements",
+    "test_the_logo_libraries_reach_vercel"
+   ]
   },
   {
    "id": "NC2",
    "what": "the two lists drift to different versions",
-   "mutations": [{"file": "pyproject.toml", "old": "\"numpy==2.5.3\"", "new": "\"numpy==2.5.2\""}],
-   "targets": ["tests/test_vercel_dependency_parity.py"],
-   "expect_failed": ["test_pyproject_pins_exactly_the_requirements"]
+   "mutations": [
+    {
+     "file": "pyproject.toml",
+     "old": "\"numpy==2.5.3\"",
+     "new": "\"numpy==2.5.2\""
+    }
+   ],
+   "targets": [
+    "tests/test_vercel_dependency_parity.py"
+   ],
+   "expect_failed": [
+    "test_pyproject_pins_exactly_the_production_requirements",
+    "test_pyproject_pins_exactly_the_requirements"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a package is added to requirements-production.txt only",
+   "mutations": [
+    {
+     "file": "requirements-production.txt",
+     "old": "numpy==2.5.3",
+     "new": "numpy==2.5.3\njsonschema==4.26.0"
+    }
+   ],
+   "targets": [
+    "tests/test_vercel_dependency_parity.py"
+   ],
+   "expect_failed": [
+    "test_pyproject_pins_exactly_the_production_requirements"
+   ]
   }
  ]
 }
