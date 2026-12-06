@@ -33,7 +33,7 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "    re.compile(_MAIL_WORD + r\"\\s*[:\\-\\u2013\\u2014]\\s*\\S+@\\S+\"),\n",
+     "old": "    re.compile(_MAIL_WORD + r\"\\s*[:\\-\\u2013\\u2014]\\s*[^\\s@]{0,200}@\\S+\"),\n",
      "new": "    re.compile(r\"(?!x)x\"),\n"
     }
    ],
@@ -52,7 +52,7 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "    re.compile(r\"\\S+@\\S+\"),\n",
+     "old": "    re.compile(r\"(?<![^\\s:\\u2192>])[^\\s@:\\u2192>]*@\\S+\"),\n",
      "new": "    re.compile(r\"(?!x)x\"),\n"
     }
    ],
@@ -105,8 +105,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "(?:שדה|שדות)\\s+(?:ה)?\" + _MAIL_WORD + r\"|\" + _MAIL_WORD + r\"\\s+(?:field|input)s?\\b\"),\n",
-     "new": "(?!x)x\"),\n"
+     "old": "_VISITOR_FIELD = re.compile(r\"(?:שדה|שדות)\\s+(?:ה)?\" + _MAIL_WORD + r\"|\" + _MAIL_WORD + r\"\\s+(?:field|input)s?\\b\")\n",
+     "new": "_VISITOR_FIELD = re.compile(r\"(?!x)x\")\n"
     }
    ],
    "targets": [
@@ -116,6 +116,74 @@
     "test_visitor_signup_field",
     "test_the_build_contract_has_no_outbound",
     "test_the_real_brief_needs_no_outbound"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a visitor field is removed even from a sentence that asks to send",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "part if _has_any(part, _OUTBOUND_ACTION_TERMS) else _VISITOR_FIELD.sub(\" \", part)",
+     "new": "_VISITOR_FIELD.sub(\" \", part)"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_every_request_that_was_outbound_on_main_still_is"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "removed text is replaced by a space, so the windows of the later checks lose their boundary",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        low = role.sub(\".\", low)",
+     "new": "        low = role.sub(\" \", low)"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_link_or_address_never_makes_a_text_outbound_that_main_read_as_not"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the label's address part is unbounded: quadratic on a long token",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "[^\\s@]{0,200}@\\S+\"),",
+     "new": "[^\\s@]*@\\S+\"),"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_long_token_is_read_in_linear_time"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the address eats the word glued before it (notification:owner@x.com)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "[^\\s@:\\u2192>]*@\\S+\"),",
+     "new": "\\S*@\\S+\"),"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_every_request_that_was_outbound_on_main_still_is"
    ]
   }
  ]

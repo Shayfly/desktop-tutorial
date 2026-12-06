@@ -41,6 +41,37 @@ MUST_STAY_OUTBOUND = (
     'Shop with orders saved in a database. Order receipts are sent automatically. Each receipt goes to the buyer by e-mail.',
     'Shop with orders saved in a database. Send each buyer an order receipt.\n\nReceipt delivery: e-mail.',
 )
+MUST_STAY_OUTBOUND += (
+    'הרשמה לניוזלטר: שדה אימייל; נשלח ניוזלטר חודשי',
+    'Contact: info@x.com — send booking confirmations to customers by email',
+    'אימייל: a@b.co.il. כל הזמנה תישלח אליכם במייל',
+    'טופס הרשמה עם שדה אימייל, ושליחת עדכון לנרשמים',
+    'Booking site with saved bookings. Send a confirmation to the address in the email field.',
+    'אתר הזמנות עם מסד נתונים. שדה אימייל בטופס, ואחרי כל הזמנה לשלוח אישור ללקוח.',
+    'Newsletter-free site. Email field for guests; dispatch emails? no. Send each guest a confirmation.',
+    "Booking site with saved bookings; send a confirmation to each customer's email field value",
+    'Restaurant site with saved reservations. Field: email. Send the guest a confirmation after booking.',
+    'Restaurant site with saved reservations. Email (field) in the form. Send the guest a confirmation.',
+    'אתר עם הזמנות שנשמרות. אימייל -> שליחת אישור ללקוח אחרי כל הזמנה',
+    'Booking site with saved bookings. Email-send confirmations to customers.',
+    'Booking site with saved bookings. E-mail: yes, send confirmations to customers.',
+    'Bookings saved in DB. https://x.com/book is the booking page; email each customer a confirmation and send reminders.',
+    'Bookings saved. email field + send confirmation',
+    'Email notification:owner@x.com on every booking',
+)
+
+# False on main, so they must stay False: a link or an address in the sentence is not a reason to read one more request.
+MUST_STAY_NOT_OUTBOUND = (
+    'Visitors can receive directions at www.site.co.il or contact us by email',
+    'Guests receive a printed menu, see https://site.co.il/menu, questions by email',
+    'לקבל הצעת מחיר: https://site.co.il/quote או לפנות במייל',
+    'Weekly specials listed at www.site.com/specials. Contact by email',
+    'weekly menu at www.site.co.il, contact email',
+    'תפריט שבועי מתעדכן באתר www.kemach.co.il, ולשאלות אפשר לכתוב לנו במייל',
+    'Receive your voucher at the desk or write to info@x.co.il by email',
+    'אפשר לקבל את התפריט בכתובת hello@x.co.il או במייל אחר',
+    'מבצע שבועי - פרטים ב-https://x.co.il/deals ובמייל של המסעדה',
+)
 
 
 def compiled(text):
@@ -90,6 +121,20 @@ class RolesThatAreNotDelivery(unittest.TestCase):
     def test_visitor_signup_field(self):
         self.assertNotOutbound("הרשמה לעדכונים: שדה אימייל אחד בתחתית." + self.SEND)
         self.assertNotOutbound("Footer with one email field." + self.SEND)
+
+
+class NoNewOutbound(unittest.TestCase):
+    def test_a_link_or_address_never_makes_a_text_outbound_that_main_read_as_not(self):
+        for text in MUST_STAY_NOT_OUTBOUND:
+            self.assertFalse(_requires_outbound_delivery(text), text)
+            self.assertNotIn("outbound", compiled(text)[0], text)
+
+    def test_a_long_token_is_read_in_linear_time(self):
+        import time
+        for token in ("a" * 63000, "email-" * 10000 + "@"):
+            t0 = time.monotonic()
+            ProductArchitect().compile("Booking site. " + token, project_id="prj_signup", contract_version=1)
+            self.assertLess(time.monotonic() - t0, 1.0, token[:10])
 
 
 class ExplicitSendingStaysOutbound(unittest.TestCase):

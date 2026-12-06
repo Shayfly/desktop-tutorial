@@ -57,19 +57,26 @@ from .vocabulary import (OUTBOUND_ACTION_WORDS as _OUTBOUND_ACTION_TERMS, OUTBOU
 #   (c) a visitor's input field ("שדה אימייל", "email field"): collecting an address is storage, not delivery.
 # Everything else is read exactly as before.
 _MAIL_WORD = r"(?:e-?mail|אימייל|מייל|דוא\"ל|דואל)"
+# The roles below are replaced by "." (not by a space) so that the windows of the checks further down, which stop at
+# . ! ? and a newline, keep the boundary the removed text had. The bare-address pattern starts only at the beginning
+# of a token (or after : or an arrow) and its local part cannot contain them, so it is linear on a long token and
+# does not eat a word glued in front of the address ("notification:owner@x.com").
 _NOT_DELIVERY_ROLES = (
     re.compile(r"(?:https?://|www\.)\S+"),
-    re.compile(_MAIL_WORD + r"\s*[:\-\u2013\u2014]\s*\S+@\S+"),
+    re.compile(_MAIL_WORD + r"\s*[:\-\u2013\u2014]\s*[^\s@]{0,200}@\S+"),
     re.compile(r"(?:" + _MAIL_WORD + r"\s+)?(?:כקישור|כלינק|as a link|link)\s+mailto|mailto:\S*"),
-    re.compile(r"\S+@\S+"),
-    re.compile(r"(?:שדה|שדות)\s+(?:ה)?" + _MAIL_WORD + r"|" + _MAIL_WORD + r"\s+(?:field|input)s?\b"),
+    re.compile(r"(?<![^\s:\u2192>])[^\s@:\u2192>]*@\S+"),
 )
+# A visitor's field is removed only from a sentence that asks for no sending: "email field ... send a confirmation"
+# is a request to send to that address.
+_VISITOR_FIELD = re.compile(r"(?:שדה|שדות)\s+(?:ה)?" + _MAIL_WORD + r"|" + _MAIL_WORD + r"\s+(?:field|input)s?\b")
 
 
 def _without_non_delivery_email(low: str) -> str:
     for role in _NOT_DELIVERY_ROLES:
-        low = role.sub(" ", low)
-    return low
+        low = role.sub(".", low)
+    parts = re.split(r"([.!?\n]+)", low)
+    return "".join(part if _has_any(part, _OUTBOUND_ACTION_TERMS) else _VISITOR_FIELD.sub(" ", part) for part in parts)
 
 
 def _requires_outbound_delivery(prompt: str) -> bool:
