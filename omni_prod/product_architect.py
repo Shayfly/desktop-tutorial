@@ -49,6 +49,38 @@ from .vocabulary import (OUTBOUND_ACTION_WORDS as _OUTBOUND_ACTION_TERMS, OUTBOU
 # SMS or webhook delivery; never silently remove a capability the planner has
 # already marked required.
 
+_ADDRESS = re.compile(r"\S+@\S+|(?:https?://|www\.)\S+", re.I)
+_LIST_ITEM = re.compile(r"^\s*(?:[-*\u2022\u2013]|\d+[.)])\s+|^\s{2,}\S")
+# A sentence that starts with one of these points back at the previous sentence ("It goes to the customer's email.",
+# "By email, please.", "האישור מגיע לתיבת המייל שלו."), so the two are one statement.
+_CONTINUES = re.compile(
+    r"^\W*(?:it|this|that|they|these|those|by|via|through|also|and|its|their|"
+    r"זה|זו|זאת|היא|הוא|הם|הן|כך|גם|באמצעות|דרך|במייל|באימייל|בהודעה|"
+    r"האישור|ההודעה|ההודעות|העדכון|העדכונים|התזכורת|התזכורות|החשבונית|הקבלה)(?![\w\u0590-\u05FF])", re.I)
+
+
+def _outbound_segments(text: str) -> list[str]:
+    """The statements of a brief, for deciding whether a channel word and a sending word belong together.
+
+    One statement is: a sentence; a line that ends with ':' together with the list items under it; and a sentence
+    that starts by pointing back ("It", "By email", "האישור") together with the sentence before it. An address or a
+    URL is removed first, so the dots inside "name@host.co.il" or "wa.me/..." never end a sentence. The text must
+    keep its newlines; a collapsed one has only the sentence marks to go by."""
+    lines = [l for l in _ADDRESS.sub(" ", text or "").split("\n") if l.strip()]
+    statements: list[str] = []
+    for n, line in enumerate(lines):
+        prev = lines[n - 1].rstrip() if n else ""
+        if statements and prev.endswith(":") and _LIST_ITEM.match(line):
+            statements[-1] += " " + line
+            continue
+        for sentence in (re.split(r"(?<=[.!?])\s+", line.strip())):
+            if statements and _CONTINUES.match(sentence):
+                statements[-1] += " " + sentence
+            else:
+                statements.append(sentence)
+    return statements
+
+
 def _requires_outbound_delivery(prompt: str) -> bool:
     low = (prompt or "").casefold()
     if any(term in low for term in ("webhook", "newsletter", "push notification",
@@ -60,12 +92,12 @@ def _requires_outbound_delivery(prompt: str) -> bool:
     if re.search(r"(?:לקבל|קבלת|יישלח|נשלח|subscribe|receive|weekly|שבועי)"
                  r"[^.!?\n]{0,140}(?:למייל|באימייל|אימייל|מייל|email|e-mail)", low):
         return True
-    # 2026-12-06: the channel word and the sending word must sit in the same sentence or line. Whole-prompt
-    # co-occurrence read "אימייל: hello@..." (a contact line) plus "כפתור וואטסאפ לשליחת האישור" (a form
-    # confirmation, three sections away) as an e-mail sending service, and the build stopped with
-    # outbound=NOT_CONFIGURED. Collecting an address in a signup field is storage, not delivery.
+    # 2026-12-06: the channel word and the sending word must be LINKED, not merely both somewhere in the brief.
+    # "אימייל: hello@..." (a contact line) plus "כפתור וואטסאפ לשליחת האישור" (a form confirmation, three sections
+    # away) read as an e-mail sending service and stopped the build with outbound=NOT_CONFIGURED. Collecting an
+    # address in a signup field is storage, not delivery. See _outbound_segments for what links two words.
     if not any(_has_any(seg, _OUTBOUND_TERMS) and _has_any(seg, _OUTBOUND_ACTION_TERMS)
-               for seg in re.split(r"[.!?\n]+", low)):
+               for seg in _outbound_segments(low)):
         return False
     return _has_any(low, _OUTBOUND_TERMS) and _has_any(low, _OUTBOUND_ACTION_TERMS)
 
@@ -126,7 +158,7 @@ def content_only_approved(prompt: str) -> bool:
     return all(t in block for t in _CONTENT_ONLY_PROMPT)
 
 
-def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None) -> tuple[InfrastructureRequirement, ...]:
+def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None) -> tuple[InfrastructureRequirement, ...]:
     """Infrastructure the product needs, in the canonical managed-profile order.
 
     Persistence and sessions are always needed (every contract has data and the
@@ -144,7 +176,7 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
         "scheduled_http": wants(_SCHEDULE_TERMS),
-        "outbound": _requires_outbound_delivery(prompt) or bool({"email", "webhook"} & integration_keys),
+        "outbound": _requires_outbound_delivery(lined or prompt) or bool({"email", "webhook"} & integration_keys),
     }
     embedded = {r.kind: r for r in SELF_CONTAINED_WEB_V1.requirements}
     out = []
@@ -291,6 +323,8 @@ class ProductArchitect:
         # capability planner, integrations and infrastructure. Sign-in/content-only rules still read `clean`.
         from .intake.contract import strip_negated
         intent = strip_negated(intent) or intent
+        # the same text with its lines kept: whether a channel word and a sending word belong together needs them
+        lined = strip_negated(detection_text(prompt)) or intent
         from .semantic_capabilities import read_approved
         # #309 + 77: both read the prompt with its lines intact (`clean` collapses the newlines the marker needs)
         semantic_decisions = read_approved(prompt) + read_customer_exclusions(prompt)
@@ -309,8 +343,8 @@ class ProductArchitect:
             # "No sign-in" is honoured: one kind of user, no roles or sessions.
             roles, role_defaults = ("user",), ["no_login_single_user"]
         strong = P.strong_cues(intent)
-        pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan), semantic_decisions, clean)
-        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early)
+        pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, clean)
+        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined)
         resolved = P.resolve(
             P.read_decision(clean, legacy_content_only=no_login_early and content_only_approved(clean)),
             strong=strong,
@@ -324,11 +358,11 @@ class ProductArchitect:
         # security needed when contact/lead data is still being collected.
         # Fully content-only sites need neither user nor admin sessions.
         operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
-        integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan),
+        integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, clean)
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
-            no_login=(no_login_early and not operator_login_required))
+            no_login=(no_login_early and not operator_login_required), lined=lined)
         embedded_db = any(r.kind == "database" and r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
         profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
                    else MANAGED_WEB_SAAS_V1)
@@ -634,7 +668,7 @@ class ProductArchitect:
         return tuple(dict.fromkeys(result))
 
     @staticmethod
-    def _infer_integrations(prompt: str, capability_plan) -> tuple[str, ...]:
+    def _infer_integrations(prompt: str, capability_plan, lined: str | None = None) -> tuple[str, ...]:
         low = strip_whatsapp_links(prompt).casefold()
         result: list[str] = []
         canonical_capability_integrations = {
@@ -654,7 +688,7 @@ class ProductArchitect:
             if mapped:
                 result.append(mapped)
         direct = (
-            ("email", ("email", "e-mail", "מייל", "דוא")) if _requires_outbound_delivery(prompt) else ("email", ()),
+            ("email", ("email", "e-mail", "מייל", "דוא")) if _requires_outbound_delivery(lined or prompt) else ("email", ()),
             ("webhook", ("webhook", "web hook")),
             ("payments", ("payment", "payments", "checkout", "תשלום")),
             ("maps", ("map", "maps", "gps", "מפה")),
