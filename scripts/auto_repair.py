@@ -234,6 +234,41 @@ def run_cost(execution: object) -> float:
     return RUN_RESERVE_USD
 
 
+def failure_line(execution: object, redact) -> str:
+    """Why the agent stopped before any model call, for the log. The agent job keeps `error` (the CLI's or the API's
+    text) or `error_subtype` only from a result with is_error, modelUsage == {} and total_cost_usd == 0 (the workflow's
+    jq; never the transcript). The text passes through `redact` (omni_prod/secret_redaction.redact from a clean copy),
+    whitespace is folded so no line can start a workflow command, and it is cut to 300 characters. Without `redact`
+    the text is not shown (fail closed). Empty when there is nothing to show."""
+    item = execution if isinstance(execution, dict) else None
+    if isinstance(execution, list):
+        item = next((i for i in reversed(execution) if isinstance(i, dict) and i.get('type') == 'result'), None)
+    if not isinstance(item, dict):
+        return ''
+    text = item.get('error')
+    if isinstance(text, str) and text.strip():
+        if redact is None:
+            return 'the agent stopped before the model; its message is not shown (no redaction module)'
+        return ' '.join(redact(text).split())[:300]
+    sub = item.get('error_subtype')
+    if isinstance(sub, str) and sub.strip():
+        return f'the agent stopped before the model with no message (subtype {" ".join(sub.split())[:40]})'
+    return ''
+
+
+def _load_redact(path):
+    if not path:
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location('clean_secret_redaction', path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.redact
+    except Exception as exc:                                             # a broken copy hides the text, loudly
+        print(f'::warning title=repair::the redaction module cannot be loaded ({type(exc).__name__}); the error text is not shown')
+        return None
+
+
 def choose_repair(rows, done) -> tuple[tuple | None, list[str]]:
     """The first failed build that needs a code repair and was not attempted: (row or None, lines to print)."""
     notes = []
@@ -555,7 +590,19 @@ def cmd_record(args) -> int:
         return 0
     _gh('POST', f'/issues/{number}/comments', {'body': f'cost_usd={cost:.4f} build={args.build_id} run={args.run_id}'})
     print(f'::notice title=repair cost::${cost:.4f} recorded for {args.build_id}')
+    _print_failure(args)                                                # after the ledger: display never skips the money
     return 0
+
+
+def _print_failure(args) -> None:
+    try:
+        with open(args.execution_file, encoding='utf-8') as f:
+            why = failure_line(json.load(f), _load_redact(getattr(args, 'redaction_module', '')))
+    except Exception as exc:
+        print(f'::warning title=repair::the reason the agent stopped cannot be shown ({type(exc).__name__})')
+        return
+    if why:
+        print(f'::error title=agent stopped before the model::{why}')
 
 
 def main(argv=None) -> int:
@@ -565,6 +612,7 @@ def main(argv=None) -> int:
     a.add_argument('--run-id', required=True); a.add_argument('--task-file', default='')
     b = sub.add_parser('record'); b.add_argument('--execution-file', required=True)
     b.add_argument('--build-id', required=True); b.add_argument('--run-id', required=True)
+    b.add_argument('--redaction-module', default='')
     sub.add_parser('paths')
     c = sub.add_parser('tarcheck'); c.add_argument('tar')
     d = sub.add_parser('secretscan'); d.add_argument('--module', required=True); d.add_argument('--plain', action='store_true'); d.add_argument('--what', default='the patch')

@@ -128,9 +128,12 @@ jobs:
         run: |
           set -eu
           mkdir -p "$RUNNER_TEMP/out"
-          # only the cost leaves, not the transcript (it can hold whatever the agent read)
+          # only the cost leaves, not the transcript (it can hold whatever the agent read); the result's text leaves only when
+          # no model ran (is_error, modelUsage exactly {}, cost exactly 0; a missing field fails closed), cut to 300 characters:
+          # then it is the CLI's or the API's error. publish redacts it with secret_redaction before the log. The 1-day
+          # artifact holds the cut text unredacted: no model ran, so it holds nothing the agent read.
           if [ -n "$EXEC_FILE" ] && [ -f "$EXEC_FILE" ]; then
-            if jq -c '[.[] | select(.type == "result")] | last | {type, total_cost_usd}' "$EXEC_FILE" > "$RUNNER_TEMP/cost.json"; then
+            if jq -c '[.[] | select(.type == "result")] | last | {type, total_cost_usd} + (if .is_error == true and .modelUsage == {} and .total_cost_usd == 0 then (if (.result | type) == "string" and .result != "" then {error: .result[0:300]} elif .startup_failure_reason != null and (.errors | type) == "array" then {error: (.errors | map(tostring) | join("; "))[0:300]} else {error_subtype: (.subtype | tostring)[0:40]} end) else {} end)' "$EXEC_FILE" > "$RUNNER_TEMP/cost.json"; then
               mv "$RUNNER_TEMP/cost.json" "$RUNNER_TEMP/out/execution.json"
             fi
           fi
@@ -173,6 +176,7 @@ jobs:
         run: |
           cp scripts/auto_repair.py "$RUNNER_TEMP/auto_repair.py"
           cp omni_prod/secret_scan.py "$RUNNER_TEMP/secret_scan.py"
+          cp omni_prod/secret_redaction.py "$RUNNER_TEMP/secret_redaction.py"
       - uses: actions/download-artifact@v4       # fails when the agent left nothing; record and the issue still run
         with:
           name: agent-result
@@ -183,7 +187,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BID: ${{ needs.pick.outputs.build_id }}
           RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
-        run: python -I "$RUNNER_TEMP/auto_repair.py" record --execution-file "$RUNNER_TEMP/dl/execution.json" --build-id "$BID" --run-id "$RUN_ID"
+        run: python -I "$RUNNER_TEMP/auto_repair.py" record --execution-file "$RUNNER_TEMP/dl/execution.json" --build-id "$BID" --run-id "$RUN_ID" --redaction-module "$RUNNER_TEMP/secret_redaction.py"
       - name: Check and apply the agent's result as data
         if: always()
         run: |
