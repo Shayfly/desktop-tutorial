@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_auto_repair.py",
+ "deleted_sha256": "42374de5753956336d040e2bc1f3fced510f8de2df2c9159f293c652c2995d1b",
+ "reason": "the concurrency-group and failed-wording assertions follow the new group and wording",
+ "pr": "690",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the ledger reader fails closed on an unreadable build line so a damaged ledger cannot grant a free retry, the failed-agent issue says only what is known, and the new concurrency group unsticks the repair workflow whose old group was held by runs stuck on 2026-12-06"
+}

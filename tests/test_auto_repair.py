@@ -487,7 +487,8 @@ class WorkflowShape(unittest.TestCase):
     def test_three_jobs(self):
         self.assertEqual(list(self.jobs), ['pick', 'agent', 'publish'])
         self.assertEqual(self.wf['name'], 'claude-agents')
-        self.assertEqual(self.wf['concurrency']['group'], 'auto-repair')
+        self.assertEqual(self.wf['concurrency']['group'], 'claude-agents-v2')
+        self.assertIs(self.wf['concurrency']['cancel-in-progress'], False)
 
     def test_the_agent_job_has_no_write_permission(self):
         perms = self.jobs['agent']['permissions']
@@ -734,6 +735,14 @@ class FreeRetries(unittest.TestCase):
                  f'cost_usd=0.0000 build={self.B} run=1-1 model=none']
         self.assertEqual(a.free_retries(lines), set())
 
+    def test_an_unreadable_build_line_makes_nothing_free(self):
+        good = _entries((self.B, '1-1', 0.0))
+        self.assertEqual(a.free_retries(good), {self.B})
+        for bad in (f'cost_usd=oops build={self.B} run=1-1', f'reserve_usd=3.0000 build={self.B}',
+                    f'cost_usd=0.0000 build={self.B} run=1-1 model=none extra', f'cost_usd=0.0000 build=bld_xyz run=2-1'):
+            self.assertEqual(a.free_retries(good + [bad]), set(), bad)
+            self.assertEqual(a.free_retries(['\n'.join(good + [bad])]), set(), bad)
+
     def test_record_marks_only_a_run_where_no_model_ran(self):
         for execution, mark in (({'type': 'result', 'total_cost_usd': 0, 'error': 'E'}, True),
                                 ({'type': 'result', 'total_cost_usd': 0, 'error_subtype': 'x'}, True),
@@ -757,7 +766,7 @@ class FreeRetries(unittest.TestCase):
 class FailedState(unittest.TestCase):
     def test_a_failed_agent_is_not_called_no_change(self):
         body = a.issue_body('', run_url='u', artifact='x', state='failed')
-        self.assertTrue(body.startswith('The agent failed before it could change anything'))
+        self.assertTrue(body.startswith('The agent failed; no patch was produced (see the run log).'))
         self.assertNotIn('changed no code', body)
 
     def test_the_workflow_maps_a_failed_agent_to_failed(self):

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/auto-repair.yml",
+ "deleted_sha256": "cc488c740b13bfaf9d981e21d804238a5fbca1000537a6ac3b1a1f63596bb8d0",
+ "reason": "the concurrency group line is renamed to claude-agents-v2 with a comment on why",
+ "pr": "690",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the ledger reader fails closed on an unreadable build line so a damaged ledger cannot grant a free retry, the failed-agent issue says only what is known, and the new concurrency group unsticks the repair workflow whose old group was held by runs stuck on 2026-12-06"
+}

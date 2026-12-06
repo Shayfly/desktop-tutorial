@@ -1994,6 +1994,40 @@
    "expect_failed": [
     "test_record_marks_only_a_run_where_no_model_ran"
    ]
+  },
+  {
+   "id": "NC114",
+   "what": "free_retries trusts a ledger that has an unreadable build line",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "        if any('build=' in l and not _ENTRY.match(l) for l in (body or '').splitlines()):\n            return set()",
+     "new": "        if False:\n            return set()"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_build_line_makes_nothing_free"
+   ]
+  },
+  {
+   "id": "NC115",
+   "what": "the concurrency group goes back to the old ghost-locked name",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "group: claude-agents-v2 ",
+     "new": "group: auto-repair "
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_three_jobs"
+   ]
   }
  ]
 }

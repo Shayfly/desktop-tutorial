@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/auto_repair.py",
+ "deleted_sha256": "16c42e7c80ad0f1575c0a74a64782f547e6c5dc0e44a0f81d763d9710daf538a",
+ "reason": "free_retries gains the fail-closed guard and its docstring line; the failed-state issue wording becomes neutral",
+ "pr": "690",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the ledger reader fails closed on an unreadable build line so a damaged ledger cannot grant a free retry, the failed-agent issue says only what is known, and the new concurrency group unsticks the repair workflow whose old group was held by runs stuck on 2026-12-06"
+}
