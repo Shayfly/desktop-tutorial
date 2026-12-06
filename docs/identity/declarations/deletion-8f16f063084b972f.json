@@ -3,7 +3,7 @@
  "path": "tests/test_site_auth_v2.py",
  "deleted_sha256": "bb59ef50f192ecec857bc5ff95081c81161a79e244ae16fce1b2a75ce8a182b9",
  "reason": "BASELINE_DIGEST moves to the measured flag-off digest after this change (4324448f); the same digest is declared in allowed-identity-changes.json (id path-keys-and-regression-evidence). The test still compares byte for byte; nothing is loosened.",
- "pr": "pending",
+ "pr": "684",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-06",

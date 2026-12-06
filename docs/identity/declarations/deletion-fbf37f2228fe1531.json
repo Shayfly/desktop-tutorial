@@ -3,7 +3,7 @@
  "path": "omni_prod/autonomous_core.py",
  "deleted_sha256": "ec39ca9c3f5e66d81526b7708a571eb240f4ec60ac20b72d9a81e07c5f79a93a",
  "reason": "REPAIR_REGRESSION note: the 600-character, message-only evidence line is replaced by _regression_evidence (messages plus each introduced failure's own evidence, 1500 characters per failure, 4000 in total, through secret_redaction.redact first).",
- "pr": "pending",
+ "pr": "684",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-06",
