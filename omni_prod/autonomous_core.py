@@ -5,6 +5,7 @@ import json
 from typing import Protocol
 from .product_spec import ProductSpec
 from .repository_patch import apply_patch
+from .secret_redaction import redact as redact_secrets
 
 @dataclass(frozen=True)
 class AcceptanceFailure:
@@ -146,11 +147,12 @@ REGRESSION_EVIDENCE_TOTAL = 4000   # the whole REPAIR_REGRESSION evidence; both 
 def _regression_evidence(introduced) -> str:
     """What the discarded candidate broke, WITH its evidence. Rehearsal run 47589486113 (2026-12-06): the note carried
     only 'A1: remote verification failed: unit tests at rules.py:36', so the next round never saw the traceback and
-    broke rules.py again for four rounds. The note goes through the same redact_text as every other failure."""
+    broke rules.py again for four rounds. The note goes through secret_redaction.redact here and through the repository transform's redact_text like every other failure."""
     parts = []
     for f in list(introduced)[:4]:
-        head = f'{f.acceptance_id}: {f.message}'
-        detail = str(getattr(f, 'evidence', '') or '').strip()[:REGRESSION_EVIDENCE_EACH]
+        head = redact_secrets(f'{f.acceptance_id}: {f.message}')
+        # redacted BEFORE the cut, so a key that straddles the limit is never left half-visible
+        detail = redact_secrets(str(getattr(f, 'evidence', '') or '').strip())[:REGRESSION_EVIDENCE_EACH]
         parts.append(f'{head}\n{detail}' if detail else head)
     return '\n---\n'.join(parts)[:REGRESSION_EVIDENCE_TOTAL]
 

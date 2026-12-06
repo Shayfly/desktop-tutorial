@@ -2,6 +2,7 @@
 
 Root cause (rehearsal run 47589486113, 2026-12-06): the note held only 'A1: remote verification failed: unit tests at
 rules.py:36', so the next repair never saw the traceback and broke rules.py again for four rounds."""
+import json
 import unittest
 
 from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
@@ -43,12 +44,15 @@ class _Executor:
         return ExecutionReport(False, (AcceptanceFailure('BEHAVIOR', 'one check failed'),))
 
 
-class _Redact:
+class _Transform:
+    """The real repository transform only strips images and base64 (it does not touch a secret): this one changes
+    nothing, so a secret that does not reach the note can only have been removed by secret_redaction.redact."""
+
     def __call__(self, repo):
         return repo
 
     def redact_text(self, text):
-        return text.replace('sk-SECRETSECRETSECRET123456', '[REDACTED]')
+        return text
 
 
 class RegressionEvidenceTests(unittest.TestCase):
@@ -56,7 +60,7 @@ class RegressionEvidenceTests(unittest.TestCase):
         rep = _Repairer(['v1', 'v2'])
         engine = AutonomousProductEngine(architect=_Architect(), generator=_Generator(), repairer=rep,
                                          executor=_Executor(), max_repair_rounds=4)
-        engine.repository_transform = _Redact()
+        engine.repository_transform = _Transform()
         engine._summary = lambda repo, failures=(): dict(repo)
         result = engine.build('p')
         return result, rep
@@ -70,11 +74,12 @@ class RegressionEvidenceTests(unittest.TestCase):
         self.assertIn('rules.py", line 36', note['evidence'])
         self.assertIn('A1: remote verification failed', note['evidence'])
 
-    def test_the_evidence_goes_through_the_redaction_layer(self):
+    def test_the_evidence_goes_through_the_real_secret_redaction(self):
         _, rep = self._run()
         note = rep.seen[1][-1]
         self.assertIn('[REDACTED]', note['evidence'])
         self.assertNotIn('sk-SECRET', note['evidence'])
+        self.assertNotIn('SECRETSECRETSECRET123456', json.dumps(note))
 
     def test_the_evidence_is_bounded(self):
         from omni_prod.autonomous_core import REGRESSION_EVIDENCE_EACH, REGRESSION_EVIDENCE_TOTAL, _regression_evidence
