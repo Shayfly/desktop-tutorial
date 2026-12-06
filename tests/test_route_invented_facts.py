@@ -15,8 +15,9 @@ The shop's copy below is NOT from production: production does not store the mode
 import copy
 import json
 import unittest
+from pathlib import Path
 
-from tests.test_route_honesty import GOA, LAW, decide, one_page_only
+from tests.test_route_honesty import GOA, LAW, decide, one_page_only, with_request
 from tests.test_site_content_engine import CONTENT, ScriptedGateway
 
 from omni_prod import site_content as SC
@@ -138,22 +139,121 @@ class AnInventedFactAfterTheOneCorrection(unittest.TestCase):
         doc = copy.deepcopy(CONTENT)
         steps = doc['sections']['process']['steps']
         steps[0]['desc'] = steps[0]['desc'] + ' הפגישה עולה 400 ₪.'
-        out, removed, why = A.strip_invented(doc, check(doc), check, route.outline_titles)
-        self.assertIsNone(why)
+        out, removed, left = A.strip_invented(doc, check(doc), check, route.outline_titles)
+        self.assertEqual(left, [])
         self.assertEqual(out['sections']['process']['steps'][0]['desc'],
                          CONTENT['sections']['process']['steps'][0]['desc'])
         self.assertEqual(removed[0]['removed'], ['הפגישה עולה 400 ₪.'])
         self.assertEqual(V.blocking(check(out)), [])
-        # one sentence in a required list item's field: refused, nothing removed
+        # one sentence in a required list item's field: it stays, and it is reported (warehouse 143: per leaf)
         steps[0]['desc'] = 'הפגישה עולה 400 ₪.'
-        out, removed, why = A.strip_invented(doc, check(doc), check, route.outline_titles)
-        self.assertEqual((out, removed), (None, []))
-        self.assertIn('is required', why)
-        # a fact in the wrong place is the customer's fact, not an invented one: refused
+        out, removed, left = A.strip_invented(doc, check(doc), check, route.outline_titles)
+        self.assertEqual(removed, [])
+        self.assertEqual(out, doc)
+        self.assertEqual([(x['path'], 'required' in x['why']) for x in left],
+                         [('sections.process.steps[0].desc', True)])
+        # a fact in the wrong place is the customer's fact, not an invented one: reported, not removed
         steps[0]['desc'] = 'מספרים לנו מה קרה. התקשרו 03-5551234.'
-        out, _, why = A.strip_invented(doc, check(doc), check, route.outline_titles)
-        self.assertIsNone(out)
-        self.assertIn('FACT_IN_COPY', why)
+        out, removed, left = A.strip_invented(doc, check(doc), check, route.outline_titles)
+        self.assertEqual(removed, [])
+        self.assertEqual([(x['path'], 'FACT_IN_COPY' in x['why']) for x in left],
+                         [('sections.process.steps[0].desc', True)])        # stays, and is reported
+
+
+def production_shape(law=True):
+    """The two production builds (bld_a51887eb, bld_e0009a7b: the evidence read, SELECT only, tests/fixtures/
+    site_content_invented_prod_2026-12-06.json) as a document: a day in a service and an about paragraph, a superlative,
+    and a required FAQ answer with a single invented-number sentence beside a strippable one."""
+    doc = copy.deepcopy(CONTENT)
+    S = doc['sections']
+    S['about']['paragraphs'][0] += ' מתאים גם לשבת.'
+    S['about']['paragraphs'][1] += ' אנחנו המשרד המוביל בתחום.'
+    S['services']['items'][0]['desc'] += ' נפגשים בימי חמישי.'
+    S['faq']['items'][1]['a'] = 'הפגישה נמשכת 45 דקות הליכה.'                        # required, one sentence
+    S['faq']['items'][2]['a'] = 'קבענו 3 מנות טבעוניות. אופן הפגישה בשיחה.'          # two sentences
+    return doc
+
+
+class PerLeafAndWarnStripping(unittest.TestCase):
+    def setUp(self):
+        self.sheet = Fx.fact_sheet(LAW)
+        self.route = decide(LAW)
+        self.offered, _ = K.offered_sections(self.sheet, self.route.palette_entry, self.route.order,
+                                             self.route.outline_titles)
+
+    def check(self, d):
+        return V.validate(d, self.sheet, self.offered, self.route.outline_titles)
+
+    def test_the_production_findings_are_in_the_fixture(self):
+        fx = json.loads((Path(__file__).parent / 'fixtures' / 'site_content_invented_prod_2026-12-06.json')
+                        .read_text(encoding='utf-8'))
+        self.assertEqual(sorted(k for k in fx if k != '_source'), ['bld_a51887ebaa584cffa66b13850032619c', 'bld_e0009a7b91194bfd8d58e17c9946893e'])
+        for row in (v for k, v in fx.items() if k != '_source'):
+            self.assertTrue(row['not_stripped'].startswith('sections.faq.items[0].a is required'))
+            self.assertEqual(row['stripped'], [])
+            self.assertIn('בימי חמישי', json.dumps(row['warnings'], ensure_ascii=False))
+
+    def test_one_required_leaf_that_cannot_be_stripped_stops_nothing_else(self):
+        doc = production_shape()
+        out, removed, left = A.strip_invented(doc, self.check(doc), self.check, self.route.outline_titles)
+        paths = {r['path'] for r in removed}
+        self.assertEqual(paths, {'sections.about.paragraphs[0]', 'sections.about.paragraphs[1]',
+                                 'sections.services.items[0].desc', 'sections.faq.items[2].a'})
+        self.assertEqual([x['path'] for x in left], ['sections.faq.items[1].a'])
+        self.assertEqual(out['sections']['faq']['items'][1]['a'], 'הפגישה נמשכת 45 דקות הליכה.')   # stays, non-empty
+        self.assertEqual(out['sections']['faq']['items'][2]['a'], 'אופן הפגישה בשיחה.')
+        text = json.dumps(out, ensure_ascii=False)
+        for word in ('בימי חמישי', 'לשבת', 'מוביל'):
+            self.assertNotIn(word, text)
+
+    def test_a_warn_finding_is_stripped_and_recorded_as_warn(self):
+        doc = production_shape()
+        _, removed, _ = A.strip_invented(doc, self.check(doc), self.check, self.route.outline_titles)
+        self.assertEqual({r['severity'] for r in removed if r['path'].startswith('sections.about')}, {'warn'})
+
+    def test_a_day_the_customer_gave_is_not_stripped(self):
+        sheet = Fx.fact_sheet(with_request('אנחנו סגורים בשבת.'))
+
+        def check(d):
+            return V.validate(d, sheet, self.offered, self.route.outline_titles)
+        doc = copy.deepcopy(CONTENT)
+        doc['sections']['about']['paragraphs'][0] += ' אנחנו סגורים בשבת.'
+        out, removed, left = A.strip_invented(doc, check(doc), check, self.route.outline_titles)
+        self.assertEqual((removed, left), ([], []))
+        self.assertEqual(out, doc)
+
+    def test_nothing_is_written_in_place_and_no_leaf_is_emptied(self):
+        doc = production_shape()
+        out, removed, _ = A.strip_invented(doc, self.check(doc), self.check, self.route.outline_titles)
+        before, after = dict(V.leaves(doc)), dict(V.leaves(out))
+        self.assertEqual(set(before), set(after))
+        for path, text in after.items():
+            self.assertTrue(text.strip(), path)
+            self.assertLessEqual(len(text), len(before[path]), path)      # only ever shorter: nothing written in place
+
+    def test_strip_first_a_strippable_fact_costs_no_model_call(self):
+        first = shop(process_lead='בוחרים מוצר ומתקשרים אלינו. ' + PRICE)
+        gw, engine, files = generate_shop(first, shop())
+        self.assertEqual([r for r, _ in gw.calls].count('content'), 1)          # no paid correction
+        self.assertNotIn('corrected', engine.site_report)
+        self.assertEqual(engine.site_report['correction_rounds'], [])
+        self.assertEqual([e['path'] for e in engine.site_report['stripped']], ['sections.process.lead'])
+        self.assertNotIn('₪', files['public/index.html'])
+
+    def test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth(self):
+        first = shop(process_lead='בוחרים מוצר ומתקשרים אלינו. ' + PRICE)
+        first['sections']['hero']['lead'] = PRICE                                  # required, one sentence
+        first['sections']['cta']['text'] = 'התקשרו אלינו. ' + PRICE
+        first['sections']['about']['paragraphs'][0] += ' אנחנו פתוחים בימי חמישי.'
+        gw, engine, files = generate_shop(first, shop())
+        self.assertEqual([r for r, _ in gw.calls].count('content'), 2)          # one correction, for hero.lead only
+        self.assertEqual({a['path'] for a in engine.site_report['correction_rounds'][0]['asked']},
+                         {'sections.hero.lead'})
+        self.assertEqual({e['path'] for e in engine.site_report['stripped']},
+                         {'sections.process.lead', 'sections.cta.text', 'sections.about.paragraphs[0]'})
+        self.assertEqual(engine.site_report['not_stripped'][0]['path'], 'sections.hero.lead')
+        self.assertNotIn('בימי חמישי', files['public/index.html'])
+
 
     def test_the_family_is_the_validators(self):
         self.assertLessEqual(set(A.INVENTED), set(V.CODES))

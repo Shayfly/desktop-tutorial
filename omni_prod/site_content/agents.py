@@ -18,11 +18,11 @@
   SiteParityExecutor     the served GET / is the rendered page (cut where the preview cuts it), and the repository
                          holds no other page; a new check, so it enters gate.CALIBRATING (SITE_PARITY) at warn
 
-After a correction, a document whose only blocking problems are invented facts (INVENTED: a price, a number, a
-count, a channel, a review the customer never gave) loses exactly the sentences that state them, deterministically,
-recorded in the evidence ('stripped'), before another correction is spent on them; a required field that would be
-left empty, or any other problem, goes on to the next correction and, once the MAX_CORRECTIONS are spent, fails
-(strip_invented).
+Invented facts (INVENTED: a price, a number, a count, a channel, a review the customer never gave; and the warn-level
+day, person, credential and superlative of the same family) lose exactly the sentences that state them,
+deterministically and per leaf, recorded in the evidence ('stripped'), BEFORE any correction is spent on them; a leaf
+that cannot be stripped (a required field with one sentence) stays, is reported in 'not_stripped', and never stops
+another leaf (strip_invented).
 
 Every loop is bounded (at most MAX_CORRECTIONS corrective calls per generation, one rewrite call per repair round, the
 engine's own round bounds), every failure is loud (SiteContentInvalid, SiteRenderDefect, RepairDeclined), and there is
@@ -339,48 +339,66 @@ def _drop(doc: dict, path: str) -> dict:
     return out
 
 
-def strip_invented(doc: dict, problems, check, outline_titles: dict) -> tuple[dict | None, list[dict], str | None]:
-    """(the document without the sentences that state an invented fact, [what was removed and why], None) -- or
-    (None, [], why not). `check(doc)` is the route's validation of a document.
+def strip_invented(doc: dict, problems, check, outline_titles: dict) -> tuple[dict, list[dict], list[dict]]:
+    """(the document, [what was removed and why], [what could not be removed and why]). `check(doc)` is the route's
+    validation of a document.
 
-    Only when EVERY blocking problem is of the INVENTED family on a model-written copy leaf: in each such leaf, the
-    sentences that carry the problem on their own (validated alone in the leaf's place) are removed and the rest kept,
-    in order, joined by a space. A leaf left with no sentence is removed when its field is optional
-    (schema: Str(optional=True)); a required one refuses (an empty required field is never written). The result must
-    validate with no blocking problem, or nothing is removed. No text is ever written in place of what is removed."""
-    blocking = V.blocking(problems)
-    other = sorted({p.code for p in blocking if p.code not in INVENTED})
-    if other:
-        return None, [], f'not an invented fact: {", ".join(other)}'
+    Per leaf (warehouse 143; bld_a51887eb and bld_e0009a7b: one required FAQ answer stopped the stripper for the whole
+    document, so nothing was stripped and the page shipped "בימי חמישי", "לשבת" and "מוביל"). A copy leaf is a
+    candidate when every blocking problem on it is of the INVENTED family; its warn findings of that family (a day, a
+    person, a credential, a superlative) are candidates too. In each, the sentences that carry the finding on their
+    own (validated alone in the leaf's place) are removed and the rest kept, in order, joined by a space. A leaf left
+    with no sentence is removed when its field is optional (schema: Str(optional=True)); a required one stays as it is
+    and is reported (an empty required field is never written). A removal that makes any new blocking problem appears
+    is undone and reported. A leaf that cannot be stripped never stops another leaf from being stripped. No text is
+    ever written in place of what is removed."""
     copy = dict(V.leaves(doc))
-    outside = sorted({p.path for p in blocking if p.path not in copy})
-    if outside:
-        return None, [], f'not on a copy string: {", ".join(outside)}'
     by_path: dict[str, list] = {}
-    for p in blocking:
-        by_path.setdefault(p.path, []).append(p)
-    out, removed = doc, []
+    for p in problems:
+        if p.code in INVENTED or p.severity == 'block':
+            by_path.setdefault(p.path, []).append(p)
+    out, removed, kept_as_is = doc, [], []
     for path in sorted(by_path):
-        codes = {p.code for p in by_path[path]}
+        found = by_path[path]
+        other = sorted({p.code for p in found if p.severity == 'block' and p.code not in INVENTED})
+        if not any(p.code in INVENTED for p in found):
+            continue                                   # only a problem of another family: the correction's, not ours
+        if other:
+            kept_as_is.append({'path': path, 'codes': sorted({p.code for p in found if p.code in INVENTED}),
+                               'why': f'not an invented fact: {", ".join(other)}'})
+            continue
+        if path not in copy:
+            kept_as_is.append({'path': path, 'codes': sorted({p.code for p in found}), 'why': 'not on a copy string'})
+            continue
+        codes = {p.code for p in found}
         sentences = [s for s in _SENTENCE.split(copy[path]) if s.strip()]
         bad = [i for i, s in enumerate(sentences)
-               if any(q.path == path and q.code in codes for q in V.blocking(check(set_path(out, path, s))))]
+               if any(q.path == path and q.code in codes for q in check(set_path(out, path, s)))]
         if not bad:
-            return None, [], f'{path}: no single sentence carries {", ".join(sorted(codes))}'
+            kept_as_is.append({'path': path, 'codes': sorted(codes),
+                               'why': f'no single sentence carries {", ".join(sorted(codes))}'})
+            continue
         kept = [s for i, s in enumerate(sentences) if i not in bad]
-        entry = {'path': path, 'codes': sorted(codes), 'why': [p.why for p in by_path[path]][:3],
-                 'removed': [sentences[i][:300] for i in bad], 'field_removed': not kept}
+        entry = {'path': path, 'codes': sorted(codes), 'why': [p.why for p in found][:3],
+                 'removed': [sentences[i][:300] for i in bad], 'field_removed': not kept,
+                 'severity': 'block' if any(p.severity == 'block' for p in found) else 'warn'}
         if kept:
-            out = set_path(out, path, ' '.join(kept))
+            trial = set_path(out, path, ' '.join(kept))
         elif getattr(leaf_spec(path, outline_titles), 'optional', False):
-            out = _drop(out, path)
+            trial = _drop(out, path)
         else:
-            return None, [], f'{path} is required: removing its only sentence would leave it empty'
+            kept_as_is.append({'path': path, 'codes': sorted(codes),
+                               'why': 'required: removing its only sentence would leave it empty'})
+            continue
+        was = {(q.path, q.code) for q in V.blocking(check(out))}
+        new = sorted({f'{q.path} {q.code}' for q in V.blocking(check(trial)) if (q.path, q.code) not in was})
+        if new:
+            kept_as_is.append({'path': path, 'codes': sorted(codes),
+                               'why': 'removing it makes a new problem: ' + '; '.join(new[:3])})
+            continue
+        out = trial
         removed.append(entry)
-    left = V.blocking(check(out))
-    if left:
-        return None, [], 'still invalid without those sentences: ' + '; '.join(f'{p.path} {p.code}' for p in left[:6])
-    return out, removed, None
+    return out, removed, kept_as_is
 
 
 def _norm(text: str) -> str:
@@ -640,9 +658,9 @@ class ContentSiteGenerator:
         for _ in range(MAX_CORRECTIONS + 1):
             problems = V.validate(doc, sheet, offered, route.outline_titles)
             block = V.blocking(problems)
-            if block and rounds:
-                # after a correction, invented facts alone lose their sentences (strip_invented, free and
-                # deterministic) before another paid correction is spent on them
+            if any(p.code in INVENTED for p in problems):
+                # invented facts lose their sentences (strip_invented, free and deterministic) BEFORE any paid
+                # correction is spent on them, leaf by leaf, and warn-level findings of the family go the same way
                 doc, problems = self._without_invented(doc, problems, sheet, offered, route)
                 block = V.blocking(problems)
             if block:
@@ -713,15 +731,15 @@ class ContentSiteGenerator:
         return tuple(FilePatch(path, text) for path, text in sorted(files.items()))
 
     def _without_invented(self, doc, problems, sheet, offered, route):
-        """(document, problems) after strip_invented: the sentences removed are in the evidence ('stripped'), and
-        when nothing may be removed, why ('not_stripped') -- the document and its problems are then returned as they
-        were, and the caller fails the build as before."""
+        """(document, problems) after strip_invented: the sentences removed are in the evidence ('stripped'), the
+        leaves that could not be stripped, and why, in 'not_stripped' (a list per leaf)."""
         def check(d):
             return V.validate(d, sheet, offered, route.outline_titles)
-        stripped, removed, why = strip_invented(doc, problems, check, route.outline_titles)
+        stripped, removed, left = strip_invented(doc, problems, check, route.outline_titles)
         report = self.core.site_report
-        if stripped is None:
-            report['not_stripped'] = why
+        if left:
+            report['not_stripped'] = left
+        if not removed:
             return doc, problems
         report.setdefault('stripped', []).extend(removed)
         _LOG.info('SITE_STRIPPED %s', '; '.join(f"{r['path']} {','.join(r['codes'])}" for r in removed))
