@@ -7,109 +7,115 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "channel and sending word matched anywhere in the whole brief again",
+   "what": "the role stripper is not applied: the false positive of the production brief is back",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "    if not any(_has_any(seg, _OUTBOUND_TERMS) and _has_any(seg, _OUTBOUND_ACTION_TERMS)\n               for seg in _outbound_segments(low)):\n        return False",
-     "new": "    if False:  # NEGATIVE CONTROL\n        return False"
+     "old": "    low = _without_non_delivery_email(low)\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
-    "test_a_line_break_separates_a_contact_line_from_a_confirmation",
-    "test_an_address_or_link_never_makes_a_channel_or_a_sending_word",
-    "test_only_newlines_separate_the_lines",
+    "test_the_real_brief_needs_no_outbound",
+    "test_the_build_contract_has_no_outbound",
+    "test_contact_label_with_an_address",
+    "test_bare_address_and_link",
+    "test_mailto_link",
+    "test_visitor_signup_field"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a contact label with its address is not removed",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    re.compile(_MAIL_WORD + r\"\\s*[:\\-\\u2013\\u2014]\\s*\\S+@\\S+\"),\n",
+     "new": "    re.compile(r\"(?!x)x\"),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_contact_label_with_an_address",
     "test_the_build_contract_has_no_outbound",
     "test_the_real_brief_needs_no_outbound"
    ]
   },
   {
-   "id": "NC2",
-   "what": "newlines ignored: the text is read as one line, only sentence marks separate",
-   "mutations": [
-    {
-     "file": "omni_prod/product_architect.py",
-     "old": "[l for l in _ADDRESS.sub(\" \", text or \"\").split(\"\\n\") if l.strip()]",
-     "new": "[\" \".join((text or \"\").split())]  # NEGATIVE CONTROL"
-    }
-   ],
-   "targets": [
-    "tests/test_signup_not_outbound.py"
-   ],
-   "expect_failed": [
-    "test_a_line_break_separates_a_contact_line_from_a_confirmation",
-    "test_an_address_or_link_never_makes_a_channel_or_a_sending_word"
-   ]
-  },
-  {
    "id": "NC3",
-   "what": "addresses and links are not removed before reading",
+   "what": "a bare address is not removed",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "_ADDRESS.sub(\" \", text or \"\")",
-     "new": "(text or \"\")"
+     "old": "    re.compile(r\"\\S+@\\S+\"),\n",
+     "new": "    re.compile(r\"(?!x)x\"),\n"
     }
    ],
    "targets": [
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
-    "test_an_address_or_link_never_makes_a_channel_or_a_sending_word"
+    "test_bare_address_and_link"
    ]
   },
   {
    "id": "NC4",
-   "what": "a sentence that points back is not joined to the one before it",
+   "what": "a URL is not removed",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "if statements and _CONTINUES.match(sentence):",
-     "new": "if False and _CONTINUES.match(sentence):  # NEGATIVE CONTROL"
+     "old": "    re.compile(r\"(?:https?://|www\\.)\\S+\"),\n",
+     "new": "    re.compile(r\"(?!x)x\"),\n"
     }
    ],
    "targets": [
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
-    "test_next_sentence_points_back"
+    "test_bare_address_and_link"
    ]
   },
   {
    "id": "NC5",
-   "what": "a list under a heading line is not one statement with it",
+   "what": "a mailto link is not removed",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "if statements and prev.endswith(\":\") and _LIST_ITEM.match(line):",
-     "new": "if False and prev.endswith(\":\") and _LIST_ITEM.match(line):  # NEGATIVE CONTROL"
+     "old": "    re.compile(r\"(?:\" + _MAIL_WORD + r\"\\s+)?(?:כקישור|כלינק|as a link|link)\\s+mailto|mailto:\\S*\"),\n",
+     "new": "    re.compile(r\"(?!x)x\"),\n"
     }
    ],
    "targets": [
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
-    "test_list_under_a_heading_line"
+    "test_mailto_link",
+    "test_the_build_contract_has_no_outbound",
+    "test_the_real_brief_needs_no_outbound"
    ]
   },
   {
    "id": "NC6",
-   "what": "compile reads the collapsed text, not the one with its lines",
+   "what": "a visitor e-mail field is not removed",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "lined = strip_negated(detection_text(prompt)) or intent",
-     "new": "lined = intent  # NEGATIVE CONTROL"
+     "old": "(?:שדה|שדות)\\s+(?:ה)?\" + _MAIL_WORD + r\"|\" + _MAIL_WORD + r\"\\s+(?:field|input)s?\\b\"),\n",
+     "new": "(?!x)x\"),\n"
     }
    ],
    "targets": [
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
-    "test_a_line_break_separates_a_contact_line_from_a_confirmation"
+    "test_visitor_signup_field",
+    "test_the_build_contract_has_no_outbound",
+    "test_the_real_brief_needs_no_outbound"
    ]
   }
  ]
