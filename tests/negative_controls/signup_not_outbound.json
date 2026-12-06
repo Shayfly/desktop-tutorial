@@ -1,0 +1,26 @@
+{
+ "pr": "signup-not-outbound",
+ "sha256": [
+  "tests/test_signup_not_outbound.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "channel and sending word matched anywhere in the whole brief again: the signup/contact brief needs outbound",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    if not any(_has_any(seg, _OUTBOUND_TERMS) and _has_any(seg, _OUTBOUND_ACTION_TERMS)\n               for seg in re.split(r\"[.!?\\n]+\", low)):\n        return False",
+     "new": "    if False:  # NEGATIVE CONTROL\n        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_the_real_brief_needs_no_outbound",
+    "test_the_build_contract_has_no_outbound"
+   ]
+  }
+ ]
+}

@@ -60,6 +60,13 @@ def _requires_outbound_delivery(prompt: str) -> bool:
     if re.search(r"(?:לקבל|קבלת|יישלח|נשלח|subscribe|receive|weekly|שבועי)"
                  r"[^.!?\n]{0,140}(?:למייל|באימייל|אימייל|מייל|email|e-mail)", low):
         return True
+    # 2026-12-06: the channel word and the sending word must sit in the same sentence or line. Whole-prompt
+    # co-occurrence read "אימייל: hello@..." (a contact line) plus "כפתור וואטסאפ לשליחת האישור" (a form
+    # confirmation, three sections away) as an e-mail sending service, and the build stopped with
+    # outbound=NOT_CONFIGURED. Collecting an address in a signup field is storage, not delivery.
+    if not any(_has_any(seg, _OUTBOUND_TERMS) and _has_any(seg, _OUTBOUND_ACTION_TERMS)
+               for seg in re.split(r"[.!?\n]+", low)):
+        return False
     return _has_any(low, _OUTBOUND_TERMS) and _has_any(low, _OUTBOUND_ACTION_TERMS)
 
 
