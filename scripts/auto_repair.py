@@ -6,7 +6,7 @@
     is handed to Claude, which builds it the same way.
 Nothing merges by itself: Claude Code reviews the patch, pushes it itself and merges under CLAUDE.md §2 (CI green on the exact SHA).
 
-Money (owner, 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים"; the builder agent shares it):
+Money (owner, 2026-12-06: "2 הסוכנים עד מאה דולר תקציב"; both agents share it):
   * TOTAL_CAP_USD is the ceiling for both agents together. The spend is read from a global source, the ledger issue
     (CLAUDE.md §4), never from the branch. A run starts only while the ledger leaves at least RUN_RESERVE_USD.
   * The ledger is the one issue titled LEDGER_TITLE that github-actions[bot] wrote; only comments that bot wrote are
@@ -15,7 +15,8 @@ Money (owner, 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקו
     pick fails and nothing runs. AFTER the run `record` appends `cost_usd=<x> build=<id> run=<run>`, even when the run
     failed; a cost that cannot be read records RUN_RESERVE_USD (fail closed). A reservation counts until a cost line
     of the same run supersedes it, so a run that dies before `record` still costs the reserve.
-  * The ledger is the only record of attempts: a build or task with a ledger line is never picked again.
+  * The ledger is the only record of attempts: a build or task with a ledger line is not picked again, unless every
+    attempt stopped before the model at $0 (` model=none`), up to FREE_RETRIES attempts in all.
   * One run is bounded by turns (MAX_TURNS), not by dollars, so a single run can exceed RUN_RESERVE_USD (estimate).
 
 Sub-commands (each prints ::notice / ::error lines and fails loudly). The workflow runs this file only from the
@@ -42,7 +43,8 @@ import sys
 import tarfile
 import urllib.request
 
-TOTAL_CAP_USD = 70.0         # owner 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים"
+TOTAL_CAP_USD = 100.0        # owner 2026-12-06: "2 הסוכנים עד מאה דולר תקציב" (was $70 for repairs, 2026-12-05)
+FREE_RETRIES = 3             # a build whose every attempt cost $0 (stopped before the model) may be taken again, this many attempts in all
 RUN_RESERVE_USD = 3.0
 MAX_TURNS = 30
 TASK_LABEL = 'agent-task'
@@ -51,8 +53,8 @@ LEDGER_TITLE = 'auto-repair ledger'
 LEDGER_LABEL = 'auto-repair-ledger'
 LEDGER_AUTHOR = 'github-actions[bot]'
 LEDGER_MARKER = '<!-- auto-repair-ledger -->'                         # in the body; with the bot author and the title it names the ledger
-# The builder agent is OFF: the owner's latest word is "$70 only for repairs" (2026-12-05) and he never gave the builder
-# a budget of its own. Turning it on needs his word and a separate ledger line or cap.
+# The builder agent is OFF until the repair agent completes a live run on the same machinery; the owner gave both
+# agents the shared $100 on 2026-12-06. It is switched on in its own change.
 BUILDER_ENABLED = False
 MAX_PAGES = 50                                                          # bounded: 5000 issues or comments
 
@@ -133,6 +135,40 @@ def ledger_builds(comment_bodies) -> set[str]:
     """Every build a run was charged or reserved for. A run that failed before its patch still marks its build
     attempted, so one build cannot take run after run (review of #680). The ledger is the only record of attempts."""
     return {m for body in comment_bodies for m in _BUILD_LINE.findall(body or '')}
+
+
+_ENTRY = re.compile(r'^(reserve_usd|cost_usd)=(\d+(?:\.\d+)?) build=(bld_[0-9a-f]{32}|task-\d+) run=(\S+)( model=none)?[ \t]*$', re.M)
+NO_MODEL_MARK = ' model=none'
+
+
+def no_model_ran(execution: object) -> bool:
+    """The agent job kept `error` or `error_subtype`: its jq adds one only when is_error, modelUsage == {} and
+    total_cost_usd == 0 all hold (auto-repair.yml). That, not a cost of 0, is the sign that no model ran."""
+    item = execution if isinstance(execution, dict) else None
+    if isinstance(execution, list):
+        item = next((i for i in reversed(execution) if isinstance(i, dict) and i.get('type') == 'result'), None)
+    return isinstance(item, dict) and ('error' in item or 'error_subtype' in item)
+
+
+def free_retries(comment_bodies) -> set[str]:
+    """Builds that may be taken again: every run reserved for them has a cost line, every cost is exactly 0 (the agent
+    stopped before the model, owner 2026-12-06: the cost line carries ` model=none`, written only when the agent job's
+    no-model signal was present), and fewer than FREE_RETRIES runs tried them. A reservation without a
+    cost (a run in flight, or one that died after spending) or any cost above 0 keeps the build attempted for good."""
+    reserved, costs = {}, {}
+    for body in comment_bodies:
+        for kind, amount, build, run, mark in _ENTRY.findall(body or ''):
+            if kind == 'reserve_usd':
+                reserved.setdefault(build, set()).add(run)
+            else:                                                       # every cost line of a run counts, none overrides another
+                costs.setdefault(build, {}).setdefault(run, []).append((float(amount), bool(mark)))
+    out = set()
+    for build, runs in reserved.items():
+        lines = costs.get(build, {})
+        free = all(amount == 0 and mark for entries in lines.values() for amount, mark in entries)
+        if len(runs) < FREE_RETRIES and runs <= set(lines) and set(lines) <= runs and free:
+            out.add(build)
+    return out
 
 
 def find_ledger(issues) -> int | None:
@@ -350,11 +386,13 @@ def safe_note(note: str, limit: int = NOTE_LIMIT) -> str:
 
 
 def issue_body(note: str, *, run_url: str, artifact: str, state: str, dropped: str = '') -> str:
-    """state: 'patch' (a patch is attached), 'none' (the agent changed nothing), 'refused' (the guard or the secret scan
+    """state: 'patch' (a patch is attached), 'none' (the agent changed nothing), 'failed' (the agent job failed and nothing
+    changed), 'refused' (the guard or the secret scan
     refused the result; no patch exists). The whole body stays under BODY_LIMIT: the note gets what the rest leaves."""
     line = {'patch': f'A patch is in the artifact `{artifact}` of the run. Claude Code reviews it and pushes it itself; '
                      'nothing here was pushed.',
             'none': 'The agent changed no code.',
+            'failed': 'The agent failed before it could change anything (see the run log: the reason is printed there).',
             'refused': 'The result was refused (a path, a mode or a secret-like line); no patch exists. See the run log.'}[state]
     lines = [l[:200] for l in (dropped or '').splitlines() if l.strip()][:50]
     drop = ''
@@ -399,7 +437,7 @@ def _ledger() -> int:
     if number is not None:
         return number
     return _gh('POST', '/issues', {'title': LEDGER_TITLE, 'labels': [LEDGER_LABEL],
-                                   'body': f'{LEDGER_MARKER}\nSpend of the automatic repair agent. Cap ${TOTAL_CAP_USD:.0f} (owner 2026-12-05). '
+                                   'body': f'{LEDGER_MARKER}\nSpend of the automatic repair agent. Cap ${TOTAL_CAP_USD:.0f} for both agents (owner 2026-12-06). '
                                            'Lines: `reserve_usd=<x> build=<id> run=<run>` before a run, '
                                            '`cost_usd=<x> build=<id> run=<run>` after it. Only github-actions[bot] comments count. Do not edit.'})['number']
 
@@ -440,7 +478,10 @@ def _reserve(number: int, build_id: str, run_id: str) -> None:
 
 def _pick_one(args, number: int, bodies: list[str]):
     """(build_id, kind, fields, task text) of what to run, or None."""
-    done = ledger_builds(bodies)
+    retry = free_retries(bodies)
+    done = ledger_builds(bodies) - retry
+    for bid in sorted(retry):
+        print(f'::notice title=repair::{bid} may be tried again: every earlier attempt stopped before the model at $0')
     rows = _failed_builds(args.build_id)
     if args.build_id and not rows:
         print(f'::error title=repair::{args.build_id} is not a failed build')
@@ -580,15 +621,18 @@ def cmd_issuebody(args) -> int:
 def cmd_record(args) -> int:
     try:
         with open(args.execution_file, encoding='utf-8') as f:
-            cost = run_cost(json.load(f))
+            execution = json.load(f)
+        cost = run_cost(execution)
+        no_model = no_model_ran(execution)
     except (OSError, ValueError):
-        cost = RUN_RESERVE_USD
+        cost, no_model = RUN_RESERVE_USD, False
         print(f'::warning title=repair cost::execution file unreadable or missing; ${RUN_RESERVE_USD:.0f} recorded')
     number = _ledger()
     if already_recorded(_ledger_bodies(number), args.run_id):
         print(f'::notice title=repair cost::run {args.run_id} is already in the ledger; not counted twice')
         return 0
-    _gh('POST', f'/issues/{number}/comments', {'body': f'cost_usd={cost:.4f} build={args.build_id} run={args.run_id}'})
+    _gh('POST', f'/issues/{number}/comments', {'body': f'cost_usd={cost:.4f} build={args.build_id} run={args.run_id}'
+                                                + (NO_MODEL_MARK if no_model and cost == 0 else '')})
     print(f'::notice title=repair cost::${cost:.4f} recorded for {args.build_id}')
     _print_failure(args)                                                # after the ledger: display never skips the money
     return 0
@@ -619,7 +663,7 @@ def main(argv=None) -> int:
     d.add_argument('patch')
     e = sub.add_parser('issuebody'); e.add_argument('--note', required=True); e.add_argument('--out', required=True)
     e.add_argument('--dropped', default=''); e.add_argument('--run-url', required=True); e.add_argument('--artifact', required=True)
-    e.add_argument('--state', required=True, choices=['patch', 'none', 'refused'])
+    e.add_argument('--state', required=True, choices=['patch', 'none', 'refused', 'failed'])
     args = p.parse_args(argv)
     if args.cmd == 'paths':
         return cmd_paths(args)

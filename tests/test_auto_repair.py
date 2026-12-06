@@ -1,4 +1,4 @@
-"""The Claude agents (owner 2026-12-05, cap $70): what they repair, what they leave to people, the money, the ledger,
+"""The Claude agents (owner 2026-12-05; cap $100 for both, owner 2026-12-06): what they repair, what they leave to people, the money, the ledger,
 the path guard, and the shape of the workflow (three jobs, an agent with no write token and no Bash)."""
 import io
 import json
@@ -46,9 +46,9 @@ class WhatIsRepaired(unittest.TestCase):
 
 
 class Money(unittest.TestCase):
-    def test_the_cap_is_the_owners_seventy_dollars_for_both_agents(self):
-        # owner 2026-12-05: "המגבלה היא כרגע עד $70 רק לתיקונים"
-        self.assertEqual(a.TOTAL_CAP_USD, 70.0)
+    def test_the_cap_is_the_owners_hundred_dollars_for_both_agents(self):
+        # owner 2026-12-06: "2 הסוכנים עד מאה דולר תקציב" (was $70 for repairs only, 2026-12-05)
+        self.assertEqual(a.TOTAL_CAP_USD, 100.0)
 
     def test_spent_sums_every_ledger_line(self):
         self.assertEqual(a.spent(['cost_usd=1.5000 build=bld_x run=1', 'cost_usd=2.25 build=bld_y run=2\n', 'chat']), 3.75)
@@ -75,10 +75,10 @@ class Money(unittest.TestCase):
         self.assertEqual(a.run_cost([{'type': 'system'}, {'type': 'result', 'total_cost_usd': 0.83}]), 0.83)
 
     def test_the_owner_is_told_when_the_cap_stops_the_agent(self):
-        text = a.cap_notice(69.5)
+        text = a.cap_notice(99.5)
         self.assertTrue(text.startswith('@Shayfly '))
         self.assertIn(a.CAP_NOTICE, text)
-        self.assertIn('$69.50 of $70', text)
+        self.assertIn('$99.50 of $100', text)
         self.assertNotIn(a.CAP_NOTICE, a.cap_notice(1).replace(a.CAP_NOTICE, ''))
 
     def test_only_code_and_tests_may_change(self):
@@ -238,6 +238,15 @@ class Pick(unittest.TestCase):
             code = a.cmd_pick(args)
         return code, events, outs
 
+    def test_the_free_retry_is_taken_by_pick(self):
+        bodies = [f'reserve_usd=3.0000 build={BID} run=1-1', f'cost_usd=0.0000 build={BID} run=1-1 model=none']
+        code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')], bodies=bodies)
+        self.assertEqual(code, 0)
+        self.assertEqual(outs[-1]['build_id'], BID)
+        code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')],
+                                           bodies=[f'reserve_usd=3.0000 build={BID} run=1-1', f'cost_usd=0.2000 build={BID} run=1-1'])
+        self.assertNotEqual(outs[-1].get('build_id'), BID)
+
     def test_the_reservation_is_written_before_the_build_is_announced(self):
         code, events, outs = self.run_pick(rows=[(BID, 'verification_failed', 'm')])
         self.assertEqual(code, 0)
@@ -272,7 +281,7 @@ class Pick(unittest.TestCase):
                                            bodies=['cost_usd=99.0000 build=task-1 run=1-1', a.cap_notice(99)])
         self.assertEqual(code, 0)                                       # not red every hour; the notice is the signal
         self.assertTrue(a.cap_notice_posted([a.cap_notice(99)]))
-        self.assertFalse(a.cap_notice_posted([a.cap_notice(99).replace('of $70', 'of $50')]))
+        self.assertFalse(a.cap_notice_posted([a.cap_notice(99).replace('of $100', 'of $50')]))
         self.assertFalse(a.cap_notice_posted(['cost_usd=1 build=task-1 run=1-1']))
         self.assertEqual(outs, [{'build_id': ''}])
         self.assertFalse([e for e in events if e[0] == 'reserve'])
@@ -683,6 +692,78 @@ class FailureLine(unittest.TestCase):
                     mock.patch.object(a, '_gh', lambda m, p, body=None: None), mock.patch('builtins.print', out.append):
                 a.cmd_record(args)
         self.assertIn('::error title=agent stopped before the model::API Error: 404 model', out)
+
+
+def _entries(*runs):
+    """(build, run, cost or None) -> ledger bodies: a reservation for each run and its cost line when given."""
+    out = []
+    for build, run, cost in runs:
+        out.append(f'reserve_usd=3.0000 build={build} run={run}')
+        if cost is not None:
+            out.append(f'cost_usd={cost:.4f} build={build} run={run}' + (a.NO_MODEL_MARK if cost == 0 else ''))
+    return out
+
+
+class FreeRetries(unittest.TestCase):
+    B = 'bld_' + 'a' * 32
+
+    def test_a_build_whose_attempts_cost_nothing_may_be_tried_again(self):
+        self.assertEqual(a.free_retries(_entries((self.B, '1-1', 0.0))), {self.B})
+        self.assertEqual(a.free_retries(_entries((self.B, '1-1', 0.0), (self.B, '2-1', 0.0))), {self.B})
+
+    def test_only_up_to_the_limit(self):
+        runs = [(self.B, f'{i}-1', 0.0) for i in range(a.FREE_RETRIES)]
+        self.assertEqual(a.free_retries(_entries(*runs)), set())
+
+    def test_any_spend_or_a_missing_cost_keeps_it_attempted(self):
+        self.assertEqual(a.free_retries(_entries((self.B, '1-1', 0.0), (self.B, '2-1', 0.01))), set())
+        self.assertEqual(a.free_retries(_entries((self.B, '1-1', None))), set())
+        stray = _entries((self.B, '1-1', 0.0)) + [f'cost_usd=0.5000 build={self.B} run=9-1']
+        self.assertEqual(a.free_retries(stray), set())
+
+    def test_a_zero_cost_without_the_no_model_mark_is_not_free(self):
+        plain = [f'reserve_usd=3.0000 build={self.B} run=1-1', f'cost_usd=0.0000 build={self.B} run=1-1']
+        self.assertEqual(a.free_retries(plain), set())
+
+    def test_a_stray_zero_cost_of_an_unreserved_run_keeps_it_attempted(self):
+        stray = _entries((self.B, '1-1', 0.0)) + [f'cost_usd=0.0000 build={self.B} run=9-1 model=none']
+        self.assertEqual(a.free_retries(stray), set())
+
+    def test_a_later_zero_line_does_not_hide_a_real_cost(self):
+        lines = [f'reserve_usd=3.0000 build={self.B} run=1-1', f'cost_usd=3.0000 build={self.B} run=1-1',
+                 f'cost_usd=0.0000 build={self.B} run=1-1 model=none']
+        self.assertEqual(a.free_retries(lines), set())
+
+    def test_record_marks_only_a_run_where_no_model_ran(self):
+        for execution, mark in (({'type': 'result', 'total_cost_usd': 0, 'error': 'E'}, True),
+                                ({'type': 'result', 'total_cost_usd': 0, 'error_subtype': 'x'}, True),
+                                ({'type': 'result', 'total_cost_usd': 0}, False)):
+            with tempfile.TemporaryDirectory() as d:
+                f = Path(d, 'execution.json')
+                f.write_text(json.dumps(execution))
+                posted = []
+                args = mock.Mock(execution_file=str(f), build_id=self.B, run_id='9-1', redaction_module='')
+                with mock.patch.object(a, '_ledger', lambda: 1), mock.patch.object(a, '_ledger_bodies', lambda n: []), \
+                        mock.patch.object(a, '_gh', lambda m, p, body=None: posted.append(body)), mock.patch('builtins.print'):
+                    a.cmd_record(args)
+            self.assertEqual(posted[0]['body'].endswith(' model=none'), mark, execution)
+
+    def test_pick_takes_the_free_retry_again(self):
+        done = a.ledger_builds(_entries((self.B, '1-1', 0.0))) - a.free_retries(_entries((self.B, '1-1', 0.0)))
+        choice, _ = a.choose_repair([(self.B, 'verification_failed', 'm')], done)
+        self.assertEqual(choice[0], self.B)
+
+
+class FailedState(unittest.TestCase):
+    def test_a_failed_agent_is_not_called_no_change(self):
+        body = a.issue_body('', run_url='u', artifact='x', state='failed')
+        self.assertTrue(body.startswith('The agent failed before it could change anything'))
+        self.assertNotIn('changed no code', body)
+
+    def test_the_workflow_maps_a_failed_agent_to_failed(self):
+        wf = (Path(__file__).resolve().parents[1] / '.github' / 'workflows' / 'auto-repair.yml').read_text()
+        self.assertIn('if [ "$STATE" != patch ] && [ "$AGENT" != success ]; then STATE=failed; fi', wf)
+        self.assertIn('AGENT: ${{ needs.agent.result }}', wf)
 
 if __name__ == '__main__':
     unittest.main()

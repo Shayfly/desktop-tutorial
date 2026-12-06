@@ -7,19 +7,19 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the cap is raised past the owner's $70",
+   "what": "the cap is raised past the owner's $100",
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "TOTAL_CAP_USD = 70.0 ",
-     "new": "TOTAL_CAP_USD = 700.0 "
+     "old": "TOTAL_CAP_USD = 100.0 ",
+     "new": "TOTAL_CAP_USD = 1000.0 "
     }
    ],
    "targets": [
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_the_cap_is_the_owners_seventy_dollars_for_both_agents",
+    "test_the_cap_is_the_owners_hundred_dollars_for_both_agents",
     "test_the_cap_stops_everything"
    ]
   },
@@ -37,7 +37,8 @@
     "tests/test_auto_repair.py"
    ],
    "expect_failed": [
-    "test_a_run_starts_only_while_a_reserve_is_left"
+    "test_a_run_starts_only_while_a_reserve_is_left",
+    "test_the_cap_stops_everything"
    ]
   },
   {
@@ -128,7 +129,8 @@
     "test_a_build_named_by_hand_never_becomes_a_task",
     "test_a_charged_build_is_not_taken_again",
     "test_a_reserved_build_is_not_taken_again",
-    "test_a_task_comes_only_from_the_owner_and_only_once"
+    "test_a_task_comes_only_from_the_owner_and_only_once",
+    "test_the_free_retry_is_taken_by_pick"
    ]
   },
   {
@@ -253,7 +255,8 @@
     "test_a_build_named_by_hand_never_becomes_a_task",
     "test_a_charged_build_is_not_taken_again",
     "test_a_reserved_build_is_not_taken_again",
-    "test_a_task_comes_only_from_the_owner_and_only_once"
+    "test_a_task_comes_only_from_the_owner_and_only_once",
+    "test_the_free_retry_is_taken_by_pick"
    ]
   },
   {
@@ -358,7 +361,8 @@
    ],
    "expect_failed": [
     "test_a_build_already_in_the_ledger_is_skipped",
-    "test_a_build_named_by_hand_never_becomes_a_task"
+    "test_a_build_named_by_hand_never_becomes_a_task",
+    "test_the_free_retry_is_taken_by_pick"
    ]
   },
   {
@@ -542,8 +546,8 @@
    "mutations": [
     {
      "file": "scripts/auto_repair.py",
-     "old": "        cost = RUN_RESERVE_USD\n        print(f'::warning",
-     "new": "        cost = 0.0\n        print(f'::warning"
+     "old": "        cost, no_model = RUN_RESERVE_USD, False",
+     "new": "        cost, no_model = 0.0, False"
     }
    ],
    "targets": [
@@ -1849,6 +1853,146 @@
    ],
    "expect_failed": [
     "test_record_prints_the_line"
+   ]
+  },
+  {
+   "id": "NC106",
+   "what": "a build that cost money is tried again",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "free = all(amount == 0 and mark for",
+     "new": "free = all(True for"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_later_zero_line_does_not_hide_a_real_cost",
+    "test_a_zero_cost_without_the_no_model_mark_is_not_free",
+    "test_any_spend_or_a_missing_cost_keeps_it_attempted",
+    "test_the_free_retry_is_taken_by_pick"
+   ]
+  },
+  {
+   "id": "NC107",
+   "what": "free retries without a limit",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "if len(runs) < FREE_RETRIES and ",
+     "new": "if "
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_only_up_to_the_limit"
+   ]
+  },
+  {
+   "id": "NC108",
+   "what": "a reservation without a cost is tried again",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "runs <= set(lines) and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_build_named_by_hand_never_becomes_a_task",
+    "test_any_spend_or_a_missing_cost_keeps_it_attempted"
+   ]
+  },
+  {
+   "id": "NC109",
+   "what": "pick ignores the free retries",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    done = ledger_builds(bodies) - retry\n",
+     "new": "    done = ledger_builds(bodies)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_free_retry_is_taken_by_pick"
+   ]
+  },
+  {
+   "id": "NC110",
+   "what": "a failed agent is reported as no change or refused",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "          if [ \"$STATE\" != patch ] && [ \"$AGENT\" != success ]; then STATE=failed; fi     # no patch because the agent failed or left nothing\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_maps_a_failed_agent_to_failed"
+   ]
+  },
+  {
+   "id": "NC111",
+   "what": "a zero cost without the no-model mark is free",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "free = all(amount == 0 and mark for",
+     "new": "free = all(amount == 0 for"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_zero_cost_without_the_no_model_mark_is_not_free"
+   ]
+  },
+  {
+   "id": "NC112",
+   "what": "a stray cost line of an unreserved run is ignored",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": " and set(lines) <= runs and free:",
+     "new": " and free:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_a_stray_zero_cost_of_an_unreserved_run_keeps_it_attempted"
+   ]
+  },
+  {
+   "id": "NC113",
+   "what": "record marks every zero cost as no model",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "+ (NO_MODEL_MARK if no_model and cost == 0 else '')",
+     "new": "+ (NO_MODEL_MARK if cost == 0 else '')"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair.py"
+   ],
+   "expect_failed": [
+    "test_record_marks_only_a_run_where_no_model_ran"
    ]
   }
  ]

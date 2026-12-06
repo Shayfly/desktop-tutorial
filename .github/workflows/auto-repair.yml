@@ -1,6 +1,6 @@
 name: claude-agents
 # The automatic repair agent and the builder agent (owner 2026-12-05). A failed build whose cause is our code, or an
-# open `agent-task` issue by the owner, is handed to Claude on the owner's Anthropic API key (cap $70 for both,
+# open `agent-task` issue by the owner, is handed to Claude on the owner's Anthropic API key (cap $100 for both, owner 2026-12-06,
 # scripts/auto_repair.py). Claude edits the code; this workflow builds the guarded commit LOCALLY, uploads it as a patch
 # artifact and opens an issue: it pushes no branch and opens no pull request (a branch push makes Vercel build a
 # preview and run deployment-verify on agent-written omni_prod code with deploy secrets before any review). Claude Code
@@ -260,11 +260,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BID: ${{ needs.pick.outputs.build_id }}
           STATE: ${{ steps.patch.outputs.state }}
+          AGENT: ${{ needs.agent.result }}
         run: |
           set -euo pipefail
           [ -n "$STATE" ] || STATE=refused
+          if [ "$STATE" != patch ] && [ "$AGENT" != success ]; then STATE=failed; fi     # no patch because the agent failed or left nothing
           python -I "$RUNNER_TEMP/auto_repair.py" issuebody --note "$RUNNER_TEMP/note.md" --out "$RUNNER_TEMP/body.md" --state "$STATE" --dropped "$RUNNER_TEMP/dl/dropped.txt" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --artifact "auto-repair-patch-$BID"
-          case "$STATE" in patch) T="claude-agent: patch for $BID";; none) T="claude-agent: no code change for $BID";; *) T="claude-agent: result refused or missing for $BID";; esac
+          case "$STATE" in patch) T="claude-agent: patch for $BID";; none) T="claude-agent: no code change for $BID";; failed) T="claude-agent: the agent failed for $BID";; *) T="claude-agent: result refused or missing for $BID";; esac
           n=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$T" -F body=@"$RUNNER_TEMP/body.md" -f "labels[]=auto-repair" --jq .number)
           echo "::notice title=repair::issue #$n ($STATE) for $BID"

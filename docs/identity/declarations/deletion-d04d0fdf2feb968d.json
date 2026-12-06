@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/auto-repair.yml",
+ "deleted_sha256": "6d6b12f844ea446668ca8e00b9e05d0149304d15bc397db92fdf4821b3a347e1",
+ "reason": "the header names the $100 cap; the issue step gains AGENT and maps a failed agent with no patch to the state failed; the title case gains failed",
+ "pr": "689",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-06 (\"2 הסוכנים עד מאה דולר תקציב\"; \"כן תמשיך\" to the retry and the failed-state proposal) and under the standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a $0 attempt where no model ran no longer burns a build, and a failed agent is named as failed"
+}
