@@ -475,3 +475,29 @@ class S6TheGuardsAreTested(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_a_failed_build_does_not_kill_the_loop_before_record_and_finish():
+    """2026-12-05: the step has no `shell:`, so Actions runs it with `bash -e`. Under pipefail a build container that exited
+    non-zero ended the whole script at `docker run ... | grep`, before `record` and `finish`: the provisional $2 stayed in
+    the ledger, nothing was reported, and every later run that day stopped at the cap with 0 builds. The step's own
+    options line, run under `bash -e` exactly as Actions does, must survive a failing pipeline."""
+    import subprocess
+    text = WORKFLOW.read_text(encoding='utf-8')
+    line = next(l.strip() for l in text.splitlines() if l.strip().startswith('set ') and 'pipefail' in l and 'every exit code' in l)
+    opts = line.split('#', 1)[0].strip()
+    out = subprocess.run(['bash', '-e', '-c', f'{opts}; false | cat >/dev/null; rc=${{PIPESTATUS[0]}}; echo "after rc=$rc"'],
+                         capture_output=True, text=True, timeout=10)
+    assert out.stdout.strip() == 'after rc=1', (opts, out.stdout, out.stderr)
+
+
+def test_the_step_never_turns_errexit_back_on_and_guards_what_minus_e_used_to_stop():
+    """Review of #682: a later `set -e` brings the bug back unseen; and the two lines -e used to stop on (the limits file,
+    a build's kind) must stop by hand, before $2 is reserved for a build that cannot run."""
+    import re
+    text = WORKFLOW.read_text(encoding='utf-8')
+    start = text.index('set +e -uo pipefail')
+    block = text[start:text.index('exit $overall', start)]
+    assert not re.search(r'^\s*set\s+(-[a-zA-Z]*e|-o\s+errexit)', block.split('\n', 1)[1], re.M), 'errexit turned back on'
+    assert '. "$STATE/limits.env" || {' in block and 'exit 1; }' in block
+    assert re.search(r'kind=\$\(cat "\$STATE/\$i\.kind"\) && \[ -n "\$kind" \] \|\| \{[^}]*break; \}', block)
