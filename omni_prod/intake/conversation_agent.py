@@ -174,7 +174,8 @@ DECIDING: dict[str, tuple[tuple[str, str], ...]] = {
                              r'|content[- ]only|(?:only|just)\s+(?:shows?|displays?|presents?)\s+(?:information|info|content)'
                              r'|(?:no|without)\s+(?:(?:online|any)\s+)?(?:forms?|orders?|bookings?|registration|sign-?ups?)'
                              r'|للعرض فقط|يعرض\s+(?:المعلومات|معلومات)\s+فقط|موقع\s+(?:محتوى|عرض)'
-                             r'|(?:بدون|بلا)\s+(?:نموذج|نماذج|طلبات|حجوزات|تسجيل)'),
+                             r'|(?:بدون|بلا)\s+(?:نموذج|نماذج|طلبات|حجوزات|تسجيل)'
+                             r'|لا\s+(?:يوجد|توجد)\s+(?:نموذج|نماذج|طلبات|حجوزات|تسجيل)'),
                      ('no', r'(?:יש|צריך|עם) (?:טופס|הרשמה|הזמנות)|שומר(?:ים)? (?:פרטים|נתונים|הזמנות)'
                             r'|(?:with|has|have|needs?|includes?|including|add|want)\s+(?:an?\s+|the\s+)?'
                             r'(?:(?:online|order|booking|contact|registration|sign-?up)\s+)*(?:forms?|registrations?|orders?|bookings?|reservations?)'
@@ -200,8 +201,12 @@ DECIDING: dict[str, tuple[tuple[str, str], ...]] = {
 # names no option of its own ("לא, צריך הרשאות למנהל ועובד" names roles). The owner, 2026-11-17: "לא אני משנה את האתר
 # דרך כאן בעתיד" was not read, the model's guess (roles) stayed and became a blocker. "לא יודע", "לא בטוח" and "לא משנה"
 # are not a no.
-LEADING_NO = r'^\s*(?:לא(?!\s+(?:יודע|יודעת|בטוח|בטוחה|הבנתי|ברור|משנה))|no(?!\s+idea)|nope|لا(?!\s+(?:أعرف|اعرف|أدري|ادري|فهمت))|كلا)(?:\W|$)'
+LEADING_NO = r'^\s*(?:לא(?!\s+(?:יודע|יודעת|בטוח|בטוחה|הבנתי|ברור|משנה|בעיה))|no(?!\s+(?:idea|problem|worries))|nope|لا(?!\s+(?:أعرف|اعرف|أدري|ادري|فهمت|مشكلة))|كلا)(?:\W|$)'
 YES_NO_QUESTIONS = {'login': 'none'}
+# A leading no that is a word of its own: the message starts with it and a clause break (comma, full stop, colon, dash) follows
+# it at once ("לא, בלי טופס", "no, no booking form"). "לא שומרים כלום" and "no forms" begin with the negator of the phrase
+# itself, and "לא בעיה" / "no problem" are idioms: none of them is a bare no.
+_BARE_LEADING_NO = re.compile(r'^\s*(?:לא|no|nope|لا|كلا)\s*[,.;:!\u060c\u061b\u2013\u2014-]', re.I)
 
 
 # What a sentence is ABOUT. A bare "לא" in "לא צריך התחברות" answers the sign-in question, not the one about personal
@@ -444,9 +449,12 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
     deciding = _deciding_values(question.id, t)
     if len(deciding) == 1:
         value = next(iter(deciding))
-        lead = 'no' if re.match(LEADING_NO, t, re.I) else None
+        lead = 'no' if re.match(_BARE_LEADING_NO, t) else None
+        # a bare no that stands before a clause break, and a phrase that says the opposite: asked again. Also on a list
+        # (bare=False): "לא, בלי טופס" could be a no to line 1 and the phrase for line 2, or one mixed answer; a mixed signal on a
+        # sensitive field is never recorded, it is asked again
         if lead and question.id in VOLUNTEERED and lead != value:
-            return None             # "לא, בלי טופס" / "no, no booking form": a no and a phrase that says the opposite: asked again
+            return None
         return value
     original = t
     if not bare:
@@ -478,7 +486,7 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
 # What it reads for a sensitive field is only a PROPOSAL: the caller says it back once, in one positive message.
 VOLUNTEERED = ('personal_data', 'content_only')     # login is read from the message by the interpreter; access_scope is asked
 _CUES = {'content_only': {'yes': _CO_YES, 'no': _CO_NO}}
-_CLAUSE_BREAK = re.compile(r'[,.;:!?\n\u060c\u061f]|(?<![\w\u0590-\u05ff])(?:אבל|אך|אלא|but|however|لكن|ولكن)(?![\w\u0590-\u05ff])', re.I)
+_CLAUSE_BREAK = re.compile(r'[,.;:!?\n\u060c\u061f]|(?<![\w\u0590-\u05ff])(?:אבל|אך|אלא|but|however|لكن|ولكن)(?![\w\u0590-\u05ff])|\u2014|(?<=\s)[-\u2013](?=\s)', re.I)
 _KOSHER = re.compile(r'שומר(?:ת|ים|ות)\s+(?:כשרות|שבת|מצוות)')
 QUOTE_MAX = 160
 
@@ -534,8 +542,15 @@ def doubts(text: str) -> bool:
     """The customer says they are not sure: nothing is proposed from that message (the rule of may_propose, for a doubt that
     stands in another clause than the cue). A doubt that is about a page fact ("שעות פתיחה: לא יודע") is not about the
     sensitive topics and does not stop their proposals: it is the answer "left off the page" of that fact."""
-    for sentence in re.split(r'[\n.!?\u061f]+', text or ''):
-        if _DOUBT.search(sentence) and not any(re.search(ASKS_ABOUT[k], sentence, re.I) for k in ('phone', 'hours', 'address')):
+    clauses = [c for c in re.split(r'[\n.!?\u061f,;\u060c\u061b]+', text or '') if c.strip()]
+    for i, clause in enumerate(clauses):
+        m = _DOUBT.search(clause)
+        if not m:
+            continue
+        # "שעות פתיחה, לא יודע": a clause that is only the doubt is about what the clause before it names
+        alone = not re.sub(r'\W+', '', clause[:m.start()] + clause[m.end():])
+        about = clause if not alone or not i else clauses[i - 1] + ' ' + clause
+        if not any(re.search(ASKS_ABOUT[k], about, re.I) for k in ('phone', 'hours', 'address')):
             return True
     return False
 
@@ -635,9 +650,11 @@ def read_answers(questions, text: str, lines: int | None = None) -> dict[str, st
     # With two or more open lines a generic "כן", "לא, תודה", "בטח", "ודאי" names none of them: only numbering or words that
     # name an option of a line answer it (review of #615: guessing a sensitive line is worse than asking again). A lone
     # question takes the generic yes or no.
-    for q in questions:
+    for i, q in enumerate(questions, 1):
         if q.id in out or getattr(q, 'kind', 'choice') != 'choice':
             continue
+        if segs.get(i):
+            continue                    # its own numbered part was read and named nothing: the rest of the message is other lines' words
         v = typed_choice(q, text, bare=(max(lines or 0, len(questions)) == 1))
         if v is not None:
             out[q.id] = v

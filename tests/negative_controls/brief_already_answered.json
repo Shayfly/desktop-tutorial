@@ -31,7 +31,8 @@
     "test_english_complete_brief_proposes_content_only_and_the_yes_sets_it",
     "test_hebrew_complete_brief_asks_nothing_it_states_and_is_confirmed_once",
     "test_hebrew_complete_brief_reaches_the_gate_one_customer_turn_after_the_brief",
-    "test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked"
+    "test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked",
+    "test_the_rehearsal_phrase_of_2026_11_17_answers_content_only_end_to_end"
    ]
   },
   {
@@ -75,6 +76,7 @@
     "test_hebrew_complete_brief_asks_nothing_it_states_and_is_confirmed_once",
     "test_hebrew_complete_brief_reaches_the_gate_one_customer_turn_after_the_brief",
     "test_the_english_customers_details_phrase_says_no_personal_data",
+    "test_the_rehearsal_phrase_of_2026_11_17_answers_content_only_end_to_end",
     "test_the_three_briefs_state_their_sensitive_fields_and_the_quote_is_the_customers_own_words"
    ]
   },
@@ -136,7 +138,8 @@
     "test_english_complete_brief_proposes_content_only_and_the_yes_sets_it",
     "test_hebrew_complete_brief_asks_nothing_it_states_and_is_confirmed_once",
     "test_hebrew_complete_brief_reaches_the_gate_one_customer_turn_after_the_brief",
-    "test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked"
+    "test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked",
+    "test_the_rehearsal_phrase_of_2026_11_17_answers_content_only_end_to_end"
    ]
   },
   {
@@ -158,7 +161,11 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
+    "test_a_bare_no_before_a_clause_break_beside_a_phrase_that_says_yes_is_asked_again_also_on_a_list",
     "test_a_leading_no_beside_a_phrase_that_says_the_opposite_is_asked_again",
+    "test_a_mixed_reply_to_the_numbered_list_records_nothing_in_a_full_turn",
+    "test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no",
+    "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message",
     "test_a_numbered_line_with_a_leading_no_is_not_recorded_as_a_yes",
     "test_english_complete_brief_proposes_content_only_and_the_yes_sets_it",
     "test_the_three_briefs_state_their_sensitive_fields_and_the_quote_is_the_customers_own_words"
@@ -215,7 +222,8 @@
    "expect_failed": [
     "test_a_brief_without_a_phone_asks_exactly_the_phone_as_one_plain_question",
     "test_a_brief_without_two_facts_asks_one_numbered_message_with_exactly_those_two",
-    "test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked"
+    "test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked",
+    "test_the_rehearsal_phrase_of_2026_11_17_answers_content_only_end_to_end"
    ]
   },
   {
@@ -358,6 +366,7 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
+    "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
     "test_a_doubt_in_the_message_proposes_nothing"
    ]
   },
@@ -376,7 +385,9 @@
    ],
    "expect_failed": [
     "test_a_cue_under_a_negator_is_not_the_cue_when_a_bare_no_is_stripped",
-    "test_a_negated_deciding_phrase_is_not_the_phrase"
+    "test_a_negated_deciding_phrase_is_not_the_phrase",
+    "test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no",
+    "test_there_is_no_form_in_arabic_means_content_only"
    ]
   },
   {
@@ -445,6 +456,8 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
+    "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals",
     "test_maybe_is_a_doubt"
    ]
   },
@@ -513,7 +526,10 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
+    "test_a_bare_no_before_a_clause_break_beside_a_phrase_that_says_yes_is_asked_again_also_on_a_list",
     "test_a_leading_no_beside_a_phrase_that_says_the_opposite_is_asked_again",
+    "test_a_mixed_reply_to_the_numbered_list_records_nothing_in_a_full_turn",
+    "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message",
     "test_a_numbered_line_with_a_leading_no_is_not_recorded_as_a_yes"
    ]
   },
@@ -575,15 +591,16 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "        if _DOUBT.search(sentence) and not any(re.search(ASKS_ABOUT[k], sentence, re.I) for k in ('phone', 'hours', 'address')):",
-     "new": "        if _DOUBT.search(sentence):"
+     "old": "        if not any(re.search(ASKS_ABOUT[k], about, re.I) for k in ('phone', 'hours', 'address')):",
+     "new": "        if True:"
     }
    ],
    "targets": [
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "test_a_doubt_about_a_fact_does_not_stop_the_sensitive_proposals"
+    "test_a_doubt_about_a_fact_does_not_stop_the_sensitive_proposals",
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals"
    ]
   },
   {
@@ -600,7 +617,130 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
+    "test_a_bare_no_before_a_clause_break_beside_a_phrase_that_says_yes_is_asked_again_also_on_a_list",
     "test_there_is_no_form_means_content_only"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "122 third review: a numbered line that named nothing is read again from the whole message",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "        if segs.get(i):\n            continue",
+     "new": "        if False:\n            continue"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_mixed_reply_to_the_numbered_list_records_nothing_in_a_full_turn",
+    "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "122 third review: the negator of the phrase itself counts as a bare leading no",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "lead = 'no' if re.match(_BARE_LEADING_NO, t) else None",
+     "new": "lead = 'no' if re.match(LEADING_NO, t, re.I) else None"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no",
+    "test_there_is_no_form_in_arabic_means_content_only"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "122 third review: a bare no beside a contradicting phrase is not checked on a list (bare=False)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "        if lead and question.id in VOLUNTEERED and lead != value:",
+     "new": "        if lead and bare and question.id in VOLUNTEERED and lead != value:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_no_before_a_clause_break_beside_a_phrase_that_says_yes_is_asked_again_also_on_a_list"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "122 third review: a doubt is judged per sentence, not per clause (a comma does not split)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "r'[\\n.!?\\u061f,;\\u060c\\u061b]+'",
+     "new": "r'[\\n.!?\\u061f]+'"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "122 third review: a clause that is only the doubt is not about the fact before it",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "        about = clause if not alone or not i else clauses[i - 1] + ' ' + clause",
+     "new": "        about = clause"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "122 third review: the Arabic \"there is no form\" does not decide content only",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "r'|لا\\s+(?:يوجد|توجد)\\s+(?:نموذج|نماذج|طلبات|حجوزات|تسجيل)'",
+     "new": "r'|(?!)'"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_there_is_no_form_in_arabic_means_content_only"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "122 third review: a dash does not end a clause",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "|\\u2014|(?<=\\s)[-\\u2013](?=\\s)', re.I)",
+     "new": "', re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no"
    ]
   }
  ]

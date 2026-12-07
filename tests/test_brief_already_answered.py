@@ -407,5 +407,74 @@ class TheSecondReviewOf699(Conversation):
                          'content_only', t.reply)
 
 
+class TheThirdReviewOf699(Conversation):
+    """The third review of #699: a numbered line with a leading no does not fall back to the whole message, a no that is the
+    negator of the phrase itself is not a bare no, a doubt is judged per clause."""
+
+    SHORT = {'he': 'אתר למאפייה "התנור" בחיפה, טלפון 04-8123456',
+             'en': 'Website for my bakery "Corner Oven" in Haifa, phone 04-8123456',
+             'ar': 'موقع لمخبزي "الفرن" في حيفا، هاتف 04-8123456'}
+    MIXED = {'he': ('2 לא, בלי טופס', '1 לא 2 לא, בלי טופס'),
+             'en': ('2 no, no booking form', '1 no 2 no, no booking form'),
+             'ar': ('2 لا، بدون نموذج', '1 لا 2 لا، بدون نموذج')}
+
+    def choice(self, qid, text, **kw):
+        return A.typed_choice(d.BY_ID[qid], text, **kw)
+
+    def test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message(self):
+        for text in ('2 לא, בלי טופס', '1 לא 2 לא, בלי טופס', '1 no 2 no, no booking form', '1 לא 2 لا، بدون نموذج',
+                     '1 لا 2 لا، بدون نموذج'):
+            with self.subTest(text):
+                self.assertNotIn('content_only', A.read_answers(qs('personal_data', 'content_only'), text, lines=2))
+
+    def test_a_mixed_reply_to_the_numbered_list_records_nothing_in_a_full_turn(self):
+        for lang, replies in self.MIXED.items():
+            for reply in replies:
+                with self.subTest(lang=lang, reply=reply):
+                    self.setUp()
+                    self.say(self.SHORT[lang], lang=lang)
+                    self.say(reply, lang=lang)
+                    self.assertEqual(self.field('content_only'), {}, self.brief().fields)
+
+    def test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no(self):
+        for text in ('לא שומרים כלום', 'לא שומר כלום', 'לא שומרים נתונים', 'no forms', 'no online orders', 'no booking form',
+                     'no problem, no forms', 'لا مشكلة، بدون نماذج', 'לא בעיה, בלי טופס', 'no worries — content only'):
+            with self.subTest(text):
+                self.assertEqual(self.choice('content_only', text), 'yes')
+                self.assertEqual(A.read_answers(qs('content_only'), text, lines=1), {'content_only': 'yes'})
+
+    def test_the_rehearsal_phrase_of_2026_11_17_answers_content_only_end_to_end(self):
+        self.say(self.SHORT['he'])
+        self.say('1 לא')
+        self.say('כן')
+        self.say('לא שומרים כלום')
+        self.assertEqual((self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm', {}).get('field'), 'content_only')
+        self.assertEqual(self.brief().fields['content_only'].get('value') if 'content_only' in self.brief().fields else None, None)
+        self.say('כן')
+        self.assertEqual(self.field('content_only').get('value'), 'yes')
+
+    def test_a_bare_no_before_a_clause_break_beside_a_phrase_that_says_yes_is_asked_again_also_on_a_list(self):
+        for text in ('לא, בלי טופס', 'no, no forms', 'nope, no forms', 'لا، بدون نموذج', 'לא. אין טופס'):
+            with self.subTest(text):
+                self.assertIsNone(self.choice('content_only', text))
+                self.assertIsNone(self.choice('content_only', text, bare=False))
+
+    def test_there_is_no_form_in_arabic_means_content_only(self):
+        self.assertEqual(self.choice('content_only', 'لا يوجد نموذج'), 'yes')
+
+    def test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals(self):
+        for text in ('טלפון 04-8123456, אולי שומרים פרטי לקוחות', 'phone 04-8123456, maybe we store customer details',
+                     'שעות: לא יודע, אולי נשמור פרטי לקוחות'):
+            with self.subTest(text):
+                self.assertTrue(A.doubts(text))
+        for text in ('שעות פתיחה, לא יודע', 'שעות פתיחה: לא יודע', 'כתובת: אולי רחוב הרצל. שומרים פרטי לקוחות'):
+            with self.subTest(text):
+                self.assertFalse(A.doubts(text))
+
+    def test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn(self):
+        self.say('אתר למאפייה "התנור" בחיפה. טלפון 04-8123456, אולי שומרים פרטי לקוחות')
+        self.assertIsNone((self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm'))
+
+
 if __name__ == '__main__':
     unittest.main()
