@@ -444,7 +444,7 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
     deciding = _deciding_values(question.id, t)
     if len(deciding) == 1:
         value = next(iter(deciding))
-        lead = 'no' if re.match(LEADING_NO, t, re.I) else ('yes' if re.match(_YES, t, re.I) else None)
+        lead = 'no' if re.match(LEADING_NO, t, re.I) else None
         if lead and question.id in VOLUNTEERED and lead != value:
             return None             # "לא, בלי טופס" / "no, no booking form": a no and a phrase that says the opposite: asked again
         return value
