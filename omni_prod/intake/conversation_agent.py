@@ -170,7 +170,7 @@ WORDS: dict[str, dict[str, str]] = {
 DECIDING: dict[str, tuple[tuple[str, str], ...]] = {
     'content_only': (('yes', r'תוכן בלבד|רק (?:להציג|מידע)|(?:לא|בלי) (?:ל)?(?:שמור|שומר|שומרים|נשמר|נשמרים) כלום|לא שומר(?:ים)? (?:נתונים|פרטים)'
                              # warehouse 122: a brief that says what the site does NOT have, in the three languages
-                             r'|(?:בלי|ללא)\s+(?:טופס|טפסים|הרשמה|הזמנות)'
+                             r'|(?:בלי|ללא|אין)\s+(?:טופס|טפסים|הרשמה|הזמנות)'
                              r'|content[- ]only|(?:only|just)\s+(?:shows?|displays?|presents?)\s+(?:information|info|content)'
                              r'|(?:no|without)\s+(?:(?:online|any)\s+)?(?:forms?|orders?|bookings?|registration|sign-?ups?)'
                              r'|للعرض فقط|يعرض\s+(?:المعلومات|معلومات)\s+فقط|موقع\s+(?:محتوى|عرض)'
@@ -407,6 +407,30 @@ def confirm_questions(pairs, lang: str = 'he') -> str:
     return f'{_CONFIRM_OPEN[key]} ' + ' '.join(statements) + f' {_CONFIRM_TAIL[key]}'
 
 
+_OPPOSITE = {'yes': 'no', 'no': 'yes'}
+
+
+def _deciding_values(qid: str, t: str) -> set[str]:
+    """The values the DECIDING phrases of `qid` state in `t`, negation- and question-safe: a phrase under a negator is not
+    stated; a phrase asked as a question ("יש טופס? לא") is answered by what follows its question mark: a no turns it round."""
+    out: set[str] = set()
+    for value, rx in DECIDING.get(qid, ()):
+        for m in re.finditer(rx, t, re.I):
+            if _KOSHER.match(t, m.start()):
+                continue
+            if _asks(t, m.end()):
+                q = _CLAUSE_BREAK.search(t, m.end())
+                tail = t[q.end():] if q else ''
+                if re.match(LEADING_NO, tail, re.I):
+                    out.add(_OPPOSITE.get(value, value))
+                elif re.match(_YES, tail, re.I):
+                    out.add(value)
+                continue
+            if not under_negator(t, m.start(), m.end()):
+                out.add(value)
+    return out
+
+
 def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
     """The option a typed message names for this question, or None (none named, or two different ones).
     `bare` False: a plain "כן" / "לא" is not an answer to this question (it belongs to the first question asked, or to
@@ -417,14 +441,23 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
         return None
     if question.id == 'access_scope':
         return access_scope_choice(t)
-    deciding = [value for value, rx in DECIDING.get(question.id, ())
-                if any(not under_negator(t, m.start(), m.end()) and not _asks(t, m.end()) and not _KOSHER.match(t, m.start())
-                       for m in re.finditer(rx, t, re.I))]
-    if len(set(deciding)) == 1:
-        return deciding[0]
+    deciding = _deciding_values(question.id, t)
+    if len(deciding) == 1:
+        value = next(iter(deciding))
+        lead = 'no' if re.match(LEADING_NO, t, re.I) else ('yes' if re.match(_YES, t, re.I) else None)
+        if lead and question.id in VOLUNTEERED and lead != value:
+            return None             # "לא, בלי טופס" / "no, no booking form": a no and a phrase that says the opposite: asked again
+        return value
+    original = t
     if not bare:
-        t = _BARE.sub(' ', t)
-    hits = {value for value, rx in words.items() if re.search(rx, t, re.I)}
+        t = _BARE.sub(lambda m: ' ' * len(m.group(0)), t)       # same length: the matches below keep their place in `original`
+    if question.id in VOLUNTEERED:
+        # warehouse 122: a cue under a negator is not that cue ("זה לא אתר תוכן בלבד" is not "תוכן בלבד")
+        hits = {value for value, rx in words.items()
+                if any(not under_negator(original, m.start(), m.end()) and not _asks(original, m.end())
+                       for m in re.finditer(rx, t, re.I))}
+    else:
+        hits = {value for value, rx in words.items() if re.search(rx, t, re.I)}
     only_bare = hits <= {'yes', 'no'} and bool(hits) or (not hits and question.id in YES_NO_QUESTIONS)
     if only_bare and _about_another_topic(question.id, t if bare else (text or '').lower()):
         return None                                    # "לא צריך התחברות" is the sign-in answer, not this one's
@@ -499,8 +532,12 @@ _DOUBT = re.compile(r"לא\s+(?:בטוח|בטוחה|יודע|יודעת)|(?<![\w
 
 def doubts(text: str) -> bool:
     """The customer says they are not sure: nothing is proposed from that message (the rule of may_propose, for a doubt that
-    stands in another clause than the cue)."""
-    return bool(_DOUBT.search(text or ''))
+    stands in another clause than the cue). A doubt that is about a page fact ("שעות פתיחה: לא יודע") is not about the
+    sensitive topics and does not stop their proposals: it is the answer "left off the page" of that fact."""
+    for sentence in re.split(r'[\n.!?\u061f]+', text or ''):
+        if _DOUBT.search(sentence) and not any(re.search(ASKS_ABOUT[k], sentence, re.I) for k in ('phone', 'hours', 'address')):
+            return True
+    return False
 
 
 def volunteered(questions, text: str) -> dict[str, tuple[str, str]]:
@@ -528,11 +565,14 @@ def volunteered(questions, text: str) -> dict[str, tuple[str, str]]:
 _MARK = re.compile(r'(?:(?<=[\s,;])|^)(\d{1,2})(?:\s*[).:\-–](?:\s+(?=\S)|(?=[^\d\s]))|\s+(?=\S))')
 
 
-def numbered_part(text: str, number: int) -> str:
+def numbered_part(text: str, number: int, lines: int = 0) -> str:
     """The customer's part for line `number` of a numbered message when the reply skipped lines ("1 ..., 2 ..., 4 ...", or
     "2 ...\n4 ..."): `numbered_segments` needs a run that starts at 1, this reads the marker of that number alone, up to the next
-    marker that follows it. Needs at least two markers (one is a count, "6 השירותים"). '' when there is none."""
+    marker that follows it. A marker counts only when it names a line the message had (`lines`): "12 סוגי סלטים" is text, not
+    line 12. Needs at least two markers (one is a count, "6 השירותים"). '' when there is none."""
     marks = [(m.start(), m.end(), int(m.group(1))) for m in _MARK.finditer(text or '')]
+    if lines:
+        marks = [mk for mk in marks if mk[2] <= lines]
     if len(marks) < 2:
         return ''
     for i, (_start, end, n) in enumerate(marks):

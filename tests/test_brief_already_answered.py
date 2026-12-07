@@ -363,5 +363,49 @@ class TheReviewOf699(Conversation):
                 self.assertIn(phrase, A.confirm_question('content_only', 'yes', lang))
 
 
+class TheSecondReviewOf699(Conversation):
+    """The re-review of #699: a leading no beside a phrase that says the opposite, the bounds of a skipped line, a cue under
+    a negator in the answer reader, a doubt about a fact."""
+
+    def choice(self, qid, text, **kw):
+        return A.typed_choice(d.BY_ID[qid], text, **kw)
+
+    def test_a_leading_no_beside_a_phrase_that_says_the_opposite_is_asked_again(self):
+        for text in ('לא, בלי טופס', 'no, no booking form', 'no, without bookings', 'לא, בלי הזמנות', 'לא. בלי טופס'):
+            with self.subTest(text):
+                self.assertIsNone(self.choice('content_only', text))
+
+    def test_a_leading_yes_beside_the_same_phrase_is_still_a_yes(self):
+        self.assertEqual(self.choice('content_only', 'כן, בלי טופס'), 'yes')
+        self.assertEqual(self.choice('content_only', 'לא'), 'no')
+
+    def test_a_numbered_line_with_a_leading_no_is_not_recorded_as_a_yes(self):
+        for text in ('2 לא, בלי טופס', '1 no 2 no, no booking form'):
+            with self.subTest(text):
+                segs = A.numbered_segments(text, 2)
+                self.assertTrue(segs, text)
+                self.assertIsNone(self.choice('content_only', segs[max(segs)]))
+
+    def test_a_number_that_is_not_a_line_is_text(self):
+        self.assertEqual(A.numbered_part('1 א, 2 ב, 4 שקשוקה, 12 סוגי סלטים ופלאפל', 4, 4), 'שקשוקה, 12 סוגי סלטים ופלאפל')
+        self.assertEqual(A.numbered_part('2 רחוב הרצל\n4 5 סוגי פיצה', 4, 4), '5 סוגי פיצה')
+
+    def test_a_cue_under_a_negator_is_not_the_cue_when_a_bare_no_is_stripped(self):
+        self.assertNotEqual(self.choice('content_only', 'זה לא אתר תוכן בלבד', bare=False), 'yes')
+
+    def test_there_is_no_form_means_content_only(self):
+        self.assertEqual(self.choice('content_only', 'אין טופס'), 'yes')
+
+    def test_a_question_answered_with_a_no_turns_the_phrase_round(self):
+        self.assertEqual(self.choice('content_only', 'יש טופס? לא'), 'yes')
+        self.assertEqual(self.choice('personal_data', 'שומרים פרטי לקוחות? לא'), 'no')
+
+    def test_a_doubt_about_a_fact_does_not_stop_the_sensitive_proposals(self):
+        self.assertFalse(A.doubts('שעות פתיחה: לא יודע'))
+        t = self.say('אתר למאפייה בחיפה. רק להציג מידע. שעות פתיחה: לא יודע')
+        self.assertEqual((self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm', {}).get('field'),
+                         'content_only', t.reply)
+
+
 if __name__ == '__main__':
     unittest.main()

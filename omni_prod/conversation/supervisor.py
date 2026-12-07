@@ -2436,7 +2436,7 @@ class ConversationSupervisor:
         segs = agent.numbered_segments(message, len(order))
         part = segs.get(order.index(qid) + 1) if qid in order else ''
         if qid in order and not part:
-            part = agent.numbered_part(message, order.index(qid) + 1)     # a skipped line: "1 ..., 2 ..., 4 ..."
+            part = agent.numbered_part(message, order.index(qid) + 1, len(order))     # a skipped line: "1 ..., 2 ..., 4 ..."
         numbered = bool(part)
         if numbered:
             message = part
