@@ -482,6 +482,15 @@ def _clause_values(qid: str, text: str) -> dict[str, str]:
     return found
 
 
+_DOUBT = re.compile(r"לא\s+(?:בטוח|בטוחה|יודע|יודעת)|not\s+sure|don'?t\s+know|لست\s+متأكد|لا\s+(?:أعرف|اعرف|أدري)", re.I)
+
+
+def doubts(text: str) -> bool:
+    """The customer says they are not sure: nothing is proposed from that message (the rule of may_propose, for a doubt that
+    stands in another clause than the cue)."""
+    return bool(_DOUBT.search(text or ''))
+
+
 def volunteered(questions, text: str) -> dict[str, tuple[str, str]]:
     """{question id: (value, the customer's clause)} for each open question the WHOLE text already answers cleanly. A field
     whose clauses disagree, or that the words do not name, is absent: it stays a question. Never a bare "כן" / "לא"."""

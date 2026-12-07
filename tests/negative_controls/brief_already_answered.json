@@ -315,6 +315,40 @@
    "expect_failed": [
     "test_at_a_limit_the_reply_says_the_limit_never_a_confirmation"
    ]
+  },
+  {
+   "id": "NC17",
+   "what": "122: volunteered confirmation replaces the numbered list on a turn the sensitive path already asks about",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and not res.conflicts and not agent.doubts(message)",
+     "new": "and not agent.doubts(message)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_turn_the_sensitive_path_already_asks_about_keeps_its_numbered_list"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "122: a stated doubt still yields a proposal",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and not res.conflicts and not agent.doubts(message)",
+     "new": "and not res.conflicts"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_in_the_message_proposes_nothing"
+   ]
   }
  ]
 }

@@ -171,6 +171,19 @@ class ThePastedBriefIsNotAskedAgain(Conversation):
         self.assertNotIn(self.field('personal_data').get('source'), ('message', 'answer'))
         self.assertNotIn(self.field('content_only').get('source'), ('message', 'answer'))
 
+    def test_a_doubt_in_the_message_proposes_nothing(self):
+        self.say('אתר למאפייה בחיפה')
+        t = self.say('לא צריך התחברות. לא שומרים פרטים אישיים, אבל לא בטוח')
+        self.assertIsNone(((self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm')))
+
+    def test_a_turn_the_sensitive_path_already_asks_about_keeps_its_numbered_list(self):
+        from tests.test_friend_message_plain import bakery_reply
+        t, sup = bakery_reply()
+        recorded = (sup.store.messages_for('p')[-1].get('interpretation') or {}).get('asked') or []
+        self.assertGreaterEqual(len(recorded), 2, t.reply)
+        self.assertIn('1.', t.reply)
+
+
     def test_hebrew_complete_brief_reaches_the_gate_one_customer_turn_after_the_brief(self):
         self.say(HE)
         t1 = self.say('כן')
