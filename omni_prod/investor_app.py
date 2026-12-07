@@ -2753,7 +2753,7 @@ def _conversation_view(project_id: str, lang: str | None, turn=None, founder: bo
     # owner 2026-12-06: the whole conversation (text, cards, chips, step titles) is in the language the customer WROTE; the
     # screen follows `language`. An explicit `lang` still wins (an API caller); the screen sends none of its own picker
     from .conversation import language as conversation_language
-    lang = lang or conversation_language.resolve(row.brief.prompt if row else None, '', None)
+    lang = conversation_language.of_conversation(store.messages_for(project_id, limit=500), '', lang)
     plan = store.plan_for(project_id, row.fingerprint) if row else None
     from .conversation.supervisor import _plan_view
     # the owner, 2026-11-26: the latest page of the history, with the cursor to the page before it (has_older,

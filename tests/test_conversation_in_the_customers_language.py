@@ -178,7 +178,7 @@ class TheScreenFollowsTheConversation(unittest.TestCase):
     def test_the_view_names_the_language_and_computes_it_from_the_brief(self):
         src = (ROOT / 'omni_prod' / 'investor_app.py').read_text(encoding='utf-8')
         view = src[src.index('def _conversation_view'):src.index('def _intake_mode')]
-        self.assertIn("lang = lang or conversation_language.resolve(row.brief.prompt if row else None, '', None)", view)
+        self.assertIn("lang = conversation_language.of_conversation(store.messages_for(project_id, limit=500), '', lang)", view)
         self.assertIn("'language': lang,", view)
         self.assertNotIn("lang or 'he'", src[src.index('def v28_conversation_turn'):src.index('# ---- direction sketches (S6.3)')])
 
@@ -197,4 +197,280 @@ class TheScreenFollowsTheConversation(unittest.TestCase):
             self.assertIn(call, js)
         self.assertNotIn("conversation?lang=${S.lang}", js)
         self.assertNotIn("convPath()}?lang=${S.lang}", js)
-        self.assertIn("const convLangQuery = () => (S.convLang ?", js)
+        self.assertIn("const convLangQuery = () => { const l = S.langPicked ? S.lang : S.convLang;", js)
+
+
+MIXED = {
+    'he': ['אתר לחברת TechNova Solutions בתל אביב. מייל info@technovasolutions.com, אתר קיים https://www.technovasolutions.co.il',
+           'אתר למסעדה Burger Bar Tel Aviv, אינסטגרם @burgerbar_telaviv_official',
+           'מייל info@technovasolutions.com', 'אתר https://www.technovasolutions.co.il'],
+    'ar': ['موقع لشركة TechNova Solutions في تل أبيب. البريد info@technovasolutions.com والموقع الحالي https://www.technovasolutions.co.il',
+           'موقع لمطعم Burger Bar Tel Aviv، انستغرام @burgerbar_telaviv_official',
+           'بريد info@technovasolutions.com'],
+}
+
+
+class AnAddressOrABrandNameIsNotTheLanguage(unittest.TestCase):
+    """Review 2026-12-06 (B1): the script with the most LETTERS decided, so a Hebrew brief with an e-mail, a URL, an @handle or an
+    English brand became an English conversation and an English site."""
+
+    def test_the_language_of_a_brief_that_mixes_scripts_is_the_one_it_is_written_in(self):
+        for lang, texts in MIXED.items():
+            for text in texts:
+                with self.subTest(text=text[:30]):
+                    self.assertEqual(L.of_text(text)[0], lang)
+                    self.assertEqual(L.resolve(text, text, 'en'), lang)
+
+    def test_a_real_turn_answers_a_mixed_brief_in_its_language(self):
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}):
+            for lang, texts in MIXED.items():
+                for text in texts:
+                    with self.subTest(text=text[:30]):
+                        sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10,
+                                                     context=lambda p: {})
+                        turn = sup.turn(project_id='p', account_id='a', message=text)
+                        self.assertEqual(turn.language, lang)
+                        self.assertIsNone((ARABIC if lang == 'he' else HEBREW).search(turn.reply), turn.reply)
+
+    def test_a_hebrew_or_arabic_brief_full_of_english_brand_names_is_not_english(self):
+        # review 2026-12-06 (S1): quotes, Capitalised Latin words and tokens with a digit are names, not the language
+        cases = {
+            'he': ['אתר למספרה Barber Shop Kings Cuts',
+                   'מסעדה איטלקית Pasta Basta, Pizza Napoletana, Tiramisu',
+                   'אתר לחנות סלולר: iPhone 15 Pro Max, Samsung Galaxy S24 Ultra, AirPods Pro, Apple Watch',
+                   'דף נחיתה לקורס Python for Data Science',
+                   'online shop for men women Nike Adidas Puma Reebok בגדי ספורט לכל המשפחה'],     # Latin first: no sentence frame, the names alone make it Hebrew
+            'ar': ['موقع لمتجر هواتف: iPhone 15 Pro Max, Samsung Galaxy S24 Ultra, AirPods Pro'],
+        }
+        for lang, texts in cases.items():
+            for text in texts:
+                with self.subTest(text=text[:30]):
+                    self.assertEqual(L.of_text(text)[0], lang)
+                    self.assertEqual(L.resolve(text, text, 'en'), lang)
+
+    def test_an_english_brief_quoting_a_hebrew_name_stays_english_in_every_kind_of_quote(self):
+        for text in ['I need a website for my bakery "מאפיית השכונה"',
+                     'Please build a site for my shop "חנות הפינה" with a gallery and contact form',
+                     'We run a small bakery called “מאפיית הגליל” and want an online menu',
+                     'Our cafe, «קפה הרצל», needs a booking page and opening hours',
+                     'a landing page for my course "קורס פייתון למתחילים" with signup',
+                     "my studio is called 'סטודיו הים' and I want a gallery"]:
+            with self.subTest(text=text[:30]):
+                self.assertEqual(L.of_text(text)[0], 'en')
+
+    def test_an_english_text_made_only_of_names_is_still_english_and_apostrophes_are_not_quotes(self):
+        for text in ('Hello', 'TechNova', 'iPhone 15'):
+            self.assertEqual(L.of_text(text)[0], 'en', text)
+        self.assertEqual(L.of_text("I don't know what isn't there yet, and it can't wait")[0], 'en')
+
+    def test_an_english_brief_quoting_a_hebrew_name_stays_english_and_the_boundary_is_half(self):
+        brief = 'I need a website for my bakery "מאפיית השכונה" in Haifa, we sell bread and cakes'
+        self.assertEqual(L.of_text(brief)[0], 'en')
+        self.assertEqual(L.resolve(brief, brief, 'he'), 'en')
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}):
+            sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
+            self.assertEqual(sup.turn(project_id='p', account_id='a', message=brief).language, 'en')
+        hebrew8 = 'אבגדהוזח'
+        self.assertEqual(L.of_text('a' * 16 + ' ' + hebrew8)[0], 'he')          # exactly half as many Hebrew letters as Latin ones
+        self.assertEqual(L.of_text('a' * 17 + ' ' + hebrew8)[0], 'en')       # Latin first: no Hebrew sentence frame (S1b) decides it
+        self.assertEqual(L.of_text('אבגדהוז ' + 'a' * 3)[0], 'he')               # under 8 own letters: the larger script, here Hebrew
+
+    def test_only_latin_letters_is_english_and_a_short_hebrew_word_is_hebrew(self):
+        self.assertEqual(L.of_text('I need a site for TechNova')[0], 'en')
+        self.assertEqual(L.of_text('שלום')[0], 'he')
+        self.assertEqual(L.of_text('info@x.com https://x.co.il')[0], None)
+
+
+class TheLanguageIsKeptWithTheConversation(unittest.TestCase):
+    """N1 and B1 part 2 of the review: the language is stored on the customer's messages, not read again from a prompt that
+    grows with Hebrew platform lines, and a choice of the customer is stored the same way and wins from then on."""
+
+    def setUp(self):
+        p = mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'})
+        p.start()
+        self.addCleanup(p.stop)
+        self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()
+        self.sup = ConversationSupervisor(briefs=self.briefs, store=self.store, credits=10, context=lambda p: {})
+
+    def say(self, message, **kw):
+        return self.sup.turn(project_id='p', account_id='a', message=message, **kw)
+
+    def test_hebrew_lines_added_to_the_prompt_do_not_turn_an_english_conversation_hebrew(self):
+        self.assertEqual(self.say(BRIEFS['en']).language, 'en')
+        row = self.briefs.latest('p')
+        row.brief.prompt += '\nשם העסק: התנור של השכונה\nטלפון ראשי: 050-123-4567\nכתובת: רחוב הרצל 5, חיפה'
+        self.assertEqual(self.say('I do not know').language, 'en')
+
+    def test_an_over_long_message_is_answered_in_the_stored_language_of_the_conversation(self):
+        self.say(BRIEFS['he'])
+        turn = self.say('I need much more ' * 5000)                          # English words, longer than the store keeps
+        self.assertEqual(turn.intent, 'too_long')
+        self.assertEqual(turn.language, 'he')
+
+    def test_the_site_language_default_follows_the_conversation_not_the_growing_prompt(self):
+        q = d.BY_ID['languages']
+        hebrew_lines = BRIEFS['en'] + '\nשם העסק: התנור של השכונה\nטלפון ראשי: 050-123-4567\nכתובת: רחוב הרצל 5, חיפה'
+        brief = d.Brief(hebrew_lines)
+        token = d.CONVERSATION_LANG.set('en')
+        try:
+            self.assertEqual(d._recommended(q, brief, {}), 'en')
+        finally:
+            d.CONVERSATION_LANG.reset(token)
+        token = d.CONVERSATION_LANG.set('he')
+        try:
+            self.assertEqual(d._recommended(q, d.Brief(BRIEFS['en']), {}), q.recommended)
+        finally:
+            d.CONVERSATION_LANG.reset(token)
+
+    def test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one(self):
+        self.say(BRIEFS['en'])
+        self.assertEqual(self.briefs.latest('p').brief.fields['languages']['value'], 'en')
+        self.say('yes', lang='he')                                           # the customer picks Hebrew in the screen
+        field = self.briefs.latest('p').brief.fields['languages']
+        self.assertEqual((field['value'], field['source']), ('he', 'default'))     # the site follows, still only our default
+        # a value the customer stated is not ours to move
+        row = self.briefs.latest('p')
+        row.brief.fields['languages'] = {'value': 'he_en', 'source': 'customer', 'question_id': 'languages', 'confidence': 'stated'}
+        self.say('no', lang='en')
+        self.assertEqual(self.briefs.latest('p').brief.fields['languages']['value'], 'he_en')
+
+    HE_LINE = 'שפת האתר עודכנה לעברית. אפשר לשנות בכל שלב.'
+    EN_LINE = 'The site language is now English. You can change it at any time.'
+
+    def test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language(self):
+        """S2a: the line appears only when the site language really changed."""
+        self.say(BRIEFS['en'])
+        moved = self.say('yes', lang='he')                                   # the default site language 'en' follows the pick
+        self.assertIn(self.HE_LINE, moved.reply)
+        self.assertEqual(moved.reply.count('שפת האתר עודכנה'), 1)
+        self.assertEqual(self.store.messages[-1]['content'], moved.reply)    # the stored reply is the one the customer saw
+        moved_back = self.say('no', lang='en')
+        self.assertIn(self.EN_LINE, moved_back.reply)
+        self.assertNotIn(self.HE_LINE, moved_back.reply)
+
+    def test_no_site_language_line_when_the_pick_changed_nothing(self):
+        self.say(BRIEFS['en'])
+        self.say('yes', lang='he')
+        same_pick = self.say('no', lang='he')                                # not a pick: the conversation is already Hebrew
+        self.assertNotIn('שפת האתר עודכנה', same_pick.reply)
+        plain = self.say('no')
+        self.assertNotIn('שפת האתר עודכנה', plain.reply)
+        self.assertNotIn('The site language is now', plain.reply)
+        # a pick while the site language is the customer's own (stated) value: nothing moved, nothing said
+        row = self.briefs.latest('p')
+        row.brief.fields['languages'] = {'value': 'he_en', 'source': 'customer', 'question_id': 'languages', 'confidence': 'stated'}
+        stated = self.say('no', lang='en')
+        self.assertNotIn('The site language is now', stated.reply)
+
+    def test_a_pick_together_with_words_that_keep_the_site_language_says_nothing(self):
+        """S2d: the line follows the final value against the value before the pick."""
+        self.say(BRIEFS['en'])
+        self.assertEqual(self.briefs.latest('p').brief.fields['languages']['value'], 'en')
+        turn = self.say('האתר צריך להיות באנגלית', lang='he')
+        self.assertEqual(self.briefs.latest('p').brief.fields['languages']['value'], 'en')
+        self.assertNotIn('שפת האתר עודכנה', turn.reply)
+        self.assertNotIn('The site language is now', turn.reply)
+
+    def test_a_pick_that_equals_the_site_language_says_nothing(self):
+        self.say(BRIEFS['en'])                                               # the site default is 'en'
+        self.assertEqual(self.briefs.latest('p').brief.fields['languages']['value'], 'en')
+        self.say('yes', lang='he')                                           # conversation Hebrew, site he
+        row = self.briefs.latest('p')
+        self.assertEqual(row.brief.fields['languages']['value'], 'he')
+        # pick English while the site language already is English: set it so, then pick
+        row.brief.fields['languages'] = {**row.brief.fields['languages'], 'value': 'en'}
+        quiet = self.say('no', lang='en')
+        self.assertNotIn('The site language is now', quiet.reply)
+
+    def test_english_briefs_written_with_capitals_stay_english(self):
+        """S1a: a capital letter is not always a name."""
+        for brief in ('My Bakery: Fresh Bread, Cakes And Coffee. Call Yossi, שלום',
+                      'Website For The Neighborhood Bakery מאפיית השכונה',
+                      'WEBSITE FOR MY BAKERY מאפיית השכונה',
+                      'Landing Page For Our Startup. We Build AI Tools For Lawyers. Contact: Dana Cohen, דנה כהן מנכ"לית'):
+            self.assertEqual(L.of_text(brief)[0], 'en', brief)
+        self.assertEqual(L.of_text('Call Yossi. שלום')[0], 'en')              # Hebrew under 8 letters after the names: Latin stays
+        self.assertEqual(L.of_text('שלום iPhone15 S24')[0], 'en')            # the names go, 4 Hebrew letters are under the minimum: the plain count decides
+        self.assertEqual(L.of_text('Wwwwwwwwwwwwwwwwww aaaa אבגדהוזח')[0], 'en')   # the first word of a sentence is no name: its letters count
+        self.assertEqual(L.of_text('I want a site for my bakery מאפיית השכונה בחיפה')[0], 'he')   # "I" and a first word are no names, the Hebrew share is real
+
+    def test_a_hebrew_or_arabic_sentence_frame_decides_the_language(self):
+        """S1b: the first word made of letters is Hebrew and there are at least 6 Hebrew letters."""
+        for brief in ('דף נחיתה לקורס online marketing for small business owners',
+                      'אתר לחנות בגדים: t-shirts, jeans, jackets, shoes and accessories for men and women',
+                      'אתר ל-pizza place שלי'):
+            self.assertEqual(L.of_text(brief)[0], 'he', brief)
+        self.assertEqual(L.of_text('موقع لمتجر online marketing for small business owners and shops')[0], 'ar')
+        for brief in ('I need a website for my bakery "מאפיית השכונה" in Haifa, we sell bread and cakes',
+                      'שלום, I want a website for my bakery in Tel Aviv with online ordering'):
+            self.assertEqual(L.of_text(brief)[0], 'en', brief)
+
+    def test_the_language_is_stored_on_the_customers_messages(self):
+        self.say(BRIEFS['ar'])
+        stored = [(m['interpretation'] or {}).get('conv_lang') for m in self.store.messages if m['role'] == 'customer']
+        self.assertEqual(stored, ['ar'])
+
+    def test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays(self):
+        self.assertEqual(self.say(BRIEFS['en']).language, 'en')
+        self.assertEqual(self.say('yes', lang='he').language, 'he')          # the customer's pick, sent as the explicit lang
+        later = self.say('no')                                                 # nothing sent: the stored choice, not a new detection
+        self.assertEqual(later.language, 'he')
+        self.assertTrue(HEBREW.search(later.reply), later.reply)
+
+    def test_the_view_route_reports_the_stored_choice(self):
+        self.say(BRIEFS['en'])
+        self.say('yes', lang='ar')
+        self.assertEqual(L.of_conversation(self.store.messages_for('p', limit=500), '', None), 'ar')
+
+    def test_a_question_is_asked_in_the_conversations_language_not_in_that_of_the_last_replies(self):
+        from omni_prod.intake.gaps import Questioner, Spec
+        spec = Spec('web_app', [])
+        spec.hear('אני רוצה אפליקציה לניהול תורים במספרה')
+        spec.hear('I like TechNova Solutions and their e-mail info@technovasolutions.com, https://technovasolutions.co.il')
+        q = Questioner(None).next(spec, lang='he')
+        self.assertEqual(q.language, 'he')
+        self.assertIsNone(re.search('[A-Za-z]{3,}', q.text), q.text)
+        # without a caller's language: the first message's, never that of the last two (which are Latin here)
+        self.assertEqual(Questioner(None).next(spec).language, 'he')
+
+
+class ThePickerIsTheCustomersWord(unittest.TestCase):
+    """B1 part 2: the real convLangQuery and the real change handler of the picker, executed under node."""
+
+    def run_js(self, body):
+        import shutil
+        import subprocess
+        assert shutil.which('node'), 'node is required to execute app.js (a missing node fails this test)'
+        js = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
+        line = js[js.index('const convLangQuery'):].split('\n', 1)[0]
+        handler = re.search(r"\$\('langBtn'\)\.addEventListener\('change', e => (\{.*\})\);", js).group(1)
+        src = ("const LANGS = {he: 1, ar: 1, en: 1}; const store = {}; const localStorage = {setItem: (k, v) => { store[k] = v; }};\n"
+               "const applyLang = () => {};\nconst S = {lang: 'he', langPicked: false, convLang: 'en'};\n" + line + "\n"
+               f"const pick = v => (e => {handler})({{target: {{value: v}}}});\n" + body)
+        out = subprocess.run(['node', '-e', src], capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout.strip()
+
+    def test_without_a_pick_the_screen_repeats_what_the_server_detected(self):
+        self.assertEqual(self.run_js('console.log(convLangQuery())'), 'lang=en')
+
+    def test_picking_hebrew_after_english_was_detected_sends_hebrew(self):
+        self.assertEqual(self.run_js("pick('he'); console.log(convLangQuery())"), 'lang=he')
+
+    def test_a_choice_saved_by_an_earlier_visit_sets_the_screen_only_never_a_conversation(self):
+        js = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
+        self.assertNotIn("langPicked: localStorage", js)
+        self.assertRegex(js, r"langPicked: false,")
+        self.assertIn('S.langPicked = false; S.pick = null;', js)            # a pick belongs to the project that was open
+        # saved 'he' (S.lang) and no pick: the screen sends nothing for a new conversation, or what the server detected
+        self.assertEqual(self.run_js("S.convLang = null; console.log(JSON.stringify(convLangQuery()))"), '""')
+        self.assertEqual(self.run_js("S.convLang = 'ar'; console.log(convLangQuery())"), 'lang=ar')
+        self.assertEqual(self.run_js("S.langPicked = true; S.lang = 'ar'; console.log(convLangQuery())"), 'lang=ar')
+
+    def test_a_saved_hebrew_choice_and_an_arabic_first_message_make_an_arabic_conversation(self):
+        # what the screen sends for a new conversation when 'he' was saved: no lang at all (test above), so the server reads the words
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}):
+            sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
+            turn = sup.turn(project_id='p', account_id='a', message=BRIEFS['ar'], lang=None)
+        self.assertEqual(turn.language, 'ar')
+        self.assertTrue(ARABIC.search(turn.reply))

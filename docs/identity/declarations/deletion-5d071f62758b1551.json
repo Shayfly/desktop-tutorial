@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "32334b01ac13d66700df489b4ba8c7c1c333acaf162bbf1c5988f3a04d2f362f",
+ "reason": "Replaced lines of the 19th negative-controls shard (#698): the shard count 18 -> 19 in the matrix, divisor, test, controls and law-5 text. It upgrades the system because it restores shard headroom (slowest plan 280.27 s -> 265.45 s against the unchanged 284 s cap) so that new controls do not trip NC10, without raising the cap.",
+ "pr": "698",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it restores CI headroom (280.27 s -> 265.45 s, cap unchanged), so PRs that add controls no longer trip NC10."
+}

@@ -16,6 +16,7 @@ old approval stale.
 """
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import re
@@ -23,6 +24,10 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
+
+# the language of the conversation being served (set by the supervisor around a turn): a default that follows the customer's language reads
+# it from here and never from `brief.prompt`, which grows with the platform's own Hebrew lines
+CONVERSATION_LANG: contextvars.ContextVar = contextvars.ContextVar('conversation_lang', default=None)
 
 DELEGATE = '__delegate__'
 GUIDED, RECOMMEND = 'guided', 'recommend'
@@ -806,7 +811,7 @@ def _recommended(q: Question, brief: 'Brief', hints: Mapping[str, str]) -> str:
         # owner 2026-12-06: an English writer is not decided for ("the site will be in Hebrew"); the site follows the language the
         # customer wrote. An Arabic site is not built yet (warehouse 129 is parked), so it stays Hebrew and the chat says so.
         from .conversation.language import of_text
-        return 'en' if of_text(brief.prompt)[0] == 'en' else q.recommended
+        return 'en' if (CONVERSATION_LANG.get() or of_text(brief.prompt)[0]) == 'en' else q.recommended
     if q.field in _WEBSITE_DEFAULTS and q.field not in hints and is_website(brief):
         value = _WEBSITE_DEFAULTS[q.field]
         return _website_screens(brief.prompt) if value == '__from_request__' else value

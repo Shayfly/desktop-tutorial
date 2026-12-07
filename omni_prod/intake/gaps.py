@@ -264,7 +264,7 @@ class Questioner:
     def __init__(self, complete_json=None):
         self.complete_json = complete_json
 
-    def next(self, spec: Spec, pending=(), explain: bool = False, allowed=None) -> Question | None:
+    def next(self, spec: Spec, pending=(), explain: bool = False, allowed=None, lang: str | None = None) -> Question | None:
         """The ONE next question. The detector supplies the ordered list of what is missing (`allowed`, already
         filtered by the caller against the brief and the repeat rule; None = the detector's own list); with a model
         the model chooses one field FROM that list and phrases it, and a choice outside the list is refused (the
@@ -277,7 +277,10 @@ class Questioner:
             missing.sort(key=list(allowed).index)
         if not missing:
             return None
-        lang = language_of(' '.join(spec.ledger.messages[-2:]))
+        # review 2026-12-06 (S1): the question is in the CONVERSATION's language (the caller's), not in that of the last two messages,
+        # which flips when a reply mixes scripts; without a caller's language, that of the first message
+        from ..conversation import language as _conversation_language
+        lang = lang if lang in ('he', 'ar', 'en') else _conversation_language.resolve(spec.ledger.messages[0] if spec.ledger.messages else None, '', None)
         last = spec.log[-1] if spec.log else None
 
         def field_of(name):

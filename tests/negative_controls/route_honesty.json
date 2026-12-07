@@ -9,7 +9,8 @@
   "omni_prod/site_content/__init__.py",
   "omni_prod/site_content/schema.py",
   "omni_prod/site_content/one_page.py",
-  "omni_prod/site_content/agents.py"
+  "omni_prod/site_content/agents.py",
+  "tests/fixtures/site_content_invented_prod_2026-12-06.json"
  ],
  "controls": [
   {
@@ -231,12 +232,12 @@
   },
   {
    "id": "NC13",
-   "what": "the build dies on one invented sentence again: nothing is removed after the one correction",
+   "what": "the build pays for a correction first again: nothing is stripped (strip-first and per leaf are gone)",
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "                # deterministic) before another paid correction is spent on them\n                doc, problems = self._without_invented(doc, problems, sheet, offered, route)\n",
-     "new": "                # deterministic) before another paid correction is spent on them\n"
+     "old": "                doc, problems = self._without_invented(doc, problems, sheet, offered, route)\n",
+     "new": ""
     }
    ],
    "targets": [
@@ -244,7 +245,9 @@
    ],
    "expect_failed": [
     "test_an_optional_field_left_empty_is_removed",
-    "test_one_invented_sentence_is_removed_and_the_build_goes_on"
+    "test_one_invented_sentence_is_removed_and_the_build_goes_on",
+    "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth",
+    "test_strip_first_a_strippable_fact_costs_no_model_call"
    ]
   },
   {
@@ -270,8 +273,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "    other = sorted({p.code for p in blocking if p.code not in INVENTED})",
-     "new": "    other = []  # NEGATIVE CONTROL"
+     "old": "        if other:\n            kept_as_is",
+     "new": "        if False:  # NEGATIVE CONTROL\n            kept_as_is"
     }
    ],
    "targets": [
@@ -296,7 +299,10 @@
    ],
    "expect_failed": [
     "test_one_invented_sentence_is_removed_and_the_build_goes_on",
-    "test_strip_invented_alone"
+    "test_one_required_leaf_that_cannot_be_stripped_stops_nothing_else",
+    "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth",
+    "test_strip_invented_alone",
+    "test_the_undo_guard_compares_the_reason_too"
    ]
   },
   {
@@ -305,15 +311,17 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "            out = set_path(out, path, ' '.join(kept))",
-     "new": "            out = set_path(out, path, ' '.join(kept + ['מחירים משתלמים.']))  # NEGATIVE CONTROL"
+     "old": "            trial = set_path(out, path, ' '.join(kept))",
+     "new": "            trial = set_path(out, path, ' '.join(kept + ['מחירים משתלמים.']))  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_route_invented_facts.py"
    ],
    "expect_failed": [
+    "test_nothing_is_written_in_place_and_no_leaf_is_emptied",
     "test_one_invented_sentence_is_removed_and_the_build_goes_on",
+    "test_one_required_leaf_that_cannot_be_stripped_stops_nothing_else",
     "test_strip_invented_alone"
    ]
   },
@@ -332,7 +340,9 @@
    ],
    "expect_failed": [
     "test_an_optional_field_left_empty_is_removed",
-    "test_one_invented_sentence_is_removed_and_the_build_goes_on"
+    "test_one_invented_sentence_is_removed_and_the_build_goes_on",
+    "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth",
+    "test_strip_first_a_strippable_fact_costs_no_model_call"
    ]
   },
   {
@@ -351,6 +361,116 @@
    "expect_failed": [
     "test_strip_invented_alone",
     "test_the_family_is_the_validators"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "invented facts are stripped only after a paid correction again (warehouse 143, strip first)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "            if any(p.code in INVENTED for p in block):",
+     "new": "            if rounds and any(p.code in INVENTED for p in block):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_route_invented_facts.py"
+   ],
+   "expect_failed": [
+    "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth",
+    "test_strip_first_a_strippable_fact_costs_no_model_call"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a warn-level finding of the calibrating SITE_CLAIMS gate is stripped whatever the gate's mode: the customer's own day, credential or person is deleted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        if p.severity == 'block':\n            by_path",
+     "new": "        if p.code in INVENTED or p.severity == 'block':  # NEGATIVE CONTROL\n            by_path"
+    }
+   ],
+   "targets": [
+    "tests/test_route_invented_facts.py"
+   ],
+   "expect_failed": [
+    "test_a_fact_the_customer_gave_is_kept_by_default_and_with_the_gate_off"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "all or nothing again: one required leaf that cannot be stripped stops every other leaf",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "'why': 'required: removing its only sentence would leave it empty'})\n            continue",
+     "new": "'why': 'required: removing its only sentence would leave it empty'})\n            return doc, [], kept_as_is  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_route_invented_facts.py"
+   ],
+   "expect_failed": [
+    "test_one_required_leaf_that_cannot_be_stripped_stops_nothing_else",
+    "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a removal that makes a new blocking problem is kept",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        if new:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_route_invented_facts.py"
+   ],
+   "expect_failed": [
+    "test_the_undo_guard_compares_the_reason_too"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the undo guard compares path and code only, not the reason",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "was = {(q.path, q.code, q.why) for q in V.blocking(check(out))}",
+     "new": "was = {(q.path, q.code, '') for q in V.blocking(check(out))}"
+    },
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "if (q.path, q.code, q.why) not in was})",
+     "new": "if (q.path, q.code, '') not in was})"
+    }
+   ],
+   "targets": [
+    "tests/test_route_invented_facts.py"
+   ],
+   "expect_failed": [
+    "test_the_undo_guard_compares_the_reason_too"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a not_stripped list the correction made stale stays in the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "            else:\n                self.core.site_report.pop('not_stripped', None)      # nothing of the family is left to report",
+     "new": "            else:\n                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_route_invented_facts.py"
+   ],
+   "expect_failed": [
+    "test_a_stale_not_stripped_is_cleared_when_the_correction_fixed_the_leaf",
+    "test_per_leaf_in_a_build_three_stripped_and_one_correction_for_the_fourth"
    ]
   }
  ]
