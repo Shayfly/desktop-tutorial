@@ -18,37 +18,41 @@
         "tests/test_intake_provider_chain.py"
       ],
       "expect_failed": [
-        "test_a_failed_leg_that_may_have_been_billed_keeps_the_call_unknown_never_zero",
+        "test_a_400_whose_body_mentions_a_429_is_not_an_outage",
+        "test_a_5xx_may_have_been_billed_so_the_next_leg_needs_room_in_the_quote",
         "test_a_fallover_logs_the_provider_and_the_class_never_a_key",
         "test_a_host_with_only_the_venice_key_runs_the_venice_gateway_itself",
+        "test_a_hung_provider_is_cut_at_the_deadline_not_at_its_own_300_seconds",
+        "test_a_leg_that_may_have_been_billed_keeps_the_call_unknown_never_zero",
+        "test_a_malformed_quote_raises_as_on_main_not_a_degraded_chain",
         "test_a_quote_that_cannot_cover_any_leg_contacts_nobody_and_raises_no_cap",
+        "test_a_refusal_that_was_not_billed_is_metered_as_no_spend",
         "test_a_rejected_key_falls_over",
         "test_a_request_the_provider_rejects_as_malformed_is_not_a_provider_outage",
-        "test_a_timeout_falls_over_too",
+        "test_a_slow_refusal_shortens_the_next_legs_timeout",
         "test_a_venice_quote_builds_the_chain_with_venice_as_the_second_leg_not_the_only_one",
         "test_all_failing_is_the_ordinary_failed_turn",
         "test_an_answer_that_is_not_json_is_ours_to_reject_and_no_second_provider_is_paid",
+        "test_an_empty_answer_after_a_200_is_raised_not_retried_on_another_provider",
         "test_direct_claude_answers_first_and_venice_is_never_contacted",
+        "test_every_leg_refusing_is_zero_spend_not_unknown",
         "test_every_provider_failing_raises_one_error_that_names_reasons_never_text",
         "test_openai_answers_last",
         "test_the_incident_venice_402_no_longer_ends_the_turn",
+        "test_total_spend_is_bounded_by_the_quote_across_legs",
         "test_venice_402_the_customer_still_gets_an_answer",
-        "test_venice_answers_when_direct_has_no_credit_and_the_fallover_is_logged_loudly"
+        "test_venice_answers_when_direct_has_no_credit_and_the_fallover_is_logged_loudly",
+        "test_with_room_in_the_quote_a_5xx_falls_over_and_the_call_stays_unknown"
       ]
     },
     {
       "id": "NC2",
-      "what": "no fallover on a refusal for credit: a 402 (Venice's, or the direct route's quota answer) is raised instead of tried on the next provider",
+      "what": "no fallover on a 402: a refusal for credit is raised instead of tried on the next provider",
       "mutations": [
         {
           "file": "omni_prod/intake/provider_chain.py",
-          "old": "    if isinstance(exc, V.VeniceInsufficientCredit) or isinstance(exc, ProviderQuotaUnavailable):\n        return 'credit'\n",
-          "new": "    if isinstance(exc, V.VeniceInsufficientCredit) or isinstance(exc, ProviderQuotaUnavailable):\n        return None  # NEGATIVE CONTROL\n"
-        },
-        {
-          "file": "omni_prod/intake/provider_chain.py",
-          "old": "_HTTP_FALLOVER = {401: 'auth', 402: 'credit', 403: 'auth',",
-          "new": "_HTTP_FALLOVER = {401: 'auth', 403: 'auth',  # NEGATIVE CONTROL\n                  "
+          "old": "_REFUSED = {401: 'auth', 402: 'credit', 403: 'auth',",
+          "new": "_REFUSED = {401: 'auth', 403: 'auth',  # NEGATIVE CONTROL\n   "
         }
       ],
       "targets": [
@@ -56,30 +60,33 @@
       ],
       "expect_failed": [
         "test_a_fallover_logs_the_provider_and_the_class_never_a_key",
+        "test_a_refusal_that_was_not_billed_is_metered_as_no_spend",
+        "test_a_slow_refusal_shortens_the_next_legs_timeout",
         "test_all_failing_is_the_ordinary_failed_turn",
-        "test_classification_table",
+        "test_every_leg_refusing_is_zero_spend_not_unknown",
         "test_every_provider_failing_raises_one_error_that_names_reasons_never_text",
         "test_openai_answers_last",
+        "test_the_decision_reads_the_transports_status_never_the_body_text",
         "test_venice_402_the_customer_still_gets_an_answer",
         "test_venice_answers_when_direct_has_no_credit_and_the_fallover_is_logged_loudly"
       ]
     },
     {
       "id": "NC3",
-      "what": "the fallover swallows every error: our own validation (an answer that is not JSON, a request the provider rejects) also moves on and pays the next provider",
+      "what": "the fallover swallows every error: a request the provider rejects (400/422) and an unusable 200 answer move on and pay the next provider",
       "mutations": [
         {
           "file": "omni_prod/intake/provider_chain.py",
-          "old": "                reason = classify(exc)\n                if reason is None:\n                    raise\n",
-          "new": "                reason = classify(exc) or 'swallowed'  # NEGATIVE CONTROL\n"
+          "old": "        return None, True                      # 400, 404, 422 ...: our request\n",
+          "new": "        return 'swallowed', True  # NEGATIVE CONTROL\n"
         }
       ],
       "targets": [
         "tests/test_intake_provider_chain.py"
       ],
       "expect_failed": [
-        "test_a_request_the_provider_rejects_as_malformed_is_not_a_provider_outage",
-        "test_an_answer_that_is_not_json_is_ours_to_reject_and_no_second_provider_is_paid"
+        "test_a_400_whose_body_mentions_a_429_is_not_an_outage",
+        "test_the_decision_reads_the_transports_status_never_the_body_text"
       ]
     },
     {
@@ -88,7 +95,7 @@
       "mutations": [
         {
           "file": "omni_prod/intake/provider_chain.py",
-          "old": "                _LOG.error('INTAKE_PROVIDER_FALLOVER call=%s provider=%s reason=%s error=%s next=%s detail=%s',\n                           call_id, name, reason, type(exc).__name__, nxt or 'none', redact(str(exc))[:160])\n",
+          "old": "                _LOG.error('INTAKE_PROVIDER_FALLOVER call=%s provider=%s reason=%s error=%s next=%s billed_possible=%s detail=%s',\n                           call_id, leg.name, reason, type(exc).__name__, nxt or 'none', billed, redact(str(exc))[:160])\n",
           "new": "                pass  # NEGATIVE CONTROL\n"
         }
       ],
@@ -117,6 +124,115 @@
       "expect_failed": [
         "test_selected_only_by_env",
         "test_unknown_value_raises_everywhere_it_is_read"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "a 200 answer followed by a failing continuation is read as a provider outage and the next provider is paid too",
+      "mutations": [
+        {
+          "file": "omni_prod/intake/provider_chain.py",
+          "old": "    if obs.answered or isinstance(exc, (VeniceOutputInvalid, ModelJSONRejected)):\n",
+          "new": "    if isinstance(exc, (VeniceOutputInvalid, ModelJSONRejected)):  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_intake_provider_chain.py"
+      ],
+      "expect_failed": [
+        "test_the_decision_reads_the_transports_status_never_the_body_text"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "a refusal that was not billed is kept in the ledger: the call is metered UNKNOWN instead of no spend",
+      "mutations": [
+        {
+          "file": "omni_prod/intake/provider_chain.py",
+          "old": "                if reason is None or billed:\n                    self._absorb(gateway, before)\n",
+          "new": "                if True:  # NEGATIVE CONTROL\n                    self._absorb(gateway, before)\n"
+        }
+      ],
+      "targets": [
+        "tests/test_intake_provider_chain.py"
+      ],
+      "expect_failed": [
+        "test_a_refusal_that_was_not_billed_is_metered_as_no_spend",
+        "test_all_failing_is_the_ordinary_failed_turn",
+        "test_every_leg_refusing_is_zero_spend_not_unknown",
+        "test_venice_402_the_customer_still_gets_an_answer",
+        "test_venice_answers_when_direct_has_no_credit_and_the_fallover_is_logged_loudly"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "no clamp: a provider's socket timeout is its own (300 s for Sonnet), longer than the reservation's lease",
+      "mutations": [
+        {
+          "file": "omni_prod/intake/provider_chain.py",
+          "old": "        return min(float(normal), left) if normal else left\n",
+          "new": "        return float(normal) if normal else left  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_intake_provider_chain.py"
+      ],
+      "expect_failed": [
+        "test_a_hung_provider_is_cut_at_the_deadline_not_at_its_own_300_seconds",
+        "test_a_slow_refusal_shortens_the_next_legs_timeout"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "no deadline skip: a leg is started with no time left",
+      "mutations": [
+        {
+          "file": "omni_prod/intake/provider_chain.py",
+          "old": "            if self.deadline.left() - LEG_MARGIN_SECONDS < MIN_LEG_SECONDS:\n",
+          "new": "            if False:  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_intake_provider_chain.py"
+      ],
+      "expect_failed": [
+        "test_a_hung_provider_is_cut_at_the_deadline_not_at_its_own_300_seconds"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "no spend bound: a leg is started although it and the earlier possibly-billed legs exceed the quote",
+      "mutations": [
+        {
+          "file": "omni_prod/intake/provider_chain.py",
+          "old": "            elif worst + at_risk > self.quoted_usd:\n",
+          "new": "            elif False:  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_intake_provider_chain.py"
+      ],
+      "expect_failed": [
+        "test_a_5xx_may_have_been_billed_so_the_next_leg_needs_room_in_the_quote",
+        "test_total_spend_is_bounded_by_the_quote_across_legs"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "build_chain leaves out a leg for ANY error: a malformed quote or an invalid catalog degrades silently instead of raising",
+      "mutations": [
+        {
+          "file": "omni_prod/intake/provider_chain.py",
+          "old": "        except LegNotConfigured as exc:\n",
+          "new": "        except Exception as exc:  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_intake_provider_chain.py"
+      ],
+      "expect_failed": [
+        "test_a_malformed_quote_raises_as_on_main_not_a_degraded_chain",
+        "test_an_invalid_catalog_raises_instead_of_leaving_the_routed_legs_out"
       ]
     }
   ]

@@ -8,22 +8,39 @@ Root cause of the incident of 2026-12-07 (the customer saw "the agent is unavail
 Venice the ONLY provider (`reservation_worker.build_gateway` returned one VeniceIntakeGateway for a Venice-shaped quote), so
 Venice's 402 "insufficient credit" ended the turn. Nothing else was tried although the catalog already holds Claude and OpenAI.
 
-The chain falls over to the next provider ONLY when the provider could not serve the call: credit, auth, 5xx/429, a timeout or
-a route that is not configured. It never falls over on our own validation: an answer that is not usable JSON (the provider
-answered, was paid, and a second provider would pay again), a request the provider rejects as malformed, a budget that does not
-cover the call, a kill switch. Every fallover is one loud log line (provider, reason class; no key, no prompt, no answer text).
-When every leg failed, IntakeProvidersExhausted is raised and the existing "agent unavailable" path answers the customer.
+The chain falls over to the next provider ONLY when the provider could not serve the call, read from the status the TRANSPORT
+saw (never from the body text): a refusal (401, 402, 403, 429, Anthropic's 400 "credit balance"), a 5xx, a timeout or network
+failure, or a leg that was never contacted (not configured, dearer than the quote, no time left). It never falls over once a
+2xx answer arrived: an empty answer, a wrong shape, a stream error after 200, a content-filter or policy refusal, or an answer
+that is not usable JSON are ours to reject, the provider was paid, and a second provider would pay again. A request the provider
+rejects as malformed (400, 422), a kill switch and any exception nobody listed are raised as they are.
 
-Money: every leg is bound to the reservation's own quote (a leg whose worst case exceeds it refuses before any contact and the
-chain moves on), no leg retries, and a failed leg that may have been billed (a timeout after the prompt was sent) leaves a
-ledger record without usage, so the call is metered COST_UNKNOWN and the quote stays held. No cap is raised.
+Every fallover is one loud log line: call id, provider, reason class, error class, the next provider and a redacted 160-character
+detail of the provider's own error; no key, no prompt, no answer text. When every leg failed, IntakeProvidersExhausted is raised
+(its message holds reason classes only) and the existing "agent unavailable" path answers the customer.
+
+Time (the reservation is claimed with a 90 s lease and its RQ job has a 120 s timeout; neither is changed): the whole chain has
+one deadline, CHAIN_DEADLINE_SECONDS from the build of the chain (which is just after the claim). Each request's socket
+timeout is min(its normal timeout, time left - LEG_MARGIN_SECONDS), and a leg is skipped, loudly, when less than MIN_LEG_SECONDS
+is left, so the call always ends inside the lease and its reply is never lost to a stale claim.
+
+Money: every leg is bound to the reservation's own quote and one call, and no leg retries. A leg that failed WITHOUT being billed
+(a refusal, or never contacted) leaves no ledger record, so it is metered as no spend, as the Venice fix of 2026-11-19 does. A leg
+that may have been billed (a timeout or a 5xx after the request was sent) leaves a record without usage: the call is metered
+COST_UNKNOWN and the quote stays held. Before every leg its worst case plus the worst cases of the earlier possibly-billed legs
+must fit in the quote, or the leg is skipped with a log line: total spend across the chain never exceeds the quote. No cap is
+raised.
 """
 from __future__ import annotations
 
 import logging
-import re
-from decimal import Decimal
+import time
+import urllib.error
+import urllib.request as request
+from dataclasses import dataclass
+from decimal import ROUND_CEILING, Decimal
 from types import SimpleNamespace
+from typing import Callable
 
 from ..intelligence.task_policy import CONVERSATION_STATION
 
@@ -36,90 +53,172 @@ OPENAI_SOL = ('openai-gpt-6-1-sol',)
 OPENAI_LUNA = ('openai-gpt-6-luna',)
 ORDER = ('direct', 'venice', 'openai', 'openai-luna')
 
+# Seconds. The reservation lease is 90 s (execute_reservation) and the RQ job timeout 120 s; the chain ends well inside the lease.
+CHAIN_DEADLINE_SECONDS = 75.0
+LEG_MARGIN_SECONDS = 5.0          # kept back from every request's socket timeout, for the meter and the settlement
+MIN_LEG_SECONDS = 10.0            # a leg with less than this left is skipped, not started
+_Q = Decimal('0.00000001')
+
 
 class IntakeProvidersExhausted(RuntimeError):
     """No leg of the chain answered. The message holds each leg's reason class, never a provider's own text."""
 
 
+class LegNotConfigured(RuntimeError):
+    """This host cannot run this leg (no key, no catalog entry). The only build error that leaves a leg out."""
+
+
 # ------------------------------------------------------------------ classifying --
 
-# (status -> reason class) of an HTTP answer that means "this provider could not serve the call". Every other status
+# status -> reason class of an HTTP answer that means "this provider could not serve the call". Every other status
 # (400, 404, 413, 422 ...) is a request WE sent wrongly: a second provider would get the same request, so no fallover.
-_HTTP_FALLOVER = {401: 'auth', 402: 'credit', 403: 'auth', 429: 'unavailable', 500: 'unavailable', 502: 'unavailable',
-                  503: 'unavailable', 504: 'unavailable', 529: 'unavailable'}
-_ROUTED_PROVIDER_SIDE = ('model request failed', 'empty model response', 'invalid model response shape',
-                         'model stream', 'no eligible model route', 'no model route is configured')
+_REFUSED = {401: 'auth', 402: 'credit', 403: 'auth', 429: 'unavailable'}      # not billed: nothing was processed
+_SERVER = {500: 'unavailable', 502: 'unavailable', 503: 'unavailable', 504: 'unavailable', 529: 'unavailable'}   # may be billed
 
 
-def _http_reason(status, text: str = '') -> str | None:
-    if status == 400 and 'credit balance' in text.lower():       # Anthropic answers an empty prepaid balance with a 400
-        return 'credit'
-    return _HTTP_FALLOVER.get(status)
+class Observation:
+    """What the transport of ONE leg saw during one call. The decision to fall over is read from here: the status the
+    provider's HTTP answer carried, never a scan of its body text."""
+
+    def __init__(self, deadline: 'Deadline'):
+        self.deadline = deadline
+        self.reset()
+
+    def reset(self) -> None:
+        self.statuses: list[int] = []        # status of every completion request that got an HTTP answer
+        self.failures: list[str] = []        # 'timeout' | 'network': a completion request that got none
+        self.sent = False                    # a completion request left this host
+
+    @property
+    def answered(self) -> bool:
+        return any(200 <= s < 300 for s in self.statuses)
+
+    def clamp(self, normal) -> float:
+        """The request's socket timeout: its own, or what is left of the chain's time, whichever is shorter."""
+        left = self.deadline.left() - LEG_MARGIN_SECONDS
+        if left <= 0:
+            raise TimeoutError('the intake provider chain has no time left')
+        return min(float(normal), left) if normal else left
+
+    def urlopen(self, req, timeout=None):
+        """`urlopen` of a routed leg's gateway."""
+        t = self.clamp(timeout)
+        self.sent = True
+        try:
+            resp = request.urlopen(req, timeout=t)
+        except urllib.error.HTTPError as exc:
+            self.statuses.append(int(exc.code))
+            raise
+        except OSError:                       # URLError, socket timeouts, resets
+            self.failures.append('timeout')
+            raise
+        self.statuses.append(int(getattr(resp, 'status', None) or 200))
+        return resp
+
+    def wrap_transport(self, inner: Callable) -> Callable:
+        """The transport of a Venice leg: (method, url, headers, body, timeout) -> (status, body)."""
+        def transport(method, url, headers, body, timeout):
+            t = self.clamp(timeout)
+            post = method == 'POST'
+            self.sent = self.sent or post
+            try:
+                status, payload = inner(method, url, headers, body, t)
+            except Exception:
+                if post:
+                    self.failures.append('timeout')
+                raise
+            if post:
+                self.statuses.append(int(status))
+            return status, payload
+        return transport
 
 
-def classify(exc: BaseException) -> str | None:
-    """The reason class of a provider-side failure (the chain falls over), or None for anything else (it is raised as it is).
-    An exception type nobody listed is None: an unknown bug is never swallowed as "a provider problem"."""
-    from ..model_gateway import ModelGatewayError, ModelHTTPError, ModelJSONRejected, ProviderQuotaUnavailable
+def decide(exc: BaseException, obs: Observation) -> tuple[str | None, bool]:
+    """(reason, may_be_billed). reason None: not a provider-side failure, the error is raised as it is (the second tuple item
+    is then True: whatever the leg recorded is metered). A reason: the chain may fall over; may_be_billed False means the leg
+    cost nothing (a refusal, or never contacted), so its ledger records are dropped and it counts nothing against the quote."""
+    from ..model_gateway import ModelGatewayError, ModelJSONRejected, ProviderQuotaUnavailable
     from ..model_policy import ModelPolicyViolation
     from ..providers import venice as V
     from ..providers.venice_gateway import VeniceOutputInvalid
-    if isinstance(exc, VeniceOutputInvalid) or isinstance(exc, ModelJSONRejected):
-        return None                                           # the provider answered: our validation, never a second payment
-    if isinstance(exc, V.VeniceInsufficientCredit) or isinstance(exc, ProviderQuotaUnavailable):
-        return 'credit'
-    if isinstance(exc, (V.VeniceAuthError, V.VeniceKeyMissing)):
-        return 'auth'
+    if obs.answered or isinstance(exc, (VeniceOutputInvalid, ModelJSONRejected)):
+        return None, True                      # a 2xx answer arrived: the provider was paid, the rejection is ours
+    if obs.statuses:                           # an HTTP error answer, read from the transport's status
+        status = obs.statuses[-1]
+        if status in _REFUSED:
+            return _REFUSED[status], False
+        if status == 400 and ('credit balance' in str(exc).lower() or isinstance(exc, ProviderQuotaUnavailable)):   # Anthropic: an empty prepaid balance is a 400
+            return 'credit', False
+        if status in _SERVER:
+            return _SERVER[status], True
+        return None, True                      # 400, 404, 422 ...: our request
+    if obs.failures:                           # sent, nothing came back: it may have been processed
+        return 'timeout', True
+    # nothing was sent: the leg never contacted its provider
+    if isinstance(exc, V.VeniceBudgetExceeded) or (isinstance(exc, ModelPolicyViolation) and 'budget exceeded' in str(exc)):
+        return 'over_quote', False
+    if isinstance(exc, V.NoPrivateModel):      # includes NoAllowedModel: Venice offers none of the listed models
+        return 'no_model', False
+    if isinstance(exc, (V.VeniceKeyMissing, V.VeniceAuthError)):
+        return 'auth', False
+    if isinstance(exc, (V.VeniceInsufficientCredit, ProviderQuotaUnavailable)):
+        return 'credit', False
     if isinstance(exc, V.VeniceUnavailable):
-        return 'unavailable'
-    if isinstance(exc, V.VeniceBudgetExceeded):
-        return 'over_quote'                                   # refused before contact: this leg is dearer than the reservation
-    if isinstance(exc, V.NoPrivateModel):                     # includes NoAllowedModel: Venice offers none of the listed models
-        return 'no_model'
-    if isinstance(exc, V.VeniceError):
-        return None
-    if isinstance(exc, ModelPolicyViolation):
-        # only the budget check is a leg problem (a cheaper leg may fit); a kill switch or any other policy stops the call
-        return 'over_quote' if 'budget exceeded' in str(exc) else None
-    if isinstance(exc, ModelHTTPError):
-        return _http_reason(exc.status, str(exc))
+        return 'unavailable', False
     if isinstance(exc, ModelGatewayError):
-        # the routed gateway wraps its per-route failures in one 'all model routes failed' error
         kinds = getattr(exc, 'route_failures', ())
-        if any(k is ModelJSONRejected or (isinstance(k, type) and issubclass(k, ModelJSONRejected)) for k in kinds):
-            return None
-        text = str(exc)
-        codes = [int(c) for c in re.findall(r'HTTP (\d{3})', text)]
-        reasons = [_http_reason(c, text) for c in codes]
-        if any(reasons):
-            return next(r for r in reasons if r)
-        if codes:
-            return None                                       # only requests the provider rejected as ours
-        low = text.lower()
-        if any(m in low for m in _ROUTED_PROVIDER_SIDE):
-            return 'timeout' if 'timed out' in low or 'timeout' in low else 'unavailable'
-        if kinds and all(k == 'skipped' for k in kinds):
-            return 'no_route'
-        return None
-    return None
+        text = str(exc).lower()
+        if 'no eligible model route' in text or 'no model route is configured' in text or (kinds and all(k == 'skipped' for k in kinds)):
+            return 'no_route', False
+    return None, True
+
+
+def classify(exc: BaseException) -> str | None:
+    """The reason class of an exception when nothing but the exception is known (no transport observation): used by tests of the
+    table; the chain itself decides with `decide`."""
+    return decide(exc, Observation(Deadline(CHAIN_DEADLINE_SECONDS)))[0]
+
+
+class Deadline:
+    def __init__(self, seconds: float, clock: Callable[[], float] = time.monotonic):
+        self._clock, self._end = clock, clock() + float(seconds)
+
+    def left(self) -> float:
+        return self._end - self._clock()
 
 
 # ---------------------------------------------------------------------- the chain --
 
+@dataclass
+class Leg:
+    name: str
+    gateway: object
+    obs: Observation
+    worst: Callable[[str, str, int], Decimal]      # worst-case USD of this leg for a call (the gateway's own bound)
+
+
+def _ceil(x: Decimal) -> Decimal:
+    return x.quantize(_Q, rounding=ROUND_CEILING)
+
+
 class IntakeProviderChain:
     """Same surface as the routed and the Venice gateway (`complete_json(...)` + `recorder.records`, each record carrying its
     call's id), so reservation_worker.meter() and ModelInterpreter use it unchanged. `recorder.records` is ONE list that holds
-    every leg's records of the call: a failed leg that may have been billed is metered, never forgotten."""
+    the records of every leg that may have been billed; a leg that cost nothing leaves none."""
     accepts_call_id = True
     provider = 'chain'
 
-    def __init__(self, legs):
+    def __init__(self, legs, *, quoted_usd: Decimal, deadline: Deadline | None = None):
         legs = tuple(legs)
         if not legs:
             raise ValueError('an intake provider chain needs at least one leg')
-        self.legs = legs
+        self.legs = tuple((leg.name, leg.gateway) for leg in legs)
+        self._legs = legs
+        self.quoted_usd = Decimal(str(quoted_usd))
+        self.deadline = deadline or Deadline(CHAIN_DEADLINE_SECONDS)
         self.recorder = SimpleNamespace(records=[])
         self.fallovers: list[dict] = []
+        self.skipped: list[dict] = []
 
     def __repr__(self):
         return f'IntakeProviderChain({[n for n, _ in self.legs]})'
@@ -134,21 +233,40 @@ class IntakeProviderChain:
         if not call_id:
             raise ValueError('a provider-chain call without a call id cannot be priced per call')
         failed: list[str] = []
-        for index, (name, gateway) in enumerate(self.legs):
+        at_risk = Decimal('0')                 # worst case of the earlier legs that may have been billed
+        for index, leg in enumerate(self._legs):
+            nxt = self._legs[index + 1].name if index + 1 < len(self._legs) else None
+            worst = leg.worst(system, user, int(max_tokens))
+            skip = None
+            if self.deadline.left() - LEG_MARGIN_SECONDS < MIN_LEG_SECONDS:
+                skip = 'deadline'
+            elif worst + at_risk > self.quoted_usd:
+                skip = 'over_quote'
+            if skip:
+                self.skipped.append({'leg': leg.name, 'reason': skip})
+                failed.append(f'{leg.name}={skip}')
+                _LOG.error('INTAKE_PROVIDER_LEG_SKIPPED call=%s provider=%s reason=%s time_left_s=%.1f worst_usd=%s at_risk_usd=%s '
+                           'quote_usd=%s', call_id, leg.name, skip, self.deadline.left(), worst, at_risk, self.quoted_usd)
+                continue
+            gateway, obs = leg.gateway, leg.obs
+            obs.reset()
             own = getattr(getattr(gateway, 'recorder', None), 'records', None)
             before = len(own) if isinstance(own, list) else 0
             try:
                 out = gateway.complete_json(system=system, user=user, max_tokens=max_tokens, task=task, call_id=call_id)
             except Exception as exc:
-                self._absorb(gateway, before)
-                reason = classify(exc)
+                reason, billed = decide(exc, obs)
+                if reason is None or billed:
+                    self._absorb(gateway, before)
                 if reason is None:
                     raise
-                nxt = self.legs[index + 1][0] if index + 1 < len(self.legs) else None
-                self.fallovers.append({'leg': name, 'reason': reason, 'error': type(exc).__name__, 'next': nxt})
-                failed.append(f'{name}={reason}')
-                _LOG.error('INTAKE_PROVIDER_FALLOVER call=%s provider=%s reason=%s error=%s next=%s detail=%s',
-                           call_id, name, reason, type(exc).__name__, nxt or 'none', redact(str(exc))[:160])
+                if billed:
+                    at_risk += worst
+                self.fallovers.append({'leg': leg.name, 'reason': reason, 'error': type(exc).__name__, 'next': nxt,
+                                       'billed_possible': billed})
+                failed.append(f'{leg.name}={reason}')
+                _LOG.error('INTAKE_PROVIDER_FALLOVER call=%s provider=%s reason=%s error=%s next=%s billed_possible=%s detail=%s',
+                           call_id, leg.name, reason, type(exc).__name__, nxt or 'none', billed, redact(str(exc))[:160])
                 continue
             self._absorb(gateway, before)
             return out
@@ -158,50 +276,84 @@ class IntakeProviderChain:
 
 # ----------------------------------------------------------------------- building --
 
-def _routed_leg(quoted_usd: Decimal, endpoints: tuple[str, ...]):
-    """A routed gateway over the named catalog entries only, bound to the reservation's quote: one external call, no retry."""
+def _routed_leg(quoted_usd: Decimal, endpoints: tuple[str, ...], deadline: Deadline) -> Leg:
+    """A routed gateway over the named catalog entry only, bound to the reservation's quote: one external call, no retry."""
+    from ..model_catalog import floored_output_tokens
+    from ..model_gateway import OpenAICompatibleGateway
     from ..model_policy import ModelUsePolicy
     from ..model_router import RoutingPolicy
     from ..model_runtime_config import ModelRuntimeConfig
     from ..routed_gateway import RoutedModelGateway
     cfg = ModelRuntimeConfig.from_env()
     ranked = tuple(m for m in cfg.catalog if getattr(m, 'endpoint', None) is not None and m.endpoint.name in endpoints)
+    if not ranked:
+        raise LegNotConfigured(f'no catalog entry with a key for {endpoints}')
+    obs = Observation(deadline)
     policy = ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True, external_budget_usd=quoted_usd,
                             max_external_calls_per_build=1)
-    return RoutedModelGateway(ranked=ranked, routing_policy=RoutingPolicy(minimum_quality=70, prefer_cost=True),
-                              policy=policy, transient_retries=0)
+    try:
+        gateway = RoutedModelGateway(ranked=ranked, routing_policy=RoutingPolicy(minimum_quality=70, prefer_cost=True),
+                                     policy=policy, transient_retries=0,
+                                     gateway_factory=lambda endpoint: OpenAICompatibleGateway(endpoint, urlopen=obs.urlopen))
+    except ValueError as exc:
+        if 'no model route is configured' in str(exc):
+            raise LegNotConfigured(str(exc)) from exc
+        raise
+    model = ranked[0]
+
+    def worst(system: str, user: str, max_tokens: int) -> Decimal:
+        n_in = len(f'{system}{user}'.encode('utf-8')) + 64          # == RoutedModelGateway.ranked_routes, as budget.quote
+        n_out = floored_output_tokens(max_tokens, model.min_output_tokens, model.max_output_tokens)
+        return _ceil((Decimal(n_in) * model.option.input_per_million + Decimal(n_out) * model.option.output_per_million)
+                     / Decimal(1_000_000))
+    return Leg(endpoints[0], gateway, obs, worst)
 
 
-def _venice_leg(quoted_usd: Decimal, quote: dict):
+def _venice_leg(quoted_usd: Decimal, quote: dict, deadline: Deadline) -> Leg:
     from ..providers import venice_gateway
-    cin, cout = quote['venice_ceiling_usd_per_m']
-    # the list the reservation was QUOTED with; a quote without one (older) falls back to the worker's OMNI_VENICE_ALLOWED_MODELS
-    return venice_gateway.VeniceIntakeGateway(quoted_usd, ceiling=(Decimal(cin), Decimal(cout)),
-                                              allowed=tuple(quote.get('venice_allowed_models') or ()) or None,
-                                              prefer_order=quote.get('venice_select', 'cheapest') == 'order')
+    from ..providers.venice import NoAllowedModel, VeniceKeyMissing
+    cin, cout = (Decimal(x) for x in quote['venice_ceiling_usd_per_m'])
+    obs = Observation(deadline)
+    try:
+        # the list the reservation was QUOTED with; a quote without one (older) falls back to the worker's OMNI_VENICE_ALLOWED_MODELS
+        gateway = venice_gateway.VeniceIntakeGateway(quoted_usd, ceiling=(cin, cout),
+                                                     allowed=tuple(quote.get('venice_allowed_models') or ()) or None,
+                                                     prefer_order=quote.get('venice_select', 'cheapest') == 'order')
+    except (VeniceKeyMissing, NoAllowedModel) as exc:
+        raise LegNotConfigured(type(exc).__name__) from exc
+    gateway.client.transport = obs.wrap_transport(gateway.client.transport)
+
+    def worst(system: str, user: str, max_tokens: int) -> Decimal:
+        n_in = len(f'{system}{user}'.encode('utf-8')) + 64
+        return _ceil((Decimal(n_in) * cin + Decimal(max_tokens) * cout) / Decimal(1_000_000))
+    return Leg('venice', gateway, obs, worst)
 
 
-def build_chain(quoted_usd: Decimal, quote: dict) -> IntakeProviderChain:
-    """The chain of a Venice-shaped quote. Building contacts no provider. A leg that cannot be built on this host (no key, no
-    catalog entry) is left out with a loud log; no leg at all -> IntakeProvidersExhausted, so the reservation is released
-    ("no model route") and nobody is charged."""
+def build_chain(quoted_usd: Decimal, quote: dict):
+    """The chain of a Venice-shaped quote. Building contacts no provider. A leg this host cannot run (no key, no catalog entry:
+    LegNotConfigured) is left out with a loud log; any other error raises, as it did before the chain. No leg at all ->
+    IntakeProvidersExhausted, so the reservation is released ("no model route") and nobody is charged."""
     select = quote.get('venice_select', 'cheapest')
     if select not in ('cheapest', 'order'):              # a quote the worker does not understand is never guessed
         raise ValueError(f'unknown venice_select {select!r} in the quote')
-    makers = (('direct', lambda: _routed_leg(quoted_usd, DIRECT_ENDPOINTS)),
-              ('venice', lambda: _venice_leg(quoted_usd, quote)),
-              ('openai', lambda: _routed_leg(quoted_usd, OPENAI_SOL)),
-              ('openai-luna', lambda: _routed_leg(quoted_usd, OPENAI_LUNA)))
+    deadline = Deadline(CHAIN_DEADLINE_SECONDS)
+    makers = (('direct', lambda: _routed_leg(quoted_usd, DIRECT_ENDPOINTS, deadline)),
+              ('venice', lambda: _venice_leg(quoted_usd, quote, deadline)),
+              ('openai', lambda: _routed_leg(quoted_usd, OPENAI_SOL, deadline)),
+              ('openai-luna', lambda: _routed_leg(quoted_usd, OPENAI_LUNA, deadline)))
     legs, skipped = [], []
     for name, make in makers:
         try:
-            legs.append((name, make()))
-        except Exception as exc:
-            skipped.append(f'{name}={type(exc).__name__}')
-            _LOG.error('INTAKE_PROVIDER_LEG_UNAVAILABLE provider=%s error=%s', name, type(exc).__name__)
+            leg = make()
+        except LegNotConfigured as exc:
+            skipped.append(f'{name}={exc}')
+            _LOG.error('INTAKE_PROVIDER_LEG_UNAVAILABLE provider=%s reason=%s', name, str(exc)[:120])
+            continue
+        leg.name = name
+        legs.append(leg)
     if not legs:
         raise IntakeProvidersExhausted('no intake provider could be built on this host: ' + ', '.join(skipped))
     if len(legs) == 1:      # a host with one key: the leg itself, so its own errors reach the caller unwrapped (nothing to fall over to)
-        _LOG.error('INTAKE_PROVIDER_CHAIN_DEGRADED only=%s skipped=%s', legs[0][0], ','.join(skipped))
-        return legs[0][1]
-    return IntakeProviderChain(legs)
+        _LOG.error('INTAKE_PROVIDER_CHAIN_DEGRADED only=%s skipped=%s', legs[0].name, ','.join(skipped))
+        return legs[0].gateway
+    return IntakeProviderChain(legs, quoted_usd=quoted_usd, deadline=deadline)
