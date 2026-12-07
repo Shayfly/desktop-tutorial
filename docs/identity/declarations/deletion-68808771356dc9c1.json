@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/gaps.py",
+ "deleted_sha256": "147366639a616a0472f5eba00aa094b934d56fc82ab0f68beec1c53c67a3bc56",
+ "reason": "warehouse 122 (P2a): the cue matcher now skips a negated cue",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. The deleted lines are the single re.search of Spec._cue, replaced by a loop that skips a match under a negator (tests/test_brief_already_answered.py, control NC2)"
+}

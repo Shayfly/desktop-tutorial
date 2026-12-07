@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "3ffe51f76e24aa17cc30c75cc501550315c9a7d2a75f44bb07db62297aa01fd9",
+ "reason": "nineteen shards: the matrix test and the docstring (same change as #698)",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. range(1, 19) becomes range(1, 20) and the docstring gains the measured plan; the cap is unchanged"
+}

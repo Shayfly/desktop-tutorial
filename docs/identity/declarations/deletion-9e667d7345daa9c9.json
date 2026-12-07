@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "34e6d122b6d4e743e81090ac3e99b229e7fa699d796a3983b304d994d7f67c7c",
+ "reason": "nineteen shards: the controls follow the matrix (same change as #698)",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. NC6, NC7, NC8, NC17, NC20 and NC28 name the new matrix; no mutation is weakened"
+}

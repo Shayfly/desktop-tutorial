@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "32334b01ac13d66700df489b4ba8c7c1c333acaf162bbf1c5988f3a04d2f362f",
+ "reason": "law 5 text: nineteen shards (same change as #698)",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Only the shard count in the law 5 text changes"
+}

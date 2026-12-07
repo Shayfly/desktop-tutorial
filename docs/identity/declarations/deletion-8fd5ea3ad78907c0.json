@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "53720838c79feee7e162a2d86fdb0d322d003aa8392abdc05cb18b0026bbbdad",
+ "reason": "warehouse 122 (P2a): previous version of the replaced lines; see the signature note",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It fixes warehouse 122 (the brief already answers what the conversation asked again): the deleted lines are the previous single-proposal confirmation, the reply-marks-field-asked rule, the one-per-turn facts question and the picture-answer reader that needed a run starting at 1, proved by tests/test_brief_already_answered.py, tests/test_picture_in_facts_message.py, tests/test_picture_line_in_the_list.py and their negative controls"
+}

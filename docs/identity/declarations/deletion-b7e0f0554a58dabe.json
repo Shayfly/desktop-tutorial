@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "b6a0708d4f578baa4454be86ebaf839721277ea18f28a582e5b1b1ad96ccea19",
+ "reason": "CI: nineteenth negative-controls shard (same change as #698)",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Matrix and NC_SHARD 18 -> 19 and the comment lines about the shard count; the slowest planned shard goes from 283.77 s to 268.82 s against the 284 s cap (STATUS.md 2026-12-07)"
+}
