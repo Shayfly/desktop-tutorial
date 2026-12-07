@@ -49,8 +49,139 @@ from .vocabulary import (OUTBOUND_ACTION_WORDS as _OUTBOUND_ACTION_TERMS, OUTBOU
 # SMS or webhook delivery; never silently remove a capability the planner has
 # already marked required.
 
-def _requires_outbound_delivery(prompt: str) -> bool:
+# 2026-12-06: an e-mail word is not a request to SEND in three roles, so those words are removed before the check
+# reads the brief (production builds bld_1fbc7773e2b64cb594189abe4ddf4d79 and bld_5ec116055c92465ba340cbe1d9a3cde4
+# stopped with outbound=NOT_CONFIGURED: "אימייל: hello@..." plus, sections away, "וואטסאפ לשליחת האישור"):
+#   (a) a contact label with its address ("Email: x@y", "מייל - x@y") and any bare address or URL;
+#   (b) a mailto link ("אימייל כקישור mailto");
+#   (c) a visitor's input field ("שדה אימייל", "email field"): collecting an address is storage, not delivery.
+# Everything else is read exactly as before.
+# A word glued to the front ("sendemail:") is not the e-mail word; the quote may be a typographic gershayim.
+_MAIL_CORE = r"(?:e-?mail|אימייל|מייל|דוא[\"\u05f4]ל|דואל)"
+_MAIL_WORD = r"(?<![\w\u0590-\u05FF])" + _MAIL_CORE
+# The patterns are linear on a long token: the bare address starts only at the beginning of a token (or after : or an
+# arrow) and its local part cannot contain them ("notification:owner@x.com" keeps its word), a label's address part is
+# bounded, and every optional run between words is bounded. A token ends at a dash, and at , or ; when a letter follows
+# ("a@b.com,send a confirmation") and at an ideographic full stop, so a word glued to it stays a word.
+_TAIL = r"(?:[^\s,;\u2013\u2014\u3002\uff01\uff1f]|[,;](?![A-Za-z\u0590-\u05FF]))+"
+# What may stand between the e-mail word and the colon of a contact label; "Email booking confirmations to:" is a
+# request to send, not a label.
+_LABEL_WORDS = r"(?:\s+(?:address|us|contact|inquiries|enquiries|ליצירת\s+קשר|לפניות|לבירורים|כתובת)){0,3}"
+_ADDRESS_OR_URL = (
+    re.compile(r"(?:https?://|www\.)" + _TAIL),
+    re.compile(r"(?<![^\s:\u2192>])[^\s@:\u2192>]*@" + _TAIL),
+)
+_NOT_DELIVERY_ROLES = (
+    _ADDRESS_OR_URL[0],
+    re.compile(r"\*{0,2}" + _MAIL_WORD + _LABEL_WORDS + r"\*{0,2}\s*[:\-\u2013\u2014]\*{0,2}\s*[^\s@]{0,200}@" + _TAIL),
+    re.compile(_MAIL_WORD + r"\s+(?:us|me)\s+at\s+[^\s@]{0,200}@(?>" + _TAIL + r")(?=\s*(?:$|[.!?,;)]|(?:or|and|for|if)\b))"),
+    re.compile(r"(?:" + _MAIL_WORD + r"\s+)?(?:כקישור|כלינק|as a link|link)\s+mailto|mailto:\S*"),
+    _ADDRESS_OR_URL[1],
+    re.compile(r"(?:שדה|שדות)\s+(?:ה)?" + _MAIL_CORE + r"|" + _MAIL_WORD + r"\s+(?:field|input)s?\b"),
+)
+_VISITOR_FIELD = _NOT_DELIVERY_ROLES[-1]
+# the lookbehind keeps a long run of full stops from being tried from every position (linear, not quadratic)
+_SENTENCE_BREAK = re.compile(r"((?<![.!?])[.!?]+)(\s+)|(\n)")
+# A full stop after one of these does not end a sentence ("e.g.", "9 a.m.", "Dr.", "וכו'", "לדוג'").
+_ABBREVIATIONS = frozenset((
+    "e.g", "i.e", "etc", "approx", "dr", "mr", "mrs", "ms", "prof", "no", "vs", "inc", "ltd", "co", "st", "jr", "sr",
+    "a.m", "p.m", "וכו'", "וכו׳", "וכו", "וכד'", "וכד׳", "וכד", "לדוג'", "לדוג׳", "לדוג", "למשל", "כו'",
+))
+_VERSION = re.compile(r"^v\d+$")
+_DOTTED = re.compile(r"^[^\W\d_](?:\.[^\W\d_])+$")
+_SENDING_RULE = re.compile(r"(?:לקבל|קבלת|יישלח|נשלח|subscribe|receive|weekly|שבועי)"
+                           r"[^.!?\n]{0,140}(?:למייל|באימייל|אימייל|מייל|email|e-mail)")
+_SENDING_ANYWHERE = ("webhook", "newsletter", "push notification", "sms", "וובהוק", "ניוזלטר")
+
+
+def _is_abbreviation(text: str, start: int, end: int) -> bool:
+    """Whether the full stop at text[start:end] belongs to an abbreviation, a one-letter initial, a dotted
+    abbreviation ("a.m", "כ.ה"), a link ("www.x.com.") or a version ("v2"). (The text is case-folded here, so case cannot tell.)"""
+    token = text[max(0, start - 40):start].split()[-1:] or [""]
+    token = token[0].casefold().strip("(\"'[")
+    if text[start:end].rstrip() != "." and not text[start:end].startswith("."):
+        return False
+    return ("/" in token or token.startswith("www.") or token in _ABBREVIATIONS or _DOTTED.match(token) is not None or (len(token) == 1 and token.isalpha())
+            or _VERSION.match(token) is not None)
+
+
+def _sentences(text: str) -> list[str]:
+    """Alternating sentences and separators. A sentence ends at a line end, or at . ! ? followed by white space unless
+    the full stop belongs to an abbreviation; the separators are kept so that joining the list gives the text."""
+    parts, pos = [], 0
+    for m in _SENTENCE_BREAK.finditer(text):
+        if m.group(3):
+            parts += [text[pos:m.start()], "\n"]
+        elif m.group(1) == "." and _is_abbreviation(text, m.start(), m.end()):
+            continue
+        else:
+            parts += [text[pos:m.end(1)], m.group(2)]
+        pos = m.end()
+    parts.append(text[pos:])
+    return parts
+
+
+def _asks_to_send(sentence: str) -> bool:
+    """Whether one sentence is a request to send, read as the check below reads it, but with its addresses and links
+    removed first (the "send" in "send@x.com" is a name, not a request). A newsletter, sms or webhook word counts even
+    inside an address or a link, as it always did."""
+    if any(term in sentence for term in _SENDING_ANYWHERE):
+        return True
+    for pattern in _ADDRESS_OR_URL:
+        sentence = pattern.sub(" ", sentence)
+    return _has_any(sentence, _OUTBOUND_ACTION_TERMS) or bool(_SENDING_RULE.search(sentence))
+
+
+def _without_non_delivery_email(low: str) -> str:
+    """The brief with its e-mail words that are not a request to send removed, sentence by sentence.
+
+    Only a sentence that asks for no sending, and whose neighbours (the sentence or line before and after) ask for none either, is touched, so the sentence "Email: x@y.com - send confirmations" and a
+    request in another sentence are read exactly as before. The separators are kept, so every window of the check
+    below is bounded where it was. Removed text becomes "." (a link may swallow the full stop that ended its sentence)."""
+    parts = _sentences(low)
+    sends = [_asks_to_send(part) for part in parts[::2]]
+    for n in range(0, len(parts), 2):
+        k = n // 2
+        # a role is not a delivery only when neither its own sentence nor the one before or after it asks to send
+        if not (sends[k] or (k > 0 and sends[k - 1]) or (k + 1 < len(sends) and sends[k + 1])):
+            for role in _NOT_DELIVERY_ROLES:
+                parts[n] = role.sub(".", parts[n])
+    return "".join(parts)
+
+
+_NEGATION_ALONE = re.compile(r"^\W*(?:בלי|ללא|אין|no|without)\W*$", re.I)
+
+
+def _negated_by_line(text: str, strip_negated) -> str:
+    """The brief with its lines, each line negation-stripped alone (a line about not having a login must not take the
+    next line with it); a line that is only a negation word ("בלי", "No", "Without:") negates the line after it, and
+    after "Without:" the list lines under it."""
+    lines, out, n = (text or "").split("\n"), [], 0
+    while n < len(lines):
+        line = lines[n]
+        if _NEGATION_ALONE.match(line) and n + 1 < len(lines):
+            joined = line.strip().rstrip(":") + " " + lines[n + 1].strip()
+            n += 2
+            while line.strip().endswith(":") and n < len(lines) and lines[n].lstrip().startswith(("-", "*", "\u2022")):
+                joined += " " + lines[n].strip()
+                n += 1
+            out.append(strip_negated(joined))
+        else:
+            out.append(strip_negated(line))
+            n += 1
+    return "\n".join(out)
+
+
+def _with_lines(text: str) -> str:
+    """The text the check reads, case-folded, with a line that goes on in lower case ("Send the confirmation" / "to the
+    email field") joined to the one before it. compile() collapses the white space of the brief before it detects
+    anything, so it passes the brief with its lines here as `lined`."""
+    return re.sub(r"\n(?=[a-z])", " ", text or "").casefold()
+
+
+def _requires_outbound_delivery(prompt: str, lined: str | None = None) -> bool:
     low = (prompt or "").casefold()
+    low = _without_non_delivery_email(_with_lines(lined or prompt))
     if any(term in low for term in ("webhook", "newsletter", "push notification",
                                     "sms", "וובהוק", "ניוזלטר")):
         return True
@@ -119,7 +250,7 @@ def content_only_approved(prompt: str) -> bool:
     return all(t in block for t in _CONTENT_ONLY_PROMPT)
 
 
-def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None) -> tuple[InfrastructureRequirement, ...]:
+def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None) -> tuple[InfrastructureRequirement, ...]:
     """Infrastructure the product needs, in the canonical managed-profile order.
 
     Persistence and sessions are always needed (every contract has data and the
@@ -137,7 +268,7 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
         "scheduled_http": wants(_SCHEDULE_TERMS),
-        "outbound": _requires_outbound_delivery(prompt) or bool({"email", "webhook"} & integration_keys),
+        "outbound": _requires_outbound_delivery(prompt, lined) or bool({"email", "webhook"} & integration_keys),
     }
     embedded = {r.kind: r for r in SELF_CONTAINED_WEB_V1.requirements}
     out = []
@@ -284,6 +415,9 @@ class ProductArchitect:
         # capability planner, integrations and infrastructure. Sign-in/content-only rules still read `clean`.
         from .intake.contract import strip_negated
         intent = strip_negated(intent) or intent
+        # the brief with its lines, for the outbound check; each line is negation-stripped alone, so a "בלי הרשמה" line
+        # without a full stop cannot take the next line with it
+        lined = _negated_by_line(detection_text(prompt), strip_negated) or intent
         from .semantic_capabilities import read_approved
         # #309 + 77: both read the prompt with its lines intact (`clean` collapses the newlines the marker needs)
         semantic_decisions = read_approved(prompt) + read_customer_exclusions(prompt)
@@ -302,8 +436,8 @@ class ProductArchitect:
             # "No sign-in" is honoured: one kind of user, no roles or sessions.
             roles, role_defaults = ("user",), ["no_login_single_user"]
         strong = P.strong_cues(intent)
-        pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan), semantic_decisions, clean)
-        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early)
+        pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, clean)
+        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined)
         resolved = P.resolve(
             P.read_decision(clean, legacy_content_only=no_login_early and content_only_approved(clean)),
             strong=strong,
@@ -317,11 +451,11 @@ class ProductArchitect:
         # security needed when contact/lead data is still being collected.
         # Fully content-only sites need neither user nor admin sessions.
         operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
-        integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan),
+        integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, clean)
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
-            no_login=(no_login_early and not operator_login_required))
+            no_login=(no_login_early and not operator_login_required), lined=lined)
         embedded_db = any(r.kind == "database" and r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
         profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
                    else MANAGED_WEB_SAAS_V1)
@@ -627,7 +761,7 @@ class ProductArchitect:
         return tuple(dict.fromkeys(result))
 
     @staticmethod
-    def _infer_integrations(prompt: str, capability_plan) -> tuple[str, ...]:
+    def _infer_integrations(prompt: str, capability_plan, lined: str | None = None) -> tuple[str, ...]:
         low = strip_whatsapp_links(prompt).casefold()
         result: list[str] = []
         canonical_capability_integrations = {
@@ -647,7 +781,7 @@ class ProductArchitect:
             if mapped:
                 result.append(mapped)
         direct = (
-            ("email", ("email", "e-mail", "מייל", "דוא")) if _requires_outbound_delivery(prompt) else ("email", ()),
+            ("email", ("email", "e-mail", "מייל", "דוא")) if _requires_outbound_delivery(prompt, lined) else ("email", ()),
             ("webhook", ("webhook", "web hook")),
             ("payments", ("payment", "payments", "checkout", "תשלום")),
             ("maps", ("map", "maps", "gps", "מפה")),
